@@ -41,6 +41,20 @@ def controller():
     return instance
 
 
+def _budget():
+    return ResourceBudget(
+        total_vram_mb=4096,
+        used_vram_mb=100,
+        available_vram_mb=3996,
+        allocatable_vram_mb=700,
+        total_ram_mb=16384,
+        available_ram_mb=8192,
+        allocatable_ram_mb=4096,
+        gpu_allowed=True,
+        warnings=[],
+    )
+
+
 def configure_retained_wake_admission(controller):
     controller.layer_selector.estimator = SimpleNamespace(
         context_size=2048,
