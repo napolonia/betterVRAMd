@@ -14,7 +14,7 @@
 
 **CUDA allocator separation:** P5 remains **PASS at compiled source-path and representative runtime level**. The recorded build has `GGML_CUDA_NO_POOL_VMM=ON` while model-weight VMM remains enabled with `GGML_CUDA_NO_VMM=OFF`. The three targeted VMM CTests passed 3/3; this is not a per-allocation runtime trace.
 
-**Application acceptance:** P0, P2, P3's established CLI/TTY scope, and P5 are closed. P1 file-bearing inference progress is now implemented in source across manager/API/SSE/WebUI/CLI, with focused tests authored but unrun; Manage → Advanced focus retention and metadata cache-hit/miss diagnostics remain. P4 has source-only retained-worker calibration work remaining. P6 remains design-only; P7 browser acceptance remains deferred by the user's earlier decision. No tests, builds, model loads, inference, GPU queries, or hardware checks are to be run during the current implementation phase.
+**Application acceptance:** P0, P2, P3's established CLI/TTY scope, and P5 are closed. P1 source work now covers file-bearing inference progress, Manage → Advanced editor preservation across transient schema refresh failures, and explicit metadata cache/hash/reinspection diagnostics. Focused tests for these changes are authored but unrun; browser acceptance for Advanced focus remains pending. P4 has source-only retained-worker calibration work remaining. P6 remains design-only; P7 browser acceptance remains deferred by the user's earlier decision. No tests, builds, model loads, inference, GPU queries, or hardware checks are to be run during the current implementation phase.
 
 This document is the current status source. A feature is not considered verified merely because its source exists.
 
