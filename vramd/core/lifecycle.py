@@ -1885,8 +1885,20 @@ class LifecycleController:
                 name,
             )
 
-    def sleep_model(self, name: str) -> bool:
-        """Sleep one retained model; unload only it if sleep fails."""
+    def quarantine_model(self, name: str, reason: str) -> None:
+        """Mark a retained worker unusable without releasing its process or mapping."""
+        with self._lock:
+            worker = self._worker_for(name, create=False)
+            if worker is None:
+                raise RuntimeError(f"Model '{name}' has no associated worker.")
+            worker.quarantine(reason)
+
+    def sleep_model(
+        self, name: str, *, unload_on_failure: bool = True
+    ) -> bool:
+        """Sleep one retained model; optionally quarantine instead of unloading on failure."""
+        if not isinstance(unload_on_failure, bool):
+            raise TypeError("unload_on_failure must be a boolean.")
         with self._lock:
             worker = self._worker_for(name, create=False)
             if worker is None:
@@ -1894,19 +1906,23 @@ class LifecycleController:
 
             if bool(getattr(worker, "is_quarantined", False)):
                 logger.warning(
-                    "Model %s is quarantined; unloading instead of requesting SLEEP",
+                    "Model %s is quarantined; refusing to request SLEEP",
                     name,
                 )
-                self._unload_model(name)
+                if unload_on_failure:
+                    self._unload_model(name)
                 return False
 
             # CPU-only workers are not eligible for CUDA VMM SLEEP 2.0.
             if getattr(self, "_model_gpu_layers", {}).get(name) == 0:
                 logger.info(
-                    "Model %s is CPU-only; unloading instead of requesting SLEEP 2.0",
+                    "Model %s is CPU-only and cannot enter SLEEP 2.0",
                     name,
                 )
-                self._unload_model(name)
+                if unload_on_failure:
+                    self._unload_model(name)
+                else:
+                    worker.quarantine("CPU-only worker cannot enter SLEEP 2.0.")
                 return False
 
             try:
@@ -1914,11 +1930,15 @@ class LifecycleController:
                 worker.sleep_model()
                 logger.info("Model %s entered sleeping state", name)
             except Exception as sleep_error:
-                logger.exception(
-                    "Retained sleep failed for model %s; "
-                    "falling back to full worker unload",
-                    name,
-                )
+                logger.exception("Retained sleep failed for model %s", name)
+                if not unload_on_failure:
+                    worker.quarantine(
+                        f"Retained SLEEP failed during scoped calibration: {sleep_error}"
+                    )
+                    raise RuntimeError(
+                        "Model sleep failed; the retained worker was quarantined "
+                        "and preserved without unloading."
+                    ) from sleep_error
                 try:
                     if not hasattr(self, "registry") or getattr(self, "worker_pool", None) is None:
                         self.shutdown()
