@@ -4655,8 +4655,8 @@
       body: JSON.stringify({title, pinned: true}),
     });
     activeConversationId = result.data.id;
-    activeConversationTitle = title;
     activeConversationHasBackup = false;
+    activeConversationTitle = title;
     updateChatHeader();
     replaceWebNavigationState("chat");
     await refreshConversationHistory();
