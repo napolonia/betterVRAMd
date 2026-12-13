@@ -57,6 +57,7 @@ from vramd.inference.media import (
     load_image,
 )
 from vramd.plugins import PluginCatalog, PluginCatalogError
+from vramd.api.image_context import filter_message_image_context, resolve_image_context
 
 logger = logging.getLogger(__name__)
 _MAX_BODY_BYTES = 24 * 1024 * 1024
@@ -918,6 +919,10 @@ class BetterVRAMdAPI:
             context["client_message_ids"],
             current_client_message_id,
         )
+        selected_image_ids = resolve_image_context(
+            messages,
+            current_client_message_id=current_client_message_id,
+        )
         image_state = {"count": 0, "total_bytes": 0}
         document_state = {"count": 0, "total_bytes": 0}
         prepared_messages: list[tuple[str, Any]] = []
@@ -925,6 +930,7 @@ class BetterVRAMdAPI:
             role = message["role"]
             content = message["content"]
             if role == "user":
+                content = filter_message_image_context(content, selected_image_ids)
                 content = _conversation_content_for_inference(
                     content,
                     conversation_id=conversation_id,
@@ -2769,6 +2775,20 @@ class BetterVRAMdAPI:
                                 message for message in history_messages
                                 if message["position"] <= existing["position"]
                             ]
+                        current_content = (
+                            existing["content"] if existing is not None else content
+                        )
+                        image_context_messages = list(history_messages)
+                        if existing is None:
+                            image_context_messages.append({
+                                "role": "user",
+                                "client_message_id": client_message_id,
+                                "content": current_content,
+                            })
+                        selected_image_ids = resolve_image_context(
+                            image_context_messages,
+                            current_client_message_id=client_message_id,
+                        )
                         history = []
                         image_state = {"count": 0, "total_bytes": 0}
                         document_state = {"count": 0, "total_bytes": 0}
@@ -2811,6 +2831,9 @@ class BetterVRAMdAPI:
                                 elif isinstance(saved_content.get("text"), str):
                                     saved_content = saved_content["text"]
                             if role == "user":
+                                saved_content = filter_message_image_context(
+                                    saved_content, selected_image_ids
+                                )
                                 saved_content = _conversation_content_for_inference(
                                     saved_content,
                                     conversation_id=conversation_id,
@@ -2832,7 +2855,7 @@ class BetterVRAMdAPI:
                             history.append({
                                 "role": "user",
                                 "content": _conversation_content_for_inference(
-                                    content,
+                                    filter_message_image_context(content, selected_image_ids),
                                     conversation_id=conversation_id,
                                     attachment_store=owner.manager.attachment_store,
                                     image_state=image_state,
