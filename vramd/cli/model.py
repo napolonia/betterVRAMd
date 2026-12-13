@@ -327,6 +327,10 @@ def handle_list(args, manager=None) -> int:
                 "size_mb": item.get("size_mb"),
                 "state": item.get("state"),
                 "is_default": item.get("is_default", False),
+                "image_calibration": (
+                    (item.get("multimodal_calibration") or {}).get("status", "pending")
+                    if item.get("mmproj_path") else "not_applicable"
+                ),
             }
             for item in models
         ]
