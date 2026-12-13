@@ -3872,7 +3872,7 @@
       button.disabled = attachmentsLocked;
     });
     byId("chat-messages").querySelectorAll(
-      "button[data-edit-message], button[data-regenerate-message]"
+      "button[data-edit-message], button[data-regenerate-request-id]"
     ).forEach((button) => {
       button.disabled = enabled;
     });
@@ -4058,7 +4058,7 @@
       payload.content = String(editedText || "");
     }
     const actionButtons = byId("chat-messages").querySelectorAll(
-      "button[data-edit-message], button[data-regenerate-message]"
+      "button[data-edit-message], button[data-regenerate-request-id]"
     );
     actionButtons.forEach((button) => { button.disabled = true; });
     let createdBranch = null;
