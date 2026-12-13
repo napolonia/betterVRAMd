@@ -2849,13 +2849,20 @@ class BetterVRAMdAPI:
                             index for index, message in enumerate(source["messages"])
                             if message["id"] == source_message_id
                         )
-                        prefix = database._eligible_branch_prefix(
-                            source["messages"], target_index
-                        )
-                        branch_messages = [
-                            *prefix,
-                            {**target, "content": branch_target_content},
-                        ]
+                        if operation == "assistant":
+                            branch_messages = database._eligible_branch_prefix(
+                                source["messages"], target_index + 1
+                            )
+                            if not branch_messages or branch_messages[-1]["id"] != source_message_id:
+                                raise ApiRequestError(400, "The selected assistant answer is not eligible for branching.")
+                        else:
+                            prefix = database._eligible_branch_prefix(
+                                source["messages"], target_index
+                            )
+                            branch_messages = [
+                                *prefix,
+                                {**target, "content": branch_target_content},
+                            ]
                         image_state = {"count": 0, "total_bytes": 0}
                         document_state = {"count": 0, "total_bytes": 0}
                         content_overrides = {}
