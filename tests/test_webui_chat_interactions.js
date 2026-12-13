@@ -399,7 +399,8 @@ test("Manage Advanced editors are not rebuilt after transient schema refresh fai
 
 
 test("attachment-bearing chat requests display server lifecycle progress before tokens arrive", () => {
-  assert.match(apiServer, /on_progress=on_progress/);
+  assert.match(apiServer, /on_progress=queue_progress/);
+  assert.match(apiServer, /events\.put\(\{/);
   assert.match(apiServer, /"type": "progress"/);
   assert.match(streamingSource(), /payload\?\.type === "progress"/);
   const progressHandler = app.indexOf('if (channel === "progress")');
