@@ -757,6 +757,21 @@ class ConversationDatabase:
                     """,
                     (offset, conversation_id, position + offset),
                 )
+                backup = connection.execute(
+                    "SELECT start_position, position_offset FROM conversation_backups WHERE conversation_id = ?",
+                    (conversation_id,),
+                ).fetchone()
+                if backup is not None:
+                    if position <= backup["start_position"]:
+                        connection.execute(
+                            "UPDATE conversation_backups SET start_position = start_position + 1 WHERE conversation_id = ?",
+                            (conversation_id,),
+                        )
+                    elif position <= backup["start_position"] + backup["position_offset"]:
+                        connection.execute(
+                            "UPDATE conversation_backups SET position_offset = position_offset + 1 WHERE conversation_id = ?",
+                            (conversation_id,),
+                        )
             else:
                 position = connection.execute(
                     """
