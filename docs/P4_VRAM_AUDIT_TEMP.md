@@ -46,6 +46,17 @@ A separate, bounded hardware validation was completed on the user's GTX 1050. Th
 
 This checkpoint closes the ordinary text-only load/inference/sleep-wake/unload validation for this session. It does **not** establish multimodal reserve compliance, enable a profile, or close P4. Image-bearing admission remains fail-closed and the multimodal profile registry remains empty.
 
+### Temporary P4 calibration runner prepared — 2026-12-13
+
+- Added `scripts/p4_calibration_temp.py` (betterVRAMd commit `3381249708966b404dd61954fc97ba8f50e3426f`).
+- The runner checks the local source/build, offers an explicit fast-forward to the current `fork/bettervramd-vmm` branch, and asks separately before rebuilding the existing `build-cuda` `llama-server` target.
+- It generates a build manifest from the actual CMake cache and linked libraries, prepares JPEG/PNG/WebP plus a high-byte JPEG fixture from the existing `~/temp-image/29052010.jpg`, captures and verifies sealed evidence, and proposes a private candidate at **16 GPU layers**. This is a conservative test target after the known 20-layer reserve breach, not a pre-judged passing target.
+- The initial candidate covers up to four images, all three supported static formats, the fixture's per-image pixel dimensions, and the combined fixture byte/pixel envelope. The 1 MiB candidate headroom is a diagnostic placeholder only, not a production recommendation.
+- If the user confirms an idle GPU window, it runs six workload cases (JPEG, PNG, WebP, high-byte JPEG, four-image count boundary, and mixed formats), with three repetitions per case. It stops at the first incomplete run or any CUDA free-memory sample below **512 MiB**.
+- CUDA phase and pool/matmul path diagnostics are enabled only in the calibration subprocess environment. Raw run records, logs, manifest, evidence, and summary are archived; fixture images are excluded from the archive.
+- The script does not change configuration, reserve values, model files, or the production profile registry. It does not activate a profile. Its one-request-per-process matrix does not itself exercise SLEEP/WAKE; existing managed multimodal lifecycle evidence remains separate.
+- The script has not been run. A separate idle-GPU confirmation is required before image inference.
+
 ### Hardware evidence: do not repeat
 
 - The CUDA/NVML accounting offset for this GTX 1050 / WSL / driver setup was reconciled to ordinary CUDA MTMD projector tensor allocations. The stable used-memory offset was approximately **639.92 MiB**; paired free-memory values differed by **552.05 MiB**. These telemetry sources are not interchangeable.
