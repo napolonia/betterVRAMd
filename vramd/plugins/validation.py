@@ -1,0 +1,267 @@
+"""Strict, side-effect-free validation for declarative plugin manifests.
+
+Manifest declarations are untrusted metadata. They never grant permissions,
+authorize actions, import plugin code, or establish runtime connections.
+"""
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Mapping
+from typing import Any
+
+MANIFEST_VERSION = 1
+MAX_MANIFEST_BYTES = 256 * 1024
+MAX_JSON_DEPTH = 32
+MAX_COMPONENTS = 128
+MAX_ACTIONS_PER_TOOL = 128
+MAX_DEPENDENCIES = 64
+MAX_PERMISSIONS_PER_ACTION = 32
+
+_IDENTIFIER = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
+_PERMISSION = re.compile(r"^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)+$")
+_VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$")
+
+
+class ManifestIssue:
+    """One actionable manifest validation issue."""
+
+    __slots__ = ("path", "message")
+
+    def __init__(self, path: str, message: str):
+        self.path = path
+        self.message = message
+
+    def __repr__(self) -> str:
+        return f"ManifestIssue(path={self.path!r}, message={self.message!r})"
+
+    def __eq__(self, other: object) -> bool:
+        return (
+            isinstance(other, ManifestIssue)
+            and self.path == other.path
+            and self.message == other.message
+        )
+
+
+class ManifestValidationError(ValueError):
+    """Raised when a manifest is malformed or violates the contract."""
+
+    def __init__(self, issues: list[ManifestIssue]):
+        self.issues = tuple(issues)
+        super().__init__("; ".join(f"{item.path}: {item.message}" for item in issues))
+
+
+def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON object key: {key}")
+        result[key] = value
+    return result
+
+
+def _check_depth(value: Any, depth: int = 0) -> bool:
+    if depth > MAX_JSON_DEPTH:
+        return False
+    if isinstance(value, dict):
+        return all(_check_depth(k, depth + 1) and _check_depth(v, depth + 1)
+                   for k, v in value.items())
+    if isinstance(value, list):
+        return all(_check_depth(item, depth + 1) for item in value)
+    return True
+
+
+def _is_text(value: Any, *, minimum: int = 1, maximum: int = 200) -> bool:
+    return isinstance(value, str) and minimum <= len(value.strip()) <= maximum
+
+
+def _unknown_fields(value: dict[str, Any], allowed: set[str], path: str,
+                    issues: list[ManifestIssue]) -> None:
+    for key in sorted(set(value) - allowed):
+        issues.append(ManifestIssue(f"{path}.{key}", "unknown field"))
+
+
+def _required_text(value: dict[str, Any], key: str, path: str,
+                   issues: list[ManifestIssue], *, maximum: int = 200) -> str | None:
+    item = value.get(key)
+    if not _is_text(item, maximum=maximum):
+        issues.append(ManifestIssue(f"{path}.{key}", f"must be a non-empty string of at most {maximum} characters"))
+        return None
+    return item.strip()
+
+
+def validate_manifest(payload: Any) -> dict[str, Any]:
+    """Validate and return a normalized copy of a parsed manifest mapping."""
+    issues: list[ManifestIssue] = []
+    if not isinstance(payload, Mapping):
+        raise ManifestValidationError([ManifestIssue("$", "manifest must be a JSON object")])
+    if not _check_depth(payload):
+        raise ManifestValidationError([ManifestIssue("$", f"maximum JSON nesting depth is {MAX_JSON_DEPTH}")])
+    if not all(isinstance(key, str) for key in payload):
+        raise ManifestValidationError([ManifestIssue("$", "object keys must be strings")])
+
+    root = dict(payload)
+    _unknown_fields(root, {"manifest_version", "plugin", "components"}, "$", issues)
+    version = root.get("manifest_version")
+    if type(version) is not int or version != MANIFEST_VERSION:
+        issues.append(ManifestIssue("$.manifest_version", f"unsupported manifest version; expected {MANIFEST_VERSION}"))
+
+    plugin = root.get("plugin")
+    plugin_id: str | None = None
+    if not isinstance(plugin, dict):
+        issues.append(ManifestIssue("$.plugin", "must be an object"))
+        plugin = {}
+    _unknown_fields(plugin, {"id", "name", "version", "description", "publisher"}, "$.plugin", issues)
+    plugin_id = _required_text(plugin, "id", "$.plugin", issues, maximum=64)
+    if plugin_id is not None and not _IDENTIFIER.fullmatch(plugin_id):
+        issues.append(ManifestIssue("$.plugin.id", "must be a lowercase stable identifier (2-64 characters)"))
+    name = _required_text(plugin, "name", "$.plugin", issues, maximum=80)
+    package_version = _required_text(plugin, "version", "$.plugin", issues, maximum=64)
+    if package_version is not None and not _VERSION.fullmatch(package_version):
+        issues.append(ManifestIssue("$.plugin.version", "must be a semantic version such as 1.2.3"))
+    for optional in ("description", "publisher"):
+        if optional in plugin and not _is_text(plugin[optional], minimum=0, maximum=500 if optional == "description" else 120):
+            issues.append(ManifestIssue(f"$.plugin.{optional}", "must be a string within the allowed length"))
+
+    components = root.get("components")
+    if not isinstance(components, list):
+        issues.append(ManifestIssue("$.components", "must be an array"))
+        components = []
+    elif len(components) > MAX_COMPONENTS:
+        issues.append(ManifestIssue("$.components", f"must contain no more than {MAX_COMPONENTS} components"))
+
+    component_ids: set[str] = set()
+    normalized_components: list[dict[str, Any]] = []
+    for index, raw in enumerate(components[:MAX_COMPONENTS]):
+        path = f"$.components[{index}]"
+        if not isinstance(raw, dict):
+            issues.append(ManifestIssue(path, "must be an object"))
+            continue
+        component_type = raw.get("type")
+        common = {"id", "type", "name", "description", "dependencies"}
+        if component_type == "tool":
+            allowed = common | {"actions"}
+        elif component_type == "integration":
+            allowed = common | {"integration_type"}
+        else:
+            allowed = common
+            issues.append(ManifestIssue(f"{path}.type", "must be 'tool' or 'integration'"))
+        _unknown_fields(raw, allowed, path, issues)
+        component_id = _required_text(raw, "id", path, issues, maximum=64)
+        if component_id is not None:
+            if not _IDENTIFIER.fullmatch(component_id):
+                issues.append(ManifestIssue(f"{path}.id", "must be a lowercase stable identifier (2-64 characters)"))
+            if component_id in component_ids:
+                issues.append(ManifestIssue(f"{path}.id", "duplicate component identifier"))
+            component_ids.add(component_id)
+        component_name = _required_text(raw, "name", path, issues, maximum=80)
+        description = raw.get("description", "")
+        if not _is_text(description, minimum=0, maximum=500):
+            issues.append(ManifestIssue(f"{path}.description", "must be a string of at most 500 characters"))
+            description = ""
+        dependencies = raw.get("dependencies", [])
+        normalized_dependencies: list[dict[str, str]] = []
+        if not isinstance(dependencies, list) or len(dependencies) > MAX_DEPENDENCIES:
+            issues.append(ManifestIssue(f"{path}.dependencies", f"must be an array of at most {MAX_DEPENDENCIES} references"))
+            dependencies = []
+        seen_dependencies: set[tuple[str, str]] = set()
+        for dep_index, dependency in enumerate(dependencies):
+            dep_path = f"{path}.dependencies[{dep_index}]"
+            if not isinstance(dependency, dict) or set(dependency) != {"plugin_id", "component_id"}:
+                issues.append(ManifestIssue(dep_path, "must contain exactly plugin_id and component_id"))
+                continue
+            dep_plugin, dep_component = dependency["plugin_id"], dependency["component_id"]
+            if not isinstance(dep_plugin, str) or not _IDENTIFIER.fullmatch(dep_plugin):
+                issues.append(ManifestIssue(f"{dep_path}.plugin_id", "invalid plugin identifier"))
+                continue
+            if not isinstance(dep_component, str) or not _IDENTIFIER.fullmatch(dep_component):
+                issues.append(ManifestIssue(f"{dep_path}.component_id", "invalid component identifier"))
+                continue
+            pair = (dep_plugin, dep_component)
+            if pair in seen_dependencies:
+                issues.append(ManifestIssue(dep_path, "duplicate dependency reference"))
+            seen_dependencies.add(pair)
+            normalized_dependencies.append({"plugin_id": dep_plugin, "component_id": dep_component})
+
+        normalized: dict[str, Any] = {
+            "id": component_id,
+            "type": component_type,
+            "name": component_name,
+            "description": description.strip() if isinstance(description, str) else "",
+            "dependencies": normalized_dependencies,
+        }
+        if component_type == "tool":
+            actions = raw.get("actions")
+            if not isinstance(actions, list) or not actions or len(actions) > MAX_ACTIONS_PER_TOOL:
+                issues.append(ManifestIssue(f"{path}.actions", f"must be a non-empty array of at most {MAX_ACTIONS_PER_TOOL} actions"))
+                actions = []
+            action_ids: set[str] = set()
+            normalized_actions: list[dict[str, Any]] = []
+            for action_index, action in enumerate(actions):
+                action_path = f"{path}.actions[{action_index}]"
+                if not isinstance(action, dict):
+                    issues.append(ManifestIssue(action_path, "must be an object"))
+                    continue
+                _unknown_fields(action, {"id", "name", "description", "permissions"}, action_path, issues)
+                action_id = _required_text(action, "id", action_path, issues, maximum=64)
+                if action_id is not None:
+                    if not _IDENTIFIER.fullmatch(action_id):
+                        issues.append(ManifestIssue(f"{action_path}.id", "invalid action identifier"))
+                    if action_id in action_ids:
+                        issues.append(ManifestIssue(f"{action_path}.id", "duplicate action identifier"))
+                    action_ids.add(action_id)
+                action_name = _required_text(action, "name", action_path, issues, maximum=80)
+                action_description = action.get("description", "")
+                if not _is_text(action_description, minimum=0, maximum=500):
+                    issues.append(ManifestIssue(f"{action_path}.description", "must be a string of at most 500 characters"))
+                    action_description = ""
+                permissions = action.get("permissions", [])
+                if not isinstance(permissions, list) or len(permissions) > MAX_PERMISSIONS_PER_ACTION:
+                    issues.append(ManifestIssue(f"{action_path}.permissions", f"must be an array of at most {MAX_PERMISSIONS_PER_ACTION} permission identifiers"))
+                    permissions = []
+                normalized_permissions: list[str] = []
+                for permission_index, permission in enumerate(permissions):
+                    if not isinstance(permission, str) or not _PERMISSION.fullmatch(permission):
+                        issues.append(ManifestIssue(f"{action_path}.permissions[{permission_index}]", "invalid permission identifier"))
+                    elif permission in normalized_permissions:
+                        issues.append(ManifestIssue(f"{action_path}.permissions[{permission_index}]", "duplicate permission identifier"))
+                    else:
+                        normalized_permissions.append(permission)
+                normalized_actions.append({
+                    "id": action_id,
+                    "name": action_name,
+                    "description": action_description.strip() if isinstance(action_description, str) else "",
+                    "permissions": normalized_permissions,
+                })
+            normalized["actions"] = normalized_actions
+        elif component_type == "integration":
+            integration_type = _required_text(raw, "integration_type", path, issues, maximum=80)
+            if integration_type is not None and not _IDENTIFIER.fullmatch(integration_type):
+                issues.append(ManifestIssue(f"{path}.integration_type", "must be a lowercase stable identifier"))
+            normalized["integration_type"] = integration_type
+
+        normalized_components.append(normalized)
+
+    if plugin_id is not None:
+        for index, component in enumerate(normalized_components):
+            for dep_index, dependency in enumerate(component["dependencies"]):
+                if dependency["plugin_id"] == plugin_id and dependency["component_id"] not in component_ids:
+                    issues.append(ManifestIssue(
+                        f"$.components[{index}].dependencies[{dep_index}]",
+                        "references a component not declared by this plugin",
+                    ))
+
+    if issues:
+        raise ManifestValidationError(issues)
+
+    return {
+        "manifest_version": MANIFEST_VERSION,
+        "plugin": {
+            "id": plugin_id,
+            "name": name,
+            "version": package_version,
+            **({"description": plugin["description"].strip()} if "description" in plugin else {}),
+            **({"publisher": plugin["publisher"].strip()} if "publisher" in plugin else {}),
+        },
+        "components": normalized_components,
+    }
