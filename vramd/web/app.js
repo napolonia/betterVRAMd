@@ -1707,6 +1707,65 @@
     return options;
   }
 
+  function modelResidency(name, registryState, registryQuarantined, status = latestStatus) {
+    const worker = status.workers && typeof status.workers === "object"
+      ? status.workers[name] : null;
+    const state = worker
+      ? (worker.running ? (worker.sleeping ? "sleeping" : "running") : worker.state || registryState)
+      : registryState;
+    const quarantined = registryQuarantined || worker?.quarantined === true;
+    return {
+      state,
+      resident: ["running", "sleeping"].includes(state) && !quarantined,
+      sleeping: state === "sleeping",
+    };
+  }
+
+  // Update only the two residency indicators. Do not rebuild the model table or
+  // picker during inference: that can disturb the selected model and chat UI.
+  function updateModelResidencyIndicators(status = latestStatus) {
+    const picker = byId("chat-model");
+    for (const option of picker.options) {
+      if (!option.value || option.value === "bettervramd-demo") continue;
+      const residency = modelResidency(
+        option.value,
+        option.dataset.registryState || "registered",
+        option.dataset.registryQuarantined === "true",
+        status
+      );
+      option.textContent = (residency.resident ? (residency.sleeping ? "🌙 " : "🟢 ") : "")
+        + (option.dataset.modelLabel || option.value);
+    }
+
+    const body = byId("models-load-body");
+    for (const row of body.querySelectorAll("tr[data-model-name]")) {
+      const residency = modelResidency(
+        row.dataset.modelName,
+        row.dataset.registryState || "registered",
+        row.dataset.registryQuarantined === "true",
+        status
+      );
+      const nameLine = row.querySelector(".model-name-line");
+      const nameLabel = nameLine?.querySelector(".model-name-label");
+      if (!nameLine || !nameLabel) continue;
+      let indicator = nameLine.querySelector(".model-resident-indicator");
+      if (!residency.resident) {
+        indicator?.remove();
+        continue;
+      }
+      if (!indicator) {
+        indicator = document.createElement("span");
+        indicator.className = "model-resident-indicator";
+        indicator.setAttribute("role", "img");
+        nameLine.insertBefore(indicator, nameLabel);
+      }
+      indicator.textContent = residency.sleeping ? "🌙" : "●";
+      indicator.classList.toggle("model-resident-sleeping", residency.sleeping);
+      indicator.setAttribute("aria-label", residency.sleeping ? "Loaded and sleeping" : "Loaded and awake");
+      indicator.title = residency.sleeping ? "Loaded and sleeping" : "Loaded and awake";
+    }
+  }
+
   function renderModels(models, status = {}) {
     // Registry membership/actions are shown in the discovery list. Build each
     // operational row directly in Manage so live form-control values are never
@@ -1769,30 +1828,18 @@
     }
     for (const model of models) {
       const name = model.name || "Unnamed model";
-      const worker = status.workers && typeof status.workers === "object"
-        ? status.workers[name] : null;
       const registryState = model.state || model.model_state || model.residency || "registered";
-      const state = worker?.running
-        ? (worker.sleeping ? "sleeping" : "running")
-        : registryState;
-      const resident = ["running", "sleeping"].includes(state)
-        && model.worker_quarantined !== true;
-      const marker = resident ? (state === "sleeping" ? "🌙 " : "🟢 ") : "";
-      picker.add(new Option(marker + name, name));
+      const option = new Option(name, name);
+      option.dataset.modelLabel = name;
+      option.dataset.registryState = registryState;
+      option.dataset.registryQuarantined = String(model.worker_quarantined === true);
+      picker.add(option);
       const row = loadBody.insertRow();
       row.dataset.modelName = name;
+      row.dataset.registryState = registryState;
+      row.dataset.registryQuarantined = String(model.worker_quarantined === true);
       const nameCell = row.insertCell();
       const nameLine = addText(nameCell, "div", "", "model-name-line");
-      if (resident) {
-        const sleeping = state === "sleeping";
-        const indicator = addText(
-          nameLine, "span", sleeping ? "🌙" : "●",
-          "model-resident-indicator" + (sleeping ? " model-resident-sleeping" : "")
-        );
-        indicator.setAttribute("role", "img");
-        indicator.setAttribute("aria-label", state === "sleeping" ? "Loaded and sleeping" : "Loaded and awake");
-        indicator.title = state === "sleeping" ? "Loaded and sleeping" : "Loaded and awake";
-      }
       const nameLabel = addText(nameLine, "span", name, "model-name-label");
       nameLabel.title = name;
       addText(nameCell, "small", model.path || model.filename || "", "muted");
@@ -1997,6 +2044,7 @@
     } else {
       selectPreferredNewChatModel(status);
     }
+    updateModelResidencyIndicators(status);
     updateThinkingControl(models);
   }
 
@@ -3587,11 +3635,16 @@
     try {
       // Queue statistics and conversation activity use scheduler/database
       // snapshots, so they remain responsive while model lifecycle work runs.
-      const [queueResult, activityResult] = await Promise.allSettled([
+      const [statusResult, queueResult, activityResult] = await Promise.allSettled([
+        api("/v1/status"),
         api("/v1/queue"),
         api("/v1/conversations/activity"),
       ]);
       if (applicationShutdown) return;
+      if (statusResult.status === "fulfilled") {
+        latestStatus = statusResult.value;
+        updateModelResidencyIndicators(latestStatus);
+      }
       if (queueResult.status === "fulfilled") latestQueue = queueResult.value;
       if (activityResult.status === "fulfilled") {
         conversationActivity = activityResult.value.data || {};
