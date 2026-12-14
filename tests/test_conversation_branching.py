@@ -475,8 +475,8 @@ def test_second_clear_replaces_existing_backup_with_current_continuation(tmp_pat
         conversation["id"], selected["id"], "Edited second",
         preserve_following_as_backup=True,
     )
-    database.append_assistant_response(
-        conversation["id"], "Edited second answer", request_id=71
+    database.append_message(
+        conversation["id"], "assistant", "Edited second answer"
     )
     database.append_message(conversation["id"], "user", "New continuation question")
     database.append_message(conversation["id"], "assistant", "New continuation answer")
