@@ -3509,6 +3509,24 @@ class BetterVRAMdAPI:
                         ),
                     )
                     return {"data": model}
+                if path.startswith("/v1/models/") and path.endswith("/startup-initialization"):
+                    name = unquote(
+                        path[len("/v1/models/"):-len("/startup-initialization")]
+                    )
+                    if not name or "/" in name:
+                        raise ApiRequestError(400, "Invalid model name.")
+                    if set(payload) != {"enabled"} or type(payload.get("enabled")) is not bool:
+                        raise ApiRequestError(
+                            400,
+                            "Startup initialization updates require one boolean 'enabled' field.",
+                        )
+                    result = self._manager_operation(
+                        "model_startup_initialization_update_failed",
+                        lambda: owner.manager.set_model_startup_initialization(
+                            name, payload["enabled"]
+                        ),
+                    )
+                    return {"data": result}
                 if path == "/v1/models/default":
                     name = payload.get("name")
                     if not isinstance(name, str) or not name.strip():
