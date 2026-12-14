@@ -135,7 +135,7 @@ Questions:
 
 - How are tool access and per-action permissions declared, granted, reviewed, and revoked?
 - What central permission policy and default action classifications should betterVRAMd enforce?
-- What safeguards apply to destructive actions beyond their default confirmation requirement?
+- What safeguards, if any, should remain in place even after the user explicitly chooses Always allow for a destructive action?
 - How are remembered approvals for the current chat and configured agent stored, reviewed, and revoked?
 - How do global defaults and chat/agent-specific overrides interact with action-level approvals?
 - How are secrets and credentials stored and exposed to integrations?
@@ -212,7 +212,7 @@ _To be agreed during discussion._
 | 2026-12-14 | Agent access boundary | A user-started agent gets the tools selected by the user. An agent started from a chat is limited to the tools and permissions available to that parent chat; it cannot expand its own access. | Keep agent capabilities within the user's explicitly granted boundary. |
 | 2026-12-14 | Tool access and action permissions | Tool access is enabled by the user in Toolbox for the relevant chat/agent context. Each tool defines distinct actions with their own permissions. An action requiring approval can be approved once or set to always allow for the current chat or the specific configured agent. These remembered approvals do not apply elsewhere and are not global by default. | Separate access to a capability from authorization to perform each action, while allowing users to avoid repetitive prompts for trusted tasks without widening access elsewhere. |
 | 2026-12-14 | Permission authority | Plugins declare the capabilities they provide, their actions, and the permissions those actions require. betterVRAMd evaluates and enforces the permission policy; the user grants or denies access and approvals. Plugins cannot self-authorize, override policy, or downgrade an action's required protection. | Keep final security authority in the application and apply consistent enforcement across first-party and third-party plugins. |
-| 2026-12-14 | Destructive actions | Actions that delete or destroy data require explicit user confirmation by default. | Prevent accidental or unintended destructive operations. The exact treatment of remembered approvals and additional safeguards remains open. |
+| 2026-12-14 | Destructive actions | Actions that delete or destroy data require explicit user confirmation by default. The user may explicitly choose Always allow for that action in the current chat or for a specific configured agent; the approval is scoped there and permits unattended execution without repeated prompts. | Safe by default, while allowing users to deliberately authorize trusted agents or chats to perform destructive work without interrupting them. |
 
 ## Change history
 
@@ -224,4 +224,4 @@ _To be agreed during discussion._
 - 2026-12-14: Recorded global defaults with chat-specific customization and the agent access boundary inherited from the parent chat.
 - 2026-12-14: Recorded the distinction between tool access and per-action permissions, including one-time approval and remembered always-allow decisions scoped only to the current chat or configured agent.
 - 2026-12-14: Recorded that plugins declare capabilities/actions/requirements, while betterVRAMd evaluates and enforces permissions and the user grants or denies them.
-- 2026-12-14: Recorded that destructive actions such as deletion require explicit user confirmation by default.
+- 2026-12-14: Recorded that destructive actions such as deletion require explicit user confirmation by default, while allowing the user to explicitly choose Always allow for the current chat or a specific configured agent, including unattended execution.
