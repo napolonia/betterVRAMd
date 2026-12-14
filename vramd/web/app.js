@@ -2536,8 +2536,20 @@
     let succeeded = false;
     let waitForCancellationPersistence = false;
     try {
+      const retryPayload = {
+        model: byId("chat-model").value,
+        ...currentChatGenerationOptions(),
+      };
+      const selectedRetryModel = retryPayload.model;
+      if (!selectedRetryModel) {
+        throw new Error("Select a Chat model before regenerating this answer.");
+      }
+      const retryThinkingToggle = byId("chat-thinking");
+      if (retryThinkingToggle && !retryThinkingToggle.disabled) {
+        retryPayload.thinking = retryThinkingToggle.checked;
+      }
       const completion = await streamChatCompletion(
-        {},
+        retryPayload,
         controller?.signal,
         (token) => {
           request.streamedAnswer += token;
