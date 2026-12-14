@@ -2267,11 +2267,17 @@ class BetterVRAMdAPI:
                             raw_id = path[len("/v1/requests/"):-len("/retry/stream")].strip("/")
                             if not raw_id or not raw_id.isascii() or not raw_id.isdecimal():
                                 raise ApiRequestError(400, "Invalid request ID.")
-                            if payload not in ({}, {"stream": True}):
-                                raise ApiRequestError(400, "Streaming retry does not accept a request body.")
+                            if not isinstance(payload, dict):
+                                raise ApiRequestError(400, "Streaming retry settings must be a JSON object.")
+                            if payload.get("stream") not in (None, True):
+                                raise ApiRequestError(400, "Streaming retry requires stream=true when stream is supplied.")
+                            retry_payload = {
+                                key: value for key, value in payload.items()
+                                if key != "stream"
+                            }
                             self._stream_completion(
                                 "/v1/chat/completions",
-                                {"stream": True},
+                                {"stream": True, **retry_payload},
                                 retry_request_id=int(raw_id, 10),
                             )
                             return
