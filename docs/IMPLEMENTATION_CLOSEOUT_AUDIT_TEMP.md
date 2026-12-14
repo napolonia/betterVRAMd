@@ -516,7 +516,7 @@ The user clarified that the recent end-to-end checks were performed with an actu
 
 **Implementation decisions:**
 - [x] Store `startup_initialize` as a per-model boolean in the existing model registry manifest. Older registry entries default to false; no manifest-version bump is required.
-- [x] Add a checkbox in the Registered models list: **Initialize at startup, then sleep**.
+- [x] Add a compact, color-coded **Auto-Init** toggle in Manage; keep the Registered models list free of this control.
 - [x] Add a manager/API operation to update the preference and expose it in model-list responses.
 - [x] Run selected models sequentially after runtime services and startup metadata preparation are complete. Manager admission is enabled for this startup phase, and each model uses the normal resource-budgeted `load_model` path followed by the normal `sleep_model` path.
 - [x] Keep each successfully initialized worker resident and asleep. Do not unload it as part of this feature.
@@ -528,7 +528,7 @@ The user clarified that the recent end-to-end checks were performed with an actu
 
 **Scope distinction:** This is not ordinary auto-load-and-leave-awake behavior, and it is not unload-after-startup. The requested outcome is a model worker that has been initialized during application startup and is then left resident but asleep, with its VRAM released according to the existing VMM sleep lifecycle.
 
-**Status:** Implementation and focused regressions authored; automated execution and user acceptance remain pending.
+**Status:** Startup lifecycle implementation is in place. The preference control is exposed only in Manage as a compact color-coded **Auto-Init** toggle; focused regressions and user acceptance remain pending.
 
 
 ### F7. Bulk conversation deletion from History selection
