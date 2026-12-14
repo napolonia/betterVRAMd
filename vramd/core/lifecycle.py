@@ -1808,15 +1808,17 @@ class LifecycleController:
             # back to the currently active model's layer count can misclassify
             # a sleeping GPU worker as CPU-only after switching from a
             # CPU-only model (whose active layer count is zero).
-            retained_layers = getattr(self, "_model_gpu_layers", {}).get(name)
-            if retained_layers is None and worker is not None:
-                worker_layers = getattr(worker, "_gpu_layers", None)
-                if (
-                    isinstance(worker_layers, int)
-                    and not isinstance(worker_layers, bool)
-                    and worker_layers >= 0
-                ):
-                    retained_layers = worker_layers
+            worker_layers = getattr(worker, "_gpu_layers", None)
+            if (
+                isinstance(worker_layers, int)
+                and not isinstance(worker_layers, bool)
+                and worker_layers >= 0
+            ):
+                # The retained worker is authoritative: its launch-time
+                # placement cannot be changed by switching the active model.
+                retained_layers = worker_layers
+            else:
+                retained_layers = getattr(self, "_model_gpu_layers", {}).get(name)
             if retained_layers is None and name == self._active_model:
                 retained_layers = self._active_gpu_layers
             if (
