@@ -2042,3 +2042,22 @@ footer { max-width: 1160px; margin: 0 auto; }
   opacity: .3;
   cursor: not-allowed;
 }
+
+
+/* Per-model startup initialization preference. */
+.startup-model-preference {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.45rem;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.startup-model-preference input {
+  accent-color: var(--accent);
+  margin: 0;
+}
+.startup-model-preference:focus-within {
+  color: var(--accent);
+}
