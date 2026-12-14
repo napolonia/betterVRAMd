@@ -569,9 +569,10 @@ The user clarified that the recent end-to-end checks were performed with an actu
 
 **Expected behavior:** Regenerate must use the current Chat Thinking selection, and that selection must remain unchanged after the request completes, model sleep/wake, status refresh, and conversation transcript refresh. The checkbox is a per-model user preference, not a value that should be reset from the historical settings of the original user turn.
 
-- [ ] Trace all paths that restore persisted conversation/request generation settings and identify any path that overwrites the live per-model Thinking preference with an older turn's `thinking` value.
-- [ ] Keep historical request settings available for replay/audit without allowing transcript refresh to silently overwrite the current Chat preference.
-- [ ] Add a focused WebUI regression for Thinking off → generate → enable Thinking → Regenerate → completion/sleep → checkbox remains enabled.
-- [ ] User browser acceptance after fix.
+- [x] Trace found the cause in `restoreMessageGenerationOptions()`: restoring a saved turn copied its historical `thinking` value into `thinkingPreferences`, overwriting the user's current per-model preference during transcript refresh.
+- [x] Keep persisted generation settings available for Edit/replay, but stop restoring historical `thinking` values into the current per-model preference. The Thinking checkbox now continues to derive from the user's saved per-model preference.
+- [x] Add a focused Node source regression asserting that saved-turn restoration cannot write the Thinking preference, while the user toggle and Regenerate still use the current selection.
+- [ ] Run the focused Node regression and inspect failures.
+- [ ] User browser acceptance after fix, including the reported inference → enable Thinking → Regenerate → model sleeps sequence.
 
-**Status:** Reproducible user-reported UI state regression. Investigation and implementation pending.
+**Status:** Source fix and focused regression authored. Test execution and browser acceptance pending.
