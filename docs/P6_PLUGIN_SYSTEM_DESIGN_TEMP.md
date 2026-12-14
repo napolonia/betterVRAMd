@@ -167,12 +167,13 @@ Questions:
 - After validation and user confirmation, betterVRAMd copies the plugin into its managed plugin directory. The original package is left untouched.
 - Installed plugins run from the managed directory, not directly from the selected source or temporary download folder.
 - A built-in online catalog or other distribution mechanism is deferred until the end of the design process; it is not required for the initial approach.
+- Plugin updates preserve existing configuration and credentials automatically, unless a future explicitly designed migration requires user input.
 - When removing a plugin, let the user choose whether to retain or delete its configuration and credentials. Define the exact removal behavior and any safety prompts.
 - What do enable and disable mean at the global level?
 - How are versions, compatibility, dependencies, and failures represented?
 - Should components be available immediately or require an application restart?
 
-**Status:** Partially decided: begin with local plugin installation. Validate and obtain user confirmation before copying packages into betterVRAMd's managed plugin directory; run installed plugins from there and leave source packages untouched. On removal, let the user choose whether to retain or delete the plugin's configuration and credentials. Revisit catalog/online distribution after the rest of the plugin system is designed.
+**Status:** Partially decided: begin with local plugin installation. Validate and obtain user confirmation before copying packages into betterVRAMd's managed plugin directory; run installed plugins from there and leave source packages untouched. Updates preserve existing configuration and credentials automatically. On removal, let the user choose whether to retain or delete the plugin's configuration and credentials. Revisit catalog/online distribution after the rest of the plugin system is designed.
 
 ### 6. User experience
 
@@ -241,6 +242,7 @@ _To be agreed during discussion._
 | 2026-12-14 | Initial plugin installation | Start with installing plugins from local packages/files. Defer a built-in catalog or online distribution mechanism until the end of the design process. | Keep the initial implementation focused on the plugin system; decide how plugins are distributed once the core design is settled. |
 | 2026-12-14 | Installed plugin location | After validation and user confirmation, copy the plugin into betterVRAMd's managed plugin directory. Run it from there, leaving the original package untouched. | Keep installed plugin paths stable and make lifecycle management, updates, and validation predictable; never execute directly from a temporary or user-selected source folder. |
 | 2026-12-14 | Plugin removal data choice | When removing a plugin, let the user choose whether to retain or delete its configuration and credentials. | Give users control over whether a later reinstall should preserve setup, or whether plugin-related data should be removed too. |
+| 2026-12-14 | Plugin update configuration | Updating a plugin preserves its existing configuration and credentials automatically. | Avoid forcing users to reconfigure plugins after routine updates. |
 
 ## Change history
 
@@ -265,3 +267,4 @@ _To be agreed during discussion._
 - 2026-12-14: Agreed initial plugin installation will be local-only; defer a built-in catalog or online distribution mechanism until the end of the design process.
 - 2026-12-14: Agreed installed plugins are copied into betterVRAMd's managed plugin directory after validation and user confirmation. They run from that managed location; the original package remains untouched.
 - 2026-12-14: Agreed plugin removal should offer the user a choice to retain or delete its configuration and credentials.
+- 2026-12-14: Agreed plugin updates preserve existing configuration and credentials automatically.
