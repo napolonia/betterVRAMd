@@ -98,8 +98,9 @@ These are illustrative examples, not a first-release commitment:
 ### 1. Goals and scope
 
 Agreed first-milestone direction:
-
 - Deliver the general-purpose plugin foundation rather than build the system around one specific Tool.
+- Include backend MCP support in the first milestone: the MCP adapter and connection infrastructure must be able to connect to MCP servers and map their capabilities into betterVRAMd's Integration/Tool model.
+- The full Toolbox UI for adding, configuring, and managing MCP server connections may follow later; backend MCP compatibility is part of the foundation.
 - Include the end-to-end flow: install/manage plugins in Toolbox, configure Tools and Integrations, manage global availability and chat-level activation, and enforce permissions.
 - Include a small set of useful capabilities so the model can demonstrate real tool use. The initial test capabilities are:
   - **Web search**, to validate external service integration and return useful search results.
@@ -141,13 +142,13 @@ Agreed direction:
 - The model-facing availability remains simple: the model sees whether a Tool is available, not which plugin owns or shares its backing Integration.
 
 Questions:
-- Which integration types should the first version support, and in what order?
+- The first milestone includes backend MCP support through the native adapter and connection infrastructure. The full Toolbox UI for adding/configuring/managing MCP servers may follow later.
 - The application and its plugin/integration runtime are local. A Tool may connect directly to a remote service when that is its function; the remote service is the Tool's endpoint, not a separately hosted integration runtime.
 - What should a plugin package or manifest contain?
 - What configuration and lifecycle should Toolbox expose for user-added MCP servers?
 - Can a Tool select among multiple compatible Integrations, and how should that selection/fallback be configured?
 
-**Status:** Partially decided: hybrid architecture and Tool/Integration separation agreed. The application and plugin/integration runtime are local; a Tool may connect directly to remote services as its endpoint. MCP support is built in, with user-managed MCP server connections in Toolbox; its internal implementation may remain a separate modular subsystem. MCP capabilities are exposed to the model through betterVRAMd Tool definitions, not directly as an uncontrolled MCP interface. Integrations may be shared across plugins and remain available while any enabled Tool depends on them. Multiple instances may coexist for different configurations or credentials, with global defaults and chat-specific settings/overrides that inherit global values for fields not overridden. Credentials are supplied when adding/configuring the relevant plugin and consumed by its Tools through the Integration. A plugin may request further credentials later when a new Integration requires them; the user supplies them before use. Initial protocol scope, provider selection, MCP server configuration/lifecycle, and manifest details remain open.
+**Status:** Partially decided: hybrid architecture and Tool/Integration separation agreed. The application and plugin/integration runtime are local; a Tool may connect directly to remote services as its endpoint. MCP support is built in, with user-managed MCP server connections in Toolbox; its internal implementation may remain a separate modular subsystem. MCP capabilities are exposed to the model through betterVRAMd Tool definitions, not directly as an uncontrolled MCP interface. Integrations may be shared across plugins and remain available while any enabled Tool depends on them. Multiple instances may coexist for different configurations or credentials, with global defaults and chat-specific settings/overrides that inherit global values for fields not overridden. Credentials are supplied when adding/configuring the relevant plugin and consumed by its Tools through the Integration. A plugin may request further credentials later when a new Integration requires them; the user supplies them before use. Initial protocol scope, provider selection, the later MCP server-management UI, and manifest details remain open. Backend MCP adapter and connection support are included in the first milestone.
 
 ### 3. Tool execution and model interaction
 
@@ -196,7 +197,6 @@ Agreed credential-storage direction:
 - betterVRAMd uses a platform-independent credential interface backed by the native secure credential store on each operating system (Windows Credential Manager; Linux Secret Service or KWallet where available).
 - Secrets are kept separate from ordinary plugin configuration and are never exposed to the model or written to chat history/logs.
 - If a secure credential store is unavailable or cannot be unlocked, betterVRAMd reports that credentials cannot be securely stored or retrieved. It must not silently fall back to plaintext storage.
-
 
 Agreed sandboxing and access configuration:
 
@@ -297,8 +297,7 @@ Agreed persistence behavior:
 
 _To be agreed during discussion._
 
-- Do not implement executable integrations before the execution and security boundaries are designed.
-- Do not treat the current declarative catalog or dormant permission grants as proof that an execution system already exists.
+- Do not implement executable integrations before the execution and security boundaries are designed.- Do not treat the current declarative catalog or dormant permission grants as proof that an execution system already exists.
 - Do not assume that supporting MCP, arbitrary scripts, or remote APIs is required; decide scope explicitly.
 - Keep implementation proposals separate from accepted decisions.
 
@@ -306,6 +305,7 @@ _To be agreed during discussion._
 
 | Date | Topic | Decision | Reason / consequence |
 |---|---|---|---|
+| 2026-12-14 | First milestone MCP support | Include backend MCP support in the first milestone: the native adapter and connection infrastructure can connect to MCP servers and map their capabilities into betterVRAMd's Integration/Tool model. The full Toolbox UI for adding, configuring, and managing MCP servers may follow later. | Establish MCP interoperability in the foundation without making the first UI milestone depend on a complete server-management experience. |
 | 2026-12-14 | Component model | A plugin may provide Tools, Integrations, or both. Dependencies may exist between the two component types in either direction. | Keep components distinct and independently manageable without imposing a one-way dependency hierarchy. |
 | 2026-12-14 | Component dependencies | Dependencies are declared per component by the plugin. Tool A may require Integration C while Tool B does not; disabling C makes A unavailable but does not affect B. | The plugin knows and declares its components' functional requirements; avoid plugin-wide dependency coupling and manual guesswork. |
 | 2026-12-14 | In-use shutdown | Normal disable is blocked while a component is actively being used. The user can explicitly force shutdown, which terminates dependent active work before shutdown. | Avoid unexpected interruption while preserving a deliberate emergency override. |
@@ -350,6 +350,7 @@ _To be agreed during discussion._
 
 ## Change history
 
+- 2026-12-14: Agreed backend MCP adapter and connection support are part of the first milestone; the full Toolbox UI for managing MCP servers may follow later.
 - 2026-12-14: Created as a temporary working document for P6 design discussions.
 - 2026-12-14: Recorded the agreed plugin/component model and bidirectional dependency principle.
 - 2026-12-14: Recorded per-component dependencies and the normal-disable / force-shutdown behavior.
