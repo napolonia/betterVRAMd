@@ -1568,8 +1568,8 @@ class LifecycleController:
     def sleep_active_model_for_switch(self, name: str) -> None:
         """Sleep the active model before the manager takes a fresh resource snapshot.
 
-        Keeping this transition in the lifecycle controller ensures the previous
-        worker has released its GPU weights before a new model is admitted.
+        The worker retains its process while releasing GPU weights when applicable;
+        CPU-only workers make the same logical transition without a memory operation.
         """
         with self._lock:
             if self._active_model is None or self._active_model == name:
@@ -2036,7 +2036,7 @@ class LifecycleController:
                 return False
 
             try:
-                logger.info("Requesting SLEEP 2.0 for active model %s", name)
+                logger.info("Requesting model sleep for %s", name)
                 worker.sleep_model()
                 logger.info("Model %s entered sleeping state", name)
             except Exception as sleep_error:
