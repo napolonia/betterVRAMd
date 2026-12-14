@@ -2432,6 +2432,7 @@
     updateChatRequestActivity();
 
     let succeeded = false;
+    let waitForCancellationPersistence = false;
     try {
       const completion = await streamChatCompletion(
         {},
@@ -2519,6 +2520,7 @@
       succeeded = true;
     } catch (error) {
       const cancelled = Boolean(controller?.signal.aborted);
+      waitForCancellationPersistence = cancelled && Boolean(request.requestId);
       const interruption = cancelled ? "Generation cancelled." : "Retry failed: " + formatError(error);
       const visibleText = request.streamedAnswer
         ? request.streamedAnswer + "\n\n[" + interruption + "]"
@@ -2535,7 +2537,9 @@
       activeChatRequests.delete(request.localId);
       updateChatRequestActivity();
       button.disabled = false;
-      if (activeConversationId === conversationId) {
+      if (waitForCancellationPersistence) {
+        await monitorRetriedConversationRequest(request.requestId, conversationId, true);
+      } else if (activeConversationId === conversationId) {
         try {
           await loadSavedConversation(conversationId, false, "replace");
           await refreshConversationHistory();
