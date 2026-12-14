@@ -140,6 +140,7 @@ Questions:
 - How do global defaults and chat/agent-specific overrides interact with action-level approvals?
 - How are secrets and credentials stored and exposed to integrations?
 - What filesystem, network, process, and environment access is allowed?
+- How are resource scopes (such as workspace-only, selected folders, or entire-system access) configured and enforced independently of action permissions?
 - What isolation is required for first-party and third-party code?
 - How are untrusted tool descriptions and results handled?
 - How are global defaults, chat-specific overrides, one-time approvals, and remembered always-allow decisions represented and reconciled?
@@ -213,6 +214,7 @@ _To be agreed during discussion._
 | 2026-12-14 | Tool access and action permissions | Tool access is enabled by the user in Toolbox for the relevant chat/agent context. Each tool defines distinct actions with their own permissions. An action requiring approval can be approved once or set to always allow for the current chat or the specific configured agent. These remembered approvals do not apply elsewhere and are not global by default. | Separate access to a capability from authorization to perform each action, while allowing users to avoid repetitive prompts for trusted tasks without widening access elsewhere. |
 | 2026-12-14 | Permission authority | Plugins declare the capabilities they provide, their actions, and the permissions those actions require. betterVRAMd evaluates and enforces the permission policy; the user grants or denies access and approvals. Plugins cannot self-authorize, override policy, or downgrade an action's required protection. | Keep final security authority in the application and apply consistent enforcement across first-party and third-party plugins. |
 | 2026-12-14 | Destructive actions | Actions that delete or destroy data require explicit user confirmation by default. The user may explicitly choose Always allow for that action in the current chat or for a specific configured agent; the approval is scoped there and permits unattended execution without repeated prompts. | Safe by default, while allowing users to deliberately authorize trusted agents or chats to perform destructive work without interrupting them. |
+| 2026-12-14 | Resource scope | Access to user resources, such as the filesystem, is bounded separately from action permissions. For a Files tool, workspace-only access is the default; the user may explicitly add selected folders or grant broader entire-system access. Action permissions (read, write, delete, etc.) remain independently enforced within the authorized resource scope. | Limit where a tool can operate independently of what it is allowed to do, while letting the user deliberately widen the resource boundary. |
 
 ## Change history
 
@@ -225,3 +227,4 @@ _To be agreed during discussion._
 - 2026-12-14: Recorded the distinction between tool access and per-action permissions, including one-time approval and remembered always-allow decisions scoped only to the current chat or configured agent.
 - 2026-12-14: Recorded that plugins declare capabilities/actions/requirements, while betterVRAMd evaluates and enforces permissions and the user grants or denies them.
 - 2026-12-14: Recorded that destructive actions such as deletion require explicit user confirmation by default, while allowing the user to explicitly choose Always allow for the current chat or a specific configured agent, including unattended execution.
+- 2026-12-14: Recorded that resource scope is independent of action permissions, with workspace-only as the default filesystem boundary and user-configurable selected-folder or broader access.
