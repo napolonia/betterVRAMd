@@ -1597,16 +1597,6 @@ class LifecycleController:
             if previous.is_asleep:
                 return
 
-            # SLEEP 2.0 is a CUDA VMM weight transition. CPU-only placements
-            # have no VMM-backed GPU weights, so release their worker instead.
-            if getattr(self, "_model_gpu_layers", {}).get(previous_name) == 0:
-                logger.info(
-                    "Previous model %s is CPU-only; unloading it before switching",
-                    previous_name,
-                )
-                self._unload_model(previous_name)
-                return
-
             try:
                 previous.sleep_model()
             except Exception:
@@ -2043,18 +2033,6 @@ class LifecycleController:
                 )
                 if unload_on_failure:
                     self._unload_model(name)
-                return False
-
-            # CPU-only workers are not eligible for CUDA VMM SLEEP 2.0.
-            if getattr(self, "_model_gpu_layers", {}).get(name) == 0:
-                logger.info(
-                    "Model %s is CPU-only and cannot enter SLEEP 2.0",
-                    name,
-                )
-                if unload_on_failure:
-                    self._unload_model(name)
-                else:
-                    worker.quarantine("CPU-only worker cannot enter SLEEP 2.0.")
                 return False
 
             try:
