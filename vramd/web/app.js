@@ -3144,6 +3144,7 @@
               details, "small", "", "muted compact startup-model-status"
             );
           }
+          startupStatusElement.className = "muted compact startup-model-status";
           startupStatusElement.textContent = "Startup: " + statusMessage;
           notice(enabled
             ? model.name + " will be initialized and put to sleep at the next startup."
