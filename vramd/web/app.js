@@ -29,6 +29,7 @@
   let conversationHistoryOffset = 0;
   let conversationHistoryHasMore = false;
   let historySearchQuery = "";
+  let historySelectedConversationIds = new Set();
   let conversationHistoryLoaded = false;
   let conversationHistoryLoadSequence = 0;
   let conversationLoadSequence = 0;
@@ -4859,6 +4860,23 @@
       ? filtered.length + " matching · " + conversationRows.length + " loaded"
       : conversationRows.length + (conversationHistoryHasMore ? "+" : "") + " conversations loaded";
     byId("history-load-more").hidden = !conversationHistoryHasMore;
+    const selectedCount = historySelectedConversationIds.size;
+    const deleteSelected = byId("history-delete-selected");
+    const selectAll = byId("history-select-all");
+    if (deleteSelected) {
+      deleteSelected.hidden = selectedCount === 0;
+      deleteSelected.disabled = selectedCount === 0;
+      deleteSelected.textContent = selectedCount
+        ? "Delete selected (" + selectedCount + ")"
+        : "Delete selected";
+    }
+    if (selectAll) {
+      const visibleIds = filtered.map((conversation) => conversation.id);
+      const selectedVisible = visibleIds.filter((id) => historySelectedConversationIds.has(id)).length;
+      selectAll.checked = visibleIds.length > 0 && selectedVisible === visibleIds.length;
+      selectAll.indeterminate = selectedVisible > 0 && selectedVisible < visibleIds.length;
+      selectAll.disabled = visibleIds.length === 0;
+    }
     if (!filtered.length) {
       addText(area, "p", conversationRows.length
         ? "No conversations match that search." : "No saved conversations yet.", "sidebar-empty");
@@ -4875,6 +4893,14 @@
       addText(group, "h3", label, "history-group-heading");
       for (const conversation of rows) {
         const row = addText(group, "div", "", "conversation-row");
+        const selectLabel = addText(row, "label", "", "conversation-select-label");
+        const select = document.createElement("input");
+        select.type = "checkbox";
+        select.className = "conversation-select";
+        select.dataset.selectConversation = conversation.id;
+        select.checked = historySelectedConversationIds.has(conversation.id);
+        select.setAttribute("aria-label", "Select " + (conversation.title || "conversation"));
+        selectLabel.appendChild(select);
         const open = addText(row, "button", conversation.title || "New chat", "conversation-item");
         open.type = "button";
         open.dataset.previewConversation = conversation.id;
@@ -5524,6 +5550,86 @@
       event.preventDefault();
       closeHistoryPreview();
     }
+  });
+
+  byId("conversation-history").addEventListener("change", (event) => {
+    const checkbox = event.target.closest("input[data-select-conversation]");
+    if (!checkbox) return;
+    if (checkbox.checked) historySelectedConversationIds.add(checkbox.dataset.selectConversation);
+    else historySelectedConversationIds.delete(checkbox.dataset.selectConversation);
+    renderConversationHistory();
+  });
+
+  async function deleteSelectedHistoryConversations() {
+    const selectedIds = [...historySelectedConversationIds];
+    if (!selectedIds.length) return;
+    if (branchCreationInProgress) {
+      notice("Wait for the conversation branch operation to finish before deleting conversations.");
+      return;
+    }
+    if (selectedIds.includes(activeConversationId)
+      && (editingConversationMessage || chatSubmissionInProgress || chatRequestInProgress
+        || conversationLoadPending || imageReadInProgress || libraryReadInProgress)) {
+      notice("Finish or cancel the current operation before deleting the selected conversations.");
+      return;
+    }
+    const selectedRows = selectedIds
+      .map((id) => conversationRows.find((item) => item.id === id))
+      .filter(Boolean);
+    const count = selectedRows.length;
+    if (!count) {
+      historySelectedConversationIds.clear();
+      renderConversationHistory();
+      return;
+    }
+    const label = count === 1 ? "1 conversation" : count + " conversations";
+    if (!await window.betterVRAMdConfirmation.confirm(
+      "Delete " + label + " and their saved image attachments? This cannot be undone.",
+      {confirmLabel: "Delete", tone: "danger"}
+    )) return;
+
+    const deletedIds = [];
+    let failure = null;
+    for (const conversation of selectedRows) {
+      try {
+        await api("/v1/conversations/" + encodeURIComponent(conversation.id), {
+          method: "DELETE",
+        });
+        deletedIds.push(conversation.id);
+      } catch (error) {
+        failure = error;
+        break;
+      }
+    }
+    deletedIds.forEach((id) => historySelectedConversationIds.delete(id));
+    if (deletedIds.includes(activeConversationId)) resetCurrentChat();
+    if (deletedIds.includes(historyPreviewConversationId)) {
+      closeHistoryPreview({restoreFocus: false, restoreScroll: false});
+    }
+    await refreshConversationHistory();
+    if (failure) {
+      notice("Deleted " + deletedIds.length + " of " + count + " selected conversations. " + formatError(failure));
+    } else {
+      historySelectedConversationIds.clear();
+      renderConversationHistory();
+      notice("Deleted " + count + " conversation(s).");
+    }
+  }
+
+  byId("history-delete-selected").addEventListener("click", () => {
+    void deleteSelectedHistoryConversations();
+  });
+  byId("history-select-all").addEventListener("change", (event) => {
+    const query = historySearchQuery.trim().toLocaleLowerCase();
+    const visible = conversationRows.filter((conversation) =>
+      String(conversation.title || "New chat").toLocaleLowerCase().includes(query)
+    );
+    if (event.target.checked) {
+      visible.forEach((conversation) => historySelectedConversationIds.add(conversation.id));
+    } else {
+      visible.forEach((conversation) => historySelectedConversationIds.delete(conversation.id));
+    }
+    renderConversationHistory();
   });
 
   byId("conversation-history").addEventListener("click", async (event) => {
