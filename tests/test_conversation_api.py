@@ -2348,8 +2348,6 @@ def test_streaming_retry_attaches_before_queue_claim_and_persists_same_turn(tmp_
     api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
     api.start()
     api._worker_enabled = True
-    submitted = {}
-
     def retry_request(request_id, *, on_submitted, on_progress):
         assert request_id == 91
         request = SimpleNamespace(
@@ -2362,7 +2360,6 @@ def test_streaming_retry_attaches_before_queue_claim_and_persists_same_turn(tmp_
         requests[100] = request
         on_submitted(request)
         on_progress("queued", "Retry queued")
-        submitted["request"] = request
         return request
 
     manager.retry_request = retry_request
