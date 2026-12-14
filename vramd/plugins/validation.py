@@ -59,6 +59,8 @@ def _check_depth(value: Any, depth: int = 0) -> bool:
                    for key, item in value.items())
     if isinstance(value, list):
         return all(_check_depth(item, depth + 1) for item in value)
+    if isinstance(value, tuple):
+        return False
     return True
 
 
@@ -90,7 +92,7 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
         encoded = json.dumps(
             payload, ensure_ascii=False, allow_nan=False, separators=(",", ":")
         ).encode("utf-8")
-    except (TypeError, ValueError, UnicodeEncodeError) as exc:
+    except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
         raise ManifestValidationError([ManifestIssue("$", "manifest must contain only JSON-compatible values and string object keys")]) from exc
     if len(encoded) > MAX_MANIFEST_BYTES:
         raise ManifestValidationError([ManifestIssue("$", f"manifest exceeds the {MAX_MANIFEST_BYTES}-byte size limit")])
