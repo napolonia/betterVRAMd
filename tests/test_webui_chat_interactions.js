@@ -800,6 +800,7 @@ test("History supports independent conversation selection and confirmed bulk del
   assert.match(app, /Delete " \+ label \+ " and their saved image attachments\? This cannot be undone\./);
   assert.match(app, /window\.betterVRAMdConfirmation\.confirm\([\s\S]*?confirmLabel: "Delete", tone: "danger"/);
   assert.match(app, /async function deleteSelectedHistoryConversations\(\)[\s\S]*?method: "DELETE"/);
+  assert.match(app, /selectedIds\.includes\(request\.conversationId\)/);
   assert.match(app, /byId\("history-delete-selected"\)\.addEventListener\("click"/);
   assert.match(app, /byId\("history-select-all"\)\.addEventListener\("change"/);
   assert.match(app, /conversation-history"\)\.addEventListener\("change"/);
