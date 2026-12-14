@@ -2044,20 +2044,21 @@ footer { max-width: 1160px; margin: 0 auto; }
 }
 
 
-/* Per-model startup initialization preference. */
-.startup-model-preference {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.45rem;
+/* Compact per-model Auto-Init toggle in Manage. */
+.auto-init-toggle {
+  border: 1px solid var(--border);
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.auto-init-toggle.is-disabled {
   color: var(--muted);
-  font-size: 0.82rem;
-  cursor: pointer;
+  background: transparent;
 }
-.startup-model-preference input {
-  accent-color: var(--accent);
-  margin: 0;
+.auto-init-toggle.is-enabled {
+  color: #42b883;
+  border-color: #42b883;
+  background: rgba(66, 184, 131, .12);
 }
-.startup-model-preference:focus-within {
-  color: var(--accent);
+.auto-init-toggle:disabled {
+  opacity: .55;
+  cursor: wait;
 }
