@@ -424,8 +424,8 @@ User-reported focused validation after the schema-v9 migration and assistant-ans
 - [x] Preserve the existing queue drawer JSON retry endpoint; message-level streaming retry registers its subscriber and original-turn association before queue-worker wake.
 - [x] Add focused API and Node regressions for streamed retry events, subscriber/request linking, and WebUI streaming wiring.
 - [x] Focused Python API/manager and Node interaction tests: user-reported **254 passed** in the Python focused suites and **51 passed, 0 failed** in `tests/test_webui_chat_interactions.js` (2026-12-14).
-- [ ] User browser acceptance with a real model when the runtime is available. Do not request GPU/model loading while the user's hardware is unavailable.
-- **Status:** IMPLEMENTED IN SOURCE, FOCUSED SOFTWARE VALIDATION GREEN. Real-model browser acceptance remains pending; demo mode is excluded.
+- [x] User browser acceptance with a real model: user tested the retry streaming path and confirmed it works, including the normal model/status and streamed answer behavior (2026-12-14).
+- **Status:** CLOSED. Implementation, focused software validation, and real-model browser acceptance are complete; demo mode remains excluded.
 
 | Date | Area | Finding / evidence | Decision |
 |---|---|---|---|
