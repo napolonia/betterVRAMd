@@ -33,6 +33,7 @@ class FakeManager:
         self.run_calls = []
         self.executed = threading.Event()
         self.default_model = "demo"
+        self.startup_initialization_updates = []
         self.status = {
             "state": "running",
             "active_model": None,
@@ -45,6 +46,16 @@ class FakeManager:
 
     def get_status(self):
         return self.status
+
+    def set_model_startup_initialization(self, name, enabled):
+        self.startup_initialization_updates.append((name, enabled))
+        return {
+            "name": name,
+            "startup_initialize": enabled,
+            "startup_initialization_status": {
+                "status": "scheduled" if enabled else "disabled"
+            },
+        }
 
     def get_resource_status(self):
         return {"system": {"available_ram_mb": 2048}, "gpu": None}
@@ -3474,3 +3485,31 @@ def test_streaming_regenerate_rebuilds_saved_turn_after_scheduler_restart(tmp_pa
     saved_messages = database.get_conversation(conversation["id"])["messages"]
     assert any(message["content"] == "Later unrelated prompt" for message in saved_messages)
     assert any(message["content"] == "Later unrelated answer" for message in saved_messages)
+
+
+
+def test_model_startup_initialization_preference_endpoint(api_server):
+    manager, _, base = api_server
+
+    status, payload = request_json(
+        base + "/v1/models/demo/startup-initialization",
+        method="POST",
+        payload={"enabled": True},
+    )
+
+    assert status == 200
+    assert payload["data"]["startup_initialize"] is True
+    assert manager.startup_initialization_updates == [("demo", True)]
+
+
+def test_model_startup_initialization_endpoint_requires_boolean(api_server):
+    _, _, base = api_server
+
+    status, payload = request_json(
+        base + "/v1/models/demo/startup-initialization",
+        method="POST",
+        payload={"enabled": 1},
+    )
+
+    assert status == 400
+    assert "boolean" in payload["error"]["message"]
