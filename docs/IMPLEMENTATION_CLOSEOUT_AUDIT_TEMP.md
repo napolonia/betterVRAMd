@@ -512,19 +512,23 @@ The user clarified that the recent end-to-end checks were performed with an actu
 
 ### F6. Per-model startup auto-load followed by sleep
 
-**Requested behavior (2026-12-14):** Allow the user to designate one or more registered models for an automatic startup sequence: auto-load each selected model when betterVRAMd starts, then automatically put it to sleep once loading/preparation has completed.
+**Requested behavior (2026-12-14):** Allow the user to designate one or more registered models for an automatic startup sequence: initialize each selected model when betterVRAMd starts, then put it to sleep while retaining its worker for later explicit wake or inference.
 
-**Intended lifecycle:**
-- [ ] Add a per-model startup preference for the models the user wants initialized automatically.
-- [ ] On application startup, load/initialize each designated model, then transition it to the sleeping state automatically.
-- [ ] Keep the worker/model resident and available for a later explicit wake or inference; do not unload it after the startup sequence.
-- [ ] Ensure the sequence respects the one-model-awake invariant, resource admission/safety checks, and configured retained-worker limits. Multiple designated models may be initialized sequentially rather than simultaneously.
-- [ ] Define and expose startup progress/failure per model so one failed auto-load does not silently appear successful or leave startup behavior ambiguous.
-- [ ] Clarify whether the preference is stored in each model's registry metadata or in a separate startup configuration before implementation.
+**Implementation decisions:**
+- [x] Store `startup_initialize` as a per-model boolean in the existing model registry manifest. Older registry entries default to false; no manifest-version bump is required.
+- [x] Add a checkbox in the Registered models list: **Initialize at startup, then sleep**.
+- [x] Add a manager/API operation to update the preference and expose it in model-list responses.
+- [x] Run selected models sequentially after runtime services and startup metadata preparation are complete. Manager admission is enabled for this startup phase, and each model uses the normal resource-budgeted `load_model` path followed by the normal `sleep_model` path.
+- [x] Keep each successfully initialized worker resident and asleep. Do not unload it as part of this feature.
+- [x] Respect `max_retained_sleeping_workers` before starting: models beyond the configured retained-worker limit are explicitly marked skipped instead of being initialized and then evicted.
+- [x] Record per-model queued/loading/ready/failed/skipped status in manager status and model-list responses; log progress and failures. A failure for one model does not prevent later selected models from being attempted.
+- [x] Add focused registry, manager, API and WebUI source regressions.
+- [ ] Execute focused Python and JavaScript regressions, then the full suites if focused checks pass.
+- [ ] User browser acceptance and a safe startup smoke test.
 
 **Scope distinction:** This is not ordinary auto-load-and-leave-awake behavior, and it is not unload-after-startup. The requested outcome is a model worker that has been initialized during application startup and is then left resident but asleep, with its VRAM released according to the existing VMM sleep lifecycle.
 
-**Status:** Requested feature; design and implementation not started. Preserve as a distinct implementation item for the closeout audit.
+**Status:** Implementation and focused regressions authored; automated execution and user acceptance remain pending.
 
 
 ### F7. Bulk conversation deletion from History selection
