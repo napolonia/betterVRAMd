@@ -43,7 +43,10 @@ P6 design must account for the existing foundation rather than assume a blank sl
 - Global availability and chat activation are separate layers: a tool must be globally enabled/allowed before it can be activated in a chat.
 - Adding a plugin does not automatically make its capabilities active in every chat.
 - Global settings act as defaults; users can customize/override the relevant settings for an individual chat.
-- A plugin/tool may request user permission for a particular capability or operation when used in a chat. The exact permission granularity, persistence, and approval flow remain to be designed.
+- Tool access and action authorization are separate. A tool must first be made available globally and activated for the relevant chat or agent; that does not automatically authorize every action the tool can perform.
+- Each tool defines its own actions, and permissions are assigned per action. For example, a Files tool could distinguish reading, writing, and deleting; web search would be an action of its relevant tool.
+- When an action requires approval, the user may approve it once or choose to always allow it within the applicable scope (for example, always allow web searches in a particular chat).
+- The user must be able to review and revoke remembered approvals. The exact scope hierarchy and approval UX remain to be designed.
 - Chat-specific settings must not silently change the global defaults or affect other conversations.
 
 **Reason / consequence:** Users configure plugins centrally, then tailor their use and permissions for each conversation without changing the global setup.
@@ -118,7 +121,9 @@ Questions:
 - Can the user invoke tools manually as well as make them available to the model?
 - Can the model request tool execution during a conversation?
 - What does the global agent-use setting enable or restrict?
-- Which operations require explicit user approval, and can approvals be remembered per chat?
+- Which actions require approval by default, and which may be configured as always allowed?
+- What scopes can remembered approvals apply to (one operation, session, chat, agent, or global)?
+- How are action permissions declared by a tool and presented to the user?
 - How are arguments validated, results returned, and failures handled?
 - What limits apply to execution time, output size, retries, and concurrency?
 
@@ -126,13 +131,14 @@ Questions:
 
 ### 4. Permissions and security boundaries
 
-- How are permissions declared, granted, reviewed, and revoked?
-- Are permissions scoped to an integration, individual tools, conversations, or sessions?
+- How are tool access and per-action permissions declared, granted, reviewed, and revoked?
+- What is the scope hierarchy for remembered approvals (one operation, session, chat, agent, or global)?
+- How do global defaults and chat/agent-specific overrides interact with action-level approvals?
 - How are secrets and credentials stored and exposed to integrations?
 - What filesystem, network, process, and environment access is allowed?
 - What isolation is required for first-party and third-party code?
 - How are untrusted tool descriptions and results handled?
-- How are global defaults, chat-specific overrides, and one-time approvals represented and reconciled?
+- How are global defaults, chat-specific overrides, one-time approvals, and remembered always-allow decisions represented and reconciled?
 
 **Status:** Open
 
@@ -153,7 +159,7 @@ Questions:
 - How are global chat-use and agent-use settings represented?
 - How does the existing chat Tools button show and activate/deactivate tools for the current conversation?
 - How are global defaults and chat-specific customizations presented?
-- How does a user inspect and approve a model-requested tool call?
+- How does a user inspect and approve a model-requested action, including choosing once or always for the applicable scope?
 - How are tool calls and results represented in chat and history?
 
 **Status:** Open
@@ -200,6 +206,7 @@ _To be agreed during discussion._
 | 2026-12-14 | Third-party support | Third-party plugins may be supported in the future; the design should allow for them. | Keep the architecture open to external contributions without requiring them for the initial implementation. |
 | 2026-12-14 | Global defaults and chat overrides | Global plugin settings provide defaults; individual chats may customize the relevant settings without changing global defaults or other chats. A plugin/tool may request permission for a specific capability or operation; exact approval rules remain open. | Allow chat-specific control and consent while retaining central configuration. |
 | 2026-12-14 | Agent access boundary | A user-started agent gets the tools selected by the user. An agent started from a chat is limited to the tools and permissions available to that parent chat; it cannot expand its own access. | Keep agent capabilities within the user's explicitly granted boundary. |
+| 2026-12-14 | Tool access and action permissions | Tool access is enabled by the user in Toolbox for the relevant chat/agent context. Each tool defines distinct actions with their own permissions. An action requiring approval can be approved once or set to always allow within an applicable scope. | Separate access to a capability from authorization to perform each action, while allowing users to avoid repetitive prompts for trusted tasks. |
 
 ## Change history
 
@@ -209,3 +216,4 @@ _To be agreed during discussion._
 - 2026-12-14: Recorded that the plugin declares component dependencies.
 - 2026-12-14: Adopted Toolbox as the user-facing workspace name, with plugins as installable packages; recorded global settings and per-chat activation via the existing Tools button.
 - 2026-12-14: Recorded global defaults with chat-specific customization and the agent access boundary inherited from the parent chat.
+- 2026-12-14: Recorded the distinction between tool access and per-action permissions, including one-time approval and remembered always-allow decisions within a scope.
