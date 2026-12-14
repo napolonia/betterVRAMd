@@ -160,6 +160,11 @@ Agreed direction:
 - Tool activity is visible in the conversation, including what the model is doing and whether the operation is running, completed, or failed.
 - Raw tool responses are hidden by default and can be expanded by the user within the chat when desired.
 - Tool calls and their results are first-class conversation events, not merely temporary UI decorations. They are retained as part of the conversation history so continuation and regeneration can account for them.
+- Tool activity, calls, and results remain saved in the chat after application restart. Saving an event does not mean executing it again: retained tool activity is historical context, not a queued command.
+- Completed operations remain in conversation history with their results.
+- Pending approvals do not execute after restart; the user must approve again.
+- Operations still running when the application closes are recorded as interrupted and are not automatically resumed.
+- Retained tool activity is not automatically re-run after restart. A user may explicitly ask the model to run an operation again.
 
 Questions still open:
 - Can the user invoke tools manually as well as make them available to the model?
@@ -219,6 +224,14 @@ Questions still open:
 **Status:** Open
 
 ### 7. API, configuration, and persistence
+
+Agreed persistence behavior:
+
+- Persist tool activity, calls, and results as part of the chat history.
+- Completed operations remain available with their results.
+- Pending approvals must be requested again after restart; they are never implicitly approved or executed.
+- Operations active during shutdown are recorded as interrupted and are not resumed automatically.
+- Saved tool activity is historical context only. It must not execute again unless the user explicitly asks to rerun it.
 
 - Which entities need persistent records?
 - What API operations are required?
@@ -281,6 +294,7 @@ _To be agreed during discussion._
 | 2026-12-14 | Tool operation cancellation | Provide graceful Cancel for running operations where supported, with Force Quit as a separate escalation when cancellation is ineffective or immediate termination is needed. These operation controls are distinct from shutting down the Tool or Integration component. | Let users stop long-running or stuck work without conflating operation control with component lifecycle management. |
 | 2026-12-14 | Approval prompt layout | Show the Tool name and requested Action, with a collapsed Tool call section that expands to reveal the raw JSON arguments. Offer Allow once, Always allow (scoped to the current chat or specific configured agent), and Deny. | Keep approval prompts compact while allowing users to inspect exactly what the model is requesting before authorizing it. |
 | 2026-12-14 | Tool and model responsibility | Initial Tools are created and maintained by the betterVRAMd developers, who control their implementation and success/failure reporting. The model interprets results, errors, and unexpected output, decides what to do next, and explains the outcome. betterVRAMd enforces execution safeguards, including time/resource limits, cancellation, permission/scope checks, and safe interruption handling, without adding a separate result-interpretation or reasoning layer. | Keep execution responsibilities distinct from model reasoning while ensuring the application detects and reports failures in the execution infrastructure. |
+| 2026-12-14 | Tool activity persistence and restart behavior | Tool activity, calls, and results are saved in chat history. Completed operations remain with their results; pending approvals must be requested again; running operations are marked interrupted on shutdown. Saved activity is not automatically executed again and only reruns when the user explicitly asks. | Preserve conversation context across restarts without accidentally repeating operations or treating historical events as commands. |
 
 ## Change history
 
@@ -312,3 +326,4 @@ _To be agreed during discussion._
 - 2026-12-14: Agreed running Tool operations should support graceful Cancel where possible, with Force Quit as a separate escalation when cancellation is ineffective or immediate termination is needed. These controls are distinct from component Force Shutdown.
 - 2026-12-14: Agreed approval prompts should show the Tool and Action, with a collapsed expandable Tool call containing the raw JSON arguments, plus Allow once, scoped Always allow, and Deny choices.
 - 2026-12-14: Clarified responsibility boundaries: initial Tools are created and maintained by the betterVRAMd developers, who control their implementation and success/failure reporting. The model interprets outputs and decides how to proceed. betterVRAMd enforces execution safeguards (time/resource limits, cancellation, permission/scope checks, and safe interruption handling) without duplicating model reasoning.
+- 2026-12-14: Agreed tool activity, calls, and results persist in chat history. Completed operations remain saved; pending approvals require fresh approval after restart; in-progress operations are marked interrupted and never resume or rerun automatically. The user may explicitly ask to rerun an operation.
