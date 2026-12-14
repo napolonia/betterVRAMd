@@ -1931,9 +1931,11 @@ def test_startup_selected_models_are_initialized_then_slept_in_registry_order(ma
     manager.load_model = Mock(side_effect=lambda name, progress_callback=None: events.append(("load", name)))
     manager.sleep_model = Mock(side_effect=lambda name: events.append(("sleep", name)) or True)
     manager._startup_initialization_status = {}
+    manager.lifecycle.active_model = None
 
     manager._initialize_startup_models()
 
+    manager.lifecycle.restore_active_model_selection.assert_called_once_with(None)
     assert events == [("load", "alpha"), ("sleep", "alpha"), ("load", "beta"), ("sleep", "beta")]
     assert manager._startup_initialization_status["alpha"]["status"] == "ready"
     assert manager._startup_initialization_status["beta"]["status"] == "ready"
