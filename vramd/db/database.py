@@ -31,7 +31,7 @@ class ConversationOperationConflictError(ConversationDatabaseError):
 class ConversationDatabase:
     """Persist conversations independently of volatile scheduler history."""
 
-    SCHEMA_VERSION = 9
+    SCHEMA_VERSION = 10
     MESSAGE_ROLES = frozenset({"system", "developer", "user", "assistant"})
 
     def __init__(self, database_file: Path | str):
@@ -242,6 +242,10 @@ class ConversationDatabase:
                         )
                         """
                     )
+                if version < 10:
+                    connection.execute(
+                        "ALTER TABLE messages ADD COLUMN retry_context_json TEXT"
+                    )
                 connection.execute(f"PRAGMA user_version = {self.SCHEMA_VERSION}")
                 connection.commit()
             except Exception:
@@ -315,7 +319,10 @@ class ConversationDatabase:
             return None
         if not isinstance(options, dict):
             raise TypeError("Generation options must be an object.")
-        allowed = {"model", "max_tokens", "temperature", "top_p", "thinking"}
+        allowed = {
+            "model", "max_tokens", "temperature", "top_p", "thinking",
+            "stop", "timeout", "force",
+        }
         if set(options) - allowed:
             raise ValueError("Generation options contain unsupported fields.")
         normalized: dict[str, Any] = {}
@@ -343,7 +350,75 @@ class ConversationDatabase:
             if not isinstance(options["thinking"], bool):
                 raise ValueError("Generation option thinking must be boolean.")
             normalized["thinking"] = options["thinking"]
+        if "stop" in options:
+            stop = options["stop"]
+            if stop is not None and (
+                not isinstance(stop, list)
+                or not all(isinstance(item, str) and item for item in stop)
+            ):
+                raise ValueError("Generation option stop must be a list of non-empty strings or null.")
+            normalized["stop"] = stop
+        if "timeout" in options:
+            timeout = options["timeout"]
+            if timeout is not None and (
+                isinstance(timeout, bool)
+                or not isinstance(timeout, (int, float))
+                or not math.isfinite(float(timeout))
+                or float(timeout) <= 0
+            ):
+                raise ValueError("Generation option timeout must be a positive finite number or null.")
+            normalized["timeout"] = float(timeout) if timeout is not None else None
+        if "force" in options:
+            if not isinstance(options["force"], bool):
+                raise ValueError("Generation option force must be boolean.")
+            normalized["force"] = options["force"]
         return json.dumps(normalized, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+    @staticmethod
+    def _serialize_retry_context(context: dict[str, Any] | None) -> str | None:
+        """Validate the exact user-selected context needed to replay a turn."""
+        if context is None:
+            return None
+        if not isinstance(context, dict) or set(context) != {
+            "client_message_ids", "image_context_attachment_ids"
+        }:
+            raise ValueError("Retry context must contain selected message and image attachment IDs.")
+        client_ids = context["client_message_ids"]
+        image_ids = context["image_context_attachment_ids"]
+        if (
+            not isinstance(client_ids, list)
+            or not client_ids
+            or len(client_ids) > 128
+            or any(
+                not isinstance(item, str) or not item.strip() or len(item) > 128
+                for item in client_ids
+            )
+            or len(set(client_ids)) != len(client_ids)
+        ):
+            raise ValueError("Retry context message IDs must be a non-empty unique list.")
+        if image_ids is not None and (
+            not isinstance(image_ids, list)
+            or len(image_ids) > 20
+            or any(
+                not isinstance(item, str)
+                or len(item) != 32
+                or any(char not in "0123456789abcdef" for char in item)
+                for item in image_ids
+            )
+            or len(set(image_ids)) != len(image_ids)
+        ):
+            raise ValueError("Retry context image IDs must be a unique list of valid attachment IDs.")
+        return json.dumps(
+            {
+                "client_message_ids": list(client_ids),
+                "image_context_attachment_ids": (
+                    list(image_ids) if image_ids is not None else None
+                ),
+            },
+            ensure_ascii=False,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
 
     @staticmethod
     def _serialize_generation_metadata(metadata: dict[str, Any] | None) -> str | None:
@@ -471,6 +546,11 @@ class ConversationDatabase:
             "generation_metadata": (
                 json.loads(row["generation_metadata_json"])
                 if "generation_metadata_json" in row.keys() and row["generation_metadata_json"] is not None
+                else None
+            ),
+            "retry_context": (
+                json.loads(row["retry_context_json"])
+                if "retry_context_json" in row.keys() and row["retry_context_json"] is not None
                 else None
             ),
         }
@@ -620,6 +700,7 @@ class ConversationDatabase:
         client_message_id: str | None = None,
         generation_options: dict[str, Any] | None = None,
         generation_metadata: dict[str, Any] | None = None,
+        retry_context: dict[str, Any] | None = None,
         insert_after_request_id: str | int | None = None,
     ) -> dict[str, Any]:
         if not isinstance(role, str) or role not in self.MESSAGE_ROLES:
@@ -627,10 +708,13 @@ class ConversationDatabase:
         content_json = self._serialize_content(content)
         generation_options_json = self._serialize_generation_options(generation_options)
         generation_metadata_json = self._serialize_generation_metadata(generation_metadata)
+        retry_context_json = self._serialize_retry_context(retry_context)
         if generation_options_json is not None and role != "user":
             raise ValueError("Generation options may be stored only on user messages.")
         if generation_metadata_json is not None and role != "assistant":
             raise ValueError("Generation metadata may be stored only on assistant messages.")
+        if retry_context_json is not None and role != "user":
+            raise ValueError("Retry context may be stored only on user messages.")
         if generation_metadata_json is not None:
             parsed_content = json.loads(content_json)
             if isinstance(parsed_content, dict) and parsed_content.get("status") is not None:
@@ -696,6 +780,11 @@ class ConversationDatabase:
                         existing["role"] != role
                         or existing["content_json"] != content_json
                         or existing["generation_options_json"] != generation_options_json
+                        or (
+                            existing["retry_context_json"] is not None
+                            and retry_context_json is not None
+                            and existing["retry_context_json"] != retry_context_json
+                        )
                     ):
                         connection.rollback()
                         raise ValueError(
@@ -711,6 +800,14 @@ class ConversationDatabase:
                         raise ValueError(
                             "Client message ID was already used with different generation metadata."
                         )
+                    if existing["retry_context_json"] is None and retry_context_json is not None:
+                        connection.execute(
+                            "UPDATE messages SET retry_context_json = ? WHERE id = ?",
+                            (retry_context_json, existing["id"]),
+                        )
+                        existing = connection.execute(
+                            "SELECT * FROM messages WHERE id = ?", (existing["id"],)
+                        ).fetchone()
                     if existing_metadata is None and generation_metadata_json is not None:
                         connection.execute(
                             "UPDATE messages SET generation_metadata_json = ? WHERE id = ?",
@@ -816,8 +913,8 @@ class ConversationDatabase:
                 INSERT INTO messages(
                     id, conversation_id, position, role, content_json,
                     created_at, request_id, client_message_id, generation_options_json,
-                    generation_metadata_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    generation_metadata_json, retry_context_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     message_id,
@@ -830,6 +927,7 @@ class ConversationDatabase:
                     client_message_id,
                     generation_options_json,
                     generation_metadata_json,
+                    retry_context_json,
                 ),
             )
             connection.execute(
@@ -1245,8 +1343,9 @@ class ConversationDatabase:
                     INSERT INTO messages(
                         id, conversation_id, position, role, content_json,
                         created_at, request_id, client_message_id,
-                        generation_options_json, generation_metadata_json
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        generation_options_json, generation_metadata_json,
+                        retry_context_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         uuid.uuid4().hex,
@@ -1263,6 +1362,7 @@ class ConversationDatabase:
                         ),
                         self._serialize_generation_metadata(message.get("generation_metadata"))
                         if message["role"] == "assistant" else None,
+                        None,  # Branch copies receive newly selected retry context.
                     ),
                 )
             connection.execute(

@@ -3329,3 +3329,137 @@ def test_model_calibration_endpoint_invokes_shared_manager_workflow(api_server):
     assert payload["data"]["status"] == "active"
     assert payload["data"]["profile_id"] == "auto-fixture"
     assert calls == ["vision-model"]
+
+
+
+def test_streaming_regenerate_rebuilds_saved_turn_after_scheduler_restart(tmp_path):
+    manager = FakeManager()
+    database = ConversationDatabase(tmp_path / "restart-regenerate.sqlite3")
+    manager.conversation_database = database
+    manager.attachment_store = object()
+    conversation = database.create_conversation("Restart regeneration")
+
+    prior = database.append_message(
+        conversation["id"], "user", "Earlier selected prompt",
+        client_message_id="client-prior",
+    )
+    database.link_message_to_request(conversation["id"], prior["id"], 41)
+    database.append_assistant_response(
+        conversation["id"], "Earlier selected answer", request_id=41
+    )
+    current = database.append_message(
+        conversation["id"],
+        "user",
+        "Original prompt with an image-free attachment context",
+        client_message_id="client-current",
+        generation_options={
+            "model": "qwen-test",
+            "max_tokens": 777,
+            "temperature": 0.4,
+            "top_p": 0.85,
+            "thinking": True,
+            "stop": ["END"],
+            "timeout": 42.5,
+            "force": True,
+        },
+        retry_context={
+            "client_message_ids": ["client-prior", "client-current"],
+            "image_context_attachment_ids": None,
+        },
+    )
+    database.link_message_to_request(conversation["id"], current["id"], 42)
+    database.append_assistant_response(
+        conversation["id"], "Original answer", request_id=42
+    )
+    later = database.append_message(
+        conversation["id"], "user", "Later unrelated prompt",
+        client_message_id="client-later",
+    )
+    database.link_message_to_request(conversation["id"], later["id"], 43)
+    database.append_assistant_response(
+        conversation["id"], "Later unrelated answer", request_id=43
+    )
+
+    submitted = {}
+
+    def submit_request(**kwargs):
+        request = SimpleNamespace(
+            request_id=88,
+            model_name=kwargs["model_name"],
+            status=RequestStatus.QUEUED,
+            messages=tuple(
+                (message["role"], message["content"])
+                for message in (kwargs.get("messages") or [])
+            ),
+            max_tokens=kwargs["max_tokens"],
+            temperature=kwargs["temperature"],
+            top_p=kwargs["top_p"],
+            stop=kwargs["stop"],
+            timeout=kwargs["timeout"],
+            force=kwargs["force"],
+            thinking=kwargs["thinking"],
+            result=None,
+            error=None,
+        )
+        submitted.update(kwargs)
+        manager.requests = [request]
+        kwargs["on_submitted"](request)
+        return request
+
+    manager.submit_request = submit_request
+
+    def execute_next(*, on_token=None, on_event=None, on_request_started=None, prepare_request=None):
+        request = getattr(manager, "requests", [None])[0]
+        if request is None or request.status != RequestStatus.QUEUED:
+            return None
+        prepare_request(request)
+        manager.prepared_messages = request.messages
+        request.status = RequestStatus.RUNNING
+        on_request_started(request.request_id)
+        on_event("thinking", "Recovered reasoning")
+        on_event("content", "Regenerated answer")
+        request.result = InferenceResult(
+            text="Regenerated answer",
+            prompt_tokens=8,
+            completion_tokens=3,
+            finish_reason="stop",
+            generation_tokens_per_second=20.0,
+        )
+        request.status = RequestStatus.COMPLETED
+        return request
+
+    manager.execute_next = execute_next
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=True)
+    api.start()
+    host, port = api.address
+    request = urllib.request.Request(
+        f"http://{host}:{port}/v1/requests/42/retry/stream",
+        data=b"{}",
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            stream = response.read().decode("utf-8")
+    finally:
+        api.stop()
+
+    assert "Regenerated answer" in stream
+    assert "Recovered reasoning" in stream
+    assert submitted["model_name"] == "qwen-test"
+    assert submitted["max_tokens"] == 777
+    assert submitted["temperature"] == 0.4
+    assert submitted["top_p"] == 0.85
+    assert submitted["stop"] == ["END"]
+    assert submitted["timeout"] == 42.5
+    assert submitted["force"] is True
+    assert submitted["thinking"] is True
+    assert manager.prepared_messages == (
+        ("user", "Earlier selected prompt"),
+        ("assistant", "Earlier selected answer"),
+        ("user", "Original prompt with an image-free attachment context"),
+    )
+    assert database.get_message_by_request(88)["id"] == current["id"]
+    saved_messages = database.get_conversation(conversation["id"])["messages"]
+    assert any(message["content"] == "Later unrelated prompt" for message in saved_messages)
+    assert any(message["content"] == "Later unrelated answer" for message in saved_messages)

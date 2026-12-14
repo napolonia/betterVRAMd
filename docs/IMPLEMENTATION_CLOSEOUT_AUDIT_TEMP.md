@@ -482,3 +482,27 @@ The user clarified that the recent end-to-end checks were performed with an actu
 - [x] Exclude quarantined workers from the healthy resident indicator.
 - [x] Add a Node regression covering running/sleeping state selection, accessibility labels, fixed indicator width, and model-name truncation.
 - **Status:** Implementation and automated regression authored. Browser acceptance remains pending.
+
+
+
+### F5. Restart-safe Regenerate from persisted conversation inputs (2026-12-14)
+
+**Observed failure:** A saved assistant answer remains visible after application restart, but message-level Regenerate fails because its original scheduler request and the request-scoped context cache are in memory only. The existing streaming retry endpoint looked up the old request with `manager.get_request()`, then delegated to `manager.retry_request()`. Neither operation can recover a request after scheduler history is recreated.
+
+**Durable data gap:** User messages already store model, max tokens, temperature, top-p, and thinking settings, plus links to every assistant attempt. They did not store the original selected context-message IDs or explicit image-context attachment IDs. The full scheduler request also carried stop, timeout, and force settings that were not all represented in the conversation record.
+
+**Implementation added to source:**
+- [x] SQLite schema v10 adds `messages.retry_context_json`, preserving the exact selected user-turn IDs and optional explicit image attachment IDs on the originating user message.
+- [x] Persist the complete generation settings needed for replay: model, max tokens, temperature, top-p, thinking, stop, timeout, and force.
+- [x] Preserve the original in-session path: when the scheduler still has the request, Regenerate continues to use `manager.retry_request()`.
+- [x] Add a durable fallback to the message-level streaming retry endpoint: when the scheduler request is absent, recover the user turn, settings, and selected context from SQLite, then submit a fresh scheduler request linked to the same user message.
+- [x] Reuse the existing queue-worker context preparation so managed attachments and image filtering are rebuilt from durable conversation records before inference. The replay is limited to the stored selected context; later conversation messages are not implicitly added.
+- [x] Link the fresh scheduler request as another attempt on the original user message. The normal worker terminal-persistence path inserts its assistant result after earlier attempts, leaving later conversation messages intact.
+- [x] Add focused database persistence/migration coverage and API regressions for stored replay inputs and scheduler-restart regeneration with a selected earlier context and later messages present.
+- [ ] Run focused Python regressions and inspect any failures before claiming validation.
+- [ ] Run the complete Python and JavaScript suites after focused validation.
+- [ ] User real-model browser acceptance after application restart, including text and image/attachment context.
+
+**Compatibility boundary:** Existing conversations migrate safely, but turns created before retry-context persistence have no trustworthy record of their original context selection. Regenerate must reject those turns with a clear conflict response rather than guessing by replaying the entire conversation. Newly submitted turns persist the information required for restart-safe regeneration.
+
+**Status:** Implementation and regression tests authored in source; validation and real-model acceptance pending. This item does not reopen the already accepted F3 streaming behavior.

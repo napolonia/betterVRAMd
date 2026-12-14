@@ -811,3 +811,67 @@ def test_queued_turn_context_rejects_ids_outside_conversation_order(tmp_path: Pa
             ["client-current", "client-first"],
             "client-first",
         )
+
+
+
+def test_retry_inputs_survive_database_reopen(tmp_path):
+    database_path = tmp_path / "retry-inputs.sqlite3"
+    database = ConversationDatabase(database_path)
+    conversation = database.create_conversation("Durable retry inputs")
+    context = {
+        "client_message_ids": ["client-first", "client-current"],
+        "image_context_attachment_ids": ["a" * 32],
+    }
+    options = {
+        "model": "qwen-test",
+        "max_tokens": 777,
+        "temperature": 0.4,
+        "top_p": 0.85,
+        "thinking": True,
+        "stop": ["END"],
+        "timeout": 42.5,
+        "force": True,
+    }
+    saved = database.append_message(
+        conversation["id"],
+        "user",
+        "Original prompt",
+        client_message_id="client-current",
+        generation_options=options,
+        retry_context=context,
+    )
+
+    reopened = ConversationDatabase(database_path)
+    restored = reopened.get_conversation(conversation["id"])["messages"][0]
+
+    assert reopened.SCHEMA_VERSION == 10
+    assert saved["retry_context"] == context
+    assert restored["retry_context"] == context
+    assert restored["generation_options"] == options
+
+
+def test_retry_context_is_restricted_to_valid_user_turn_metadata(tmp_path):
+    database = ConversationDatabase(tmp_path / "retry-context-validation.sqlite3")
+    conversation = database.create_conversation("Retry context validation")
+
+    with pytest.raises(ValueError, match="valid attachment IDs"):
+        database.append_message(
+            conversation["id"],
+            "user",
+            "Prompt",
+            retry_context={
+                "client_message_ids": ["client-current"],
+                "image_context_attachment_ids": ["not-an-attachment-id"],
+            },
+        )
+
+    with pytest.raises(ValueError, match="only on user messages"):
+        database.append_message(
+            conversation["id"],
+            "assistant",
+            "Answer",
+            retry_context={
+                "client_message_ids": ["client-current"],
+                "image_context_attachment_ids": None,
+            },
+        )

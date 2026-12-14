@@ -1373,25 +1373,15 @@ class BetterVRAMdAPI:
                     raise ApiRequestError(400, "The SSE response path requires 'stream': true.")
 
                 retry_request = None
+                persisted_retry = False
                 original_user_message = None
                 original_context = None
+                database = getattr(owner.manager, "conversation_database", None)
                 if retry_request_id is not None:
                     if path != "/v1/chat/completions" or not owner._worker_enabled:
                         raise ApiRequestError(
                             501, "Streaming retries require the scheduler-backed chat worker."
                         )
-                    try:
-                        retry_request = owner.manager.get_request(retry_request_id)
-                    except (KeyError, LookupError) as exc:
-                        raise ApiRequestError(404, "Request not found.") from exc
-                    retry_status = getattr(
-                        retry_request.status, "value", retry_request.status
-                    )
-                    if retry_status not in {"completed", "failed", "cancelled"}:
-                        raise ApiRequestError(
-                            409, "Only completed, failed, or cancelled requests can be retried."
-                        )
-                    database = getattr(owner.manager, "conversation_database", None)
                     original_user_message = (
                         database.get_message_by_request(
                             retry_request_id, include_backups=True
@@ -1403,24 +1393,69 @@ class BetterVRAMdAPI:
                             409,
                             "This request belongs to a preserved conversation backup. Restore that backup before retrying it.",
                         )
-                    with owner._queued_conversation_contexts_lock:
-                        original_context = owner._queued_conversation_contexts.get(
-                            retry_request_id
+                    try:
+                        retry_request = owner.manager.get_request(retry_request_id)
+                    except (KeyError, LookupError):
+                        if original_user_message is None:
+                            raise ApiRequestError(404, "Request not found.")
+                        saved_options = original_user_message.get("generation_options") or {}
+                        saved_context = original_user_message.get("retry_context")
+                        if not isinstance(saved_context, dict):
+                            raise ApiRequestError(
+                                409,
+                                "This saved turn predates retry-context persistence and cannot be regenerated without guessing its original context.",
+                            )
+                        model = saved_options.get("model")
+                        if not isinstance(model, str) or not model.strip():
+                            raise ApiRequestError(
+                                409, "The saved turn does not contain its original model."
+                            )
+                        persisted_retry = True
+                        original_context = {
+                            "conversation_id": original_user_message["conversation_id"],
+                            "current_client_message_id": original_user_message["client_message_id"],
+                            "client_message_ids": list(saved_context["client_message_ids"]),
+                            "image_context_attachment_ids": (
+                                list(saved_context["image_context_attachment_ids"])
+                                if saved_context["image_context_attachment_ids"] is not None
+                                else None
+                            ),
+                        }
+                        options = {
+                            "max_tokens": saved_options.get("max_tokens", 512),
+                            "temperature": saved_options.get("temperature", 0.7),
+                            "top_p": saved_options.get("top_p", 0.95),
+                            "stop": saved_options.get("stop"),
+                            "timeout": saved_options.get("timeout"),
+                            "force": saved_options.get("force", False),
+                            "thinking": saved_options.get("thinking"),
+                        }
+                    else:
+                        retry_status = getattr(
+                            retry_request.status, "value", retry_request.status
                         )
-                        original_context = (
-                            dict(original_context)
-                            if original_context is not None else None
-                        )
-                    model = retry_request.model_name
-                    options = {
-                        "max_tokens": retry_request.max_tokens,
-                        "temperature": retry_request.temperature,
-                        "top_p": retry_request.top_p,
-                        "stop": retry_request.stop,
-                        "timeout": retry_request.timeout,
-                        "force": retry_request.force,
-                        "thinking": retry_request.thinking,
-                    }
+                        if retry_status not in {"completed", "failed", "cancelled"}:
+                            raise ApiRequestError(
+                                409, "Only completed, failed, or cancelled requests can be retried."
+                            )
+                        with owner._queued_conversation_contexts_lock:
+                            original_context = owner._queued_conversation_contexts.get(
+                                retry_request_id
+                            )
+                            original_context = (
+                                dict(original_context)
+                                if original_context is not None else None
+                            )
+                        model = retry_request.model_name
+                        options = {
+                            "max_tokens": retry_request.max_tokens,
+                            "temperature": retry_request.temperature,
+                            "top_p": retry_request.top_p,
+                            "stop": retry_request.stop,
+                            "timeout": retry_request.timeout,
+                            "force": retry_request.force,
+                            "thinking": retry_request.thinking,
+                        }
                 else:
                     model = payload.get("model")
                     if model is not None and (
@@ -1452,6 +1487,11 @@ class BetterVRAMdAPI:
                         ]
                         if retry_request.messages is not None else None
                     )
+                    prompt = None
+                elif is_chat and persisted_retry:
+                    # The queue worker rebuilds the exact selected turn from
+                    # SQLite and managed attachments before inference.
+                    messages = []
                     prompt = None
                 elif is_chat:
                     try:
@@ -1567,13 +1607,18 @@ class BetterVRAMdAPI:
                         )
                 conversation_turn = (
                     owner._prepare_persistent_conversation_turn(
-                        payload, model_name=response_model, options=options
+                        payload,
+                        model_name=response_model,
+                        options=options,
+                        context_client_message_ids=context_client_message_ids,
+                        image_context_attachment_ids=image_context_attachment_ids,
                     )
                     if is_chat and retry_request is None else None
                 )
                 queued_context_client_message_ids = (
                     original_context.get("client_message_ids", [])
-                    if retry_request is not None and original_context is not None
+                    if (retry_request is not None or persisted_retry)
+                    and original_context is not None
                     else context_client_message_ids
                 )
                 if image_context_attachment_ids is not None:
@@ -1796,13 +1841,23 @@ class BetterVRAMdAPI:
                     def submit_retry(on_submitted: Any, on_progress: Any) -> Any:
                         def register_retry(submitted: Any) -> None:
                             if original_user_message is not None:
-                                owner.manager.conversation_database.link_message_to_request(
+                                database.link_message_to_request(
                                     original_user_message["conversation_id"],
                                     original_user_message["id"],
                                     submitted.request_id,
                                 )
                             on_submitted(submitted)
 
+                        if persisted_retry:
+                            return owner.manager.submit_request(
+                                model_name=response_model,
+                                prompt=None,
+                                messages=messages,
+                                priority=payload.get("priority", 0),
+                                on_submitted=register_retry,
+                                on_progress=on_progress,
+                                **options,
+                            )
                         return owner.manager.retry_request(
                             retry_request_id,
                             on_submitted=register_retry,
@@ -1842,7 +1897,7 @@ class BetterVRAMdAPI:
                             on_request_started=request_started,
                             conversation_context=(
                                 original_context
-                                if retry_request is not None
+                                if (retry_request is not None or persisted_retry)
                                 else {
                                     "conversation_id": conversation_turn["user_message"]["conversation_id"],
                                     "current_client_message_id": conversation_turn["client_message_id"],
@@ -1861,7 +1916,7 @@ class BetterVRAMdAPI:
                             on_event=emit_event,
                             on_progress=emit_progress,
                             submit_operation=(
-                                submit_retry if retry_request is not None else None
+                                submit_retry if (retry_request is not None or persisted_retry) else None
                             ),
                             is_disconnected=lambda: state["disconnected"],
                             write_keepalive=write_keepalive,
@@ -4162,6 +4217,8 @@ class BetterVRAMdAPI:
         *,
         model_name: str | None = None,
         options: dict[str, Any] | None = None,
+        context_client_message_ids: list[str] | None = None,
+        image_context_attachment_ids: list[str] | None = None,
     ) -> dict[str, Any] | None:
         """Validate and durably append the user message for a streamed turn."""
         fields = {"conversation_id", "client_message_id", "conversation_content"}
@@ -4248,7 +4305,20 @@ class BetterVRAMdAPI:
                     if isinstance(saved_options.get("thinking"), bool)
                     else {}
                 ),
+                "stop": saved_options.get("stop"),
+                "timeout": saved_options.get("timeout"),
+                "force": saved_options.get("force", False),
             }
+            retry_context = (
+                {
+                    "client_message_ids": list(context_client_message_ids),
+                    "image_context_attachment_ids": (
+                        list(image_context_attachment_ids)
+                        if image_context_attachment_ids is not None else None
+                    ),
+                }
+                if context_client_message_ids is not None else None
+            )
             if (
                 existing is not None
                 and client_message_id.startswith("branch-")
@@ -4266,6 +4336,7 @@ class BetterVRAMdAPI:
                 content,
                 client_message_id=client_message_id,
                 generation_options=generation_options,
+                retry_context=retry_context,
             )
             claim_id = f"pending:{uuid.uuid4().hex}"
             claimed_message = database.claim_message_for_request(
