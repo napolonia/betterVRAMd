@@ -29,10 +29,11 @@ P6 design must account for the existing foundation rather than assume a blank sl
 - Components should be independently identifiable and manageable even when one depends on another.
 - Dependencies are declared at the component level, not automatically applied to every component in the same plugin.
 - A component may have no dependencies, or may depend on one or more other components.
+- The plugin itself declares its components' dependencies. Users do not manually define the functional dependency graph.
 - Example: Tool A may require Integration C, while Tool B in the same plugin has no dependency on C. Tool A requires C to be enabled and ready; Tool B remains usable if C is disabled.
 - Enabling a plugin does not automatically mean enabling every component it contains.
 
-**Reason / consequence:** This allows a plugin to bundle related capabilities while preserving separate lifecycle, availability, and dependency handling for each component. Dependency relationships and readiness must be evaluated per component.
+**Reason / consequence:** This allows a plugin to bundle related capabilities while preserving separate lifecycle, availability, and dependency handling for each component. The plugin declares what each component requires; betterVRAMd evaluates those requirements per component.
 
 ### Disabling a component that is in use
 
@@ -143,7 +144,7 @@ _To be agreed during discussion._
 | Date | Topic | Decision | Reason / consequence |
 |---|---|---|---|
 | 2026-12-14 | Component model | A plugin may provide Tools, Integrations, or both. Dependencies may exist between the two component types in either direction. | Keep components distinct and independently manageable without imposing a one-way dependency hierarchy. |
-| 2026-12-14 | Component dependencies | Dependencies are declared per component. Tool A may require Integration C while Tool B does not; disabling C makes A unavailable but does not affect B. | Avoid plugin-wide dependency coupling. |
+| 2026-12-14 | Component dependencies | Dependencies are declared per component by the plugin. Tool A may require Integration C while Tool B does not; disabling C makes A unavailable but does not affect B. | The plugin knows and declares its components' functional requirements; avoid plugin-wide dependency coupling and manual guesswork. |
 | 2026-12-14 | In-use shutdown | Normal disable is blocked while a component is actively being used. The user can explicitly force shutdown, which terminates dependent active work before shutdown. | Avoid unexpected interruption while preserving a deliberate emergency override. |
 
 ## Change history
@@ -151,3 +152,4 @@ _To be agreed during discussion._
 - 2026-12-14: Created as a temporary working document for P6 design discussions.
 - 2026-12-14: Recorded the agreed plugin/component model and bidirectional dependency principle.
 - 2026-12-14: Recorded per-component dependencies and the normal-disable / force-shutdown behavior.
+- 2026-12-14: Recorded that the plugin declares component dependencies.
