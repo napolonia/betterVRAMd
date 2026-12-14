@@ -208,6 +208,18 @@ Agreed sandboxing and access configuration:
 - During installation, the user can customise the sandbox/access settings for that plugin. Those settings remain independently configurable afterwards.
 - Removing a plugin-specific override returns that setting to the current global default. Changes to global defaults affect plugins that still inherit them, but do not override explicit plugin-specific settings.
 - Toolbox must make each plugin's effective access level visible and allow the user to change or revoke its overrides.
+- The initial permission categories are a practical baseline, not a final or exhaustive list. They may be expanded, reduced, split into finer-grained permissions, or otherwise adjusted during implementation as real requirements become clear.
+- Initial categories to account for are:
+  - Filesystem access (restricted to the plugin workspace by default).
+  - Network access (restricted by default).
+  - Process execution (denied by default).
+  - Environment-variable access (restricted by default).
+  - System information access (limited by default).
+  - Device and hardware access (denied by default).
+  - Clipboard access (denied by default).
+  - Desktop, mouse, and keyboard automation (denied by default).
+  - Credential and secret access (only through approved betterVRAMd APIs).
+  - Resource usage (subject to limits by default).
 - When the user grants broad or full access, betterVRAMd must clearly communicate that the corresponding isolation restrictions have been relaxed; it must not imply that protections remain in force when they have been explicitly disabled.
 
 **Reason / consequence:** The application owns the sandboxing system, while the user controls the effective access of each plugin. Global defaults provide a consistent safe starting point, and per-plugin overrides allow deliberate exceptions without weakening every plugin.
@@ -223,7 +235,7 @@ Agreed sandboxing and access configuration:
 - How are untrusted tool descriptions and results handled?
 - How are global defaults, chat-specific overrides, one-time approvals, and remembered always-allow decisions represented and reconciled?
 
-**Status:** Partially decided: betterVRAMd owns and enforces sandboxing. Global sandbox settings provide defaults inherited by each plugin; users may set plugin-specific overrides during installation or later. Users may explicitly grant broad/full access, with the reduced isolation made clear. The exact permission categories, platform mechanisms, and enforcement details remain open.
+**Status:** Partially decided: betterVRAMd owns and enforces sandboxing. Global sandbox settings provide defaults inherited by each plugin; users may set plugin-specific overrides during installation or later. Users may explicitly grant broad/full access, with the reduced isolation made clear. An initial practical permission baseline covers filesystem, network, process execution, environment variables, system information, device/hardware, clipboard, desktop automation, credentials, and resource usage. The list is deliberately non-exhaustive and may be expanded, reduced, or made more granular during implementation. Platform mechanisms and enforcement details remain open.
 
 ### 5. Discovery, installation, and lifecycle
 
@@ -330,6 +342,7 @@ _To be agreed during discussion._
 | 2026-12-14 | Cross-platform credential storage | Use a platform-independent credential interface backed by native secure storage on Windows and Linux. Keep secrets separate from ordinary configuration and out of model context, chat history, and logs. If secure storage is unavailable, report the limitation and do not fall back to plaintext. | Support both operating systems without weakening credential security on environments that lack an available secure store. |
 | 2026-12-14 | Plugin process isolation | Every plugin, first-party or third-party, runs in a separate process from the main application. Plugins can crash, hang, restart, or be terminated without taking down the main application. Process separation does not bypass application-enforced permissions and safeguards. | Provide one consistent isolation boundary and allow plugin lifecycle management without sacrificing the main application. |
 | 2026-12-14 | Plugin sandbox policy and inheritance | betterVRAMd owns and enforces sandboxing. Global sandbox settings provide defaults inherited by each plugin; users may configure per-plugin overrides during installation or later. Users may explicitly grant broad/full access, with the reduced isolation clearly communicated. Removing an override returns the plugin to the current global default. | Keep security controls under application responsibility while giving users final control over each plugin's effective access, without changing other plugins when one is customised. |
+| 2026-12-14 | Initial sandbox permission baseline | Start with practical categories for filesystem, network, process execution, environment variables, system information, device/hardware, clipboard, desktop automation, credentials, and resource usage. Treat the list as non-exhaustive and adjust its breadth and granularity during implementation. | Establish a useful starting point without prematurely fixing the final permission model; real implementation needs may call for more, fewer, or finer-grained controls. |
 
 ## Change history
 
@@ -366,3 +379,5 @@ _To be agreed during discussion._
 - 2026-12-14: Agreed credential storage must support Windows and Linux through a platform-independent interface backed by native secure stores. Secrets stay out of ordinary configuration, model context, chat history, and logs; no plaintext fallback is permitted if secure storage is unavailable.
 - 2026-12-14: Agreed all plugins, including first-party plugins, run in separate processes from the main application so they can be independently managed or terminated without sacrificing the main app. Application-enforced permissions and safeguards still apply.
 - 2026-12-14: Agreed that betterVRAMd owns sandboxing and provides global defaults inherited by plugins, with per-plugin overrides configurable during installation or later. Users may explicitly grant broad/full access; overrides remain independent, and removing an override returns to the current global default. Toolbox must make effective access visible and communicate when isolation is relaxed.
+
+- 2026-12-14: Agreed to use a practical initial sandbox permission baseline (filesystem, network, process execution, environment variables, system information, device/hardware, clipboard, desktop automation, credentials, and resource usage), while leaving the list explicitly non-exhaustive and adjustable during implementation for more, fewer, or finer-grained permissions.
