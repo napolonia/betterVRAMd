@@ -8,8 +8,10 @@ from __future__ import annotations
 from contextlib import contextmanager
 from dataclasses import dataclass
 import os
+import stat
 from typing import Any, BinaryIO, Iterator
 import unicodedata
+import zipfile
 
 from .validation import MAX_MANIFEST_BYTES, ManifestIssue
 
@@ -223,6 +225,165 @@ def _open_package_source(source: str | os.PathLike[str] | BinaryIO) -> Iterator[
                     "source_restore_failed",
                     f"could not restore package stream position: {exc}",
                 ) from exc
+
+
+def _validate_zip_directory(stream: BinaryIO) -> tuple[zipfile.ZipInfo, ...]:
+    """Validate ZIP central-directory metadata without reading member payloads."""
+    try:
+        stream.seek(0, os.SEEK_END)
+        archive_size = stream.tell()
+        stream.seek(0)
+    except (OSError, ValueError, TypeError) as exc:
+        raise PackageInspectionError(
+            "source_unreadable", f"could not inspect package stream: {exc}"
+        ) from exc
+
+    if archive_size > MAX_PACKAGE_TOTAL_BYTES:
+        raise PackageInspectionError(
+            "archive_too_large",
+            f"compressed package exceeds the {MAX_PACKAGE_TOTAL_BYTES}-byte limit",
+        )
+
+    try:
+        archive = zipfile.ZipFile(stream, mode="r")
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, OSError, EOFError) as exc:
+        raise PackageInspectionError(
+            "invalid_zip", f"package is not a readable ZIP archive: {exc}"
+        ) from exc
+
+    with archive:
+        try:
+            entries = tuple(archive.infolist())
+        except (zipfile.BadZipFile, OSError, EOFError) as exc:
+            raise PackageInspectionError(
+                "invalid_zip", f"could not read ZIP directory: {exc}"
+            ) from exc
+
+        if len(entries) > MAX_ARCHIVE_ENTRIES:
+            raise PackageInspectionError(
+                "too_many_entries",
+                f"archive contains more than {MAX_ARCHIVE_ENTRIES} entries",
+            )
+
+        seen: dict[str, tuple[str, bool]] = {}
+        normalized_entries: list[tuple[zipfile.ZipInfo, str, bool]] = []
+        total_size = 0
+        root_manifest_count = 0
+
+        for info in entries:
+            raw_name = info.filename
+            is_directory = raw_name.endswith("/")
+            normalized = _normalize_member_path(raw_name, is_directory=is_directory)
+            duplicate_key = normalized.casefold()
+
+            if duplicate_key in seen:
+                previous_name, previous_is_directory = seen[duplicate_key]
+                raise PackageInspectionError(
+                    "duplicate_member",
+                    f"archive member duplicates {previous_name!r} after path normalization",
+                    member=raw_name,
+                )
+            seen[duplicate_key] = (raw_name, is_directory)
+
+            if info.flag_bits & 0x1:
+                raise PackageInspectionError(
+                    "encrypted_member", "encrypted ZIP members are not supported", member=raw_name
+                )
+            if info.compress_type not in SUPPORTED_ZIP_COMPRESSION:
+                raise PackageInspectionError(
+                    "unsupported_compression",
+                    "ZIP member uses an unsupported compression method",
+                    member=raw_name,
+                )
+            if info.file_size < 0 or info.compress_size < 0:
+                raise PackageInspectionError(
+                    "invalid_member_size", "ZIP member has an invalid size", member=raw_name
+                )
+
+            mode = (info.external_attr >> 16) & 0xFFFF
+            file_type = stat.S_IFMT(mode)
+            if file_type == stat.S_IFLNK or file_type not in (0, stat.S_IFREG, stat.S_IFDIR):
+                raise PackageInspectionError(
+                    "unsupported_member_type",
+                    "ZIP member is a symbolic link or non-regular filesystem entry",
+                    member=raw_name,
+                )
+            if is_directory:
+                if file_type == stat.S_IFREG or info.file_size != 0:
+                    raise PackageInspectionError(
+                        "invalid_directory_entry",
+                        "directory entry has regular-file metadata or a payload",
+                        member=raw_name,
+                    )
+            elif file_type == stat.S_IFDIR:
+                raise PackageInspectionError(
+                    "invalid_file_entry",
+                    "file entry has directory metadata",
+                    member=raw_name,
+                )
+
+            if not is_directory:
+                if info.file_size > MAX_PACKAGE_FILE_BYTES:
+                    raise PackageInspectionError(
+                        "member_too_large",
+                        f"ZIP member exceeds the {MAX_PACKAGE_FILE_BYTES}-byte limit",
+                        member=raw_name,
+                    )
+                total_size += info.file_size
+                if total_size > MAX_PACKAGE_TOTAL_BYTES:
+                    raise PackageInspectionError(
+                        "package_contents_too_large",
+                        f"uncompressed package contents exceed {MAX_PACKAGE_TOTAL_BYTES} bytes",
+                        member=raw_name,
+                    )
+                if info.file_size:
+                    if not info.compress_size:
+                        raise PackageInspectionError(
+                            "invalid_compression_ratio",
+                            "non-empty ZIP member has zero compressed size",
+                            member=raw_name,
+                        )
+                    if info.file_size / info.compress_size > MAX_PACKAGE_COMPRESSION_RATIO:
+                        raise PackageInspectionError(
+                            "compression_ratio_exceeded",
+                            f"ZIP member exceeds the {MAX_PACKAGE_COMPRESSION_RATIO}:1 compression ratio",
+                            member=raw_name,
+                        )
+                if normalized == "manifest.json":
+                    root_manifest_count += 1
+                    if info.file_size > MAX_PACKAGE_MANIFEST_BYTES:
+                        raise PackageInspectionError(
+                            "manifest_too_large",
+                            f"manifest exceeds the {MAX_PACKAGE_MANIFEST_BYTES}-byte limit",
+                            member=raw_name,
+                        )
+
+            normalized_entries.append((info, normalized, is_directory))
+
+        if root_manifest_count != 1:
+            raise PackageInspectionError(
+                "manifest_count",
+                "package must contain exactly one root manifest.json file",
+            )
+
+        # A regular file cannot also be used as a parent directory.
+        file_paths = {
+            normalized.casefold()
+            for _, normalized, is_directory in normalized_entries
+            if not is_directory
+        }
+        for _, normalized, _ in normalized_entries:
+            parts = normalized.split("/")
+            for index in range(1, len(parts)):
+                parent = "/".join(parts[:index]).casefold()
+                if parent in file_paths:
+                    raise PackageInspectionError(
+                        "member_path_conflict",
+                        "a regular file is also used as a parent directory",
+                        member=normalized,
+                    )
+
+        return entries
 
 
 __all__ = [
