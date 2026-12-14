@@ -2776,6 +2776,7 @@ class VRAMdManager:
         request_id: int,
         *,
         on_submitted: Callable[[InferenceRequest], None] | None = None,
+        on_progress: Callable[[str, str], None] | None = None,
     ) -> InferenceRequest:
         """Re-enqueue a terminal request with its original input and options.
 
@@ -2785,6 +2786,8 @@ class VRAMdManager:
 
         if on_submitted is not None and not callable(on_submitted):
             raise TypeError("on_submitted must be callable.")
+        if on_progress is not None and not callable(on_progress):
+            raise TypeError("on_progress must be callable.")
         request = self.scheduler.get_request(request_id)
         if request.status.value not in {"completed", "failed", "cancelled"}:
             raise RuntimeError(
@@ -2809,6 +2812,8 @@ class VRAMdManager:
         }
         if on_submitted is not None:
             submit_options["on_submitted"] = on_submitted
+        if on_progress is not None:
+            submit_options["on_progress"] = on_progress
         return self.submit_request(
             model_name=request.model_name,
             prompt=request.prompt,
