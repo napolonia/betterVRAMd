@@ -548,8 +548,13 @@ class VRAMdManager:
 
     def _initialize_startup_models(self) -> None:
         """Initialize selected models sequentially and retain them asleep."""
+        registry = getattr(self, "model_registry", None)
+        if registry is None:
+            # Lightweight manager instances used by component-only startup paths
+            # may intentionally omit the model registry.
+            return
         selected = [
-            name for name, model in self.model_registry.models.items()
+            name for name, model in registry.models.items()
             if getattr(model, "startup_initialize", False) is True
         ]
         if not selected:
