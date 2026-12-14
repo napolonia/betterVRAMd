@@ -2548,6 +2548,27 @@
     }
   }
 
+  async function monitorRetriedConversationRequest(requestId, conversationId, refreshOpenChat) {
+    // The queue drawer still uses the JSON retry endpoint. Poll its attempt
+    // and refresh the saved transcript when the user is viewing that turn.
+    for (let attempt = 0; attempt < 600; attempt += 1) {
+      await new Promise((resolve) => window.setTimeout(resolve, 1000));
+      let request;
+      try {
+        request = await api("/v1/requests/" + encodeURIComponent(requestId));
+      } catch {
+        continue;
+      }
+      if (!["completed", "failed", "cancelled"].includes(request.status)) continue;
+      await refreshTopbar();
+      if (refreshOpenChat && activeConversationId === conversationId) {
+        await loadSavedConversation(conversationId, false, "replace");
+        await refreshConversationHistory();
+      }
+      return;
+    }
+  }
+
   function bindRequestList(listId) {
     const list = byId(listId);
     list.addEventListener("click", (event) => {
