@@ -87,6 +87,16 @@ def test_external_component_dependency_is_preserved_for_later_resolution():
     assert result["components"][0]["dependencies"][0]["plugin_id"] == "other.plugin"
 
 
+def test_integration_can_depend_on_a_tool_too():
+    dependent = integration()
+    dependent["dependencies"] = [{
+        "plugin_id": "sample.plugin",
+        "component_id": "search",
+    }]
+    result = validate_manifest(manifest([tool(), dependent]))
+    assert result["components"][1]["dependencies"][0]["component_id"] == "search"
+
+
 def test_component_without_dependencies_is_valid():
     assert validate_manifest(manifest([tool()]))["components"][0]["dependencies"] == []
 
@@ -175,3 +185,12 @@ def test_manifest_validation_does_not_mutate_input():
 def test_manifest_parser_never_accepts_arbitrary_python_objects():
     with pytest.raises(ManifestValidationError):
         parse_manifest(object())
+
+
+def test_mapping_input_obeys_size_limit_and_rejects_non_string_nested_keys():
+    with pytest.raises(ManifestValidationError, match="size limit"):
+        validate_manifest({**manifest([tool()]), "extension": "x" * MAX_MANIFEST_BYTES})
+    malformed = manifest([tool()])
+    malformed["plugin"][1] = "not-a-json-object-key"
+    with pytest.raises(ManifestValidationError, match="object keys"):
+        validate_manifest(malformed)
