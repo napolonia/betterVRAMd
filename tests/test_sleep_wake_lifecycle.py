@@ -208,6 +208,65 @@ def test_prepare_same_retained_cpu_only_model_reuses_worker_without_reload(contr
     assert controller._active_gpu_layers == 0
 
 
+
+
+
+def test_gpu_retained_worker_keeps_gpu_placement_after_cpu_only_model_was_active(
+    controller,
+):
+    configure_retained_wake_admission(controller)
+    cpu_worker = Mock()
+    cpu_worker.is_running = True
+    cpu_worker.is_asleep = False
+    cpu_worker.is_quarantined = False
+    cpu_worker.process = object()
+    cpu_worker.sleep_model.side_effect = lambda: setattr(
+        cpu_worker, "is_asleep", True
+    )
+
+    gpu_worker = controller.worker
+    gpu_worker.config = SimpleNamespace(
+        gpu_offload="auto",
+        context_size=2048,
+        worker_max_parallel_requests=1,
+        threads=4,
+    )
+    gpu_worker._gpu_layers = 4
+    gpu_worker.is_running = True
+    gpu_worker.is_asleep = True
+    gpu_worker.is_quarantined = False
+    gpu_worker.process = object()
+    gpu_worker.wake_model.side_effect = lambda: setattr(
+        gpu_worker, "is_asleep", False
+    )
+
+    pool = WorkerPool(lambda: None)
+    pool.add("cpu-model", cpu_worker)
+    pool.add("example", gpu_worker)
+    controller.worker_pool = pool
+    controller.worker = cpu_worker
+    controller._active_model = "cpu-model"
+    controller._active_gpu_layers = 0
+    controller._active_gpu_policy = "auto"
+    controller._model_gpu_layers = {}
+    controller._model_gpu_policy = {
+        "cpu-model": "auto",
+        "example": "auto",
+    }
+
+    backend = controller.prepare_model_for_inference(
+        "example", _budget(), gpu="auto"
+    )
+
+    assert backend is gpu_worker.backend
+    cpu_worker.sleep_model.assert_called_once_with()
+    gpu_worker.wake_model.assert_called_once_with()
+    controller.layer_selector.select.assert_called_once()
+    assert controller._active_model == "example"
+    assert controller._active_gpu_layers == 4
+    assert controller._model_gpu_layers["example"] == 4
+
+
 def test_prepare_same_retained_model_wakes_worker_without_reload(controller):
     configure_retained_wake_admission(controller)
     controller.shutdown = Mock()
