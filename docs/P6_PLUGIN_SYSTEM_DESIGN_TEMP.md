@@ -209,7 +209,8 @@ Questions still open:
 - How are global chat-use and agent-use settings represented?
 - How does the existing chat Tools button show and activate/deactivate tools for the current conversation?
 - How are global defaults and chat-specific customizations presented?
-- How does a user inspect and approve a model-requested action, including choosing once or always for the applicable scope?
+- Approval prompts follow a compact layout inspired by LM Studio: show the **Tool** name and requested **Action**, followed by a collapsed **Tool call** section that can be expanded to inspect the raw JSON arguments.
+- Provide approval choices: **Allow once**, **Always allow** (using the already agreed current-chat or specific-agent scope), and **Deny**.
 - How are tool calls and results represented in chat and history?
 
 **Status:** Open
@@ -275,6 +276,7 @@ _To be agreed during discussion._
 | 2026-12-14 | Initial file access scope | The first read-only file access capability is restricted to the betterVRAMd workspace. Additional selected folders or broader filesystem access are deferred until after the foundation is established. | Validate local file access and resource boundaries without widening filesystem access in the first milestone. |
 | 2026-12-14 | Tool activity in conversations | Show tool activity as visible conversation events. Keep raw tool responses hidden by default and let the user expand them in the chat. Tool calls and results are first-class conversation events retained in history, not temporary UI decorations. | Make model activity transparent without cluttering the conversation with raw output, while preserving the execution context needed for continuation and regeneration. |
 | 2026-12-14 | Tool operation cancellation | Provide graceful Cancel for running operations where supported, with Force Quit as a separate escalation when cancellation is ineffective or immediate termination is needed. These operation controls are distinct from shutting down the Tool or Integration component. | Let users stop long-running or stuck work without conflating operation control with component lifecycle management. |
+| 2026-12-14 | Approval prompt layout | Show the Tool name and requested Action, with a collapsed Tool call section that expands to reveal the raw JSON arguments. Offer Allow once, Always allow (scoped to the current chat or specific configured agent), and Deny. | Keep approval prompts compact while allowing users to inspect exactly what the model is requesting before authorizing it. |
 
 ## Change history
 
@@ -304,3 +306,4 @@ _To be agreed during discussion._
 - 2026-12-14: Agreed the initial read-only file access capability is limited to the betterVRAMd workspace; additional folders and broader filesystem access follow after the foundation is established.
 - 2026-12-14: Agreed tool activity is visible in the conversation, raw tool responses are hidden by default but expandable on demand, and tool calls/results are first-class conversation events retained in history.
 - 2026-12-14: Agreed running Tool operations should support graceful Cancel where possible, with Force Quit as a separate escalation when cancellation is ineffective or immediate termination is needed. These controls are distinct from component Force Shutdown.
+- 2026-12-14: Agreed approval prompts should show the Tool and Action, with a collapsed expandable Tool call containing the raw JSON arguments, plus Allow once, scoped Always allow, and Deny choices.
