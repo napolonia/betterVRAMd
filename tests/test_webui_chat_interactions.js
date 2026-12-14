@@ -676,3 +676,19 @@ test("assistant answers can branch into a fresh conversation without regeneratin
   assert.ok(branchAction, "assistant branch action should be a separate workflow");
   assert.doesNotMatch(branchAction[1], /requestSubmit\(/);
 });
+
+
+test("message-level Regenerate and Retry stream as a new live assistant attempt", () => {
+  assert.match(app, /endpoint = "\/v1\/chat\/completions"/);
+  assert.match(app, /async function streamRetriedAssistantAttempt\(button, requestId\)/);
+  assert.match(app, /\/v1\/requests\/" \+ encodeURIComponent\(requestId\) \+ "\/retry\/stream/);
+  assert.match(app, /activeChatRequests\.set\(request\.localId, request\)/);
+  assert.match(app, /assistantNodes\.setIdentity\(null, request\.requestId\)/);
+  assert.match(app, /streamedMarkdownRenderer\.update\(request\.streamedAnswer\)/);
+  assert.doesNotMatch(app, /monitorRetriedConversationRequest/);
+  assert.match(apiServer, /retry\/stream/);
+  assert.match(apiServer, /submit_operation=\(/);
+  assert.match(apiServer, /owner\.manager\.retry_request\(/);
+  assert.match(apiServer, /on_progress=on_progress/);
+  assert.match(manager, /on_progress: Callable\[\[str, str\], None\] \| None = None/);
+});
