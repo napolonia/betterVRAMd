@@ -51,21 +51,12 @@ class ManifestValidationError(ValueError):
         super().__init__("; ".join(f"{item.path}: {item.message}" for item in issues))
 
 
-def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError(f"duplicate JSON object key: {key}")
-        result[key] = value
-    return result
-
-
 def _check_depth(value: Any, depth: int = 0) -> bool:
     if depth > MAX_JSON_DEPTH:
         return False
     if isinstance(value, Mapping):
-        return all(_check_depth(k, depth + 1) and _check_depth(v, depth + 1)
-                   for k, v in value.items())
+        return all(isinstance(key, str) and _check_depth(item, depth + 1)
+                   for key, item in value.items())
     if isinstance(value, list):
         return all(_check_depth(item, depth + 1) for item in value)
     return True
@@ -95,8 +86,16 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
     issues: list[ManifestIssue] = []
     if not isinstance(payload, Mapping):
         raise ManifestValidationError([ManifestIssue("$", "manifest must be a JSON object")])
+    try:
+        encoded = json.dumps(
+            payload, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+        ).encode("utf-8")
+    except (TypeError, ValueError, UnicodeEncodeError) as exc:
+        raise ManifestValidationError([ManifestIssue("$", "manifest must contain only JSON-compatible values and string object keys")]) from exc
+    if len(encoded) > MAX_MANIFEST_BYTES:
+        raise ManifestValidationError([ManifestIssue("$", f"manifest exceeds the {MAX_MANIFEST_BYTES}-byte size limit")])
     if not _check_depth(payload):
-        raise ManifestValidationError([ManifestIssue("$", f"maximum JSON nesting depth is {MAX_JSON_DEPTH}")])
+        raise ManifestValidationError([ManifestIssue("$", f"maximum JSON nesting depth is {MAX_JSON_DEPTH}, or an object key is not a string")])
     if not all(isinstance(key, str) for key in payload):
         raise ManifestValidationError([ManifestIssue("$", "object keys must be strings")])
 
