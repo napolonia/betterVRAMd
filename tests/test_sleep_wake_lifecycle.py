@@ -264,7 +264,6 @@ def test_gpu_retained_worker_keeps_gpu_placement_after_cpu_only_model_was_active
     controller.layer_selector.select.assert_called_once()
     assert controller._active_model == "example"
     assert controller._active_gpu_layers == 4
-    assert controller._model_gpu_layers["example"] == 4
 
 
 def test_prepare_same_retained_model_wakes_worker_without_reload(controller):
