@@ -826,3 +826,17 @@ test("Current chats delete-all action is scoped to pinned conversations", () => 
   assert.match(app, /deleteCurrent\.disabled = currentRows\.length === 0/);
   assert.match(css, /\.sidebar-current-delete-all:hover:not\(:disabled\)/);
 });
+
+
+test("Restoring a saved turn does not overwrite the current per-model Thinking preference", () => {
+  const start = app.indexOf("function restoreMessageGenerationOptions(options)");
+  const end = app.indexOf("function restoreMessageAttachments(content)", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const restore = app.slice(start, end);
+  assert.match(restore, /updateThinkingControl\(\)/);
+  assert.doesNotMatch(restore, /thinkingPreferences\[/);
+  assert.doesNotMatch(restore, /saveThinkingPreferences\(\)/);
+  assert.match(app, /byId\("chat-thinking"\)\.addEventListener\("change", \(\) => \{[\s\S]*?thinkingPreferences\[selectedName\] = byId\("chat-thinking"\)\.checked/);
+  assert.match(app, /retryPayload\.thinking = retryThinkingToggle\.checked/);
+});
