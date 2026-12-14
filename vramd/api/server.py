@@ -1466,6 +1466,8 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(400, "'model' must be a non-empty string when supplied.")
                     if selected_model is not None:
                         model = selected_model
+                        if "thinking" not in payload:
+                            options["thinking"] = None
                     generation_fields = {
                         "max_tokens", "temperature", "top_p", "stop",
                         "timeout", "force", "thinking",
