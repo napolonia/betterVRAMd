@@ -1779,6 +1779,7 @@
         && model.worker_quarantined !== true;
       if (resident) {
         const indicator = addText(nameLine, "span", "●", "model-resident-indicator");
+        indicator.setAttribute("role", "img");
         indicator.setAttribute("aria-label", state === "sleeping" ? "Loaded and sleeping" : "Loaded and awake");
         indicator.title = state === "sleeping" ? "Loaded and sleeping" : "Loaded and awake";
       }
