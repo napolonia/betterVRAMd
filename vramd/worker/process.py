@@ -624,3 +624,4 @@ class WorkerProcess:
         self._backend = None
         self._model_state = "unloaded"
         self._quarantined = False
+        self._gpu_layers = None
