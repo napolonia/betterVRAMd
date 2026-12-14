@@ -60,7 +60,7 @@ P6 design must account for the existing foundation rather than assume a blank sl
 - When an agent is created or started from a chat, its available tools are bounded by the tools enabled for that chat.
 - A chat-created agent cannot grant itself access to tools or capabilities that the parent chat does not have.
 - Agent instructions do not expand its permission boundary; tool access is determined by the user's configuration and approvals.
-- The exact relationship between global agent-use settings, chat-level tool activation, and per-operation permission prompts remains to be specified.
+- Agent-specific availability, permissions, and settings are deferred until the agent feature is designed. The current milestone focuses on chat-based Tool use.
 
 **Reason / consequence:** Agents inherit a deliberate capability boundary. They can act autonomously within the access granted by the user, but cannot exceed the parent chat's permissions.
 
@@ -174,7 +174,6 @@ Agreed direction:
 - Retained tool activity is not automatically re-run after restart. A user may explicitly ask the model to run an operation again.
 
 Questions still open:
-- What does the global agent-use setting enable or restrict?
 - How are action permissions declared by a tool and presented to the user?
 - How are arguments validated, results returned, and failures handled?
 - What limits apply to execution time, output size, retries, and concurrency?
@@ -347,6 +346,8 @@ _To be agreed during discussion._
 
 | 2026-12-14 | Unified Tool invocation | User-directed requests to use a Tool and model-initiated decisions to use a Tool follow the same invocation path. The model may decide a Tool is unnecessary when it already has sufficient information from training or the conversation; an explicit user request directs it to use the Tool, subject to availability and the same permission checks. | Avoid separate manual and model-driven execution paths while allowing the model to use its judgement unless the user explicitly requests a Tool. |
 
+| 2026-12-14 | Defer agent-specific Tool settings | Defer decisions about global agent-use availability and agent-specific Tool settings until the agent feature is designed. The current Toolbox milestone focuses on chat-based Tool use; agent behavior and permissions will be designed with the agent feature rather than pre-decided here. | Avoid designing settings for a feature that does not yet exist and make those decisions with the actual agent workflow in view. |
+
 ## Change history
 
 - 2026-12-14: Created as a temporary working document for P6 design discussions.
@@ -385,3 +386,4 @@ _To be agreed during discussion._
 
 - 2026-12-14: Agreed to use a practical initial sandbox permission baseline (filesystem, network, process execution, environment variables, system information, device/hardware, clipboard, desktop automation, credentials, and resource usage), while leaving the list explicitly non-exhaustive and adjustable during implementation for more, fewer, or finer-grained permissions.
 - 2026-12-14: Agreed user-directed and model-initiated Tool use share the same invocation path; the model may skip unnecessary Tool use unless the user explicitly requests it. Removed manual invocation as a separate open design question.
+- 2026-12-14: Deferred global agent-use settings and agent-specific Tool availability/permissions until the agent feature is designed. Current P6 milestone focuses on chat-based Tool use.
