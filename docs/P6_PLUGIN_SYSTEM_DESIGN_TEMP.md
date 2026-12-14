@@ -150,11 +150,14 @@ Agreed direction:
 
 - The user controls whether a Tool is available in each chat through the chat's Tools controls.
 - If a Tool is not available in that chat, the model cannot invoke or use it.
-- If a Tool is available, the model may invoke it when appropriate; a separate user confirmation is not required for every invocation.
+- If a Tool is available, the model may invoke it when appropriate; a separate user confirmation is not required for every call unless the relevant action's security rules require approval.
 - Whether an invocation proceeds automatically or requires user approval is determined by the security and permission rules for the relevant Tool action and its Integration.
 - **Web search** is allowed to run automatically once enabled for a chat; it does not require a separate approval for each search. This is an explicit initial capability rule for the first milestone, not a blanket rule for all Tools.
 - Other Tools and actions follow their own security rules. For example, read-only file access remains bounded by its configured resource scope.
 - Tool availability is therefore a capability boundary, while action-level security determines what the model may do through that capability.
+- Tool activity is visible in the conversation, including what the model is doing and whether the operation is running, completed, or failed.
+- Raw tool responses are hidden by default and can be expanded by the user within the chat when desired.
+- Tool calls and their results are first-class conversation events, not merely temporary UI decorations. They are retained as part of the conversation history so continuation and regeneration can account for them.
 
 Questions still open:
 - Can the user invoke tools manually as well as make them available to the model?
@@ -162,9 +165,9 @@ Questions still open:
 - How are action permissions declared by a tool and presented to the user?
 - How are arguments validated, results returned, and failures handled?
 - What limits apply to execution time, output size, retries, and concurrency?
+- Does the visible activity provide an OK/Cancel approval step for particular calls, or is cancellation only an option while a permitted operation is running? This must remain consistent with the agreed automatic web-search behavior unless the user explicitly changes it.
 
-**Status:** Partially decided: chat-level Tool availability gates whether the model can use a Tool; when available, invocation is model-driven and action-level security determines whether approval is needed.
-
+**Status:** Partially decided: chat-level Tool availability gates whether the model can use a Tool; when available, invocation is model-driven and action-level security determines whether approval is needed. Tool activity is visible, raw results are expandable, and tool calls/results are first-class conversation events.
 ### 4. Permissions and security boundaries
 
 - How are tool access and per-action permissions declared, granted, reviewed, and revoked?
@@ -266,6 +269,7 @@ _To be agreed during discussion._
 | 2026-12-14 | First milestone scope | Deliver the general-purpose plugin foundation and its end-to-end flow, with web search and read-only file access as initial test capabilities. Build broader capabilities after the foundation is working. | Validate external integration and local resource access, including permission boundaries, through the complete model-driven tool-use path. |
 | 2026-12-14 | Model tool invocation | A Tool unavailable in a chat cannot be used by the model. When available, the model may invoke it when appropriate; the relevant action and Integration security rules determine whether approval is required. Web search runs automatically once enabled for the chat, without per-search approval. | Separate chat-level capability selection from action-level security decisions; make the initial web-search test flow frictionless without weakening rules for other capabilities. |
 | 2026-12-14 | Initial file access scope | The first read-only file access capability is restricted to the betterVRAMd workspace. Additional selected folders or broader filesystem access are deferred until after the foundation is established. | Validate local file access and resource boundaries without widening filesystem access in the first milestone. |
+| 2026-12-14 | Tool activity in conversations | Show tool activity as visible conversation events. Keep raw tool responses hidden by default and let the user expand them in the chat. Tool calls and results are first-class conversation events retained in history, not temporary UI decorations. | Make model activity transparent without cluttering the conversation with raw output, while preserving the execution context needed for continuation and regeneration. |
 
 ## Change history
 
@@ -293,3 +297,4 @@ _To be agreed during discussion._
 - 2026-12-14: Agreed the first milestone should deliver the general-purpose plugin foundation and end-to-end flow, with web search and read-only file access as initial test capabilities. Broader capabilities follow after the foundation is working.
 - 2026-12-14: Clarified model tool invocation: chat-level Tool availability determines whether the model can use a Tool; when available, the model may invoke it as appropriate, while action-level security rules determine whether approval is required. Web search is explicitly allowed to run automatically once enabled in a chat, without per-search approval.
 - 2026-12-14: Agreed the initial read-only file access capability is limited to the betterVRAMd workspace; additional folders and broader filesystem access follow after the foundation is established.
+- 2026-12-14: Agreed tool activity is visible in the conversation, raw tool responses are hidden by default but expandable on demand, and tool calls/results are first-class conversation events retained in history.
