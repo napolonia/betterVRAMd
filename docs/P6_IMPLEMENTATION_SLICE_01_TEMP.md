@@ -122,37 +122,38 @@ Avoid creating extra abstraction layers unless the actual implementation needs t
 ## 7. Implementation checklist
 
 ### A. Contract design
-- [ ] Inspect existing package conventions and Python model/validation dependencies.
-- [ ] Settle manifest file format and schema-version strategy.
-- [ ] Define plugin-level metadata fields.
-- [ ] Define the single-manifest component collection for Tools and Integrations.
-- [ ] Define component identity and per-component dependency reference format.
-- [ ] Define the minimum Tool/action declaration needed by the later permission and invocation layers.
-- [ ] Define the minimum Integration declaration without coupling it to MCP.
-- [ ] Record any deliberately deferred fields rather than guessing them.
+- [x] Inspect existing package conventions and Python model/validation dependencies. (No schema-validation dependency is needed; use the standard library.)
+- [x] Settle manifest file format and schema-version strategy. (UTF-8 JSON, root manifest_version: 1.)
+- [x] Define plugin-level metadata fields. (plugin.id, name, version, optional description and publisher.)
+- [x] Define the single-manifest component collection for Tools and Integrations. (Root components array.)
+- [x] Define component identity and per-component dependency reference format. (Unique component id; dependency references use plugin_id + component_id.)
+- [x] Define the minimum Tool/action declaration needed by the later permission and invocation layers. (Tools declare named actions and permission identifiers.)
+- [x] Define the minimum Integration declaration without coupling it to MCP. (Integration declares an integration_type capability identifier.)
+- [x] Record any deliberately deferred fields rather than guessing them. (See implementation notes below.)
 
 ### B. Implementation
-- [ ] Implement manifest parsing/data structures.
-- [ ] Implement strict manifest validation.
-- [ ] Implement structured, actionable validation errors.
-- [ ] Enforce sensible input size/depth and identifier constraints.
-- [ ] Export the intended public manifest/validation API.
-- [ ] Keep catalog/API/UI behavior unchanged in this slice.
+- [x] Implement manifest parsing/data structures.
+- [x] Implement strict manifest validation.
+- [x] Implement structured, actionable validation errors.
+- [x] Enforce sensible input size/depth and identifier constraints.
+- [x] Export the intended public manifest/validation API.
+- [ ] Confirm catalog/API/UI behavior unchanged through focused regression tests.
 
 ### C. Focused tests
-- [ ] Valid plugin containing only Tools.
-- [ ] Valid plugin containing only Integrations.
-- [ ] Valid plugin containing both component types in one manifest.
-- [ ] Valid component-level dependency between Tool and Integration.
-- [ ] Valid independent component with no dependency.
-- [ ] Duplicate plugin/component/action identifiers.
-- [ ] Missing required fields and incorrect field types.
-- [ ] Unsupported manifest version.
-- [ ] Malformed, duplicate, unresolved or invalid dependency references.
-- [ ] Invalid Tool action declarations and permission requirement declarations.
-- [ ] Unknown/malformed security-sensitive fields.
-- [ ] Oversized or excessively nested input.
-- [ ] Confirm validation does not execute code or mutate catalog state.
+- [x] Valid plugin containing only Tools.
+- [x] Valid plugin containing only Integrations.
+- [x] Valid plugin containing both component types in one manifest.
+- [x] Valid component-level dependency between Tool and Integration.
+- [x] Valid independent component with no dependency.
+- [x] Duplicate plugin/component/action identifiers.
+- [x] Missing required fields and incorrect field types.
+- [x] Unsupported manifest version.
+- [x] Malformed, duplicate, unresolved or invalid dependency references.
+- [x] Invalid Tool action declarations and permission requirement declarations.
+- [x] Unknown/malformed security-sensitive fields.
+- [x] Oversized or excessively nested input.
+- [x] Confirm validation does not execute code or mutate catalog state.
+- [ ] Execute focused tests and correct any failures.
 
 ### D. Completion
 - [ ] Run focused manifest tests.
@@ -174,6 +175,14 @@ Avoid creating extra abstraction layers unless the actual implementation needs t
 - Do not make MCP a special plugin type or a requirement for an Integration.
 - Keep this slice small. If a concern belongs to installation, process lifecycle, sandboxing, MCP, or chat execution, record it for the appropriate later work rather than implementing it here.
 
+### Contract decisions and deliberately deferred fields
+
+The first contract uses UTF-8 JSON with manifest_version: 1. Plugin identity is grouped under plugin; all component declarations are in the root components array. Component types are tool and integration. Dependencies are explicit references containing both plugin_id and component_id: references to the current plugin must resolve inside this manifest, while references to another plugin are preserved for later package-level resolution.
+
+Tool actions declare stable IDs, names, descriptions and permission identifiers. These identifiers are declarations only. Action argument schemas, result/error schemas, Integration configuration schemas, runtime selection of multiple Integration instances, and cross-plugin dependency resolution are deferred to later slices/design closure. Integration declarations use an implementation-neutral integration_type; MCP is not a manifest component type.
+
+The parser rejects duplicate JSON object keys and non-standard JSON constants. Validation rejects unknown fields, caps the UTF-8 document at 256 KiB, limits nesting depth to 32, and does not execute code or access external resources.
+
 ## 9. Decisions confirmed for this slice
 
 - One plugin has one manifest.
@@ -187,3 +196,4 @@ Avoid creating extra abstraction layers unless the actual implementation needs t
 
 - 2026-12-14: Created as the focused working plan for P6 Slice 01.
 - 2026-12-14: Confirmed one manifest describes all Tools and Integrations supplied by a plugin.
+- 2026-12-14: Implemented the initial JSON manifest parser, strict validator, public exports and focused test suite; test execution and compatibility checks remain.
