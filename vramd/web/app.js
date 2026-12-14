@@ -2396,6 +2396,7 @@
       (node) => node !== assistantNodes.node
     ).slice(-1)[0] || sourceNode;
     previousAttempt.after(assistantNodes.node);
+    assistantNodes.node.scrollIntoView({block: "nearest"});
 
     const streamedMarkdownRenderer = window.betterVRAMdMarkdownRenderer
       ? window.betterVRAMdMarkdownRenderer.createStreamRenderer(assistantNodes.markdownNode)
@@ -2443,7 +2444,7 @@
           else assistantNodes.markdownNode.textContent = request.streamedAnswer;
           assistantNodes.setCopyText(request.streamedAnswer);
           if (activeConversationId === conversationId && assistantNodes.node.isConnected) {
-            area.scrollTop = area.scrollHeight;
+            assistantNodes.node.scrollIntoView({block: "end"});
           }
         },
         (channel, token) => {
