@@ -1,0 +1,174 @@
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from vramd.plugins.manifest import parse_manifest
+from vramd.plugins.validation import (
+    MAX_MANIFEST_BYTES,
+    ManifestValidationError,
+    validate_manifest,
+)
+
+
+def tool(component_id="search", *, dependencies=None, actions=None):
+    return {
+        "id": component_id,
+        "type": "tool",
+        "name": "Search",
+        "description": "Search the web",
+        "dependencies": dependencies or [],
+        "actions": actions if actions is not None else [{
+            "id": "query",
+            "name": "Search query",
+            "description": "Run a search",
+            "permissions": ["network.search"],
+        }],
+    }
+
+
+def integration(component_id="search-provider"):
+    return {
+        "id": component_id,
+        "type": "integration",
+        "name": "Search provider",
+        "description": "",
+        "dependencies": [],
+        "integration_type": "http.api",
+    }
+
+
+def manifest(components):
+    return {
+        "manifest_version": 1,
+        "plugin": {"id": "sample.plugin", "name": "Sample", "version": "1.0.0"},
+        "components": components,
+    }
+
+
+def errors(payload):
+    with pytest.raises(ManifestValidationError) as caught:
+        validate_manifest(payload)
+    return [issue.path for issue in caught.value.issues]
+
+
+def test_valid_tool_only_manifest():
+    result = parse_manifest(json.dumps(manifest([tool()])))
+    assert result["plugin"]["id"] == "sample.plugin"
+    assert result["components"][0]["actions"][0]["permissions"] == ["network.search"]
+
+
+def test_valid_integration_only_manifest():
+    result = validate_manifest(manifest([integration()]))
+    assert result["components"][0]["integration_type"] == "http.api"
+
+
+def test_one_manifest_can_describe_tools_and_integrations():
+    result = validate_manifest(manifest([tool(), integration()]))
+    assert [item["type"] for item in result["components"]] == ["tool", "integration"]
+
+
+def test_component_dependency_can_reference_another_local_component():
+    dependent = tool(dependencies=[{
+        "plugin_id": "sample.plugin",
+        "component_id": "search-provider",
+    }])
+    result = validate_manifest(manifest([dependent, integration()]))
+    assert result["components"][0]["dependencies"][0]["component_id"] == "search-provider"
+
+
+def test_external_component_dependency_is_preserved_for_later_resolution():
+    dependent = tool(dependencies=[{
+        "plugin_id": "other.plugin",
+        "component_id": "provider",
+    }])
+    result = validate_manifest(manifest([dependent]))
+    assert result["components"][0]["dependencies"][0]["plugin_id"] == "other.plugin"
+
+
+def test_component_without_dependencies_is_valid():
+    assert validate_manifest(manifest([tool()]))["components"][0]["dependencies"] == []
+
+
+def test_duplicate_component_and_action_ids_are_rejected():
+    assert "$.components[1].id" in errors(manifest([tool("same"), integration("same")]))
+    duplicate_actions = tool(actions=[
+        {"id": "run", "name": "Run", "permissions": []},
+        {"id": "run", "name": "Run again", "permissions": []},
+    ])
+    assert "$.components[0].actions[1].id" in errors(manifest([duplicate_actions]))
+
+
+@pytest.mark.parametrize("payload", [
+    {},
+    {"manifest_version": 1, "plugin": {}, "components": []},
+    {"manifest_version": 1, "plugin": {"id": "bad id", "name": "X", "version": "1.0.0"}, "components": []},
+    {"manifest_version": 1, "plugin": {"id": "sample", "name": "X", "version": "not-semver"}, "components": []},
+])
+def test_missing_or_malformed_plugin_fields_are_rejected(payload):
+    with pytest.raises(ManifestValidationError):
+        validate_manifest(payload)
+
+
+def test_unsupported_manifest_version_is_rejected():
+    assert "$.manifest_version" in errors({**manifest([]), "manifest_version": 2})
+
+
+def test_malformed_duplicate_and_unresolved_local_dependencies_are_rejected():
+    assert "$.components[0].dependencies[0]" in errors(manifest([
+        tool(dependencies=[{"plugin_id": "sample.plugin", "component_id": "missing"}])
+    ]))
+    assert "$.components[0].dependencies[0]" in errors(manifest([
+        tool(dependencies=[
+            {"plugin_id": "other", "component_id": "provider"},
+            {"plugin_id": "other", "component_id": "provider"},
+        ])
+    ]))
+    assert "$.components[0].dependencies[0]" in errors(manifest([
+        tool(dependencies=[{"component_id": "missing"}])
+    ]))
+
+
+def test_invalid_action_and_permission_declarations_are_rejected():
+    bad = tool(actions=[{"id": "Bad ID", "name": "Run", "permissions": ["filesystem.*"]}])
+    paths = errors(manifest([bad]))
+    assert "$.components[0].actions[0].id" in paths
+    assert "$.components[0].actions[0].permissions[0]" in paths
+
+
+def test_unknown_security_sensitive_fields_are_rejected():
+    payload = manifest([tool()])
+    payload["permissions"] = ["admin"]
+    payload["components"][0]["actions"][0]["approved"] = True
+    paths = errors(payload)
+    assert "$.permissions" in paths
+    assert "$.components[0].actions[0].approved" in paths
+
+
+def test_oversized_input_and_excessive_depth_are_rejected():
+    with pytest.raises(ManifestValidationError, match="size limit"):
+        parse_manifest(" " * (MAX_MANIFEST_BYTES + 1))
+    deeply_nested = manifest([tool()])
+    deeply_nested["extra"] = [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[0]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+    with pytest.raises(ManifestValidationError, match="nesting depth"):
+        validate_manifest(deeply_nested)
+
+
+def test_duplicate_json_keys_and_non_finite_numbers_are_rejected():
+    with pytest.raises(ManifestValidationError, match="duplicate object key"):
+        parse_manifest('{"manifest_version":1,"manifest_version":1}')
+    with pytest.raises(ManifestValidationError, match="non-standard JSON constant"):
+        parse_manifest('{"manifest_version":NaN}')
+
+
+def test_manifest_validation_does_not_mutate_input():
+    original = manifest([tool()])
+    snapshot = json.loads(json.dumps(original))
+    validate_manifest(original)
+    assert original == snapshot
+
+
+def test_manifest_parser_never_accepts_arbitrary_python_objects():
+    with pytest.raises(ManifestValidationError):
+        parse_manifest(object())
