@@ -1716,10 +1716,14 @@
     // Rebuilding this table every refresh closes an open native select menu.
     // Leave the current rows intact while the GPU policy selector is focused;
     // the next refresh after blur will reconcile the latest model state.
-    const focusedGpuPolicy = document.activeElement;
+    const focusedAdvancedControl = document.activeElement;
     if (
-      focusedGpuPolicy?.matches("select[data-load-gpu-policy]")
-      && loadBody.contains(focusedGpuPolicy)
+      focusedAdvancedControl?.matches(
+        "select[data-load-gpu-policy], input[type=number][data-load-gpu-ratio], "
+        + "input[type=number][data-load-context-size], "
+        + "input[type=number][data-load-parallel-requests]"
+      )
+      && loadBody.contains(focusedAdvancedControl)
     ) return;
     const advancedState = new Map();
     loadBody.querySelectorAll("tr").forEach((row) => {
