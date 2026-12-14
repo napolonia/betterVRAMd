@@ -1807,7 +1807,7 @@
       );
       if (model.cached) {
         const cacheSize = model.cache_size_bytes == null
-          ? "size unavailable" : mb(model.cache_size_bytes) + " mapped";
+          ? "size unavailable" : mb(model.cache_size_bytes / (1024 ** 2)) + " mapped";
         addText(nameCell, "small", "RAM mapping · " + cacheSize
           + (model.cache_warmed ? " · warmed" : ""), "residency-detail");
       } else {
