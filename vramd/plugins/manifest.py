@@ -35,7 +35,7 @@ def parse_manifest(source: str | bytes | bytearray | Mapping[str, Any]) -> dict[
             object_pairs_hook=_reject_duplicate_keys,
             parse_constant=_reject_non_finite,
         )
-    except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError, RecursionError) as exc:
         raise ManifestValidationError([ManifestIssue("$", f"invalid JSON: {exc}")]) from exc
     return validate_manifest(payload)
 
