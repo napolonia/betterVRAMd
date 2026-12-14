@@ -3383,6 +3383,10 @@ def test_streaming_regenerate_rebuilds_saved_turn_after_scheduler_restart(tmp_pa
     submitted = {}
 
     def submit_request(**kwargs):
+        # The real scheduler rejects an empty message list before the queue
+        # worker can rebuild the persisted conversation context.
+        assert kwargs["messages"]
+        assert any(message.get("role") == "user" for message in kwargs["messages"])
         request = SimpleNamespace(
             request_id=88,
             model_name=kwargs["model_name"],
