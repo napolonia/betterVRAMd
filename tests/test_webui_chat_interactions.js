@@ -720,6 +720,8 @@ test("message-level Regenerate and Retry stream as a new live assistant attempt"
   assert.match(apiServer, /submit_operation=\(/);
   assert.match(app, /const retryPayload = \{[\s\S]*?model: byId\("chat-model"\)\.value[\s\S]*?currentChatGenerationOptions\(\)/);
   assert.match(app, /retryPayload\.thinking = retryThinkingToggle\.checked/);
+  assert.match(app, /if \(succeeded \|\| request\.requestId\) \{\s*await loadSavedConversation/);
+  assert.match(app, /Keep a pre-admission failure visible in the live attempt panel/);
   assert.match(apiServer, /owner\.manager\.submit_request\(/);
   assert.doesNotMatch(apiServer, /owner\.manager\.retry_request\(/);
   assert.match(apiServer, /on_progress=on_progress/);
