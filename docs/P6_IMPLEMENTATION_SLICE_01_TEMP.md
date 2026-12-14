@@ -152,7 +152,7 @@ Avoid creating extra abstraction layers unless the actual implementation needs t
 - [x] Unknown/malformed security-sensitive fields.
 - [x] Oversized or excessively nested input.
 - [x] Confirm validation does not execute code or mutate catalog state.
-- [ ] Execute focused tests and correct any failures.
+- [x] Execute focused manifest tests and correct any failures. (2026-12-14: `tests/test_plugin_manifest.py` passed as part of the 34-test focused run.)
 
 ### D. Completion
 - [ ] Run focused manifest tests.
@@ -199,3 +199,4 @@ The parser rejects duplicate JSON object keys and non-standard JSON constants. V
 - 2026-12-14: Implemented the initial JSON manifest parser, strict validator, public exports and focused test suite; test execution and compatibility checks remain.
 - 2026-12-14: Clarified that existing plugin/Tools backend and WebUI surfaces are placeholders, not compatibility constraints; later slices may replace them. Slice 01 should preserve unrelated application behavior, not placeholder-specific behavior.
 - 2026-12-14: User will run requested local tests and report results. Do not use Desktop Commander for routine testing; make implementation changes through GitHub unless the user asks otherwise.
+- 2026-12-14: User reported `pytest -q tests/test_plugin_manifest.py tests/test_plugin_catalog.py`: 34 passed in 0.22s. Focused manifest and catalog test items marked complete. Legacy plugin API endpoints remain placeholder scaffolding and are not an acceptance gate for this isolated manifest slice.
