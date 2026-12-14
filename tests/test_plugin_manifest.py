@@ -33,7 +33,7 @@ def integration(component_id="search-provider"):
         "id": component_id,
         "type": "integration",
         "name": "Search provider",
-        "description": "",
+        "description": "HTTP API search provider",
         "dependencies": [],
         "integration_type": "http.api",
     }
@@ -124,7 +124,20 @@ def test_missing_or_malformed_plugin_fields_are_rejected(payload):
 
 
 def test_unsupported_manifest_version_is_rejected():
-    assert "$.manifest_version" in errors({**manifest([]), "manifest_version": 2})
+    assert "$.manifest_version" in errors({**manifest([tool()]), "manifest_version": 2})
+
+
+def test_component_description_dependencies_and_action_permissions_are_required():
+    missing_description = tool()
+    del missing_description["description"]
+    assert "$.components[0].description" in errors(manifest([missing_description]))
+
+    missing_dependencies = tool()
+    del missing_dependencies["dependencies"]
+    assert "$.components[0].dependencies" in errors(manifest([missing_dependencies]))
+
+    missing_permissions = tool(actions=[{"id": "run", "name": "Run"}])
+    assert "$.components[0].actions[0].permissions" in errors(manifest([missing_permissions]))
 
 
 def test_malformed_duplicate_and_unresolved_local_dependencies_are_rejected():
