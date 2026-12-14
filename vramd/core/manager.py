@@ -562,6 +562,7 @@ class VRAMdManager:
             "Startup: initializing %d model(s) for retained sleep (retention limit: %d).",
             len(selected), limit,
         )
+        previous_active_model = self.lifecycle.active_model
         retained_count = 0
         for index, name in enumerate(selected, start=1):
             if retained_count >= limit:
@@ -617,6 +618,10 @@ class VRAMdManager:
                 logger.exception(
                     "Startup: automatic initialization failed for model %s", name
                 )
+
+        # Startup preparation must not change the user's active/default model
+        # selection. The initialized workers remain retained but asleep.
+        self.lifecycle.restore_active_model_selection(previous_active_model)
 
     def stop(self) -> None:
         """Stop components and release cached model mappings."""
