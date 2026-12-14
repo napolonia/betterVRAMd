@@ -1219,7 +1219,10 @@
     return payload;
   }
 
-  async function streamChatCompletion(payload, signal, onToken, onEvent, onSubmitted) {
+  async function streamChatCompletion(
+    payload, signal, onToken, onEvent, onSubmitted,
+    endpoint = "/v1/chat/completions",
+  ) {
     const canStream = typeof ReadableStream !== "undefined"
       && typeof AbortController !== "undefined"
       && typeof window.betterVRAMdConsumeSSE === "function";
@@ -1237,7 +1240,7 @@
     const errors = window.betterVRAMdErrors;
     let response;
     try {
-      response = await fetch("/v1/chat/completions", {
+      response = await fetch(endpoint, {
         method: "POST",
         headers,
         body: JSON.stringify({ ...payload, stream: true }),
@@ -2370,25 +2373,174 @@
     if (restoreFocus) byId("queue-toggle").focus();
   }
 
-  async function monitorRetriedConversationRequest(requestId, conversationId, refreshOpenChat) {
-    // The retry receives its own scheduler ID, but its result belongs to the
-    // original durable conversation turn. Poll only that attempt and refresh
-    // the transcript if the user is still viewing the same conversation.
-    for (let attempt = 0; attempt < 600; attempt += 1) {
-      await new Promise((resolve) => window.setTimeout(resolve, 1000));
-      let request;
-      try {
-        request = await api("/v1/requests/" + encodeURIComponent(requestId));
-      } catch {
-        continue;
-      }
-      if (!["completed", "failed", "cancelled"].includes(request.status)) continue;
-      await refreshTopbar();
-      if (refreshOpenChat && activeConversationId === conversationId) {
-        await loadSavedConversation(conversationId, false, "replace");
-        await refreshConversationHistory();
-      }
+  async function streamRetriedAssistantAttempt(button, requestId) {
+    const sourceNode = button.closest(".chat-message.assistant");
+    const sourceUserMessageId = sourceNode?.dataset.sourceUserMessageId;
+    const sourceUser = chatHistory.find((message) =>
+      message.role === "user" && String(message.messageId) === String(sourceUserMessageId)
+    );
+    const conversationId = activeConversationId;
+    if (!sourceNode || !sourceUserMessageId || !sourceUser?.clientMessageId || !conversationId) {
+      notice("Could not identify the original prompt for this answer attempt.");
       return;
+    }
+    button.disabled = true;
+    const area = byId("chat-messages");
+    const assistantNodes = appendMessage("assistant", "", "", null, {
+      sourceUserMessageId,
+    });
+    const previousAttempts = [...area.querySelectorAll(
+      '.chat-message.assistant[data-source-user-message-id]'
+    )].filter((node) => node.dataset.sourceUserMessageId === sourceUserMessageId);
+    const previousAttempt = previousAttempts.filter(
+      (node) => node !== assistantNodes.node
+    ).slice(-1)[0] || sourceNode;
+    previousAttempt.after(assistantNodes.node);
+
+    const streamedMarkdownRenderer = window.betterVRAMdMarkdownRenderer
+      ? window.betterVRAMdMarkdownRenderer.createStreamRenderer(assistantNodes.markdownNode)
+      : null;
+    const controller = typeof AbortController !== "undefined"
+      ? new AbortController() : null;
+    const startedAt = window.performance?.now?.() ?? Date.now();
+    const request = {
+      localId: ++activeChatRequestSequence,
+      requestId: null,
+      controller,
+      conversationId,
+      clientMessageId: sourceUser.clientMessageId,
+      assistantNodes,
+      streamedAnswer: "",
+      streamedThinking: "",
+      admitted: false,
+      status: "submitting",
+      started: false,
+      startedAt,
+    };
+    request.statusNode = addText(
+      assistantNodes.footer, "small", "Submitting retry…", "chat-request-status"
+    );
+    request.cancelButton = controller
+      ? addText(assistantNodes.footer, "button", "Cancel", "chat-message-action")
+      : null;
+    if (request.cancelButton) {
+      request.cancelButton.type = "button";
+      request.cancelButton.addEventListener("click", () => cancelChatRequest(request));
+    }
+    activeChatRequests.set(request.localId, request);
+    updateChatRequestActivity();
+
+    let succeeded = false;
+    try {
+      const completion = await streamChatCompletion(
+        {},
+        controller?.signal,
+        (token) => {
+          request.streamedAnswer += token;
+          request.started = true;
+          if (request.status !== "cancelling") updateChatRequestStatus(request, "running");
+          if (streamedMarkdownRenderer) streamedMarkdownRenderer.update(request.streamedAnswer);
+          else assistantNodes.markdownNode.textContent = request.streamedAnswer;
+          assistantNodes.setCopyText(request.streamedAnswer);
+          if (activeConversationId === conversationId && assistantNodes.node.isConnected) {
+            area.scrollTop = area.scrollHeight;
+          }
+        },
+        (channel, token) => {
+          if (channel === "request_started") {
+            request.requestId = String(token);
+            request.started = true;
+            assistantNodes.setIdentity(null, request.requestId);
+            updateChatRequestStatus(request, "preparing");
+            return;
+          }
+          if (channel === "progress") {
+            const stage = typeof token?.stage === "string" ? token.stage : "";
+            const message = typeof token?.message === "string" ? token.message : "";
+            const status = ["generating", "cleaning_up", "sleeping"].includes(stage)
+              ? "running" : "preparing";
+            if (request.status !== "cancelling") {
+              updateChatRequestStatus(request, status, message || undefined);
+            }
+            return;
+          }
+          if (channel !== "thinking") return;
+          request.started = true;
+          request.streamedThinking += token;
+          if (request.status !== "cancelling") updateChatRequestStatus(request, "running");
+          if (assistantNodes.thinkingNode) {
+            assistantNodes.thinkingNode.textContent = request.streamedThinking;
+            assistantNodes.thinkingNode.parentElement.hidden = !request.streamedThinking;
+            assistantNodes.thinkingNode.parentElement.open = true;
+          }
+          if (activeConversationId === conversationId && assistantNodes.node.isConnected) {
+            area.scrollTop = area.scrollHeight;
+          }
+        },
+        (submittedRequestId) => {
+          request.requestId = String(submittedRequestId);
+          request.admitted = true;
+          assistantNodes.setIdentity(null, request.requestId);
+          updateChatRequestStatus(request, "queued");
+        },
+        "/v1/requests/" + encodeURIComponent(requestId) + "/retry/stream",
+      );
+      const elapsedSeconds = Math.max(
+        0,
+        ((window.performance?.now?.() ?? Date.now()) - startedAt) / 1000,
+      );
+      const incomplete = completion?.choices?.[0]?.delta?.incomplete === true;
+      if (incomplete) {
+        const message = request.streamedThinking
+          ? "The model ended after Thinking without a final answer. This turn is incomplete."
+          : "The model ended without a final answer. This turn is incomplete.";
+        if (streamedMarkdownRenderer) streamedMarkdownRenderer.flush(message);
+        else assistantNodes.markdownNode.textContent = message;
+        if (assistantNodes.thinkingNode && request.streamedThinking) {
+          assistantNodes.thinkingNode.parentElement.open = true;
+        }
+        updateChatRequestStatus(request, "incomplete", "Incomplete");
+      } else {
+        if (streamedMarkdownRenderer) streamedMarkdownRenderer.flush(request.streamedAnswer);
+        if (assistantNodes.thinkingNode && request.streamedThinking) {
+          assistantNodes.thinkingNode.parentElement.open = false;
+        }
+        assistantNodes.setCompletionStats({
+          elapsedSeconds: completion?.elapsed_seconds ?? elapsedSeconds,
+          usage: completion?.usage,
+          timings: completion?.timings,
+        });
+        updateChatRequestStatus(request, "completed", "Completed");
+      }
+      succeeded = true;
+    } catch (error) {
+      const cancelled = Boolean(controller?.signal.aborted);
+      const interruption = cancelled ? "Generation cancelled." : "Retry failed: " + formatError(error);
+      const visibleText = request.streamedAnswer
+        ? request.streamedAnswer + "\n\n[" + interruption + "]"
+        : interruption;
+      if (streamedMarkdownRenderer) streamedMarkdownRenderer.flush(visibleText);
+      else assistantNodes.markdownNode.textContent = visibleText;
+      if (assistantNodes.thinkingNode && request.streamedThinking) {
+        assistantNodes.thinkingNode.textContent = request.streamedThinking + "\n\n[Thinking interrupted]";
+        assistantNodes.thinkingNode.parentElement.hidden = false;
+      }
+      updateChatRequestStatus(request, cancelled ? "cancelled" : "failed", cancelled ? "Cancelled" : "Failed");
+      if (!cancelled) notice("Could not complete the answer retry: " + formatError(error));
+    } finally {
+      activeChatRequests.delete(request.localId);
+      updateChatRequestActivity();
+      button.disabled = false;
+      if (activeConversationId === conversationId) {
+        try {
+          await loadSavedConversation(conversationId, false, "replace");
+          await refreshConversationHistory();
+        } catch (error) {
+          notice((succeeded ? "Answer attempt finished" : "Answer attempt stopped")
+            + ", but the conversation could not be refreshed: " + formatError(error));
+        }
+      }
+      await refreshTopbar();
     }
   }
 
@@ -5256,27 +5408,10 @@
     if (edit) {
       beginEditingSavedMessage(edit.dataset.editMessage);
     } else if (regenerate) {
-      const requestId = regenerate.dataset.regenerateRequestId;
-      regenerate.disabled = true;
-      try {
-        const result = await api("/v1/requests/" + encodeURIComponent(requestId) + "/retry", {
-          method: "POST",
-          body: "{}",
-        });
-        notice((regenerate.textContent === "Retry" ? "Retry" : "Regeneration")
-          + " queued as request #" + result.data.request_id + ".");
-        if (result.conversation_id) {
-          void monitorRetriedConversationRequest(
-            result.data.request_id,
-            result.conversation_id,
-            activeConversationId === result.conversation_id
-          );
-        }
-      } catch (error) {
-        notice("Could not start another answer attempt: " + formatError(error));
-      } finally {
-        regenerate.disabled = false;
-      }
+      await streamRetriedAssistantAttempt(
+        regenerate,
+        regenerate.dataset.regenerateRequestId,
+      );
     } else if (branch) {
       branch.disabled = true;
       try {
