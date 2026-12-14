@@ -97,10 +97,18 @@ These are illustrative examples, not a first-release commitment:
 
 ### 1. Goals and scope
 
-- Which capabilities are explicitly in scope for the first version, and which should wait?
-- What is the smallest useful Toolbox experience?
+Agreed first-milestone direction:
 
-**Status:** Open
+- Deliver the general-purpose plugin foundation rather than build the system around one specific Tool.
+- Include the end-to-end flow: install/manage plugins in Toolbox, configure Tools and Integrations, manage global availability and chat-level activation, and enforce permissions.
+- Include a small set of useful capabilities so the model can demonstrate real tool use. **Web search** is the first example capability for testing the full flow; it is not the limit of the plugin system.
+- The milestone must prove the complete interaction: a user makes a Tool available to a chat, the model can decide to invoke it, the Tool executes within the permission rules, and its result is returned to the conversation.
+
+Questions still open:
+- Which additional minimum capabilities, if any, should accompany web search in the first milestone?
+- What acceptance scenarios demonstrate that the foundation and model-driven execution work end to end?
+
+**Status:** Partially decided: general-purpose plugin foundation plus a minimal working capability set, with web search as the first demonstrator.
 
 ### 2. Integration model
 
@@ -243,6 +251,7 @@ _To be agreed during discussion._
 | 2026-12-14 | Installed plugin location | After validation and user confirmation, copy the plugin into betterVRAMd's managed plugin directory. Run it from there, leaving the original package untouched. | Keep installed plugin paths stable and make lifecycle management, updates, and validation predictable; never execute directly from a temporary or user-selected source folder. |
 | 2026-12-14 | Plugin removal data choice | When removing a plugin, let the user choose whether to retain or delete its configuration and credentials. | Give users control over whether a later reinstall should preserve setup, or whether plugin-related data should be removed too. |
 | 2026-12-14 | Plugin update configuration | Updating a plugin preserves its existing configuration and credentials automatically. | Avoid forcing users to reconfigure plugins after routine updates. |
+| 2026-12-14 | First milestone scope | Deliver the general-purpose plugin foundation and its end-to-end flow, accompanied by a minimal set of useful capabilities to prove model-driven tool use. Web search is the first demonstrator, not the system's sole capability. | Validate the complete path from Toolbox setup and chat activation through model invocation, permission enforcement, execution, and returning results to chat. |
 
 ## Change history
 
@@ -267,4 +276,4 @@ _To be agreed during discussion._
 - 2026-12-14: Agreed initial plugin installation will be local-only; defer a built-in catalog or online distribution mechanism until the end of the design process.
 - 2026-12-14: Agreed installed plugins are copied into betterVRAMd's managed plugin directory after validation and user confirmation. They run from that managed location; the original package remains untouched.
 - 2026-12-14: Agreed plugin removal should offer the user a choice to retain or delete its configuration and credentials.
-- 2026-12-14: Agreed plugin updates preserve existing configuration and credentials automatically.
+- 2026-12-14: Agreed the first milestone should deliver the general-purpose plugin foundation and end-to-end flow, with a minimal set of capabilities to test model-driven tool use; web search is the first demonstrator, not the entire scope.
