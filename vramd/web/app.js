@@ -1769,7 +1769,12 @@
     }
     for (const model of models) {
       const name = model.name || "Unnamed model";
-      const state = model.state || model.model_state || model.residency || "registered";
+      const worker = status.workers && typeof status.workers === "object"
+        ? status.workers[name] : null;
+      const registryState = model.state || model.model_state || model.residency || "registered";
+      const state = worker?.running
+        ? (worker.sleeping ? "sleeping" : "running")
+        : registryState;
       const resident = ["running", "sleeping"].includes(state)
         && model.worker_quarantined !== true;
       const marker = resident ? (state === "sleeping" ? "🌙 " : "🟢 ") : "";
