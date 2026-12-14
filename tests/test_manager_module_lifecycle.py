@@ -1988,3 +1988,24 @@ def test_model_startup_initialization_preference_updates_registry(manager):
     manager.model_registry.set_startup_initialization.assert_called_once_with("example", True)
     assert result["startup_initialize"] is True
     assert result["startup_initialization_status"]["status"] == "scheduled"
+
+
+
+def test_startup_retention_limit_counts_only_successful_models(manager):
+    manager.config.max_retained_sleeping_workers = 2
+    manager.model_registry.models = {
+        "alpha": SimpleNamespace(startup_initialize=True),
+        "beta": SimpleNamespace(startup_initialize=True),
+        "gamma": SimpleNamespace(startup_initialize=True),
+    }
+    manager.load_model = Mock(side_effect=[RuntimeError("alpha failed"), None, None])
+    manager.sleep_model = Mock(return_value=True)
+    manager._startup_initialization_status = {}
+
+    manager._initialize_startup_models()
+
+    assert manager._startup_initialization_status["alpha"]["status"] == "failed"
+    assert manager._startup_initialization_status["beta"]["status"] == "ready"
+    assert manager._startup_initialization_status["gamma"]["status"] == "ready"
+    assert manager.load_model.call_count == 3
+    assert manager.sleep_model.call_count == 2
