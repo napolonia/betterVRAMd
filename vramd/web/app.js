@@ -2452,6 +2452,7 @@
             request.started = true;
             assistantNodes.setIdentity(null, request.requestId);
             updateChatRequestStatus(request, "preparing");
+            void refreshTopbar();
             return;
           }
           if (channel === "progress") {
@@ -2462,6 +2463,7 @@
             if (request.status !== "cancelling") {
               updateChatRequestStatus(request, status, message || undefined);
             }
+            void refreshTopbar();
             return;
           }
           if (channel !== "thinking") return;
@@ -2482,6 +2484,7 @@
           request.admitted = true;
           assistantNodes.setIdentity(null, request.requestId);
           updateChatRequestStatus(request, "queued");
+          void refreshTopbar();
         },
         "/v1/requests/" + encodeURIComponent(requestId) + "/retry/stream",
       );
