@@ -2018,6 +2018,7 @@ footer { max-width: 1160px; margin: 0 auto; }
 .sidebar-current-heading-row .sidebar-current-toggle {
   flex: 1 1 auto;
   min-width: 0;
+  width: auto;
 }
 .sidebar-current-delete-all {
   display: inline-flex;
