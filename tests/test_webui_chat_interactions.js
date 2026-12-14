@@ -806,3 +806,23 @@ test("History supports independent conversation selection and confirmed bulk del
   assert.match(app, /conversation-history"\)\.addEventListener\("change"/);
   assert.match(css, /\.conversation-select[^}]*accent-color: var\(--accent\)/);
 });
+
+
+test("Current chats delete-all action is scoped to pinned conversations", () => {
+  assert.match(html, /id="sidebar-current-delete-all"/);
+  assert.match(html, /aria-label="Delete all Current chats"/);
+  assert.match(app, /conversation\.pinned === true/);
+  const start = app.indexOf("async function deleteAllCurrentConversations()");
+  const end = app.indexOf('byId("sidebar-current-delete-all").addEventListener', start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const handler = app.slice(start, end);
+  assert.match(handler, /conversation\.pinned === true/);
+  assert.match(handler, /Recent chats will not be affected/);
+  assert.match(handler, /window\.betterVRAMdConfirmation\.confirm\(/);
+  assert.match(handler, /confirmLabel: "Delete all", tone: "danger"/);
+  assert.match(handler, /method: "DELETE"/);
+  assert.match(handler, /selectedIds|currentIds/);
+  assert.match(app, /deleteCurrent\.disabled = currentRows\.length === 0/);
+  assert.match(css, /\.sidebar-current-delete-all:hover:not\(:disabled\)/);
+});
