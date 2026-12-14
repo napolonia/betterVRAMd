@@ -3105,6 +3105,46 @@
       addText(details, "small", model.path || "");
       addText(details, "small", model.mmproj_path
         ? "Projector: " + model.mmproj_path : "No projector associated");
+      const startupPreference = document.createElement("label");
+      startupPreference.className = "startup-model-preference";
+      const startupCheckbox = document.createElement("input");
+      startupCheckbox.type = "checkbox";
+      startupCheckbox.checked = model.startup_initialize === true;
+      startupCheckbox.setAttribute(
+        "aria-label", "Initialize " + model.name + " at startup, then sleep"
+      );
+      const startupLabel = document.createElement("span");
+      startupLabel.textContent = "Initialize at startup, then sleep";
+      startupPreference.append(startupCheckbox, startupLabel);
+      details.appendChild(startupPreference);
+      const startupStatus = model.startup_initialization_status || {};
+      if (startupStatus.message) {
+        addText(
+          details,
+          "small",
+          "Startup: " + startupStatus.message,
+          startupStatus.status === "failed" ? "request-error compact" : "muted compact"
+        );
+      }
+      startupCheckbox.addEventListener("change", async () => {
+        const enabled = startupCheckbox.checked;
+        startupCheckbox.disabled = true;
+        try {
+          await api(
+            "/v1/models/" + encodeURIComponent(model.name) + "/startup-initialization",
+            {method: "POST", body: JSON.stringify({enabled})}
+          );
+          notice(enabled
+            ? model.name + " will be initialized and put to sleep at the next startup."
+            : model.name + " will no longer be initialized at startup.");
+          await refresh(false);
+        } catch (error) {
+          startupCheckbox.checked = !enabled;
+          notice("Could not update startup initialization for " + model.name + ": " + formatError(error));
+        } finally {
+          if (startupCheckbox.isConnected) startupCheckbox.disabled = false;
+        }
+      });
       const button = actionButton("Unregister", "unregister", model.name, "danger");
       button.title = "Remove this saved registration without deleting its files";
       button.setAttribute("aria-label", "Unregister " + model.name);
