@@ -35,6 +35,7 @@
       pending = null;
       overlay.hidden = true;
       confirmButton.classList.remove("danger");
+      alternateButton.classList.remove("danger");
       current.resolve(result);
       if (current.returnFocus?.isConnected) current.returnFocus.focus();
     }
@@ -50,6 +51,7 @@
       confirmButton.classList.toggle("danger", options.tone === "danger");
       alternateButton.hidden = mode !== "choose";
       alternateButton.textContent = options.alternateLabel || "Clear following messages";
+      alternateButton.classList.toggle("danger", mode === "choose" && options.alternateTone === "danger");
       input.hidden = mode !== "prompt";
       input.value = mode === "prompt" ? String(initialValue ?? "") : "";
       input.setAttribute("aria-label", options.inputLabel || "Value");
