@@ -1988,3 +1988,22 @@ footer { max-width: 1160px; margin: 0 auto; }
 }
 .projector-compatibility-preview:empty { display: none; }
 .projector-compatibility-preview small { line-height: 1.45; overflow-wrap: anywhere; }
+
+
+/* History bulk-selection controls stay aligned with the conversation rows. */
+.history-list .conversation-row {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.history-list .conversation-select-label {
+  align-self: stretch;
+}
+@media (max-width: 620px) {
+  .history-list .conversation-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .history-list .conversation-actions {
+    grid-column: 2;
+    justify-content: flex-start;
+    padding-left: 5px;
+  }
+}
