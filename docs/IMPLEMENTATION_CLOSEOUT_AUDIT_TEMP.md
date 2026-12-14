@@ -56,8 +56,8 @@
 - [x] Preserve explicit confirmation/cancellation semantics; destructive confirmation defaults focus to Cancel and only resolves true on explicit confirmation.
 - [x] Cover keyboard operation (Escape, Tab/Shift+Tab focus trap), focus restoration, accessible dialog semantics, responsive layout, and reduced motion.
 - [x] Add automated confirmation/cancellation/prompt regression tests; test asserts all 12 confirmation sites use the helper and no native `window.confirm` remains in `app.js`.
-- [ ] User browser acceptance of representative destructive confirmation and text-entry prompt flows.
-- **Audit result:** The old deferred item has since been implemented in source and regression-tested. It is no longer an unimplemented feature; only explicit browser acceptance is not located in the current acceptance record. Reclassify as implemented / browser check pending, not deferred-not-implemented.
+- [x] User browser acceptance (2026-12-14): the user confirms the complete Edit/Regenerate/Branch workflows, conversation rename, and whole-conversation deletion are already browser-checked and working. This covers the custom branch-choice, restore-backup confirmation, rename text-entry prompt, and destructive conversation confirmation flows.
+- **Audit result:** CLOSED. Implementation, automated regressions, and user browser acceptance are complete. No dialog acceptance checks remain.
 
 ### A5. Queue-enabled chat and transient queue-state visibility
 
@@ -340,8 +340,8 @@ Updated those three expectations in commit `fd92ee6`. Awaiting a focused rerun; 
 - [x] Focused Python and Node validation: current full suites pass **1,237 Python tests** and **117 JavaScript tests** (2026-12-14).
 - [x] Real-model browser acceptance: latest-message Edit, earlier-message Clear with one backup marker, inference on the edited continuation, Regenerate, and Restore backup all confirmed by the user (2026-12-14).
 - [x] Real-model answer attempt selection and Regenerate workflow confirmed by the user's text and image inference checks.
-- [~] Browser acceptance of the separate **Branch conversation** choice for an earlier-message edit remains unconfirmed. Do not conflate this with Clear/Restore backup acceptance.
-- **Status:** IMPLEMENTATION, FOCUSED SOFTWARE VALIDATION, AND REAL-MODEL EDIT/CLEAR/RESTORE/REGENERATE ACCEPTANCE GREEN. Only the distinct earlier-edit Branch choice remains for browser confirmation. No GPU calibration is required for these conversation semantics.
+- [x] User browser acceptance (2026-12-14): the user confirms the complete Edit/Regenerate/Branch workflows are already checked and working, including the distinct Branch path. This closes both earlier-edit Branch and assistant-answer Branch browser acceptance.
+- **Status:** CLOSED. Implementation, focused software validation, real-model Edit/Regenerate acceptance, and browser acceptance of the full Branch workflows are complete. No GPU calibration is required for these conversation semantics.
 
 | Date | Area | Finding / evidence | Decision |
 |---|---|---|---|
@@ -466,8 +466,9 @@ The user clarified that the recent end-to-end checks were performed with an actu
 - [x] Full user-run JavaScript suite: `node --test tests/*.js`: **117 passed, 0 failed**.
 - [x] Full user-run Python suite: `.venv/bin/python -m pytest -q`: **1,237 passed, 0 failed** in 143.70s.
 
-**Acceptance boundary:** These results establish real-model inference, matching-mmproj image handling, sleep/wake, exit teardown, conversation editing/recovery, and streaming acceptance. They do not close P4's separate managed calibration/diagnostic hardware acceptance, the explicit earlier-edit Branch browser check, or the assistant-answer Branch browser check.
+**Acceptance boundary:** These results establish real-model inference, matching-mmproj image handling, sleep/wake, exit teardown, conversation editing/recovery, streaming, and the complete Edit/Regenerate/Branch browser workflows. P4's separate managed calibration/diagnostic hardware acceptance remains pending.
 
 | Date | Area | Finding / evidence | Decision |
 |---|---|---|---|
-| 2026-12-14 | Real-model lifecycle and conversation acceptance | User confirmed actual-model + matching-mmproj text/image inference, Regenerate, Edit, backup/restore, separate thinking/answer streaming, idle sleep, and sleep-before-exit teardown. Host no longer freezes during teardown. Full suites green at 1,237 Python and 117 JavaScript tests. | Record real-model acceptance as complete for the listed workflows. Keep P4 calibration acceptance and the two distinct Branch browser checks open. |
+| 2026-12-14 | Real-model lifecycle and conversation acceptance | User confirmed actual-model + matching-mmproj text/image inference, Regenerate, Edit, backup/restore, separate thinking/answer streaming, idle sleep, and sleep-before-exit teardown. Host no longer freezes during teardown. Full suites green at 1,237 Python and 117 JavaScript tests. | Record real-model acceptance as complete for the listed workflows. Keep P4 calibration acceptance separate. |
+| 2026-12-14 | Edit/Regenerate/Branch and dialog browser acceptance | User explicitly confirmed the complete Edit/Regenerate/Branch workflows, rename, and whole-conversation deletion have all been browser-checked and are working. | Close A4 and F2 browser acceptance. No repeat checks requested. |
