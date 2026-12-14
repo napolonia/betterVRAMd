@@ -1771,7 +1771,6 @@
       const name = model.name || "Unnamed model";
       const state = model.state || model.model_state || model.residency || "registered";
       const resident = ["running", "sleeping"].includes(state)
-        && model.worker_retained !== false
         && model.worker_quarantined !== true;
       const marker = resident ? (state === "sleeping" ? "🌙 " : "🟢 ") : "";
       picker.add(new Option(marker + name, name));
