@@ -2611,6 +2611,7 @@ class VRAMdManager:
             resolved_path = str(model.path.expanduser().resolve())
             self.lifecycle.unregister_model(name)
             getattr(self, "_startup_model_compatibility", {}).pop(name, None)
+            getattr(self, "_startup_initialization_status", {}).pop(name, None)
             for candidate in getattr(self, "_startup_discovered_models", []):
                 if candidate.get("path") == resolved_path:
                     candidate["registered"] = False
