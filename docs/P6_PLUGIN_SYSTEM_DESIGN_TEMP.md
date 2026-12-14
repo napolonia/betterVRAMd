@@ -99,14 +99,14 @@ This is the working checklist for the major P6 tasks. Check items off when the w
 
 ### Design closure
 - [ ] Resolve remaining architectural questions, including Integration selection when multiple compatible instances exist.
-- [ ] Define the plugin package/manifest contract.
+- [ ] Define the complete plugin package/manifest contract. (Manifest v1 structure and validation are implemented in P6 Slice 01; archive layout, file inventory rules, and package-level integrity checks remain for Slice 02.)
 - [ ] Define the remaining action argument validation, result/error contract, and execution limits.
 - [ ] Consolidate the permission and sandbox rules into an implementable policy.
 - [ ] Define acceptance scenarios for the complete user-to-Tool-to-conversation flow.
 - [ ] Review and approve the overall P6 design before implementation.
 
 ### Plugin foundation
-- [ ] Define and implement the plugin package format and manifest validation.
+- [ ] Define and implement the complete plugin package format and manifest validation. (Manifest v1 validation is complete; package/archive format remains open for Slice 02.)
 - [ ] Implement local package installation into the managed plugin directory.
 - [ ] Implement plugin configuration, update, removal, and retained-data choices.
 - [ ] Implement the plugin process boundary and lifecycle management.
@@ -444,3 +444,4 @@ _To be agreed during discussion._
 - 2026-12-14: Agreed to use a practical initial sandbox permission baseline (filesystem, network, process execution, environment variables, system information, device/hardware, clipboard, desktop automation, credentials, and resource usage), while leaving the list explicitly non-exhaustive and adjustable during implementation for more, fewer, or finer-grained permissions.
 - 2026-12-14: Agreed user-directed and model-initiated Tool use share the same invocation path; the model may skip unnecessary Tool use unless the user explicitly requests it. Removed manual invocation as a separate open design question.
 - 2026-12-14: Deferred global agent-use settings and agent-specific Tool availability/permissions until the agent feature is designed. Current P6 milestone focuses on chat-based Tool use.
+- 2026-12-14: P6 Slice 01 completed: manifest v1 parser and validator implemented; duplicate-key/non-finite JSON rejection, size/depth limits, strict field validation, component dependencies, required action descriptions, and SemVer syntax covered. User-reported validation: `pytest -q tests/test_plugin_manifest.py tests/test_plugin_catalog.py` passed 44 tests in 0.19s. Slice 02 will define and validate the on-disk plugin package/archive format; package installation remains a separate subsequent step.
