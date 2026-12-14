@@ -481,7 +481,8 @@ The user clarified that the recent end-to-end checks were performed with an actu
 - [x] Keep the indicator in a fixed-width slot so it does not consume variable model-name space. Truncate only the displayed name with an ellipsis and preserve the full name in its title.
 - [x] Exclude quarantined workers from the healthy resident indicator.
 - [x] Add a Node regression covering running/sleeping state selection, accessibility labels, fixed indicator width, and model-name truncation.
-- **Status:** Implementation and automated regression authored. Browser acceptance remains pending.
+- [x] User browser acceptance (2026-12-14): F3 tested and confirmed working by the user.
+- **Status:** Implementation, automated regression, and user browser acceptance complete.
 
 
 
