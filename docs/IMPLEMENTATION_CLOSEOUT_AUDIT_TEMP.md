@@ -423,10 +423,20 @@ User-reported focused validation after the schema-v9 migration and assistant-ans
 - [x] Reuse the normal SSE consumer and active-request lifecycle for streamed retry output, including progress, incremental final content, separate reasoning, cancellation, terminal handling, and refresh/persistence.
 - [x] Preserve the existing queue drawer JSON retry endpoint; message-level streaming retry registers its subscriber and original-turn association before queue-worker wake.
 - [x] Add focused API and Node regressions for streamed retry events, subscriber/request linking, and WebUI streaming wiring.
-- [ ] Run the focused Python API/manager and Node interaction tests; resolve any failures. No test pass is claimed yet.
+- [x] Focused Python API/manager and Node interaction tests: user-reported **254 passed** in the Python focused suites and **51 passed, 0 failed** in `tests/test_webui_chat_interactions.js` (2026-12-14).
 - [ ] User browser acceptance with a real model when the runtime is available. Do not request GPU/model loading while the user's hardware is unavailable.
-- **Status:** IMPLEMENTED IN SOURCE, FOCUSED VALIDATION PENDING. Demo mode is excluded.
+- **Status:** IMPLEMENTED IN SOURCE, FOCUSED SOFTWARE VALIDATION GREEN. Real-model browser acceptance remains pending; demo mode is excluded.
 
 | Date | Area | Finding / evidence | Decision |
 |---|---|---|---|
-| 2026-12-14 | Real-model Regenerate | Polling-based retry monitor bypassed normal SSE streaming and active-request tracking. | Added retry-aware SSE streaming while retaining the original scheduler retry, same-turn persistence, and queue drawer JSON route. Focused tests authored; execution and real-model browser acceptance remain pending. |
+| 2026-12-14 | Real-model Regenerate | Polling-based retry monitor bypassed normal SSE streaming and active-request tracking. | Added retry-aware SSE streaming while retaining the original scheduler retry, same-turn persistence, and queue drawer JSON route. User reported focused Python validation at 254 passed and Node interaction validation at 51 passed; real-model browser acceptance remains pending. |
+
+### F4. CLI parity for Regenerate, Edit, and Branch
+
+The conversation actions should not be WebUI-only. The CLI should expose its own user-appropriate Regenerate, Edit, and Branch operations where those concepts apply to the CLI conversation workflow.
+
+- [ ] Inspect the current CLI command tree and interactive chat workflow for existing Regenerate, Edit, and Branch support. Do not assume these operations are absent.
+- [ ] If already supported, verify that each operation has distinct, documented CLI semantics matching the conversation model: Regenerate creates another assistant attempt for the same user turn; Edit updates the selected user prompt according to the CLI's supported history rules; Branch creates a separate conversation from the selected point without modifying the source.
+- [ ] If any operation is missing, design and implement the missing CLI interaction/command rather than treating WebUI support as sufficient.
+- [ ] Add focused CLI regression tests and update CLI help/documentation for the final supported interface.
+- **Status:** AUDIT REQUIRED. This is a parity requirement, not a claim that the CLI currently lacks these operations. Preserve the WebUI distinction between same-conversation Regenerate/Edit and explicit conversation Branch; do not introduce backup semantics unless the CLI's corresponding edit workflow explicitly requires them.
