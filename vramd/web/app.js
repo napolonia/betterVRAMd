@@ -2390,7 +2390,7 @@
       message.role === "user" && String(message.messageId) === String(sourceUserMessageId)
     );
     const conversationId = activeConversationId;
-    if (!sourceNode || !/^\\d+$/.test(String(requestId)) || !conversationId) {
+    if (!sourceNode || !/^\d+$/.test(String(requestId)) || !conversationId) {
       notice("Could not identify the saved answer attempt for regeneration.");
       return;
     }
