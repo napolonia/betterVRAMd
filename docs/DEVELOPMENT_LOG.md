@@ -2194,3 +2194,14 @@ Active-conversation deletion also refuses to proceed while a saved-prompt edit i
 - User-run full validation after pulling the test correction: `.venv/bin/python -m pytest -q` **1,249 passed in 146.07s**; `node --test tests/*.js` **124/124 passed**; `node --check vramd/web/app.js` passed.
 - This closes the software-regression checkpoint and the Auto-Init false-recovery startup issue. It does not close P4 managed multimodal calibration/hardware acceptance, which remains a separate bounded activity requiring a stable GPU/WSL environment and explicit user authorization. Do not repeat the completed 15-run calibration matrix.
 - Next practical acceptance item: when convenient, browser-check Manage → Advanced focus/caret/value retention across a background refresh. The source regression is already covered by the green JavaScript suite. Keep P4 hardware work deferred until the GPU environment is stable; no broad test rerun is needed absent a concrete change.
+
+
+## 2026-12-14 — Reconcile and retire implementation closeout audit
+
+- Reconciled the durable findings from `IMPLEMENTATION_CLOSEOUT_AUDIT_TEMP.md` into `DEVELOPMENT_STATUS.md` and `ROADMAP.md`; the temporary audit is now retired.
+- Priority 1 is closed. The user confirmed Manage → Advanced focus retention in the browser. The earlier startup/workspace delay is also closed and user-accepted. The permanent status now records the image-context, Edit/Regenerate/Branch and restart-safe Regenerate, History bulk-delete, Current-only delete-all, Thinking-preference, Auto-Init, and retained-worker cleanup-state acceptance outcomes.
+- Auto-Init browser/startup acceptance: two selected models initialized sequentially, each entered SLEEP 2.0, and both workers remained retained asleep. The user confirmed no false **Cleanup required** warning and no **Recover retained Worker** button.
+- The user confirmed the latest complete software baseline: `.venv/bin/python -m pytest -q` **1,249 passed in 146.07s**; `node --test tests/*.js` **124/124 passed**; `node --check vramd/web/app.js` passed.
+- P4 as a whole is explicitly deferred by the user for another day. No explicit Calibrate browser check, managed retained-worker probe, diagnostic review, or hardware work is scheduled until the user reauthorizes P4 and a suitable stable GPU/WSL window is available. Preserve the completed 15-run matrix; do not repeat it.
+- P6 remains design-only: no executable plugin or external connection is authorized before product/security design. P7 Library/PDF browser acceptance remains deferred by user choice. These boundaries remain in the permanent roadmap.
+- No production code changed in this documentation closeout.
