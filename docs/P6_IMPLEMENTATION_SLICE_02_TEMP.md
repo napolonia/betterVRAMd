@@ -1,6 +1,6 @@
 # P6 Implementation Slice 02 — Plugin Package Container and Inspection
 
-**Status:** Planning baseline; implementation not started  
+**Status:** In progress — Step 1 contract defined; implementation not started  
 **Branch:** `vmm-sleep-wake`  
 **Created:** 2026-12-14  
 **Predecessor:** `docs/P6_IMPLEMENTATION_SLICE_01_TEMP.md` (complete)
@@ -78,7 +78,24 @@ Keep the implementation small and independent of the current placeholder catalog
 - Reuse `parse_manifest`; do not duplicate manifest validation logic.
 - Do not add a third-party dependency unless the standard library cannot safely satisfy the required archive checks.
 
-Exact public names and result structure may be adjusted to fit repository conventions during implementation.
+### 6.1 Step 1 contract (agreed)
+
+The first implementation step defines the following public contract before archive parsing is added:
+
+- `PackageInspectionError`: a package-level exception with a stable machine-readable `code`, human-readable message, optional offending `member`, and optional underlying manifest issues. Manifest validation remains owned by `ManifestValidationError`; the package layer wraps it without flattening away its issues.
+- `PackageFile`: an immutable inventory entry containing a normalized archive-relative POSIX path, uncompressed byte size, and CRC-32 value. It is descriptive metadata, never a trusted destination path.
+- `PackageInspectionResult`: an immutable result containing the validated manifest dictionary and a deterministic tuple of `PackageFile` entries sorted by normalized path. The manifest is the normalized copy returned by `parse_manifest`.
+- Public function: `inspect_package(source)`, where source is a filesystem path (`str`/`PathLike`) or a seekable, readable binary stream.
+- A path is opened read-only and closed by the function. A caller-provided stream remains open; inspection starts at offset zero and restores the stream's original position before returning or raising. Non-seekable or non-binary streams are rejected with a stable package error.
+- The package module will export these public names from `vramd.plugins` once implemented. No archive parsing or filesystem extraction is part of this contract-only step.
+
+Exact internal helpers and error-code enumeration will be settled alongside the first parser implementation, without changing the public result shape unless a concrete safety issue requires it.
+
+## 6.2 Step 1 completion
+
+- ZIP-based `.bvrplugin` format confirmed by the user on 2026-12-14.
+- Public inspection API and immutable result/inventory contract documented.
+- No Python implementation or tests added in this step.
 
 ## 7. Test plan
 
@@ -97,7 +114,8 @@ Exact public names and result structure may be adjusted to fit repository conven
 
 ## 8. Completion checklist
 
-- [ ] Confirm package format and extension.
+- [x] Confirm ZIP-based package format and `.bvrplugin` extension.
+- [x] Define inspection result/error contract and public API shape.
 - [ ] Confirm archive member/path policy and resource limits.
 - [ ] Implement safe package inspection without extraction.
 - [ ] Reuse Slice 01 manifest parser and validator.
@@ -118,3 +136,4 @@ Exact public names and result structure may be adjusted to fit repository conven
 ## 10. Changelog
 
 - 2026-12-14: Created after Slice 01 passed final user-run validation (44 tests). Proposed ZIP-based `.bvrplugin` container and non-extracting safe inspection as the next narrow implementation slice. No package installation or execution is included.
+- 2026-12-14: User confirmed ZIP-based `.bvrplugin`. Step 1 completed as a documentation-only contract definition for `inspect_package`, immutable result/inventory types, and structured package errors. Parser implementation is deferred to the next step.
