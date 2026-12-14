@@ -16,7 +16,7 @@ Archived `docs/legacy/` material is historical only and is not an implementation
 
 ## Current implementation baseline
 
-**Latest automated regression baseline (user-run 2026-12-14):** full Python suite **1,237 passed in 143.70s**; full JavaScript suite **117/117 passed**. These are software results, not P4 managed calibration or GPU acceptance.
+**Latest automated regression baseline (user-run 2026-12-14, after `4dab5b8`):** full Python suite **1,249 passed in 146.07s**; full JavaScript suite **124/124 passed**; `node --check vramd/web/app.js` passed. These are software results, not P4 managed calibration or GPU acceptance.
 
 <!-- superseded historical baseline follows -->
 
@@ -29,6 +29,8 @@ Archived `docs/legacy/` material is historical only and is not an implementation
 **CUDA allocator separation:** P5 is **PASS at compiled source-path and representative runtime level**. The recorded build uses `GGML_CUDA_NO_POOL_VMM=ON` and `GGML_CUDA_NO_VMM=OFF`; the three targeted VMM CTests passed 3/3. No per-allocation runtime trace is claimed.
 
 **Application acceptance:** the WebUI redesign and CLI presentation work are user-accepted and closed. Remaining project acceptance is capability/runtime work, not another visual redesign. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for implementation facts and evidence.
+
+**2026-12-14 startup regression closed:** the WebUI now shows recovery controls only when `worker_cleanup_required` is true, not merely because a healthy sleeping worker is retained. The user confirmed clean startup with two Auto-Init models: both initialized and slept successfully, with no false cleanup warning or recovery button. The full software suites are green at 1,249 Python and 124 JavaScript tests.
 
 ## Priority 0 — Chat completion safety and conversation recovery
 
@@ -137,7 +139,7 @@ The CLI is not a reason to run more model-load acceptance during the current imp
 - The probe uses deterministic 1,280 × 960 JPEG/PNG fixtures, four images in one request, a provisional 64 MiB additional admission reserve, complete CUDA/NVML diagnostics, a reserve check, and same-worker return to sleep.
 - Successful profiles and probe summaries are saved in the registered model's existing registry entry and marked experimental. They are reserved for the P4 diagnostic/calibration workflow. Ordinary image inference does not depend on these profiles and does not calibrate per request.
 - WebUI/API evidence-file import has been removed. Explicit CLI evidence capture/verify/run/activate remains diagnostic/recovery tooling.
-- Focused tests for fixture generation, registration triggering, and API calibration action are covered by the user-run full Python suite (**1,237 passed**) and JavaScript suite (**117 passed**) on 2026-12-14. Explicit Calibrate browser acceptance and managed P4 hardware acceptance remain pending.
+- Focused tests for fixture generation, registration triggering, and API calibration action are covered by the user-run full Python suite (**1,249 passed**) and JavaScript suite (**124 passed**) on 2026-12-14. Explicit Calibrate browser acceptance and managed P4 hardware acceptance remain pending.
 
 ### Hardware findings and calibration result
 
