@@ -685,6 +685,8 @@ test("assistant answers can branch into a fresh conversation without regeneratin
 test("message-level Regenerate and Retry stream as a new live assistant attempt", () => {
   assert.match(app, /endpoint = "\/v1\/chat\/completions"/);
   assert.match(app, /async function streamRetriedAssistantAttempt\(button, requestId\)/);
+  assert.match(app, /const clientMessageId = sourceUser\.clientMessageId \|\| "retry-" \+ sourceUserMessageId/);
+  assert.match(app, /sourceUserNode\.dataset\.clientMessageId = clientMessageId/);
   assert.match(app, /\/v1\/requests\/" \+ encodeURIComponent\(requestId\) \+ "\/retry\/stream/);
   assert.match(app, /activeChatRequests\.set\(request\.localId, request\)/);
   assert.match(app, /assistantNodes\.setIdentity\(null, request\.requestId\)/);
