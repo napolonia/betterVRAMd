@@ -160,8 +160,8 @@
 
 - [x] Shared model-selection helper prefers an awake worker, then active retained worker, then another retained worker, then registered default.
 - [x] Node regression coverage exercises the fallback order.
-- [ ] Browser acceptance of New Chat selecting the remaining resident model after another model is unloaded is not separately located in the historical acceptance record.
-- **Audit result:** Source and automated regression fix are recorded; keep only browser confirmation pending if that scenario is important to close.
+- [x] Browser acceptance: user confirms the remaining-resident-model selection after unloading the selected model is also complete (2026-12-14).
+- **Audit result:** CLOSED. Source, deterministic regression coverage, and browser acceptance are complete.
 
 ### B3. Active-model queue draining / lifecycle invariants
 
@@ -472,3 +472,13 @@ The user clarified that the recent end-to-end checks were performed with an actu
 |---|---|---|---|
 | 2026-12-14 | Real-model lifecycle and conversation acceptance | User confirmed actual-model + matching-mmproj text/image inference, Regenerate, Edit, backup/restore, separate thinking/answer streaming, idle sleep, and sleep-before-exit teardown. Host no longer freezes during teardown. Full suites green at 1,237 Python and 117 JavaScript tests. | Record real-model acceptance as complete for the listed workflows. Keep P4 calibration acceptance separate. |
 | 2026-12-14 | Edit/Regenerate/Branch and dialog browser acceptance | User explicitly confirmed the complete Edit/Regenerate/Branch workflows, rename, and whole-conversation deletion have all been browser-checked and are working. | Close A4 and F2 browser acceptance. No repeat checks requested. |
+
+
+### F3. Compact resident indicator in the Manage model list
+
+- [x] Show a small green resident indicator beside model names for workers in the running or sleeping state.
+- [x] Use the same compact indicator for awake and sleeping workers; expose the precise state through its accessible label and hover title.
+- [x] Keep the indicator in a fixed-width slot so it does not consume variable model-name space. Truncate only the displayed name with an ellipsis and preserve the full name in its title.
+- [x] Exclude quarantined workers from the healthy resident indicator.
+- [x] Add a Node regression covering running/sleeping state selection, accessibility labels, fixed indicator width, and model-name truncation.
+- **Status:** Implementation and automated regression authored. Browser acceptance remains pending.
