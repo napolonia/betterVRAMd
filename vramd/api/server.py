@@ -1456,6 +1456,28 @@ class BetterVRAMdAPI:
                             "force": retry_request.force,
                             "thinking": retry_request.thinking,
                         }
+                    # Regenerate is a fresh generation: the currently selected
+                    # Chat model and explicitly supplied settings take precedence
+                    # over the model/settings of the historical attempt.
+                    selected_model = payload.get("model")
+                    if selected_model is not None and (
+                        not isinstance(selected_model, str) or not selected_model.strip()
+                    ):
+                        raise ApiRequestError(400, "'model' must be a non-empty string when supplied.")
+                    if selected_model is not None:
+                        model = selected_model
+                    generation_fields = {
+                        "max_tokens", "temperature", "top_p", "stop",
+                        "timeout", "force", "thinking",
+                    }
+                    if generation_fields.intersection(payload):
+                        options = _generation_options(
+                            {**options, **{
+                                key: payload[key] for key in generation_fields
+                                if key in payload
+                            }},
+                            accept_max_completion_tokens=True,
+                        )
                 else:
                     model = payload.get("model")
                     if model is not None and (
@@ -1848,20 +1870,19 @@ class BetterVRAMdAPI:
                                 )
                             on_submitted(submitted)
 
-                        if persisted_retry:
-                            return owner.manager.submit_request(
-                                model_name=response_model,
-                                prompt=None,
-                                messages=messages,
-                                priority=payload.get("priority", 0),
-                                on_submitted=register_retry,
-                                on_progress=on_progress,
-                                **options,
-                            )
-                        return owner.manager.retry_request(
-                            retry_request_id,
+                        retry_priority = payload.get(
+                            "priority",
+                            getattr(retry_request, "priority", 0)
+                            if retry_request is not None else 0,
+                        )
+                        return owner.manager.submit_request(
+                            model_name=response_model,
+                            prompt=None,
+                            messages=messages,
+                            priority=retry_priority,
                             on_submitted=register_retry,
                             on_progress=on_progress,
+                            **options,
                         )
 
                     if response_model == _DEMO_MODEL_NAME:
