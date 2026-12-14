@@ -134,6 +134,7 @@ Questions:
 ### 4. Permissions and security boundaries
 
 - How are tool access and per-action permissions declared, granted, reviewed, and revoked?
+- What central permission policy and default action classifications should betterVRAMd enforce?
 - How are remembered approvals for the current chat and configured agent stored, reviewed, and revoked?
 - How do global defaults and chat/agent-specific overrides interact with action-level approvals?
 - How are secrets and credentials stored and exposed to integrations?
@@ -209,6 +210,7 @@ _To be agreed during discussion._
 | 2026-12-14 | Global defaults and chat overrides | Global plugin settings provide defaults; individual chats may customize the relevant settings without changing global defaults or other chats. A plugin/tool may request permission for a specific capability or operation; exact approval rules remain open. | Allow chat-specific control and consent while retaining central configuration. |
 | 2026-12-14 | Agent access boundary | A user-started agent gets the tools selected by the user. An agent started from a chat is limited to the tools and permissions available to that parent chat; it cannot expand its own access. | Keep agent capabilities within the user's explicitly granted boundary. |
 | 2026-12-14 | Tool access and action permissions | Tool access is enabled by the user in Toolbox for the relevant chat/agent context. Each tool defines distinct actions with their own permissions. An action requiring approval can be approved once or set to always allow for the current chat or the specific configured agent. These remembered approvals do not apply elsewhere and are not global by default. | Separate access to a capability from authorization to perform each action, while allowing users to avoid repetitive prompts for trusted tasks without widening access elsewhere. |
+| 2026-12-14 | Permission authority | Plugins declare the capabilities they provide, their actions, and the permissions those actions require. betterVRAMd evaluates and enforces the permission policy; the user grants or denies access and approvals. Plugins cannot self-authorize, override policy, or downgrade an action's required protection. | Keep final security authority in the application and apply consistent enforcement across first-party and third-party plugins. |
 
 ## Change history
 
@@ -219,3 +221,4 @@ _To be agreed during discussion._
 - 2026-12-14: Adopted Toolbox as the user-facing workspace name, with plugins as installable packages; recorded global settings and per-chat activation via the existing Tools button.
 - 2026-12-14: Recorded global defaults with chat-specific customization and the agent access boundary inherited from the parent chat.
 - 2026-12-14: Recorded the distinction between tool access and per-action permissions, including one-time approval and remembered always-allow decisions scoped only to the current chat or configured agent.
+- 2026-12-14: Recorded that plugins declare capabilities/actions/requirements, while betterVRAMd evaluates and enforces permissions and the user grants or denies them.
