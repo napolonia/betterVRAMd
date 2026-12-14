@@ -596,4 +596,6 @@ The user clarified that the recent end-to-end checks were performed with an actu
 - [ ] User reruns the two previously failing tests.
 - [ ] If focused tests pass, rerun the full Python and JS suites.
 
-**Status:** Test expectations and migration fixtures updated on `vmm-sleep-wake`. The user-reported follow-up run had 1,238 passing and 2 failing; the two remaining expectation corrections are committed, but their execution and the subsequent full-suite run are pending.
+**JavaScript validation:** User ran `node --test tests/*.js`: 122 passed, 1 failed. The only failure was the reusable-confirmation-dialog test expecting 14 call sites when the application contains 16 (both direct and awaited counts). Updated both assertions to 16; rerun pending.
+
+**Status:** Test expectations and migration fixtures updated on `vmm-sleep-wake`. The user-reported Python follow-up run had 1,238 passing and 2 failing; those two expectation corrections are committed, but their execution and the subsequent full Python/JavaScript reruns are pending.
