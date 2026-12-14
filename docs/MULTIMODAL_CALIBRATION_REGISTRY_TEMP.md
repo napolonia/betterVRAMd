@@ -1,6 +1,6 @@
 # Per-model multimodal calibration registry integration (Temporary)
 
-**Status:** Automatic setup implementation committed; focused validation pending.  
+**Status (2026-12-14):** Automatic per-model setup and retained-worker diagnostic implementation are committed and software-regression-tested. The user has deferred P4 as a whole; explicit Calibrate browser acceptance and managed retained-worker hardware acceptance are not scheduled until the user reauthorizes P4 and a suitable stable GPU/WSL window is available.  
 **Branch:** `vmm-sleep-wake`  
 **Started:** 2026-12-13  
 **Purpose:** Preserve the agreed implementation scope so work resumes without drifting into a global calibration setting or per-request calibration workflow.
@@ -149,3 +149,15 @@ The matrix used isolated calibration processes; it did not itself prove repeated
 - Registry follow-up: stale calibration records are now permitted even when the projector is removed, so a projector change never silently destroys the previous profile. Added regression coverage for reassociation and projector removal.
 
 - Assigning or changing an mmproj on an already registered model now triggers the same automatic calibration attempt when the manager is idle. Removing the projector preserves the prior profile as stale history and does not attempt calibration.
+
+
+## Current implementation boundary and deferral (2026-12-14)
+
+This document preserves the P4-specific design history and implementation handover. Some original design wording above was superseded during implementation:
+
+- Per-model experimental P4 profiles and the managed calibration workflow are isolated from ordinary image inference. Normal image requests do **not** require or consult a P4 profile; they continue through the standard lifecycle and resource-safety admission path. Do not restore a per-request or ordinary-inference P4 calibration gate.
+- The 15-run 16-layer / 6,144-context JPEG/PNG matrix is complete and must not be repeated. Its recorded minimum was 617.95 MiB free, 105.95 MiB above the 512 MiB reserve.
+- The retained-worker calibration implementation and its software regressions are present. Software tests do not establish managed multimodal SLEEP/WAKE acceptance or production profile safety.
+- The user explicitly deferred P4 as a whole on 2026-12-14. Do not schedule the explicit Calibrate browser check, managed retained-worker probe, diagnostic review, or any GPU/hardware operation until the user reauthorizes P4 and a suitable stable GPU/WSL window is available.
+
+See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) and [ROADMAP.md](ROADMAP.md#priority-4--multimodal-resource-accounting-and-recovery) for the current authoritative status.
