@@ -448,3 +448,11 @@ User-reported focused validation after the schema-v9 migration and assistant-ans
 - [ ] Inspect scheduler event/subscription and persistence APIs before choosing the implementation. Do not solve this by resubmitting the prompt through ordinary chat if that duplicates the turn or loses retry attempt history.
 - **Scope note:** Demo-mode Regenerate remains out of scope. The user explicitly chose real-model behavior as the target; do not add Demo request-ID scaffolding merely to expose the action there.
 
+### Regenerate streaming investigation notes
+
+- The normal WebUI chat path uses `streamChatCompletion()` against `POST /v1/chat/completions` with `stream: true`. Its SSE callbacks update request identity/status, lifecycle progress, thinking content, and incremental answer rendering. The normal submission is registered in `activeChatRequests`.
+- The current Regenerate path is separate: it invokes the non-streaming retry endpoint, then polls `GET /v1/requests/{id}` until terminal state before reloading the conversation.
+- `VRAMDManager.retry_request()` currently reconstructs the original scheduler input/options and submits a fresh scheduler request, but does not expose token/event callback parameters. The manager's regular chat execution path does support token/event callbacks; the queue-backed submit path has a separate progress callback registry.
+- Therefore the missing behavior is not just a frontend refresh bug. A streaming retry needs a server-side way to attach to the new attempt's lifecycle and relay its thinking/token/progress events without resubmitting the durable conversation turn. Inspect the worker callback ownership and API SSE response lifecycle next; likely design options are (a) retry endpoint that itself returns an SSE stream, or (b) enqueue retry then subscribe to a request-scoped event stream. Choose only after confirming cancellation, disconnect, request persistence, and worker callback lifetime semantics.
+- Do not use a polling loop as the content transport. Polling may remain for queue metadata if needed, but streamed content and lifecycle events must arrive through the same request-scoped path as normal chat.
+
