@@ -1328,15 +1328,17 @@ class ConversationDatabase:
                 (conversation_id, target["position"]),
             ).fetchall()
             if preserve_following_as_backup:
-                existing_backup = connection.execute(
-                    "SELECT 1 FROM conversation_backups WHERE conversation_id = ?",
+                # The user explicitly chose to clear this continuation again.
+                # Keep a single recoverable backup by replacing the previous
+                # backup atomically with the currently active continuation.
+                connection.execute(
+                    "DELETE FROM messages WHERE conversation_id = ? AND is_backup = 1",
                     (conversation_id,),
-                ).fetchone()
-                if existing_backup is not None:
-                    connection.rollback()
-                    raise ConversationOperationConflictError(
-                        "This conversation already has a recoverable backup. Restore it before creating another."
-                    )
+                )
+                connection.execute(
+                    "DELETE FROM conversation_backups WHERE conversation_id = ?",
+                    (conversation_id,),
+                )
                 max_position = connection.execute(
                     "SELECT COALESCE(MAX(position), -1) FROM messages WHERE conversation_id = ?",
                     (conversation_id,),
