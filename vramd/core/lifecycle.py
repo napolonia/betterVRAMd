@@ -2333,6 +2333,19 @@ class LifecycleController:
             )
         return self.worker is not None and self.worker.process is not None
 
+    def _has_cleanup_required_worker(self) -> bool:
+        """Return whether a tracked worker is actually unhealthy or quarantined."""
+        pool = getattr(self, "worker_pool", None)
+        if pool is not None:
+            return any(
+                worker.process is not None
+                and (not worker.is_running or worker.is_quarantined)
+                for _, worker in pool.items()
+            )
+        return self.worker is not None and self.worker.process is not None and (
+            not self.worker.is_running or self.worker.is_quarantined
+        )
+
     def get_status(self) -> dict:
         """Return an atomic snapshot of active inference resources."""
         with self._lock:
@@ -2365,6 +2378,7 @@ class LifecycleController:
                     else False
                 ),
                 "worker_tracked": self._has_tracked_worker(),
+                "worker_cleanup_required": self._has_cleanup_required_worker(),
                 "retained_models": (
                     len(self.worker_pool.models())
                     if getattr(self, "worker_pool", None) is not None
