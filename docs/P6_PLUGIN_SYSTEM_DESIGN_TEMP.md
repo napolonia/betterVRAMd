@@ -154,6 +154,8 @@ Questions:
 Agreed direction:
 
 - The user controls whether a Tool is available in each chat through the chat's Tools controls.
+- User-directed requests to use a Tool and model-initiated decisions to use a Tool follow the same invocation path. There is no separate manual-invocation mechanism.
+- The model may decide a Tool is unnecessary when it can answer from its training or information already present in the conversation. A user's explicit request to use a Tool is still a request to use it, subject to availability and the same permission checks.
 - If a Tool is not available in that chat, the model cannot invoke or use it.
 - If a Tool is available, the model may invoke it when appropriate; a separate user confirmation is not required for every call unless the relevant action's security rules require approval.
 - Whether an invocation proceeds automatically or requires user approval is determined by the security and permission rules for the relevant Tool action and its Integration.
@@ -172,7 +174,6 @@ Agreed direction:
 - Retained tool activity is not automatically re-run after restart. A user may explicitly ask the model to run an operation again.
 
 Questions still open:
-- Can the user invoke tools manually as well as make them available to the model?
 - What does the global agent-use setting enable or restrict?
 - How are action permissions declared by a tool and presented to the user?
 - How are arguments validated, results returned, and failures handled?
@@ -181,7 +182,7 @@ Questions still open:
 - If an operation does not respond to cancellation or must be stopped immediately, provide a separate **Force Quit** escalation where technically possible.
 - Cancellation/Force Quit of an operation is distinct from shutting down its Tool or Integration component. The existing component Force Shutdown behavior remains a separate lifecycle action.
 
-**Status:** Partially decided: chat-level Tool availability gates whether the model can use a Tool. Web search runs automatically once enabled in the chat. Other Tool actions require user approval by default unless an applicable Always allow approval exists for that chat or configured agent. Resource scopes remain independently enforced. Tool activity is visible, raw results are expandable, and tool calls/results are first-class conversation events. Running operations should support graceful Cancel where possible, with Force Quit as a separate escalation; both are distinct from component Force Shutdown. Initial Tools are created and maintained by the betterVRAMd developers, who control their implementation and success/failure reporting. The model interprets results and decides how to proceed. betterVRAMd enforces execution safeguards (including time/resource limits, cancellation, permission/scope checks, and safe interruption handling) without adding a separate result-interpretation or reasoning layer.
+**Status:** Decided: user-directed requests and model-initiated Tool use share one invocation path. The model may choose not to use an available Tool when it already has sufficient information from training or the conversation; an explicit user request to use a Tool directs it to do so. Chat-level Tool availability gates use. Web search runs automatically once enabled in the chat. Other Tool actions require user approval by default unless an applicable Always allow approval exists for that chat or configured agent. Resource scopes remain independently enforced. Tool activity is visible, raw results are expandable, and tool calls/results are first-class conversation events. Running operations should support graceful Cancel where possible, with Force Quit as a separate escalation; both are distinct from component Force Shutdown. Initial Tools are created and maintained by the betterVRAMd developers, who control their implementation and success/failure reporting. The model interprets results and decides how to proceed. betterVRAMd enforces execution safeguards (including time/resource limits, cancellation, permission/scope checks, and safe interruption handling) without adding a separate result-interpretation or reasoning layer.
 ### 4. Permissions and security boundaries
 
 Agreed plugin isolation direction:
@@ -344,6 +345,8 @@ _To be agreed during discussion._
 | 2026-12-14 | Plugin sandbox policy and inheritance | betterVRAMd owns and enforces sandboxing. Global sandbox settings provide defaults inherited by each plugin; users may configure per-plugin overrides during installation or later. Users may explicitly grant broad/full access, with the reduced isolation clearly communicated. Removing an override returns the plugin to the current global default. | Keep security controls under application responsibility while giving users final control over each plugin's effective access, without changing other plugins when one is customised. |
 | 2026-12-14 | Initial sandbox permission baseline | Start with practical categories for filesystem, network, process execution, environment variables, system information, device/hardware, clipboard, desktop automation, credentials, and resource usage. Treat the list as non-exhaustive and adjust its breadth and granularity during implementation. | Establish a useful starting point without prematurely fixing the final permission model; real implementation needs may call for more, fewer, or finer-grained controls. |
 
+| 2026-12-14 | Unified Tool invocation | User-directed requests to use a Tool and model-initiated decisions to use a Tool follow the same invocation path. The model may decide a Tool is unnecessary when it already has sufficient information from training or the conversation; an explicit user request directs it to use the Tool, subject to availability and the same permission checks. | Avoid separate manual and model-driven execution paths while allowing the model to use its judgement unless the user explicitly requests a Tool. |
+
 ## Change history
 
 - 2026-12-14: Created as a temporary working document for P6 design discussions.
@@ -381,3 +384,4 @@ _To be agreed during discussion._
 - 2026-12-14: Agreed that betterVRAMd owns sandboxing and provides global defaults inherited by plugins, with per-plugin overrides configurable during installation or later. Users may explicitly grant broad/full access; overrides remain independent, and removing an override returns to the current global default. Toolbox must make effective access visible and communicate when isolation is relaxed.
 
 - 2026-12-14: Agreed to use a practical initial sandbox permission baseline (filesystem, network, process execution, environment variables, system information, device/hardware, clipboard, desktop automation, credentials, and resource usage), while leaving the list explicitly non-exhaustive and adjustable during implementation for more, fewer, or finer-grained permissions.
+- 2026-12-14: Agreed user-directed and model-initiated Tool use share the same invocation path; the model may skip unnecessary Tool use unless the user explicitly requests it. Removed manual invocation as a separate open design question.
