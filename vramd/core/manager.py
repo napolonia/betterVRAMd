@@ -538,6 +538,8 @@ class VRAMdManager:
     def _record_startup_initialization(
         self, name: str, status: str, stage: str, message: str
     ) -> None:
+        if not hasattr(self, "_startup_initialization_status"):
+            self._startup_initialization_status = {}
         self._startup_initialization_status[name] = {
             "status": status,
             "stage": stage,
@@ -714,7 +716,7 @@ class VRAMdManager:
                 "workers": lifecycle_status.get("workers", {}),
                 "startup_initialization": {
                     name: dict(value)
-                    for name, value in self._startup_initialization_status.items()
+                    for name, value in getattr(self, "_startup_initialization_status", {}).items()
                 },
                 "scheduler": self.scheduler.get_status(),
                 "last_error": self.last_error,
@@ -2368,18 +2370,20 @@ class VRAMdManager:
                 )
             model = self.model_registry.set_startup_initialization(name, enabled)
             if enabled:
+                if not hasattr(self, "_startup_initialization_status"):
+                    self._startup_initialization_status = {}
                 self._startup_initialization_status[name] = {
                     "status": "scheduled",
                     "stage": "next_startup",
                     "message": "Will initialize and sleep when betterVRAMd next starts.",
                 }
             else:
-                self._startup_initialization_status.pop(name, None)
+                getattr(self, "_startup_initialization_status", {}).pop(name, None)
             return {
                 "name": name,
                 "startup_initialize": model.startup_initialize,
                 "startup_initialization_status": dict(
-                    self._startup_initialization_status.get(name, {})
+                    getattr(self, "_startup_initialization_status", {}).get(name, {})
                 ),
             }
 
@@ -2553,7 +2557,7 @@ class VRAMdManager:
                     getattr(self.model_registry.get(model_name), "startup_initialize", False)
                 )
                 model_info["startup_initialization_status"] = dict(
-                    self._startup_initialization_status.get(model_name, {})
+                    getattr(self, "_startup_initialization_status", {}).get(model_name, {})
                 )
                 prepared = getattr(
                     self, "_startup_model_compatibility", {}
