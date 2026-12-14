@@ -5559,9 +5559,12 @@
   byId("conversation-history").addEventListener("change", (event) => {
     const checkbox = event.target.closest("input[data-select-conversation]");
     if (!checkbox) return;
-    if (checkbox.checked) historySelectedConversationIds.add(checkbox.dataset.selectConversation);
-    else historySelectedConversationIds.delete(checkbox.dataset.selectConversation);
+    const selectedId = checkbox.dataset.selectConversation;
+    if (checkbox.checked) historySelectedConversationIds.add(selectedId);
+    else historySelectedConversationIds.delete(selectedId);
     renderConversationHistory();
+    [...byId("conversation-history").querySelectorAll("input[data-select-conversation]")]
+      .find((item) => item.dataset.selectConversation === selectedId)?.focus();
   });
 
   async function deleteSelectedHistoryConversations() {
@@ -5634,6 +5637,7 @@
       visible.forEach((conversation) => historySelectedConversationIds.delete(conversation.id));
     }
     renderConversationHistory();
+    byId("history-select-all").focus();
   });
 
   byId("conversation-history").addEventListener("click", async (event) => {
