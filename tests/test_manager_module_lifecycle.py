@@ -1969,7 +1969,9 @@ def test_startup_initialization_respects_retained_worker_limit(manager):
 
     manager._initialize_startup_models()
 
-    manager.load_model.assert_called_once_with("alpha", progress_callback=manager.load_model.call_args.kwargs.get("progress_callback"))
+    manager.load_model.assert_called_once()
+    assert manager.load_model.call_args.args == ("alpha",)
+    assert callable(manager.load_model.call_args.kwargs["progress_callback"])
     assert manager._startup_initialization_status["alpha"]["status"] == "ready"
     assert manager._startup_initialization_status["beta"]["status"] == "skipped"
     assert manager._startup_initialization_status["beta"]["stage"] == "retention_limit"
