@@ -18,14 +18,23 @@ P6 design must account for the existing foundation rather than assume a blank sl
 
 ## Agreed decisions
 
-_No decisions recorded yet._
+### Component model
+
+- **Plugins** are the packaging/distribution unit.
+- A plugin may provide **Tools**, **Integrations**, or both.
+- **Tools** are executable capabilities.
+- **Integrations** provide connections to or capabilities from external services.
+- Tools and Integrations are distinct component types, not mutually exclusive plugin categories.
+- Dependencies may exist between Tools and Integrations in either direction. The architecture must not assume that integrations only support tools or impose a one-way hierarchy.
+- Components should be independently identifiable and manageable even when one depends on another.
+
+**Reason / consequence:** This allows a plugin to bundle related capabilities while preserving separate lifecycle, availability, and dependency handling for each component. A component's availability may depend on another component being present, enabled, connected, or otherwise ready. Exact dependency states and resolution behavior remain open.
 
 ## Open design topics
 
 ### 1. Goals and scope
 
 - What problem should P6 solve for the user?
-- Is the first goal connecting betterVRAMd to external services, giving models local capabilities, or both?
 - Which capabilities are explicitly out of scope for the first version?
 
 **Status:** Open
@@ -69,18 +78,18 @@ Questions:
 
 ### 5. Discovery, installation, and lifecycle
 
-- Where do integrations come from?
-- Is there a trusted catalog, user-supplied manifest, local configuration, or some combination?
+- Where do plugins come from?
+- Is there a trusted catalog, user-supplied package, local configuration, or some combination?
 - What do add, enable, disable, update, remove, and uninstall mean?
 - How are versions, compatibility, dependencies, and failures represented?
-- Should integrations be available immediately or require an application restart?
+- Should components be available immediately or require an application restart?
 
 **Status:** Open
 
 ### 6. User experience
 
 - What belongs in Discover / Add, Registry, and Manage / Activate?
-- How are connection status, permissions, credentials, and errors shown?
+- How are component status, connection status, dependencies, permissions, credentials, and errors shown?
 - How does a user inspect and approve a model-requested tool call?
 - How are tool calls and results represented in chat and history?
 - What configuration belongs in Settings versus the Tools / Plugins workspace?
@@ -92,7 +101,7 @@ Questions:
 - Which entities need persistent records?
 - What API operations are required?
 - How are credentials kept separate from ordinary configuration and logs?
-- What happens to conversations and history if an integration is removed?
+- What happens to conversations and history if a component is removed?
 - How are interrupted or in-progress tool calls recovered?
 
 **Status:** Open
@@ -117,12 +126,11 @@ _To be agreed during discussion._
 
 ## Decision record
 
-Use this format for each agreed decision:
-
 | Date | Topic | Decision | Reason / consequence |
 |---|---|---|---|
-| — | — | No decisions recorded | — |
+| 2026-12-14 | Component model | A plugin may provide Tools, Integrations, or both. Dependencies may exist between the two component types in either direction. | Keep components distinct and independently manageable without imposing a one-way dependency hierarchy. |
 
 ## Change history
 
 - 2026-12-14: Created as a temporary working document for P6 design discussions.
+- 2026-12-14: Recorded the agreed plugin/component model and bidirectional dependency principle.
