@@ -722,8 +722,10 @@ test("message-level Regenerate and Retry stream as a new live assistant attempt"
   assert.match(app, /retryPayload\.thinking = retryThinkingToggle\.checked/);
   assert.match(app, /if \(succeeded \|\| request\.requestId\) \{\s*await loadSavedConversation/);
   assert.match(app, /Keep a pre-admission failure visible in the live attempt panel/);
-  assert.match(apiServer, /owner\.manager\.submit_request\(/);
-  assert.doesNotMatch(apiServer, /owner\.manager\.retry_request\(/);
+  const streamRetry = apiServer.match(/def submit_retry\([\s\S]*?\n                    if response_model/);
+  assert.ok(streamRetry, "streaming regenerate should have a dedicated submission path");
+  assert.match(streamRetry[0], /owner\.manager\.submit_request\(/);
+  assert.doesNotMatch(streamRetry[0], /owner\.manager\.retry_request\(/);
   assert.match(apiServer, /on_progress=on_progress/);
   assert.match(manager, /on_progress: Callable\[\[str, str\], None\] \| None = None/);
 });
