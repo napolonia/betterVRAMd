@@ -286,8 +286,6 @@
   let configFieldInventory = null;
   let configFieldInventoryUnavailable = false;
   let latestStatus = {};
-  let latestModels = [];
-  let lastRenderedWorkerSnapshot = null;
   let latestConfig = null;
   let latestQueue = null;
   let latestBudget = null;
@@ -2000,7 +1998,6 @@
       selectPreferredNewChatModel(status);
     }
     updateThinkingControl(models);
-    lastRenderedWorkerSnapshot = JSON.stringify(status.workers || {});
   }
 
   function updateThinkingControl(models = null) {
@@ -3590,19 +3587,11 @@
     try {
       // Queue statistics and conversation activity use scheduler/database
       // snapshots, so they remain responsive while model lifecycle work runs.
-      const [statusResult, queueResult, activityResult] = await Promise.allSettled([
-        api("/v1/status"),
+      const [queueResult, activityResult] = await Promise.allSettled([
         api("/v1/queue"),
         api("/v1/conversations/activity"),
       ]);
       if (applicationShutdown) return;
-      if (statusResult.status === "fulfilled") {
-        latestStatus = statusResult.value;
-        const workerSnapshot = JSON.stringify(latestStatus.workers || {});
-        if (workerSnapshot !== lastRenderedWorkerSnapshot && latestModels.length) {
-          renderModels(latestModels, latestStatus);
-        }
-      }
       if (queueResult.status === "fulfilled") latestQueue = queueResult.value;
       if (activityResult.status === "fulfilled") {
         conversationActivity = activityResult.value.data || {};
@@ -3687,9 +3676,8 @@
         renderBudget(latestBudget, latestConfig);
       }
       if (models !== null) {
-        latestModels = models.data || [];
-        renderModels(latestModels, latestStatus);
-        renderRegisteredModels(latestModels);
+        renderModels(models.data || [], latestStatus);
+        renderRegisteredModels(models.data || []);
       }
       if (requests !== null && !requestPageLoading) {
         requestRows = window.mergeRequestHistory(requestRows, requests.data || []);
