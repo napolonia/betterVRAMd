@@ -1522,9 +1522,14 @@ class BetterVRAMdAPI:
                     )
                     prompt = None
                 elif is_chat and persisted_retry:
-                    # The queue worker rebuilds the exact selected turn from
-                    # SQLite and managed attachments before inference.
-                    messages = []
+                    # The scheduler validates that a chat request contains a
+                    # user message before it can be queued. The queue worker
+                    # replaces this admission placeholder with the exact saved
+                    # turn from SQLite and managed attachments before inference.
+                    messages = [{
+                        "role": "user",
+                        "content": "Restore the saved conversation context before inference.",
+                    }]
                     prompt = None
                 elif is_chat:
                     try:
