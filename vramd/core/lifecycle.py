@@ -1829,6 +1829,37 @@ class LifecycleController:
                 if (
                     settings_match
                     and retained_policy == gpu
+                    and retained_layers == 0
+                ):
+                    # CPU-only weights never left system RAM. There is no GPU
+                    # placement to re-admit, so restore the logical awake state
+                    # and keep the existing process/backend intact.
+                    try:
+                        logger.info(
+                            "Reusing retained CPU-only worker for model %s", name
+                        )
+                        if callable(progress_callback):
+                            progress_callback(
+                                "waking_model",
+                                "Reusing the retained CPU-only worker.",
+                            )
+                        worker.wake_model()
+                        self.worker = worker
+                        self._active_model = name
+                        self._active_gpu_layers = 0
+                        self._active_gpu_policy = retained_policy
+                        self._touch_model(name)
+                        return worker.backend
+                    except Exception as wake_error:
+                        wake_failed = True
+                        logger.exception(
+                            "CPU-only retained wake failed for model %s; "
+                            "replacing only its worker",
+                            name,
+                        )
+                elif (
+                    settings_match
+                    and retained_policy == gpu
                     and retained_layers is not None
                     and retained_layers > 0
                     and self.layer_selector is not None
