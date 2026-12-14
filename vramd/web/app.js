@@ -4832,6 +4832,13 @@
       createSidebarConversationRow(conversation, {current: true, pinnedGroup: true});
     }
     byId("sidebar-current-count").textContent = String(currentRows.length + (!activeConversationId ? 1 : 0));
+    const deleteCurrent = byId("sidebar-current-delete-all");
+    if (deleteCurrent) {
+      deleteCurrent.disabled = currentRows.length === 0;
+      deleteCurrent.title = currentRows.length
+        ? "Delete all " + currentRows.length + " Current chats"
+        : "No saved Current chats to delete";
+    }
 
     const recent = conversationRows
       .filter((conversation) => conversation.pinned !== true)
@@ -5531,6 +5538,59 @@
       notice(error);
     }
   }
+
+  async function deleteAllCurrentConversations() {
+    const currentRows = conversationRows.filter((conversation) => conversation.pinned === true);
+    if (!currentRows.length) return;
+    if (branchCreationInProgress) {
+      notice("Wait for the conversation branch operation to finish before deleting Current chats.");
+      return;
+    }
+    const currentIds = currentRows.map((conversation) => conversation.id);
+    const selectedRequest = [...activeChatRequests.values()].find(
+      (request) => currentIds.includes(request.conversationId)
+    );
+    if (selectedRequest || (currentIds.includes(activeConversationId)
+      && (editingConversationMessage || chatSubmissionInProgress || chatRequestInProgress
+        || conversationLoadPending || imageReadInProgress || libraryReadInProgress))) {
+      notice("Finish or cancel the current operation before deleting Current chats.");
+      return;
+    }
+    const count = currentRows.length;
+    const label = count === 1 ? "1 conversation" : count + " conversations";
+    if (!await window.betterVRAMdConfirmation.confirm(
+      "Delete all " + label + " in Current chats and their saved image attachments? Recent chats will not be affected. This cannot be undone.",
+      {confirmLabel: "Delete all", tone: "danger"}
+    )) return;
+
+    const deletedIds = [];
+    let failure = null;
+    for (const conversation of currentRows) {
+      try {
+        await api("/v1/conversations/" + encodeURIComponent(conversation.id), {
+          method: "DELETE",
+        });
+        deletedIds.push(conversation.id);
+      } catch (error) {
+        failure = error;
+        break;
+      }
+    }
+    if (deletedIds.includes(activeConversationId)) resetCurrentChat();
+    if (deletedIds.includes(historyPreviewConversationId)) {
+      closeHistoryPreview({restoreFocus: false, restoreScroll: false});
+    }
+    await refreshConversationHistory();
+    if (failure) {
+      notice("Deleted " + deletedIds.length + " of " + count + " Current chats. " + formatError(failure));
+    } else {
+      notice("Deleted all " + count + " Current chat(s). Recent chats were kept.");
+    }
+  }
+
+  byId("sidebar-current-delete-all").addEventListener("click", () => {
+    void deleteAllCurrentConversations();
+  });
 
   byId("sidebar-current-chats").addEventListener("click", handleSidebarConversationAction);
   byId("sidebar-recent-chats").addEventListener("click", handleSidebarConversationAction);
