@@ -1860,8 +1860,6 @@ class LifecycleController:
                         self._active_model = name
                         self._active_gpu_layers = 0
                         self._active_gpu_policy = retained_policy
-                        self._model_gpu_layers[name] = 0
-                        self._model_gpu_policy[name] = retained_policy
                         self._touch_model(name)
                         return worker.backend
                     except Exception as wake_error:
@@ -1900,8 +1898,6 @@ class LifecycleController:
                             self._active_model = name
                             self._active_gpu_layers = retained_layers
                             self._active_gpu_policy = retained_policy
-                            self._model_gpu_layers[name] = retained_layers
-                            self._model_gpu_policy[name] = retained_policy
                             if admission_profile is not None:
                                 if current_estimate.gpu_layers != admission_profile["gpu_layers"]:
                                     raise RuntimeError(
