@@ -1003,6 +1003,7 @@ class BetterVRAMdAPI:
         on_token: Any,
         on_event: Any,
         on_progress: Any,
+        submit_operation: Any = None,
         is_disconnected: Any,
         write_keepalive: Any,
         write_submitted: Any,
@@ -1051,15 +1052,21 @@ class BetterVRAMdAPI:
                 raise
 
         try:
-            request = self.manager.submit_request(
-                model_name=model_name,
-                prompt=prompt,
-                messages=messages,
-                priority=priority,
-                on_submitted=register_request,
-                on_progress=queue_progress,
-                **options,
-            )
+            if submit_operation is not None:
+                request = submit_operation(
+                    on_submitted=register_request,
+                    on_progress=queue_progress,
+                )
+            else:
+                request = self.manager.submit_request(
+                    model_name=model_name,
+                    prompt=prompt,
+                    messages=messages,
+                    priority=priority,
+                    on_submitted=register_request,
+                    on_progress=queue_progress,
+                    **options,
+                )
         except Exception:
             if submitted_request_id is not None:
                 self._remove_stream_subscriber(submitted_request_id)
@@ -1351,22 +1358,78 @@ class BetterVRAMdAPI:
                 except OSError:
                     return False
 
-            def _stream_completion(self, path: str, payload: dict[str, Any]) -> None:
-                """Stream OpenAI-compatible completion deltas as chunked SSE."""
+            def _stream_completion(
+                self,
+                path: str,
+                payload: dict[str, Any],
+                *,
+                retry_request_id: int | None = None,
+            ) -> None:
+                """Stream completion deltas, including an existing request retry."""
                 stream = payload.get("stream", False)
                 if not isinstance(stream, bool):
                     raise ApiRequestError(400, "'stream' must be a boolean.")
                 if not stream:
                     raise ApiRequestError(400, "The SSE response path requires 'stream': true.")
 
-                model = payload.get("model")
-                if model is not None and (
-                    not isinstance(model, str) or not model.strip()
-                ):
-                    raise ApiRequestError(400, "'model' must be a non-empty string when supplied.")
-                options = _generation_options(
-                    payload, accept_max_completion_tokens=True
-                )
+                retry_request = None
+                original_user_message = None
+                original_context = None
+                if retry_request_id is not None:
+                    if path != "/v1/chat/completions" or not owner._worker_enabled:
+                        raise ApiRequestError(
+                            501, "Streaming retries require the scheduler-backed chat worker."
+                        )
+                    try:
+                        retry_request = owner.manager.get_request(retry_request_id)
+                    except (KeyError, LookupError) as exc:
+                        raise ApiRequestError(404, "Request not found.") from exc
+                    retry_status = getattr(
+                        retry_request.status, "value", retry_request.status
+                    )
+                    if retry_status not in {"completed", "failed", "cancelled"}:
+                        raise ApiRequestError(
+                            409, "Only completed, failed, or cancelled requests can be retried."
+                        )
+                    database = getattr(owner.manager, "conversation_database", None)
+                    original_user_message = (
+                        database.get_message_by_request(
+                            retry_request_id, include_backups=True
+                        )
+                        if database is not None else None
+                    )
+                    if original_user_message and original_user_message.get("is_backup"):
+                        raise ApiRequestError(
+                            409,
+                            "This request belongs to a preserved conversation backup. Restore that backup before retrying it.",
+                        )
+                    with owner._queued_conversation_contexts_lock:
+                        original_context = owner._queued_conversation_contexts.get(
+                            retry_request_id
+                        )
+                        original_context = (
+                            dict(original_context)
+                            if original_context is not None else None
+                        )
+                    model = retry_request.model_name
+                    options = {
+                        "max_tokens": retry_request.max_tokens,
+                        "temperature": retry_request.temperature,
+                        "top_p": retry_request.top_p,
+                        "stop": retry_request.stop,
+                        "timeout": retry_request.timeout,
+                        "force": retry_request.force,
+                        "thinking": retry_request.thinking,
+                    }
+                else:
+                    model = payload.get("model")
+                    if model is not None and (
+                        not isinstance(model, str) or not model.strip()
+                    ):
+                        raise ApiRequestError(400, "'model' must be a non-empty string when supplied.")
+                    options = _generation_options(
+                        payload, accept_max_completion_tokens=True
+                    )
                 is_chat = path == "/v1/chat/completions"
                 image_directory_context = None
 
@@ -1376,14 +1439,16 @@ class BetterVRAMdAPI:
                         image_directory_context.cleanup()
                         image_directory_context = None
 
-                if is_chat:
-                    # Keep staged image files alive until the queued worker has
-                    # finished using them. The request may wait in the scheduler
-                    # before inference begins, so request-local temporary files
-                    # cannot be cleaned up immediately after validation.
-                    image_directory_context = tempfile.TemporaryDirectory(
-                        prefix="bettervramd-api-stream-images-"
+                if is_chat and retry_request is not None:
+                    messages = (
+                        [
+                            {"role": role, "content": content}
+                            for role, content in retry_request.messages
+                        ]
+                        if retry_request.messages is not None else None
                     )
+                    prompt = None
+                elif is_chat:
                     try:
                         messages = _validate_chat_messages(
                             payload.get("messages"),
@@ -1421,9 +1486,13 @@ class BetterVRAMdAPI:
                     raise ApiRequestError(400, "A registered model or default model is required.")
                 response_id = f"bettervramd-{time.time_ns()}"
                 created = int(time.time())
-                context_client_message_ids = payload.get("context_client_message_ids")
-                image_context_attachment_ids = payload.get(
-                    "image_context_attachment_ids"
+                context_client_message_ids = (
+                    None if retry_request is not None
+                    else payload.get("context_client_message_ids")
+                )
+                image_context_attachment_ids = (
+                    None if retry_request is not None
+                    else payload.get("image_context_attachment_ids")
                 )
                 if image_context_attachment_ids is not None:
                     if (
@@ -1495,9 +1564,13 @@ class BetterVRAMdAPI:
                     owner._prepare_persistent_conversation_turn(
                         payload, model_name=response_model, options=options
                     )
-                    if is_chat else None
+                    if is_chat and retry_request is None else None
                 )
-                queued_context_client_message_ids = context_client_message_ids
+                queued_context_client_message_ids = (
+                    original_context.get("client_message_ids", [])
+                    if retry_request is not None and original_context is not None
+                    else context_client_message_ids
+                )
                 if image_context_attachment_ids is not None:
                     conversation = owner.manager.conversation_database.get_conversation(
                         payload["conversation_id"]
@@ -1714,6 +1787,23 @@ class BetterVRAMdAPI:
                         run_options["on_token"] = emit_token
                         run_options["prompt"] = prompt
                     run_options["on_request_started"] = request_started
+
+                    def submit_retry(on_submitted: Any, on_progress: Any) -> Any:
+                        def register_retry(submitted: Any) -> None:
+                            if original_user_message is not None:
+                                owner.manager.conversation_database.link_message_to_request(
+                                    original_user_message["conversation_id"],
+                                    original_user_message["id"],
+                                    submitted.request_id,
+                                )
+                            on_submitted(submitted)
+
+                        return owner.manager.retry_request(
+                            retry_request_id,
+                            on_submitted=register_retry,
+                            on_progress=on_progress,
+                        )
+
                     if response_model == _DEMO_MODEL_NAME:
                         if not is_chat:
                             raise ApiRequestError(
@@ -1746,7 +1836,9 @@ class BetterVRAMdAPI:
                             priority=priority,
                             on_request_started=request_started,
                             conversation_context=(
-                                {
+                                original_context
+                                if retry_request is not None
+                                else {
                                     "conversation_id": conversation_turn["user_message"]["conversation_id"],
                                     "current_client_message_id": conversation_turn["client_message_id"],
                                     "client_message_ids": queued_context_client_message_ids,
@@ -1763,6 +1855,9 @@ class BetterVRAMdAPI:
                             on_token=emit_token,
                             on_event=emit_event,
                             on_progress=emit_progress,
+                            submit_operation=(
+                                submit_retry if retry_request is not None else None
+                            ),
                             is_disconnected=lambda: state["disconnected"],
                             write_keepalive=write_keepalive,
                             write_submitted=write_submitted,
@@ -2073,6 +2168,21 @@ class BetterVRAMdAPI:
                         result = self._get(path, parsed.query)
                     elif method == "POST":
                         payload = self._body()
+                        if (
+                            path.startswith("/v1/requests/")
+                            and path.endswith("/retry/stream")
+                        ):
+                            raw_id = path[len("/v1/requests/"):-len("/retry/stream")].strip("/")
+                            if not raw_id or not raw_id.isascii() or not raw_id.isdecimal():
+                                raise ApiRequestError(400, "Invalid request ID.")
+                            if payload not in ({}, {"stream": True}):
+                                raise ApiRequestError(400, "Streaming retry does not accept a request body.")
+                            self._stream_completion(
+                                "/v1/chat/completions",
+                                {"stream": True},
+                                retry_request_id=int(raw_id, 10),
+                            )
+                            return
                         if (
                             path in {"/v1/chat/completions", "/v1/completions"}
                             and payload.get("stream") is True
