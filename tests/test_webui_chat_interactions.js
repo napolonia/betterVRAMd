@@ -722,3 +722,18 @@ test("message-level Regenerate and Retry stream as a new live assistant attempt"
   assert.match(apiServer, /on_progress=on_progress/);
   assert.match(manager, /on_progress: Callable\[\[str, str\], None\] \| None = None/);
 });
+
+test("Manage Advanced preserves focus in numeric fields during automatic refresh", () => {
+  const start = app.indexOf("function renderModels(models, status = {})");
+  const end = app.indexOf("function renderRegisteredModels(models)", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const renderer = app.slice(start, end);
+  assert.match(renderer, /const focusedAdvancedControl = document\.activeElement/);
+  assert.match(renderer, /select\[data-load-gpu-policy\]/);
+  assert.match(renderer, /input\[type=number\]\[data-load-gpu-ratio\]/);
+  assert.match(renderer, /input\[type=number\]\[data-load-context-size\]/);
+  assert.match(renderer, /input\[type=number\]\[data-load-parallel-requests\]/);
+  assert.match(renderer, /loadBody\.contains\(focusedAdvancedControl\)/);
+  assert.match(renderer, /if \([\s\S]*?loadBody\.contains\(focusedAdvancedControl\)\s*\) return;/);
+});
