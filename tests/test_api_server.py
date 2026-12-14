@@ -1814,7 +1814,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'function renderConfig(config, status, queue' in script
         assert 'id="recover-worker"' in html
         assert 'id="chat-status"' in html
-        assert 'recoverButton.hidden = !(status.worker_tracked && !status.active_model)' in script
+        assert 'recoverButton.hidden = !(status.worker_cleanup_required && !status.active_model)' in script
         assert 'id="chat-context-note"' in html
         assert "betterVRAMdChatContext.prepareChatContext(pending" in script
         assert "if (context.oversizedLatest)" in script
