@@ -115,6 +115,8 @@ def test_duplicate_component_and_action_ids_are_rejected():
     {"manifest_version": 1, "plugin": {}, "components": []},
     {"manifest_version": 1, "plugin": {"id": "bad id", "name": "X", "version": "1.0.0"}, "components": []},
     {"manifest_version": 1, "plugin": {"id": "sample", "name": "X", "version": "not-semver"}, "components": []},
+    {"manifest_version": 1, "plugin": {"id": "sample", "name": 7, "version": "1.0.0"}, "components": [tool()]},
+    {"manifest_version": 1, "plugin": {"id": "sample", "name": "X", "version": "1.0.0"}, "components": "not-an-array"},
 ])
 def test_missing_or_malformed_plugin_fields_are_rejected(payload):
     with pytest.raises(ManifestValidationError):
