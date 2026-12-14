@@ -737,3 +737,21 @@ test("Manage Advanced preserves focus in numeric fields during automatic refresh
   assert.match(renderer, /loadBody\.contains\(focusedAdvancedControl\)/);
   assert.match(renderer, /if \([\s\S]*?loadBody\.contains\(focusedAdvancedControl\)\s*\) return;/);
 });
+
+test("Manage model names show a fixed-width resident indicator without truncating the full title", () => {
+  const start = app.indexOf("function renderModels(models, status = {})");
+  const end = app.indexOf("function renderRegisteredModels(models)", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const renderer = app.slice(start, end);
+  assert.match(renderer, /const resident = \["running", "sleeping"\]\.includes\(state\)/);
+  assert.match(renderer, /model\.worker_quarantined !== true/);
+  assert.match(renderer, /model-resident-indicator/);
+  assert.match(renderer, /Loaded and sleeping/);
+  assert.match(renderer, /Loaded and awake/);
+  assert.match(renderer, /nameLabel\.title = name/);
+  assert.match(css, /\.model-name-line[\s\S]*?min-width: 0/);
+  assert.match(css, /\.model-resident-indicator[\s\S]*?flex: 0 0 12px/);
+  assert.match(css, /\.model-name-label[\s\S]*?text-overflow: ellipsis/);
+});
+
