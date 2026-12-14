@@ -426,3 +426,25 @@ User-reported focused validation after the schema-v9 migration and assistant-ans
 | Date | Area | Finding / evidence | Decision |
 |---|---|---|---|
 | 2026-12-13 | Real-model Regenerate | Polling-based retry monitor bypasses the normal SSE streaming and active-request lifecycle. | Implement a retry-aware streaming subscription while retaining the existing scheduler retry and same-conversation attempt semantics. |
+
+## Latest closeout checkpoint: assistant-answer branching and schema v9
+
+**Checkpoint date:** 2026-12-14
+
+- [x] Assistant-answer Branch action is implemented separately from in-place Regenerate/Retry. It creates a new conversation through the selected assistant answer, includes the preceding user turn, preserves the source conversation, carries generation metadata, and clears scheduler request IDs from the copied messages.
+- [x] Branch API/database contract supports the `assistant` operation while keeping Edit and Regenerate semantics distinct.
+- [x] SQLite schema migration v9 expands the fork-operation CHECK constraint to include `assistant`, preserving existing operation rows and request fingerprints.
+- [x] Focused Python validation after the migration and expectation updates: **124 passed in 34.89s**, reported by the user on 2026-12-14.
+- [x] Earlier focused JavaScript chat-interaction suite: **50 passed** (recorded before the schema-v9 checkpoint).
+- **Audit result:** Assistant-answer branching and its database/API contract are software-tested and green. This checkpoint does not claim a new full-suite run or additional browser acceptance beyond the earlier recorded checks.
+
+## Newly confirmed remaining implementation: Regenerate must use the normal streaming lifecycle
+
+- [x] User tested real-model Regenerate and reported that it queues successfully, but the result is only inserted after completion; it does not stream reasoning/answer content.
+- [x] Source trace confirms the current message-level Regenerate handler calls `POST /v1/requests/{id}/retry`, then `monitorRetriedConversationRequest(...)` polls request status and reloads the saved conversation at terminal state.
+- [x] Source trace confirms the retry route delegates to `manager.retry_request(...)`, links the new scheduler request to the original durable user message, and returns the new request ID plus conversation ID.
+- [ ] Replace the polling-only message Regenerate path with a request-scoped streaming lifecycle consistent with normal chat: show the awakened/active model in the top bar, register the attempt in `activeChatRequests`, stream thinking and answer events into the existing assistant turn, and preserve queue/cancel/error/status behavior.
+- [ ] Preserve retry semantics: same conversation and durable turn, distinct scheduler attempt/history, no duplicate user message, no accidental Edit behavior, and no new conversation.
+- [ ] Inspect scheduler event/subscription and persistence APIs before choosing the implementation. Do not solve this by resubmitting the prompt through ordinary chat if that duplicates the turn or loses retry attempt history.
+- **Scope note:** Demo-mode Regenerate remains out of scope. The user explicitly chose real-model behavior as the target; do not add Demo request-ID scaffolding merely to expose the action there.
+
