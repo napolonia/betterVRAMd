@@ -738,30 +738,44 @@ test("Manage Advanced preserves focus in numeric fields during automatic refresh
   assert.match(renderer, /if \([\s\S]*?loadBody\.contains\(focusedAdvancedControl\)\s*\) return;/);
 });
 
-test("Manage model names show a fixed-width resident indicator without truncating the full title", () => {
-  const start = app.indexOf("function renderModels(models, status = {})");
-  const end = app.indexOf("function renderRegisteredModels(models)", start);
-  assert.notEqual(start, -1);
-  assert.notEqual(end, -1);
-  const renderer = app.slice(start, end);
-  assert.match(renderer, /status\.workers\[name\]/);
-  assert.match(renderer, /worker\?\.running[\s\S]*?worker\.sleeping \? "sleeping" : "running"/);
-  assert.ok(renderer.indexOf("const state = model.state") < renderer.indexOf("const resident ="));
-  assert.match(renderer, /const marker = resident \? \(state === "sleeping" \? "🌙 " : "🟢 "\) : ""/);
-  assert.match(renderer, /picker\.add\(new Option\(marker \+ name, name\)\)/);
-  assert.match(renderer, /const resident = \["running", "sleeping"\]\.includes\(state\)/);
-  assert.match(renderer, /model\.worker_quarantined !== true/);
-  assert.doesNotMatch(renderer, /model\.worker_retained !== false/);
-  assert.match(renderer, /model-resident-indicator/);
-  assert.match(renderer, /indicator\.setAttribute\("role", "img"\)/);
-  assert.match(renderer, /sleeping \? "🌙" : "●"/);
-  assert.match(renderer, /model-resident-sleeping/);
-  assert.match(renderer, /mb\(model\.cache_size_bytes \/ \(1024 \*\* 2\)\)/);
-  assert.match(renderer, /Loaded and sleeping/);
-  assert.match(renderer, /Loaded and awake/);
-  assert.match(renderer, /nameLabel\.title = name/);
+test("Manage and Chat model residency indicators use live worker state without rebuilding the list", () => {
+  const helperStart = app.indexOf("function modelResidency(");
+  const helperEnd = app.indexOf("function renderModels(", helperStart);
+  const renderStart = helperEnd;
+  const renderEnd = app.indexOf("function renderRegisteredModels(models)", renderStart);
+  assert.notEqual(helperStart, -1);
+  assert.notEqual(helperEnd, -1);
+  assert.notEqual(renderEnd, -1);
+  const helper = app.slice(helperStart, helperEnd);
+  const renderer = app.slice(renderStart, renderEnd);
+  assert.match(helper, /status\.workers\[name\]/);
+  assert.match(helper, /worker\.running \? \(worker\.sleeping \? "sleeping" : "running"\)/);
+  assert.match(helper, /worker\?\.quarantined === true/);
+  assert.match(helper, /resident: \["running", "sleeping"\]\.includes\(state\) && !quarantined/);
+  assert.match(renderer, /option\.dataset\.modelLabel = name/);
+  assert.match(renderer, /option\.dataset\.registryState = registryState/);
+  assert.match(renderer, /row\.dataset\.modelName = name/);
+  assert.match(renderer, /updateModelResidencyIndicators\(status\)/);
+  assert.match(app, /option\.textContent = \(residency\.resident \? \(residency\.sleeping \? "🌙 " : "🟢 "\) : ""\)/);
+  assert.match(app, /indicator\.textContent = residency\.sleeping \? "🌙" : "●"/);
+  assert.match(app, /indicator\.setAttribute\("role", "img"\)/);
+  assert.match(app, /model-resident-sleeping/);
+  assert.match(app, /mb\(model\.cache_size_bytes \/ \(1024 \*\* 2\)\)/);
+  assert.match(app, /nameLabel\.title = name/);
   assert.match(css, /\.model-name-line[\s\S]*?min-width: 0/);
   assert.match(css, /\.model-resident-indicator[\s\S]*?flex: 0 0 12px/);
   assert.match(css, /\.model-name-label[\s\S]*?text-overflow: ellipsis/);
+});
+
+test("background status polling updates only model residency indicators", () => {
+  const start = app.indexOf("async function refreshTopbar()");
+  const end = app.indexOf("function refresh(forceConfig", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const refresh = app.slice(start, end);
+  assert.match(refresh, /api\("\/v1\/status"\)/);
+  assert.match(refresh, /latestStatus = statusResult\.value/);
+  assert.match(refresh, /updateModelResidencyIndicators\(latestStatus\)/);
+  assert.doesNotMatch(refresh, /renderModels\(/);
 });
 
