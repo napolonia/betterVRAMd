@@ -463,24 +463,42 @@ def test_edit_earlier_prompt_keeps_one_backup_and_restore_replaces_new_continuat
     assert restored["backup_marker_message_id"] is None
 
 
-def test_conversation_allows_only_one_unrestored_backup(tmp_path):
+def test_second_clear_replaces_existing_backup_with_current_continuation(tmp_path):
     database = ConversationDatabase(tmp_path / "conversations.sqlite3")
-    conversation = database.create_conversation("One backup")
+    conversation = database.create_conversation("Replace backup")
     first = database.append_message(conversation["id"], "user", "First")
-    database.append_message(conversation["id"], "assistant", "First answer")
+    first_answer = database.append_message(conversation["id"], "assistant", "First answer")
     selected = database.append_message(conversation["id"], "user", "Second")
-    database.append_message(conversation["id"], "assistant", "Second answer")
-    database.edit_message_in_conversation(
+    old_answer = database.append_message(conversation["id"], "assistant", "Second answer")
+
+    edited_second = database.edit_message_in_conversation(
         conversation["id"], selected["id"], "Edited second",
         preserve_following_as_backup=True,
     )
+    database.append_assistant_response(
+        conversation["id"], "Edited second answer", request_id=71
+    )
+    database.append_message(conversation["id"], "user", "New continuation question")
+    database.append_message(conversation["id"], "assistant", "New continuation answer")
 
-    import pytest
-    with pytest.raises(ConversationOperationConflictError, match="already has a recoverable backup"):
-        database.edit_message_in_conversation(
-            conversation["id"], first["id"], "Edited first",
-            preserve_following_as_backup=True,
-        )
+    edited_first = database.edit_message_in_conversation(
+        conversation["id"], first["id"], "Edited first",
+        preserve_following_as_backup=True,
+    )
+    active = database.get_conversation(conversation["id"])
+    assert [message["content"] for message in active["messages"]] == ["Edited first"]
+    assert active["has_backup"] is True
+    assert active["backup_marker_message_id"] == edited_first["id"]
+
+    restored = database.restore_conversation_backup(conversation["id"])
+    assert [message["content"] for message in restored["messages"]] == [
+        "First", "First answer", "Edited second", "Edited second answer",
+        "New continuation question", "New continuation answer",
+    ]
+    assert [message["id"] for message in restored["messages"]][0] == first["id"]
+    assert edited_second["id"] != selected["id"]
+    assert old_answer["id"] not in [message["id"] for message in restored["messages"]]
+    assert restored["has_backup"] is False
 
 
 def test_restore_without_backup_is_rejected(tmp_path):
