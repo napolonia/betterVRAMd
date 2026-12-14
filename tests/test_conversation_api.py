@@ -2315,3 +2315,113 @@ def test_archived_backup_request_cannot_be_retried_until_restored(conversation_a
     )
     assert status == 409
     assert "preserved conversation backup" in result["error"]["message"]
+
+
+def test_streaming_retry_attaches_before_queue_claim_and_persists_same_turn(tmp_path):
+    manager = ConversationManager(tmp_path)
+    conversation = manager.conversation_database.create_conversation("Retry stream")
+    user_message = manager.conversation_database.append_message(
+        conversation["id"], "user", "Original prompt", request_id=91
+    )
+    manager.conversation_database.append_assistant_response(
+        conversation["id"], "Original answer", request_id=91
+    )
+
+    original = SimpleNamespace(
+        request_id=91,
+        status="completed",
+        model_name="test-model",
+        prompt=None,
+        messages=(("user", "Original prompt"),),
+        priority=0,
+        max_tokens=32,
+        temperature=0.7,
+        top_p=0.95,
+        stop=None,
+        timeout=None,
+        thinking=False,
+        force=False,
+    )
+    requests = {91: original}
+    manager.get_request = lambda request_id: requests[request_id]
+
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    api.start()
+    api._worker_enabled = True
+    submitted = {}
+
+    def retry_request(request_id, *, on_submitted, on_progress):
+        assert request_id == 91
+        request = SimpleNamespace(
+            request_id=100,
+            status="queued",
+            model_name="test-model",
+            started_at=1.0,
+            finished_at=None,
+        )
+        requests[100] = request
+        on_submitted(request)
+        on_progress("queued", "Retry queued")
+        submitted["request"] = request
+        return request
+
+    manager.retry_request = retry_request
+
+    def run_queued_stream(**kwargs):
+        events = []
+
+        def register(request):
+            api._register_stream_subscriber(request.request_id, events)
+            kwargs["on_request_started"](request.request_id)
+
+        request = kwargs["submit_operation"](
+            on_submitted=register,
+            on_progress=lambda _stage, _message: None,
+        )
+        assert api._stream_subscribers[request.request_id] is events
+        assert manager.conversation_database.get_message_by_request(
+            request.request_id
+        )["id"] == user_message["id"]
+        kwargs["write_submitted"](request.request_id)
+        kwargs["on_progress"]("generating", "Generating retry")
+        kwargs["on_event"]("request_started", str(request.request_id))
+        kwargs["on_event"]("content", "retry answer")
+        request.status = "completed"
+        manager.conversation_database.append_assistant_response(
+            conversation["id"], "retry answer", request_id=request.request_id
+        )
+        api._remove_stream_subscriber(request.request_id)
+        return InferenceResult(
+            text="retry answer",
+            reasoning_text="",
+            prompt_tokens=3,
+            completion_tokens=2,
+            total_duration_seconds=1.0,
+            finish_reason="stop",
+            generation_tokens_per_second=2.0,
+        )
+
+    api._run_queued_stream = run_queued_stream
+    try:
+        request = urllib.request.Request(
+            f"http://{api.address[0]}:{api.address[1]}/v1/requests/91/retry/stream",
+            data=b"{}",
+            method="POST",
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(request, timeout=3) as response:
+            stream = response.read().decode("utf-8")
+        assert '"type":"submitted","request_id":"100"' in stream
+        assert '"type":"started","request_id":"100"' in stream
+        assert '"content":"retry answer"' in stream
+        assert "[DONE]" in stream
+        messages = manager.conversation_database.get_conversation(
+            conversation["id"]
+        )["messages"]
+        assert [message["role"] for message in messages] == [
+            "user", "assistant", "assistant"
+        ]
+        assert manager.conversation_database.get_message_by_request(100)["id"] == user_message["id"]
+        assert api._stream_subscribers == {}
+    finally:
+        api.stop()
