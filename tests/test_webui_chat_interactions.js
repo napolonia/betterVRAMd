@@ -501,6 +501,17 @@ test("Registry manual-registration Advanced disclosure matches Manage Advanced v
 });
 
 
+
+test("CPU-only retained workers expose Sleep in Manage instead of Unload", () => {
+  const start = app.indexOf('} else if (state === "running" && model.worker_retained) {');
+  const end = app.indexOf('\n      } else {', start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const action = app.slice(start, end);
+  assert.match(action, /actionButton\("Sleep", "sleep", name, "primary"\)/);
+  assert.doesNotMatch(action, /gpu_layers\s*===\s*0|actionButton\("Unload", "unload"/);
+});
+
 test("projector action is enabled for an unloaded model even when another model is active", () => {
   const start = app.indexOf('const projectorButton = actionButton(');
   const end = app.indexOf('actions.appendChild(projectorButton);', start);
@@ -687,7 +698,9 @@ test("assistant answers can branch into a fresh conversation without regeneratin
 test("message-level Regenerate and Retry stream as a new live assistant attempt", () => {
   assert.match(app, /endpoint = "\/v1\/chat\/completions"/);
   assert.match(app, /async function streamRetriedAssistantAttempt\(button, requestId\)/);
-  assert.match(app, /const clientMessageId = sourceUser\?\.clientMessageId \|\| "retry-" \+ sourceUserMessageId/);
+  assert.match(app, /const clientMessageId = sourceUser\?\.clientMessageId \|\| "retry-" \+ String\(requestId\)/);
+  assert.match(app, /sourceNode\?\.dataset\.sourceUserMessageId\s*\|\|\s*"request-" \+ String\(requestId\)/);
+  assert.match(app, /assistantNode\.dataset\.sourceUserMessageId = savedUser\.id/);
   assert.doesNotMatch(app, /!sourceUserMessageId \|\| !sourceUser \|\| !conversationId/);
   assert.match(app, /sourceUserNode\.dataset\.clientMessageId = clientMessageId/);
   assert.match(app, /\/v1\/requests\/" \+ encodeURIComponent\(requestId\) \+ "\/retry\/stream/);
