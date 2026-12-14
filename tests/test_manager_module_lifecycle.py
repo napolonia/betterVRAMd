@@ -2009,3 +2009,25 @@ def test_startup_retention_limit_counts_only_successful_models(manager):
     assert manager._startup_initialization_status["gamma"]["status"] == "ready"
     assert manager.load_model.call_count == 3
     assert manager.sleep_model.call_count == 2
+
+
+
+def test_manager_start_runs_startup_initialization_after_manager_is_running(manager):
+    manager.state = ManagerState.STOPPED
+    manager.components = {}
+    manager._started_components = []
+    manager.last_error = None
+    manager._prepare_startup_model_state = Mock()
+    observed_states = []
+
+    def initialize_startup_models():
+        observed_states.append(manager.state)
+
+    manager._initialize_startup_models = Mock(side_effect=initialize_startup_models)
+
+    manager.start()
+
+    manager._prepare_startup_model_state.assert_called_once_with()
+    manager._initialize_startup_models.assert_called_once_with()
+    assert observed_states == [ManagerState.RUNNING]
+    assert manager.state == ManagerState.RUNNING
