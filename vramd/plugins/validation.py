@@ -63,7 +63,7 @@ def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 def _check_depth(value: Any, depth: int = 0) -> bool:
     if depth > MAX_JSON_DEPTH:
         return False
-    if isinstance(value, dict):
+    if isinstance(value, Mapping):
         return all(_check_depth(k, depth + 1) and _check_depth(v, depth + 1)
                    for k, v in value.items())
     if isinstance(value, list):
@@ -127,6 +127,8 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
     if not isinstance(components, list):
         issues.append(ManifestIssue("$.components", "must be an array"))
         components = []
+    elif not components:
+        issues.append(ManifestIssue("$.components", "must contain at least one Tool or Integration component"))
     elif len(components) > MAX_COMPONENTS:
         issues.append(ManifestIssue("$.components", f"must contain no more than {MAX_COMPONENTS} components"))
 
