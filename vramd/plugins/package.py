@@ -53,6 +53,7 @@ class PackageInspectionError(ValueError):
 MAX_ARCHIVE_ENTRIES = 256  # Includes explicit directory entries.
 MAX_PACKAGE_FILE_BYTES = 16 * 1024 * 1024
 MAX_PACKAGE_TOTAL_BYTES = 64 * 1024 * 1024
+MAX_PACKAGE_ARCHIVE_BYTES = 64 * 1024 * 1024
 MAX_PACKAGE_MANIFEST_BYTES = MAX_MANIFEST_BYTES
 MAX_PACKAGE_COMPRESSION_RATIO = 100
 MAX_PACKAGE_PATH_CHARS = 1024
@@ -238,10 +239,10 @@ def _validate_zip_directory(stream: BinaryIO) -> tuple[zipfile.ZipInfo, ...]:
             "source_unreadable", f"could not inspect package stream: {exc}"
         ) from exc
 
-    if archive_size > MAX_PACKAGE_TOTAL_BYTES:
+    if archive_size > MAX_PACKAGE_ARCHIVE_BYTES:
         raise PackageInspectionError(
             "archive_too_large",
-            f"compressed package exceeds the {MAX_PACKAGE_TOTAL_BYTES}-byte limit",
+            f"compressed package exceeds the {MAX_PACKAGE_ARCHIVE_BYTES}-byte limit",
         )
 
     try:
