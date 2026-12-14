@@ -2007,3 +2007,37 @@ footer { max-width: 1160px; margin: 0 auto; }
     padding-left: 5px;
   }
 }
+
+
+/* Destructive action for the pinned Current chats group. */
+.sidebar-current-heading-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.sidebar-current-heading-row .sidebar-current-toggle {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.sidebar-current-delete-all {
+  display: inline-flex;
+  flex: 0 0 30px;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: #78889a;
+  background: transparent;
+  cursor: pointer;
+}
+.sidebar-current-delete-all:hover:not(:disabled) {
+  color: #ff9a9a;
+  background: rgba(255, 100, 100, .09);
+}
+.sidebar-current-delete-all:disabled {
+  opacity: .3;
+  cursor: not-allowed;
+}
