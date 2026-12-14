@@ -2,6 +2,7 @@
 
 from .catalog import PluginCatalog, PluginCatalogError
 from .manifest import parse_manifest
+from .package import PackageFile, PackageInspectionError, PackageInspectionResult
 from .validation import (
     MANIFEST_VERSION,
     ManifestIssue,
@@ -13,6 +14,9 @@ __all__ = [
     "MANIFEST_VERSION",
     "ManifestIssue",
     "ManifestValidationError",
+    "PackageFile",
+    "PackageInspectionError",
+    "PackageInspectionResult",
     "PluginCatalog",
     "PluginCatalogError",
     "parse_manifest",
