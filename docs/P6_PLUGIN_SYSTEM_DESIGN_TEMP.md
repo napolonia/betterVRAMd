@@ -116,6 +116,12 @@ Questions still open:
 
 ### 2. Integration model
 
+Agreed plugin communication boundary:
+
+- The betterVRAMd plugin interface is independent of MCP and is the common contract used by all plugins, including first-party plugins.
+- MCP compatibility is provided through an adapter that maps MCP server capabilities into betterVRAMd's own Integration/Tool model.
+- Plugins are not required to implement or expose an MCP server.
+
 Agreed direction:
 
 - Use a **hybrid integration architecture**: built-in integrations, MCP-compatible servers, and direct HTTP/API integrations can coexist.
@@ -290,6 +296,7 @@ _To be agreed during discussion._
 | 2026-12-14 | Integration architecture | Use a hybrid architecture with built-in integrations, MCP as a first-class external integration type, and direct HTTP/API integrations. Keep Tools independent of their backing Integration so implementations such as API search, scraping, or MCP can provide the same Tool capability. | Preserve control over core functionality while benefiting from MCP interoperability and supporting services through direct APIs where appropriate. |
 | 2026-12-14 | MCP availability and packaging | MCP support is built into betterVRAMd; users manage MCP server connections in Toolbox and do not install an MCP plugin. Internally, MCP may be isolated as a modular subsystem with an internal-plugin-like boundary. | Make MCP a native application capability while preserving implementation modularity and keeping it out of the user's plugin-installation workflow. |
 | 2026-12-14 | MCP-to-Tool boundary | MCP servers provide connections and capabilities, but betterVRAMd exposes their usable operations to the model through its own Tool definitions. The application controls the model-facing interface, invocation, and permission enforcement. | Keep model interaction and security consistent across MCP-backed, built-in, and direct-API-backed Tools. |
+| 2026-12-14 | Plugin interface and MCP adapter | Keep the betterVRAMd plugin interface independent of MCP as the common contract for all plugins. Provide MCP compatibility through an adapter that maps MCP server capabilities into betterVRAMd's Integration/Tool model; plugins are not required to implement MCP. | Preserve one controlled plugin contract while allowing interoperability with MCP servers without coupling every plugin to that protocol. |
 | 2026-12-14 | Shared integrations | Tools from separate plugins may depend on the same Integration. Disabling or removing one plugin does not disable that Integration while another enabled Tool still depends on it. betterVRAMd manages the shared dependency; the model only sees whether each Tool is available. | Preserve independent plugin lifecycles without breaking other plugins that rely on a shared connection or capability. |
 | 2026-12-14 | Integration instances and configuration scope | Multiple instances of the same Integration may coexist when different plugins or usage contexts require different configurations or credentials. Integration settings support global defaults and chat-specific overrides; each chat inherits global values for fields it has not overridden, and its changes do not affect other chats or global defaults. Credentials are configured when adding/configuring the relevant plugin and are consumed by its Tools through the Integration, rather than being collected separately by each Tool. A plugin may request additional credentials later when a new Integration requires them; the user supplies them before that Integration can be used. | Support independent credentials and configurations while retaining convenient inheritance and conversation-level isolation, with credentials managed at plugin setup rather than duplicated across Tools. |
 | 2026-12-14 | Local application boundary | betterVRAMd and its plugin/integration runtime are local. A Tool may connect directly to a remote service when required; that remote service is the Tool's endpoint, not a separately hosted integration runtime. | Keep the application local without preventing Tools from using network services. |
@@ -327,6 +334,7 @@ _To be agreed during discussion._
 - 2026-12-14: Clarified the local application boundary: betterVRAMd and its plugin/integration runtime are local; a Tool may connect directly to a remote service as its endpoint.
 - 2026-12-14: Agreed MCP support is built into betterVRAMd, with MCP server connections managed in Toolbox; its implementation may be modular internally without being a user-installable plugin.
 - 2026-12-14: Agreed MCP capabilities are wrapped/mapped through betterVRAMd Tool definitions so the application retains control over the model-facing interface, invocation, and permissions.
+- 2026-12-14: Agreed the betterVRAMd plugin interface remains independent of MCP, with an MCP adapter translating MCP server capabilities into the application's Integration/Tool model. Plugins do not need to implement MCP.
 - 2026-12-14: Agreed Integrations may be shared across plugins and remain available while at least one enabled Tool depends on them; disabling/removing one plugin must not break another plugin's dependent Tool.
 - 2026-12-14: Agreed multiple instances of an Integration may coexist for different configurations or credentials, with global defaults and chat-specific overrides. Chats inherit global values for fields they have not overridden; chat changes remain isolated from other chats and global defaults.
 - 2026-12-14: Agreed credentials are supplied when adding/configuring the relevant plugin; its Tools consume those credentials through the Integration rather than managing separate credentials per Tool.
