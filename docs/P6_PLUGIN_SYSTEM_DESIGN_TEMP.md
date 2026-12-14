@@ -93,12 +93,70 @@ These are illustrative examples, not a first-release commitment:
 
 **Reason / consequence:** Normal lifecycle changes should not interrupt work unexpectedly. An explicit force action gives the user an override when immediate shutdown is necessary.
 
+## Master task checklist
+
+This is the working checklist for the major P6 tasks. Check items off when the work is actually complete. These groups are organisational guides, not strict milestone gates; tasks may be reordered, combined, partially completed, or deferred as the project evolves. Keep individual implementation subtasks in focused plans when needed rather than turning this list into a giant ticket backlog.
+
+### Design closure
+- [ ] Resolve remaining architectural questions, including Integration selection when multiple compatible instances exist.
+- [ ] Define the plugin package/manifest contract.
+- [ ] Define the remaining action argument validation, result/error contract, and execution limits.
+- [ ] Consolidate the permission and sandbox rules into an implementable policy.
+- [ ] Define acceptance scenarios for the complete user-to-Tool-to-conversation flow.
+- [ ] Review and approve the overall P6 design before implementation.
+
+### Plugin foundation
+- [ ] Define and implement the plugin package format and manifest validation.
+- [ ] Implement local package installation into the managed plugin directory.
+- [ ] Implement plugin configuration, update, removal, and retained-data choices.
+- [ ] Implement the plugin process boundary and lifecycle management.
+- [ ] Implement component discovery, dependency resolution, and shared Integration lifecycle.
+- [ ] Implement the common betterVRAMd plugin contract for first-party and third-party plugins.
+
+### Integrations and MCP
+- [ ] Implement the Integration abstraction and configuration/instance management.
+- [ ] Implement the native MCP backend adapter and server connection infrastructure.
+- [ ] Map MCP capabilities into betterVRAMd Integration and Tool definitions.
+- [ ] Implement direct HTTP/API and built-in Integration paths as needed by initial Tools.
+- [ ] Add Toolbox UI for MCP server configuration/management when appropriate.
+
+### Security and permissions
+- [ ] Implement application-controlled plugin isolation and sandbox enforcement.
+- [ ] Implement global sandbox defaults and per-plugin overrides.
+- [ ] Implement resource-scope enforcement independently from action permissions.
+- [ ] Implement action-level permission declarations, approval prompts, and scoped remembered approvals.
+- [ ] Implement secure cross-platform credential storage with no plaintext fallback.
+- [ ] Implement component shutdown, operation cancellation, and Force Quit safeguards.
+
+### Initial Tools and chat flow
+- [ ] Implement the initial web-search Tool and its Integration.
+- [ ] Implement workspace-restricted read-only file access.
+- [ ] Implement global Tool availability and per-chat activation through the chat Tools controls.
+- [ ] Implement model-driven Tool invocation through the shared invocation path.
+- [ ] Implement approval handling and enforcement before protected actions execute.
+- [ ] Display Tool activity and expandable raw results as first-class conversation events.
+- [ ] Persist Tool events and handle restart/interruption without automatic re-execution.
+
+### Toolbox and user experience
+- [ ] Implement plugin discovery, installation, and management in Toolbox.
+- [ ] Implement global Tool and Integration configuration.
+- [ ] Make component dependencies, readiness, and effective permissions understandable.
+- [ ] Implement review and revocation of remembered approvals.
+- [ ] Add clear handling for unavailable dependencies, failed operations, and forced shutdown.
+
+### Verification and closeout
+- [ ] Verify installation, update, removal, and configuration-retention flows.
+- [ ] Verify plugin isolation, sandbox boundaries, and permission enforcement.
+- [ ] Verify MCP-backed and non-MCP-backed Integrations through the same Tool interface.
+- [ ] Verify web search and read-only file access end to end in a chat.
+- [ ] Verify Tool event persistence, restart behavior, cancellation, and no unintended re-execution.
+- [ ] Review documentation and reconcile/remove temporary P6 design notes when the design and implementation are settled.
+
 ## Open design topics
 
 ### 1. Goals and scope
 
-Agreed first-milestone direction:
-- Deliver the general-purpose plugin foundation rather than build the system around one specific Tool.
+Agreed first-milestone direction:- Deliver the general-purpose plugin foundation rather than build the system around one specific Tool.
 - Include backend MCP support in the first milestone: the MCP adapter and connection infrastructure must be able to connect to MCP servers and map their capabilities into betterVRAMd's Integration/Tool model.
 - The full Toolbox UI for adding, configuring, and managing MCP server connections may follow later; backend MCP compatibility is part of the foundation.
 - Include the end-to-end flow: install/manage plugins in Toolbox, configure Tools and Integrations, manage global availability and chat-level activation, and enforce permissions.
@@ -197,7 +255,6 @@ Agreed credential-storage direction:
 - betterVRAMd uses a platform-independent credential interface backed by the native secure credential store on each operating system (Windows Credential Manager; Linux Secret Service or KWallet where available).
 - Secrets are kept separate from ordinary plugin configuration and are never exposed to the model or written to chat history/logs.
 - If a secure credential store is unavailable or cannot be unlocked, betterVRAMd reports that credentials cannot be securely stored or retrieved. It must not silently fall back to plaintext storage.
-
 Agreed sandboxing and access configuration:
 
 - Sandboxing is the responsibility of betterVRAMd. The application provides and enforces the security controls; plugins cannot set or expand their own permissions.
@@ -297,8 +354,7 @@ Agreed persistence behavior:
 
 _To be agreed during discussion._
 
-- Do not implement executable integrations before the execution and security boundaries are designed.- Do not treat the current declarative catalog or dormant permission grants as proof that an execution system already exists.
-- Do not assume that supporting MCP, arbitrary scripts, or remote APIs is required; decide scope explicitly.
+- Do not implement executable integrations before the execution and security boundaries are designed.- Do not treat the current declarative catalog or dormant permission grants as proof that an execution system already exists.- Do not assume that supporting MCP, arbitrary scripts, or remote APIs is required; decide scope explicitly.
 - Keep implementation proposals separate from accepted decisions.
 
 ## Decision record
