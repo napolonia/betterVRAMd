@@ -5,8 +5,10 @@ on stable result and error types without coupling to ZIP internals.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any
+import os
+from typing import Any, BinaryIO, Iterator
 
 from .validation import ManifestIssue
 
@@ -58,6 +60,68 @@ class PackageInspectionResult:
 
     manifest: dict[str, Any]
     files: tuple[PackageFile, ...]
+
+
+@contextmanager
+def _open_package_source(source: str | os.PathLike[str] | BinaryIO) -> Iterator[BinaryIO]:
+    """Yield a package stream at offset zero without taking ownership of streams.
+
+    Filesystem paths are opened in binary read-only mode and closed here.
+    Caller-owned streams must be readable and seekable; their original
+    position is restored and the stream is left open on every exit path.
+    """
+    if isinstance(source, (str, os.PathLike)):
+        try:
+            path = os.fspath(source)
+            if not isinstance(path, str):
+                raise TypeError("package paths must resolve to text paths")
+            with open(path, "rb") as stream:
+                yield stream
+        except PackageInspectionError:
+            raise
+        except (OSError, TypeError, ValueError) as exc:
+            raise PackageInspectionError(
+                "source_unreadable", f"could not open package source: {exc}"
+            ) from exc
+        return
+
+    required_methods = ("read", "seek", "tell", "seekable", "readable")
+    if any(not callable(getattr(source, name, None)) for name in required_methods):
+        raise PackageInspectionError(
+            "invalid_source",
+            "package source must be a filesystem path or a seekable binary stream",
+        )
+
+    original_position: int | None = None
+    try:
+        if not source.readable() or not source.seekable():
+            raise PackageInspectionError(
+                "invalid_source",
+                "package stream must be readable and seekable",
+            )
+        original_position = source.tell()
+        source.seek(0)
+        sample = source.read(0)
+        if not isinstance(sample, (bytes, bytearray)):
+            raise PackageInspectionError(
+                "invalid_source", "package stream must be opened in binary mode"
+            )
+        yield source
+    except PackageInspectionError:
+        raise
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        raise PackageInspectionError(
+            "source_unreadable", f"could not read package stream: {exc}"
+        ) from exc
+    finally:
+        if original_position is not None:
+            try:
+                source.seek(original_position)
+            except (OSError, ValueError, TypeError) as exc:
+                raise PackageInspectionError(
+                    "source_restore_failed",
+                    f"could not restore package stream position: {exc}",
+                ) from exc
 
 
 __all__ = [
