@@ -11,7 +11,15 @@ class FakeElement {
     this.hidden = false;
     this.textContent = "";
     this.listeners = new Map();
-    this.classList = {toggle() {}, remove() {}};
+    const classes = new Set();
+    this.classList = {
+      toggle(name, force) {
+        if (force) classes.add(name);
+        else classes.delete(name);
+      },
+      remove(name) { classes.delete(name); },
+      contains(name) { return classes.has(name); },
+    };
     this.isConnected = true;
     this.focusCount = 0;
     this.value = "";
@@ -203,7 +211,7 @@ test("all WebUI confirmation sites use the reusable dialog", () => {
 
   assert.doesNotMatch(app, /window\.confirm\s*\(/);
   assert.equal((app.match(/betterVRAMdConfirmation\.confirm\s*\(/g) || []).length, 14);
-  assert.equal((app.match(/!await window\.betterVRAMdConfirmation\.confirm/g) || []).length, 13);
+  assert.equal((app.match(/!await window\.betterVRAMdConfirmation\.confirm/g) || []).length, 14);
   assert.match(html, /confirmation-dialog[\s\S]*?role="dialog"[\s\S]*?aria-modal="true"/);
   assert.match(html, /confirmation-dialog\.js/);
   assert.match(css, /\.confirmation-modal-dialog/);
@@ -223,8 +231,10 @@ test("choice dialog distinguishes branch, clear-following, and cancel", async ()
       title: "Edit earlier message",
       confirmLabel: "Branch",
       alternateLabel: "Clear following messages",
+      alternateTone: "danger",
     });
     assert.equal(elements.get("confirmation-alternate").hidden, false);
+    assert.equal(elements.get("confirmation-alternate").classList.contains("danger"), true);
     elements.get("confirmation-ok").dispatch("click");
     assert.equal(await promise, "branch");
   }
