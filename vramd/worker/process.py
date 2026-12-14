@@ -39,7 +39,6 @@ class WorkerProcess:
         self._backend: LlamaCppBackend | None = None
         self._model_state = "unloaded"
         self._quarantined = False
-        self._gpu_layers = None
         self._gpu_layers: int | None = None
 
     @property
