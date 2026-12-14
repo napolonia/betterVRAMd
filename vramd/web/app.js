@@ -2408,16 +2408,17 @@
     }
     button.disabled = true;
     const area = byId("chat-messages");
+    const attemptFrame = sourceNode.closest(".chat-attempt-frame")
+      || sourceNode;
     const assistantNodes = appendMessage("assistant", "", "", null, {
       sourceUserMessageId,
     });
-    const previousAttempts = [...area.querySelectorAll(
-      '.chat-message.assistant[data-source-user-message-id]'
-    )].filter((node) => node.dataset.sourceUserMessageId === sourceUserMessageId);
-    const previousAttempt = previousAttempts.filter(
-      (node) => node !== assistantNodes.node
-    ).slice(-1)[0] || sourceNode;
-    previousAttempt.after(assistantNodes.node);
+    assistantNodes.node.classList.add("chat-attempt-panel");
+    attemptFrame.appendChild(assistantNodes.node);
+    attemptFrame.querySelectorAll(".chat-attempt-selector").forEach((selector) => selector.remove());
+    attemptFrame.querySelectorAll(".chat-attempt-panel").forEach((panel) => {
+      panel.hidden = panel !== assistantNodes.node;
+    });
     assistantNodes.node.scrollIntoView({block: "nearest"});
 
     const streamedMarkdownRenderer = window.betterVRAMdMarkdownRenderer
@@ -4501,45 +4502,53 @@
 
   function renderAssistantAttemptSelectors(area) {
     const groups = new Map();
-    for (const node of area.querySelectorAll(".chat-message.assistant[data-source-user-message-id]")) {
+    for (const node of area.querySelectorAll(
+      ".chat-message.assistant[data-source-user-message-id]:not(.chat-attempt-frame)"
+    )) {
       const key = node.dataset.sourceUserMessageId;
       if (!key) continue;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(node);
     }
-    for (const nodes of groups.values()) {
-      if (nodes.length < 2) continue;
-      const orderedNodes = nodes.slice().sort((left, right) => {
-        const leftRequestId = Number(left.dataset.requestId);
-        const rightRequestId = Number(right.dataset.requestId);
-        if (Number.isFinite(leftRequestId) && Number.isFinite(rightRequestId)) {
-          return leftRequestId - rightRequestId;
-        }
-        return nodes.indexOf(left) - nodes.indexOf(right);
+    for (const [key, nodes] of groups) {
+      let frame = nodes[0].closest(".chat-attempt-frame");
+      if (!frame) {
+        frame = document.createElement("div");
+        frame.className = "chat-message assistant chat-attempt-frame";
+        frame.dataset.sourceUserMessageId = key;
+        nodes[0].before(frame);
+      }
+      for (const node of nodes) {
+        node.classList.add("chat-attempt-panel");
+        if (node.parentElement !== frame) frame.appendChild(node);
+      }
+      frame.querySelectorAll(".chat-attempt-selector").forEach((selector) => selector.remove());
+      const panels = [...frame.querySelectorAll(":scope > .chat-attempt-panel")];
+      if (!panels.length) continue;
+      panels.sort((left, right) => {
+        const a = Number(left.dataset.requestId);
+        const b = Number(right.dataset.requestId);
+        return Number.isFinite(a) && Number.isFinite(b) ? a - b : panels.indexOf(left) - panels.indexOf(right);
       });
-      const selectedNode = orderedNodes[orderedNodes.length - 1];
-      nodes.forEach((node) => {
-        const footer = node.querySelector(".chat-message-footer");
-        if (!footer) return;
-        const selector = addText(footer, "div", "", "chat-attempt-selector");
-        selector.setAttribute("role", "group");
-        selector.setAttribute("aria-label", "Answer attempts");
-        orderedNodes.forEach((attemptNode, attemptIndex) => {
-          const button = addText(selector, "button", String(attemptIndex + 1), "chat-attempt-button");
-          button.type = "button";
-          button.setAttribute("aria-pressed", String(attemptNode === selectedNode));
-          button.title = "Show answer attempt " + (attemptIndex + 1) + " of " + orderedNodes.length;
-          button.addEventListener("click", () => {
-            nodes.forEach((visibleNode) => {
-              visibleNode.hidden = visibleNode !== attemptNode;
-              visibleNode.querySelectorAll(".chat-attempt-button").forEach((choice) => {
-                choice.setAttribute("aria-pressed", String(choice.textContent === String(attemptIndex + 1)));
-              });
-            });
+      const selected = panels[panels.length - 1];
+      panels.forEach((panel) => { panel.hidden = panel !== selected; });
+      const selector = document.createElement("div");
+      selector.className = "chat-attempt-selector";
+      selector.setAttribute("role", "group");
+      selector.setAttribute("aria-label", "Answer attempts");
+      panels.forEach((panel, index) => {
+        const button = addText(selector, "button", String(index + 1), "chat-attempt-button");
+        button.type = "button";
+        button.setAttribute("aria-pressed", String(panel === selected));
+        button.title = "Show answer attempt " + (index + 1) + " of " + panels.length;
+        button.addEventListener("click", () => {
+          panels.forEach((visiblePanel) => { visiblePanel.hidden = visiblePanel !== panel; });
+          selector.querySelectorAll(".chat-attempt-button").forEach((choice, choiceIndex) => {
+            choice.setAttribute("aria-pressed", String(choiceIndex === index));
           });
         });
-        node.hidden = node !== selectedNode;
       });
+      frame.appendChild(selector);
     }
   }
 
