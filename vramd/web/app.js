@@ -6766,21 +6766,16 @@
       const isLatest = latestUserMessage?.messageId === editState.userMessage.messageId;
       if (isLatest) {
         await editSavedMessageAndResubmit(editState.userMessage, message, false);
-      } else if (activeConversationHasBackup) {
-        const branch = await window.betterVRAMdConfirmation.confirm(
-          "This conversation already has one recoverable backup. To avoid nested backups, restore it before clearing another continuation. You can still create a separate branch.",
-          {title: "Edit an earlier message", confirmLabel: "Branch conversation"}
-        );
-        if (branch) {
-          await createBranchAndResubmit("edit", editState.userMessage, message, true);
-        }
       } else {
         const choice = await window.betterVRAMdConfirmation.choose(
-          "This message has later turns. Branching keeps the original conversation intact. Clearing following messages continues here and keeps one Restore backup marker before the edited message.",
+          activeConversationHasBackup
+            ? "This conversation already has a Restore backup. Branching leaves it untouched. Choosing Clear following messages replaces that backup with the current continuation, so the previous backup will be permanently discarded."
+            : "This message has later turns. Branching keeps the original conversation intact. Clearing following messages continues here and keeps one Restore backup marker before the edited message.",
           {
             title: "Edit an earlier message",
             confirmLabel: "Branch conversation",
             alternateLabel: "Clear following messages",
+            alternateTone: "danger",
           }
         );
         if (choice === "branch") {
