@@ -39,6 +39,8 @@ class WorkerProcess:
         self._backend: LlamaCppBackend | None = None
         self._model_state = "unloaded"
         self._quarantined = False
+        self._gpu_layers = None
+        self._gpu_layers: int | None = None
 
     @property
     def model_state(self) -> str:
@@ -94,6 +96,7 @@ class WorkerProcess:
             self.stop()
 
         self._clear_state()
+        self._gpu_layers = int(gpu_layers)
 
         control_parent = None
         cancel_parent = None
@@ -422,6 +425,14 @@ class WorkerProcess:
             return
         if self._model_state != "awake":
             raise WorkerProcessError(f"Cannot sleep worker in state: {self._model_state}.")
+        if self._gpu_layers == 0:
+            # CPU-only weights already reside in system RAM. Sleeping is a
+            # lifecycle state transition; there is no CUDA VMM operation.
+            self._model_state = "sleeping"
+            logger.info(
+                "CPU-only worker marked sleeping; model remains resident in RAM"
+            )
+            return
         logger.info("Worker sending SLEEP 2.0 command over IPC")
         try:
             self._backend.sleep_model()
@@ -445,6 +456,13 @@ class WorkerProcess:
             return
         if self._model_state != "sleeping":
             raise WorkerProcessError(f"Cannot wake worker in state: {self._model_state}.")
+        if self._gpu_layers == 0:
+            # CPU-only weights never left system RAM; restore the logical state.
+            self._model_state = "awake"
+            logger.info(
+                "CPU-only worker marked awake; retained model reused from RAM"
+            )
+            return
         logger.info("Worker sending WAKE command over IPC")
         try:
             self._backend.wake_model()
