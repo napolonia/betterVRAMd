@@ -2,7 +2,9 @@
 
 **Snapshot:** 2026-12-14
 
-**Latest automated regression baseline (user-run 2026-12-14):** `.venv/bin/python -m pytest -q` passed **1,237 tests in 143.70s** and `node --test tests/*.js` passed **117/117 tests**. These are full-suite software regression results, not P4 calibration acceptance.
+**Latest automated regression baseline (user-run 2026-12-14, after `4dab5b8`):** `.venv/bin/python -m pytest -q` passed **1,249 tests in 146.07s**; `node --test tests/*.js` passed **124/124 tests**; and `node --check vramd/web/app.js` passed. These are full-suite software regression results, not P4 calibration acceptance.
+
+**Retained-worker startup cleanup-state fix (2026-12-14):** pooled-worker status now distinguishes a healthy retained worker from a worker that actually requires cleanup. The WebUI recovery action and cleanup warning use `worker_cleanup_required`, rather than treating any retained-but-not-currently-awake worker as a recovery case. The user restarted the app with two Auto-Init models and confirmed there was no false **Cleanup required** warning and no **Recover retained Worker** button; both workers initialized, entered SLEEP 2.0, and remained retained asleep. A stale static-WebUI test assertion was updated in commit `4dab5b8`. The complete Python and JavaScript suites and WebUI syntax check then passed at the counts above.
 
 <!-- superseded historical baseline follows -->
 
@@ -22,7 +24,7 @@
 - The saved per-model profile allows up to four JPEG/PNG images, 1,228,800 pixels per image, 4,915,200 aggregate pixels, and the normal 16 MiB aggregate byte limit. It applies a provisional 64 MiB additional admission reserve and is explicitly marked experimental; one probe is not a repeatability-certified envelope.
 - Profiles and probe summaries are persisted in the existing model registry. Startup restores/revalidates them and recovers interrupted calibration states. **P4 profiles are isolated from ordinary inference:** normal image requests do not require or consult a validated P4 profile and do not calibrate per request. They continue through the existing standard lifecycle and resource-safety admission path.
 - WebUI/API evidence-file import has been removed. The explicit CLI evidence capture/verify/run/activate commands remain diagnostic/recovery tools.
-- Focused tests were added for fixture generation, registration-triggered setup, and the API Calibrate action. These focused tests are included in the user-run full Python suite of **1,237 passed** and full JavaScript suite of **117 passed** (2026-12-14). Browser acceptance of the explicit P4 Calibrate workflow and managed hardware probe remains pending.
+- Focused tests were added for fixture generation, registration-triggered setup, and the API Calibrate action. These focused tests are included in the user-run full Python suite of **1,249 passed** and full JavaScript suite of **124 passed** (2026-12-14). Browser acceptance of the explicit P4 Calibrate workflow and managed hardware probe remains pending.
 
 **CUDA allocator separation:** P5 remains **PASS at compiled source-path and representative runtime level**. The recorded build has `GGML_CUDA_NO_POOL_VMM=ON` while model-weight VMM remains enabled with `GGML_CUDA_NO_VMM=OFF`. The three targeted VMM CTests passed 3/3; this is not a per-allocation runtime trace.
 
