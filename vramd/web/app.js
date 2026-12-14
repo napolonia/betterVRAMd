@@ -1829,6 +1829,9 @@
     for (const model of models) {
       const name = model.name || "Unnamed model";
       const registryState = model.state || model.model_state || model.residency || "registered";
+      const residency = modelResidency(name, registryState, model.worker_quarantined === true, status);
+      const state = residency.state;
+      const resident = residency.resident;
       const option = new Option(name, name);
       option.dataset.modelLabel = name;
       option.dataset.registryState = registryState;
