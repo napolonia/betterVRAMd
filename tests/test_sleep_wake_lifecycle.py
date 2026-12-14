@@ -2022,6 +2022,7 @@ def worker():
     instance._backend = Mock()
     instance._model_state = "awake"
     instance._quarantined = False
+    instance._gpu_layers = 4
     return instance
 
 
@@ -3478,6 +3479,7 @@ def worker():
     instance._backend = Mock()
     instance._model_state = "awake"
     instance._quarantined = False
+    instance._gpu_layers = 4
     return instance
 
 
@@ -5013,6 +5015,7 @@ def worker():
     instance._backend = Mock()
     instance._model_state = "awake"
     instance._quarantined = False
+    instance._gpu_layers = 4
     return instance
 
 
