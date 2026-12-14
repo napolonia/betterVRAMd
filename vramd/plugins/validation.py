@@ -217,10 +217,9 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
                         issues.append(ManifestIssue(f"{action_path}.id", "duplicate action identifier"))
                     action_ids.add(action_id)
                 action_name = _required_text(action, "name", action_path, issues, maximum=80)
-                action_description = action.get("description", "")
-                if not _is_text(action_description, minimum=0, maximum=500):
-                    issues.append(ManifestIssue(f"{action_path}.description", "must be a string of at most 500 characters"))
-                    action_description = ""
+                action_description = _required_text(
+                    action, "description", action_path, issues, maximum=500
+                )
                 permissions = action.get("permissions")
                 if not isinstance(permissions, list) or len(permissions) > MAX_PERMISSIONS_PER_ACTION:
                     issues.append(ManifestIssue(f"{action_path}.permissions", f"must be an array of at most {MAX_PERMISSIONS_PER_ACTION} permission identifiers"))
@@ -236,7 +235,7 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
                 normalized_actions.append({
                     "id": action_id,
                     "name": action_name,
-                    "description": action_description.strip() if isinstance(action_description, str) else "",
+                    "description": action_description or "",
                     "permissions": normalized_permissions,
                 })
             normalized["actions"] = normalized_actions
