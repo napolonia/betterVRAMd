@@ -1773,7 +1773,17 @@
       const row = loadBody.insertRow();
       row.dataset.modelName = name;
       const nameCell = row.insertCell();
-      addText(nameCell, "span", name);
+      const nameLine = addText(nameCell, "div", "", "model-name-line");
+      const resident = ["running", "sleeping"].includes(state)
+        && model.worker_retained !== false
+        && model.worker_quarantined !== true;
+      if (resident) {
+        const indicator = addText(nameLine, "span", "●", "model-resident-indicator");
+        indicator.setAttribute("aria-label", state === "sleeping" ? "Loaded and sleeping" : "Loaded and awake");
+        indicator.title = state === "sleeping" ? "Loaded and sleeping" : "Loaded and awake";
+      }
+      const nameLabel = addText(nameLine, "span", name, "model-name-label");
+      nameLabel.title = name;
       addText(nameCell, "small", model.path || model.filename || "", "muted");
       addText(nameCell, "small", "Projector: " + (model.mmproj_path || "None associated"), "muted");
       const sizeCell = row.insertCell();
