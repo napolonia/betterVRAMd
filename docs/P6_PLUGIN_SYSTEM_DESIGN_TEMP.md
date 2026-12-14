@@ -117,7 +117,6 @@ Questions still open:
 ### 2. Integration model
 
 Agreed plugin communication boundary:
-
 - The betterVRAMd plugin interface is independent of MCP and is the common contract used by all plugins, including first-party plugins.
 - MCP compatibility is provided through an adapter that maps MCP server capabilities into betterVRAMd's own Integration/Tool model.
 - Plugins are not required to implement or expose an MCP server.
@@ -198,6 +197,20 @@ Agreed credential-storage direction:
 - Secrets are kept separate from ordinary plugin configuration and are never exposed to the model or written to chat history/logs.
 - If a secure credential store is unavailable or cannot be unlocked, betterVRAMd reports that credentials cannot be securely stored or retrieved. It must not silently fall back to plaintext storage.
 
+
+Agreed sandboxing and access configuration:
+
+- Sandboxing is the responsibility of betterVRAMd. The application provides and enforces the security controls; plugins cannot set or expand their own permissions.
+- Users have the final choice over each plugin's access level, including the option to grant broad or full system access when they explicitly want to.
+- The default is restricted access, with betterVRAMd controlling sensitive resources such as filesystem and network access.
+- Sandbox settings are managed globally by betterVRAMd and provide the default policy for plugins.
+- Each plugin inherits the global sandbox settings unless the user configures plugin-specific overrides.
+- During installation, the user can customise the sandbox/access settings for that plugin. Those settings remain independently configurable afterwards.
+- Removing a plugin-specific override returns that setting to the current global default. Changes to global defaults affect plugins that still inherit them, but do not override explicit plugin-specific settings.
+- Toolbox must make each plugin's effective access level visible and allow the user to change or revoke its overrides.
+- When the user grants broad or full access, betterVRAMd must clearly communicate that the corresponding isolation restrictions have been relaxed; it must not imply that protections remain in force when they have been explicitly disabled.
+
+**Reason / consequence:** The application owns the sandboxing system, while the user controls the effective access of each plugin. Global defaults provide a consistent safe starting point, and per-plugin overrides allow deliberate exceptions without weakening every plugin.
 - How are tool access and per-action permissions declared, granted, reviewed, and revoked?
 - What central permission policy and default action classifications should betterVRAMd enforce?
 - What safeguards, if any, should remain in place even after the user explicitly chooses Always allow for a destructive action?
@@ -210,7 +223,7 @@ Agreed credential-storage direction:
 - How are untrusted tool descriptions and results handled?
 - How are global defaults, chat-specific overrides, one-time approvals, and remembered always-allow decisions represented and reconciled?
 
-**Status:** Open
+**Status:** Partially decided: betterVRAMd owns and enforces sandboxing. Global sandbox settings provide defaults inherited by each plugin; users may set plugin-specific overrides during installation or later. Users may explicitly grant broad/full access, with the reduced isolation made clear. The exact permission categories, platform mechanisms, and enforcement details remain open.
 
 ### 5. Discovery, installation, and lifecycle
 
@@ -257,7 +270,6 @@ Agreed persistence behavior:
 - How are credentials kept separate from ordinary configuration and logs?
 - What happens to conversations and history if a component is removed?
 - How are interrupted or in-progress tool calls recovered?
-
 **Status:** Open
 
 ### 8. Implementation stages and acceptance
@@ -317,6 +329,7 @@ _To be agreed during discussion._
 | 2026-12-14 | Tool activity persistence and restart behavior | Tool activity, calls, and results are saved in chat history. Completed operations remain with their results; pending approvals must be requested again; running operations are marked interrupted on shutdown. Saved activity is not automatically executed again and only reruns when the user explicitly asks. | Preserve conversation context across restarts without accidentally repeating operations or treating historical events as commands. |
 | 2026-12-14 | Cross-platform credential storage | Use a platform-independent credential interface backed by native secure storage on Windows and Linux. Keep secrets separate from ordinary configuration and out of model context, chat history, and logs. If secure storage is unavailable, report the limitation and do not fall back to plaintext. | Support both operating systems without weakening credential security on environments that lack an available secure store. |
 | 2026-12-14 | Plugin process isolation | Every plugin, first-party or third-party, runs in a separate process from the main application. Plugins can crash, hang, restart, or be terminated without taking down the main application. Process separation does not bypass application-enforced permissions and safeguards. | Provide one consistent isolation boundary and allow plugin lifecycle management without sacrificing the main application. |
+| 2026-12-14 | Plugin sandbox policy and inheritance | betterVRAMd owns and enforces sandboxing. Global sandbox settings provide defaults inherited by each plugin; users may configure per-plugin overrides during installation or later. Users may explicitly grant broad/full access, with the reduced isolation clearly communicated. Removing an override returns the plugin to the current global default. | Keep security controls under application responsibility while giving users final control over each plugin's effective access, without changing other plugins when one is customised. |
 
 ## Change history
 
@@ -352,3 +365,4 @@ _To be agreed during discussion._
 - 2026-12-14: Agreed tool activity, calls, and results persist in chat history. Completed operations remain saved; pending approvals require fresh approval after restart; in-progress operations are marked interrupted and never resume or rerun automatically. The user may explicitly ask to rerun an operation.
 - 2026-12-14: Agreed credential storage must support Windows and Linux through a platform-independent interface backed by native secure stores. Secrets stay out of ordinary configuration, model context, chat history, and logs; no plaintext fallback is permitted if secure storage is unavailable.
 - 2026-12-14: Agreed all plugins, including first-party plugins, run in separate processes from the main application so they can be independently managed or terminated without sacrificing the main app. Application-enforced permissions and safeguards still apply.
+- 2026-12-14: Agreed that betterVRAMd owns sandboxing and provides global defaults inherited by plugins, with per-plugin overrides configurable during installation or later. Users may explicitly grant broad/full access; overrides remain independent, and removing an override returns to the current global default. Toolbox must make effective access visible and communicate when isolation is relaxed.
