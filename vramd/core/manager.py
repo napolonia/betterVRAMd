@@ -550,7 +550,7 @@ class VRAMdManager:
         """Initialize selected models sequentially and retain them asleep."""
         selected = [
             name for name, model in self.model_registry.models.items()
-            if bool(getattr(model, "startup_initialize", False))
+            if getattr(model, "startup_initialize", False) is True
         ]
         if not selected:
             return
@@ -587,6 +587,7 @@ class VRAMdManager:
                 self._record_startup_initialization(
                     model_name, "loading", stage, message
                 )
+                logger.info("Startup: model %s [%s]: %s", model_name, stage, message)
 
             try:
                 self.load_model(name, progress_callback=report)
@@ -2553,9 +2554,7 @@ class VRAMdManager:
             for model_info in models:
                 model_name = model_info["name"]
                 model_info["is_default"] = model_name == default_model
-                model_info["startup_initialize"] = bool(
-                    getattr(self.model_registry.get(model_name), "startup_initialize", False)
-                )
+                model_info["startup_initialize"] = getattr(self.model_registry.get(model_name), "startup_initialize", False) is True
                 model_info["startup_initialization_status"] = dict(
                     getattr(self, "_startup_initialization_status", {}).get(model_name, {})
                 )
