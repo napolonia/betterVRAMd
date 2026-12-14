@@ -581,6 +581,8 @@ test("Model Registry lists persistent registrations separately from discovery an
   const manageStart = app.indexOf("function renderModels(models, status = {})");
   const manageEnd = app.indexOf("function renderRegisteredModels(models)", manageStart);
   const manageRenderer = app.slice(manageStart, manageEnd);
+  assert.match(manageRenderer, /Number\.isFinite\(Number\(model\.size_bytes\)\)/);
+  assert.match(manageRenderer, /sizeCell = row\.insertCell\(\)/);
   assert.doesNotMatch(manageRenderer, /Unregister|data-action = "remove"/);
 });
 
