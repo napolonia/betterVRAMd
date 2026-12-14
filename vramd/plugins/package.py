@@ -75,14 +75,13 @@ def _open_package_source(source: str | os.PathLike[str] | BinaryIO) -> Iterator[
             path = os.fspath(source)
             if not isinstance(path, str):
                 raise TypeError("package paths must resolve to text paths")
-            with open(path, "rb") as stream:
-                yield stream
-        except PackageInspectionError:
-            raise
+            stream = open(path, "rb")
         except (OSError, TypeError, ValueError) as exc:
             raise PackageInspectionError(
                 "source_unreadable", f"could not open package source: {exc}"
             ) from exc
+        with stream:
+            yield stream
         return
 
     required_methods = ("read", "seek", "tell", "seekable", "readable")
@@ -106,13 +105,22 @@ def _open_package_source(source: str | os.PathLike[str] | BinaryIO) -> Iterator[
             raise PackageInspectionError(
                 "invalid_source", "package stream must be opened in binary mode"
             )
-        yield source
     except PackageInspectionError:
+        if original_position is not None:
+            source.seek(original_position)
         raise
     except (OSError, ValueError, TypeError, AttributeError) as exc:
+        if original_position is not None:
+            try:
+                source.seek(original_position)
+            except (OSError, ValueError, TypeError):
+                pass
         raise PackageInspectionError(
             "source_unreadable", f"could not read package stream: {exc}"
         ) from exc
+
+    try:
+        yield source
     finally:
         if original_position is not None:
             try:
