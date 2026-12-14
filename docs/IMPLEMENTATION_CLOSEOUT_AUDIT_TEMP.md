@@ -189,7 +189,7 @@
 - [x] Retained-worker calibration capability and software regression coverage recorded complete.
 - [ ] Bounded managed multimodal lifecycle probe on the same retained worker: wake, process calibrated JPEG fixture, capture diagnostics, sleep, repeat once.
 - [ ] Review run record and diagnostic collection path during that authorized hardware acceptance.
-- **Status:** HARDWARE ACCEPTANCE PENDING. Production profile registry must remain empty; image-bearing requests remain fail-closed. Do not rerun the completed 15-run matrix. Only proceed with explicit user authorization and a stable idle-GPU window.
+- **Status:** P4 calibration/diagnostic hardware acceptance remains pending. Keep the production profile registry empty and keep P4 calibration isolated from ordinary inference. Normal image inference must not require a P4 profile; it continues through the pre-existing standard lifecycle/resource-safety admission path. The user has now confirmed real-model image inference with its matching mmproj works without the P4 profile gate. Do not rerun the completed 15-run matrix. Only proceed with explicit user authorization and a stable idle-GPU window.
 
 ### C4. Priority 5 CUDA allocator separation
 
@@ -331,9 +331,11 @@ Updated those three expectations in commit `fd92ee6`. Awaiting a focused rerun; 
 - [x] **No nested or accumulating backups:** One unrestored backup is allowed per conversation. A second earlier-message clear is unavailable until the existing backup is restored; explicit branching remains available. Editing the latest message does not create another backup.
 - [x] **Archived request retry is guarded:** Requests belonging to hidden backup messages cannot be retried until the backup is restored.
 - [x] **Persistence/API/UI implementation and focused regressions authored:** SQLite schema v9 (including the assistant-branch operation migration), active/backup message filtering, edit/restore endpoints, custom three-way dialog, same-conversation retry/regenerate, attempt selector, and focused database/API/Node tests are in source.
-- [ ] Run focused Python and Node tests and resolve any failures. No test pass is claimed yet.
-- [ ] Browser acceptance for latest edit, earlier edit branch/clear, backup marker, restore warning/cancel/confirm, answer attempt selection, retry, and attachment preservation.
-- **Status:** IMPLEMENTED IN SOURCE, FOCUSED VALIDATION PENDING. No GPU or live-model test is required.
+- [x] Focused Python and Node validation: current full suites pass **1,237 Python tests** and **117 JavaScript tests** (2026-12-14).
+- [x] Real-model browser acceptance: latest-message Edit, earlier-message Clear with one backup marker, inference on the edited continuation, Regenerate, and Restore backup all confirmed by the user (2026-12-14).
+- [x] Real-model answer attempt selection and Regenerate workflow confirmed by the user's text and image inference checks.
+- [~] Browser acceptance of the separate **Branch conversation** choice for an earlier-message edit remains unconfirmed. Do not conflate this with Clear/Restore backup acceptance.
+- **Status:** IMPLEMENTATION, FOCUSED SOFTWARE VALIDATION, AND REAL-MODEL EDIT/CLEAR/RESTORE/REGENERATE ACCEPTANCE GREEN. Only the distinct earlier-edit Branch choice remains for browser confirmation. No GPU calibration is required for these conversation semantics.
 
 | Date | Area | Finding / evidence | Decision |
 |---|---|---|---|
@@ -394,8 +396,8 @@ User-reported focused validation after the schema-v9 migration and assistant-ans
 - [x] Assistant-answer branch database/API behavior passes focused regression coverage.
 - [x] Schema-v9 migration permits the explicit `assistant` branch operation while preserving existing operation records and request fingerprints.
 - [x] Focused conversation branching, database, and API suites: **124 passed, 0 failed**.
-- [ ] Browser acceptance of assistant-answer Branch, confirming the source conversation remains unchanged and the new conversation opens at the selected answer.
-- **Status:** Focused Python validation GREEN. This does not imply full-suite, browser, or live-model acceptance.
+- [~] Browser acceptance of assistant-answer Branch, confirming the source conversation remains unchanged and the new conversation opens at the selected answer, remains unconfirmed.
+- **Status:** Focused Python validation and current full Python/JavaScript suites GREEN. Other real-model conversation actions are accepted separately; do not infer assistant-answer Branch acceptance from them.
 
 | Date | Area | Finding / evidence | Decision |
 |---|---|---|---|
@@ -429,7 +431,7 @@ User-reported focused validation after the schema-v9 migration and assistant-ans
 
 | Date | Area | Finding / evidence | Decision |
 |---|---|---|---|
-| 2026-12-14 | Real-model Regenerate | Polling-based retry monitor bypassed normal SSE streaming and active-request tracking. | Added retry-aware SSE streaming while retaining the original scheduler retry, same-turn persistence, and queue drawer JSON route. User reported focused Python validation at 254 passed and Node interaction validation at 51 passed; real-model browser acceptance remains pending. |
+| 2026-12-14 | Real-model Regenerate | Polling-based retry monitor bypassed normal SSE streaming and active-request tracking. | Added retry-aware SSE streaming while retaining the original scheduler retry, same-turn persistence, and queue drawer JSON route. User reported focused Python validation at 254 passed and Node interaction validation at 51 passed; subsequent real-model browser acceptance and current full-suite results are recorded in the 2026-12-14 acceptance update below. |
 
 ### F4. CLI parity for Regenerate, Edit, and Branch
 
@@ -440,3 +442,26 @@ The conversation actions should not be WebUI-only. The CLI should expose its own
 - [x] Confirmed the shared persistence layer and API already implement the durable conversation operations, but the CLI does not use them.
 - [x] **Scope decision:** No CLI parity work is required. Interactive CLI chat remains ephemeral; persistent conversations and Regenerate/Edit/Branch remain WebUI-only. Do not add CLI persistence, conversation selection, or new commands for these features.
 - **Status:** CLOSED, NOT REQUIRED. The CLI was checked, no equivalent operations existed, and no implementation is needed.
+
+### 2026-12-14 real-model acceptance and full-suite closeout
+
+The user clarified that the recent end-to-end checks were performed with an actual model and its matching mmproj, not a mock backend or CPU-only substitute. The user reports the workflow behaves as intended:
+
+- [x] Real text inference, followed by Regenerate twice, works.
+- [x] Real image inference with the matching mmproj, followed by Regenerate, works.
+- [x] Editing the latest user message and running inference works.
+- [x] Editing an earlier user message creates the single recoverable backup; inference on the edited continuation and Regenerate work.
+- [x] Restore backup works.
+- [x] Thinking/reasoning and final-answer streaming are correctly separated and both work for text and image inference.
+- [x] Model Manage action sequence is correct: Load → Sleep → Awake → Sleep.
+- [x] Idle sleep occurs when no inference is active.
+- [x] During application exit, sleep occurs before teardown; the user confirms this no longer freezes the host system.
+- [x] Ordinary image inference works with the real model and mmproj without a validated P4 calibration profile. P4 remains isolated from ordinary inference until its own calibration/diagnostic workflow is correct. Existing normal resource-safety admission remains in force.
+- [x] Full user-run JavaScript suite: `node --test tests/*.js`: **117 passed, 0 failed**.
+- [x] Full user-run Python suite: `.venv/bin/python -m pytest -q`: **1,237 passed, 0 failed** in 143.70s.
+
+**Acceptance boundary:** These results establish real-model inference, matching-mmproj image handling, sleep/wake, exit teardown, conversation editing/recovery, and streaming acceptance. They do not close P4's separate managed calibration/diagnostic hardware acceptance, the explicit earlier-edit Branch browser check, or the assistant-answer Branch browser check.
+
+| Date | Area | Finding / evidence | Decision |
+|---|---|---|---|
+| 2026-12-14 | Real-model lifecycle and conversation acceptance | User confirmed actual-model + matching-mmproj text/image inference, Regenerate, Edit, backup/restore, separate thinking/answer streaming, idle sleep, and sleep-before-exit teardown. Host no longer freezes during teardown. Full suites green at 1,237 Python and 117 JavaScript tests. | Record real-model acceptance as complete for the listed workflows. Keep P4 calibration acceptance and the two distinct Branch browser checks open. |
