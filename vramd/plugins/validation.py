@@ -97,7 +97,7 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
     if len(encoded) > MAX_MANIFEST_BYTES:
         raise ManifestValidationError([ManifestIssue("$", f"manifest exceeds the {MAX_MANIFEST_BYTES}-byte size limit")])
     if not _check_depth(payload):
-        raise ManifestValidationError([ManifestIssue("$", f"maximum JSON nesting depth is {MAX_JSON_DEPTH}, or input contains a non-JSON object type or key")])
+        raise ManifestValidationError([ManifestIssue("$", f"maximum JSON nesting depth is {MAX_JSON_DEPTH}, or input contains a non-JSON object type or a non-string object key")])
     if not all(isinstance(key, str) for key in payload):
         raise ManifestValidationError([ManifestIssue("$", "object keys must be strings")])
 
