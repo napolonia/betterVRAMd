@@ -1,6 +1,6 @@
 # P6 Implementation Slice 01 — Plugin Manifest Foundation (Temporary)
 
-**Status:** Implementation drafted, pending local validation  
+**Status:** Implementation and focused tests updated; local revalidation pending after final review refinements  
 **Branch:** `vmm-sleep-wake`  
 **Design reference:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`  
 **Purpose:** Focused implementation plan for the first P6 slice. This file is the working starting point for Slice 01; the main design document remains the source of agreed architectural decisions.
@@ -152,12 +152,12 @@ Avoid creating extra abstraction layers unless the actual implementation needs t
 - [x] Unknown/malformed security-sensitive fields.
 - [x] Oversized or excessively nested input.
 - [x] Confirm validation does not execute code or mutate catalog state.
-- [x] Execute focused manifest tests and correct any failures. (2026-12-14: `tests/test_plugin_manifest.py` passed as part of the 34-test focused run.)
+- [ ] Re-run focused manifest tests after final contract-review refinements. (The earlier manifest/catalog run passed 34 tests before the refinements below.)
 
 ### D. Completion
-- [ ] Run focused manifest tests.
-- [ ] Review existing plugin catalog/API tests; retain only checks that protect useful current behavior or unrelated invariants.
-- [ ] Run relevant regression tests. Placeholder-specific tests may be revised or deferred when their implementation is replaced in a later slice.
+- [ ] Re-run focused manifest and catalog tests after final contract-review refinements.
+- [x] Review existing plugin catalog/API tests; retain only checks that protect useful current behavior or unrelated invariants. (The current API tests exercise placeholder routes and are not an acceptance gate for this isolated manifest layer.)
+- [ ] Run relevant regression tests if shared application behavior changes. No shared application behavior was changed in this slice.
 - [ ] Review public interfaces and deferred decisions.
 - [ ] Update this checklist with completed work.
 - [ ] Once Slice 01 is complete, tick the corresponding major item in the main P6 Master Task Checklist.
@@ -179,9 +179,9 @@ Avoid creating extra abstraction layers unless the actual implementation needs t
 
 The first contract uses UTF-8 JSON with manifest_version: 1. Plugin identity is grouped under plugin; all component declarations are in the root components array. Component types are tool and integration. Dependencies are explicit references containing both plugin_id and component_id: references to the current plugin must resolve inside this manifest, while references to another plugin are preserved for later package-level resolution.
 
-Every component requires a non-empty description and an explicit dependencies array (empty when independent). Tool actions declare stable IDs, names and an explicit permissions array, which may be empty when no action permission is required. These identifiers are declarations only. Action argument schemas, result/error schemas, Integration configuration schemas, runtime selection of multiple Integration instances, and cross-plugin dependency resolution are deferred to later slices/design closure. Integration declarations use an implementation-neutral integration_type; MCP is not a manifest component type.
+Every component requires a non-empty description and an explicit dependencies array (empty when independent). Tool actions declare stable IDs, names, descriptions and an explicit permissions array, which may be empty when no action permission is required. These identifiers are declarations only. Action argument schemas, result/error schemas, Integration configuration schemas, runtime selection of multiple Integration instances, and cross-plugin dependency resolution are deferred to later slices/design closure. Integration declarations use an implementation-neutral integration_type; MCP is not a manifest component type.
 
-The parser rejects duplicate JSON object keys and non-standard JSON constants. Validation rejects unknown fields, caps the UTF-8 document at 256 KiB, limits nesting depth to 32, and does not execute code or access external resources.
+The parser rejects duplicate JSON object keys and non-standard JSON constants. Validation rejects unknown fields, enforces semantic-version syntax (including numeric leading-zero rules), requires action descriptions, caps the UTF-8 document at 256 KiB, limits nesting depth to 32, and does not execute code or access external resources.
 
 ## 9. Decisions confirmed for this slice
 
@@ -199,4 +199,6 @@ The parser rejects duplicate JSON object keys and non-standard JSON constants. V
 - 2026-12-14: Implemented the initial JSON manifest parser, strict validator, public exports and focused test suite; test execution and compatibility checks remain.
 - 2026-12-14: Clarified that existing plugin/Tools backend and WebUI surfaces are placeholders, not compatibility constraints; later slices may replace them. Slice 01 should preserve unrelated application behavior, not placeholder-specific behavior.
 - 2026-12-14: User will run requested local tests and report results. Do not use Desktop Commander for routine testing; make implementation changes through GitHub unless the user asks otherwise.
-- 2026-12-14: User reported `pytest -q tests/test_plugin_manifest.py tests/test_plugin_catalog.py`: 34 passed in 0.22s. Focused manifest and catalog test items marked complete. Legacy plugin API endpoints remain placeholder scaffolding and are not an acceptance gate for this isolated manifest slice.
+- 2026-12-14: User reported `pytest -q tests/test_plugin_manifest.py tests/test_plugin_catalog.py`: 34 passed in 0.22s. This was before the final contract-review refinements, so a focused rerun is required.
+- 2026-12-14: Contract review found that action descriptions were described as part of the manifest contract but were optional in validation, and the initial version regex accepted invalid SemVer forms. Validation now requires action descriptions and applies stricter SemVer rules; tests cover both. Local revalidation is pending.
+- 2026-12-14: Reviewed the existing plugin API tests. They exercise placeholder plugin-management routes, so they are not an acceptance gate for the isolated manifest foundation.
