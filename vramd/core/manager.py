@@ -562,8 +562,9 @@ class VRAMdManager:
             "Startup: initializing %d model(s) for retained sleep (retention limit: %d).",
             len(selected), limit,
         )
+        retained_count = 0
         for index, name in enumerate(selected, start=1):
-            if index > limit:
+            if retained_count >= limit:
                 message = (
                     "Skipped because the configured retained sleeping-worker limit "
                     f"is {limit}; increase that limit and restart to include this model."
@@ -576,11 +577,11 @@ class VRAMdManager:
 
             self._record_startup_initialization(
                 name, "loading", "queued",
-                f"Initializing model {index} of {min(len(selected), limit)}.",
+                f"Initializing selected model {index} of {len(selected)}.",
             )
             logger.info(
                 "Startup: initializing selected model (%d/%d): %s.",
-                index, min(len(selected), limit), name,
+                index, len(selected), name,
             )
 
             def report(stage: str, message: str, *, model_name: str = name) -> None:
@@ -604,6 +605,7 @@ class VRAMdManager:
                     name, "ready", "sleeping",
                     "Initialized and retained as a sleeping worker.",
                 )
+                retained_count += 1
                 logger.info(
                     "Startup: model %s initialized and retained asleep.", name
                 )
