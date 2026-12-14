@@ -1333,7 +1333,7 @@
     const monitoringQuarantinedCount = retainedWorkers.filter((worker) => worker.quarantined).length;
     const workerSummary = byId("monitoring-worker-summary");
     if (workerSummary) {
-      workerSummary.textContent = status.worker_tracked && !status.worker_running
+      workerSummary.textContent = status.worker_cleanup_required
         ? "Cleanup required"
         : status.worker_running
           ? (status.model_state || "Worker running").replaceAll("_", " ")
@@ -1386,7 +1386,7 @@
       : getAwakeModelName(status);
     byId("active-model").textContent = awakeModel
       || (sleepingWorkers ? "No model awake" : "None");
-    const lifecycleLabel = status.worker_tracked && !status.worker_running
+    const lifecycleLabel = status.worker_cleanup_required
       ? "Cleanup required · worker process retained"
       : hasRunningChatRequest()
         ? "Awake · generating"
@@ -1400,7 +1400,7 @@
         + " · " + awakeWorkers + " awake"
       : lifecycleLabel;
     const recoverButton = byId("recover-worker");
-    recoverButton.hidden = !(status.worker_tracked && !status.active_model);
+    recoverButton.hidden = !(status.worker_cleanup_required && !status.active_model);
     recoverButton.disabled = modelActionInProgress;
     const scheduler = latestQueue || status.scheduler || {};
     byId("queue-count").textContent = number(scheduler.queued);
@@ -2461,7 +2461,7 @@
     const retained = number(status.retained_models ?? workers.length);
     const awake = workers.filter((worker) => worker.running && !worker.sleeping).length;
     const sleeping = workers.filter((worker) => worker.running && worker.sleeping).length;
-    byId("drawer-worker-state").textContent = status.worker_tracked && !status.worker_running
+    byId("drawer-worker-state").textContent = status.worker_cleanup_required
       ? "Cleanup required" : status.worker_running
         ? String(status.model_state || "Worker running").replaceAll("_", " ")
         : retained ? "Workers retained" : "No active workers";
