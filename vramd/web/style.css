@@ -871,6 +871,25 @@ footer { max-width: 1160px; margin: 0 auto; }
 .history-list .conversation-item-title { font-size: 12px; }
 .history-list .conversation-item small { color: var(--muted); font-size: 10px; }
 .history-list .conversation-actions { padding: 0; }
+.history-selection-toolbar {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; min-height: 30px; margin: 8px 0 2px;
+}
+.history-select-all-label, .conversation-select-label {
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--muted); cursor: pointer;
+}
+.history-select-all-label { gap: 7px; font-size: 10px; }
+.conversation-select-label { padding: 4px; }
+.conversation-select, #history-select-all {
+  width: 14px; height: 14px; margin: 0; accent-color: var(--accent);
+  cursor: pointer;
+}
+.history-list .conversation-row {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.history-list .conversation-select-label { align-self: stretch; }
+.history-list .conversation-actions { align-items: center; }
 @media (max-width: 620px) {
   .history-list .conversation-row { grid-template-columns: minmax(0, 1fr); }
   .history-list .conversation-actions { justify-content: flex-start; padding-left: 5px; }
