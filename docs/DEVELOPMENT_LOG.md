@@ -2184,3 +2184,13 @@ Active-conversation deletion also refuses to proceed while a saved-prompt edit i
 - No local tests, builds, model loads, inference, GPU queries or Commander actions were performed. The implementation is source-only and not yet software-validated.
 - Source code baseline for this slice began at `90dccb24cdf6b355ef1a06549377a3aac8550d6c`; subsequent source/test commits remain on `vmm-sleep-wake`.
 
+
+
+## 2026-12-14 — Retained-worker startup cleanup fix and full software validation
+
+- Corrected pooled-worker status reporting so healthy retained sleeping workers are distinct from workers requiring cleanup. The API exposes `worker_cleanup_required`; the WebUI uses it for the cleanup warning, lifecycle label, recovery button, and worker drawer state. A retained sleeping worker is no longer treated as a failed or orphaned worker merely because no model is currently awake.
+- User restarted the application with two Auto-Init models and confirmed startup is clean: both models initialized, each worker entered SLEEP 2.0 and remained retained asleep, and neither the false **Cleanup required** warning nor **Recover retained Worker** button appeared.
+- Updated the stale static-WebUI regression assertion to expect the cleanup-required state rather than the old retained-worker predicate (commit `4dab5b8`).
+- User-run full validation after pulling the test correction: `.venv/bin/python -m pytest -q` **1,249 passed in 146.07s**; `node --test tests/*.js` **124/124 passed**; `node --check vramd/web/app.js` passed.
+- This closes the software-regression checkpoint and the Auto-Init false-recovery startup issue. It does not close P4 managed multimodal calibration/hardware acceptance, which remains a separate bounded activity requiring a stable GPU/WSL environment and explicit user authorization. Do not repeat the completed 15-run calibration matrix.
+- Next practical acceptance item: when convenient, browser-check Manage → Advanced focus/caret/value retention across a background refresh. The source regression is already covered by the green JavaScript suite. Keep P4 hardware work deferred until the GPU environment is stable; no broad test rerun is needed absent a concrete change.
