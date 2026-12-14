@@ -1756,7 +1756,7 @@
       for (const target of [loadBody]) {
         const row = target.insertRow();
         const cell = row.insertCell();
-        cell.colSpan = 6;
+        cell.colSpan = 7;
         cell.className = "empty";
         cell.textContent = "No models registered yet.";
       }
@@ -1772,6 +1772,15 @@
       addText(nameCell, "span", name);
       addText(nameCell, "small", model.path || model.filename || "", "muted");
       addText(nameCell, "small", "Projector: " + (model.mmproj_path || "None associated"), "muted");
+      const sizeCell = row.insertCell();
+      addText(
+        sizeCell,
+        "span",
+        Number.isFinite(Number(model.size_bytes)) && Number(model.size_bytes) >= 0
+          ? mb(Number(model.size_bytes) / (1024 ** 2))
+          : "Unavailable",
+        "worker-detail"
+      );
       addProjectorCompatibility(
         nameCell, model.mmproj_compatibility || "none",
         model.mmproj_compatibility_reasons || [], true
