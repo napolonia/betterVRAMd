@@ -2380,9 +2380,19 @@
       message.role === "user" && String(message.messageId) === String(sourceUserMessageId)
     );
     const conversationId = activeConversationId;
-    if (!sourceNode || !sourceUserMessageId || !sourceUser?.clientMessageId || !conversationId) {
+    if (!sourceNode || !sourceUserMessageId || !sourceUser || !conversationId) {
       notice("Could not identify the original prompt for this answer attempt.");
       return;
+    }
+    // Older saved prompts may not have a client_message_id. The persisted
+    // message ID is stable, so synthesize a local correlation ID for this
+    // retry rather than making an otherwise valid answer impossible to retry.
+    const clientMessageId = sourceUser.clientMessageId || "retry-" + sourceUserMessageId;
+    if (!sourceUser.clientMessageId) {
+      sourceUser.clientMessageId = clientMessageId;
+      const sourceUserNode = [...byId("chat-messages").querySelectorAll(".chat-message.user")]
+        .find((node) => node.dataset.messageId === String(sourceUserMessageId));
+      if (sourceUserNode) sourceUserNode.dataset.clientMessageId = clientMessageId;
     }
     button.disabled = true;
     const area = byId("chat-messages");
@@ -2409,7 +2419,7 @@
       requestId: null,
       controller,
       conversationId,
-      clientMessageId: sourceUser.clientMessageId,
+      clientMessageId,
       assistantNodes,
       streamedAnswer: "",
       streamedThinking: "",
