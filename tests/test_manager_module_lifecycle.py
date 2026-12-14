@@ -1918,3 +1918,71 @@ def test_cancelled_mid_thinking_retains_reasoning_without_final_answer(manager):
     partial = manager.scheduler.mark_cancelled.call_args.kwargs["result"]
     assert partial.text == ""
     assert partial.reasoning_text == "reasoning interrupted before answer"
+
+
+
+def test_startup_selected_models_are_initialized_then_slept_in_registry_order(manager):
+    manager.config.max_retained_sleeping_workers = 2
+    manager.model_registry.models = {
+        "alpha": SimpleNamespace(startup_initialize=True),
+        "beta": SimpleNamespace(startup_initialize=True),
+    }
+    events = []
+    manager.load_model = Mock(side_effect=lambda name, progress_callback=None: events.append(("load", name)))
+    manager.sleep_model = Mock(side_effect=lambda name: events.append(("sleep", name)) or True)
+    manager._startup_initialization_status = {}
+
+    manager._initialize_startup_models()
+
+    assert events == [("load", "alpha"), ("sleep", "alpha"), ("load", "beta"), ("sleep", "beta")]
+    assert manager._startup_initialization_status["alpha"]["status"] == "ready"
+    assert manager._startup_initialization_status["beta"]["status"] == "ready"
+
+
+def test_startup_initialization_failure_is_recorded_and_does_not_block_next_model(manager):
+    manager.config.max_retained_sleeping_workers = 2
+    manager.model_registry.models = {
+        "alpha": SimpleNamespace(startup_initialize=True),
+        "beta": SimpleNamespace(startup_initialize=True),
+    }
+    manager.load_model = Mock(side_effect=[RuntimeError("startup load failed"), None])
+    manager.sleep_model = Mock(return_value=True)
+    manager._startup_initialization_status = {}
+
+    manager._initialize_startup_models()
+
+    assert manager._startup_initialization_status["alpha"]["status"] == "failed"
+    assert "startup load failed" in manager._startup_initialization_status["alpha"]["message"]
+    assert manager._startup_initialization_status["beta"]["status"] == "ready"
+    manager.sleep_model.assert_called_once_with("beta")
+
+
+def test_startup_initialization_respects_retained_worker_limit(manager):
+    manager.config.max_retained_sleeping_workers = 1
+    manager.model_registry.models = {
+        "alpha": SimpleNamespace(startup_initialize=True),
+        "beta": SimpleNamespace(startup_initialize=True),
+    }
+    manager.load_model = Mock()
+    manager.sleep_model = Mock(return_value=True)
+    manager._startup_initialization_status = {}
+
+    manager._initialize_startup_models()
+
+    manager.load_model.assert_called_once_with("alpha", progress_callback=manager.load_model.call_args.kwargs.get("progress_callback"))
+    assert manager._startup_initialization_status["alpha"]["status"] == "ready"
+    assert manager._startup_initialization_status["beta"]["status"] == "skipped"
+    assert manager._startup_initialization_status["beta"]["stage"] == "retention_limit"
+
+
+def test_model_startup_initialization_preference_updates_registry(manager):
+    manager.model_registry.set_startup_initialization.return_value = SimpleNamespace(
+        startup_initialize=True
+    )
+    manager._startup_initialization_status = {}
+
+    result = manager.set_model_startup_initialization("example", True)
+
+    manager.model_registry.set_startup_initialization.assert_called_once_with("example", True)
+    assert result["startup_initialize"] is True
+    assert result["startup_initialization_status"]["status"] == "scheduled"
