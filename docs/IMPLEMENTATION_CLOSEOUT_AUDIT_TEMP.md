@@ -549,11 +549,15 @@ The user clarified that the recent end-to-end checks were performed with an actu
 
 **Requested behavior (2026-12-14):** Add a delete-all affordance to the Current chats menu/group in the sidebar. It deletes all conversations belonging to that Current list, not the Recent group.
 
-**Intended behavior:**
-- [ ] Add a clearly identifiable delete icon/action to the Current chats group header/menu.
-- [ ] Scope deletion strictly to the conversations currently belonging to Current (the pinned conversations in that group); do not delete Recent/unpinned conversations.
-- [ ] Use the existing application-styled confirmation popup with a clear warning that all Current chats will be deleted, plus explicit OK / Cancel actions.
-- [ ] Cancel leaves all conversations untouched; confirmation deletes the scoped conversations and refreshes the Current list and related counts/state.
-- [ ] Handle an empty Current group safely (no destructive action needed).
+**Intended behavior and implementation:**
+- [x] Add a clearly identifiable delete icon/action beside the Current chats group toggle.
+- [x] Scope deletion strictly to saved conversations with `pinned === true`, which are the conversations in Current. Recent/unpinned conversations are never included.
+- [x] Use the existing application-styled confirmation popup, explicitly warning that Recent chats will not be affected, with a destructive **Delete all** action and Cancel.
+- [x] Cancel performs no deletion; successful confirmation deletes the scoped conversations and refreshes Current membership/counts.
+- [x] Disable the action when Current contains no saved conversations; the unsaved New Chat entry is not treated as a saved conversation.
+- [x] Preserve safety guards for in-flight requests and active conversation operations; close the History preview if its conversation is deleted.
+- [x] Add a focused Node source regression for pinned-only scope, confirmation, and delete requests.
+- [ ] Run the focused Node regression and inspect any failures.
+- [ ] User browser acceptance: confirm Current-only deletion, Recent preservation, Cancel behavior, and empty-group behavior.
 
-**Status:** Requested feature; implementation and validation not started.
+**Status:** WebUI implementation and focused regression authored; test execution and browser acceptance pending.
