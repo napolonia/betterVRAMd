@@ -751,7 +751,7 @@ test("Manage and Chat model residency indicators use live worker state without r
   assert.match(helper, /status\.workers\[name\]/);
   assert.match(helper, /worker\.running \? \(worker\.sleeping \? "sleeping" : "running"\)/);
   assert.match(helper, /worker\?\.quarantined === true/);
-  assert.match(helper, /resident: \["running", "sleeping"\]\.includes\(state\) && !quarantined/);
+  assert.match(helper, /resident: \(!worker \|\| worker\.running\) && \["running", "sleeping"\]\.includes\(state\) && !quarantined/);
   assert.match(renderer, /option\.dataset\.modelLabel = name/);
   assert.match(renderer, /option\.dataset\.registryState = registryState/);
   assert.match(renderer, /row\.dataset\.modelName = name/);
