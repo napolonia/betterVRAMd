@@ -502,7 +502,7 @@ The user clarified that the recent end-to-end checks were performed with an actu
 - [ ] Run focused Python regressions and inspect any failures before claiming validation.
 - [ ] Run the complete Python and JavaScript suites after focused validation.
 - [x] User browser acceptance (2026-12-14): Regenerate now succeeds for conversations created before an application restart; the user confirmed previous chats can be regenerated after reopening the app.
-- [~] User acceptance of restart-safe Regenerate for image/attachment-bearing turns is not separately confirmed in this checkpoint.
+- [x] User browser acceptance (2026-12-14): image-bearing Regenerate works in both a newly created conversation and a saved History conversation, including after the restart-safe path.
 - [ ] Run focused Python regressions and inspect any failures before claiming validation.
 - [ ] Run the complete Python and JavaScript suites after focused validation.
 
@@ -541,9 +541,9 @@ The user clarified that the recent end-to-end checks were performed with an actu
 - [x] Preserve the active-conversation safety guard and block deletion when any selected conversation still owns an in-flight chat request.
 - [x] Add a focused Node source regression for the selection controls, selected-ID tracking, confirmation, and delete requests.
 - [ ] Run the focused Node regression and inspect any failures.
-- [ ] User browser acceptance: select one, select several, Select all loaded with and without search, Cancel, confirm deletion, and verify preview/navigation are unaffected.
+- [x] User browser acceptance (2026-12-14): F7 tested and confirmed working by the user.
 
-**Status:** WebUI implementation and focused regression authored; test execution and browser acceptance pending.
+**Status:** Implementation and user browser acceptance complete. Focused Node test execution remains unconfirmed.
 
 ### F8. Delete all conversations in the Current chats sidebar group
 
@@ -558,6 +558,20 @@ The user clarified that the recent end-to-end checks were performed with an actu
 - [x] Preserve safety guards for in-flight requests and active conversation operations; close the History preview if its conversation is deleted.
 - [x] Add a focused Node source regression for pinned-only scope, confirmation, and delete requests.
 - [ ] Run the focused Node regression and inspect any failures.
-- [ ] User browser acceptance: confirm Current-only deletion, Recent preservation, Cancel behavior, and empty-group behavior.
+- [x] User browser acceptance (2026-12-14): F8 tested and confirmed working by the user.
 
-**Status:** WebUI implementation and focused regression authored; test execution and browser acceptance pending.
+**Status:** Implementation and user browser acceptance complete. Focused Node test execution remains unconfirmed.
+
+
+### F9. Preserve the Thinking preference after Regenerate and model sleep
+
+**Observed user browser issue (2026-12-14):** The user starts with Thinking off, generates an answer, enables Thinking, and Regenerates. The regenerated answer correctly uses Thinking, but after inference completes and the model sleeps, the Chat Thinking checkbox becomes unticked.
+
+**Expected behavior:** Regenerate must use the current Chat Thinking selection, and that selection must remain unchanged after the request completes, model sleep/wake, status refresh, and conversation transcript refresh. The checkbox is a per-model user preference, not a value that should be reset from the historical settings of the original user turn.
+
+- [ ] Trace all paths that restore persisted conversation/request generation settings and identify any path that overwrites the live per-model Thinking preference with an older turn's `thinking` value.
+- [ ] Keep historical request settings available for replay/audit without allowing transcript refresh to silently overwrite the current Chat preference.
+- [ ] Add a focused WebUI regression for Thinking off → generate → enable Thinking → Regenerate → completion/sleep → checkbox remains enabled.
+- [ ] User browser acceptance after fix.
+
+**Status:** Reproducible user-reported UI state regression. Investigation and implementation pending.
