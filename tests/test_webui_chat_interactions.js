@@ -754,6 +754,7 @@ test("Manage model names show a fixed-width resident indicator without truncatin
   assert.match(renderer, /indicator\.setAttribute\("role", "img"\)/);
   assert.match(renderer, /sleeping \? "🌙" : "●"/);
   assert.match(renderer, /model-resident-sleeping/);
+  assert.match(renderer, /mb\(model\.cache_size_bytes \/ \(1024 \*\* 2\)\)/);
   assert.match(renderer, /Loaded and sleeping/);
   assert.match(renderer, /Loaded and awake/);
   assert.match(renderer, /nameLabel\.title = name/);
