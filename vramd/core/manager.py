@@ -1345,34 +1345,27 @@ class VRAMdManager:
                     "validating_images",
                     f"Validated {image_workload.image_count} image attachment(s).",
                 )
+                # P4 calibration is an explicit diagnostic workflow, not a
+                # prerequisite for ordinary image inference. Only requests
+                # carrying the manager-owned calibration capability are
+                # checked against its candidate profile. Normal image requests
+                # continue through the same resource admission as text requests.
                 if calibration_request:
                     admission_profile = calibration_session.candidate.to_profile()
-                else:
-                    profile_resolver = getattr(
-                        self.lifecycle, "resolve_multimodal_admission_profile", None
-                    )
-                    admission_profile = (
-                        profile_resolver(request.model_name)
-                        if callable(profile_resolver) else None
-                    )
-                if not isinstance(admission_profile, dict):
-                    raise RuntimeError(
-                        "Image inference has no validated multimodal VRAM profile."
-                    )
-                if (
-                    image_workload.image_count > admission_profile["max_images"]
-                    or image_workload.total_bytes > admission_profile["max_total_bytes"]
-                    or image_workload.max_pixels_per_image
-                    > admission_profile["max_pixels_per_image"]
-                    or image_workload.total_pixels
-                    > admission_profile["max_total_pixels"]
-                    or not image_workload.mime_types.issubset(
-                        set(admission_profile["mime_types"])
-                    )
-                ):
-                    raise RuntimeError(
-                        "Image request exceeds the validated multimodal admission profile."
-                    )
+                    if (
+                        image_workload.image_count > admission_profile["max_images"]
+                        or image_workload.total_bytes > admission_profile["max_total_bytes"]
+                        or image_workload.max_pixels_per_image
+                        > admission_profile["max_pixels_per_image"]
+                        or image_workload.total_pixels
+                        > admission_profile["max_total_pixels"]
+                        or not image_workload.mime_types.issubset(
+                            set(admission_profile["mime_types"])
+                        )
+                    ):
+                        raise RuntimeError(
+                            "Calibration image request exceeds its candidate profile."
+                        )
             # Multimodal requests use the same model lifecycle and current
             # resource admission as text requests. Image payload validation
             # and encoding remain in the inference backend.
@@ -1403,19 +1396,6 @@ class VRAMdManager:
                     and backend.is_ready()
                     and model_state == "running"
                 )
-                if image_workload is not None and not calibration_request:
-                    admission_record_getter = getattr(
-                        self.lifecycle, "get_multimodal_admission_record", None
-                    )
-                    admission_record = (
-                        admission_record_getter(request.model_name)
-                        if callable(admission_record_getter) else None
-                    )
-                    backend_ready = backend_ready and isinstance(
-                        admission_record, dict
-                    ) and admission_record.get("profile_id") == admission_profile.get(
-                        "profile_id"
-                    )
                 if (
                     self.lifecycle.active_model != request.model_name
                     or not backend_ready
@@ -1441,18 +1421,6 @@ class VRAMdManager:
                         "threads": self.config.threads,
                         "force": request.force,
                     }
-                    if image_workload is not None and not calibration_request:
-                        prepare_options.update({
-                            "multimodal_admission_profile_id": admission_profile[
-                                "profile_id"
-                            ],
-                            "additional_vram_headroom_mb": admission_profile[
-                                "additional_vram_headroom_mb"
-                            ],
-                            "multimodal_admission_gpu_layers": admission_profile[
-                                "gpu_layers"
-                            ],
-                        })
                     if on_progress is not None:
                         prepare_options["progress_callback"] = report_progress
                     self.lifecycle.prepare_model_for_inference(**prepare_options)
