@@ -659,6 +659,10 @@ test("Edit and Regenerate operate within the conversation, with explicit earlier
   assert.match(app, /chat-attempt-selector/);
   assert.doesNotMatch(app, /data-regenerate-message/);
   assert.match(app, /activeConversationHasBackup/);
+  assert.doesNotMatch(app, /else if \(activeConversationHasBackup\)/);
+  assert.match(app, /replaces that backup with the current continuation/);
+  assert.match(app, /alternateTone: "danger"/);
+
 });
 
 
