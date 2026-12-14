@@ -19,6 +19,7 @@ class ModelInfo:
     mmproj_path: Path | None = None
     chat_capabilities: dict[str, bool] | None = None
     multimodal_calibration: dict | None = None
+    startup_initialize: bool = False
 
     @property
     def size_mb(self) -> float:
@@ -72,7 +73,10 @@ class ModelRegistry:
                 mmproj_value = entry.get("mmproj_path")
                 chat_capabilities = entry.get("chat_capabilities")
                 multimodal_calibration = entry.get("multimodal_calibration")
+                startup_initialize = entry.get("startup_initialize", False)
                 inspection = entry.get("inspection")
+                if type(startup_initialize) is not bool:
+                    raise ValueError("invalid startup initialization preference")
                 if multimodal_calibration is not None:
                     if not isinstance(multimodal_calibration, dict):
                         raise ValueError("invalid multimodal calibration record")
@@ -140,6 +144,7 @@ class ModelRegistry:
                     ),
                     chat_capabilities=chat_capabilities,
                     multimodal_calibration=multimodal_calibration,
+                    startup_initialize=startup_initialize,
                 )
                 restored_inspections[name] = inspection
             default_model = payload.get("default_model")
@@ -185,6 +190,7 @@ class ModelRegistry:
                     ),
                     "chat_capabilities": model.chat_capabilities,
                     "multimodal_calibration": model.multimodal_calibration,
+                    "startup_initialize": model.startup_initialize,
                     "inspection": self.inspections.get(model.name),
                 }
                 for model in self.models.values()
@@ -467,6 +473,22 @@ class ModelRegistry:
             self._save()
         except Exception:
             model.chat_capabilities = previous
+            raise
+        return model
+
+    def set_startup_initialization(self, name: str, enabled: bool) -> ModelInfo:
+        """Persist whether a model should be initialized and slept at startup."""
+        if type(enabled) is not bool:
+            raise TypeError("startup initialization preference must be a boolean")
+        model = self.get(name)
+        previous = model.startup_initialize
+        if previous == enabled:
+            return model
+        model.startup_initialize = enabled
+        try:
+            self._save()
+        except Exception:
+            model.startup_initialize = previous
             raise
         return model
 
