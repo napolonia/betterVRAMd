@@ -1769,6 +1769,7 @@
     }
     for (const model of models) {
       const name = model.name || "Unnamed model";
+      const state = model.state || model.model_state || model.residency || "registered";
       picker.add(new Option(name, name));
       const row = loadBody.insertRow();
       row.dataset.modelName = name;
@@ -1809,7 +1810,6 @@
         addText(nameCell, "small", "No RAM mapping retained", "muted");
       }
 
-      const state = model.state || model.model_state || model.residency || "registered";
       const active = model.active === true || status.active_model === name;
       addText(row.insertCell(), "span", state.replaceAll("_", " "), "pill");
 
