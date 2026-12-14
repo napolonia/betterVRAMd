@@ -1786,7 +1786,7 @@ class VRAMdManager:
                             ):
                                 logger.info(
                                     "No active or retained queued work remains for model %s; "
-                                    "requesting SLEEP 2.0",
+                                    "requesting sleep",
                                     cleanup_model,
                                 )
                                 slept = self.lifecycle.sleep_model(cleanup_model)
@@ -1796,12 +1796,12 @@ class VRAMdManager:
                                         "Inference completed; the worker is sleeping.",
                                     )
                                     logger.info(
-                                        "SLEEP 2.0 completed for model %s",
+                                        "Model %s entered sleeping state",
                                         cleanup_model,
                                     )
                                 else:
                                     logger.warning(
-                                        "SLEEP 2.0 failed for model %s; lifecycle "
+                                        "Sleep failed for model %s; lifecycle "
                                         "performed full-unload recovery",
                                         cleanup_model,
                                     )
