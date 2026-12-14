@@ -5065,6 +5065,10 @@
       } else {
         conversationRows = incoming;
       }
+      const knownConversationIds = new Set(conversationRows.map((item) => item.id));
+      historySelectedConversationIds = new Set(
+        [...historySelectedConversationIds].filter((id) => knownConversationIds.has(id))
+      );
       conversationHistoryOffset = offset + incoming.length;
       conversationHistoryHasMore = Boolean(result.pagination?.has_more ?? incoming.length === 50);
       conversationHistoryLoaded = true;
