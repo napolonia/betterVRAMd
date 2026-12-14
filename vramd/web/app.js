@@ -1844,9 +1844,9 @@
       } else if (state === "sleeping") {
         loadButton = actionButton("Awake", "load", name, "primary");
       } else if (state === "running" && model.worker_retained) {
-        loadButton = model.gpu_layers === 0
-          ? actionButton("Unload", "unload", name, "primary")
-          : actionButton("Sleep", "sleep", name, "primary");
+        // CPU-only workers retain all weights in RAM; Sleep is still a valid
+        // logical lifecycle transition and must not be replaced by Unload.
+        loadButton = actionButton("Sleep", "sleep", name, "primary");
       } else {
         loadButton = actionButton(
           awakeModel ? "Switch to this" : "Load model",
@@ -2384,19 +2384,20 @@
 
   async function streamRetriedAssistantAttempt(button, requestId) {
     const sourceNode = button.closest(".chat-message.assistant");
-    const sourceUserMessageId = sourceNode?.dataset.sourceUserMessageId;
+    const sourceUserMessageId = sourceNode?.dataset.sourceUserMessageId
+      || "request-" + String(requestId);
     const sourceUser = chatHistory.find((message) =>
       message.role === "user" && String(message.messageId) === String(sourceUserMessageId)
     );
     const conversationId = activeConversationId;
-    if (!sourceNode || !sourceUserMessageId || !conversationId) {
-      notice("Could not identify the original prompt for this answer attempt.");
+    if (!sourceNode || !/^\\d+$/.test(String(requestId)) || !conversationId) {
+      notice("Could not identify the saved answer attempt for regeneration.");
       return;
     }
-    // Retry is keyed by the saved scheduler request, not by the optional
-    // client-side prompt ID. Older transcripts may also have been hydrated
-    // without the matching prompt object, so never block a valid retry on it.
-    const clientMessageId = sourceUser?.clientMessageId || "retry-" + sourceUserMessageId;
+    // The scheduler request ID is authoritative. Prompt-message metadata is
+    // useful for grouping attempts, but older/live DOM nodes may not have it.
+    // The retry endpoint resolves the original prompt from the saved request.
+    const clientMessageId = sourceUser?.clientMessageId || "retry-" + String(requestId);
     if (sourceUser && !sourceUser.clientMessageId) {
       sourceUser.clientMessageId = clientMessageId;
     }
@@ -5257,6 +5258,7 @@
         : null;
       updateMessageIdentity(userNode, "user", savedUser.id, null);
       if (assistantNode && savedAssistant) {
+        assistantNode.dataset.sourceUserMessageId = savedUser.id;
         updateMessageIdentity(
           assistantNode, "assistant", savedAssistant.id, savedAssistant.request_id ?? null
         );
