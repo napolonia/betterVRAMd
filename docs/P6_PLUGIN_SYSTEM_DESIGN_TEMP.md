@@ -101,14 +101,17 @@ Agreed first-milestone direction:
 
 - Deliver the general-purpose plugin foundation rather than build the system around one specific Tool.
 - Include the end-to-end flow: install/manage plugins in Toolbox, configure Tools and Integrations, manage global availability and chat-level activation, and enforce permissions.
-- Include a small set of useful capabilities so the model can demonstrate real tool use. **Web search** is the first example capability for testing the full flow; it is not the limit of the plugin system.
+- Include a small set of useful capabilities so the model can demonstrate real tool use. The initial test capabilities are:
+  - **Web search**, to validate external service integration and return useful search results.
+  - **Read-only file access**, to validate local resource access and permission boundaries without introducing write or delete operations.
+- These are initial demonstrators for testing the foundation, not a limit on the plugin system's future capabilities.
 - The milestone must prove the complete interaction: a user makes a Tool available to a chat, the model can decide to invoke it, the Tool executes within the permission rules, and its result is returned to the conversation.
+- Build out the broader set of capabilities after the general-purpose foundation is in place and working.
 
 Questions still open:
-- Which additional minimum capabilities, if any, should accompany web search in the first milestone?
 - What acceptance scenarios demonstrate that the foundation and model-driven execution work end to end?
 
-**Status:** Partially decided: general-purpose plugin foundation plus a minimal working capability set, with web search as the first demonstrator.
+**Status:** Partially decided: general-purpose plugin foundation plus two initial test capabilities, web search and read-only file access. Broader capabilities follow after the foundation is working.
 
 ### 2. Integration model
 
@@ -251,7 +254,7 @@ _To be agreed during discussion._
 | 2026-12-14 | Installed plugin location | After validation and user confirmation, copy the plugin into betterVRAMd's managed plugin directory. Run it from there, leaving the original package untouched. | Keep installed plugin paths stable and make lifecycle management, updates, and validation predictable; never execute directly from a temporary or user-selected source folder. |
 | 2026-12-14 | Plugin removal data choice | When removing a plugin, let the user choose whether to retain or delete its configuration and credentials. | Give users control over whether a later reinstall should preserve setup, or whether plugin-related data should be removed too. |
 | 2026-12-14 | Plugin update configuration | Updating a plugin preserves its existing configuration and credentials automatically. | Avoid forcing users to reconfigure plugins after routine updates. |
-| 2026-12-14 | First milestone scope | Deliver the general-purpose plugin foundation and its end-to-end flow, accompanied by a minimal set of useful capabilities to prove model-driven tool use. Web search is the first demonstrator, not the system's sole capability. | Validate the complete path from Toolbox setup and chat activation through model invocation, permission enforcement, execution, and returning results to chat. |
+| 2026-12-14 | First milestone scope | Deliver the general-purpose plugin foundation and its end-to-end flow, with web search and read-only file access as initial test capabilities. Build broader capabilities after the foundation is working. | Validate external integration and local resource access, including permission boundaries, through the complete model-driven tool-use path. |
 
 ## Change history
 
@@ -276,4 +279,4 @@ _To be agreed during discussion._
 - 2026-12-14: Agreed initial plugin installation will be local-only; defer a built-in catalog or online distribution mechanism until the end of the design process.
 - 2026-12-14: Agreed installed plugins are copied into betterVRAMd's managed plugin directory after validation and user confirmation. They run from that managed location; the original package remains untouched.
 - 2026-12-14: Agreed plugin removal should offer the user a choice to retain or delete its configuration and credentials.
-- 2026-12-14: Agreed the first milestone should deliver the general-purpose plugin foundation and end-to-end flow, with a minimal set of capabilities to test model-driven tool use; web search is the first demonstrator, not the entire scope.
+- 2026-12-14: Agreed the first milestone should deliver the general-purpose plugin foundation and end-to-end flow, with web search and read-only file access as initial test capabilities. Broader capabilities follow after the foundation is working.
