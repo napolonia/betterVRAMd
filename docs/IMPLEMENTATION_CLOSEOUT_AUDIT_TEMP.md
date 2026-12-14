@@ -538,7 +538,7 @@ The user clarified that the recent end-to-end checks were performed with an actu
 - [x] Use the existing application-styled confirmation popup, warning how many conversations and their saved image attachments will be deleted, with explicit OK / Cancel actions.
 - [x] Cancel performs no deletion. Confirmed deletion refreshes History and clears successful selections; partial API failure reports how many were deleted and leaves remaining selections available for retry.
 - [x] Keep selection independent from preview/open actions; checkbox changes do not navigate, and keyboard focus is restored after selection updates.
-- [x] Preserve the active-conversation safety guard before deleting a selected active chat.
+- [x] Preserve the active-conversation safety guard and block deletion when any selected conversation still owns an in-flight chat request.
 - [x] Add a focused Node source regression for the selection controls, selected-ID tracking, confirmation, and delete requests.
 - [ ] Run the focused Node regression and inspect any failures.
 - [ ] User browser acceptance: select one, select several, Select all loaded with and without search, Cancel, confirm deletion, and verify preview/navigation are unaffected.
