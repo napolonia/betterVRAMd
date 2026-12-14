@@ -154,7 +154,7 @@ def test_switch_preflight_unloads_only_previous_worker_when_sleep_fails():
     assert beta.stop_calls == 0
 
 
-def test_switch_preflight_unloads_cpu_only_worker_without_vmm_sleep():
+def test_switch_preflight_sleeps_cpu_only_worker_without_vmm_operation():
     controller, _ = make_controller()
     alpha = controller._worker_for("alpha")
     alpha.running = True
@@ -165,11 +165,13 @@ def test_switch_preflight_unloads_cpu_only_worker_without_vmm_sleep():
 
     controller.sleep_active_model_for_switch("beta")
 
-    assert alpha.sleep_calls == 0
-    controller._unload_model.assert_called_once_with("alpha")
+    assert alpha.sleep_calls == 1
+    assert alpha.is_asleep is True
+    assert alpha.running is True
+    controller._unload_model.assert_not_called()
 
 
-def test_post_inference_cpu_only_cleanup_unloads_without_vmm_sleep():
+def test_post_inference_cpu_only_cleanup_sleeps_without_vmm_operation():
     controller, _ = make_controller()
     alpha = controller._worker_for("alpha")
     alpha.running = True
@@ -179,9 +181,11 @@ def test_post_inference_cpu_only_cleanup_unloads_without_vmm_sleep():
 
     result = controller.sleep_model("alpha")
 
-    assert result is False
-    assert alpha.sleep_calls == 0
-    controller._unload_model.assert_called_once_with("alpha")
+    assert result is True
+    assert alpha.sleep_calls == 1
+    assert alpha.is_asleep is True
+    assert alpha.running is True
+    controller._unload_model.assert_not_called()
 
 
 def test_failed_model_admission_preserves_previous_worker_pointer():
