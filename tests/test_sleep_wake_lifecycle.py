@@ -248,7 +248,7 @@ def test_gpu_retained_worker_keeps_gpu_placement_after_cpu_only_model_was_active
     controller._active_model = "cpu-model"
     controller._active_gpu_layers = 0
     controller._active_gpu_policy = "auto"
-    controller._model_gpu_layers = {}
+    controller._model_gpu_layers = {"example": 0}
     controller._model_gpu_policy = {
         "cpu-model": "auto",
         "example": "auto",
