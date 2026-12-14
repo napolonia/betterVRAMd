@@ -531,15 +531,19 @@ The user clarified that the recent end-to-end checks were performed with an actu
 
 **Requested behavior (2026-12-14):** In History, allow the user to select individual conversations in the list using checkboxes, or select all conversations, then delete the selected set with a Delete action.
 
-**Intended behavior:**
-- [ ] Add a selection checkbox to each conversation row in the History list.
-- [ ] Provide a Select all control whose scope is explicit and consistent with the History list currently being shown (including any active search/filter, if applicable).
-- [ ] Show a Delete action when one or more conversations are selected; delete only the selected conversations.
-- [ ] Use the existing application-styled confirmation popup before deletion, clearly warning how many conversations will be deleted and offering explicit OK / Cancel actions.
-- [ ] Cancel leaves every selected conversation and its data untouched; successful confirmation deletes the selected conversations and refreshes the list/selection state.
-- [ ] Keep selection behavior separate from opening a conversation or its History preview, so selecting rows does not unexpectedly navigate.
+**Intended behavior and implementation:**
+- [x] Add a selection checkbox to each conversation row in the History list.
+- [x] Add **Select all loaded**; its scope is the currently loaded History rows matching the active title search. Older pages must be loaded before they can be included.
+- [x] Show a Delete selected action with the selected count; delete only selected conversation IDs.
+- [x] Use the existing application-styled confirmation popup, warning how many conversations and their saved image attachments will be deleted, with explicit OK / Cancel actions.
+- [x] Cancel performs no deletion. Confirmed deletion refreshes History and clears successful selections; partial API failure reports how many were deleted and leaves remaining selections available for retry.
+- [x] Keep selection independent from preview/open actions; checkbox changes do not navigate, and keyboard focus is restored after selection updates.
+- [x] Preserve the active-conversation safety guard before deleting a selected active chat.
+- [x] Add a focused Node source regression for the selection controls, selected-ID tracking, confirmation, and delete requests.
+- [ ] Run the focused Node regression and inspect any failures.
+- [ ] User browser acceptance: select one, select several, Select all loaded with and without search, Cancel, confirm deletion, and verify preview/navigation are unaffected.
 
-**Status:** Requested feature; implementation and validation not started.
+**Status:** WebUI implementation and focused regression authored; test execution and browser acceptance pending.
 
 ### F8. Delete all conversations in the Current chats sidebar group
 
