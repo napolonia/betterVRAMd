@@ -576,3 +576,22 @@ The user clarified that the recent end-to-end checks were performed with an actu
 - [ ] User browser acceptance after fix, including the reported inference → enable Thinking → Regenerate → model sleeps sequence.
 
 **Status:** Source fix and focused regression authored. Test execution and browser acceptance pending.
+
+
+### F10. Reconcile full-suite regression expectations (2026-12-14)
+
+**User-reported run:** 1,233 passed, 7 failed. Failures grouped into three causes:
+
+- Static asset test prohibited the top-bar `/v1/status` refresh, although that refresh now updates model residency indicators.
+- Three conversation API tests expected only the original four generation fields, while persisted requests now include default `stop`, `timeout`, and `force` values.
+- Two migration fixtures downgraded `PRAGMA user_version` without removing the schema-v10 `retry_context_json` column, so the simulated old database was internally inconsistent. Schema version assertions also still expected 9.
+
+**Changes committed:**
+- Updated the top-bar test to assert the status refresh and residency-indicator update.
+- Updated conversation API expectations for the complete persisted generation-options record.
+- Updated database schema expectations to version 10 and corrected the old-schema fixtures to remove `retry_context_json` before simulating schema 4 or 9. Renamed the v10 migration test accordingly.
+
+- [ ] User reruns the previously failing seven tests.
+- [ ] If focused tests pass, rerun the full Python and JS suites.
+
+**Status:** Test expectations and migration fixtures updated on `vmm-sleep-wake`. No test execution performed after these changes; user verification pending.
