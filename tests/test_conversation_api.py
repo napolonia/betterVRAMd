@@ -518,6 +518,9 @@ def test_branch_prompt_can_be_reused_by_streaming_without_duplicate_message(conv
         "max_tokens": 384,
         "temperature": 0.0,
         "top_p": 0.8,
+        "stop": None,
+        "timeout": None,
+        "force": False,
     }
     assert saved[1]["content"] == "persisted answer"
 
