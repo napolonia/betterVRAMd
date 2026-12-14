@@ -1,6 +1,6 @@
 # P6 Implementation Slice 02 — Plugin Package Container and Inspection
 
-**Status:** In progress — Steps 1–3 complete; ZIP inspection not implemented  
+**Status:** In progress — Steps 1–4 complete; ZIP inspection not implemented  
 **Branch:** `vmm-sleep-wake`  
 **Created:** 2026-12-14  
 **Predecessor:** `docs/P6_IMPLEMENTATION_SLICE_01_TEMP.md` (complete)
@@ -52,7 +52,9 @@ The package inspector must:
 - Return a structured inspection result containing the validated manifest and a deterministic inventory (relative path, uncompressed size, and any safe metadata needed by later installation). Do not expose archive-controlled paths as trusted filesystem paths.
 - Never import or execute package contents.
 
-**Limits:** choose conservative constants appropriate for the first implementation and centralise them so they can be tuned. Tests must cover each boundary. Do not silently truncate or skip suspicious members.
+**Initial limits (centralized in `vramd/plugins/package.py`):** 256 archive entries (including explicit directories), 16 MiB per regular file, 64 MiB total uncompressed data, the Slice 01 manifest limit (256 KiB), compression ratio no greater than 100:1, 1,024 characters per normalized path, and 255 characters per path segment. Only ZIP_STORED and ZIP_DEFLATED are supported initially. These are conservative first-release defaults, not user-configurable settings; tests must cover each boundary. A non-empty member with zero compressed size is invalid. Do not silently truncate or skip suspicious members.
+
+**Path policy:** ZIP paths must use `/` separators and be relative. Reject backslashes, leading `/` (including UNC-style paths), empty, `.` or `..` segments, control characters, Windows-invalid characters, drive/ADS syntax, reserved Windows device names, segments ending in dot/space, and overlong paths/segments. Normalize accepted names to Unicode NFC before inventory and duplicate detection. Duplicate detection must compare normalized paths using Unicode `casefold()` so case- and normalization-equivalent names are rejected. Explicit directory entries may have one trailing `/`; regular files may not. Empty directories are not included in the returned file inventory.
 
 ## 5. Installation boundary (explicitly out of scope)
 
@@ -115,6 +117,14 @@ Exact internal helpers and error-code enumeration will be settled alongside the 
 - No ZIP parsing, extraction, manifest reading, or public `inspect_package` function has been added yet.
 - No tests were added in this small input-handling step; it is ready for focused tests alongside the public inspection function.
 
+## 6.5 Step 4 completion
+
+- Centralized initial archive limits in `vramd/plugins/package.py`: 256 entries (including directory entries), 16 MiB per file, 64 MiB total uncompressed data, 256 KiB manifest (reusing `MAX_MANIFEST_BYTES` from Slice 01), and a maximum 100:1 compression ratio.
+- Limited initial compression support to ZIP_STORED and ZIP_DEFLATED.
+- Defined portable member-path limits: 1,024 characters overall and 255 characters per segment.
+- Added the pure `_normalize_member_path` helper. It rejects absolute/backslash paths, control characters, empty/dot/dot-dot segments, Windows-invalid characters and reserved device names, trailing dot/space, and overlong names. It normalizes accepted names to Unicode NFC. Directory entries may have one trailing slash; regular files may not.
+- Duplicate detection is to use the normalized path's Unicode `casefold()` form during archive inspection.
+- No ZIP archive is opened or parsed in this step. No tests were added or run.
 ## 7. Test plan
 
 - Valid minimal package and valid package with nested payload files.
@@ -134,7 +144,7 @@ Exact internal helpers and error-code enumeration will be settled alongside the 
 
 - [x] Confirm ZIP-based package format and `.bvrplugin` extension.
 - [x] Define inspection result/error contract and public API shape.
-- [ ] Confirm archive member/path policy and resource limits.
+- [x] Confirm archive member/path policy and resource limits.
 - [ ] Implement safe package inspection without extraction.
 - [ ] Reuse Slice 01 manifest parser and validator.
 - [ ] Add focused package-inspection tests.
@@ -157,3 +167,4 @@ Exact internal helpers and error-code enumeration will be settled alongside the 
 - 2026-12-14: User confirmed ZIP-based `.bvrplugin`. Step 1 completed as a documentation-only contract definition for `inspect_package`, immutable result/inventory types, and structured package errors. Parser implementation is deferred to the next step.
 - 2026-12-14: Step 2 implemented the package error/result/inventory data structures in `vramd/plugins/package.py` and exported them from the package. ZIP parsing remains deferred.
 - 2026-12-14: Step 3 added read-only path opening and caller-owned binary stream validation/position preservation via a private context manager. ZIP parsing remains deferred.
+- 2026-12-14: Step 4 centralized initial ZIP safety limits and compression policy, and added pure portable path normalization/validation. Archive parsing remains deferred.
