@@ -192,5 +192,5 @@ def test_mapping_input_obeys_size_limit_and_rejects_non_string_nested_keys():
         validate_manifest({**manifest([tool()]), "extension": "x" * MAX_MANIFEST_BYTES})
     malformed = manifest([tool()])
     malformed["plugin"][1] = "not-a-json-object-key"
-    with pytest.raises(ManifestValidationError, match="object keys"):
+    with pytest.raises(ManifestValidationError, match="object key"):
         validate_manifest(malformed)
