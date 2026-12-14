@@ -51,6 +51,7 @@ class PackageInspectionError(ValueError):
 MAX_ARCHIVE_ENTRIES = 256  # Includes explicit directory entries.
 MAX_PACKAGE_FILE_BYTES = 16 * 1024 * 1024
 MAX_PACKAGE_TOTAL_BYTES = 64 * 1024 * 1024
+MAX_PACKAGE_MANIFEST_BYTES = MAX_MANIFEST_BYTES
 MAX_PACKAGE_COMPRESSION_RATIO = 100
 MAX_PACKAGE_PATH_CHARS = 1024
 MAX_PACKAGE_PATH_SEGMENT_CHARS = 255
@@ -74,7 +75,7 @@ def _normalize_member_path(name: str, *, is_directory: bool = False) -> str:
     if not isinstance(name, str) or not name:
         raise PackageInspectionError("invalid_member_path", "archive member path is empty")
 
-    if "\\\\" in name:
+    if "\\" in name:
         raise PackageInspectionError(
             "invalid_member_path", "archive member paths must use POSIX separators", member=name
         )
