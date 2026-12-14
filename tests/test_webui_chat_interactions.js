@@ -706,6 +706,10 @@ test("message-level Regenerate and Retry stream as a new live assistant attempt"
   assert.match(app, /\/v1\/requests\/" \+ encodeURIComponent\(requestId\) \+ "\/retry\/stream/);
   assert.match(app, /activeChatRequests\.set\(request\.localId, request\)/);
   assert.match(app, /assistantNodes\.setIdentity\(null, request\.requestId\)/);
+  assert.match(app, /let attemptFrame = sourceNode\.closest\("\.chat-attempt-frame"\)/);
+  assert.match(app, /attemptFrame\.appendChild\(assistantNodes\.node\)/);
+  assert.match(app, /function renderAssistantAttemptSelectors\(area\)/);
+  assert.match(app, /nodes\.length < 2 && !nodes\[0\]\.closest\("\.chat-attempt-frame"\)/);
   assert.match(app, /streamedMarkdownRenderer\.update\(request\.streamedAnswer\)/);
   assert.match(app, /} else if \(regenerate\) \{\s*await streamRetriedAssistantAttempt\(/);
   assert.match(app, /monitorRetriedConversationRequest\(/);
