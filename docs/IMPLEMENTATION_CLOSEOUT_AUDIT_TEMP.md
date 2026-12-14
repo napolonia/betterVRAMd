@@ -499,16 +499,15 @@ The user clarified that the recent end-to-end checks were performed with an actu
 - [x] Reuse the existing queue-worker context preparation so managed attachments and image filtering are rebuilt from durable conversation records before inference. The replay is limited to the stored selected context; later conversation messages are not implicitly added.
 - [x] Link the fresh scheduler request as another attempt on the original user message. The normal worker terminal-persistence path inserts its assistant result after earlier attempts, leaving later conversation messages intact.
 - [x] Add focused database persistence/migration coverage and API regressions for stored replay inputs and scheduler-restart regeneration with a selected earlier context and later messages present.
-- [ ] Run focused Python regressions and inspect any failures before claiming validation.
-- [ ] Run the complete Python and JavaScript suites after focused validation.
 - [x] User browser acceptance (2026-12-14): Regenerate now succeeds for conversations created before an application restart; the user confirmed previous chats can be regenerated after reopening the app.
 - [x] User browser acceptance (2026-12-14): image-bearing Regenerate works in both a newly created conversation and a saved History conversation, including after the restart-safe path.
-- [ ] Run focused Python regressions and inspect any failures before claiming validation.
-- [ ] Run the complete Python and JavaScript suites after focused validation.
+- [x] Full Python suite user-verified (2026-12-14): 1,240 passed.
+- [x] Full JavaScript suite user-verified (2026-12-14): 123 passed, 0 failed.
+- [x] JavaScript syntax check user-verified: `node --check vramd/web/app.js` passed.
 
 **Compatibility boundary:** Existing conversations migrate safely, but turns created before retry-context persistence have no trustworthy record of their original context selection. Regenerate must reject those turns with a clear conflict response rather than guessing by replaying the entire conversation. Newly submitted turns persist the information required for restart-safe regeneration.
 
-**Status:** Restart persistence and previous-chat regeneration are browser-confirmed by the user. Image/attachment-specific restart acceptance and the focused/full software validation checkpoints remain unconfirmed. This item does not reopen the already accepted F3 streaming behavior.
+**Status:** Implementation, text and image browser acceptance, and full Python/JavaScript validation are complete. This item does not reopen the already accepted F3 streaming behavior.
 
 ### F6. Per-model startup auto-load followed by sleep
 
@@ -540,10 +539,10 @@ The user clarified that the recent end-to-end checks were performed with an actu
 - [x] Keep selection independent from preview/open actions; checkbox changes do not navigate, and keyboard focus is restored after selection updates.
 - [x] Preserve the active-conversation safety guard and block deletion when any selected conversation still owns an in-flight chat request.
 - [x] Add a focused Node source regression for the selection controls, selected-ID tracking, confirmation, and delete requests.
-- [ ] Run the focused Node regression and inspect any failures.
+- [x] Focused Node regression executed as part of the full JavaScript suite (2026-12-14): passed.
 - [x] User browser acceptance (2026-12-14): F7 tested and confirmed working by the user.
 
-**Status:** Implementation and user browser acceptance complete. Focused Node test execution remains unconfirmed.
+**Status:** Implementation, focused automated regression, and user browser acceptance complete.
 
 ### F8. Delete all conversations in the Current chats sidebar group
 
@@ -557,10 +556,10 @@ The user clarified that the recent end-to-end checks were performed with an actu
 - [x] Disable the action when Current contains no saved conversations; the unsaved New Chat entry is not treated as a saved conversation.
 - [x] Preserve safety guards for in-flight requests and active conversation operations; close the History preview if its conversation is deleted.
 - [x] Add a focused Node source regression for pinned-only scope, confirmation, and delete requests.
-- [ ] Run the focused Node regression and inspect any failures.
+- [x] Focused Node regression executed as part of the full JavaScript suite (2026-12-14): passed.
 - [x] User browser acceptance (2026-12-14): F8 tested and confirmed working by the user.
 
-**Status:** Implementation and user browser acceptance complete. Focused Node test execution remains unconfirmed.
+**Status:** Implementation, focused automated regression, and user browser acceptance complete.
 
 
 ### F9. Preserve the Thinking preference after Regenerate and model sleep
@@ -572,10 +571,10 @@ The user clarified that the recent end-to-end checks were performed with an actu
 - [x] Trace found the cause in `restoreMessageGenerationOptions()`: restoring a saved turn copied its historical `thinking` value into `thinkingPreferences`, overwriting the user's current per-model preference during transcript refresh.
 - [x] Keep persisted generation settings available for Edit/replay, but stop restoring historical `thinking` values into the current per-model preference. The Thinking checkbox now continues to derive from the user's saved per-model preference.
 - [x] Add a focused Node source regression asserting that saved-turn restoration cannot write the Thinking preference, while the user toggle and Regenerate still use the current selection.
-- [ ] Run the focused Node regression and inspect failures.
-- [ ] User browser acceptance after fix, including the reported inference → enable Thinking → Regenerate → model sleeps sequence.
+- [x] Focused Node regression executed as part of the full JavaScript suite (2026-12-14): passed.
+- [x] User browser acceptance (2026-12-14): the reported inference → enable Thinking → Regenerate → model sleeps sequence now preserves the selected Thinking preference.
 
-**Status:** Source fix and focused regression authored. Test execution and browser acceptance pending.
+**Status:** Source fix, automated regression, and user browser acceptance complete.
 
 
 ### F10. Reconcile full-suite regression expectations (2026-12-14)
@@ -593,9 +592,11 @@ The user clarified that the recent end-to-end checks were performed with an actu
 - Corrected the two remaining expectations to retain only the explicitly supplied options on submission-retry and Edit-branch paths. No production behavior changed.
 - Updated database schema expectations to version 10 and corrected the old-schema fixtures to remove `retry_context_json` before simulating schema 4 or 9. Renamed the v10 migration test accordingly.
 
-- [ ] User reruns the two previously failing tests.
-- [ ] If focused tests pass, rerun the full Python and JS suites.
+- [x] User reran the two previously failing Python tests after the expectation correction; both passed as part of the full suite.
+- [x] Full Python suite user-verified (2026-12-14): `1,240 passed`.
+- [x] Full JavaScript suite user-verified (2026-12-14): `123 passed, 0 failed`.
+- [x] JavaScript syntax check user-verified: `node --check vramd/web/app.js` passed.
 
-**JavaScript validation:** User ran `node --test tests/*.js`: 122 passed, 1 failed. The only failure was the reusable-confirmation-dialog test expecting 14 call sites when the application contains 16 (both direct and awaited counts). Updated both assertions to 16; rerun pending.
+**JavaScript validation history:** The first run reported 122 passed and 1 failed because the reusable-confirmation-dialog test expected 14 call sites while the application contained 16. Both expected counts were corrected; the subsequent complete run passed all 123 tests.
 
-**Status:** Test expectations and migration fixtures updated on `vmm-sleep-wake`. The user-reported Python follow-up run had 1,238 passing and 2 failing; those two expectation corrections are committed, but their execution and the subsequent full Python/JavaScript reruns are pending.
+**Status:** Regression expectations and migration fixtures reconciled. Full Python and JavaScript suites, plus the WebUI JavaScript syntax check, are user-verified clean on `vmm-sleep-wake`.
