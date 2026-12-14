@@ -189,7 +189,7 @@ def test_duplicate_json_keys_and_non_finite_numbers_are_rejected():
     with pytest.raises(ManifestValidationError, match="non-standard JSON constant"):
         parse_manifest('{"manifest_version":NaN}')
     deeply_nested_json = '{"nested":' + "[" * 1100 + "0" + "]" * 1100 + "}"
-    with pytest.raises(ManifestValidationError, match="invalid JSON"):
+    with pytest.raises(ManifestValidationError, match="maximum JSON nesting depth"):
         parse_manifest(deeply_nested_json)
 
 
