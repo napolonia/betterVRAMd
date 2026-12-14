@@ -163,13 +163,13 @@ Questions:
 
 ### 5. Discovery, installation, and lifecycle
 
-- Where do plugins come from?
-- Is there a built-in catalog, user-supplied package, local configuration, third-party source, or some combination?
-- What do add/download, enable, disable, update, and remove mean at the global level?
+- Initial plugin installation is from local packages/files.
+- A built-in online catalog or other distribution mechanism is deferred until the end of the design process; it is not required for the initial approach.
+- What do enable, disable, update, and remove mean at the global level?
 - How are versions, compatibility, dependencies, and failures represented?
 - Should components be available immediately or require an application restart?
 
-**Status:** Open
+**Status:** Partially decided: begin with local plugin installation. Revisit catalog/online distribution after the rest of the plugin system is designed.
 
 ### 6. User experience
 
@@ -235,6 +235,7 @@ _To be agreed during discussion._
 | 2026-12-14 | Permission authority | Plugins declare the capabilities they provide, their actions, and the permissions those actions require. betterVRAMd evaluates and enforces the permission policy; the user grants or denies access and approvals. Plugins cannot self-authorize, override policy, or downgrade an action's required protection. | Keep final security authority in the application and apply consistent enforcement across first-party and third-party plugins. |
 | 2026-12-14 | Destructive actions | Actions that delete or destroy data require explicit user confirmation by default. The user may explicitly choose Always allow for that action in the current chat or for a specific configured agent; the approval is scoped there and permits unattended execution without repeated prompts. | Safe by default, while allowing users to deliberately authorize trusted agents or chats to perform destructive work without interrupting them. |
 | 2026-12-14 | Resource scope | Access to user resources, such as the filesystem, is bounded separately from action permissions. For a Files tool, workspace-only access is the default; the user may explicitly add selected folders or grant broader entire-system access. Action permissions (read, write, delete, etc.) remain independently enforced within the authorized resource scope. | Limit where a tool can operate independently of what it is allowed to do, while letting the user deliberately widen the resource boundary. |
+| 2026-12-14 | Initial plugin installation | Start with installing plugins from local packages/files. Defer a built-in catalog or online distribution mechanism until the end of the design process. | Keep the initial implementation focused on the plugin system; decide how plugins are distributed once the core design is settled. |
 
 ## Change history
 
@@ -256,3 +257,4 @@ _To be agreed during discussion._
 - 2026-12-14: Agreed multiple instances of an Integration may coexist for different configurations or credentials, with global defaults and chat-specific overrides. Chats inherit global values for fields they have not overridden; chat changes remain isolated from other chats and global defaults.
 - 2026-12-14: Agreed credentials are supplied when adding/configuring the relevant plugin; its Tools consume those credentials through the Integration rather than managing separate credentials per Tool.
 - 2026-12-14: Agreed a plugin may request additional credentials later when a newly added or enabled Integration requires them; the user supplies them before that Integration can be used.
+- 2026-12-14: Agreed initial plugin installation will be local-only; defer a built-in catalog or online distribution mechanism until the end of the design process.
