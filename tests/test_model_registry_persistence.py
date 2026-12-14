@@ -688,3 +688,21 @@ def test_removing_projector_preserves_profile_as_stale_history(tmp_path: Path):
     restored = ModelRegistry(tmp_path, manifest)
     assert restored.get("example").mmproj_path is None
     assert restored.get("example").multimodal_calibration == calibration
+
+
+
+def test_startup_initialization_preference_is_persisted(tmp_path: Path):
+    model_path = tmp_path / "example.gguf"
+    manifest = tmp_path / "models.json"
+    model_path.write_bytes(b"model")
+
+    registry = ModelRegistry(tmp_path, manifest)
+    registered = registry.register(model_path)
+    assert registered.startup_initialize is False
+
+    registry.set_startup_initialization("example", True)
+    restored = ModelRegistry(tmp_path, manifest)
+    assert restored.get("example").startup_initialize is True
+
+    restored.set_startup_initialization("example", False)
+    assert ModelRegistry(tmp_path, manifest).get("example").startup_initialize is False
