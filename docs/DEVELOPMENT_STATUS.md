@@ -17,7 +17,7 @@
 **WebUI and CLI regression repairs:** the CLI lifecycle reporter is now constructed using its supported API and only shown for interactive chat; manager test fixtures initialize callback state consistently; sleep/wake and calibration fixtures match current resource and identity contracts; projector-persistence tests mock the current diagnostics inspection method; and the Advanced editor refresh guard preserves already-rendered controls across transient schema refresh failures. The full Python and JavaScript suites pass at the counts above. Browser acceptance of the Advanced focus-retention behavior remains a separate manual check.
 
 
-## Per-model automatic multimodal calibration — IMPLEMENTED IN SOURCE; VALIDATION PENDING
+## Per-model automatic multimodal calibration — IMPLEMENTED AND SOFTWARE-TESTED; P4 ACCEPTANCE DEFERRED
 
 - Model registration now automatically attempts one bounded setup probe when the manager is running, idle, and has physical GPU/CUDA/NVML diagnostics available. Busy/unavailable conditions do not fail registration; the model remains pending or failed and Manage offers a Calibrate action.
 - Setup generates deterministic 1,280 × 960 JPEG/PNG fixtures and runs one four-image request through the manager-owned retained worker. It requires complete CUDA phase diagnostics, matching NVML samples, a same-PID return to sleep, and observed free memory at or above the configured reserve.
@@ -28,7 +28,7 @@
 
 **CUDA allocator separation:** P5 remains **PASS at compiled source-path and representative runtime level**. The recorded build has `GGML_CUDA_NO_POOL_VMM=ON` while model-weight VMM remains enabled with `GGML_CUDA_NO_VMM=OFF`. The three targeted VMM CTests passed 3/3; this is not a per-allocation runtime trace.
 
-**Application acceptance:** P0, P2, P3's established CLI/TTY scope, and P5 are closed. P1's current source regressions are software-tested by the passing suites; Advanced focus behavior still awaits browser confirmation. P4 calibration software is covered by the current full suite, while explicit Calibrate browser acceptance and the managed calibrated hardware probe remain pending. Separately, the user has accepted real-model text/image inference with a matching mmproj, idle sleep, and sleep-before-exit teardown; this does not close P4 calibration. P6 remains design-only; P7 browser acceptance remains deferred by the user's earlier decision. No model loads, inference, GPU queries, builds, or hardware checks were performed as part of the latest software regression run.
+**Application acceptance:** P0, P1, P2, P3's established CLI/TTY scope, and P5 are closed. The latest full Python/JavaScript suites and WebUI syntax check pass. The user has accepted real-model text/image inference with a matching mmproj, idle sleep, and sleep-before-exit teardown. P4 as a whole is explicitly deferred by the user on 2026-12-14; do not schedule its Calibrate browser acceptance or managed hardware probe until the user reauthorizes it and has a suitable stable GPU/WSL window. P6 remains design-only; P7 Library/PDF browser acceptance remains deferred by user choice. The latest software regression run did not perform model loads, inference, GPU queries, builds, or hardware checks.
 
 This document is the current status source. A feature is not considered verified merely because its source exists.
 
@@ -99,11 +99,20 @@ The temporary design specification has been reconciled into this status document
 
 The following are capability boundaries, not unfinished visual controls: conversation archive; Chat system instructions, separate context overrides, and custom response formatting; executable Tools/Plugins, external discovery/installation/connections, and model-initiated tool calls; Library search/indexing/retrieval; application restart; terminal streaming and safe log reading. These require separately designed backend/API and security work. Dedicated Library/PDF browser acceptance remains deferred by user choice.
 
-## WebUI follow-up reconciliation — 2026-12-13
+## WebUI and conversation follow-up closeout — 2026-12-14
 
-The Registry and registration workflow follow-ups remain closed: Registry lists all registered models independently of the configured discovery directory, registration progress is visible in both WebUI and CLI, and unregister remains a Registry operation rather than a Manage runtime control. The temporary WebUI tracker has been retired after its durable decisions and remaining capability boundaries were reconciled into this status document and the roadmap. Filesystem Tab completion for absolute paths, home-directory paths, nested directories, and projector paths was user-validated in WSL.
+The functional WebUI follow-ups reconstructed in the temporary closeout audit are reconciled here and in [ROADMAP.md](ROADMAP.md). Priority 1 is closed: source, regression coverage, and the required user browser acceptance are complete. This includes file-bearing inference lifecycle progress and multimodal reasoning/answer streaming; Manage → Advanced focus/caret/value retention during automatic refresh (user browser-checked 2026-12-14); metadata-cache diagnostics; reusable confirmation/text-entry dialogs; queue/request ownership and conversation navigation; Current/Recent sidebar, History preview, rename/header identity, durable message statistics/IDs, and composer progress.
 
-The recent file-bearing inference progress, manager callback, calibration, and Advanced-editor refresh regressions now pass the user-run full Python suite (**1,184/1,184**) and full JavaScript suite (**107/107**). The focused Python regression set passed **233/233** and is included in the full Python count. The Advanced editor's source regression is covered; manual browser confirmation that focus, caret, and unsaved text survive a real background refresh remains pending. These are focused interaction checks, not a reopening of the accepted visual redesign.
+The additional conversation and startup follow-ups are also closed:
+- Per-turn image context resolution, including explicit previous-image selection and ambiguity handling, was browser-accepted.
+- Edit, Regenerate, Branch, backup/restore, and restart-safe Regenerate from persisted text/image inputs were browser-accepted, including saved conversations after application restart.
+- The compact resident indicator, History bulk deletion, Current-only delete-all, and preservation of the per-model Thinking preference after Regenerate/sleep were browser-accepted.
+- Per-model Auto-Init is configured in Manage, initializes selected models sequentially at startup, then sleeps and retains each worker within the configured retention limit. The user confirmed startup with two selected models: both initialized and entered SLEEP 2.0; neither a false **Cleanup required** warning nor **Recover retained Worker** button appeared.
+- The retained-worker cleanup-state correction distinguishes healthy sleeping retained workers from workers that actually require cleanup. The WebUI recovery controls use `worker_cleanup_required`.
+
+The startup/workspace loading delay is also closed: expensive metadata preparation runs before API readiness, subsequent starts reuse the prepared metadata cache, and the user confirmed the WebUI is responsive without the earlier workspace delay. Registry/discovery separation, registration progress, and projector picker behavior remain accepted.
+
+The latest user-run full software baseline is **1,249 Python tests passed**, **124/124 JavaScript tests passed**, and `node --check vramd/web/app.js` passed (2026-12-14). These software results do not imply P4 hardware acceptance. Do not reopen accepted UI/conversation behavior without a reproducible regression.
 
 ## WebUI follow-up closeout — 2026-12-11
 
@@ -132,28 +141,20 @@ The CLI's interactive TTY acceptance is also recorded as PASS, including command
 
 The user's latest full regression run on 2026-12-11 passed **1,030 Python tests in 132.56s** and **96 JavaScript tests with zero failures or skips**. This supersedes the earlier 990/95 result as the latest automated baseline. It does not imply live measured-memory admission, all GPU stress scenarios, or deferred Library/PDF browser acceptance have passed.
 
-## Newly reported WebUI interaction regression — Manage → Advanced
+## Closed WebUI interaction and startup acceptance — 2026-12-14
 
-On 2026-12-11, the user reported that text inputs in **Models → Manage → Advanced** lose focus whenever the page's automatic refresh runs. This interrupts typing and makes it annoying to enter longer values. Track this as a focused interaction regression despite the broader WebUI redesign and visual acceptance being complete.
+Manage → Advanced focus retention is closed. The user browser-checked that numeric fields in individual model cards under Models → Manage → Advanced retain focus while automatic refresh occurs, typing continues, and entered values remain intact. The existing list/dropdown control also retains focus. The source regression is covered by the current JavaScript suite.
 
-**Required behavior:** background refreshes must not replace/re-render the focused Advanced input, reset its caret/selection, or discard its in-progress value. The user must be able to keep typing through an automatic refresh. Refresh must still update model/runtime information normally. Browser acceptance should hold focus in an Advanced text field across at least one automatic refresh, continue typing, verify caret/value preservation, and confirm refreshed information remains current.
-
-This is not a request to reopen visual redesign or change the accepted layout.
-
-### New WebUI startup/workspace loading performance issue — 2026-12-11
-
-The user reports that after opening the site, Monitoring, Settings, and Models can take several minutes to load/become usable, whereas this was faster previously. Investigate the complete path without assuming the cause: API/server readiness, frontend bootstrap, endpoint latency, sequential versus parallel workspace requests, polling/refresh contention, and expensive backend model/registry/resource enumeration. Capture timestamps and endpoint durations from cold page open until each workspace is usable, then address the measured bottleneck.
-
-**Acceptance:** Chat/navigation become responsive promptly; Monitoring, Settings, and Models load within a measured and agreed short interval; unrelated slow endpoints do not block other workspaces; background polling does not starve initial data; and loading/error/stale states remain truthful. This is a concrete performance regression, separate from the accepted visual redesign and the Manage → Advanced focus regression.
+The earlier WebUI startup/workspace loading delay is closed. Model/projector metadata preparation and model-directory discovery run before HTTP readiness, and prepared metadata is reused by later refreshes. The user confirmed that the WebUI opens and navigation/workspaces remain responsive without the previous multi-minute delay. Do not reopen either item absent a reproducible regression.
 
 
 ## GPU budget overcommit
 
 The WebUI now exposes a session-only **Allow GPU budget overcommit** switch, off by default. When enabled and GPU telemetry is present, model placement may exceed betterVRAMd's effective VRAM budget, including the configured VRAM cap and free-memory reserves. RAM admission and KV/recurrent-state estimation safeguards remain enforced. The reported estimate and effective budget are not falsified; the estimate carries a warning that CUDA allocation may fail if physical free VRAM is insufficient. Source and regression coverage are implemented, but this change has not been tested, browser-accepted or exercised on hardware.
 
-## Measured-memory admission (Priority 4) — SOURCE AND SOFTWARE VALIDATION COMPLETE; MANAGED HARDWARE LIFECYCLE PENDING
+## Measured-memory admission (Priority 4) — SOFTWARE IMPLEMENTATION TESTED; ENTIRE PRIORITY DEFERRED
 
-P4 is **partially accepted, not closed**. The controlled 16-layer / 6,144-context JPEG/PNG matrix passed its reserve criterion, but it ran one request per process and did not validate the candidate through an existing manager-retained worker across SLEEP/WAKE. The specific P4 candidate remains unactivated; the new per-model automatic setup can create a separate experimental profile after its managed probe.
+P4 remains **not closed**. The user explicitly chose to leave P4 as a whole for another day (2026-12-14). No further P4 browser, calibration, diagnostic, model-load, or hardware acceptance work is scheduled until the user reauthorizes it and a suitable stable GPU/WSL window is available. The controlled 16-layer / 6,144-context JPEG/PNG matrix passed its reserve criterion, but it ran one request per process and did not validate the candidate through an existing manager-retained worker across SLEEP/WAKE. The specific P4 candidate remains unactivated. Software implementation and regression coverage are recorded separately from all P4 acceptance.
 
 ### Implemented and validated
 
@@ -181,9 +182,9 @@ P4 is **partially accepted, not closed**. The controlled 16-layer / 6,144-contex
 - The full software suites validate source-level and mock/CLI behavior only. They do not prove a managed image request, persistent-worker multimodal SLEEP/WAKE, or production profile safety under live hardware conditions.
 - No model load, inference, GPU query, build, or hardware operation was performed during this software regression validation.
 
-### Hardware follow-up — explicitly deferred
+### P4 follow-up — deferred by user decision (2026-12-14)
 
-When the user later has a suitable idle-GPU window and explicitly authorizes it, perform only the bounded managed multimodal lifecycle probe using the existing persistent shell worker. Do **not** repeat the completed 15-run calibration matrix. The probe must wake the retained worker, process the calibrated JPEG fixture, capture complete diagnostics, return to sleep, and repeat once to demonstrate a second wake. Preserve the existing 512 MiB reserve and all admission/configuration/build/model identities.
+Do not schedule or perform P4 work for now. If the user later reopens P4 and has a suitable idle-GPU window, perform only the bounded managed multimodal lifecycle probe using the existing persistent shell worker. Do **not** repeat the completed 15-run calibration matrix. The probe must wake the retained worker, process the calibrated JPEG fixture, capture complete diagnostics, return to sleep, and repeat once to demonstrate a second wake. Preserve the existing 512 MiB reserve and all admission/configuration/build/model identities.
 
 Do not treat the one-probe automatic setup profile as production-validated. The P4 15-case repeatability matrix and retained-worker hardware acceptance remain separate evidence. Image-bearing requests without a matching active per-model profile remain fail-closed.
 
