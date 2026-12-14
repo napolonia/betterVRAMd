@@ -25,7 +25,7 @@ The manifest is package-level metadata. It does not grant permissions or authori
 - Describe Tool actions and their declared requirements sufficiently for later application-side policy enforcement.
 - Validate manifests deterministically and report useful, actionable errors.
 - Add focused automated tests for valid, invalid and security-relevant manifest input.
-- Preserve the existing catalog and API behavior during this slice.
+- Avoid unintended regressions to unrelated application behavior. Existing plugin/Tools backend and WebUI placeholders are not compatibility requirements and may be replaced in later implementation slices.
 
 ## 3. Explicit boundaries
 
@@ -37,8 +37,9 @@ Not part of Slice 01:
 - Credential storage or Integration connections.
 - MCP server connections or the MCP adapter.
 - Tool invocation, approvals or conversation events.
-- Toolbox UI redesign.
-- Replacing the existing plugin catalog.
+- Implementing the finished Toolbox UI (deferred to its appropriate later slice).
+
+The existing plugin/Tools UI and backend surfaces are placeholders, not established product behavior or a binding architecture. They may be redesigned, replaced or removed when the later slices implement the agreed system. Do not spend Slice 01 effort preserving placeholder-specific UI, API shapes or catalog assumptions. Keep only compatibility that is demonstrably needed by unrelated application behavior.
 
 Do not treat manifest declarations, existing catalog grants, or plugin-provided metadata as authorization. Runtime enforcement will be implemented by betterVRAMd in later slices.
 
@@ -94,18 +95,16 @@ Validation should cover, at minimum:
 
 Validation must be deterministic and side-effect free. It must not import or execute plugin code, access credentials, connect to services, or modify the catalog.
 
-## 6. Existing code compatibility
+## 6. Existing code, placeholders and compatibility
 
-Current foundation inspected on `vmm-sleep-wake`:
+The existing plugin/Tools surfaces in the backend and WebUI are placeholders. They are not implemented product behavior, a finalized API contract, or an architectural constraint. In particular:
 
-- `vramd/plugins/catalog.py`: existing metadata catalog and dormant permission configuration.
-- `vramd/plugins/__init__.py`: plugin package exports.
-- `/v1/plugins` API routes in `vramd/api/server.py`.
-- Tools / Plugins UI in `vramd/web/index.html` and `vramd/web/app.js`.
-- `tests/test_plugin_catalog.py`.
-- Plugin API coverage in `tests/test_api_server.py`.
+- `vramd/plugins/catalog.py` and its dormant permission configuration are placeholder/catalog scaffolding, not an implemented plugin runtime or authoritative permission model.
+- `/v1/plugins` routes and related API shapes may be replaced when the real plugin lifecycle and API are designed in later slices.
+- Tools / Plugins UI in `vramd/web/index.html` and `vramd/web/app.js` may be redesigned or rebuilt. Do not preserve placeholder layout, interaction patterns or assumptions merely for backward compatibility.
+- Existing plugin catalog/API tests should be reviewed for what they actually protect. Keep tests for unrelated behavior and useful invariants; revise or replace tests that only lock in placeholder behavior when the real implementation arrives.
 
-The current catalog is explicitly metadata-only and has no executable runtime. Keep it working. The new manifest validator should be a separate, focused contract layer rather than turning catalog entries into executable plugins or reinterpreting legacy permission grants.
+Slice 01 remains deliberately narrow: add the manifest contract and validator without prematurely implementing installation, runtime, permissions, integrations or UI. Its validator should remain a focused, side-effect-free contract layer. Later slices may replace placeholder backend/UI pieces as needed to implement the agreed architecture.
 
 Likely initial module layout (adjust only if repository conventions suggest a better fit):
 
@@ -137,7 +136,7 @@ Avoid creating extra abstraction layers unless the actual implementation needs t
 - [x] Implement structured, actionable validation errors.
 - [x] Enforce sensible input size/depth and identifier constraints.
 - [x] Export the intended public manifest/validation API.
-- [ ] Confirm catalog/API/UI behavior unchanged through focused regression tests.
+- [ ] Confirm the manifest work does not cause unintended regressions to unrelated application behavior. Do not treat placeholder plugin/Tools API or UI behavior as a compatibility requirement.
 
 ### C. Focused tests
 - [x] Valid plugin containing only Tools.
@@ -157,8 +156,8 @@ Avoid creating extra abstraction layers unless the actual implementation needs t
 
 ### D. Completion
 - [ ] Run focused manifest tests.
-- [ ] Run existing plugin catalog tests.
-- [ ] Run focused plugin API tests to confirm compatibility.
+- [ ] Review existing plugin catalog/API tests; retain only checks that protect useful current behavior or unrelated invariants.
+- [ ] Run relevant regression tests. Placeholder-specific tests may be revised or deferred when their implementation is replaced in a later slice.
 - [ ] Review public interfaces and deferred decisions.
 - [ ] Update this checklist with completed work.
 - [ ] Once Slice 01 is complete, tick the corresponding major item in the main P6 Master Task Checklist.
@@ -166,6 +165,7 @@ Avoid creating extra abstraction layers unless the actual implementation needs t
 ## 8. Implementation notes and guardrails
 
 - Prefer existing project dependencies and conventions; do not add a schema library without a concrete need.
+- Do not let placeholder plugin/Tools backend or WebUI structures dictate the final architecture. Rebuild them in the appropriate later slices when required.
 - Keep parsing and validation independent of filesystem installation and runtime code.
 - Treat manifest content as untrusted input.
 - Do not let a plugin declare or expand its own effective permissions.
@@ -197,3 +197,5 @@ The parser rejects duplicate JSON object keys and non-standard JSON constants. V
 - 2026-12-14: Created as the focused working plan for P6 Slice 01.
 - 2026-12-14: Confirmed one manifest describes all Tools and Integrations supplied by a plugin.
 - 2026-12-14: Implemented the initial JSON manifest parser, strict validator, public exports and focused test suite; test execution and compatibility checks remain.
+- 2026-12-14: Clarified that existing plugin/Tools backend and WebUI surfaces are placeholders, not compatibility constraints; later slices may replace them. Slice 01 should preserve unrelated application behavior, not placeholder-specific behavior.
+- 2026-12-14: User will run requested local tests and report results. Do not use Desktop Commander for routine testing; make implementation changes through GitHub unless the user asks otherwise.
