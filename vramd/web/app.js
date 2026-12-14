@@ -1779,7 +1779,11 @@
       const nameCell = row.insertCell();
       const nameLine = addText(nameCell, "div", "", "model-name-line");
       if (resident) {
-        const indicator = addText(nameLine, "span", "●", "model-resident-indicator");
+        const sleeping = state === "sleeping";
+        const indicator = addText(
+          nameLine, "span", sleeping ? "🌙" : "●",
+          "model-resident-indicator" + (sleeping ? " model-resident-sleeping" : "")
+        );
         indicator.setAttribute("role", "img");
         indicator.setAttribute("aria-label", state === "sleeping" ? "Loaded and sleeping" : "Loaded and awake");
         indicator.title = state === "sleeping" ? "Loaded and sleeping" : "Loaded and awake";
