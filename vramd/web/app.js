@@ -3118,12 +3118,13 @@
       startupPreference.append(startupCheckbox, startupLabel);
       details.appendChild(startupPreference);
       const startupStatus = model.startup_initialization_status || {};
+      let startupStatusElement = null;
       if (startupStatus.message) {
-        addText(
+        startupStatusElement = addText(
           details,
           "small",
           "Startup: " + startupStatus.message,
-          startupStatus.status === "failed" ? "request-error compact" : "muted compact"
+          startupStatus.status === "failed" ? "request-error compact startup-model-status" : "muted compact startup-model-status"
         );
       }
       startupCheckbox.addEventListener("change", async () => {
@@ -3134,10 +3135,19 @@
             "/v1/models/" + encodeURIComponent(model.name) + "/startup-initialization",
             {method: "POST", body: JSON.stringify({enabled})}
           );
+          model.startup_initialize = enabled;
+          const statusMessage = enabled
+            ? "Will initialize and sleep when betterVRAMd next starts."
+            : "Startup initialization is disabled.";
+          if (!startupStatusElement) {
+            startupStatusElement = addText(
+              details, "small", "", "muted compact startup-model-status"
+            );
+          }
+          startupStatusElement.textContent = "Startup: " + statusMessage;
           notice(enabled
             ? model.name + " will be initialized and put to sleep at the next startup."
             : model.name + " will no longer be initialized at startup.");
-          await refresh(false);
         } catch (error) {
           startupCheckbox.checked = !enabled;
           notice("Could not update startup initialization for " + model.name + ": " + formatError(error));
