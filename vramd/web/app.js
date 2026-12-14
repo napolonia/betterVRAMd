@@ -1932,6 +1932,43 @@
       }
       actions.appendChild(loadButton);
 
+      const autoInitButton = document.createElement("button");
+      autoInitButton.type = "button";
+      autoInitButton.className = "button compact-button auto-init-toggle"
+        + (model.startup_initialize === true ? " is-enabled" : " is-disabled");
+      autoInitButton.textContent = "Auto-Init";
+      autoInitButton.setAttribute("aria-pressed", String(model.startup_initialize === true));
+      autoInitButton.setAttribute("aria-label", (model.startup_initialize === true ? "Disable" : "Enable")
+        + " Auto-Init for " + name);
+      const startupStatus = model.startup_initialization_status || {};
+      autoInitButton.title = startupStatus.message || (model.startup_initialize === true
+        ? "Initialize at startup, then sleep"
+        : "Do not initialize this model at startup");
+      autoInitButton.addEventListener("click", async () => {
+        const enabled = model.startup_initialize !== true;
+        autoInitButton.disabled = true;
+        try {
+          const result = await api(
+            "/v1/models/" + encodeURIComponent(name) + "/startup-initialization",
+            {method: "POST", body: JSON.stringify({enabled})}
+          );
+          model.startup_initialize = enabled;
+          model.startup_initialization_status = result.data?.startup_initialization_status || {};
+          autoInitButton.classList.toggle("is-enabled", enabled);
+          autoInitButton.classList.toggle("is-disabled", !enabled);
+          autoInitButton.setAttribute("aria-pressed", String(enabled));
+          autoInitButton.setAttribute("aria-label", (enabled ? "Disable" : "Enable")
+            + " Auto-Init for " + name);
+          autoInitButton.title = model.startup_initialization_status.message
+            || (enabled ? "Initialize at startup, then sleep" : "Do not initialize this model at startup");
+        } catch (error) {
+          notice("Could not update Auto-Init for " + name + ": " + formatError(error));
+        } finally {
+          if (autoInitButton.isConnected) autoInitButton.disabled = false;
+        }
+      });
+      actions.appendChild(autoInitButton);
+
       const loadAdvanced = document.createElement("details");
       loadAdvanced.className = "model-load-advanced";
       const loadAdvancedSummary = document.createElement("summary");
@@ -3105,57 +3142,6 @@
       addText(details, "small", model.path || "");
       addText(details, "small", model.mmproj_path
         ? "Projector: " + model.mmproj_path : "No projector associated");
-      const startupPreference = document.createElement("label");
-      startupPreference.className = "startup-model-preference";
-      const startupCheckbox = document.createElement("input");
-      startupCheckbox.type = "checkbox";
-      startupCheckbox.checked = model.startup_initialize === true;
-      startupCheckbox.setAttribute(
-        "aria-label", "Initialize " + model.name + " at startup, then sleep"
-      );
-      const startupLabel = document.createElement("span");
-      startupLabel.textContent = "Initialize at startup, then sleep";
-      startupPreference.append(startupCheckbox, startupLabel);
-      details.appendChild(startupPreference);
-      const startupStatus = model.startup_initialization_status || {};
-      let startupStatusElement = null;
-      if (startupStatus.message) {
-        startupStatusElement = addText(
-          details,
-          "small",
-          "Startup: " + startupStatus.message,
-          startupStatus.status === "failed" ? "request-error compact startup-model-status" : "muted compact startup-model-status"
-        );
-      }
-      startupCheckbox.addEventListener("change", async () => {
-        const enabled = startupCheckbox.checked;
-        startupCheckbox.disabled = true;
-        try {
-          await api(
-            "/v1/models/" + encodeURIComponent(model.name) + "/startup-initialization",
-            {method: "POST", body: JSON.stringify({enabled})}
-          );
-          model.startup_initialize = enabled;
-          const statusMessage = enabled
-            ? "Will initialize and sleep when betterVRAMd next starts."
-            : "Startup initialization is disabled.";
-          if (!startupStatusElement) {
-            startupStatusElement = addText(
-              details, "small", "", "muted compact startup-model-status"
-            );
-          }
-          startupStatusElement.className = "muted compact startup-model-status";
-          startupStatusElement.textContent = "Startup: " + statusMessage;
-          notice(enabled
-            ? model.name + " will be initialized and put to sleep at the next startup."
-            : model.name + " will no longer be initialized at startup.");
-        } catch (error) {
-          startupCheckbox.checked = !enabled;
-          notice("Could not update startup initialization for " + model.name + ": " + formatError(error));
-        } finally {
-          if (startupCheckbox.isConnected) startupCheckbox.disabled = false;
-        }
-      });
       const button = actionButton("Unregister", "unregister", model.name, "danger");
       button.title = "Remove this saved registration without deleting its files";
       button.setAttribute("aria-label", "Unregister " + model.name);
