@@ -111,6 +111,7 @@ class VRAMdManager:
         self._startup_prepared = False
         self._startup_discovered_models: list[dict[str, Any]] = []
         self._startup_model_compatibility: dict[str, dict[str, Any]] = {}
+        self._startup_initialization_status: dict[str, dict[str, str]] = {}
 
         # Model management.
         self.model_registry = ModelRegistry(
@@ -313,6 +314,7 @@ class VRAMdManager:
 
                 with self._submission_lock:
                     self.state = ManagerState.RUNNING
+                self._initialize_startup_models()
                 logger.info("Startup complete. betterVRAMd is ready.")
  
             except Exception as error:
@@ -533,6 +535,84 @@ class VRAMdManager:
             len(registered), len(self._startup_discovered_models),
         )
 
+    def _record_startup_initialization(
+        self, name: str, status: str, stage: str, message: str
+    ) -> None:
+        self._startup_initialization_status[name] = {
+            "status": status,
+            "stage": stage,
+            "message": message,
+        }
+
+    def _initialize_startup_models(self) -> None:
+        """Initialize selected models sequentially and retain them asleep."""
+        selected = [
+            name for name, model in self.model_registry.models.items()
+            if bool(getattr(model, "startup_initialize", False))
+        ]
+        if not selected:
+            return
+
+        limit = getattr(self.config, "max_retained_sleeping_workers", 2)
+        if limit is None:
+            limit = len(selected)
+        logger.info(
+            "Startup: initializing %d model(s) for retained sleep (retention limit: %d).",
+            len(selected), limit,
+        )
+        for index, name in enumerate(selected, start=1):
+            if index > limit:
+                message = (
+                    "Skipped because the configured retained sleeping-worker limit "
+                    f"is {limit}; increase that limit and restart to include this model."
+                )
+                self._record_startup_initialization(
+                    name, "skipped", "retention_limit", message
+                )
+                logger.warning("Startup: %s: %s", name, message)
+                continue
+
+            self._record_startup_initialization(
+                name, "loading", "queued",
+                f"Initializing model {index} of {min(len(selected), limit)}.",
+            )
+            logger.info(
+                "Startup: initializing selected model (%d/%d): %s.",
+                index, min(len(selected), limit), name,
+            )
+
+            def report(stage: str, message: str, *, model_name: str = name) -> None:
+                self._record_startup_initialization(
+                    model_name, "loading", stage, message
+                )
+
+            try:
+                self.load_model(name, progress_callback=report)
+                self._record_startup_initialization(
+                    name, "sleeping", "sleeping",
+                    "Initialization complete; putting the retained worker to sleep.",
+                )
+                retained = self.sleep_model(name)
+                if not retained:
+                    raise RuntimeError(
+                        "The worker could not be retained in the sleeping state."
+                    )
+                self._record_startup_initialization(
+                    name, "ready", "sleeping",
+                    "Initialized and retained as a sleeping worker.",
+                )
+                logger.info(
+                    "Startup: model %s initialized and retained asleep.", name
+                )
+            except Exception as error:
+                message = str(error) or error.__class__.__name__
+                self._record_startup_initialization(
+                    name, "failed", "failed", message
+                )
+                logger.exception(
+                    "Startup: automatic initialization failed for model %s", name
+                )
+
     def stop(self) -> None:
         """Stop components and release cached model mappings."""
 
@@ -632,6 +712,10 @@ class VRAMdManager:
                 "model_state": lifecycle_status["model_state"],
                 "retained_models": lifecycle_status.get("retained_models", 0),
                 "workers": lifecycle_status.get("workers", {}),
+                "startup_initialization": {
+                    name: dict(value)
+                    for name, value in self._startup_initialization_status.items()
+                },
                 "scheduler": self.scheduler.get_status(),
                 "last_error": self.last_error,
             }
@@ -2271,6 +2355,34 @@ class VRAMdManager:
                 return active_model
             return self.model_registry.default_model
 
+    def set_model_startup_initialization(
+        self, name: str, enabled: bool
+    ) -> dict[str, Any]:
+        """Persist the per-model initialize-then-sleep startup preference."""
+        if type(enabled) is not bool:
+            raise TypeError("startup initialization preference must be a boolean")
+        with self._operation_lock:
+            if self.state != ManagerState.RUNNING:
+                raise RuntimeError(
+                    "Changing startup initialization requires a running manager."
+                )
+            model = self.model_registry.set_startup_initialization(name, enabled)
+            if enabled:
+                self._startup_initialization_status[name] = {
+                    "status": "scheduled",
+                    "stage": "next_startup",
+                    "message": "Will initialize and sleep when betterVRAMd next starts.",
+                }
+            else:
+                self._startup_initialization_status.pop(name, None)
+            return {
+                "name": name,
+                "startup_initialize": model.startup_initialize,
+                "startup_initialization_status": dict(
+                    self._startup_initialization_status.get(name, {})
+                ),
+            }
+
     def set_default_model(self, name: str) -> str:
         """Persist the registered model used when inference omits -m."""
         with self._operation_lock:
@@ -2435,7 +2547,14 @@ class VRAMdManager:
             default_model = self.get_default_model()
             models = self.lifecycle.list_models()
             for model_info in models:
-                model_info["is_default"] = model_info["name"] == default_model
+                model_name = model_info["name"]
+                model_info["is_default"] = model_name == default_model
+                model_info["startup_initialize"] = bool(
+                    getattr(self.model_registry.get(model_name), "startup_initialize", False)
+                )
+                model_info["startup_initialization_status"] = dict(
+                    self._startup_initialization_status.get(model_name, {})
+                )
                 prepared = getattr(
                     self, "_startup_model_compatibility", {}
                 ).get(model_info["name"])
