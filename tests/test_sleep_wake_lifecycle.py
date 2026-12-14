@@ -6452,3 +6452,16 @@ def test_cpu_only_worker_sleep_and_wake_are_logical_state_transitions(worker):
     assert worker.model_state == "awake"
     assert worker.process is process
     backend.wake_model.assert_not_called()
+
+
+def test_lifecycle_accepts_cpu_only_sleep_without_unloading(controller):
+    controller.worker.is_asleep = False
+    controller.worker.sleep_model = Mock()
+    controller.worker.stop = Mock()
+    controller._model_gpu_layers = {"example": 0}
+
+    assert controller.sleep_model("example") is True
+
+    controller.worker.sleep_model.assert_called_once_with()
+    controller.worker.stop.assert_not_called()
+    assert controller.worker.is_quarantined is False
