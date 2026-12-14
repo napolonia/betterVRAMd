@@ -506,3 +506,19 @@ The user clarified that the recent end-to-end checks were performed with an actu
 **Compatibility boundary:** Existing conversations migrate safely, but turns created before retry-context persistence have no trustworthy record of their original context selection. Regenerate must reject those turns with a clear conflict response rather than guessing by replaying the entire conversation. Newly submitted turns persist the information required for restart-safe regeneration.
 
 **Status:** Implementation and regression tests authored in source; validation and real-model acceptance pending. This item does not reopen the already accepted F3 streaming behavior.
+
+### F6. Per-model startup auto-load followed by sleep
+
+**Requested behavior (2026-12-14):** Allow the user to designate one or more registered models for an automatic startup sequence: auto-load each selected model when betterVRAMd starts, then automatically put it to sleep once loading/preparation has completed.
+
+**Intended lifecycle:**
+- [ ] Add a per-model startup preference for the models the user wants initialized automatically.
+- [ ] On application startup, load/initialize each designated model, then transition it to the sleeping state automatically.
+- [ ] Keep the worker/model resident and available for a later explicit wake or inference; do not unload it after the startup sequence.
+- [ ] Ensure the sequence respects the one-model-awake invariant, resource admission/safety checks, and configured retained-worker limits. Multiple designated models may be initialized sequentially rather than simultaneously.
+- [ ] Define and expose startup progress/failure per model so one failed auto-load does not silently appear successful or leave startup behavior ambiguous.
+- [ ] Clarify whether the preference is stored in each model's registry metadata or in a separate startup configuration before implementation.
+
+**Scope distinction:** This is not ordinary auto-load-and-leave-awake behavior, and it is not unload-after-startup. The requested outcome is a model worker that has been initialized during application startup and is then left resident but asleep, with its VRAM released according to the existing VMM sleep lifecycle.
+
+**Status:** Requested feature; design and implementation not started. Preserve as a distinct implementation item for the closeout audit.
