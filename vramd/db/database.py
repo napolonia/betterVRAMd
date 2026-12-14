@@ -232,7 +232,7 @@ class ConversationDatabase:
                     )
                     connection.execute(
                         """
-                        CREATE TABLE conversation_backups (
+                        CREATE TABLE IF NOT EXISTS conversation_backups (
                             conversation_id TEXT PRIMARY KEY
                                 REFERENCES conversations(id) ON DELETE CASCADE,
                             marker_message_id TEXT NOT NULL,
