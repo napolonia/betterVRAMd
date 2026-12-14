@@ -179,8 +179,8 @@
 ### C2. Priority 3 CLI / TTY
 
 - [x] Interactive TTY acceptance, help, completion/history, Ctrl-C recovery, piping/non-TTY output, and a model load/unload/inference session are recorded as passed.
-- [ ] Check the latest `DEVELOPMENT_STATUS.md` does not retain stale pending CLI items that conflict with P3 complete in the roadmap.
-- **Audit result:** Roadmap says no separate CLI acceptance remains open; this is a documentation consistency check only.
+- [x] Compared the latest `DEVELOPMENT_STATUS.md` and `ROADMAP.md`: P3 CLI/TTY acceptance is recorded complete, with no remaining CLI acceptance item contradicting the roadmap.
+- **Audit result:** Documentation is consistent; no CLI parity or additional CLI work is required.
 
 ### C3. Priority 4 measured admission and retained-worker multimodal lifecycle
 
@@ -218,8 +218,8 @@
 
 ### C7. Latest regression-count consistency
 
-- [ ] Reconcile the current documentation baseline of 1,184 Python / 107 Node with the latest user-reported full Python result of 1,156 passed in 132.92s (2026-12-13); the separate context-trimming Node tests also passed, but the latest full Node count is not confirmed by the current conversation evidence. Confirm exact command, commit, and whether the 1,184/107 documentation baseline is stale before changing the permanent baseline.
-- **Status:** Documentation/result-count discrepancy identified. Do not silently choose one count.
+- [x] Reconciled `DEVELOPMENT_STATUS.md` and `ROADMAP.md` to the latest user-reported full-suite commands and results: `.venv/bin/python -m pytest -q` **1,237 passed in 143.70s** and `node --test tests/*.js` **117 passed, 0 failed** (2026-12-14). The previous 1,184/107 result is retained only as historical evidence.
+- **Status:** CLOSED. The current baseline is explicit and sourced to the user's reported commands/results.
 
 ### C8. Other explicitly unavailable capabilities / scope boundaries
 
@@ -232,12 +232,12 @@
 
 ## D. Permanent-document consistency checks
 
-- [ ] Reconcile the Priority 1 heading/status with the remaining A2/A3 follow-ups; avoid saying all P1 work is complete while explicit acceptance tasks remain.
+- [x] Reconcile the Priority 1 heading/status with remaining A1/A2/A4 acceptance gaps; A3 metadata-cache diagnostics are software-tested and no longer pending.
 - [ ] Ensure original Priority 1 item 0 is retained and visible in the permanent roadmap/status.
 - [ ] Reconcile original Priority 1 item 2: retain the completed cache-diagnostic implementation and deterministic tests, but remove the stale Roadmap sentence claiming log wording and a live file-change test remain; the later Development Status records those as implemented / not requiring a live mutation.
 - [x] App-style confirmation dialogs are present in current source and covered by `tests/test_confirmation_dialog.js`; change the permanent docs from deferred-not-implemented to implemented, with browser acceptance status stated accurately.
 - [x] B1/B3 source and deterministic test coverage audited; retain only the live-runtime capacity/queueing acceptance gap under B2.
-- [ ] Keep P4 hardware acceptance separate from P1 WebUI work and preserve the fail-closed/empty-profile boundary.
+- [x] Keep P4 calibration acceptance separate from ordinary P1 inference. Normal image inference uses the existing standard resource-safety admission path and must not require a P4 profile; the managed calibrated P4 probe remains separately pending.
 - [ ] Keep P7 browser acceptance deferred unless the user reauthorizes it.
 - [ ] Preserve the historical distinction between software tests, browser acceptance, real-runtime acceptance, and hardware stress.
 
@@ -253,6 +253,7 @@
 | 2026-12-13 | Active-model selection | Confirmed shared fallback helper and Node regression coverage in the current branch. | Source/test complete; separate browser check not located. |
 | 2026-12-13 | Startup and Registry | Compared current Development Status, Roadmap, WebUI interaction tests, and source references for startup preparation, registration progress, registry separation, and projector picker behavior. | Recorded complete/user-validated. |
 | 2026-12-13 | Capability boundaries | Reconciled the unavailable archive, chat override, restart, terminal/log, plugin-execution, and Library retrieval capabilities against the Priority 1/6/7 scope notes. | Confirmed as explicit boundaries, not lost implementation work. |
+| 2026-12-14 | Documentation consistency | Compared the current roadmap and development status against the audit. Updated stale P4 statements so calibration profiles remain isolated from ordinary image inference; refreshed the full-suite baseline to 1,237 Python / 117 JavaScript; confirmed P3 CLI/TTY has no contradictory pending item. | C2 and C7 closed; P4 documentation boundary corrected; remaining acceptance gaps remain separately listed. |
 
 **Do not delete this file until every active audit row is resolved and all durable deferred decisions and remaining tasks are reconciled into the permanent documentation.**
 
