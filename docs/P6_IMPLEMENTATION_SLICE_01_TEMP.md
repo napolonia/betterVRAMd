@@ -1,6 +1,6 @@
 # P6 Implementation Slice 01 — Plugin Manifest Foundation (Temporary)
 
-**Status:** Implementation and focused tests updated; local revalidation pending after final review refinements  
+**Status:** Complete (2026-12-14)  
 **Branch:** `vmm-sleep-wake`  
 **Design reference:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`  
 **Purpose:** Focused implementation plan for the first P6 slice. This file is the working starting point for Slice 01; the main design document remains the source of agreed architectural decisions.
@@ -152,10 +152,10 @@ Avoid creating extra abstraction layers unless the actual implementation needs t
 - [x] Unknown/malformed security-sensitive fields.
 - [x] Oversized or excessively nested input.
 - [x] Confirm validation does not execute code or mutate catalog state.
-- [ ] Re-run focused manifest tests after final contract-review refinements. (The earlier manifest/catalog run passed 34 tests before the refinements below.)
+- [x] Re-run focused manifest tests after final contract-review refinements. (2026-12-14: manifest and catalog tests passed, 44 total.)
 
 ### D. Completion
-- [ ] Re-run focused manifest and catalog tests after final contract-review refinements.
+- [x] Re-run focused manifest and catalog tests after final contract-review refinements. (2026-12-14: 44 passed in 0.19s.)
 - [x] Review existing plugin catalog/API tests; retain only checks that protect useful current behavior or unrelated invariants. (The current API tests exercise placeholder routes and are not an acceptance gate for this isolated manifest layer.)
 - [ ] Run relevant regression tests if shared application behavior changes. No shared application behavior was changed in this slice.
 - [ ] Review public interfaces and deferred decisions.
@@ -200,5 +200,6 @@ The parser rejects duplicate JSON object keys and non-standard JSON constants. V
 - 2026-12-14: Clarified that existing plugin/Tools backend and WebUI surfaces are placeholders, not compatibility constraints; later slices may replace them. Slice 01 should preserve unrelated application behavior, not placeholder-specific behavior.
 - 2026-12-14: User will run requested local tests and report results. Do not use Desktop Commander for routine testing; make implementation changes through GitHub unless the user asks otherwise.
 - 2026-12-14: User reported `pytest -q tests/test_plugin_manifest.py tests/test_plugin_catalog.py`: 34 passed in 0.22s. This was before the final contract-review refinements, so a focused rerun is required.
-- 2026-12-14: Contract review found that action descriptions were described as part of the manifest contract but were optional in validation, and the initial version regex accepted invalid SemVer forms. Validation now requires action descriptions and applies stricter SemVer rules; tests cover both. Local revalidation is pending.
+- 2026-12-14: Contract review found that action descriptions were described as part of the manifest contract but were optional in validation, and the initial version regex accepted invalid SemVer forms. Validation now requires action descriptions and applies stricter SemVer rules; tests cover both.
+- 2026-12-14: Final user-run validation after those refinements: `pytest -q tests/test_plugin_manifest.py tests/test_plugin_catalog.py` passed 44 tests in 0.19s. Slice 01 closed and its result reconciled into `P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`.
 - 2026-12-14: Reviewed the existing plugin API tests. They exercise placeholder plugin-management routes, so they are not an acceptance gate for the isolated manifest foundation.
