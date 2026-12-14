@@ -25,7 +25,7 @@ P6 design must account for the existing foundation rather than assume a blank sl
 - **Tools** are executable capabilities the model can use.
 - **Integrations** provide connections to or capabilities from external services.
 - Tools and Integrations are distinct component types, not mutually exclusive plugin categories.
-- Dependencies may exist between Tools and Integrations in either direction. The architecture must not assume that integrations only support tools or impose a one-way dependency hierarchy.
+- Dependencies may exist between Tools and Integrations in either direction. The architecture must not assume that integrations only support tools or impose a one-way hierarchy.
 - Components should be independently identifiable and manageable even when one depends on another.
 - Dependencies are declared at the component level, not automatically applied to every component in the same plugin.
 - A component may have no dependencies, or may depend on one or more other components.
@@ -42,16 +42,22 @@ P6 design must account for the existing foundation rather than assume a blank sl
 - The chat already has a **Tools** button. That is the per-chat control for activating or deactivating available tools for that conversation.
 - Global availability and chat activation are separate layers: a tool must be globally enabled/allowed before it can be activated in a chat.
 - Adding a plugin does not automatically make its capabilities active in every chat.
-- The exact relationship between the global chat-use and agent-use settings, and the per-chat Tools control, remains to be specified in detail.
+- Global settings act as defaults; users can customize/override the relevant settings for an individual chat.
+- A plugin/tool may request user permission for a particular capability or operation when used in a chat. The exact permission granularity, persistence, and approval flow remain to be designed.
+- Chat-specific settings must not silently change the global defaults or affect other conversations.
 
-**Reason / consequence:** Users configure and manage plugins once globally, then choose which available capabilities a particular conversation can use from the existing chat Tools control.
+**Reason / consequence:** Users configure plugins centrally, then tailor their use and permissions for each conversation without changing the global setup.
 
-### Agent behavior
+### Agent behavior and access boundaries
 
 - The model's agent-like behavior is not a separate plugin or tool: the model plans and acts by using the Tools made available to it.
-- Agent use is a global availability setting managed in Toolbox; the exact execution and approval behavior remains open.
+- When a user explicitly starts an agent, the user controls which tools that agent can access.
+- When an agent is created or started from a chat, its available tools are bounded by the tools enabled for that chat.
+- A chat-created agent cannot grant itself access to tools or capabilities that the parent chat does not have.
+- Agent instructions do not expand its permission boundary; tool access is determined by the user's configuration and approvals.
+- The exact relationship between global agent-use settings, chat-level tool activation, and per-operation permission prompts remains to be specified.
 
-**Reason / consequence:** Keep the focus on capabilities the model can use rather than introducing a redundant agent component.
+**Reason / consequence:** Agents inherit a deliberate capability boundary. They can act autonomously within the access granted by the user, but cannot exceed the parent chat's permissions.
 
 ### Desired capability examples
 
@@ -112,7 +118,7 @@ Questions:
 - Can the user invoke tools manually as well as make them available to the model?
 - Can the model request tool execution during a conversation?
 - What does the global agent-use setting enable or restrict?
-- Who approves an invocation: per call, per tool, per session, or through a configurable policy?
+- Which operations require explicit user approval, and can approvals be remembered per chat?
 - How are arguments validated, results returned, and failures handled?
 - What limits apply to execution time, output size, retries, and concurrency?
 
@@ -126,6 +132,7 @@ Questions:
 - What filesystem, network, process, and environment access is allowed?
 - What isolation is required for first-party and third-party code?
 - How are untrusted tool descriptions and results handled?
+- How are global defaults, chat-specific overrides, and one-time approvals represented and reconciled?
 
 **Status:** Open
 
@@ -145,8 +152,7 @@ Questions:
 - What global settings are exposed for each plugin and its components?
 - How are global chat-use and agent-use settings represented?
 - How does the existing chat Tools button show and activate/deactivate tools for the current conversation?
-- Does chat activation expose all eligible tools in a plugin, or can the user select individual Tools?
-- How are component status, connection status, dependencies, permissions, credentials, and errors shown?
+- How are global defaults and chat-specific customizations presented?
 - How does a user inspect and approve a model-requested tool call?
 - How are tool calls and results represented in chat and history?
 
@@ -192,6 +198,8 @@ _To be agreed during discussion._
 | 2026-12-14 | Per-chat activation | The existing chat **Tools** button is the control for activating/deactivating tools in that specific chat. | Keep conversation-level tool selection in the chat interface. |
 | 2026-12-14 | Agent behavior | The model's agent-like behavior is the model planning and using available Tools, not a separate agent plugin/tool. | Keep the focus on capabilities the model can use rather than introducing a redundant agent component. |
 | 2026-12-14 | Third-party support | Third-party plugins may be supported in the future; the design should allow for them. | Keep the architecture open to external contributions without requiring them for the initial implementation. |
+| 2026-12-14 | Global defaults and chat overrides | Global plugin settings provide defaults; individual chats may customize the relevant settings without changing global defaults or other chats. A plugin/tool may request permission for a specific capability or operation; exact approval rules remain open. | Allow chat-specific control and consent while retaining central configuration. |
+| 2026-12-14 | Agent access boundary | A user-started agent gets the tools selected by the user. An agent started from a chat is limited to the tools and permissions available to that parent chat; it cannot expand its own access. | Keep agent capabilities within the user's explicitly granted boundary. |
 
 ## Change history
 
@@ -200,3 +208,4 @@ _To be agreed during discussion._
 - 2026-12-14: Recorded per-component dependencies and the normal-disable / force-shutdown behavior.
 - 2026-12-14: Recorded that the plugin declares component dependencies.
 - 2026-12-14: Adopted Toolbox as the user-facing workspace name, with plugins as installable packages; recorded global settings and per-chat activation via the existing Tools button.
+- 2026-12-14: Recorded global defaults with chat-specific customization and the agent access boundary inherited from the parent chat.
