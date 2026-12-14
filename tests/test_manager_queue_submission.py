@@ -175,6 +175,22 @@ def test_retry_submission_hook_runs_before_request_can_be_claimed(manager):
     assert retried.thinking is False
 
 
+def test_retry_submission_forwards_progress_callback(manager):
+    original = manager.submit_request("demo", prompt="Retry with progress")
+    manager.scheduler.cancel_if_queued(original.request_id)
+    progress = []
+
+    retried = manager.retry_request(
+        original.request_id,
+        on_progress=lambda stage, message: progress.append((stage, message)),
+    )
+    manager._request_progress_callbacks[retried.request_id](
+        "loading_model", "Loading the original model"
+    )
+
+    assert progress == [("loading_model", "Loading the original model")]
+
+
 def test_retry_submission_cancels_new_request_when_persistence_hook_fails(manager):
     original = manager.submit_request("demo", prompt="Retry this")
     manager.scheduler.cancel_if_queued(original.request_id)
