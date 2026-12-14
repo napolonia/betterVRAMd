@@ -718,7 +718,10 @@ test("message-level Regenerate and Retry stream as a new live assistant attempt"
   assert.match(app, /monitorRetriedConversationRequest\(request\.requestId, conversationId, true\)/);
   assert.match(apiServer, /retry\/stream/);
   assert.match(apiServer, /submit_operation=\(/);
-  assert.match(apiServer, /owner\.manager\.retry_request\(/);
+  assert.match(app, /const retryPayload = \{[\s\S]*?model: byId\("chat-model"\)\.value[\s\S]*?currentChatGenerationOptions\(\)/);
+  assert.match(app, /retryPayload\.thinking = retryThinkingToggle\.checked/);
+  assert.match(apiServer, /owner\.manager\.submit_request\(/);
+  assert.doesNotMatch(apiServer, /owner\.manager\.retry_request\(/);
   assert.match(apiServer, /on_progress=on_progress/);
   assert.match(manager, /on_progress: Callable\[\[str, str\], None\] \| None = None/);
 });
