@@ -2655,7 +2655,12 @@
         await monitorRetriedConversationRequest(request.requestId, conversationId, true);
       } else if (activeConversationId === conversationId) {
         try {
-          await loadSavedConversation(conversationId, false, "replace");
+          // Keep a pre-admission failure visible in the live attempt panel.
+          // Reloading the transcript here would immediately erase the error
+          // before the user has a chance to read it.
+          if (succeeded || request.requestId) {
+            await loadSavedConversation(conversationId, false, "replace");
+          }
           await refreshConversationHistory();
         } catch (error) {
           notice((succeeded ? "Answer attempt finished" : "Answer attempt stopped")
