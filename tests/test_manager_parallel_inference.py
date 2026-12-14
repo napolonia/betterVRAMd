@@ -230,8 +230,8 @@ def test_synchronous_run_reserves_its_request_from_api_queue_consumers():
 
 
 
-def test_manager_rejects_image_without_validated_profile_before_model_prepare():
-    manager, lifecycle, _backend = _manager_for_parallel_test()
+def test_manager_runs_image_inference_without_a_p4_profile():
+    manager, lifecycle, backend = _manager_for_parallel_test()
     request = manager.submit_request(
         model_name="alpha",
         messages=[{
@@ -251,11 +251,11 @@ def test_manager_rejects_image_without_validated_profile_before_model_prepare():
     completed = manager.execute_next()
 
     assert completed.request_id == request.request_id
-    assert completed.status == RequestStatus.FAILED
-    assert completed.failure_phase == "preparing"
-    assert "no validated multimodal VRAM profile" in completed.error
-    assert lifecycle.prepare_calls == 0
-    assert lifecycle.active_model is None
+    assert completed.status == RequestStatus.COMPLETED
+    assert completed.result.text == "chat answer"
+    assert lifecycle.prepare_calls == 1
+    assert lifecycle.active_model == "alpha"
+    assert backend.chat_options
     assert manager._active_inference_count == 0
     assert manager._active_inference_model is None
     assert manager._active_model_abort_reason is None
