@@ -105,6 +105,7 @@ Agreed first-milestone direction:
   - **Web search**, to validate external service integration and return useful search results.
   - **Read-only file access**, to validate local resource access and permission boundaries without introducing write or delete operations.
 - These are initial demonstrators for testing the foundation, not a limit on the plugin system's future capabilities.
+- The initial read-only file access Tool is restricted to the betterVRAMd workspace. Access to additional selected folders or broader filesystem locations is deferred until after the foundation is in place.
 - The milestone must prove the complete interaction: a user makes a Tool available to a chat, the model can decide to invoke it, the Tool executes within the permission rules, and its result is returned to the conversation.
 - Build out the broader set of capabilities after the general-purpose foundation is in place and working.
 
@@ -264,6 +265,7 @@ _To be agreed during discussion._
 | 2026-12-14 | Plugin update configuration | Updating a plugin preserves its existing configuration and credentials automatically. | Avoid forcing users to reconfigure plugins after routine updates. |
 | 2026-12-14 | First milestone scope | Deliver the general-purpose plugin foundation and its end-to-end flow, with web search and read-only file access as initial test capabilities. Build broader capabilities after the foundation is working. | Validate external integration and local resource access, including permission boundaries, through the complete model-driven tool-use path. |
 | 2026-12-14 | Model tool invocation | A Tool unavailable in a chat cannot be used by the model. When available, the model may invoke it when appropriate; the relevant action and Integration security rules determine whether approval is required. Web search runs automatically once enabled for the chat, without per-search approval. | Separate chat-level capability selection from action-level security decisions; make the initial web-search test flow frictionless without weakening rules for other capabilities. |
+| 2026-12-14 | Initial file access scope | The first read-only file access capability is restricted to the betterVRAMd workspace. Additional selected folders or broader filesystem access are deferred until after the foundation is established. | Validate local file access and resource boundaries without widening filesystem access in the first milestone. |
 
 ## Change history
 
@@ -290,3 +292,4 @@ _To be agreed during discussion._
 - 2026-12-14: Agreed plugin removal should offer the user a choice to retain or delete its configuration and credentials.
 - 2026-12-14: Agreed the first milestone should deliver the general-purpose plugin foundation and end-to-end flow, with web search and read-only file access as initial test capabilities. Broader capabilities follow after the foundation is working.
 - 2026-12-14: Clarified model tool invocation: chat-level Tool availability determines whether the model can use a Tool; when available, the model may invoke it as appropriate, while action-level security rules determine whether approval is required. Web search is explicitly allowed to run automatically once enabled in a chat, without per-search approval.
+- 2026-12-14: Agreed the initial read-only file access capability is limited to the betterVRAMd workspace; additional folders and broader filesystem access follow after the foundation is established.
