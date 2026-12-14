@@ -150,8 +150,9 @@
 - [x] Manager preparation/failure/cancellation/final-cleanup sibling-request regression tests are recorded as passing.
 - [~] Real-runtime same-model concurrency was browser-tested at capacity 2: two simultaneous inferences succeeded.
 - [ ] Exceed capacity with a third request and verify it remains queued without loss. Historical browser report said additional requests could not be submitted; subsequent wake/navigation fixes may have resolved this, so inspect current source/tests and decide whether a safe browser check is still needed.
-- [ ] Verify a different model queued behind same-model active work drains only after safe switching.
+- [x] Real-runtime cross-model queue drain and safe switching accepted by the user (2026-12-14): with two models loaded and one awake, the awake model flushes its queue before switching; the other model then wakes and flushes its own queue. The one-model-awake invariant is preserved.
 - [ ] Verify throughput/memory/cancellation/stability under the real target worker only if a safe, explicitly authorized runtime window is available.
+- [x] Real-runtime retained-worker state accepted by the user (2026-12-14): two models can remain loaded with one asleep and one awake; both can be asleep, and inference wakes only the selected model.
 - **Boundary:** Do not repeat the prior attempt to sleep both retained models; it crashed the PC and is inconclusive. The observed two-model-loaded limitation was identified by the user as host/computer-side, not an application defect. Do not track it as an app bug.
 
 ### B4. Active-model selection after unload
@@ -168,7 +169,8 @@
 - [x] Manager source retains the active model when same-model queued work remains under `drain_active`; fair mode releases it only when a competing model is waiting.
 - [x] Lifecycle tests cover preparation sharing, sleep deferred until the last parallel request finishes, generation failure abort after sibling drain, and cancellation waiting for sibling completion.
 - [x] Scheduler tests cover both drain-active replenishment and fair rotation/starvation prevention.
-- **Audit result:** Deterministic source/test audit passes. Real-runtime queueing beyond capacity and cross-model switching remain separate runtime acceptance checks, not missing scheduler implementation.
+- [x] Real-runtime cross-model queue draining and switching accepted (2026-12-14): the active model drains its queue, then the scheduler switches to the other model, which drains its queue. This confirms the configured drain-active behavior and one-model-awake lifecycle in the tested workflow.
+- **Audit result:** Deterministic source/test audit and the reported real-runtime cross-model drain/switch workflow pass. Exceeding the configured same-model capacity with an additional request still needs separate confirmation; do not infer that check from the cross-model queue test.
 
 ## C. Other current roadmap items that need explicit status checks
 
