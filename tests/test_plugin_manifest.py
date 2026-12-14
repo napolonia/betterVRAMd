@@ -173,6 +173,9 @@ def test_duplicate_json_keys_and_non_finite_numbers_are_rejected():
         parse_manifest('{"manifest_version":1,"manifest_version":1}')
     with pytest.raises(ManifestValidationError, match="non-standard JSON constant"):
         parse_manifest('{"manifest_version":NaN}')
+    deeply_nested_json = "[" * 1100 + "0" + "]" * 1100
+    with pytest.raises(ManifestValidationError, match="invalid JSON"):
+        parse_manifest(deeply_nested_json)
 
 
 def test_manifest_validation_does_not_mutate_input():
@@ -194,3 +197,5 @@ def test_mapping_input_obeys_size_limit_and_rejects_non_string_nested_keys():
     malformed["plugin"][1] = "not-a-json-object-key"
     with pytest.raises(ManifestValidationError, match="object key"):
         validate_manifest(malformed)
+    with pytest.raises(ManifestValidationError, match="non-JSON object type"):
+        validate_manifest({**manifest([tool()]), "extension": ("not", "json")})
