@@ -849,8 +849,11 @@ test("per-model startup initialization loads then sleeps and exposes its prefere
   assert.match(manager, /self\.load_model\(name, progress_callback=report\)/);
   assert.match(manager, /retained = self\.sleep_model\(name\)/);
   assert.match(manager, /max_retained_sleeping_workers/);
-  assert.match(app, /startup-model-preference/);
+  const registryView = app.slice(app.indexOf("function renderRegisteredModels"), app.indexOf("function renderDiscoveredModels"));
+  assert.doesNotMatch(registryView, /startup-model-preference|startup-initialization|Auto-Init/);
+  assert.match(app, /auto-init-toggle/);
+  assert.match(app, /textContent = "Auto-Init"/);
   assert.match(app, /startup-initialization/);
-  assert.match(app, /Initialize at startup, then sleep/);
-  assert.match(css, /\.startup-model-preference/);
+  assert.match(css, /\.auto-init-toggle\.is-enabled/);
+  assert.match(css, /\.auto-init-toggle\.is-disabled/);
 });
