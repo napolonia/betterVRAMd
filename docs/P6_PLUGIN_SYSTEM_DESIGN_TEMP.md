@@ -171,7 +171,7 @@ Questions still open:
 - If an operation does not respond to cancellation or must be stopped immediately, provide a separate **Force Quit** escalation where technically possible.
 - Cancellation/Force Quit of an operation is distinct from shutting down its Tool or Integration component. The existing component Force Shutdown behavior remains a separate lifecycle action.
 
-**Status:** Partially decided: chat-level Tool availability gates whether the model can use a Tool. Web search runs automatically once enabled in the chat. Other Tool actions require user approval by default unless an applicable Always allow approval exists for that chat or configured agent. Resource scopes remain independently enforced. Tool activity is visible, raw results are expandable, and tool calls/results are first-class conversation events. Running operations should support graceful Cancel where possible, with Force Quit as a separate escalation; both are distinct from component Force Shutdown.
+**Status:** Partially decided: chat-level Tool availability gates whether the model can use a Tool. Web search runs automatically once enabled in the chat. Other Tool actions require user approval by default unless an applicable Always allow approval exists for that chat or configured agent. Resource scopes remain independently enforced. Tool activity is visible, raw results are expandable, and tool calls/results are first-class conversation events. Running operations should support graceful Cancel where possible, with Force Quit as a separate escalation; both are distinct from component Force Shutdown. Tools execute and report results or failures; the model interprets them and decides how to proceed. betterVRAMd handles execution-level detection/reporting of timeouts, crashes, and missing responses, without duplicating model reasoning.
 ### 4. Permissions and security boundaries
 
 - How are tool access and per-action permissions declared, granted, reviewed, and revoked?
@@ -211,6 +211,8 @@ Questions still open:
 - How are global defaults and chat-specific customizations presented?
 - Approval prompts follow a compact layout inspired by LM Studio: show the **Tool** name and requested **Action**, followed by a collapsed **Tool call** section that can be expanded to inspect the raw JSON arguments.
 - Provide approval choices: **Allow once**, **Always allow** (using the already agreed current-chat or specific-agent scope), and **Deny**.
+- A Tool is responsible for executing its action and returning a result, or reporting that it could not complete. The model is responsible for interpreting successful results, errors, and unexpected output, deciding what to do next, and explaining the outcome to the user.
+- betterVRAMd remains responsible for basic execution-level safeguards and reporting, such as detecting timeouts, crashed processes, or missing responses. These are execution failures, not a separate application-level reasoning/recovery layer.
 - How are tool calls and results represented in chat and history?
 
 **Status:** Open
@@ -277,6 +279,7 @@ _To be agreed during discussion._
 | 2026-12-14 | Tool activity in conversations | Show tool activity as visible conversation events. Keep raw tool responses hidden by default and let the user expand them in the chat. Tool calls and results are first-class conversation events retained in history, not temporary UI decorations. | Make model activity transparent without cluttering the conversation with raw output, while preserving the execution context needed for continuation and regeneration. |
 | 2026-12-14 | Tool operation cancellation | Provide graceful Cancel for running operations where supported, with Force Quit as a separate escalation when cancellation is ineffective or immediate termination is needed. These operation controls are distinct from shutting down the Tool or Integration component. | Let users stop long-running or stuck work without conflating operation control with component lifecycle management. |
 | 2026-12-14 | Approval prompt layout | Show the Tool name and requested Action, with a collapsed Tool call section that expands to reveal the raw JSON arguments. Offer Allow once, Always allow (scoped to the current chat or specific configured agent), and Deny. | Keep approval prompts compact while allowing users to inspect exactly what the model is requesting before authorizing it. |
+| 2026-12-14 | Tool and model responsibility | A Tool executes its action and returns a result or reports failure. The model interprets results, errors, and unexpected output, decides what to do next, and explains the outcome. betterVRAMd handles basic execution-level safeguards and reports timeouts, crashes, or missing responses, but does not add a separate reasoning/recovery layer. | Keep execution responsibilities distinct from model reasoning while ensuring the application detects and reports failures in the execution infrastructure. |
 
 ## Change history
 
@@ -307,3 +310,4 @@ _To be agreed during discussion._
 - 2026-12-14: Agreed tool activity is visible in the conversation, raw tool responses are hidden by default but expandable on demand, and tool calls/results are first-class conversation events retained in history.
 - 2026-12-14: Agreed running Tool operations should support graceful Cancel where possible, with Force Quit as a separate escalation when cancellation is ineffective or immediate termination is needed. These controls are distinct from component Force Shutdown.
 - 2026-12-14: Agreed approval prompts should show the Tool and Action, with a collapsed expandable Tool call containing the raw JSON arguments, plus Allow once, scoped Always allow, and Deny choices.
+- 2026-12-14: Agreed Tools are responsible for executing actions and returning results or failures; the model interprets outputs and decides how to proceed. betterVRAMd detects and reports execution-level failures such as timeouts, crashes, and missing responses, without duplicating model reasoning.
