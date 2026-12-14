@@ -2408,17 +2408,21 @@
     }
     button.disabled = true;
     const area = byId("chat-messages");
-    const attemptFrame = sourceNode.closest(".chat-attempt-frame")
-      || sourceNode;
+    let attemptFrame = sourceNode.closest(".chat-attempt-frame");
+    if (!attemptFrame) {
+      attemptFrame = document.createElement("div");
+      attemptFrame.className = "chat-message assistant chat-attempt-frame";
+      attemptFrame.dataset.sourceUserMessageId = sourceUserMessageId;
+      sourceNode.before(attemptFrame);
+      sourceNode.classList.add("chat-attempt-panel");
+      attemptFrame.appendChild(sourceNode);
+    }
     const assistantNodes = appendMessage("assistant", "", "", null, {
       sourceUserMessageId,
     });
     assistantNodes.node.classList.add("chat-attempt-panel");
     attemptFrame.appendChild(assistantNodes.node);
-    attemptFrame.querySelectorAll(".chat-attempt-selector").forEach((selector) => selector.remove());
-    attemptFrame.querySelectorAll(".chat-attempt-panel").forEach((panel) => {
-      panel.hidden = panel !== assistantNodes.node;
-    });
+    renderAssistantAttemptSelectors(area);
     assistantNodes.node.scrollIntoView({block: "nearest"});
 
     const streamedMarkdownRenderer = window.betterVRAMdMarkdownRenderer
