@@ -158,12 +158,15 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
                 issues.append(ManifestIssue(f"{path}.id", "duplicate component identifier"))
             component_ids.add(component_id)
         component_name = _required_text(raw, "name", path, issues, maximum=80)
-        description = raw.get("description", "")
-        if not _is_text(description, minimum=0, maximum=500):
-            issues.append(ManifestIssue(f"{path}.description", "must be a string of at most 500 characters"))
+        description = raw.get("description")
+        if not _is_text(description, maximum=500):
+            issues.append(ManifestIssue(f"{path}.description", "must be a non-empty string of at most 500 characters"))
             description = ""
-        dependencies = raw.get("dependencies", [])
+        dependencies = raw.get("dependencies")
         normalized_dependencies: list[dict[str, str]] = []
+        if "dependencies" not in raw:
+            issues.append(ManifestIssue(f"{path}.dependencies", "field is required; use an empty array when there are no dependencies"))
+            dependencies = []
         if not isinstance(dependencies, list) or len(dependencies) > MAX_DEPENDENCIES:
             issues.append(ManifestIssue(f"{path}.dependencies", f"must be an array of at most {MAX_DEPENDENCIES} references"))
             dependencies = []
@@ -218,7 +221,7 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
                 if not _is_text(action_description, minimum=0, maximum=500):
                     issues.append(ManifestIssue(f"{action_path}.description", "must be a string of at most 500 characters"))
                     action_description = ""
-                permissions = action.get("permissions", [])
+                permissions = action.get("permissions")
                 if not isinstance(permissions, list) or len(permissions) > MAX_PERMISSIONS_PER_ACTION:
                     issues.append(ManifestIssue(f"{action_path}.permissions", f"must be an array of at most {MAX_PERMISSIONS_PER_ACTION} permission identifiers"))
                     permissions = []
