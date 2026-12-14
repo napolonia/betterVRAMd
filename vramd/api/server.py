@@ -1471,11 +1471,20 @@ class BetterVRAMdAPI:
                         "timeout", "force", "thinking",
                     }
                     if generation_fields.intersection(payload):
-                        options = _generation_options(
-                            {**options, **{
+                        merged_options = {
+                            **options,
+                            **{
                                 key: payload[key] for key in generation_fields
                                 if key in payload
-                            }},
+                            },
+                        }
+                        # Older saved turns may not have a thinking preference.
+                        # Omit that unset value so validation keeps the model's
+                        # default instead of treating None as an explicit toggle.
+                        if merged_options.get("thinking") is None:
+                            merged_options.pop("thinking", None)
+                        options = _generation_options(
+                            merged_options,
                             accept_max_completion_tokens=True,
                         )
                 else:
