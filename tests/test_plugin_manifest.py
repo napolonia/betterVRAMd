@@ -129,7 +129,7 @@ def test_malformed_duplicate_and_unresolved_local_dependencies_are_rejected():
     assert "$.components[0].dependencies[0]" in errors(manifest([
         tool(dependencies=[{"plugin_id": "sample.plugin", "component_id": "missing"}])
     ]))
-    assert "$.components[0].dependencies[0]" in errors(manifest([
+    assert "$.components[0].dependencies[1]" in errors(manifest([
         tool(dependencies=[
             {"plugin_id": "other", "component_id": "provider"},
             {"plugin_id": "other", "component_id": "provider"},
