@@ -3434,7 +3434,13 @@ def test_streaming_regenerate_rebuilds_saved_turn_after_scheduler_restart(tmp_pa
     host, port = api.address
     request = urllib.request.Request(
         f"http://{host}:{port}/v1/requests/42/retry/stream",
-        data=b"{}",
+        data=json.dumps({
+            "model": "alternate-chat-model",
+            "max_tokens": 333,
+            "temperature": 0.2,
+            "top_p": 0.9,
+            "thinking": False,
+        }).encode("utf-8"),
         method="POST",
         headers={"Content-Type": "application/json"},
     )
@@ -3446,14 +3452,14 @@ def test_streaming_regenerate_rebuilds_saved_turn_after_scheduler_restart(tmp_pa
 
     assert "Regenerated answer" in stream
     assert "Recovered reasoning" in stream
-    assert submitted["model_name"] == "qwen-test"
-    assert submitted["max_tokens"] == 777
-    assert submitted["temperature"] == 0.4
-    assert submitted["top_p"] == 0.85
+    assert submitted["model_name"] == "alternate-chat-model"
+    assert submitted["max_tokens"] == 333
+    assert submitted["temperature"] == 0.2
+    assert submitted["top_p"] == 0.9
     assert submitted["stop"] == ["END"]
     assert submitted["timeout"] == 42.5
     assert submitted["force"] is True
-    assert submitted["thinking"] is True
+    assert submitted["thinking"] is False
     assert manager.prepared_messages == (
         ("user", "Earlier selected prompt"),
         ("assistant", "Earlier selected answer"),
