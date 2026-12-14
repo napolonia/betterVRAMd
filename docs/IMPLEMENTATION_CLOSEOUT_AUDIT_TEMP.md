@@ -501,11 +501,14 @@ The user clarified that the recent end-to-end checks were performed with an actu
 - [x] Add focused database persistence/migration coverage and API regressions for stored replay inputs and scheduler-restart regeneration with a selected earlier context and later messages present.
 - [ ] Run focused Python regressions and inspect any failures before claiming validation.
 - [ ] Run the complete Python and JavaScript suites after focused validation.
-- [ ] User real-model browser acceptance after application restart, including text and image/attachment context.
+- [x] User browser acceptance (2026-12-14): Regenerate now succeeds for conversations created before an application restart; the user confirmed previous chats can be regenerated after reopening the app.
+- [~] User acceptance of restart-safe Regenerate for image/attachment-bearing turns is not separately confirmed in this checkpoint.
+- [ ] Run focused Python regressions and inspect any failures before claiming validation.
+- [ ] Run the complete Python and JavaScript suites after focused validation.
 
 **Compatibility boundary:** Existing conversations migrate safely, but turns created before retry-context persistence have no trustworthy record of their original context selection. Regenerate must reject those turns with a clear conflict response rather than guessing by replaying the entire conversation. Newly submitted turns persist the information required for restart-safe regeneration.
 
-**Status:** Implementation and regression tests authored in source; validation and real-model acceptance pending. This item does not reopen the already accepted F3 streaming behavior.
+**Status:** Restart persistence and previous-chat regeneration are browser-confirmed by the user. Image/attachment-specific restart acceptance and the focused/full software validation checkpoints remain unconfirmed. This item does not reopen the already accepted F3 streaming behavior.
 
 ### F6. Per-model startup auto-load followed by sleep
 
