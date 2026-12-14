@@ -497,3 +497,19 @@ When a conversation turn has been saved but inference could not be queued, the
 API returns `conversation_submission_failed`. Retry with the same
 `client_message_id`; do not create a new ID for that retry, because the saved
 user message is intended to be reused.
+
+
+### Per-model startup initialization
+
+- `POST /v1/models/{name}/startup-initialization` accepts exactly
+  `{"enabled": true}` or `{"enabled": false}` and persists the preference in that
+  model's registry entry.
+- Enabled models are initialized sequentially during manager startup and then
+  put to sleep while their worker remains retained. The configured
+  `max_retained_sleeping_workers` limit is enforced; selected models beyond
+  the limit are reported as skipped rather than initialized and immediately
+  evicted.
+- `GET /v1/models` reports `startup_initialize` and the per-model
+  `startup_initialization_status` (`scheduled`, `loading`, `ready`,
+  `failed` or `skipped`). `GET /v1/status` includes the startup
+  initialization status map.
