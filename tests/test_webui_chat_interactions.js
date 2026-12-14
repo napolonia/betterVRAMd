@@ -744,6 +744,7 @@ test("Manage model names show a fixed-width resident indicator without truncatin
   assert.notEqual(start, -1);
   assert.notEqual(end, -1);
   const renderer = app.slice(start, end);
+  assert.ok(renderer.indexOf("const state = model.state") < renderer.indexOf("const resident ="));
   assert.match(renderer, /const resident = \["running", "sleeping"\]\.includes\(state\)/);
   assert.match(renderer, /model\.worker_quarantined !== true/);
   assert.match(renderer, /model-resident-indicator/);
