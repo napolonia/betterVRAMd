@@ -145,16 +145,22 @@ Questions:
 
 ### 3. Tool execution and model interaction
 
+Agreed direction:
+
+- The user controls whether a Tool is available in each chat through the chat's Tools controls.
+- If a Tool is not available in that chat, the model cannot invoke or use it.
+- If a Tool is available, the model may invoke it when appropriate; a separate user confirmation is not required for every invocation.
+- Whether an invocation proceeds automatically or requires user approval is determined by the security and permission rules for the relevant Tool action and its Integration.
+- Tool availability is therefore a capability boundary, while action-level security determines what the model may do through that capability.
+
+Questions still open:
 - Can the user invoke tools manually as well as make them available to the model?
-- Can the model request tool execution during a conversation?
 - What does the global agent-use setting enable or restrict?
-- Which actions require approval by default, and which may be configured as always allowed?
-- How are one-time approvals distinguished from remembered approvals for the current chat or configured agent?
 - How are action permissions declared by a tool and presented to the user?
 - How are arguments validated, results returned, and failures handled?
 - What limits apply to execution time, output size, retries, and concurrency?
 
-**Status:** Open
+**Status:** Partially decided: chat-level Tool availability gates whether the model can use a Tool; when available, invocation is model-driven and action-level security determines whether approval is needed.
 
 ### 4. Permissions and security boundaries
 
@@ -255,6 +261,7 @@ _To be agreed during discussion._
 | 2026-12-14 | Plugin removal data choice | When removing a plugin, let the user choose whether to retain or delete its configuration and credentials. | Give users control over whether a later reinstall should preserve setup, or whether plugin-related data should be removed too. |
 | 2026-12-14 | Plugin update configuration | Updating a plugin preserves its existing configuration and credentials automatically. | Avoid forcing users to reconfigure plugins after routine updates. |
 | 2026-12-14 | First milestone scope | Deliver the general-purpose plugin foundation and its end-to-end flow, with web search and read-only file access as initial test capabilities. Build broader capabilities after the foundation is working. | Validate external integration and local resource access, including permission boundaries, through the complete model-driven tool-use path. |
+| 2026-12-14 | Model tool invocation | A Tool unavailable in a chat cannot be used by the model. When available, the model may invoke it when appropriate without a separate confirmation for every call; the relevant action and Integration security rules determine whether approval is required. | Separate the user's chat-level capability selection from action-level security decisions, avoiding unnecessary prompts while preserving permission enforcement. |
 
 ## Change history
 
@@ -280,3 +287,4 @@ _To be agreed during discussion._
 - 2026-12-14: Agreed installed plugins are copied into betterVRAMd's managed plugin directory after validation and user confirmation. They run from that managed location; the original package remains untouched.
 - 2026-12-14: Agreed plugin removal should offer the user a choice to retain or delete its configuration and credentials.
 - 2026-12-14: Agreed the first milestone should deliver the general-purpose plugin foundation and end-to-end flow, with web search and read-only file access as initial test capabilities. Broader capabilities follow after the foundation is working.
+- 2026-12-14: Clarified model tool invocation: chat-level Tool availability determines whether the model can use a Tool; when available, the model may invoke it as appropriate, while action-level security rules determine whether approval is required.
