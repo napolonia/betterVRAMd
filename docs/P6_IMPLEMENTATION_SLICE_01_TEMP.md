@@ -1,6 +1,6 @@
 # P6 Implementation Slice 01 — Plugin Manifest Foundation (Temporary)
 
-**Status:** Ready to implement  
+**Status:** Implementation drafted, pending local validation  
 **Branch:** `vmm-sleep-wake`  
 **Design reference:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`  
 **Purpose:** Focused implementation plan for the first P6 slice. This file is the working starting point for Slice 01; the main design document remains the source of agreed architectural decisions.
@@ -145,7 +145,7 @@ Avoid creating extra abstraction layers unless the actual implementation needs t
 - [x] Valid plugin containing both component types in one manifest.
 - [x] Valid component-level dependency between Tool and Integration.
 - [x] Valid independent component with no dependency.
-- [x] Duplicate plugin/component/action identifiers.
+- [x] Duplicate JSON object keys and component/action identifiers.
 - [x] Missing required fields and incorrect field types.
 - [x] Unsupported manifest version.
 - [x] Malformed, duplicate, unresolved or invalid dependency references.
