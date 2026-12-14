@@ -32,10 +32,11 @@
 ### A2. Manage → Advanced focus retention (original item 1)
 
 - [x] Source guard prevents transient schema-refresh failures from rebuilding an already-rendered editor.
-- [x] JavaScript regression is included in the user-run 107/107 Node suite.
-- [ ] Browser acceptance: keep an Advanced text input focused through a real automatic refresh; verify typing continues, caret/selection remains stable, and unsaved value is preserved.
-- [ ] Verify ordinary refresh still updates model/runtime information.
-- **Audit result:** Source/software-tested; browser acceptance remains open. This is a focused interaction check, not a redesign reopening.
+- [x] Numeric Advanced controls and the existing GPU-policy dropdown are protected from model-card DOM replacement while focused.
+- [x] JavaScript regression covers focus retention for GPU policy, GPU ratio, context size, and parallel requests.
+- [x] User browser acceptance (2026-12-14): numeric fields in individual model cards under Models → Manage → Advanced retain focus during automatic refresh; typing can continue and the entered value remains intact. The existing list/dropdown control also retains focus.
+- [x] Focused acceptance confirms the reported focus-loss defect is resolved. Refresh reconciliation resumes after the control loses focus.
+- **Audit result:** CLOSED. Source fix, regression coverage, and user browser acceptance are complete.
 
 ### A3. Registered-model metadata cache diagnostics (original item 2)
 
