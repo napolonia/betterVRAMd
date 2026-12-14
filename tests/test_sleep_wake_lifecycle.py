@@ -6432,3 +6432,23 @@ def test_multimodal_profile_headroom_is_applied_to_retained_wake_and_preserved(
         "gpu_layers": 4,
     }
     controller.worker.wake_model.assert_called_once_with()
+
+
+
+def test_cpu_only_worker_sleep_and_wake_are_logical_state_transitions(worker):
+    worker._gpu_layers = 0
+    process = worker.process
+    backend = worker.backend
+
+    worker.sleep_model()
+
+    assert worker.model_state == "sleeping"
+    assert worker.is_asleep is True
+    assert worker.process is process
+    backend.sleep_model.assert_not_called()
+
+    worker.wake_model()
+
+    assert worker.model_state == "awake"
+    assert worker.process is process
+    backend.wake_model.assert_not_called()
