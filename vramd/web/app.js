@@ -4515,6 +4515,7 @@
       groups.get(key).push(node);
     }
     for (const [key, nodes] of groups) {
+      if (nodes.length < 2 && !nodes[0].closest(".chat-attempt-frame")) continue;
       let frame = nodes[0].closest(".chat-attempt-frame");
       if (!frame) {
         frame = document.createElement("div");
