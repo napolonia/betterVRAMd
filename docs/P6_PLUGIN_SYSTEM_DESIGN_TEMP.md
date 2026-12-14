@@ -164,12 +164,14 @@ Questions:
 ### 5. Discovery, installation, and lifecycle
 
 - Initial plugin installation is from local packages/files.
+- After validation and user confirmation, betterVRAMd copies the plugin into its managed plugin directory. The original package is left untouched.
+- Installed plugins run from the managed directory, not directly from the selected source or temporary download folder.
 - A built-in online catalog or other distribution mechanism is deferred until the end of the design process; it is not required for the initial approach.
 - What do enable, disable, update, and remove mean at the global level?
 - How are versions, compatibility, dependencies, and failures represented?
 - Should components be available immediately or require an application restart?
 
-**Status:** Partially decided: begin with local plugin installation. Revisit catalog/online distribution after the rest of the plugin system is designed.
+**Status:** Partially decided: begin with local plugin installation. Validate and obtain user confirmation before copying packages into betterVRAMd's managed plugin directory; run installed plugins from there and leave source packages untouched. Revisit catalog/online distribution after the rest of the plugin system is designed.
 
 ### 6. User experience
 
@@ -236,6 +238,7 @@ _To be agreed during discussion._
 | 2026-12-14 | Destructive actions | Actions that delete or destroy data require explicit user confirmation by default. The user may explicitly choose Always allow for that action in the current chat or for a specific configured agent; the approval is scoped there and permits unattended execution without repeated prompts. | Safe by default, while allowing users to deliberately authorize trusted agents or chats to perform destructive work without interrupting them. |
 | 2026-12-14 | Resource scope | Access to user resources, such as the filesystem, is bounded separately from action permissions. For a Files tool, workspace-only access is the default; the user may explicitly add selected folders or grant broader entire-system access. Action permissions (read, write, delete, etc.) remain independently enforced within the authorized resource scope. | Limit where a tool can operate independently of what it is allowed to do, while letting the user deliberately widen the resource boundary. |
 | 2026-12-14 | Initial plugin installation | Start with installing plugins from local packages/files. Defer a built-in catalog or online distribution mechanism until the end of the design process. | Keep the initial implementation focused on the plugin system; decide how plugins are distributed once the core design is settled. |
+| 2026-12-14 | Installed plugin location | After validation and user confirmation, copy the plugin into betterVRAMd's managed plugin directory. Run it from there, leaving the original package untouched. | Keep installed plugin paths stable and make lifecycle management, updates, and validation predictable; never execute directly from a temporary or user-selected source folder. |
 
 ## Change history
 
@@ -258,3 +261,4 @@ _To be agreed during discussion._
 - 2026-12-14: Agreed credentials are supplied when adding/configuring the relevant plugin; its Tools consume those credentials through the Integration rather than managing separate credentials per Tool.
 - 2026-12-14: Agreed a plugin may request additional credentials later when a newly added or enabled Integration requires them; the user supplies them before that Integration can be used.
 - 2026-12-14: Agreed initial plugin installation will be local-only; defer a built-in catalog or online distribution mechanism until the end of the design process.
+- 2026-12-14: Agreed installed plugins are copied into betterVRAMd's managed plugin directory after validation and user confirmation. They run from that managed location; the original package remains untouched.
