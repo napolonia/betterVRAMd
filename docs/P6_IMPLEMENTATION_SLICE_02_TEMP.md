@@ -1,6 +1,6 @@
 # P6 Implementation Slice 02 — Plugin Package Container and Inspection
 
-**Status:** In progress — Steps 1–2 complete; package inspection not implemented  
+**Status:** In progress — Steps 1–3 complete; ZIP inspection not implemented  
 **Branch:** `vmm-sleep-wake`  
 **Created:** 2026-12-14  
 **Predecessor:** `docs/P6_IMPLEMENTATION_SLICE_01_TEMP.md` (complete)
@@ -106,6 +106,15 @@ Exact internal helpers and error-code enumeration will be settled alongside the 
 - No ZIP parsing, source handling, extraction, or execution was added.
 - Tests were not added in this contract-only step.
 
+## 6.4 Step 3 completion
+
+- Added the private `_open_package_source` context manager in `vramd/plugins/package.py`.
+- Filesystem paths are opened in binary read-only mode and closed by the helper.
+- Caller-provided streams must be readable, seekable, and binary; the helper seeks to offset zero and restores the original position.
+- Caller-provided streams remain open. Errors from the consumer are not reclassified as source-open errors.
+- No ZIP parsing, extraction, manifest reading, or public `inspect_package` function has been added yet.
+- No tests were added in this small input-handling step; it is ready for focused tests alongside the public inspection function.
+
 ## 7. Test plan
 
 - Valid minimal package and valid package with nested payload files.
@@ -147,3 +156,4 @@ Exact internal helpers and error-code enumeration will be settled alongside the 
 - 2026-12-14: Created after Slice 01 passed final user-run validation (44 tests). Proposed ZIP-based `.bvrplugin` container and non-extracting safe inspection as the next narrow implementation slice. No package installation or execution is included.
 - 2026-12-14: User confirmed ZIP-based `.bvrplugin`. Step 1 completed as a documentation-only contract definition for `inspect_package`, immutable result/inventory types, and structured package errors. Parser implementation is deferred to the next step.
 - 2026-12-14: Step 2 implemented the package error/result/inventory data structures in `vramd/plugins/package.py` and exported them from the package. ZIP parsing remains deferred.
+- 2026-12-14: Step 3 added read-only path opening and caller-owned binary stream validation/position preservation via a private context manager. ZIP parsing remains deferred.
