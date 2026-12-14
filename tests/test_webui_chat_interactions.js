@@ -688,6 +688,8 @@ test("message-level Regenerate and Retry stream as a new live assistant attempt"
   assert.match(app, /} else if \(regenerate\) \{\s*await streamRetriedAssistantAttempt\(/);
   assert.match(app, /monitorRetriedConversationRequest\(/);
   assert.match(app, /if \(action === "retry"\) \{[\s\S]*?monitorRetriedConversationRequest/);
+  assert.match(app, /waitForCancellationPersistence = cancelled && Boolean\(request\.requestId\)/);
+  assert.match(app, /monitorRetriedConversationRequest\(request\.requestId, conversationId, true\)/);
   assert.match(apiServer, /retry\/stream/);
   assert.match(apiServer, /submit_operation=\(/);
   assert.match(apiServer, /owner\.manager\.retry_request\(/);
