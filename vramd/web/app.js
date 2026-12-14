@@ -1716,7 +1716,7 @@
     const quarantined = registryQuarantined || worker?.quarantined === true;
     return {
       state,
-      resident: ["running", "sleeping"].includes(state) && !quarantined,
+      resident: (!worker || worker.running) && ["running", "sleeping"].includes(state) && !quarantined,
       sleeping: state === "sleeping",
     };
   }
