@@ -289,9 +289,6 @@ def test_conversation_turn_can_retry_after_submission_fails_before_queueing(conv
         "max_tokens": 512,
         "temperature": 0.7,
         "top_p": 0.95,
-        "stop": None,
-        "timeout": None,
-        "force": False,
     }
 
 
@@ -333,9 +330,6 @@ def test_edit_branch_api_preserves_original_conversation(conversation_api):
         "max_tokens": 384,
         "temperature": 0.0,
         "top_p": 0.8,
-        "stop": None,
-        "timeout": None,
-        "force": False,
     }
     assert manager.conversation_database.get_conversation(source_id) == original_before
 
