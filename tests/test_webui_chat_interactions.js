@@ -685,7 +685,9 @@ test("message-level Regenerate and Retry stream as a new live assistant attempt"
   assert.match(app, /activeChatRequests\.set\(request\.localId, request\)/);
   assert.match(app, /assistantNodes\.setIdentity\(null, request\.requestId\)/);
   assert.match(app, /streamedMarkdownRenderer\.update\(request\.streamedAnswer\)/);
-  assert.doesNotMatch(app, /monitorRetriedConversationRequest/);
+  assert.match(app, /} else if \(regenerate\) \{\s*await streamRetriedAssistantAttempt\(/);
+  assert.match(app, /monitorRetriedConversationRequest\(/);
+  assert.match(app, /if \(action === "retry"\) \{[\s\S]*?monitorRetriedConversationRequest/);
   assert.match(apiServer, /retry\/stream/);
   assert.match(apiServer, /submit_operation=\(/);
   assert.match(apiServer, /owner\.manager\.retry_request\(/);
