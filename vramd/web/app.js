@@ -4142,15 +4142,9 @@
     if (typeof options.top_p === "number") {
       byId("chat-top-p").value = String(options.top_p);
     }
-    if (
-      typeof options.thinking === "boolean"
-      && typeof options.model === "string"
-      && Boolean(options.model)
-      && byId("chat-model").value === options.model
-    ) {
-      thinkingPreferences[options.model] = options.thinking;
-      saveThinkingPreferences();
-    }
+    // Persisted turn settings describe how that historical request ran.
+    // They must not overwrite the user's current per-model Thinking preference
+    // when a conversation is restored or refreshed after Regenerate.
     updateThinkingControl();
   }
 
