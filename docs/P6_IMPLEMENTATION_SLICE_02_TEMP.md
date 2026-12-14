@@ -1,6 +1,6 @@
 # P6 Implementation Slice 02 — Plugin Package Container and Inspection
 
-**Status:** In progress — Step 1 contract defined; implementation not started  
+**Status:** In progress — Steps 1–2 complete; package inspection not implemented  
 **Branch:** `vmm-sleep-wake`  
 **Created:** 2026-12-14  
 **Predecessor:** `docs/P6_IMPLEMENTATION_SLICE_01_TEMP.md` (complete)
@@ -87,7 +87,7 @@ The first implementation step defines the following public contract before archi
 - `PackageInspectionResult`: an immutable result containing the validated manifest dictionary and a deterministic tuple of `PackageFile` entries sorted by normalized path. The manifest is the normalized copy returned by `parse_manifest`.
 - Public function: `inspect_package(source)`, where source is a filesystem path (`str`/`PathLike`) or a seekable, readable binary stream.
 - A path is opened read-only and closed by the function. A caller-provided stream remains open; inspection starts at offset zero and restores the stream's original position before returning or raising. Non-seekable or non-binary streams are rejected with a stable package error.
-- The package module will export these public names from `vramd.plugins` once implemented. No archive parsing or filesystem extraction is part of this contract-only step.
+- The package module exports these public names from `vramd.plugins`. The contract types are implemented; archive parsing and filesystem extraction remain out of scope.
 
 Exact internal helpers and error-code enumeration will be settled alongside the first parser implementation, without changing the public result shape unless a concrete safety issue requires it.
 
@@ -96,6 +96,15 @@ Exact internal helpers and error-code enumeration will be settled alongside the 
 - ZIP-based `.bvrplugin` format confirmed by the user on 2026-12-14.
 - Public inspection API and immutable result/inventory contract documented.
 - No Python implementation or tests added in this step.
+
+## 6.3 Step 2 completion
+
+- Added `vramd/plugins/package.py` with `PackageInspectionError`, `PackageFile`, and `PackageInspectionResult`.
+- Exported the three public contract types from `vramd.plugins`.
+- Error instances retain a stable code, optional member name, and structured manifest issues.
+- Inventory entries and inspection result use frozen, slotted dataclasses.
+- No ZIP parsing, source handling, extraction, or execution was added.
+- Tests were not added in this contract-only step.
 
 ## 7. Test plan
 
@@ -137,3 +146,4 @@ Exact internal helpers and error-code enumeration will be settled alongside the 
 
 - 2026-12-14: Created after Slice 01 passed final user-run validation (44 tests). Proposed ZIP-based `.bvrplugin` container and non-extracting safe inspection as the next narrow implementation slice. No package installation or execution is included.
 - 2026-12-14: User confirmed ZIP-based `.bvrplugin`. Step 1 completed as a documentation-only contract definition for `inspect_package`, immutable result/inventory types, and structured package errors. Parser implementation is deferred to the next step.
+- 2026-12-14: Step 2 implemented the package error/result/inventory data structures in `vramd/plugins/package.py` and exported them from the package. ZIP parsing remains deferred.
