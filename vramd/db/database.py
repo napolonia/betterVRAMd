@@ -1299,7 +1299,7 @@ class ConversationDatabase:
         generation_options: dict[str, Any] | None = None,
         preserve_following_as_backup: bool = False,
     ) -> dict[str, Any]:
-        """Edit a user prompt in place, optionally retaining its old continuation once."""
+        """Edit a user prompt in place, optionally replacing the saved continuation backup."""
         content_json = self._serialize_content(replacement_content)
         options_json = self._serialize_generation_options(generation_options)
         new_client_message_id = "edit-" + uuid.uuid4().hex
