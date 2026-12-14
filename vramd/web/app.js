@@ -5574,9 +5574,12 @@
       notice("Wait for the conversation branch operation to finish before deleting conversations.");
       return;
     }
-    if (selectedIds.includes(activeConversationId)
+    const selectedRequest = [...activeChatRequests.values()].find(
+      (request) => selectedIds.includes(request.conversationId)
+    );
+    if (selectedRequest || (selectedIds.includes(activeConversationId)
       && (editingConversationMessage || chatSubmissionInProgress || chatRequestInProgress
-        || conversationLoadPending || imageReadInProgress || libraryReadInProgress)) {
+        || conversationLoadPending || imageReadInProgress || libraryReadInProgress))) {
       notice("Finish or cancel the current operation before deleting the selected conversations.");
       return;
     }
