@@ -1770,14 +1770,15 @@
     for (const model of models) {
       const name = model.name || "Unnamed model";
       const state = model.state || model.model_state || model.residency || "registered";
-      picker.add(new Option(name, name));
+      const resident = ["running", "sleeping"].includes(state)
+        && model.worker_retained !== false
+        && model.worker_quarantined !== true;
+      const marker = resident ? (state === "sleeping" ? "🌙 " : "🟢 ") : "";
+      picker.add(new Option(marker + name, name));
       const row = loadBody.insertRow();
       row.dataset.modelName = name;
       const nameCell = row.insertCell();
       const nameLine = addText(nameCell, "div", "", "model-name-line");
-      const resident = ["running", "sleeping"].includes(state)
-        && model.worker_retained !== false
-        && model.worker_quarantined !== true;
       if (resident) {
         const indicator = addText(nameLine, "span", "●", "model-resident-indicator");
         indicator.setAttribute("role", "img");
