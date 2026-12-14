@@ -184,6 +184,30 @@ def test_model_switch_clears_missing_active_worker_before_admission(controller):
     assert controller.worker is None
 
 
+def test_prepare_same_retained_cpu_only_model_reuses_worker_without_reload(controller):
+    controller._model_gpu_layers = {"example": 0}
+    controller._model_gpu_policy = {"example": "auto"}
+    controller._active_gpu_layers = 0
+    controller._active_gpu_policy = "auto"
+    controller.worker.wake_model = Mock()
+    controller.worker.stop = Mock()
+    controller.shutdown = Mock()
+    controller._load_with_recovery = Mock()
+
+    backend = controller.prepare_model_for_inference(
+        "example", _budget(), gpu="auto"
+    )
+
+    assert backend is controller.worker.backend
+    controller.worker.wake_model.assert_called_once_with()
+    controller.worker.stop.assert_not_called()
+    controller.shutdown.assert_not_called()
+    controller._load_with_recovery.assert_not_called()
+    controller.layer_selector.select.assert_not_called()
+    assert controller._active_model == "example"
+    assert controller._active_gpu_layers == 0
+
+
 def test_prepare_same_retained_model_wakes_worker_without_reload(controller):
     configure_retained_wake_admission(controller)
     controller.shutdown = Mock()
