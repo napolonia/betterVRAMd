@@ -1921,6 +1921,7 @@ footer { max-width: 1160px; margin: 0 auto; }
 .confirmation-modal-input { width: 100%; min-width: 0; }
 .confirmation-modal-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 7px; padding-top: 3px; }
 .confirmation-modal-actions button { min-width: 72px; }
+.confirmation-modal-actions #confirmation-alternate { font-weight: 850; border-width: 1px; }
 @media (max-width: 520px) {
   .confirmation-modal { padding: 14px; }
   .confirmation-modal-dialog { width: min(380px, 100%); max-height: min(80dvh, 420px); height: auto; border-radius: 14px; }
