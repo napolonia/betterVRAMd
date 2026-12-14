@@ -1432,6 +1432,11 @@ class BetterVRAMdAPI:
                     )
                 is_chat = path == "/v1/chat/completions"
                 image_directory_context = None
+                if is_chat and retry_request is None:
+                    # Keep staged image files alive while the queued request runs.
+                    image_directory_context = tempfile.TemporaryDirectory(
+                        prefix="bettervramd-api-stream-images-"
+                    )
 
                 def cleanup_image_directory() -> None:
                     nonlocal image_directory_context
