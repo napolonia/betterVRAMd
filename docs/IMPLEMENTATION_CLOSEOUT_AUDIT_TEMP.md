@@ -580,18 +580,20 @@ The user clarified that the recent end-to-end checks were performed with an actu
 
 ### F10. Reconcile full-suite regression expectations (2026-12-14)
 
-**User-reported run:** 1,233 passed, 7 failed. Failures grouped into three causes:
+**Initial user-reported run:** 1,233 passed, 7 failed. The first corrections resolved five of those failures. A follow-up user run reported 1,238 passed, 2 failed:
 
 - Static asset test prohibited the top-bar `/v1/status` refresh, although that refresh now updates model residency indicators.
-- Three conversation API tests expected only the original four generation fields, while persisted requests now include default `stop`, `timeout`, and `force` values.
+- Three conversation API tests covering normalized chat-turn persistence expected only the original four generation fields, while persisted requests include default `stop`, `timeout`, and `force` values.
 - Two migration fixtures downgraded `PRAGMA user_version` without removing the schema-v10 `retry_context_json` column, so the simulated old database was internally inconsistent. Schema version assertions also still expected 9.
+- The two remaining tests cover a retry after initial scheduler submission failure and Edit-branch creation. Those paths intentionally preserve the caller-supplied partial generation-options dictionary; they must not expect the normalized defaults used by ordinary chat-turn persistence.
 
 **Changes committed:**
 - Updated the top-bar test to assert the status refresh and residency-indicator update.
-- Updated conversation API expectations for the complete persisted generation-options record.
+- Updated conversation API expectations for complete normalized generation-options records on ordinary chat-turn persistence.
+- Corrected the two remaining expectations to retain only the explicitly supplied options on submission-retry and Edit-branch paths. No production behavior changed.
 - Updated database schema expectations to version 10 and corrected the old-schema fixtures to remove `retry_context_json` before simulating schema 4 or 9. Renamed the v10 migration test accordingly.
 
-- [ ] User reruns the previously failing seven tests.
+- [ ] User reruns the two previously failing tests.
 - [ ] If focused tests pass, rerun the full Python and JS suites.
 
-**Status:** Test expectations and migration fixtures updated on `vmm-sleep-wake`. No test execution performed after these changes; user verification pending.
+**Status:** Test expectations and migration fixtures updated on `vmm-sleep-wake`. The user-reported follow-up run had 1,238 passing and 2 failing; the two remaining expectation corrections are committed, but their execution and the subsequent full-suite run are pending.
