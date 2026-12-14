@@ -786,3 +786,22 @@ test("background status polling updates only model residency indicators", () => 
   assert.doesNotMatch(refresh, /renderModels\(/);
 });
 
+
+
+test("History supports independent conversation selection and confirmed bulk deletion", () => {
+  assert.match(html, /id="history-select-all"/);
+  assert.match(html, /id="history-delete-selected"/);
+  assert.match(app, /let historySelectedConversationIds = new Set\(\)/);
+  assert.match(app, /data-select-conversation/);
+  assert.match(app, /historySelectedConversationIds\.add\(selectedId\)/);
+  assert.match(app, /historySelectedConversationIds\.delete\(selectedId\)/);
+  assert.match(app, /historySelectedConversationIds\.add\(conversation\.id\)/);
+  assert.match(app, /Delete selected \(" \+ selectedCount \+ "\)/);
+  assert.match(app, /Delete " \+ label \+ " and their saved image attachments\? This cannot be undone\./);
+  assert.match(app, /window\.betterVRAMdConfirmation\.confirm\([\s\S]*?confirmLabel: "Delete", tone: "danger"/);
+  assert.match(app, /async function deleteSelectedHistoryConversations\(\)[\s\S]*?method: "DELETE"/);
+  assert.match(app, /byId\("history-delete-selected"\)\.addEventListener\("click"/);
+  assert.match(app, /byId\("history-select-all"\)\.addEventListener\("change"/);
+  assert.match(app, /conversation-history"\)\.addEventListener\("change"/);
+  assert.match(css, /\.conversation-select[^}]*accent-color: var\(--accent\)/);
+});
