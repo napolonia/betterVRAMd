@@ -522,3 +522,31 @@ The user clarified that the recent end-to-end checks were performed with an actu
 **Scope distinction:** This is not ordinary auto-load-and-leave-awake behavior, and it is not unload-after-startup. The requested outcome is a model worker that has been initialized during application startup and is then left resident but asleep, with its VRAM released according to the existing VMM sleep lifecycle.
 
 **Status:** Requested feature; design and implementation not started. Preserve as a distinct implementation item for the closeout audit.
+
+
+### F7. Bulk conversation deletion from History selection
+
+**Requested behavior (2026-12-14):** In History, allow the user to select individual conversations in the list using checkboxes, or select all conversations, then delete the selected set with a Delete action.
+
+**Intended behavior:**
+- [ ] Add a selection checkbox to each conversation row in the History list.
+- [ ] Provide a Select all control whose scope is explicit and consistent with the History list currently being shown (including any active search/filter, if applicable).
+- [ ] Show a Delete action when one or more conversations are selected; delete only the selected conversations.
+- [ ] Use the existing application-styled confirmation popup before deletion, clearly warning how many conversations will be deleted and offering explicit OK / Cancel actions.
+- [ ] Cancel leaves every selected conversation and its data untouched; successful confirmation deletes the selected conversations and refreshes the list/selection state.
+- [ ] Keep selection behavior separate from opening a conversation or its History preview, so selecting rows does not unexpectedly navigate.
+
+**Status:** Requested feature; implementation and validation not started.
+
+### F8. Delete all conversations in the Current chats sidebar group
+
+**Requested behavior (2026-12-14):** Add a delete-all affordance to the Current chats menu/group in the sidebar. It deletes all conversations belonging to that Current list, not the Recent group.
+
+**Intended behavior:**
+- [ ] Add a clearly identifiable delete icon/action to the Current chats group header/menu.
+- [ ] Scope deletion strictly to the conversations currently belonging to Current (the pinned conversations in that group); do not delete Recent/unpinned conversations.
+- [ ] Use the existing application-styled confirmation popup with a clear warning that all Current chats will be deleted, plus explicit OK / Cancel actions.
+- [ ] Cancel leaves all conversations untouched; confirmation deletes the scoped conversations and refreshes the Current list and related counts/state.
+- [ ] Handle an empty Current group safely (no destructive action needed).
+
+**Status:** Requested feature; implementation and validation not started.
