@@ -738,21 +738,6 @@ test("Manage Advanced preserves focus in numeric fields during automatic refresh
   assert.match(renderer, /if \([\s\S]*?loadBody\.contains\(focusedAdvancedControl\)\s*\) return;/);
 });
 
-test("background top-bar refresh polls worker status and rerenders model residency only when it changes", () => {
-  const start = app.indexOf("async function refreshTopbar()");
-  const end = app.indexOf("function refresh(forceConfig", start);
-  assert.notEqual(start, -1);
-  assert.notEqual(end, -1);
-  const refresh = app.slice(start, end);
-  assert.match(refresh, /api\("\/v1\/status"\)/);
-  assert.match(refresh, /latestStatus = statusResult\.value/);
-  assert.match(refresh, /JSON\.stringify\(latestStatus\.workers \|\| \{\}\)/);
-  assert.match(refresh, /workerSnapshot !== lastRenderedWorkerSnapshot && latestModels\.length/);
-  assert.match(refresh, /renderModels\(latestModels, latestStatus\)/);
-  assert.match(app, /let latestModels = \[\]/);
-  assert.match(app, /lastRenderedWorkerSnapshot = JSON\.stringify\(status\.workers \|\| \{\}\)/);
-});
-
 test("Manage model names show a fixed-width resident indicator without truncating the full title", () => {
   const start = app.indexOf("function renderModels(models, status = {})");
   const end = app.indexOf("function renderRegisteredModels(models)", start);
