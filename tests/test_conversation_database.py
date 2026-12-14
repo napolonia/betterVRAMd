@@ -516,6 +516,36 @@ def test_existing_schema_migrates_to_unpinned_conversations_and_request_links(tm
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 9
 
 
+def test_schema_v9_migration_preserves_existing_conversation_backups(tmp_path: Path):
+    database_file = tmp_path / "conversations.sqlite3"
+    database = ConversationDatabase(database_file)
+    conversation = database.create_conversation("Existing backup")
+    with sqlite3.connect(database_file) as connection:
+        connection.execute(
+            """
+            INSERT INTO conversation_backups(
+                conversation_id, marker_message_id, start_position,
+                position_offset, created_at
+            ) VALUES (?, ?, ?, ?, ?)
+            """,
+            (conversation["id"], "marker-message", 2, 3, 123.0),
+        )
+        # Older schema-8 installations may already have this table.
+        connection.execute("PRAGMA user_version = 8")
+
+    migrated = ConversationDatabase(database_file)
+    with sqlite3.connect(database_file) as connection:
+        backup = connection.execute(
+            "SELECT conversation_id, marker_message_id, start_position, "
+            "position_offset, created_at FROM conversation_backups"
+        ).fetchone()
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+
+    assert backup == (conversation["id"], "marker-message", 2, 3, 123.0)
+    assert version == 9
+    assert migrated.get_conversation(conversation["id"])["title"] == "Existing backup"
+
+
 def test_set_pinned_rejects_invalid_values_and_missing_conversations(tmp_path: Path):
     database = ConversationDatabase(tmp_path / "conversations.sqlite3")
     conversation = database.create_conversation()
