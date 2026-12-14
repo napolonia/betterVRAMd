@@ -150,7 +150,10 @@ def test_oversized_input_and_excessive_depth_are_rejected():
     with pytest.raises(ManifestValidationError, match="size limit"):
         parse_manifest(" " * (MAX_MANIFEST_BYTES + 1))
     deeply_nested = manifest([tool()])
-    deeply_nested["extra"] = [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[0]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+    nested_value = 0
+    for _ in range(40):
+        nested_value = [nested_value]
+    deeply_nested["extra"] = nested_value
     with pytest.raises(ManifestValidationError, match="nesting depth"):
         validate_manifest(deeply_nested)
 
