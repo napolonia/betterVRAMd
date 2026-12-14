@@ -1,4 +1,4 @@
-# P6 — Tools / Plugins Design (Temporary)
+# P6 — Toolbox Design (Temporary)
 
 **Status:** Discussion in progress  
 **Branch:** `vmm-sleep-wake`  
@@ -8,32 +8,52 @@
 
 ## Purpose
 
-Define the scope, architecture, security model, user experience, and implementation boundaries for P6 (Tools / Plugins) before implementation begins.
+Define the scope, architecture, security model, user experience, and implementation boundaries for the P6 Toolbox before implementation begins.
 
 ## Existing foundation
 
-The current application has a Tools / Plugins UI and a declarative catalog with dormant permission configuration. It does **not** currently provide executable plugins, external connections, plugin installation, or model-initiated tool execution.
+The current application has a Tools / Plugins UI and a declarative catalog with dormant permission configuration. It does **not** currently provide executable tools, external connections, package installation, or model-initiated tool execution.
 
 P6 design must account for the existing foundation rather than assume a blank slate.
 
 ## Agreed decisions
 
-### Component model
+### Toolbox and component model
 
-- **Plugins** are the packaging/distribution unit.
-- A plugin may provide **Tools**, **Integrations**, or both.
-- **Tools** are executable capabilities.
+- **Toolbox** is the umbrella name and packaging/distribution concept. Use Toolbox instead of Plugins as the user-facing name for this system.
+- A Toolbox may provide **Tools**, **Integrations**, or both.
+- **Tools** are executable capabilities the model can use.
 - **Integrations** provide connections to or capabilities from external services.
-- Tools and Integrations are distinct component types, not mutually exclusive plugin categories.
+- Tools and Integrations are distinct component types, not mutually exclusive Toolbox categories.
 - Dependencies may exist between Tools and Integrations in either direction. The architecture must not assume that integrations only support tools or impose a one-way hierarchy.
 - Components should be independently identifiable and manageable even when one depends on another.
-- Dependencies are declared at the component level, not automatically applied to every component in the same plugin.
+- Dependencies are declared at the component level, not automatically applied to every component in the same Toolbox.
 - A component may have no dependencies, or may depend on one or more other components.
-- The plugin itself declares its components' dependencies. Users do not manually define the functional dependency graph.
-- Example: Tool A may require Integration C, while Tool B in the same plugin has no dependency on C. Tool A requires C to be enabled and ready; Tool B remains usable if C is disabled.
-- Enabling a plugin does not automatically mean enabling every component it contains.
+- The Toolbox itself declares its components' dependencies. Users do not manually define the functional dependency graph.
+- Example: Tool A may require Integration C, while Tool B in the same Toolbox has no dependency on C. Tool A requires C to be enabled and ready; Tool B remains usable if C is disabled.
+- Adding/downloading a Toolbox makes it available in the application. The user can activate it for a chat or leave it inactive.
+- The model's agent-like behavior is not a separate tool: the model plans and acts by using the Tools made available to it.
+- Third-party Toolboxes may be supported in the future. The system should not be designed on the assumption that all Toolboxes must be developed in-house.
+- Enabling a Toolbox does not automatically mean every component it contains is globally enabled; availability is governed by the chat activation and component dependency model, which still needs more UX detail.
 
-**Reason / consequence:** This allows a plugin to bundle related capabilities while preserving separate lifecycle, availability, and dependency handling for each component. The plugin declares what each component requires; betterVRAMd evaluates those requirements per component.
+**Examples of desired capabilities (illustrative, not a first-release commitment):**
+
+- Web search.
+- ComfyUI integration and workflow execution.
+- File access and project operations.
+- Compile/build and test operations.
+- Desktop automation, including mouse and keyboard control.
+- Additional capabilities as needed.
+
+**Reason / consequence:** The Toolbox is a user-friendly way to add capabilities to the application, while Tools and Integrations remain distinct technical components. The model can combine available tools for multi-step work without requiring a separate agent tool for each workflow.
+
+### Component dependencies
+
+- Dependencies are declared per component by the Toolbox.
+- Example: Tool A may require Integration C, while Tool B does not. Tool A requires C to be enabled and ready; Tool B remains usable if C is disabled.
+- Users do not manually define the functional dependency graph.
+
+**Reason / consequence:** The Toolbox knows and declares its components' functional requirements; betterVRAMd evaluates those requirements per component, avoiding plugin-wide dependency coupling and manual guesswork.
 
 ### Disabling a component that is in use
 
@@ -49,8 +69,8 @@ P6 design must account for the existing foundation rather than assume a blank sl
 
 ### 1. Goals and scope
 
-- What problem should P6 solve for the user?
-- Which capabilities are explicitly out of scope for the first version?
+- Which capabilities are explicitly in scope for the first version, and which should wait?
+- What is the smallest useful Toolbox experience?
 
 **Status:** Open
 
@@ -66,13 +86,13 @@ Possible approaches to discuss (not decisions):
 Questions:
 - Which integration types should the first version support?
 - Should integrations run locally, remotely, or either?
-- What should a plugin/integration package or manifest contain?
+- What should a Toolbox package or manifest contain?
 
 **Status:** Open
 
 ### 3. Tool execution and model interaction
 
-- Can the user invoke tools manually?
+- Can the user invoke tools manually as well as make them available to the model?
 - Can the model request tool execution during a conversation?
 - Who approves an invocation: per call, per tool, per session, or through a configurable policy?
 - How are arguments validated, results returned, and failures handled?
@@ -86,16 +106,16 @@ Questions:
 - Are permissions scoped to an integration, individual tools, conversations, or sessions?
 - How are secrets and credentials stored and exposed to integrations?
 - What filesystem, network, process, and environment access is allowed?
-- What isolation is required for third-party code?
+- What isolation is required for first-party and third-party code?
 - How are untrusted tool descriptions and results handled?
 
 **Status:** Open
 
 ### 5. Discovery, installation, and lifecycle
 
-- Where do plugins come from?
-- Is there a trusted catalog, user-supplied package, local configuration, or some combination?
-- What do add, enable, disable, update, remove, and uninstall mean?
+- Where do Toolboxes come from?
+- Is there a built-in catalog, user-supplied package, local configuration, third-party source, or some combination?
+- What do add/download, activate, deactivate, update, and remove mean?
 - How are versions, compatibility, dependencies, and failures represented?
 - Should components be available immediately or require an application restart?
 
@@ -103,11 +123,12 @@ Questions:
 
 ### 6. User experience
 
-- What belongs in Discover / Add, Registry, and Manage / Activate?
+- How does the user browse, add/download, and manage Toolboxes?
+- How does the user activate a Toolbox for a particular chat?
+- Does chat activation expose all components in the Toolbox, or can the user select individual Tools and Integrations?
 - How are component status, connection status, dependencies, permissions, credentials, and errors shown?
 - How does a user inspect and approve a model-requested tool call?
 - How are tool calls and results represented in chat and history?
-- What configuration belongs in Settings versus the Tools / Plugins workspace?
 
 **Status:** Open
 
@@ -143,13 +164,18 @@ _To be agreed during discussion._
 
 | Date | Topic | Decision | Reason / consequence |
 |---|---|---|---|
-| 2026-12-14 | Component model | A plugin may provide Tools, Integrations, or both. Dependencies may exist between the two component types in either direction. | Keep components distinct and independently manageable without imposing a one-way dependency hierarchy. |
-| 2026-12-14 | Component dependencies | Dependencies are declared per component by the plugin. Tool A may require Integration C while Tool B does not; disabling C makes A unavailable but does not affect B. | The plugin knows and declares its components' functional requirements; avoid plugin-wide dependency coupling and manual guesswork. |
+| 2026-12-14 | Component model | A Toolbox may provide Tools, Integrations, or both. Dependencies may exist between the two component types in either direction. | Keep components distinct and independently manageable without imposing a one-way dependency hierarchy. |
+| 2026-12-14 | Component dependencies | Dependencies are declared per component by the Toolbox. Tool A may require Integration C while Tool B does not; disabling C makes A unavailable but does not affect B. | The Toolbox knows and declares its components' functional requirements; avoid Toolbox-wide dependency coupling and manual guesswork. |
 | 2026-12-14 | In-use shutdown | Normal disable is blocked while a component is actively being used. The user can explicitly force shutdown, which terminates dependent active work before shutdown. | Avoid unexpected interruption while preserving a deliberate emergency override. |
+| 2026-12-14 | Terminology | Use **Toolbox** as the umbrella/user-facing name instead of Plugins. Tools and Integrations remain distinct component types within a Toolbox. | Make the feature and its user workflow easier to understand without losing the technical distinction between capabilities and connections. |
+| 2026-12-14 | Chat activation | A user can add/download a Toolbox and activate it for a chat, or leave it inactive. | Make tool availability an explicit per-chat choice. |
+| 2026-12-14 | Agent behavior | The model's agent-like behavior is the model planning and using available Tools, not a separate agent tool. | Keep the focus on capabilities the model can use rather than introducing a redundant agent component. |
+| 2026-12-14 | Third-party support | Third-party Toolboxes may be supported in the future; the design should allow for them. | Keep the architecture open to external contributions without requiring them for the initial implementation. |
 
 ## Change history
 
 - 2026-12-14: Created as a temporary working document for P6 design discussions.
-- 2026-12-14: Recorded the agreed plugin/component model and bidirectional dependency principle.
+- 2026-12-14: Recorded the agreed Toolbox/component model and bidirectional dependency principle.
 - 2026-12-14: Recorded per-component dependencies and the normal-disable / force-shutdown behavior.
-- 2026-12-14: Recorded that the plugin declares component dependencies.
+- 2026-12-14: Recorded that the Toolbox declares component dependencies.
+- 2026-12-14: Adopted Toolbox as the umbrella name, recorded chat-level activation, model-as-agent behavior, illustrative capability examples, and possible future third-party support.
