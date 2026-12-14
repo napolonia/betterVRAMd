@@ -840,3 +840,17 @@ test("Restoring a saved turn does not overwrite the current per-model Thinking p
   assert.match(app, /byId\("chat-thinking"\)\.addEventListener\("change", \(\) => \{[\s\S]*?thinkingPreferences\[selectedName\] = byId\("chat-thinking"\)\.checked/);
   assert.match(app, /retryPayload\.thinking = retryThinkingToggle\.checked/);
 });
+
+
+test("per-model startup initialization loads then sleeps and exposes its preference", () => {
+  assert.match(registry, /startup_initialize: bool = False/);
+  assert.match(registry, /def set_startup_initialization\(/);
+  assert.match(manager, /def _initialize_startup_models\(/);
+  assert.match(manager, /self\.load_model\(name, progress_callback=report\)/);
+  assert.match(manager, /retained = self\.sleep_model\(name\)/);
+  assert.match(manager, /max_retained_sleeping_workers/);
+  assert.match(app, /startup-model-preference/);
+  assert.match(app, /startup-initialization/);
+  assert.match(app, /Initialize at startup, then sleep/);
+  assert.match(css, /\.startup-model-preference/);
+});
