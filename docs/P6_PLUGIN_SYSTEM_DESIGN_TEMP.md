@@ -115,11 +115,11 @@ Agreed direction:
 
 Questions:
 - Which integration types should the first version support, and in what order?
-- Should integrations run locally, remotely, or either?
+- The application and its plugin/integration runtime are local. A Tool may connect directly to a remote service when that is its function; the remote service is the Tool's endpoint, not a separately hosted integration runtime.
 - What should a plugin package or manifest contain?
 - Can a Tool select among multiple compatible Integrations, and how should that selection/fallback be configured?
 
-**Status:** Partially decided: hybrid architecture and Tool/Integration separation agreed. Execution location, initial protocol scope, provider selection, and manifest details remain open.
+**Status:** Partially decided: hybrid architecture and Tool/Integration separation agreed. The application and plugin/integration runtime are local; a Tool may connect directly to remote services as its endpoint. Initial protocol scope, provider selection, and manifest details remain open.
 
 ### 3. Tool execution and model interaction
 
@@ -216,6 +216,7 @@ _To be agreed during discussion._
 | 2026-12-14 | Agent access boundary | A user-started agent gets the tools selected by the user. An agent started from a chat is limited to the tools and permissions available to that parent chat; it cannot expand its own access. | Keep agent capabilities within the user's explicitly granted boundary. |
 | 2026-12-14 | Tool access and action permissions | Tool access is enabled by the user in Toolbox for the relevant chat/agent context. Each tool defines distinct actions with their own permissions. An action requiring approval can be approved once or set to always allow for the current chat or the specific configured agent. These remembered approvals do not apply elsewhere and are not global by default. | Separate access to a capability from authorization to perform each action, while allowing users to avoid repetitive prompts for trusted tasks without widening access elsewhere. |
 | 2026-12-14 | Integration architecture | Use a hybrid architecture with built-in integrations, MCP as a first-class external integration type, and direct HTTP/API integrations. Keep Tools independent of their backing Integration so implementations such as API search, scraping, or MCP can provide the same Tool capability. | Preserve control over core functionality while benefiting from MCP interoperability and supporting services through direct APIs where appropriate. |
+| 2026-12-14 | Local application boundary | betterVRAMd and its plugin/integration runtime are local. A Tool may connect directly to a remote service when required; that remote service is the Tool's endpoint, not a separately hosted integration runtime. | Keep the application local without preventing Tools from using network services. |
 | 2026-12-14 | Permission authority | Plugins declare the capabilities they provide, their actions, and the permissions those actions require. betterVRAMd evaluates and enforces the permission policy; the user grants or denies access and approvals. Plugins cannot self-authorize, override policy, or downgrade an action's required protection. | Keep final security authority in the application and apply consistent enforcement across first-party and third-party plugins. |
 | 2026-12-14 | Destructive actions | Actions that delete or destroy data require explicit user confirmation by default. The user may explicitly choose Always allow for that action in the current chat or for a specific configured agent; the approval is scoped there and permits unattended execution without repeated prompts. | Safe by default, while allowing users to deliberately authorize trusted agents or chats to perform destructive work without interrupting them. |
 | 2026-12-14 | Resource scope | Access to user resources, such as the filesystem, is bounded separately from action permissions. For a Files tool, workspace-only access is the default; the user may explicitly add selected folders or grant broader entire-system access. Action permissions (read, write, delete, etc.) remain independently enforced within the authorized resource scope. | Limit where a tool can operate independently of what it is allowed to do, while letting the user deliberately widen the resource boundary. |
@@ -233,3 +234,4 @@ _To be agreed during discussion._
 - 2026-12-14: Recorded that plugins declare capabilities/actions/requirements, while betterVRAMd evaluates and enforces permissions and the user grants or denies them.
 - 2026-12-14: Recorded that destructive actions such as deletion require explicit user confirmation by default, while allowing the user to explicitly choose Always allow for the current chat or a specific configured agent, including unattended execution.
 - 2026-12-14: Recorded that resource scope is independent of action permissions, with workspace-only as the default filesystem boundary and user-configurable selected-folder or broader access.
+- 2026-12-14: Clarified the local application boundary: betterVRAMd and its plugin/integration runtime are local; a Tool may connect directly to a remote service as its endpoint.
