@@ -104,19 +104,22 @@ These are illustrative examples, not a first-release commitment:
 
 ### 2. Integration model
 
-Possible approaches to discuss (not decisions):
+Agreed direction:
 
-- Built-in integrations maintained by betterVRAMd.
-- User-configured HTTP/API integrations.
-- MCP-compatible servers.
-- A combination, introduced in stages.
+- Use a **hybrid integration architecture**: built-in integrations, MCP-compatible servers, and direct HTTP/API integrations can coexist.
+- MCP is a first-class external integration type, not the only supported integration mechanism.
+- Built-in integrations are maintained by betterVRAMd for functionality we want to control directly.
+- Direct HTTP/API integrations cover services that do not expose MCP or where a direct connection is appropriate.
+- Keep the Tool interface independent of the Integration implementation. For example, a `web_search` Tool could be backed by a search-provider API, web scraping, or an MCP server, while presenting a consistent interface to the model.
+- Additional integration mechanisms may be added later without redesigning the Tool interface.
 
 Questions:
-- Which integration types should the first version support?
+- Which integration types should the first version support, and in what order?
 - Should integrations run locally, remotely, or either?
 - What should a plugin package or manifest contain?
+- Can a Tool select among multiple compatible Integrations, and how should that selection/fallback be configured?
 
-**Status:** Open
+**Status:** Partially decided: hybrid architecture and Tool/Integration separation agreed. Execution location, initial protocol scope, provider selection, and manifest details remain open.
 
 ### 3. Tool execution and model interaction
 
@@ -212,6 +215,7 @@ _To be agreed during discussion._
 | 2026-12-14 | Global defaults and chat overrides | Global plugin settings provide defaults; individual chats may customize the relevant settings without changing global defaults or other chats. A plugin/tool may request permission for a specific capability or operation; exact approval rules remain open. | Allow chat-specific control and consent while retaining central configuration. |
 | 2026-12-14 | Agent access boundary | A user-started agent gets the tools selected by the user. An agent started from a chat is limited to the tools and permissions available to that parent chat; it cannot expand its own access. | Keep agent capabilities within the user's explicitly granted boundary. |
 | 2026-12-14 | Tool access and action permissions | Tool access is enabled by the user in Toolbox for the relevant chat/agent context. Each tool defines distinct actions with their own permissions. An action requiring approval can be approved once or set to always allow for the current chat or the specific configured agent. These remembered approvals do not apply elsewhere and are not global by default. | Separate access to a capability from authorization to perform each action, while allowing users to avoid repetitive prompts for trusted tasks without widening access elsewhere. |
+| 2026-12-14 | Integration architecture | Use a hybrid architecture with built-in integrations, MCP as a first-class external integration type, and direct HTTP/API integrations. Keep Tools independent of their backing Integration so implementations such as API search, scraping, or MCP can provide the same Tool capability. | Preserve control over core functionality while benefiting from MCP interoperability and supporting services through direct APIs where appropriate. |
 | 2026-12-14 | Permission authority | Plugins declare the capabilities they provide, their actions, and the permissions those actions require. betterVRAMd evaluates and enforces the permission policy; the user grants or denies access and approvals. Plugins cannot self-authorize, override policy, or downgrade an action's required protection. | Keep final security authority in the application and apply consistent enforcement across first-party and third-party plugins. |
 | 2026-12-14 | Destructive actions | Actions that delete or destroy data require explicit user confirmation by default. The user may explicitly choose Always allow for that action in the current chat or for a specific configured agent; the approval is scoped there and permits unattended execution without repeated prompts. | Safe by default, while allowing users to deliberately authorize trusted agents or chats to perform destructive work without interrupting them. |
 | 2026-12-14 | Resource scope | Access to user resources, such as the filesystem, is bounded separately from action permissions. For a Files tool, workspace-only access is the default; the user may explicitly add selected folders or grant broader entire-system access. Action permissions (read, write, delete, etc.) remain independently enforced within the authorized resource scope. | Limit where a tool can operate independently of what it is allowed to do, while letting the user deliberately widen the resource boundary. |
@@ -225,6 +229,7 @@ _To be agreed during discussion._
 - 2026-12-14: Adopted Toolbox as the user-facing workspace name, with plugins as installable packages; recorded global settings and per-chat activation via the existing Tools button.
 - 2026-12-14: Recorded global defaults with chat-specific customization and the agent access boundary inherited from the parent chat.
 - 2026-12-14: Recorded the distinction between tool access and per-action permissions, including one-time approval and remembered always-allow decisions scoped only to the current chat or configured agent.
+- 2026-12-14: Agreed on a hybrid integration architecture: built-in, MCP, and direct HTTP/API integrations coexist, with Tool interfaces independent of their backing implementation.
 - 2026-12-14: Recorded that plugins declare capabilities/actions/requirements, while betterVRAMd evaluates and enforces permissions and the user grants or denies them.
 - 2026-12-14: Recorded that destructive actions such as deletion require explicit user confirmation by default, while allowing the user to explicitly choose Always allow for the current chat or a specific configured agent, including unattended execution.
 - 2026-12-14: Recorded that resource scope is independent of action permissions, with workspace-only as the default filesystem boundary and user-configurable selected-folder or broader access.
