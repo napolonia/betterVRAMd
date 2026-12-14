@@ -123,6 +123,32 @@ def test_missing_or_malformed_plugin_fields_are_rejected(payload):
         validate_manifest(payload)
 
 
+
+@pytest.mark.parametrize("version", [
+    "01.2.3",
+    "1.02.3",
+    "1.2.03",
+    "1.2.3-01",
+    "1.2.3-..",
+    "1.2.3+",
+])
+def test_invalid_semver_versions_are_rejected(version):
+    payload = manifest([tool()])
+    payload["plugin"]["version"] = version
+    assert "$.plugin.version" in errors(payload)
+
+
+@pytest.mark.parametrize("version", [
+    "0.0.0",
+    "1.2.3-alpha.1",
+    "1.2.3+build.7",
+    "1.2.3-rc.1+build.7",
+])
+def test_valid_semver_versions_are_accepted(version):
+    payload = manifest([tool()])
+    payload["plugin"]["version"] = version
+    assert validate_manifest(payload)["plugin"]["version"] == version
+
 def test_unsupported_manifest_version_is_rejected():
     assert "$.manifest_version" in errors({**manifest([tool()]), "manifest_version": 2})
 
@@ -131,6 +157,13 @@ def test_component_description_dependencies_and_action_permissions_are_required(
     missing_description = tool()
     del missing_description["description"]
     assert "$.components[0].description" in errors(manifest([missing_description]))
+
+    missing_action_description = tool(actions=[{
+        "id": "run",
+        "name": "Run",
+        "permissions": [],
+    }])
+    assert "$.components[0].actions[0].description" in errors(manifest([missing_action_description]))
 
     missing_dependencies = tool()
     del missing_dependencies["dependencies"]
