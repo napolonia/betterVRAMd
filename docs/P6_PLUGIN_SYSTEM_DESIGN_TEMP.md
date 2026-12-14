@@ -167,9 +167,11 @@ Questions still open:
 - How are action permissions declared by a tool and presented to the user?
 - How are arguments validated, results returned, and failures handled?
 - What limits apply to execution time, output size, retries, and concurrency?
-- Can the user cancel a Tool operation while it is running, and which Tool types support cancellation?
+- Running Tool operations should support **Cancel** where the operation allows graceful cancellation.
+- If an operation does not respond to cancellation or must be stopped immediately, provide a separate **Force Quit** escalation where technically possible.
+- Cancellation/Force Quit of an operation is distinct from shutting down its Tool or Integration component. The existing component Force Shutdown behavior remains a separate lifecycle action.
 
-**Status:** Partially decided: chat-level Tool availability gates whether the model can use a Tool. Web search runs automatically once enabled in the chat. Other Tool actions require user approval by default unless an applicable Always allow approval exists for that chat or configured agent. Resource scopes remain independently enforced. Tool activity is visible, raw results are expandable, and tool calls/results are first-class conversation events.
+**Status:** Partially decided: chat-level Tool availability gates whether the model can use a Tool. Web search runs automatically once enabled in the chat. Other Tool actions require user approval by default unless an applicable Always allow approval exists for that chat or configured agent. Resource scopes remain independently enforced. Tool activity is visible, raw results are expandable, and tool calls/results are first-class conversation events. Running operations should support graceful Cancel where possible, with Force Quit as a separate escalation; both are distinct from component Force Shutdown.
 ### 4. Permissions and security boundaries
 
 - How are tool access and per-action permissions declared, granted, reviewed, and revoked?
@@ -272,6 +274,7 @@ _To be agreed during discussion._
 | 2026-12-14 | Model tool invocation and approval defaults | A Tool unavailable in a chat cannot be used by the model. Web search runs automatically once enabled for the chat, without per-search approval. Other Tool actions require the user's OK before execution by default, unless an applicable Always allow approval exists for that action in the current chat or specific configured agent. Resource scopes remain independently enforced. | Keep the agreed frictionless web-search flow while requiring explicit consent for other actions unless the user has deliberately remembered approval within a bounded scope. |
 | 2026-12-14 | Initial file access scope | The first read-only file access capability is restricted to the betterVRAMd workspace. Additional selected folders or broader filesystem access are deferred until after the foundation is established. | Validate local file access and resource boundaries without widening filesystem access in the first milestone. |
 | 2026-12-14 | Tool activity in conversations | Show tool activity as visible conversation events. Keep raw tool responses hidden by default and let the user expand them in the chat. Tool calls and results are first-class conversation events retained in history, not temporary UI decorations. | Make model activity transparent without cluttering the conversation with raw output, while preserving the execution context needed for continuation and regeneration. |
+| 2026-12-14 | Tool operation cancellation | Provide graceful Cancel for running operations where supported, with Force Quit as a separate escalation when cancellation is ineffective or immediate termination is needed. These operation controls are distinct from shutting down the Tool or Integration component. | Let users stop long-running or stuck work without conflating operation control with component lifecycle management. |
 
 ## Change history
 
@@ -300,3 +303,4 @@ _To be agreed during discussion._
 - 2026-12-14: Clarified model tool invocation and approval defaults: web search runs automatically once enabled in a chat; other Tool actions require the user's OK before execution unless an applicable Always allow approval exists for that action in the current chat or specific configured agent. Resource scopes remain independently enforced.
 - 2026-12-14: Agreed the initial read-only file access capability is limited to the betterVRAMd workspace; additional folders and broader filesystem access follow after the foundation is established.
 - 2026-12-14: Agreed tool activity is visible in the conversation, raw tool responses are hidden by default but expandable on demand, and tool calls/results are first-class conversation events retained in history.
+- 2026-12-14: Agreed running Tool operations should support graceful Cancel where possible, with Force Quit as a separate escalation when cancellation is ineffective or immediate termination is needed. These controls are distinct from component Force Shutdown.
