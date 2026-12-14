@@ -409,21 +409,24 @@ User-reported focused validation after the schema-v9 migration and assistant-ans
 - Thinking/reasoning and final-answer channels do not stream separately as they do during normal chat.
 - Demo-mode Regenerate is explicitly out of scope. The user only wants the real-model path addressed.
 
-**Source trace so far:**
+**Source trace and implementation:**
 - Normal chat submission uses `streamChatCompletion()` against scheduler-backed `/v1/chat/completions` SSE, with token and channel-event callbacks and normal active-request tracking.
-- Regenerate/Retry currently POSTs to `/v1/requests/{request_id}/retry`, then calls `monitorRetriedConversationRequest(...)` to poll and refresh the saved conversation after completion.
-- The retry path does not join the normal SSE stream consumer or register the retried request in `activeChatRequests`. This explains the missing incremental UI updates and likely contributes to the stale top-bar model state.
-- The retry endpoint is already responsible for creating a new scheduler request/attempt. Do not replace it with a fresh chat submission unless the API/database contract proves that this preserves logical-turn identity and attempt history.
-- `VRAMDManager.retry_request()` reconstructs the original scheduler input/options and submits a fresh attempt, but does not expose token/event callback parameters. The regular manager execution path has token/event callbacks; queue-backed submissions instead use a separate progress-callback registry. A retry stream therefore needs a request-scoped server-side event attachment that does not resubmit or duplicate the durable turn. Inspect worker callback ownership, event retention, cancellation, disconnect, and persistence semantics before choosing an SSE retry endpoint or subscription route.
+- Message-level Regenerate/Retry now uses `/v1/requests/{request_id}/retry/stream`; the original JSON `/retry` endpoint remains intact for the queue drawer.
+- The retry-aware SSE route reuses the existing completion SSE serializer and queue relay. It calls `VRAMDManager.retry_request()` rather than submitting a new chat turn.
+- `VRAMDManager.retry_request()` now forwards an optional progress callback. The queue relay accepts a retry submission operation, registers the request-scoped event subscriber, links the new request ID to the original durable user message, and restores the original queued conversation context inside the submission hook before queue workers are woken.
+- The retry is still a separate scheduler request and persisted assistant attempt attached to the original user message. The worker remains responsible for terminal persistence; the stream route does not create another user message or duplicate assistant persistence.
+- The WebUI reuses `streamChatCompletion()` and its existing SSE consumer with a retry endpoint override. It creates a new assistant attempt node, registers it in `activeChatRequests`, streams final content and reasoning separately, exposes cancellation/status, refreshes runtime status during lifecycle progress, and reloads the durable conversation when the attempt ends.
+- The polling helper `monitorRetriedConversationRequest()` has been removed from the message-level Regenerate/Retry flow. Demo-mode Regenerate remains out of scope.
 
 **Required implementation contract:**
-- [ ] Keep Regenerate and Retry attached to the same logical user turn and conversation; preserve each attempt's request ID, result, generation metadata, and attempt selector.
-- [ ] Reuse the normal streaming UI lifecycle for the retried scheduler request, including queued/preparing/running status, active model/top-bar updates, incremental tokens, distinct reasoning/final channels, cancellation, terminal handling, and refresh/persistence.
-- [ ] Inspect scheduler event retention/subscription and retry endpoint semantics before choosing whether to add an SSE subscription endpoint or adapt the existing chat stream route. Do not duplicate the user message or create a new conversation.
-- [ ] Add focused API/Node regressions for streamed retry events, active-request registration/top-bar state, separate reasoning/final channel updates, and preservation of alternative attempts.
+- [x] Keep Regenerate and Retry attached to the same logical user turn and conversation; preserve separate attempt request IDs, persisted results/metadata, and the attempt selector.
+- [x] Reuse the normal SSE consumer and active-request lifecycle for streamed retry output, including progress, incremental final content, separate reasoning, cancellation, terminal handling, and refresh/persistence.
+- [x] Preserve the existing queue drawer JSON retry endpoint; message-level streaming retry registers its subscriber and original-turn association before queue-worker wake.
+- [x] Add focused API and Node regressions for streamed retry events, subscriber/request linking, and WebUI streaming wiring.
+- [ ] Run the focused Python API/manager and Node interaction tests; resolve any failures. No test pass is claimed yet.
 - [ ] User browser acceptance with a real model when the runtime is available. Do not request GPU/model loading while the user's hardware is unavailable.
-- **Status:** OPEN, source diagnosis recorded; implementation not yet started. Demo mode is excluded.
+- **Status:** IMPLEMENTED IN SOURCE, FOCUSED VALIDATION PENDING. Demo mode is excluded.
 
 | Date | Area | Finding / evidence | Decision |
 |---|---|---|---|
-| 2026-12-13 | Real-model Regenerate | Polling-based retry monitor bypasses the normal SSE streaming and active-request lifecycle. | Implement a retry-aware streaming subscription while retaining the existing scheduler retry and same-conversation attempt semantics. |
+| 2026-12-14 | Real-model Regenerate | Polling-based retry monitor bypassed normal SSE streaming and active-request tracking. | Added retry-aware SSE streaming while retaining the original scheduler retry, same-turn persistence, and queue drawer JSON route. Focused tests authored; execution and real-model browser acceptance remain pending. |
