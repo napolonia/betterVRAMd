@@ -1804,9 +1804,21 @@ class LifecycleController:
                     )
 
             wake_failed = False
-            retained_layers = getattr(self, "_model_gpu_layers", {}).get(
-                name, self._active_gpu_layers
-            )
+            # Resolve placement from this model's retained worker. Falling
+            # back to the currently active model's layer count can misclassify
+            # a sleeping GPU worker as CPU-only after switching from a
+            # CPU-only model (whose active layer count is zero).
+            retained_layers = getattr(self, "_model_gpu_layers", {}).get(name)
+            if retained_layers is None and worker is not None:
+                worker_layers = getattr(worker, "_gpu_layers", None)
+                if (
+                    isinstance(worker_layers, int)
+                    and not isinstance(worker_layers, bool)
+                    and worker_layers >= 0
+                ):
+                    retained_layers = worker_layers
+            if retained_layers is None and name == self._active_model:
+                retained_layers = self._active_gpu_layers
             if (
                 worker is not None
                 and worker.is_running
@@ -1848,6 +1860,8 @@ class LifecycleController:
                         self._active_model = name
                         self._active_gpu_layers = 0
                         self._active_gpu_policy = retained_policy
+                        self._model_gpu_layers[name] = 0
+                        self._model_gpu_policy[name] = retained_policy
                         self._touch_model(name)
                         return worker.backend
                     except Exception as wake_error:
@@ -1886,6 +1900,8 @@ class LifecycleController:
                             self._active_model = name
                             self._active_gpu_layers = retained_layers
                             self._active_gpu_policy = retained_policy
+                            self._model_gpu_layers[name] = retained_layers
+                            self._model_gpu_policy[name] = retained_policy
                             if admission_profile is not None:
                                 if current_estimate.gpu_layers != admission_profile["gpu_layers"]:
                                     raise RuntimeError(
