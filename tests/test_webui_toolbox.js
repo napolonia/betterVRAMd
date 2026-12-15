@@ -47,3 +47,14 @@ test("Toolbox removes the retired descriptor-only messaging and exposes mock fix
   assert.match(css, /\.toolbox-runtime-panel/);
   assert.match(css, /\.plugin-component-list/);
 });
+
+
+test("Toolbox submenu targets use the current anchored sections", () => {
+  for (const id of ["tools-install", "tools-installed", "tools-availability"]) {
+    assert.match(html, new RegExp(`id="${id}"`));
+    assert.match(html, new RegExp(`data-view-anchor="${id}"`));
+  }
+  assert.match(app, /const toolboxSections = \["tools-install", "tools-installed", "tools-availability"\]/);
+  assert.doesNotMatch(app, /tools-discover|tools-registry|tools-manage/);
+  assert.doesNotMatch(app, /byId\(id\)\.hidden = id !== selectedToolsView/);
+});
