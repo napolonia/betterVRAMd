@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 31: Trusted Model Tool Catalog
 
-**Status:** Implemented, pending user validation  
+**Status:** Implemented and user-validated  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 30 Structured Model Tool-Call Transport
 
@@ -20,14 +20,14 @@ Create a trusted, per-chat snapshot of model-facing Tool definitions from curren
 
 ## Focused validation
 
-Run locally:
+User-run validation on 2026-12-15:
 
-```bash
-.venv/bin/python -m pytest tests/test_plugin_model_tool_catalog.py -q
-.venv/bin/python -m compileall -q vramd/plugins/model_tool_catalog.py
+```text
+tests/test_plugin_model_tool_catalog.py -q
+6 passed in 0.69s
 ```
 
-Do not run the full repository suite for this slice.
+The focused test suite passed. The compileall command was not included in the reported result; no full repository suite was run.
 
 ## Boundaries
 
