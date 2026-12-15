@@ -167,9 +167,13 @@ def build_sandbox_bootstrap_argv(
         raise SandboxBootstrapError("Credential descriptor must be an integer >= 3.")
 
     app_package = _real_directory(application_package, label="Application package directory")
-    runtime = tuple(_real_directory(item, label="Runtime root") for item in runtime_roots)
-    if not runtime:
+    raw_runtime_roots = tuple(runtime_roots)
+    if not raw_runtime_roots:
         raise SandboxBootstrapError("At least one runtime root is required.")
+    try:
+        runtime = tuple(_real_directory(item, label="Runtime root") for item in raw_runtime_roots)
+    except SandboxBootstrapError as exc:
+        raise SandboxBootstrapError("Runtime roots must be existing absolute real directories.") from exc
     effective = _with_bootstrap_read_grants(
         policy, application_package=app_package, runtime_roots=runtime
     )
