@@ -129,6 +129,15 @@ enabled = true
 auto_discover = false
 supported_formats = ["gguf"]
 
+[plugins]
+# Plugin process execution is experimental and remains disabled unless explicitly enabled.
+runtime_enabled = false
+# Private per-plugin storage roots. The application creates 0700 plugin subdirectories.
+data_directory = "~/.local/share/vramd/plugin-data"
+workspace_directory = "~/.local/share/vramd/plugin-workspaces"
+# Optional administrator-provided delegated cgroup v2 subtree. Never auto-created or delegated.
+# cgroup_root = "/sys/fs/cgroup/bettervramd"
+
 # ============================================================
 # API (FUTURE)
 # ============================================================
