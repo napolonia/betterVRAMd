@@ -51,7 +51,7 @@ def bundle(values=None):
 
 
 def test_binary_frame_round_trips_context_and_secret_bytes_without_json():
-    credentials = bundle({"api_token": b"private-token", "client.pem": b"\\x00\\x01binary"})
+    credentials = bundle({"api_token": b"private-token", "client.pem": bytes([0, 1]) + b"binary"})
     frame = encode_credential_frame(
         plugin_id="provider.plugin",
         component_id="search",
@@ -61,7 +61,7 @@ def test_binary_frame_round_trips_context_and_secret_bytes_without_json():
 
     plugin_id, component_id, instance_id, values = decode_credential_frame(frame)
     assert (plugin_id, component_id, instance_id) == ("provider.plugin", "search", "primary")
-    assert values == {"api_token": b"private-token", "client.pem": b"\\x00\\x01binary"}
+    assert values == {"api_token": b"private-token", "client.pem": bytes([0, 1]) + b"binary"}
     assert b"private-token" in frame
     assert b'"api_token"' not in frame
     with pytest.raises(CredentialChannelError) as wrong_recipient:
