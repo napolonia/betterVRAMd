@@ -218,6 +218,19 @@ def build_bubblewrap_command(
     args.extend(("--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--clearenv"))
     created: set[str] = {"/", "/proc", "/dev", "/tmp"}
 
+    # Ubuntu and other merged-/usr systems expose the ELF loader through
+    # /lib and /lib64 symlinks into /usr. The sandbox intentionally mounts
+    # only trusted runtime roots, so recreate only these exact conventional
+    # aliases when the host uses them. This avoids mounting a symlink (which
+    # is rejected by _trusted_directory) or exposing the host filesystem.
+    for alias, target in (("/lib", "/usr/lib"), ("/lib64", "/usr/lib64")):
+        alias_path = Path(alias)
+        try:
+            if alias_path.is_symlink() and alias_path.resolve(strict=True) == Path(target):
+                args.extend(("--symlink", target.lstrip("/"), alias))
+        except OSError:
+            continue
+
     # Create empty destination parent directories first, then mount only
     # explicitly approved roots. No host home, /run, D-Bus, or session tree is
     # mounted implicitly.
