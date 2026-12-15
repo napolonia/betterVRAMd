@@ -133,8 +133,8 @@ from vramd.plugins.landlock import apply_landlock_policy
 from vramd.plugins.seccomp import apply_seccomp_policy
 from vramd.plugins.unix_credential_channel import announce_unix_credential_channel
 
-# Install filesystem restrictions before syscall restrictions. Do not import
-# or execute plugin code until both have succeeded.
+# Load all trusted bootstrap modules before installing irreversible controls.
+# Plugin code itself is not imported or executed until both controls succeed.
 apply_landlock_policy(policy)
 apply_seccomp_policy(policy)
 
