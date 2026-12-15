@@ -171,7 +171,7 @@ class PluginRuntimeService:
             "state": state.value,
             "pid": host.pid if state == PluginProcessState.RUNNING else None,
             "exit_code": host.exit_code,
-            "failure": host.failure,
+            "failure": "Plugin process failed. Check application logs." if host.failure else None,
         }
 
     def is_active(self, plugin_id: str) -> bool:
