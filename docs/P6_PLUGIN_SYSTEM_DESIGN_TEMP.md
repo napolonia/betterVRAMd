@@ -952,7 +952,7 @@ Tracked in `docs/P6_IMPLEMENTATION_SLICE_31_TEMP.md`. Status: implemented and us
 Slice 35 will connect explicit user decisions to the durable `awaiting_approval` Tool event. The API will accept only the approval request ID, event ID, and decision; action identity and arguments must be derived from the event. It will verify request/event pairing before consuming or remembering approval, then execute Allow once or Remember through the existing trusted invocation path, or cancel the event on Deny. Availability is rechecked and decisions are single-use. The model loop remains paused after action completion; model-response resumption and WebUI approval/activity rendering are explicit later work. Plan: `docs/P6_IMPLEMENTATION_SLICE_35_TEMP.md`.
 
 
-### Slice 35 implementation update: approval-gated Tool continuation (validation pending)
+### Slice 35 reconciliation: approval-gated Tool continuation (user-validated)
 
 - Added event-bound approval identity. Pending approvals and one-time tokens now include the exact durable Tool event ID as well as action identity, chat scope, and permission fingerprint.
 - Added atomic context-bound Allow once, Remember, and Deny authorization operations. Mismatched event IDs are rejected without consuming the pending approval.
@@ -960,6 +960,10 @@ Slice 35 will connect explicit user decisions to the durable `awaiting_approval`
 - Allow once and Remember recheck current Tool availability and invoke the same event through the existing trusted invocation path. Deny transitions the event from `awaiting_approval` to `cancelled` without invoking runtime.
 - Added exact Tool event lookup in the conversation database and focused tests in `tests/test_plugin_approval_resolution.py`.
 - Implementation commits: `9e6a6d5`, `06ad036`, `6416b10`, `8c76a06`, `d34b8a8`, `6569e8e`, `e84bd46`, `d96a5b7`; focused tests: `e0c8bf5`, `4ebcbe4`, `2cec196`, `4c0ac5b`, `e43b12b`.
-- User validation is pending.
+- User validation on 2026-12-15: approval-resolution and action-authorization suites — **24 passed in 1.00s**; plugin API tests — **21 passed, 174 deselected in 11.46s**. The chat-scoped revoke UUID validation regression was fixed in commit `a3111080` by using the existing scope-identifier validator.
 
-**Current result:** Slice 35 implementation is committed; run focused approval-resolution, authorization, invocation-event, and database tests before marking it complete. Model-loop resumption and WebUI approval/activity rendering remain explicit non-goals of this slice.
+**Result:** Slice 35 is implemented and user-validated. The model loop remains paused after approval; Slice 36 implements trusted continuation and streamed model resumption. WebUI approval/activity rendering remains separate work.
+
+### Slice 36 plan: resume chat after Tool approval
+
+Slice 36 captures the exact server-owned loop state when a Tool call pauses for approval. Allow once or Remember will resolve the exact durable Tool event and return an opaque, single-use continuation handle. A dedicated streaming continuation endpoint will claim that handle, append the approved Tool result to the original assistant Tool-call protocol message, build a fresh Tool catalog/request snapshot, and resume the same bounded turn. Deny never resumes. Continuation state is bounded and expiring in memory; process restart invalidates it rather than reconstructing executable state from client input. Full plan: `docs/P6_IMPLEMENTATION_SLICE_36_TEMP.md`.
