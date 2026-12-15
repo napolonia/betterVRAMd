@@ -33,7 +33,7 @@ and restart the API. The Linux Bubblewrap sandbox must be available; there is
 no unsandboxed fallback. If runtime startup reports that the sandbox is
 unavailable, stop there rather than weakening the sandbox.
 
-## Enable and test in the WebUI
+## Test directly without model inference
 
 1. Open **Toolbox → Installed plugins** and refresh. Confirm `mock-test-tool`
    appears with status **Installed**.
@@ -42,32 +42,31 @@ unavailable, stop there rather than weakening the sandbox.
 3. In **Toolbox → Global Tool availability**, enable **Test Tool**.
 4. Open a saved conversation and select **Configure → Tools**. Activate
    **Test Tool** for that conversation.
-5. Ask the model:
+5. Return to **Toolbox → Installed plugins** and find **Run a plugin action
+   directly**.
+6. Select **Mock Test Tool → Test Tool → Echo test input**. The JSON arguments
+   are prefilled. Select **Run action**.
+7. Approve the action with **Allow once**. Confirm the result is shown in
+   Toolbox and a Tool event is recorded in the selected conversation.
+8. Select **Return a controlled test failure** and run it to verify the failure
+   path is displayed without any model follow-up.
 
-   > Use the Test Tool to echo the message "hello from the WebUI" with label "smoke-test". Show me the returned result.
+This direct test bypasses model inference only. It still uses the selected
+conversation's global and chat Tool availability, manifest-declared action
+schema validation, the normal approval service, sandboxed runtime, JSON-RPC
+transport and durable Tool-event recording. It is not a browser-to-plugin
+connection or an authorization bypass.
 
-6. Inspect the approval card. Try **Deny**, then repeat and try **Allow once**.
-7. Repeat and choose **Always allow in this chat** to verify chat-scoped
-   remembered approval.
-8. Ask the model to use **Return a controlled test failure** to verify failed
-   Tool activity and model follow-up.
-9. Reload the conversation and confirm historical events are display-only.
+## Optional model-driven test
 
-The normal chat path exercises the installed manifest, global availability,
-chat activation, action authorization, sandboxed runtime, JSON-RPC transport,
-durable Tool events, approval continuation, and model follow-up. The Toolbox
-does not expose a test-only action endpoint or bypass normal approval.
+To test the complete model Tool-call loop after direct execution succeeds, ask
+the model:
 
-## CLI fallback
+> Use the Test Tool to echo the message "hello from the WebUI" with label "smoke-test". Show me the returned result.
 
-For scripted setup, the activation helper can still start the fixture, enable
-its Tool globally, and activate it for one saved conversation:
-
-```bash
-.venv/bin/python scripts/activate_mock_test_tool.py --conversation-id YOUR_CONVERSATION_ID
-```
-
-This is optional; the WebUI flow above is the primary manual test path.
+Approve the requested action and inspect the Tool event and model follow-up.
+Choose **Return a controlled test failure** in a separate prompt to test the
+failed-action path.
 
 ## Remove
 
