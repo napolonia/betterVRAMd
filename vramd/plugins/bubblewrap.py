@@ -72,6 +72,7 @@ def build_bubblewrap_command(
     plugin_workspace: str | os.PathLike[str],
     environment: Mapping[str, str] | None = None,
     credential_fd: int | None = None,
+    bootstrap_argv: Sequence[str] | None = None,
 ) -> tuple[str, ...]:
     """Build a minimal Bubblewrap argv for a resolved plugin launch.
 
@@ -136,6 +137,20 @@ def build_bubblewrap_command(
         launch_spec.executable, "-I", "-B", launch_spec.entrypoint
     ):
         raise BubblewrapError("Launch specification arguments do not match the trusted Python runtime contract.")
+    command_argv = launch_spec.argv
+    if bootstrap_argv is not None:
+        command_argv = tuple(bootstrap_argv)
+        if (
+            len(command_argv) != 10
+            or command_argv[0] != launch_spec.executable
+            or command_argv[1:4] != ("-I", "-B", "-c")
+            or not isinstance(command_argv[4], str)
+            or "apply_landlock_policy(policy)" not in command_argv[4]
+            or "apply_seccomp_policy(policy)" not in command_argv[4]
+            or "runpy.run_path(entrypoint, run_name=\"__main__\")" not in command_argv[4]
+            or command_argv[8] != launch_spec.entrypoint
+        ):
+            raise BubblewrapError("Bootstrap arguments do not match the trusted sandbox bootstrap contract.")
     entrypoint = Path(launch_spec.entrypoint)
     if not _is_ancestor(package, entrypoint):
         raise BubblewrapError("Plugin entrypoint must be inside the read-only package mount.")
@@ -188,7 +203,7 @@ def build_bubblewrap_command(
 
     for name, value in sorted(supplied_env.items()):
         args.extend(("--setenv", name, value))
-    args.extend(("--chdir", launch_spec.cwd, "--", *launch_spec.argv))
+    args.extend(("--chdir", launch_spec.cwd, "--", *command_argv))
     return tuple(args)
 
 
