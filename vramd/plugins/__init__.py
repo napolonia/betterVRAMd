@@ -1,4 +1,5 @@
 from .credential_channel import (
+    MAX_CREDENTIAL_DELIVERY_TIMEOUT,
     CredentialChannelError,
     PrivatePluginCredentialChannel,
     decode_credential_frame,
@@ -104,6 +105,7 @@ from .validation import (
 )
 
 __all__ = [
+    "MAX_CREDENTIAL_DELIVERY_TIMEOUT",
     "CredentialChannelError",
     "PrivatePluginCredentialChannel",
     "decode_credential_frame",
