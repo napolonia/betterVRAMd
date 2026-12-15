@@ -41,6 +41,7 @@ class ActionExecutionContext:
     scope_id: str
     tools_enabled: bool
     tool_active: bool
+    tool_event_id: str | None = None
 
     def __post_init__(self) -> None:
         if self.scope_type not in _SCOPE_TYPES:
@@ -49,6 +50,12 @@ class ActionExecutionContext:
             raise ValueError("Invalid execution scope identifier.")
         if type(self.tools_enabled) is not bool or type(self.tool_active) is not bool:
             raise ValueError("Tool availability flags must be booleans.")
+        if self.tool_event_id is not None and (
+            not isinstance(self.tool_event_id, str)
+            or len(self.tool_event_id) != 32
+            or any(char not in "0123456789abcdef" for char in self.tool_event_id)
+        ):
+            raise ValueError("Invalid Tool event identity.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,6 +86,7 @@ class _Pending:
     scope_id: str
     fingerprint: str
     expires_at: float
+    tool_event_id: str | None = None
 
 
 class ActionApprovalStore:
@@ -221,7 +229,8 @@ class ActionAuthorizationService:
             request_id = secrets.token_urlsafe(24)
             self._pending[request_id] = _Pending(
                 plugin_id, component_id, action_id, context.scope_type,
-                context.scope_id, fingerprint, now + PENDING_TTL_SECONDS)
+                context.scope_id, fingerprint, now + PENDING_TTL_SECONDS,
+                context.tool_event_id)
         return ActionAuthorizationDecision(False, "approval_required", ActionApprovalRequest(
             request_id, plugin_id, component_id, action_id, context.scope_type,
             context.scope_id, permissions, int(PENDING_TTL_SECONDS)))
@@ -234,6 +243,73 @@ class ActionAuthorizationService:
         if pending is None:
             raise ActionAuthorizationError("Approval request expired or already used.", code="approval_request_expired")
         return pending
+
+    def _take_request_for_context(
+        self,
+        request_id: str,
+        plugin_id: str,
+        component_id: str,
+        action_id: str,
+        context: ActionExecutionContext,
+    ) -> _Pending:
+        self._identity(plugin_id, component_id, action_id)
+        if not isinstance(context, ActionExecutionContext):
+            raise ActionAuthorizationError(
+                "Trusted execution context required.", code="action_context_required"
+            )
+        _permissions, fingerprint = self._action(plugin_id, component_id, action_id)
+        now = self._clock()
+        with self._lock:
+            self._expire(now)
+            pending = self._pending.get(request_id)
+            if pending is None:
+                raise ActionAuthorizationError(
+                    "Approval request expired or already used.",
+                    code="approval_request_expired",
+                )
+            if (
+                pending.plugin_id != plugin_id
+                or pending.component_id != component_id
+                or pending.action_id != action_id
+                or pending.scope_type != context.scope_type
+                or pending.scope_id != context.scope_id
+                or pending.fingerprint != fingerprint
+                or pending.tool_event_id != context.tool_event_id
+            ):
+                raise ActionAuthorizationError(
+                    "Approval request does not match this Tool event.",
+                    code="approval_request_mismatch",
+                )
+            return self._pending.pop(request_id)
+
+    def approve_once_for_context(
+        self, request_id: str, plugin_id: str, component_id: str,
+        action_id: str, context: ActionExecutionContext,
+    ) -> str:
+        pending = self._take_request_for_context(
+            request_id, plugin_id, component_id, action_id, context
+        )
+        token = secrets.token_urlsafe(32)
+        with self._lock:
+            self._once[token] = pending
+        return token
+
+    def remember_for_context(
+        self, request_id: str, plugin_id: str, component_id: str,
+        action_id: str, context: ActionExecutionContext,
+    ) -> None:
+        pending = self._take_request_for_context(
+            request_id, plugin_id, component_id, action_id, context
+        )
+        self._store.remember(pending)
+
+    def deny_for_context(
+        self, request_id: str, plugin_id: str, component_id: str,
+        action_id: str, context: ActionExecutionContext,
+    ) -> None:
+        self._take_request_for_context(
+            request_id, plugin_id, component_id, action_id, context
+        )
 
     def approve_once(self, request_id: str) -> str:
         pending = self._take_request(request_id)
@@ -259,6 +335,7 @@ class ActionAuthorizationService:
         return (pending.plugin_id == plugin_id and pending.component_id == component_id
                 and pending.action_id == action_id and pending.scope_type == context.scope_type
                 and pending.scope_id == context.scope_id and pending.fingerprint == fingerprint
+                and pending.tool_event_id == context.tool_event_id
                 and context.tools_enabled and context.tool_active)
 
     def revoke(self, plugin_id: str, component_id: str, action_id: str,
