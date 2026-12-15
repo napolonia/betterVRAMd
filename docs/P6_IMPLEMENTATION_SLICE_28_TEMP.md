@@ -44,12 +44,12 @@ Add durable, first-class Tool activity records to conversation history. A Tool c
 - [x] Add lifecycle transition validation and terminal-state protection.
 - [x] Include Tool events in conversation history.
 - [x] Mark unfinished events interrupted during API startup recovery.
-- [x] Add focused database and API startup-recovery tests.
+- [x] Add focused database and API startup-recovery tests, including valid lifecycle transitions and older-schema migration recovery.
 - [ ] User-run validation.
 
 ## Implementation notes
 
-- Added `tool_events` with a cascading foreign key to conversations and indexes for conversation history and request correlation.
+- Added `tool_events` with a cascading foreign key to conversations and indexes for conversation history and request correlation. Table/index creation uses `IF NOT EXISTS`, so migration recovery is safe if the table already exists while an older schema version is being reconciled.
 - New events accept only non-terminal initial states. Updates must follow the explicit transition graph.
 - Results and errors are stored separately. A failed/interrupted event receives a safe default error when none is supplied.
 - `get_conversation` now returns `tool_events` ordered by creation time and event ID, independently of message ordering.
