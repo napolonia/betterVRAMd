@@ -42,6 +42,8 @@ class WindowsCredentialBackend:
         self._api.CredReadW.restype = wintypes.BOOL
         self._api.CredDeleteW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD]
         self._api.CredDeleteW.restype = wintypes.BOOL
+        self._api.CredEnumerateW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(ctypes.POINTER(ctypes.POINTER(_CREDENTIALW)))]
+        self._api.CredEnumerateW.restype = wintypes.BOOL
         self._api.CredFree.argtypes = [ctypes.c_void_p]
         self._api.CredFree.restype = None
 
@@ -50,7 +52,16 @@ class WindowsCredentialBackend:
         return f"{_SERVICE}/plugin/{plugin_id}/{reference}"
 
     def status(self) -> CredentialStatus:
-        return CredentialStatus(True, self.provider, "available", "Windows Credential Manager API is available.")
+        count = wintypes.DWORD()
+        credentials = ctypes.POINTER(ctypes.POINTER(_CREDENTIALW))()
+        if self._api.CredEnumerateW(f"{_SERVICE}/*", 0, ctypes.byref(count), ctypes.byref(credentials)):
+            if credentials:
+                self._api.CredFree(credentials)
+            return CredentialStatus(True, self.provider, "available", "Windows Credential Manager is available.")
+        code = ctypes.get_last_error()
+        if code == _ERROR_NOT_FOUND:
+            return CredentialStatus(True, self.provider, "available", "Windows Credential Manager is available.")
+        return CredentialStatus(False, self.provider, "unavailable", "Windows Credential Manager is unavailable.")
 
     def store(self, plugin_id: str, reference: str, label: str, secret: bytes) -> None:
         blob = (ctypes.c_ubyte * len(secret)).from_buffer_copy(secret)
