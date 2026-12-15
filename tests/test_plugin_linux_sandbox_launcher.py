@@ -460,8 +460,7 @@ time.sleep(60)
             time.sleep(0.02)
         assert worker_pid is not None, "plugin worker process did not become visible"
         connection.kill()
-        with pytest.raises(TimeoutError):
-            connection.wait(timeout=0.01)
+        assert connection.wait(timeout=5) != 0
     finally:
         if connection.poll() is None:
             connection.kill()
