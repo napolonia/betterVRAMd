@@ -617,3 +617,14 @@ The reusable `validate_integration_config` API validates JSON-compatible non-sec
 User-run validation on 2026-12-15: `tests/test_plugin_config_schema.py tests/test_plugin_manifest.py` — **49 passed in 0.40s**.
 
 This completes the schema contract and standalone value validator only. Slice 14 persistence does not yet automatically validate stored configuration against the schema; defaults, schema/version migrations, configuration UI/API, per-chat configuration-value overlays, credential binding/delivery, and Integration connections/adapters remain outstanding.
+
+
+## Slice 16 implementation note — 2026-12-15
+
+Slice 16 connects the Slice 15 JSON Schema contract to the Slice 14 Integration configuration lifecycle. The component catalog now exposes each Integration component's validated `config_schema`. `IntegrationConfigStore.put_instance` applies declared defaults explicitly to a copied configuration, validates the resulting value against the schema, rechecks the existing secret-key boundary, and only then persists it. Existing values are never overwritten by defaults. Default application is separate from validation and does not mutate caller-owned input.
+
+`list_instances` validates stored configuration against the current component schema without writing changes. When a later schema change invalidates a stored value, the record is returned with `config_valid=False` and path-specific `config_issues`; the original persisted data is preserved. Invalid configurations cannot be newly selected, and a previously selected invalid instance resolves as unavailable with `configuration_invalid`. A caller can explicitly replace/fix the configuration through `put_instance`; no automatic migration or repair occurs.
+
+Components without a schema retain the previous Slice 14 behavior. Secret-like keys remain prohibited, including in schema defaults; opaque credential references remain the only supported pointer to separately stored secrets. No UI/API, per-chat configuration-value overlays, schema migration/version pinning, credential delivery, connection adapters, or plugin execution is added.
+
+Implementation: `vramd/plugins/components.py`, `vramd/plugins/config_schema.py`, and `vramd/plugins/integration_config.py`; focused coverage in `tests/test_plugin_integration_config.py` and `tests/test_plugin_config_schema.py`. See `docs/P6_IMPLEMENTATION_SLICE_16_TEMP.md`. User validation is pending.
