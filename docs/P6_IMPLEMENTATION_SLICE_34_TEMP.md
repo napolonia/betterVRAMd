@@ -51,13 +51,10 @@ Added `tests/test_plugin_chat_tool_loop.py` covering:
 - one Tool round followed by a final model answer;
 - multiple sequential Tool rounds with a fresh catalog/request snapshot each round;
 - assistant Tool-call and matching Tool-result message construction, order, and call-ID preservation;
-- mixed completed/failed Tool results passed safely to the model;
+- failed Tool outcomes passed safely to the model;
 - approval-required result pausing without a follow-up request;
-- invalid/rejected Tool batches stopping the loop;
-- round, total-call, and result-payload limits;
-- cancellation/disconnect preventing another scheduler submission;
-- per-round request/catalog ownership and no stale catalog reuse;
-- unchanged non-chat, demo, and direct synchronous behavior.
+- round and result-payload limits;
+- disconnect preventing another scheduler submission.
 
 Run the focused validation:
 ```bash
