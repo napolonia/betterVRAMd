@@ -4101,9 +4101,12 @@
       }),
     });
     const resolved = response.data || {};
+    const resolvedStatus = resolved.tool_event?.status
+      || (approval.decision === "deny" ? "cancelled" : "completed");
+    if (eventNode) eventNode.dataset.toolEventStatus = resolvedStatus;
+    const status = eventNode?.querySelector(".chat-tool-event-status");
+    if (status) status.textContent = resolvedStatus.replaceAll("_", " ");
     if (approval.decision === "deny") {
-      const status = eventNode?.querySelector(".chat-tool-event-status");
-      if (status) status.textContent = "cancelled";
       eventNode?.querySelector(".chat-tool-approval")?.remove();
       notice("Tool action denied.");
       return;
@@ -4111,10 +4114,14 @@
     const handle = resolved.continuation_handle;
     eventNode?.querySelector(".chat-tool-approval")?.remove();
     if (typeof handle !== "string" || !handle) {
-      const message = addText(eventNode, "p",
+      addText(eventNode, "p",
         "The action was approved, but this paused response is no longer available. You can continue the conversation with a new message.",
         "chat-tool-continuation-unavailable");
-      return message;
+      if (activeConversationId === conversationId) {
+        await loadSavedConversation(conversationId, false, "replace");
+        await refreshConversationHistory();
+      }
+      return;
     }
     let answer = "";
     let thinking = "";
