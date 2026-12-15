@@ -1977,6 +1977,25 @@ class BetterVRAMdAPI:
                     ]
                     if payload["client_message_id"] not in queued_context_client_message_ids:
                         queued_context_client_message_ids.append(payload["client_message_id"])
+                # Only persistent chat turns have an application-owned conversation
+                # scope. Build a fresh catalog at admission; retries get a new
+                # snapshot rather than inheriting stale installation/availability.
+                tool_catalog = None
+                if is_chat and owner._worker_enabled:
+                    catalog_conversation_id = (
+                        original_context.get("conversation_id")
+                        if isinstance(original_context, dict)
+                        else (
+                            conversation_turn["user_message"]["conversation_id"]
+                            if conversation_turn is not None else None
+                        )
+                    )
+                    if isinstance(catalog_conversation_id, str) and catalog_conversation_id:
+                        tool_catalog = owner._build_chat_tool_catalog(
+                            catalog_conversation_id
+                        )
+                        if tool_catalog.definitions:
+                            options["tools"] = list(tool_catalog.definitions)
                 self.send_response(200)
                 self.send_header("X-Request-ID", self._request_id)
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -2209,6 +2228,7 @@ class BetterVRAMdAPI:
                             options=options,
                             priority=priority,
                             on_request_started=request_started,
+                            tool_catalog=tool_catalog,
                             conversation_context=(
                                 original_context
                                 if (retry_request is not None or persisted_retry)
