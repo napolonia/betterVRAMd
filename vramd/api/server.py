@@ -4277,7 +4277,8 @@ class BetterVRAMdAPI:
                             }
 
                     except PluginRuntimeError as exc:
-                        raise ApiRequestError(409, str(exc), exc.code) from exc                if path.startswith("/v1/plugins/") and path.endswith("/config"):
+                        raise ApiRequestError(409, str(exc), exc.code) from exc
+                if path.startswith("/v1/plugins/") and path.endswith("/config"):
                     plugin_id = unquote(path[len("/v1/plugins/"):-len("/config")].rstrip("/"))
                     if not plugin_id or "/" in plugin_id:
                         raise ApiRequestError(400, "Invalid plugin id.")
@@ -4411,7 +4412,8 @@ class BetterVRAMdAPI:
                             }
 
                     except PluginRuntimeError as exc:
-                        raise ApiRequestError(409, str(exc), exc.code) from exc                if path.startswith("/v1/library/"):
+                        raise ApiRequestError(409, str(exc), exc.code) from exc
+                if path.startswith("/v1/library/"):
                     file_id = unquote(path[len("/v1/library/"):])
                     if not file_id or "/" in file_id:
                         raise ApiRequestError(400, "Invalid Library file ID.")
