@@ -36,6 +36,26 @@ def test_spawn_transaction_inherits_credential_fd_and_authenticates_reported_chi
         launched.process.wait(timeout=2)
 
 
+def test_spawn_transaction_authenticates_kernel_sender_when_status_pid_is_supervisor():
+    source = (
+        "import json, os, socket, sys; "
+        "endpoint = socket.socket(fileno=int(sys.argv[1])); "
+        "os.write(int(sys.argv[2]), b'{\\"child-pid\\":1}\\n'); "
+        "endpoint.sendmsg([b'BVRCH1\\x00example.plugin']); "
+    )
+
+    launched = spawn_bubblewrap_plugin(
+        "example.plugin",
+        lambda fd, status_fd: (sys.executable, "-c", source, str(fd), str(status_fd)),
+    )
+    try:
+        assert launched.plugin_pid == launched.credential_channel.pid
+        assert launched.plugin_pid != 1
+    finally:
+        launched.close_channel()
+        launched.process.wait(timeout=2)
+
+
 def test_spawn_transaction_rejects_missing_bubblewrap_child_status():
     with pytest.raises(LinuxPluginLaunchError, match="child PID"):
         spawn_bubblewrap_plugin(
