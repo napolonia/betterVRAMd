@@ -116,7 +116,7 @@ Run after pulling the implementation commits:
 
 ```bash
 .venv/bin/python -m pytest tests/test_plugin_runtime_service.py tests/test_plugin_host.py -q
-.venv/bin/python -m pytest tests/test_api_server.py -k plugin_runtime -q
+.venv/bin/python -m pytest tests/test_api_server.py -k 'plugin_runtime or plugin_package_mutations' -q
 .venv/bin/python -m pytest tests/test_cli_config.py -q
 ```
 
@@ -127,7 +127,7 @@ Also run syntax checks:
 ```
 
 - [ ] Runtime service and host lifecycle tests pass.
-- [ ] Runtime API route tests pass.
+- [ ] Runtime API route and active-package-mutation guard tests pass.
 - [ ] Config parsing/default tests pass.
 - [ ] Existing real Bubblewrap acceptance tests remain green.
 - [ ] Review runtime startup/shutdown behavior on the target WSL environment before enabling `plugins.runtime_enabled`.
