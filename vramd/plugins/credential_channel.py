@@ -27,6 +27,7 @@ MAX_CREDENTIAL_COUNT = 64
 MAX_CREDENTIAL_VALUE_BYTES = 2500
 MAX_CREDENTIAL_FRAME_BYTES = 256 * 1024
 DEFAULT_CREDENTIAL_DELIVERY_TIMEOUT = 5.0
+MAX_CREDENTIAL_DELIVERY_TIMEOUT = 30.0
 
 
 class CredentialChannelError(RuntimeError):
@@ -188,12 +189,15 @@ def deliver_integration_credentials(
     try:
         if isinstance(expected_pid, bool) or not isinstance(expected_pid, int) or expected_pid <= 0:
             raise CredentialChannelError("invalid_process_binding", "Expected plugin process identity is invalid.")
-        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
-            raise CredentialChannelError("invalid_delivery_timeout", "Credential delivery timeout must be positive.")
+        if (isinstance(timeout, bool) or not isinstance(timeout, (int, float))
+                or timeout <= 0 or timeout > MAX_CREDENTIAL_DELIVERY_TIMEOUT):
+            raise CredentialChannelError("invalid_delivery_timeout", "Credential delivery timeout is outside the permitted range.")
         ref = credentials.instance_ref
         if ref is None:
             raise CredentialChannelError("missing_credential_context", "Credential bundle has no Integration instance context.")
-        if channel.plugin_id != ref.component.plugin_id or channel.pid != expected_pid:
+        channel_pid = channel.pid
+        if (isinstance(channel_pid, bool) or not isinstance(channel_pid, int) or channel_pid <= 0
+                or channel.plugin_id != ref.component.plugin_id or channel_pid != expected_pid):
             raise CredentialChannelError("credential_channel_mismatch", "Private channel is not bound to the owning plugin process.")
         frame = encode_credential_frame(
             plugin_id=ref.component.plugin_id,
@@ -224,6 +228,7 @@ def deliver_integration_credentials(
 __all__ = [
     "DEFAULT_CREDENTIAL_DELIVERY_TIMEOUT",
     "MAX_CREDENTIAL_COUNT",
+    "MAX_CREDENTIAL_DELIVERY_TIMEOUT",
     "MAX_CREDENTIAL_FRAME_BYTES",
     "MAX_CREDENTIAL_VALUE_BYTES",
     "CredentialChannelError",
