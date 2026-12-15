@@ -33,6 +33,7 @@ class LinuxSandboxCapabilities:
     cgroup2_controllers: tuple[str, ...]
     failure_code: str | None = None
     namespace_error: str | None = None
+    namespace_error: str | None = None
 
     @property
     def ready_for_backend(self) -> bool:
