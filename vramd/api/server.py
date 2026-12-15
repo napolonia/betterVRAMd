@@ -3254,7 +3254,11 @@ class BetterVRAMdAPI:
                             emit_event("content", result.text[offset:offset + 18])
                             time.sleep(0.025)
                     elif queued_execution:
-                        priority = payload.get("priority", 0)
+                        priority = (
+                            continuation_snapshot.get("priority", 0)
+                            if continuation_snapshot is not None
+                            else payload.get("priority", 0)
+                        )
                         if isinstance(priority, bool) or not isinstance(priority, int):
                             raise ApiRequestError(400, "'priority' must be an integer.")
                         result = owner._run_queued_stream(
