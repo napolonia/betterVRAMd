@@ -198,7 +198,7 @@ def _read_bubblewrap_child_pid(fd: int, *, timeout: float) -> int:
     deadline = time.monotonic() + timeout
     payload = bytearray()
     try:
-        while b"\\n" not in payload:
+        while b"\n" not in payload:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError("timed out waiting for child status")
@@ -211,7 +211,7 @@ def _read_bubblewrap_child_pid(fd: int, *, timeout: float) -> int:
             payload.extend(chunk)
             if len(payload) > 4096:
                 raise ValueError("Bubblewrap child-status record exceeds the size limit")
-        line = bytes(payload).split(b"\\n", 1)[0]
+        line = bytes(payload).split(b"\n", 1)[0]
         record = json.loads(line.decode("utf-8"))
         child_pid = record.get("child-pid") if isinstance(record, dict) else None
         if isinstance(child_pid, bool) or not isinstance(child_pid, int) or child_pid <= 0:
