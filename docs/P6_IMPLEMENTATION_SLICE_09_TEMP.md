@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 09 — Safe Plugin Package Updates
 
-**Status:** Planned; implementation not started  
+**Status:** Implementation in progress; focused tests authored, not yet user-validated  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** `docs/P6_IMPLEMENTATION_SLICE_08_TEMP.md` (complete, user-validated, reconciled)  
 **Master design:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -49,7 +49,7 @@ Implement the agreed update behavior: updating a plugin replaces its installed p
 9. After the registry commit, remove the old quarantine. If cleanup fails, report update success with cleanup pending; do not roll back the committed new package.
 10. Leave configuration and credentials untouched throughout every success and failure path.
 
-The exact registry metadata policy (whether `installed_at` is refreshed or a separate `updated_at` field is needed) must be settled before implementation. Do not silently change the registry schema in this slice.
+**Decision:** Preserve the original `installed_at` value. Slice 09 does not add `updated_at` or change registry schema version 1. The API route is `PUT /v1/plugins/{plugin_id}/package`, with a `package_base64` JSON field and the existing 16 MiB decoded upload cap.
 
 ## 4. API contract
 
@@ -59,7 +59,7 @@ The exact registry metadata policy (whether `installed_at` is refreshed or a sep
 - Return the installed version and an explicit cleanup/recovery status without exposing filesystem internals beyond an approved recovery state.
 - Preserve existing install, uninstall, list, lookup, and configuration routes.
 
-The exact HTTP method/path and registry timestamp behavior are implementation decisions to confirm against the existing API conventions before coding.
+The update endpoint uses `PUT /v1/plugins/{plugin_id}/package`, matching the existing plugin configuration PUT convention. The response includes the preserved `installed_at`, new version, status, and cleanup-pending state.
 
 ## 5. Failure and recovery behavior
 
@@ -100,6 +100,28 @@ The exact HTTP method/path and registry timestamp behavior are implementation de
 - Schema-driven configuration migration, if ever required.
 - Running-process update coordination after plugin lifecycle exists.
 
-## 9. Changelog
+## 9. Implementation progress — 2026-12-15
 
-- 2026-12-15: Planned as the next narrow plugin-foundation slice after Slice 08. It implements the already-agreed automatic preservation of configuration and credentials during updates; it does not introduce plugin execution or runtime lifecycle.
+Implemented on `vmm-sleep-wake`; focused tests are authored but not yet user-validated.
+
+- Added `PluginRegistry.update_installation`, which atomically changes only the package version and preserves `installed_at`, `install_dir`, and plugin identity.
+- Added SemVer precedence comparison, including prerelease identifiers and build-metadata exclusion.
+- Added a transactional update service using the shared `.bvrplugin-install.lock`, safe staging/materialization, same-root quarantine, guarded rollback, and post-commit cleanup-pending reporting.
+- Update service has no configuration or credential-store dependency and never accesses either store.
+- Added `PUT /v1/plugins/{plugin_id}/package` with strict `package_base64` payload validation, 16 MiB decoded package limit, and stable error/status mapping.
+- Added service tests for successful replacement, SemVer ordering, ID mismatch, invalid packages, lock contention, rollback, recovery preservation, cleanup failure, and symlink safety.
+- Added focused API tests for successful update, mismatch/older-version rejection, and unknown request fields.
+
+Validation is pending. Suggested user-run commands:
+
+```bash
+.venv/bin/python -m pytest tests/test_plugin_updates.py -q
+.venv/bin/python -m pytest tests/test_api_server.py -k plugin_api -q
+```
+
+No plugin code execution, activation, or process lifecycle was introduced.
+
+## 10. Changelog
+
+- 2026-12-15: Planned as the next narrow plugin-foundation slice after Slice 08.
+- 2026-12-15: Implemented the package update transaction, registry version update, and bounded API endpoint; user validation pending.
