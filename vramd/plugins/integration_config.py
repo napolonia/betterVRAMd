@@ -553,13 +553,20 @@ class IntegrationConfigStore:
         return self.usage_tracker.run_if_unused(ref, migrate)
 
     def bind_credential(
-        self, ref: IntegrationInstanceRef, name: str, credential_reference: str
+        self, ref: IntegrationInstanceRef, name: str, credential_reference: str,
+        credential_store: Any,
     ) -> StoredIntegrationInstance:
         """Bind an opaque plugin-owned credential reference to an Integration name."""
         if not isinstance(name, str) or not _CREDENTIAL_NAME.fullmatch(name):
             raise IntegrationConfigError("invalid_credential_name", "Credential binding name is invalid.")
         if not isinstance(credential_reference, str) or not _CREDENTIAL_REFERENCE.fullmatch(credential_reference):
             raise IntegrationConfigError("invalid_credential_reference", "Credential reference is invalid.")
+        try:
+            # This both verifies existence and enforces the Integration plugin's
+            # ownership namespace in PluginCredentialStore.
+            credential_store.retrieve_secret(ref.component.plugin_id, credential_reference)
+        except Exception:
+            raise IntegrationConfigError("credential_reference_unavailable", "Credential reference is unavailable to this Integration plugin.") from None
         with self._lock:
             data = self._read()
             records = [self._instance_record(item) for item in data["instances"]]
