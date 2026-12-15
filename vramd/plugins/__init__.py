@@ -1,5 +1,13 @@
 """Plugin manifest, package inspection, registry, and installation contracts."""
 
+from .configuration import (
+    MAX_PLUGIN_CONFIG_BYTES,
+    MAX_PLUGIN_CONFIG_DEPTH,
+    PluginConfigError,
+    PluginConfigStore,
+    default_plugin_config_root,
+)
+
 from .discovery import (
     DiscoveredPlugin,
     OrphanPluginDirectory,
@@ -35,6 +43,11 @@ from .validation import (
 )
 
 __all__ = [
+    "MAX_PLUGIN_CONFIG_BYTES",
+    "MAX_PLUGIN_CONFIG_DEPTH",
+    "PluginConfigError",
+    "PluginConfigStore",
+    "default_plugin_config_root",
     "DiscoveredPlugin",
     "OrphanPluginDirectory",
     "PluginDiscoveryError",
