@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping
 
 _IDENTIFIER = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
+_SCOPE_IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 _SCOPE_TYPES = frozenset({"chat", "agent"})
 MAX_PENDING_APPROVALS = 256
 PENDING_TTL_SECONDS = 300.0
@@ -44,7 +45,7 @@ class ActionExecutionContext:
     def __post_init__(self) -> None:
         if self.scope_type not in _SCOPE_TYPES:
             raise ValueError("scope_type must be chat or agent.")
-        if not isinstance(self.scope_id, str) or not _IDENTIFIER.fullmatch(self.scope_id):
+        if not isinstance(self.scope_id, str) or not _SCOPE_IDENTIFIER.fullmatch(self.scope_id):
             raise ValueError("Invalid execution scope identifier.")
         if type(self.tools_enabled) is not bool or type(self.tool_active) is not bool:
             raise ValueError("Tool availability flags must be booleans.")
@@ -137,7 +138,7 @@ class ActionApprovalStore:
             return cur.rowcount > 0
 
     def list_for_scope(self, scope_type: str, scope_id: str) -> list[dict[str, Any]]:
-        if scope_type not in _SCOPE_TYPES or not isinstance(scope_id, str) or not _IDENTIFIER.fullmatch(scope_id):
+        if scope_type not in _SCOPE_TYPES or not isinstance(scope_id, str) or not _SCOPE_IDENTIFIER.fullmatch(scope_id):
             raise ValueError("Invalid approval scope.")
         with self._lock, closing(self._connect()) as db:
             rows = db.execute("""
