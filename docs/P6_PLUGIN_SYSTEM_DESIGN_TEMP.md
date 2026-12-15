@@ -551,3 +551,15 @@ User-run validation on 2026-12-15: `tests/test_plugin_host.py` — **15 passed i
 
 Slice 11 establishes lifecycle orchestration only. Process creation, sandbox enforcement, manifest runtime entrypoints, stderr capture policy, heartbeat, concurrent request routing, component discovery, and Tool invocation remain future work.
 
+
+
+## Slice 12 reconciliation — 2026-12-15
+
+Slice 12 adds a pure component catalog and dependency-readiness resolver in `vramd.plugins.components`. Component identity is the stable pair `(plugin_id, component_id)`. The catalog is built only from installed plugins with validated manifests and is ordered deterministically. Components default to disabled; callers provide an explicit enabled-component snapshot.
+
+Readiness is dependency-graph readiness only. An enabled component is ready when all declared dependencies are present, enabled, and ready. Missing or unavailable dependencies, disabled dependencies, and dependencies blocked by other conditions block the dependent component. Cycle members are explicitly marked with `dependency_cycle`; their dependants are blocked through ordinary dependency propagation. The graph traversal and dependency-first resolution are iterative, avoiding Python recursion limits for deep installation graphs.
+
+This slice does not persist enablement, activate components, start plugin processes, establish Integration connections, perform runtime health checks, select among multiple compatible Integration instances, or invoke Tools. Those remain later lifecycle and execution work. No plugin code is executed.
+
+User-run validation on 2026-12-15: `tests/test_plugin_components.py` — **10 passed in 0.12s**.
+
