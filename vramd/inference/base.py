@@ -1,7 +1,9 @@
 
 """Common inference backend interface."""
 
+import json
 import math
+import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from collections.abc import Callable, Mapping, Sequence
@@ -29,6 +31,48 @@ class InferenceTimeoutError(InferenceBackendError):
 
 
 @dataclass(frozen=True, slots=True)
+class InferenceToolCall:
+    """One validated, structured function call returned by a chat backend."""
+
+    id: str
+    name: str
+    arguments: Mapping[str, Any]
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.id, str) or not 1 <= len(self.id) <= 128:
+            raise ValueError("Tool-call ID must contain 1 to 128 characters.")
+        if not isinstance(self.name, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", self.name):
+            raise ValueError("Tool-call function name is invalid.")
+        if not isinstance(self.arguments, Mapping):
+            raise TypeError("Tool-call arguments must be a JSON object.")
+
+        def check_depth(value: Any, depth: int = 0) -> None:
+            if depth > 32:
+                raise ValueError("Tool-call arguments exceed the maximum JSON depth.")
+            if isinstance(value, Mapping):
+                for key, child in value.items():
+                    if not isinstance(key, str):
+                        raise TypeError("Tool-call argument object keys must be strings.")
+                    check_depth(child, depth + 1)
+            elif isinstance(value, list):
+                for child in value:
+                    check_depth(child, depth + 1)
+            elif value is not None and not isinstance(value, (str, bool, int, float)):
+                raise TypeError("Tool-call arguments contain an unsupported JSON value.")
+            elif isinstance(value, float) and not math.isfinite(value):
+                raise ValueError("Tool-call arguments must contain finite numbers.")
+
+        normalized = dict(self.arguments)
+        check_depth(normalized)
+        try:
+            encoded = json.dumps(normalized, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+        except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
+            raise ValueError("Tool-call arguments are not valid bounded JSON.") from exc
+        if len(encoded) > 256 * 1024:
+            raise ValueError("Tool-call arguments exceed the 256 KiB limit.")
+
+
+@dataclass(frozen=True, slots=True)
 class InferenceResult:
     """Common result returned by inference backends."""
 
@@ -39,6 +83,7 @@ class InferenceResult:
     finish_reason: str | None = None
     reasoning_text: str = ""
     generation_tokens_per_second: float | None = None
+    tool_calls: tuple[InferenceToolCall, ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.text, str):
@@ -97,6 +142,11 @@ class InferenceResult:
                 "finish_reason must be a string or None."
             )
 
+        if not isinstance(self.tool_calls, tuple) or len(self.tool_calls) > 16:
+            raise ValueError("tool_calls must be a tuple containing at most 16 calls.")
+        if any(not isinstance(item, InferenceToolCall) for item in self.tool_calls):
+            raise TypeError("tool_calls must contain InferenceToolCall values.")
+
 
 class InferenceBackend(ABC):
     """
@@ -131,11 +181,14 @@ class InferenceBackend(ABC):
         reasoning_channel: bool = False,
         on_token: Callable[[str], None] | None = None,
         on_event: Callable[[str, str], None] | None = None,
+        tools: Sequence[Mapping[str, Any]] | None = None,
     ) -> InferenceResult:
         """Generate from structured messages using a plain-text fallback.
 
         Backends with native chat-template support should override this.
         """
+        if tools:
+            raise InferenceRequestError("This backend does not support structured Tool calls.")
         if thinking is not None:
             raise InferenceRequestError("This backend does not support a per-request thinking mode.")
         if reasoning_channel:
