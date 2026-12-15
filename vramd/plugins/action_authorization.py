@@ -5,6 +5,7 @@ from contextlib import closing
 from dataclasses import dataclass
 import hashlib
 import json
+import os
 import re
 import secrets
 import sqlite3
@@ -89,6 +90,8 @@ class ActionApprovalStore:
                     PRIMARY KEY(plugin_id, component_id, action_id, scope_type, scope_id)
                 )
             """)
+        if os.name == "posix":
+            os.chmod(self.database_file, 0o600)
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.database_file, timeout=10.0, isolation_level=None)
