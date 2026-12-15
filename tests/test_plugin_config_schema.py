@@ -166,3 +166,18 @@ def test_schema_size_and_depth_are_bounded():
         deeply_nested = {"properties": {"nested": deeply_nested}}
     with pytest.raises(ConfigSchemaError, match="nesting"):
         validate_config_schema(deeply_nested)
+
+
+def test_unresolved_local_references_and_unsupported_schema_dialects_are_rejected():
+    with pytest.raises(ManifestValidationError, match="unresolved local"):
+        parse_manifest(manifest(integration(config_schema={"$ref": "#/$defs/missing"})))
+    with pytest.raises(ManifestValidationError, match="Draft 2020-12"):
+        parse_manifest(manifest(integration(config_schema={
+            "$schema": "https://json-schema.org/draft/2019-09/schema",
+            "type": "object",
+        })))
+
+
+def test_schema_size_limit_is_enforced():
+    with pytest.raises(ConfigSchemaError, match="bytes"):
+        validate_config_schema({"description": "x" * (64 * 1024)})
