@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 11: Plugin Process Host and Lifecycle
 
-**Status:** Implemented; awaiting user validation  
+**Status:** Complete; implemented and user-validated  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 10, JSON-RPC stdio protocol  
 **Master design:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -74,8 +74,8 @@ The shutdown response does not itself prove the process has exited; the host wai
 - [x] Implement lifecycle states and unexpected-exit observation.
 - [x] Implement graceful shutdown and terminate/kill escalation.
 - [x] Add fake-process tests for startup, negotiation, crash, shutdown, escalation, and fail-closed behavior.
-- [ ] User-run focused validation.
-- [ ] Reconcile after user validation.
+- [x] User-run focused validation: `tests/test_plugin_host.py` — **15 passed in 0.09s**.
+- [x] Reconcile implementation and lifecycle contract with the master design.
 
 ## 6. Validation
 
@@ -91,3 +91,4 @@ These tests validate lifecycle orchestration against a fake process connection. 
 
 - 2026-12-15: Added sandbox-gated plugin lifecycle host and fake-process tests.
 - 2026-12-15: Kept concrete process creation disabled until sandbox enforcement and a manifest runtime-entrypoint contract are designed.
+- 2026-12-15: Fixed cleanup after an unreaped child so local transport handles are closed while preserving the failed lifecycle state. User validation passed: **15 passed in 0.09s**.
