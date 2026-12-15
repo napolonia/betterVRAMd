@@ -6,7 +6,7 @@ import zipfile
 
 import pytest
 
-from vramd.plugins import PluginRegistry
+from vramd.plugins import PackageInstallationError, PluginRegistry
 from vramd.plugins.transaction import PluginInstallTransactionError, install_and_register
 
 
