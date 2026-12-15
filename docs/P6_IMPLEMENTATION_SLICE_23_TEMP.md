@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 23: Linux Sandbox Capability Probe
 
-**Status:** Capability probe and Landlock enforcement primitive user-validated; Linux backend implementation in progress  
+**Status:** Capability probe, Landlock, and seccomp enforcement primitives user-validated; Linux backend implementation in progress  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 22 platform sandbox enforcement design
 
@@ -54,11 +54,11 @@ Run:
 - [x] Real namespace-probe command contract
 - [x] User-run focused validation after runtime-mount correction: `.venv/bin/python -m pytest tests/test_plugin_linux_sandbox.py -q` — **21 passed in 0.13s**.
 - [x] User-run WSL capability probe: Bubblewrap 0.11.1; namespace probe passed; Landlock ABI 7; libseccomp available; cgroup v2 controllers `cpu`, `cpuset`, `io`, `memory`, `pids`; `failure_code=None`, `namespace_error=None`.
-- [ ] Implement and test seccomp filter compilation/application (initial `vramd/plugins/seccomp.py` implementation and subprocess tests added; awaiting user validation)
+- [x] Implement and test seccomp filter compilation/application; user-run validation: `.venv/bin/python -m pytest tests/test_plugin_seccomp.py tests/test_plugin_landlock.py tests/test_plugin_linux_sandbox.py -q` — **38 passed in 0.93s**.
 - [x] User-run validation of Landlock ruleset application and actual filesystem denials: `.venv/bin/python -m pytest tests/test_plugin_landlock.py tests/test_plugin_linux_sandbox.py -q` — **33 passed in 0.52s**.
-- [ ] Implement filesystem namespace construction and private credential IPC
+- [ ] Implement Bubblewrap filesystem namespace construction and private credential IPC
 - [ ] Implement process supervision and actual OS denial tests
 
 ## Next
 
-Validate the initial seccomp enforcement primitive, then continue with Bubblewrap filesystem namespace construction and the remaining Linux enforcement layer. Keep the launcher disabled until filesystem, network, process, syscall, credential-channel, and cleanup behavior are all enforced and verified.
+Seccomp primitive is user-validated. Continue with Bubblewrap filesystem namespace construction and the remaining Linux enforcement layer. Keep the launcher disabled until filesystem, network, process, syscall, credential-channel, and cleanup behavior are all enforced and verified.
