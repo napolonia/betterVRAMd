@@ -92,7 +92,7 @@ class LinuxPluginLaunchContextResolver:
             absolute = path.absolute()
             resolved = absolute.resolve(strict=True)
             if resolved != absolute:
-                raise LinuxPluginLaunchError(f"{label} path contains a symbolic-link or traversal component.")
+                raise LinuxPluginLaunchError(f"{label} must be a real, non-linked directory without symbolic-link or traversal components.")
             current = Path(absolute.anchor)
             for part in absolute.parts[1:]:
                 current = current / part
@@ -275,7 +275,9 @@ class LinuxBubblewrapPluginLauncher(SandboxedPluginLauncher):
             launched = spawn_bubblewrap_plugin(
                 plugin_id,
                 command_factory,
-                environment=environment,
+                # Keep plugin-approved variables out of the trusted Bubblewrap
+                # process environment; they are applied only inside the sandbox.
+                environment={},
                 cwd="/",
             )
             try:
