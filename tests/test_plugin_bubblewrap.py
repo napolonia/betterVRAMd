@@ -182,7 +182,7 @@ def test_bubblewrap_fails_closed_for_configured_resource_limits(tmp_path):
         filesystem=policy.filesystem,
         resource_limits=SandboxResourceLimits(memory_bytes=1024 * 1024),
     )
-    with pytest.raises(BubblewrapError, match="resource limits"):
+    with pytest.raises(BubblewrapError, match="memory and process-count limits"):
         build_bubblewrap_command(
             "/usr/bin/bwrap", launch, limited, runtime_roots=(runtime,),
             plugin_package=package, plugin_data=data, plugin_workspace=workspace,
