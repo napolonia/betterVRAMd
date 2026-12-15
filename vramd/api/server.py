@@ -1903,6 +1903,31 @@ class BetterVRAMdAPI:
             "content": None,
             "tool_calls": calls,
         })
+        limits = snapshot.get("limits")
+        if not isinstance(limits, dict):
+            raise ChatContinuationError()
+        max_single = limits.get("max_single_tool_result_bytes")
+        max_total = limits.get("max_tool_result_bytes")
+        prior_outcome_bytes = limits.get("total_outcome_bytes")
+        prior_result_bytes = limits.get("total_result_bytes")
+        if any(
+            isinstance(value, bool) or not isinstance(value, int) or value < 0
+            for value in (max_single, max_total, prior_outcome_bytes, prior_result_bytes)
+        ) or max_single < 1 or max_total < max_single:
+            raise ChatContinuationError()
+        try:
+            previous_batch_bytes = sum(
+                len(json.dumps(
+                    item, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+                ).encode("utf-8"))
+                for item in outcomes
+            )
+        except (TypeError, ValueError, UnicodeError, RecursionError):
+            raise ChatContinuationError() from None
+        running_outcome_bytes = prior_outcome_bytes - previous_batch_bytes
+        if running_outcome_bytes < 0:
+            raise ChatContinuationError()
+        running_result_bytes = prior_result_bytes
         resumed_outcomes: list[dict[str, Any]] = []
         for call in calls:
             call_id = call.get("id") if isinstance(call, dict) else None
@@ -1925,7 +1950,30 @@ class BetterVRAMdAPI:
                         "message": "This Tool call was not executed because an earlier call required approval.",
                     },
                 }
-            resumed_outcomes.append(outcome)
+
+            def encode_outcome(item: dict[str, Any]) -> str:
+                return json.dumps(
+                    item, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+                )
+
+            try:
+                outcome_encoded = encode_outcome(outcome)
+                outcome_size = len(outcome_encoded.encode("utf-8"))
+            except (TypeError, ValueError, UnicodeError, RecursionError):
+                raise ChatContinuationError() from None
+            if outcome_size > max_single or running_outcome_bytes + outcome_size > max_total:
+                outcome = {
+                    "tool_call_id": call_id,
+                    "status": "failed",
+                    "error": {
+                        "code": "tool_result_too_large",
+                        "message": "Tool outcome exceeded the model context transfer limit.",
+                    },
+                }
+                outcome_encoded = encode_outcome(outcome)
+                outcome_size = len(outcome_encoded.encode("utf-8"))
+            running_outcome_bytes += outcome_size
+
             payload = {"status": outcome.get("status")}
             if outcome.get("status") == "completed":
                 payload["result"] = outcome.get("result")
@@ -1934,11 +1982,33 @@ class BetterVRAMdAPI:
             encoded = json.dumps(
                 payload, ensure_ascii=False, allow_nan=False, separators=(",", ":")
             )
+            encoded_size = len(encoded.encode("utf-8"))
+            if encoded_size > max_single or running_result_bytes + encoded_size > max_total:
+                outcome = {
+                    "tool_call_id": call_id,
+                    "status": "failed",
+                    "error": {
+                        "code": "tool_result_too_large",
+                        "message": "Tool result exceeded the model context transfer limit.",
+                    },
+                }
+                payload = {"status": "failed", "error": outcome["error"]}
+                encoded = json.dumps(
+                    payload, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+                )
+                encoded_size = len(encoded.encode("utf-8"))
+            running_result_bytes += encoded_size
+            resumed_outcomes.append(outcome)
             reconstructed.append({
                 "role": "tool",
                 "tool_call_id": call_id,
                 "content": encoded,
             })
+        if running_outcome_bytes > max_total or running_result_bytes > max_total:
+            raise ChatContinuationError()
+        limits["total_outcome_bytes"] = running_outcome_bytes
+        limits["total_result_bytes"] = running_result_bytes
+        snapshot["limits"] = limits
 
         rounds = snapshot.get("tool_rounds")
         if not isinstance(rounds, list) or not rounds or not isinstance(rounds[-1], dict):
