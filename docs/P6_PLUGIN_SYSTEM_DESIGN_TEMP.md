@@ -829,23 +829,47 @@ Slice 25 adds the first application-owned action invocation path on top of the S
 **Result:** The bounded application-level action invocation contract is implemented and user-validated. The remaining permission/approval policy, chat/model dispatch, Tool UI, Integration connection lifecycle, and end-to-end user-to-Tool-to-conversation flow remain separate work. The action invocation primitive does not itself grant permission or bypass the independent sandbox/resource-scope boundary.
 
 
+
+### Slice 26 reconciliation: action authorization and scoped approvals (user-validated)
+
+Slice 26 implements the application-owned authorization layer between the trusted application caller and the bounded Slice 25 runtime invocation primitive.
+
+- Ordinary Tool actions require approval by default, including actions with no declared permission identifiers. Permission declarations remain opaque policy inputs, not grants. Automatic approval is application-controlled; plugins cannot self-designate an action as automatic. The default automatic-action allowlist is empty, pending explicit trusted registration of the web-search action.
+- Approvals are bound to the exact installed plugin/component/action identity, execution scope, and normalized permission-declaration fingerprint. A changed declaration invalidates an existing remembered grant.
+- Approve-once requests/tokens are bounded, expiring, and memory-only. Remembered approvals are persisted in a dedicated SQLite store and scoped to one chat or one configured agent. There is no global Always Allow.
+- The API exposes chat-scoped review, approve-once, remember, and exact-action revocation operations. The chat must exist. Agent review remains unavailable until trusted agent identity/configuration exists.
+- The trusted API invocation entrypoint checks authorization immediately before runtime dispatch. When approval is required, it returns a pending approval request without invoking the plugin. No unauthenticated model-facing dispatch endpoint was added.
+- Sandbox and resource-scope enforcement remain independent; approval does not expand process, filesystem, network, or other sandbox permissions.
+- A regression found during validation was fixed: chat/agent scope IDs use a separate bounded identifier validator, allowing UUIDs beginning with digits without weakening plugin/component/action identifiers.
+- User validation on 2026-12-15: `tests/test_plugin_action_authorization.py` **14 passed**; `tests/test_api_server.py -k plugin` **17 passed, 173 deselected**; compileall completed without errors.
+
+**Result:** Slice 26 is implemented and user-validated. The backend authorization and scoped-approval contract is in place; approval UI and model-driven invocation remain outstanding.
+
+### Slice 27 reconciliation: global Tool availability and chat activation (user-validated)
+
+Slice 27 implements the separate capability-availability layer. It does not replace or grant action authorization.
+
+- Added `vramd/plugins/tool_availability.py` with persistent global Tool settings and per-conversation overrides.
+- Availability defaults to disabled. A chat may deactivate a globally enabled Tool, but cannot activate a globally disabled Tool. Clearing a chat override restores the global setting.
+- Effective Tool identity is resolved against the installed plugin registry and manifest. Unknown, uninstalled, broken, or non-Tool components fail closed.
+- Availability state is tied to the installed plugin generation (`installed_at`), so uninstall/reinstall does not inherit the previous installation's enabled state or chat overrides.
+- Added `GET /v1/plugins/tools` and `POST /v1/plugins/tools/availability`. Chat-scoped operations verify conversation existence.
+- The API invocation entrypoint enforces effective Tool availability before Slice 26 authorization and runtime dispatch. Dependency-bearing Tools fail closed unless an application-owned Integration readiness provider confirms readiness.
+- Availability and action approval remain independent gates. Agent availability, UI controls, model-driven invocation, and Integration lifecycle remain outstanding.
+- User validation on 2026-12-15: `tests/test_plugin_tool_availability.py` **13 passed**; focused API availability/dispatch tests **3 passed, 190 deselected**; compileall completed without errors.
+
+**Result:** Slice 27 is implemented and user-validated. Global availability and chat activation are persisted and enforced by the application-owned invocation entrypoint.
+
 ### Slice 28 reconciliation: persistent Tool activity events (implementation pending user validation)
 
-- Added conversation database schema version 11 with a `tool_events` table owned by each conversation and cascading deletion.
-- Added bounded create/update/list operations for Tool events, with validated plugin/component/action identity, request correlation, arguments, results, errors, timestamps, and explicit status transitions.
-- Initial event states are limited to pending, awaiting approval, or running. Terminal states cannot be reopened. Arguments are limited to 256 KiB, results to 1 MiB, and errors to 16 KiB.
-- `ConversationDatabase.get_conversation` now returns an ordered `tool_events` collection alongside existing messages, without changing message positions or message schemas.
-- API startup recovery marks pending, awaiting-approval, and running Tool events interrupted. No event is resumed or re-executed.
-- Added focused database lifecycle, bounds, migration, cascade deletion, and API startup-recovery tests. User validation is pending.
-- This is the persistence foundation only. The future model invocation orchestrator must create/update these events around real Tool execution, and the WebUI must render them with raw results collapsed by default.
+Slice 28 adds the conversation-history persistence foundation for Tool activity. It does not yet connect event creation/update to a model-driven invocation orchestrator.
 
+- Added conversation database schema version 11 and a conversation-owned `tool_events` table with cascading deletion and indexes for conversation ordering and request correlation.
+- Added bounded create/update/list operations for Tool events. Arguments are limited to 256 KiB, results to 1 MiB, and errors to 16 KiB. JSON payloads reject invalid/non-finite values and oversized data.
+- Lifecycle states are pending, awaiting approval, running, completed, failed, cancelled, and interrupted. Only valid forward transitions are accepted; terminal events cannot be reopened.
+- `ConversationDatabase.get_conversation` returns ordered `tool_events` separately from messages. Existing message order and message APIs are unchanged.
+- API startup recovery marks pending, awaiting-approval, and running events interrupted. No pending operation is resumed or re-executed.
+- The migration is now idempotent when the Tool event table/indexes already exist, including older-schema recovery fixtures.
+- Focused database and API startup-recovery tests have been added. User validation is pending.
 
-### Slice 28 reconciliation: persistent Tool activity events (implementation pending user validation)
-
-- Added conversation database schema version 11 with a `tool_events` table owned by each conversation and cascading deletion.
-- Added bounded create/update/list operations for Tool events, with validated plugin/component/action identity, request correlation, arguments, results, errors, timestamps, and explicit status transitions.
-- Initial event states are limited to pending, awaiting approval, or running. Terminal states cannot be reopened. Arguments are limited to 256 KiB, results to 1 MiB, and errors to 16 KiB.
-- `ConversationDatabase.get_conversation` now returns an ordered `tool_events` collection alongside existing messages, without changing message positions or message schemas.
-- API startup recovery marks pending, awaiting-approval, and running Tool events interrupted. No event is resumed or re-executed.
-- Added focused database lifecycle, bounds, migration, cascade deletion, and API startup-recovery tests. User validation is pending.
-- This is the persistence foundation only. The future model invocation orchestrator must create/update these events around real Tool execution, and the WebUI must render them with raw results collapsed by default.
+**Result:** Slice 28 is implemented pending user validation. The future invocation orchestrator must write lifecycle events around real Tool execution, and the WebUI must render those events with raw results collapsed by default.
