@@ -1,4 +1,14 @@
-"""Plugin manifest, package inspection, registry, and installation contracts."""
+"""Plugin manifest, package inspection, registry, and runtime contracts."""
+
+from .host import (
+    PluginHostError,
+    PluginProcessHost,
+    PluginProcessState,
+    PluginSandboxUnavailableError,
+    PluginShutdownError,
+    PluginStartupError,
+    SandboxedPluginLauncher,
+)
 
 from .credentials import (
     CredentialReference,
@@ -51,6 +61,13 @@ from .validation import (
 )
 
 __all__ = [
+    "PluginHostError",
+    "PluginProcessHost",
+    "PluginProcessState",
+    "PluginSandboxUnavailableError",
+    "PluginShutdownError",
+    "PluginStartupError",
+    "SandboxedPluginLauncher",
     "CredentialReference",
     "CredentialStatus",
     "PluginCredentialError",
