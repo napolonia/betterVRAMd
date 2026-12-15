@@ -209,3 +209,26 @@ def test_application_config_keeps_plugin_runtime_disabled_by_default():
         "workspace_directory": "plugin_workspace_directory",
         "cgroup_root": "plugin_cgroup_root",
     }
+
+
+
+def test_failed_plugin_handshake_is_cleaned_up_and_reported_as_failed(launch_context):
+    connection = FakeConnection(initialize_result={"protocolVersion": "incompatible"})
+
+    class FailingLauncher:
+        def launch(self, plugin_id, policy):
+            return connection
+
+    service = PluginRuntimeService(
+        enabled=True,
+        resolver=lambda plugin_id: launch_context,
+        launcher=FailingLauncher(),
+    )
+
+    with pytest.raises(PluginRuntimeError) as error:
+        service.start("example.plugin")
+
+    assert error.value.code == "plugin_start_failed"
+    assert connection.terminate_calls == 1
+    assert connection.closed is True
+    assert service.status("example.plugin")["state"] == "failed"
