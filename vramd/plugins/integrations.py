@@ -166,6 +166,7 @@ class IntegrationUsageTracker:
 
     def __init__(self) -> None:
         self._active: Counter[IntegrationInstanceRef] = Counter()
+        self._retired: set[IntegrationInstanceRef] = set()
         self._lock = threading.RLock()
 
     @staticmethod
@@ -180,7 +181,17 @@ class IntegrationUsageTracker:
     def acquire(self, instance: IntegrationInstanceRef) -> None:
         self._validate_ref(instance)
         with self._lock:
+            if instance in self._retired:
+                raise IntegrationError("Integration instance has been removed")
             self._active[instance] += 1
+
+    def allow_instance(self, instance: IntegrationInstanceRef) -> None:
+        """Allow a persisted/re-created instance reference to be acquired."""
+        self._validate_ref(instance)
+        with self._lock:
+            if self._active[instance]:
+                raise IntegrationInUseError("Cannot re-enable an Integration instance while it is in use")
+            self._retired.discard(instance)
 
     def release(self, instance: IntegrationInstanceRef) -> None:
         self._validate_ref(instance)
@@ -214,7 +225,10 @@ class IntegrationUsageTracker:
                 raise IntegrationInUseError(
                     f"Integration instance is in use by {count} active operation(s)"
                 )
-            return operation()
+            result = operation()
+            if result is True:
+                self._retired.add(instance)
+            return result
 
 
 __all__ = [
