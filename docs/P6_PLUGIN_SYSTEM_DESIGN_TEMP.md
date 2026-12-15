@@ -12,7 +12,7 @@ Define the scope, architecture, security model, user experience, and implementat
 
 ## Existing foundation
 
-The current application has a Tools / Plugins UI placeholder. The P6 plugin foundation now includes manifest validation, safe `.bvrplugin` inspection, staged local package installation, an installed-plugin registry, read-only installed-package discovery, transactional install-and-register through the API, quarantine-based safe uninstallation, and isolated per-plugin ordinary configuration storage with GET/PUT API routes. Configuration and credentials are retained by default when a package is uninstalled. Slice 07 provides native secure credential storage with opaque plugin-scoped references. Slice 08 implements and user-validates the explicit retain/delete uninstall policy; plugin-defined configuration schemas remain unimplemented. It does **not** yet provide executable tools, external connections, plugin activation, or model-initiated tool execution. The existing Tools / Plugins UI remains a placeholder and has not yet been adapted to the new installed-plugin API.
+The current application has a Tools / Plugins UI placeholder. The P6 plugin foundation now includes manifest validation, safe `.bvrplugin` inspection, staged local package installation, an installed-plugin registry, read-only installed-package discovery, transactional install-and-register through the API, quarantine-based safe uninstallation, and isolated per-plugin ordinary configuration storage with GET/PUT API routes. Configuration and credentials are retained by default when a package is uninstalled. Slice 07 provides native secure credential storage with opaque plugin-scoped references. Slice 08 implements and user-validates the explicit retain/delete uninstall policy; Slice 15 adds Draft 2020-12 Integration configuration schema declarations and value validation; persistence integration, UI, defaults, and migrations remain outstanding. It does **not** yet provide executable tools, external connections, plugin activation, or model-initiated tool execution. The existing Tools / Plugins UI remains a placeholder and has not yet been adapted to the new installed-plugin API.
 
 P6 design must account for the existing foundation rather than assume a blank slate.
 
@@ -115,7 +115,7 @@ This is the working checklist for the major P6 tasks. Check items off when the w
 - [ ] Implement the common betterVRAMd plugin contract for first-party and third-party plugins.
 
 ### Integrations and MCP
-- [ ] Complete the Integration abstraction and configuration/instance management. Slices 13–14 define non-secret instance identity, deterministic selection, shared-use tracking, persistence, and global/chat selection storage. Plugin-defined configuration schemas, per-chat configuration-value overlays, credential binding, and connection adapters remain outstanding.
+- [ ] Complete the Integration abstraction and configuration/instance management. Slices 13–14 define non-secret instance identity, deterministic selection, shared-use tracking, persistence, and global/chat selection storage. Slice 15 defines Draft 2020-12 Integration configuration schemas and a reusable value validator. Applying schemas to persisted instances, defaults/migrations, per-chat configuration-value overlays, credential binding, and connection adapters remain outstanding.
 - [ ] Implement the native MCP backend adapter and server connection infrastructure.
 - [ ] Map MCP capabilities into betterVRAMd Integration and Tool definitions.
 - [ ] Implement direct HTTP/API and built-in Integration paths as needed by initial Tools.
@@ -597,3 +597,12 @@ Removal prunes global and chat selections referencing the instance and is coordi
 User-run validation on 2026-12-15: `tests/test_plugin_integration_config.py` — **20 passed in 0.11s**. The first run exposed a redundant `tmp_path` parent-directory creation in a test fixture; that test-only setup line was removed and the complete focused suite passed. No production implementation changes were required for the correction.
 
 Slice 14 completes persistent Integration instance/configuration and global/chat selection storage. The broader Integration abstraction remains incomplete until plugin-defined configuration schemas, credential binding, connection lifecycle, and built-in/MCP/direct-API adapters are implemented.
+
+
+## Slice 15 implementation note — 2026-12-15
+
+Slice 15 adds optional `config_schema` declarations to Integration components in manifest v1. The schema contract uses JSON Schema Draft 2020-12 through the `jsonschema` library rather than a bespoke schema language. Existing manifests remain valid without a schema. Schema declarations are validated during manifest parsing and preserved in the normalized component record; Tool components cannot declare Integration configuration schemas.
+
+The application-side validator checks configuration values against the declared schema and reports JSON Pointer-like issue paths. JSON Schema defaults remain annotations and are not injected or persisted. Schema documents are bounded to 64 KiB, 10,000 schema nodes, and 32 nested schema levels. Remote `$ref`/`$dynamicRef` values are rejected, local references must resolve, and only the Draft 2020-12 dialect is accepted. The JSON Schema package is loaded lazily and declared in `requirements-plugins.txt`.
+
+This slice does not yet connect schema validation to Slice 14 persistence operations, apply defaults, migrate existing configuration, build configuration UI/API, bind credentials, or establish Integration connections. Focused user validation is pending; see `docs/P6_IMPLEMENTATION_SLICE_15_TEMP.md`.
