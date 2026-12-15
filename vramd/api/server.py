@@ -1478,23 +1478,64 @@ class BetterVRAMdAPI:
         write_keepalive: Any,
         write_submitted: Any,
         submit_followup: Any = None,
+        continuation_state: dict[str, Any] | None = None,
     ) -> tuple[Any, list[dict[str, Any]], str | None, dict[str, int | None], float]:
         """Run bounded model/Tool rounds inside one streamed chat response."""
-        max_tool_rounds = 4
-        max_tool_calls = 32
-        max_tool_result_bytes = 1024 * 1024
-        max_single_tool_result_bytes = 256 * 1024
+        limits = (
+            continuation_state.get("limits", {})
+            if isinstance(continuation_state, dict) else {}
+        )
+        def bounded_limit(name: str, default: int, maximum: int) -> int:
+            value = limits.get(name, default) if isinstance(limits, dict) else default
+            if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= maximum:
+                return default
+            return value
+
+        max_tool_rounds = bounded_limit("max_tool_rounds", 4, 4)
+        max_tool_calls = bounded_limit("max_tool_calls", 32, 32)
+        max_tool_result_bytes = bounded_limit("max_tool_result_bytes", 1024 * 1024, 1024 * 1024)
+        max_single_tool_result_bytes = bounded_limit(
+            "max_single_tool_result_bytes", 256 * 1024, 256 * 1024
+        )
         started_at = time.monotonic()
         working_messages = list(messages)
-        tool_rounds: list[dict[str, Any]] = []
-        total_calls = 0
-        total_call_payload_bytes = 0
-        total_outcome_bytes = 0
-        total_result_bytes = 0
+        tool_rounds = (
+            list(continuation_state.get("tool_rounds", []))
+            if isinstance(continuation_state, dict) else []
+        )
+        total_calls = limits.get("total_calls", 0) if isinstance(limits, dict) else 0
+        total_call_payload_bytes = (
+            limits.get("total_call_payload_bytes", 0) if isinstance(limits, dict) else 0
+        )
+        total_outcome_bytes = (
+            limits.get("total_outcome_bytes", 0) if isinstance(limits, dict) else 0
+        )
+        total_result_bytes = (
+            limits.get("total_result_bytes", 0) if isinstance(limits, dict) else 0
+        )
+        counters = (total_calls, total_call_payload_bytes, total_outcome_bytes, total_result_bytes)
+        if any(isinstance(value, bool) or not isinstance(value, int) or value < 0 for value in counters):
+            raise ChatContinuationError()
         loop_status: str | None = None
+        prior_usage = (
+            continuation_state.get("usage_totals", {})
+            if isinstance(continuation_state, dict) else {}
+        )
         usage_totals: dict[str, int | None] = {
-            "prompt_tokens": 0,
-            "completion_tokens": 0,
+            field: (
+                prior_usage.get(field, 0)
+                if isinstance(prior_usage, dict)
+                and (
+                    prior_usage.get(field) is None
+                    or (
+                        isinstance(prior_usage.get(field), int)
+                        and not isinstance(prior_usage.get(field), bool)
+                        and prior_usage.get(field) >= 0
+                    )
+                )
+                else 0
+            )
+            for field in ("prompt_tokens", "completion_tokens")
         }
 
         def add_usage(current: Any) -> None:
