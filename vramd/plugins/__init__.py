@@ -1,3 +1,10 @@
+from .credential_channel import (
+    CredentialChannelError,
+    PrivatePluginCredentialChannel,
+    decode_credential_frame,
+    deliver_integration_credentials,
+    encode_credential_frame,
+)
 """Plugin manifest, package inspection, registry, and runtime contracts."""
 
 from .host import (
@@ -97,6 +104,11 @@ from .validation import (
 )
 
 __all__ = [
+    "CredentialChannelError",
+    "PrivatePluginCredentialChannel",
+    "decode_credential_frame",
+    "deliver_integration_credentials",
+    "encode_credential_frame",
     "ConfigSchemaError",
     "ConfigSchemaIssue",
     "validate_config_schema",
