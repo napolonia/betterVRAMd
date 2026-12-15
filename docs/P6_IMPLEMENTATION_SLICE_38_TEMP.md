@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 38: Operational Plugin Toolbox
 
-**Status:** Implemented; initial local validation passed; Toolbox navigation correction committed, revalidation pending  
+**Status:** Direct action runner implemented; local validation pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 37, Chat Tool Activity and Approval UI
 
