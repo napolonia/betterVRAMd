@@ -1805,7 +1805,7 @@ class BetterVRAMdAPI:
         """Bind an opaque continuation to one exact approval/event pair."""
         if not request_id or not tool_event_id or not handle:
             raise ValueError("A complete approval continuation identity is required.")
-        now = time.monotonic()
+        now = self._chat_continuations._clock()
         with self._chat_continuation_bindings_lock:
             expired = [
                 key for key, (expires_at, _handle)
@@ -1829,7 +1829,7 @@ class BetterVRAMdAPI:
         self, request_id: str, tool_event_id: str
     ) -> str | None:
         """Consume the binding for an exact approval/event pair."""
-        now = time.monotonic()
+        now = self._chat_continuations._clock()
         with self._chat_continuation_bindings_lock:
             expired = [
                 key for key, (expires_at, _handle)
