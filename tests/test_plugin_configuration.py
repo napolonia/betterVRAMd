@@ -180,3 +180,26 @@ def test_configuration_is_retained_when_plugin_is_unregistered(tmp_path: Path):
     with pytest.raises(PluginConfigError) as error:
         store.get_config("sample")
     assert error.value.code == "not_registered"
+
+
+def test_delete_plugin_config_works_after_registry_removal_and_is_idempotent(tmp_path: Path):
+    store, registry, root = make_store(tmp_path)
+    store.set_config("sample", {"private": "value"})
+    assert registry.unregister_installation("sample") is True
+    assert store.delete_plugin_config("sample") is True
+    assert not (root / "sample").exists()
+    assert store.delete_plugin_config("sample") is False
+
+
+def test_delete_plugin_config_refuses_symlinked_directory(tmp_path: Path):
+    store, registry, root = make_store(tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    marker = outside / "keep.txt"
+    marker.write_text("keep", encoding="utf-8")
+    (root / "sample").symlink_to(outside, target_is_directory=True)
+    registry.unregister_installation("sample")
+    with pytest.raises(PluginConfigError) as error:
+        store.delete_plugin_config("sample")
+    assert error.value.code == "unsafe_config_directory"
+    assert marker.read_text(encoding="utf-8") == "keep"
