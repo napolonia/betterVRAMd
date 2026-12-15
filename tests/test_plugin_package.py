@@ -1,0 +1,217 @@
+from __future__ import annotations
+
+import io
+import json
+import zipfile
+
+import pytest
+
+from vramd.plugins import PackageInspectionError, inspect_package
+from vramd.plugins.package import (
+    MAX_PACKAGE_FILE_BYTES,
+    MAX_PACKAGE_MANIFEST_BYTES,
+    PackageFile,
+)
+
+
+def valid_manifest() -> bytes:
+    return json.dumps({
+        "manifest_version": 1,
+        "plugin": {"id": "sample.plugin", "name": "Sample", "version": "1.0.0"},
+        "components": [{
+            "id": "search",
+            "type": "tool",
+            "name": "Search",
+            "description": "Search the web",
+            "dependencies": [],
+            "actions": [{
+                "id": "query",
+                "name": "Search query",
+                "description": "Run a search",
+                "permissions": ["network.search"],
+            }],
+        }],
+    }).encode("utf-8")
+
+
+def make_package(members: list[tuple[str, bytes]], *, compression=zipfile.ZIP_DEFLATED) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=compression) as archive:
+        for name, payload in members:
+            archive.writestr(name, payload)
+    return buffer.getvalue()
+
+
+def package_error(source, code: str) -> PackageInspectionError:
+    with pytest.raises(PackageInspectionError) as caught:
+        inspect_package(source)
+    assert caught.value.code == code
+    return caught.value
+
+
+def test_inspects_valid_package_and_returns_sorted_inventory():
+    source = make_package([
+        ("z-last.txt", b"last"),
+        ("manifest.json", valid_manifest()),
+        ("assets/icon.svg", b"<svg/>"),
+    ])
+
+    result = inspect_package(io.BytesIO(source))
+
+    assert result.manifest["plugin"]["id"] == "sample.plugin"
+    assert result.files == (
+        PackageFile("assets/icon.svg", 6, zipfile.crc32(b"<svg/>")),
+        PackageFile("manifest.json", len(valid_manifest()), zipfile.crc32(valid_manifest())),
+        PackageFile("z-last.txt", 4, zipfile.crc32(b"last")),
+    )
+
+
+def test_inspection_accepts_a_filesystem_path(tmp_path):
+    path = tmp_path / "sample.bvrplugin"
+    path.write_bytes(make_package([("manifest.json", valid_manifest())]))
+
+    result = inspect_package(path)
+
+    assert result.manifest["plugin"]["name"] == "Sample"
+
+
+def test_caller_stream_stays_open_and_original_position_is_restored():
+    source = io.BytesIO(b"prefix" + make_package([("manifest.json", valid_manifest())]))
+    source.seek(3)
+
+    inspect_package(source)
+
+    assert not source.closed
+    assert source.tell() == 3
+
+
+def test_caller_stream_position_is_restored_after_failure():
+    source = io.BytesIO(b"prefix" + b"not a zip")
+    source.seek(2)
+
+    package_error(source, "invalid_zip")
+
+    assert not source.closed
+    assert source.tell() == 2
+
+
+def test_rejects_non_seekable_and_text_streams():
+    class NonSeekable(io.BytesIO):
+        def seekable(self):
+            return False
+
+    package_error(NonSeekable(b"anything"), "invalid_source")
+    package_error(io.StringIO("not binary"), "invalid_source")
+
+
+def test_rejects_non_zip_input():
+    package_error(io.BytesIO(b"not a zip archive"), "invalid_zip")
+
+
+def test_requires_exactly_one_root_manifest():
+    package_error(make_package([("payload.txt", b"x")]), "manifest_count")
+    package_error(make_package([
+        ("manifest.json", valid_manifest()),
+        ("nested/manifest.json", valid_manifest()),
+    ]), "manifest_count")
+
+
+def test_rejects_invalid_manifest_and_retains_structured_issues():
+    error = package_error(
+        make_package([("manifest.json", b'{"manifest_version": 1}')]),
+        "manifest_invalid",
+    )
+
+    assert error.member == "manifest.json"
+    assert error.manifest_issues
+
+
+@pytest.mark.parametrize("member", [
+    "../escape.txt",
+    "/absolute.txt",
+    "C:/drive.txt",
+    r"folder\\escape.txt",
+    "folder//empty.txt",
+    "folder/./dot.txt",
+    "folder/../parent.txt",
+    "CON.txt",
+    "trailing./name.txt",
+])
+def test_rejects_unsafe_member_paths(member):
+    package_error(
+        make_package([("manifest.json", valid_manifest()), (member, b"x")]),
+        "invalid_member_path",
+    )
+
+
+def test_rejects_casefold_duplicate_paths():
+    package_error(make_package([
+        ("manifest.json", valid_manifest()),
+        ("Assets/Icon.txt", b"a"),
+        ("assets/icon.txt", b"b"),
+    ]), "duplicate_member")
+
+
+def test_rejects_unicode_normalization_duplicate_paths():
+    package_error(make_package([
+        ("manifest.json", valid_manifest()),
+        ("caf\u00e9.txt", b"a"),
+        ("cafe\u0301.txt", b"b"),
+    ]), "duplicate_member")
+
+
+def test_rejects_file_directory_prefix_conflict():
+    package_error(make_package([
+        ("manifest.json", valid_manifest()),
+        ("assets", b"file"),
+        ("assets/icon.txt", b"child"),
+    ]), "member_path_conflict")
+
+
+def test_rejects_oversized_regular_member_from_directory_metadata():
+    # The limit is checked before reading/decompressing the member payload.
+    buffer = io.BytesIO()
+    info = zipfile.ZipInfo("large.bin")
+    info.file_size = MAX_PACKAGE_FILE_BYTES + 1
+    info.compress_size = 1
+    info.CRC = 0
+    info.compress_type = zipfile.ZIP_STORED
+    # Build a small archive then patch the central-directory size field.
+    buffer.write(make_package([("manifest.json", valid_manifest()), ("large.bin", b"x")]))
+    raw = bytearray(buffer.getvalue())
+    filename = b"large.bin"
+    central = raw.find(b"PK\x01\x02" + b"\x14\x00\x14\x00")
+    assert central >= 0
+    name_length = int.from_bytes(raw[central + 28:central + 30], "little")
+    assert raw[central + 46:central + 46 + name_length] == filename
+    raw[central + 24:central + 28] = (MAX_PACKAGE_FILE_BYTES + 1).to_bytes(4, "little")
+    package_error(io.BytesIO(raw), "member_too_large")
+
+
+def test_rejects_manifest_larger_than_manifest_limit():
+    oversized = b" " * (MAX_PACKAGE_MANIFEST_BYTES + 1)
+    package_error(make_package([("manifest.json", oversized)]), "manifest_too_large")
+
+
+def test_corrupt_member_crc_is_rejected():
+    raw = bytearray(make_package([
+        ("manifest.json", valid_manifest()),
+        ("payload.bin", b"payload-data"),
+    ]))
+    local_header = raw.find(b"PK\x03\x04")
+    name_length = int.from_bytes(raw[local_header + 26:local_header + 28], "little")
+    extra_length = int.from_bytes(raw[local_header + 28:local_header + 30], "little")
+    payload_start = local_header + 30 + name_length + extra_length
+    raw[payload_start] ^= 0x01
+
+    error = package_error(io.BytesIO(raw), "member_read_failed")
+    assert error.member == "manifest.json"
+
+
+def test_source_archive_bytes_are_not_modified():
+    original = make_package([("manifest.json", valid_manifest()), ("payload.txt", b"keep")])
+    source = io.BytesIO(original)
+
+    inspect_package(source)
+
+    assert source.getvalue() == original
