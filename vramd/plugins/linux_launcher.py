@@ -1,9 +1,9 @@
 """Transactional Bubblewrap process creation with private credential IPC.
 
 This is the narrow OS launch primitive for Slice 23. Callers build the trusted
-Bubblewrap command from the child descriptor supplied to the command factory.
-Only that child endpoint is inherited; the host endpoint is authenticated to
-the exact spawned PID before a process handle is returned.
+Bubblewrap command using the child credential descriptor and status descriptor.
+The host endpoint is authenticated to the actual sandbox child PID reported by
+Bubblewrap before a process handle is returned.
 """
 from __future__ import annotations
 
