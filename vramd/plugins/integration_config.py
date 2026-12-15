@@ -67,6 +67,7 @@ class ResolvedIntegrationCredentials:
     """Short-lived secret bundle; repr and string conversion never expose values."""
 
     _values: dict[str, bytearray] = field(repr=False)
+    instance_ref: IntegrationInstanceRef | None = field(default=None, repr=False)
     _closed: bool = field(default=False, init=False, repr=False)
     _on_close: Callable[[], None] | None = field(default=None, repr=False)
 
@@ -649,7 +650,7 @@ class IntegrationConfigStore:
             for name, reference in bindings:
                 secret = credential_store.retrieve_secret(ref.component.plugin_id, reference)
                 values[name] = bytearray(secret)
-            return ResolvedIntegrationCredentials(values, _on_close=lambda: self.usage_tracker.release(ref))
+            return ResolvedIntegrationCredentials(values, instance_ref=ref, _on_close=lambda: self.usage_tracker.release(ref))
         except Exception as exc:
             for value in values.values():
                 value[:] = bytes(len(value))
