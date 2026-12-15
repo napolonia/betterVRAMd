@@ -310,3 +310,38 @@ def test_package_mutation_guard_refuses_to_run_while_plugin_is_active(launch_con
             pytest.fail("active plugin package mutation must not proceed")
 
     assert error.value.code == "plugin_active"
+
+
+
+def test_unreaped_startup_process_blocks_restart_and_package_mutation(launch_context):
+    class UnreapedConnection(FakeConnection):
+        def wait(self, *, timeout):
+            raise TimeoutError("process did not exit")
+
+    connection = UnreapedConnection(initialize_result={"protocolVersion": "incompatible"})
+
+    class UnreapedLauncher:
+        def launch(self, plugin_id, policy):
+            return connection
+
+    service = PluginRuntimeService(
+        enabled=True,
+        resolver=lambda plugin_id: launch_context,
+        launcher=UnreapedLauncher(),
+    )
+
+    with pytest.raises(PluginRuntimeServiceError) as start_error:
+        service.start("example.plugin")
+    assert start_error.value.code == "plugin_start_failed"
+    assert connection.terminate_calls == 1
+    assert connection.kill_calls == 1
+    assert service.is_active("example.plugin") is True
+
+    with pytest.raises(PluginRuntimeServiceError) as restart_error:
+        service.start("example.plugin")
+    assert restart_error.value.code == "plugin_process_unreaped"
+
+    with pytest.raises(PluginRuntimeServiceError) as mutation_error:
+        with service.mutation_guard("example.plugin"):
+            pytest.fail("package mutation must remain blocked")
+    assert mutation_error.value.code == "plugin_active"
