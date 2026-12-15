@@ -12,7 +12,7 @@ Define the scope, architecture, security model, user experience, and implementat
 
 ## Existing foundation
 
-The current application has a Tools / Plugins UI placeholder. The P6 plugin foundation now includes manifest validation, safe `.bvrplugin` inspection, staged local package installation, an installed-plugin registry, read-only installed-package discovery, transactional install-and-register through the API, quarantine-based safe uninstallation, and isolated per-plugin ordinary configuration storage with GET/PUT API routes. Configuration is retained separately when a package is uninstalled. Slice 07 now provides native secure credential storage with opaque plugin-scoped references; plugin-defined configuration schemas remain unimplemented. It does **not** yet provide executable tools, external connections, plugin activation, or model-initiated tool execution. The existing Tools / Plugins UI remains a placeholder and has not yet been adapted to the new installed-plugin API.
+The current application has a Tools / Plugins UI placeholder. The P6 plugin foundation now includes manifest validation, safe `.bvrplugin` inspection, staged local package installation, an installed-plugin registry, read-only installed-package discovery, transactional install-and-register through the API, quarantine-based safe uninstallation, and isolated per-plugin ordinary configuration storage with GET/PUT API routes. Configuration and credentials are retained by default when a package is uninstalled. Slice 07 provides native secure credential storage with opaque plugin-scoped references. Slice 08 is implementing an explicit retain/delete uninstall policy; plugin-defined configuration schemas remain unimplemented. It does **not** yet provide executable tools, external connections, plugin activation, or model-initiated tool execution. The existing Tools / Plugins UI remains a placeholder and has not yet been adapted to the new installed-plugin API.
 
 P6 design must account for the existing foundation rather than assume a blank slate.
 
@@ -484,3 +484,17 @@ This completes package installation/registration and package removal only. Plugi
 P6 Slice 07 has been implemented and user-validated. The internal `PluginCredentialStore` provides a platform-independent interface backed by Windows Credential Manager and Linux Secret Service (including compatible GNOME Keyring and KWallet providers). It issues opaque versioned `bvr1_` references scoped to a currently registered plugin, validates ownership on every operation, and fails closed when the native store is unavailable, unsupported, or locked. Secret values are limited to 2,500 bytes and are excluded from result objects, ordinary configuration values, logs, and sanitized exceptions. Linux support is an optional `secretstorage` dependency declared in `requirements-plugins.txt`; no generic keyring or plaintext fallback is used.
 
 Credential operations remain trusted in-process service calls only. No public HTTP credential endpoints, credential UI, plugin execution, or activation were added. Uninstall continues to retain credentials; the future uninstall flow must offer an explicit retain/delete choice rather than silently deleting them. User-run validation on 2026-12-15: `tests/test_plugin_credentials.py` — **17 passed in 0.10s**. Native Windows/Linux secure-store integration still requires validation on hosts with the respective services available.
+
+
+## Slice 08 implementation progress — 2026-12-15
+
+Slice 08 implementation is underway on `vmm-sleep-wake`; focused tests have been authored but have not yet been run by the user.
+
+- Uninstall keeps `retain` as the default for omitted/legacy requests and accepts explicit `delete`.
+- Data deletion runs only after package registry removal commits. Configuration and credential cleanup are independent and their outcomes are reported separately; cleanup failure never resurrects the package registration.
+- Ordinary configuration cleanup rejects linked/special filesystem entries and is idempotent.
+- Credential cleanup is scoped to the exact application namespace and plugin ID in Windows Credential Manager and Linux Secret Service. The post-uninstall bypass methods are private to the application lifecycle; normal plugin credential/config access still requires a registered plugin.
+- The DELETE API accepts an optional JSON body and reports cleanup state without exposing secret values, references, native identifiers, or raw backend errors.
+- Focused validation commands and implementation details are recorded in `docs/P6_IMPLEMENTATION_SLICE_08_TEMP.md`.
+
+Slice 08 is not complete until focused tests pass and native-store integration limitations are reviewed. No plugin code execution or activation has been introduced.
