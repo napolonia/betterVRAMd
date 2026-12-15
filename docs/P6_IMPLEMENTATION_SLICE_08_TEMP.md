@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 08 — Explicit Retained-Data Choices
 
-**Status:** Ready for implementation  
+**Status:** Implementation in progress; focused tests authored, not yet user-validated  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** `docs/P6_IMPLEMENTATION_SLICE_07_TEMP.md` (implemented, user-validated, reconciled)  
 **Master design:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -87,12 +87,12 @@ This is a lifecycle/data-management slice only. It does not execute, activate, o
 
 ## 7. Implementation checklist
 
-1. [ ] Inspect and preserve the existing uninstall transaction and API behavior.
-2. [ ] Extend the credential backend contract with plugin-scoped deletion.
-3. [ ] Implement Windows and Linux native scoped credential deletion.
-4. [ ] Extend the uninstall service with explicit retain/delete policy and post-commit cleanup.
-5. [ ] Extend the DELETE API route while keeping omitted policy safe and backward-compatible.
-6. [ ] Add fake-backend, service, and API tests for both policies, isolation, idempotency, and partial cleanup failure.
+1. [x] Inspected and preserved the existing quarantine, locking, registry commit, and rollback transaction.
+2. [x] Extended the credential backend contract with internal plugin-scoped deletion after uninstall commit.
+3. [x] Implemented scoped deletion in Windows Credential Manager and Linux Secret Service adapters.
+4. [x] Extended uninstall with explicit retain/delete policy and independent post-commit cleanup outcomes.
+5. [x] Extended DELETE API with an optional JSON body; omitted policy remains retain and unknown values are rejected.
+6. [x] Added fake-backend, configuration, uninstall-service, and API tests for retention, scoped cleanup, idempotency, and cleanup failures.
 7. [ ] User runs focused validation.
 8. [ ] Reconcile the completed slice with the master design.
 
@@ -120,3 +120,21 @@ This is a lifecycle/data-management slice only. It does not execute, activate, o
 ## 10. Changelog
 
 - 2026-12-15: Created after Slice 07 reconciliation. Implements the already-agreed retain/delete choice for plugin configuration and credentials during uninstall, with retention as the safe compatibility default and deletion only after package/registry removal commits.
+
+
+## 11. Implementation progress — 2026-12-15
+
+Implemented on `vmm-sleep-wake` (not yet user-validated):
+
+- Native backends now support exact plugin-scoped credential deletion. Windows enumerates the application's plugin target prefix and re-checks generic credential type and exact prefix before deletion. Linux searches by application namespace and plugin ID and re-checks attributes before deleting.
+- Credential and ordinary-configuration cleanup entry points are private post-uninstall methods. They deliberately bypass the now-removed registry entry only for the uninstall transaction; ordinary credential/configuration operations still require a registered plugin.
+- Configuration deletion validates the private root and target directory, rejects symlinks/reparse points and special entries, and is idempotent.
+- Uninstall defaults to `retain`; `delete` runs only after registry removal commits. Configuration and credential cleanup outcomes are reported independently. Package removal is not rolled back if data cleanup fails.
+- `DELETE /v1/plugins/{plugin_id}` accepts an optional JSON body with `data_policy`. Empty/omitted body retains data. The response exposes no secret values, references, native identifiers, or raw backend errors. `cleanup_pending` also reflects failed/pending data cleanup.
+- Added focused tests for native-backend contract fakes, config deletion safety, uninstall lifecycle and cleanup failures, and API policy validation.
+
+Validation still required:
+```bash
+.venv/bin/python -m pytest tests/test_plugin_credentials.py tests/test_plugin_configuration.py tests/test_plugin_uninstallation.py -q
+.venv/bin/python -m pytest tests/test_api_server.py -k plugin_api -q
+```
