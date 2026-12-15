@@ -4203,7 +4203,7 @@ class BetterVRAMdAPI:
                             "recovery_required",
                         }:
                             status = 409
-                        elif exc.code.startswith("package_") or exc.code in {"source_unreadable"}:
+                        elif (exc.code.startswith("package_") and exc.code != "package_commit_failed") or exc.code == "source_unreadable":
                             status = 400
                         else:
                             status = 500
