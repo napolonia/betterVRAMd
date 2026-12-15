@@ -3641,3 +3641,49 @@ def test_plugin_api_has_no_placeholder_mutation_or_activation_routes(api_server,
 
     assert not api.plugin_root.exists()
     assert api.plugin_registry.list_entries() == []
+
+
+def test_plugin_api_explicit_delete_policy_removes_configuration(api_server, tmp_path):
+    _, api, base = api_server
+    api.plugin_root = tmp_path / "plugins"
+    api.plugin_registry = PluginRegistry(tmp_path / "config" / "installed_plugins.json")
+    api.plugin_config_store = PluginConfigStore(
+        tmp_path / "plugin-config", registry=api.plugin_registry
+    )
+
+    status, _ = _install_plugin_package(base, _plugin_package_bytes())
+    assert status == 200
+    status, _ = request_json(
+        base + "/v1/plugins/sample.plugin/config",
+        method="PUT",
+        payload={"setting": "preserve-unless-explicit"},
+    )
+    assert status == 200
+
+    status, removed = request_json(
+        base + "/v1/plugins/sample.plugin",
+        method="DELETE",
+        payload={"data_policy": "delete"},
+    )
+    assert status == 200
+    assert removed["data"]["data_policy"] == "delete"
+    assert removed["data"]["configuration_cleanup"] == "complete"
+    assert removed["data"]["credentials_cleanup"] in {"complete", "failed"}
+    assert not (tmp_path / "plugin-config" / "sample.plugin").exists()
+    assert api.plugin_registry.get_entry("sample.plugin") is None
+
+
+def test_plugin_api_rejects_unknown_uninstall_data_policy(api_server, tmp_path):
+    _, api, base = api_server
+    api.plugin_root = tmp_path / "plugins"
+    api.plugin_registry = PluginRegistry(tmp_path / "config" / "installed_plugins.json")
+
+    assert _install_plugin_package(base, _plugin_package_bytes())[0] == 200
+    status, error = request_json(
+        base + "/v1/plugins/sample.plugin",
+        method="DELETE",
+        payload={"data_policy": "purge-everything"},
+    )
+    assert status == 400
+    assert (api.plugin_root / "sample.plugin").is_dir()
+    assert api.plugin_registry.get_entry("sample.plugin") is not None
