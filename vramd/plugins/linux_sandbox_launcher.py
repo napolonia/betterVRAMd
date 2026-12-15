@@ -14,6 +14,7 @@ import stat
 from typing import Any
 
 from .bubblewrap import build_bubblewrap_command
+from .cgroup_v2 import CgroupV2ResourceScope
 from .host import PluginProcessConnection, SandboxedPluginLauncher
 from .linux_launcher import LinuxPluginLaunchError, spawn_bubblewrap_plugin
 from .linux_sandbox import LinuxSandboxCapabilities, probe_linux_sandbox
@@ -198,6 +199,7 @@ class LinuxBubblewrapPluginLauncher(SandboxedPluginLauncher):
         *,
         capabilities: LinuxSandboxCapabilities | None = None,
         connection_factory: Callable[[Any], PluginProcessConnection] = LinuxPluginRPCConnection,
+        cgroup_root: str | os.PathLike[str] | None = None,
     ) -> None:
         if not callable(resolver):
             raise TypeError("resolver must be callable.")
@@ -213,6 +215,9 @@ class LinuxBubblewrapPluginLauncher(SandboxedPluginLauncher):
         self._resolver = resolver
         self._capabilities = report
         self._connection_factory = connection_factory
+        self._cgroup_root = Path(cgroup_root) if cgroup_root is not None else None
+        if self._cgroup_root is not None and not self._cgroup_root.is_absolute():
+            raise LinuxPluginLaunchError("Delegated cgroup root must be an absolute path.")
 
     @property
     def capabilities(self) -> LinuxSandboxCapabilities:
@@ -224,6 +229,8 @@ class LinuxBubblewrapPluginLauncher(SandboxedPluginLauncher):
         policy: SandboxPolicy,
         context: LinuxPluginLaunchContext,
         credential_fd: int,
+        *,
+        cgroup_enforced: bool = False,
     ) -> tuple[str, ...]:
         if not isinstance(context, LinuxPluginLaunchContext):
             raise LinuxPluginLaunchError("Plugin launch resolver returned an invalid context.")
@@ -258,6 +265,7 @@ class LinuxBubblewrapPluginLauncher(SandboxedPluginLauncher):
             environment=context.environment,
             credential_fd=credential_fd,
             bootstrap_argv=bootstrap_argv,
+            cgroup_enforced=cgroup_enforced,
         )
 
     def launch(self, plugin_id: str, policy: SandboxPolicy) -> PluginProcessConnection:
@@ -270,8 +278,19 @@ class LinuxBubblewrapPluginLauncher(SandboxedPluginLauncher):
             context = self._resolver(plugin_id)
             if not isinstance(context, LinuxPluginLaunchContext):
                 raise LinuxPluginLaunchError("Plugin launch resolver returned an invalid context.")
-            environment = dict(context.environment)
-            command_factory = lambda fd: self._build_command(plugin_id, policy, context, fd)
+            limits = policy.resource_limits
+            needs_cgroup = limits.memory_bytes is not None or limits.process_count is not None
+            if needs_cgroup and self._cgroup_root is None:
+                raise LinuxPluginLaunchError(
+                    "Memory/process-count limits require an application-configured delegated cgroup v2 root."
+                )
+            resource_scope = (
+                CgroupV2ResourceScope.create(self._cgroup_root, plugin_id, limits)
+                if needs_cgroup else None
+            )
+            command_factory = lambda fd: self._build_command(
+                plugin_id, policy, context, fd, cgroup_enforced=resource_scope is not None
+            )
             launched = spawn_bubblewrap_plugin(
                 plugin_id,
                 command_factory,
@@ -279,6 +298,8 @@ class LinuxBubblewrapPluginLauncher(SandboxedPluginLauncher):
                 # process environment; they are applied only inside the sandbox.
                 environment={},
                 cwd="/",
+                resource_scope=resource_scope,
+                cgroup_helper_executable=context.launch_spec.executable if resource_scope is not None else None,
             )
             try:
                 return self._connection_factory(launched)
@@ -293,6 +314,10 @@ class LinuxBubblewrapPluginLauncher(SandboxedPluginLauncher):
                         except Exception:
                             launched.process.kill()
                             launched.process.wait(timeout=2.0)
+                    try:
+                        launched.cleanup_resources()
+                    except Exception:
+                        pass
                 finally:
                     launched.close_channel()
                 raise
