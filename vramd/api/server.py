@@ -995,6 +995,13 @@ class BetterVRAMdAPI:
             event_id = tool_event_id
             event_status = "awaiting_approval"
 
+        event_context = ActionExecutionContext(
+            context.scope_type,
+            context.scope_id,
+            context.tools_enabled,
+            context.tool_active,
+            event_id,
+        )
         runtime_service = self.plugin_runtime_service
         dispatch_started = False
 
@@ -1061,7 +1068,7 @@ class BetterVRAMdAPI:
                 component_id,
                 action_id,
                 arguments,
-                context,
+                event_context,
                 approval_token=approval_token,
                 timeout=timeout,
             )
@@ -1107,6 +1114,132 @@ class BetterVRAMdAPI:
             raise
 
         return {**response, "tool_event_id": event_id}
+
+    def resolve_plugin_approval(
+        self,
+        request_id: str,
+        tool_event_id: str,
+        decision: str,
+    ) -> dict[str, Any]:
+        """Resolve one chat approval against its exact durable Tool event."""
+        if (
+            not isinstance(request_id, str) or not request_id
+            or not isinstance(tool_event_id, str)
+            or len(tool_event_id) != 32
+            or any(char not in "0123456789abcdef" for char in tool_event_id)
+            or decision not in {"allow_once", "remember", "deny"}
+        ):
+            raise ActionAuthorizationError(
+                "Approval decision is invalid.", code="approval_decision_invalid"
+            )
+        database = getattr(self.manager, "conversation_database", None)
+        if database is None:
+            raise ActionAuthorizationError(
+                "Persistent conversation history is required.",
+                code="tool_event_storage_unavailable",
+            )
+        # The event's conversation, action identity, and arguments are the
+        # only source of execution data. The browser supplies no such fields.
+        event = None
+        conversation_id = None
+        # Event IDs are globally unique, but lookup is intentionally scoped
+        # through a bounded scan of conversations is not available here.
+        # The caller supplies only the event ID, so resolve via the dedicated
+        # database event lookup.
+        try:
+            event = database.get_tool_event(tool_event_id)
+        except (AttributeError, ConversationNotFoundError):
+            event = None
+        if not isinstance(event, dict):
+            raise ActionAuthorizationError(
+                "Pending Tool event was not found.", code="tool_event_not_found"
+            )
+        conversation_id = event.get("conversation_id")
+        if not isinstance(conversation_id, str) or not conversation_id:
+            raise ActionAuthorizationError(
+                "Pending Tool event has no valid conversation.",
+                code="tool_event_not_found",
+            )
+        if event.get("status") != "awaiting_approval":
+            raise ActionAuthorizationError(
+                "Tool event is no longer awaiting approval.",
+                code="tool_event_not_pending",
+            )
+        plugin_id = event.get("plugin_id")
+        component_id = event.get("component_id")
+        action_id = event.get("action_id")
+        arguments = event.get("arguments")
+        if (
+            not all(isinstance(value, str) and value for value in (
+                plugin_id, component_id, action_id
+            ))
+            or not isinstance(arguments, dict)
+        ):
+            raise ActionAuthorizationError(
+                "Pending Tool event is invalid.", code="tool_event_invalid"
+            )
+        context = ActionExecutionContext(
+            "chat", conversation_id, True, True, tool_event_id
+        )
+        if decision == "deny":
+            self.plugin_action_authorization.deny_for_context(
+                request_id, plugin_id, component_id, action_id, context
+            )
+            updated = database.update_tool_event(
+                conversation_id,
+                tool_event_id,
+                "cancelled",
+                error={
+                    "code": "user_denied",
+                    "message": "The user denied this Tool action.",
+                },
+            )
+            return {"status": "cancelled", "tool_event": updated}
+
+        # Check current availability before consuming the one-shot decision.
+        self.plugin_tool_availability.require_available(
+            plugin_id, component_id, conversation_id
+        )
+        approval_token = None
+        if decision == "allow_once":
+            approval_token = self.plugin_action_authorization.approve_once_for_context(
+                request_id, plugin_id, component_id, action_id, context
+            )
+        else:
+            self.plugin_action_authorization.remember_for_context(
+                request_id, plugin_id, component_id, action_id, context
+            )
+        outcome = self.invoke_plugin_action(
+            plugin_id,
+            component_id,
+            action_id,
+            arguments,
+            context,
+            approval_token=approval_token,
+            tool_event_id=tool_event_id,
+            request_id=event.get("request_id"),
+        )
+        updated_event = next(
+            (
+                item for item in database.get_conversation(conversation_id).get("tool_events", [])
+                if item.get("id") == tool_event_id
+            ),
+            None,
+        )
+        safe_outcome = {
+            "ok": outcome.get("ok") is True,
+            "status": "completed" if outcome.get("ok") is True else (
+                "awaiting_approval" if outcome.get("approval_request") else "failed"
+            ),
+            "tool_event_id": tool_event_id,
+        }
+        if outcome.get("ok") is True:
+            safe_outcome["result"] = outcome.get("result")
+        elif outcome.get("approval_request") is not None:
+            safe_outcome["approval_request"] = outcome["approval_request"]
+        elif isinstance(outcome.get("error"), dict):
+            safe_outcome["error"] = outcome["error"]
+        return {"status": safe_outcome["status"], "outcome": safe_outcome, "tool_event": updated_event}
 
     def dispatch_model_tool_calls(
         self,
@@ -3904,6 +4037,21 @@ class BetterVRAMdAPI:
                     except ValueError as exc:
                         raise ApiRequestError(400, str(exc)) from exc
                     return {"data": state}
+                if path == "/v1/plugins/approvals/resolve":
+                    if set(payload) != {"request_id", "tool_event_id", "decision"}:
+                        raise ApiRequestError(400, "Approval resolution requires request_id, tool_event_id, and decision.")
+                    try:
+                        resolved = owner.resolve_plugin_approval(
+                            payload["request_id"],
+                            payload["tool_event_id"],
+                            payload["decision"],
+                        )
+                        return {"data": resolved}
+                    except ActionAuthorizationError as exc:
+                        status = 404 if exc.code in {"approval_request_expired", "tool_event_not_found"} else 409
+                        raise ApiRequestError(status, str(exc), exc.code) from exc
+                    except ConversationOperationConflictError as exc:
+                        raise ApiRequestError(409, str(exc), "tool_event_conflict") from exc
                 if path in {
                     "/v1/plugins/approvals/approve-once",
                     "/v1/plugins/approvals/remember",
