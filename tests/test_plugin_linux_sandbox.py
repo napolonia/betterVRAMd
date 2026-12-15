@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-import os
-from pathlib import Path
-import stat
 
 import pytest
 
@@ -191,5 +188,5 @@ def test_bubblewrap_probe_uses_explicit_required_namespaces_and_never_shell(monk
     assert "--unshare-pid" in command
     assert "--unshare-net" in command
     assert "--disable-userns" in command
-    assert kwargs["shell"] if "shell" in kwargs else True
+    assert kwargs.get("shell", False) is False
     assert kwargs["stdin"] is linux_sandbox.subprocess.DEVNULL
