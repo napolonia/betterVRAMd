@@ -1,0 +1,73 @@
+# betterVRAMd P6 Implementation Slice 36: Resume Chat After Tool Approval
+
+**Status:** Planned; implementation pending  
+**Branch:** `vmm-sleep-wake`  
+**Predecessor:** Slice 35 Approval-Gated Tool Continuation
+
+## Goal
+
+After Slice 35 resolves an exact pending Tool event with Allow once or Remember, resume the paused model/Tool conversation with that action's safe result, then stream the model's follow-up response through a new scheduler-backed chat stream. Deny must close the paused turn without another model request.
+
+The continuation must be owned by the server. The browser must not be able to supply or alter prior messages, model options, Tool-call protocol data, action identity, arguments, or Tool results.
+
+## Scope
+
+1. Capture a bounded, application-owned continuation snapshot when `_run_chat_tool_loop` pauses for approval. Bind it to the exact conversation, originating user turn, approval request, durable Tool event, model, generation options, Tool-call batch, and current loop budgets.
+2. Keep the snapshot in a bounded, expiring in-memory store. Do not persist one-time approval tokens, runtime credentials, or executable authority. A process restart invalidates pending in-memory approvals and continuations; the durable Tool event remains an audit record.
+3. Ensure a paused batch can resume deterministically. Preserve the assistant Tool-call message and append the approved Tool result for the exact call ID. Calls later in the same batch must not be silently executed or replayed; represent them as safely not executed and terminate or continue only under an explicitly defined policy.
+4. Extend approval resolution so Allow once and Remember return an opaque continuation handle only when a matching continuation snapshot exists. Deny consumes the exact approval and cancels the event without returning a continuation handle.
+5. Add a streaming continuation endpoint that accepts only the opaque handle. It atomically claims it, rebuilds a fresh Tool catalog from current availability, creates a new scheduler request snapshot, and resumes the model loop using the stored protocol context and remaining budgets.
+6. Reuse the existing queued streaming/SSE machinery for content, reasoning, progress, cancellation, terminal metadata, Tool rounds, and aggregate usage. Do not create a second independent inference or streaming implementation.
+7. Make continuation handles single-use, short-lived, conversation-bound, and non-enumerable. Concurrent/repeated claims, expired handles, missing snapshots, or mismatched approval/event pairs fail closed and never resubmit inference.
+8. Keep the original persistent user message as the owner of the turn. Link every follow-up scheduler request to that same message. Do not create synthetic user messages or persist transient Tool protocol messages as chat history.
+9. Preserve existing round/call/result byte limits across the pause. A resumed continuation cannot reset its budgets or exceed Slice 34 limits.
+10. Return safe, bounded errors and never expose the continuation snapshot, approval token, internal catalog mapping, or raw plugin/runtime exception.
+
+## Security and lifecycle constraints
+
+- The approval request and Tool event must be paired before the continuation is claimable.
+- The continuation snapshot is created only by the server from the exact in-flight loop state.
+- The client supplies only the opaque continuation handle to the streaming endpoint.
+- Approval action execution remains exclusively in Slice 35's trusted `resolve_plugin_approval` path.
+- A completed Tool event cannot be executed again by continuation.
+- The approved Tool result is derived from the durable event/outcome produced by Slice 35, not client input.
+- The follow-up catalog is freshly built and request-owned; old opaque model function names are not reusable.
+- If the process restarts, the continuation is unavailable. The system must report a stable expired/unavailable result rather than guessing or reconstructing model state from client data.
+- Deny never submits follow-up inference.
+- Disconnect/cancellation prevents further rounds and releases the claimed continuation safely without making it replayable after the action has already executed.
+
+## Implementation approach
+
+- Introduce a private bounded continuation store on `BetterVRAMdAPI`, with atomic create/claim/expire semantics and a short TTL.
+- Extend the approval pause result from the Tool loop to register the exact paused context and associate the opaque handle with the approval request/event pair.
+- Add a streaming route dedicated to continuation, reusing the existing stream response and scheduler submission helpers.
+- Refactor only the minimum shared streaming setup needed to avoid duplicating the current `/v1/chat/completions` execution path.
+- Keep WebUI approval cards/activity rendering outside this slice.
+
+## Focused tests
+
+Add tests covering:
+- Allow once and Remember produce a continuation only for their exact pending approval/event pair.
+- Deny produces no continuation and never schedules another model request.
+- Continuation appends the correct assistant Tool-call and Tool-result protocol messages with the original call ID.
+- Later calls in a paused batch are never executed twice or replayed.
+- Fresh Tool catalog and request snapshot are created for the resumed round.
+- Original conversation/user-message ownership and request linkage are preserved.
+- Remaining round/call/byte budgets survive the approval pause.
+- Expired, repeated, concurrent, unknown, and process-restart-invalidated handles fail closed.
+- Client-supplied message, options, Tool calls, action identity, arguments, or results cannot override stored continuation state.
+- Streaming content/reasoning, cancellation, and terminal usage metadata remain correct.
+- No continuation request is submitted for Deny or when the approved event is not completed successfully.
+
+## Explicit non-goals
+
+- Approval cards, activity timeline, or WebUI work.
+- Agent Tool execution or approvals.
+- Integration/MCP flows.
+- Persisting executable continuation state across process restarts.
+- Automatic retries of Tool actions.
+- Global approval policies.
+
+## Exit criteria
+
+An Allow once or Remember decision executes only its exact pending action, then resumes the same bounded chat turn through a fresh scheduler request and streams the model's follow-up answer. Deny never resumes. The client cannot forge or modify continuation context, and all existing Tool authorization, event, request-ownership, and resource limits remain enforced.
