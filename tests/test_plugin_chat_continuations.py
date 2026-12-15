@@ -124,3 +124,41 @@ def test_discard_invalidates_handle():
     assert store.discard(handle) is False
     with pytest.raises(ChatContinuationError):
         store.claim(handle, "conversation-a")
+
+
+
+def _api_with_bindings(clock):
+    from vramd.api.server import BetterVRAMdAPI
+
+    api = object.__new__(BetterVRAMdAPI)
+    api._chat_continuations = ChatContinuationStore(clock=clock)
+    api._chat_continuation_bindings = {}
+    import threading
+    api._chat_continuation_bindings_lock = threading.RLock()
+    return api
+
+
+def test_api_binding_is_specific_to_approval_and_event_pair():
+    now = [10.0]
+    api = _api_with_bindings(lambda: now[0])
+    handle = api._chat_continuations.create("conversation-a", {"messages": []})
+    api._bind_chat_continuation("approval-a", "event-a", handle)
+
+    assert api._take_chat_continuation("approval-b", "event-a") is None
+    assert api._take_chat_continuation("approval-a", "event-b") is None
+    assert api._take_chat_continuation("approval-a", "event-a") == handle
+    assert api._take_chat_continuation("approval-a", "event-a") is None
+
+
+def test_api_binding_expiry_discards_underlying_continuation():
+    now = [10.0]
+    api = _api_with_bindings(lambda: now[0])
+    handle = api._chat_continuations.create(
+        "conversation-a", {"messages": []}
+    )
+    api._bind_chat_continuation("approval-a", "event-a", handle)
+    now[0] = 310.0
+
+    assert api._take_chat_continuation("approval-a", "event-a") is None
+    with pytest.raises(ChatContinuationError):
+        api._chat_continuations.claim(handle, "conversation-a")
