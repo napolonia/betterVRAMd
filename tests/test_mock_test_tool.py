@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from vramd.plugins.manifest import parse_manifest
+from io import BytesIO\nimport zipfile\n\nfrom vramd.plugins.manifest import parse_manifest\nfrom vramd.plugins.package import inspect_package
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -54,7 +54,7 @@ def test_mock_test_tool_serves_echo_and_controlled_failure_over_json_rpc():
     ]
     completed = subprocess.run(
         [sys.executable, "-I", str(PLUGIN)],
-        input="".join(json.dumps(item) + "\\n" for item in requests),
+        input="".join(json.dumps(item) + "\n" for item in requests),
         text=True,
         capture_output=True,
         timeout=5,
@@ -82,3 +82,14 @@ def test_mock_test_tool_serves_echo_and_controlled_failure_over_json_rpc():
     }
     assert responses[3]["result"] == {}
     assert completed.stderr == ""
+
+
+def test_mock_test_tool_package_passes_the_real_package_inspector():
+    package = BytesIO()
+    with zipfile.ZipFile(package, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("manifest.json", (FIXTURE / "manifest.json").read_bytes())
+        archive.writestr("plugin.py", PLUGIN.read_bytes())
+
+    inspected = inspect_package(package)
+    assert inspected.manifest["plugin"]["id"] == "mock-test-tool"
+    assert {item.path for item in inspected.files} == {"manifest.json", "plugin.py"}
