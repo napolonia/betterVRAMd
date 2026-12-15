@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 23: Linux Sandbox Capability Probe
 
-**Status:** Capability probe, Landlock, and seccomp enforcement primitives user-validated; Linux backend implementation in progress  
+**Status:** Capability probe, Landlock, seccomp, and Bubblewrap command builder user-validated; Linux backend implementation in progress  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 22 platform sandbox enforcement design
 
@@ -33,7 +33,7 @@ Establish a real runtime capability report for Linux before implementing process
 - Added `vramd/plugins/seccomp.py` with libseccomp-backed filter construction, explicit denial of dangerous kernel interfaces, policy-controlled network and process-creation restrictions, `no_new_privs`, and thread-synchronized filter loading. The filter defaults to allow and is a capability-denial layer, not a syscall allowlist.
 - Added subprocess tests in `tests/test_plugin_seccomp.py` for network/process denials, thread compatibility, and explicitly granted network/process capabilities. User-run validation: `.venv/bin/python -m pytest tests/test_plugin_seccomp.py tests/test_plugin_landlock.py tests/test_plugin_linux_sandbox.py -q` — **38 passed in 0.93s**.
 - Added `vramd/plugins/bubblewrap.py` with a fail-closed Bubblewrap argument builder: user/PID/IPC/UTS namespaces, optional isolated network namespace, minimal proc/dev/tmpfs, cleared environment, read-only runtime/package mounts, policy-scoped writable data/workspace and explicit filesystem grants. It rejects symlinked/non-directory roots, overlapping mounts, missing exact package/data/workspace grants, unmounted runtime executables, unapproved environment names, and working directories outside approved mounts. This builder does not execute Bubblewrap or launch plugin code.
-- Added `tests/test_plugin_bubblewrap.py` for mount layout and fail-closed validation; user validation is pending.
+- Added `tests/test_plugin_bubblewrap.py` for mount layout and fail-closed validation. The overlap case is correctly tested at the `SandboxPolicy` boundary, where invalid overlapping grants are rejected before reaching the builder. User-run validation: `.venv/bin/python -m pytest tests/test_plugin_bubblewrap.py -q` — **9 passed in 0.08s**.
 - Corrected the Landlock syscall mapping: create-ruleset is syscall 444, add-rule is 445, and restrict-self is 446. Added a regression test for the distinct operation numbers.
 
 ## Security boundary
@@ -58,9 +58,10 @@ Run:
 - [x] User-run WSL capability probe: Bubblewrap 0.11.1; namespace probe passed; Landlock ABI 7; libseccomp available; cgroup v2 controllers `cpu`, `cpuset`, `io`, `memory`, `pids`; `failure_code=None`, `namespace_error=None`.
 - [x] Implement and test seccomp filter compilation/application; user-run validation: `.venv/bin/python -m pytest tests/test_plugin_seccomp.py tests/test_plugin_landlock.py tests/test_plugin_linux_sandbox.py -q` — **38 passed in 0.93s**.
 - [x] User-run validation of Landlock ruleset application and actual filesystem denials: `.venv/bin/python -m pytest tests/test_plugin_landlock.py tests/test_plugin_linux_sandbox.py -q` — **33 passed in 0.52s**.
-- [ ] Implement Bubblewrap filesystem namespace construction and private credential IPC
+- [x] Implement Bubblewrap filesystem namespace command construction; user-run validation: `tests/test_plugin_bubblewrap.py` — **9 passed in 0.08s**.
+- [ ] Implement private credential IPC
 - [ ] Implement process supervision and actual OS denial tests
 
 ## Next
 
-Seccomp primitive is user-validated. Validate the Bubblewrap argument builder, then continue with private credential IPC, resource limits, process supervision, and integrated OS-denial/cleanup acceptance tests. Keep the launcher disabled until filesystem, network, process, syscall, credential-channel, and cleanup behavior are all enforced and verified.
+The capability probe, Landlock primitive, seccomp primitive, and Bubblewrap command builder are user-validated. Continue with private credential IPC, resource limits, process supervision, and integrated OS-denial/cleanup acceptance tests. Keep the launcher disabled until filesystem, network, process, syscall, credential-channel, and cleanup behavior are all enforced and verified.
