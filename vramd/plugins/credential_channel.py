@@ -45,7 +45,8 @@ class PrivatePluginCredentialChannel(ABC):
     Implementations must not use plugin stdio, JSON-RPC, command-line arguments,
     environment variables, files, or logs. send_frame must write the complete
     bounded frame or raise. The endpoint must be inaccessible to other users
-    and unrelated processes. This abstract contract has no OS implementation.
+    and unrelated processes. close must be idempotent. This abstract contract
+    has no OS implementation.
     """
 
     @property
