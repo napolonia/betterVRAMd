@@ -139,7 +139,7 @@ def _ensure_single_threaded() -> None:
         raise LandlockError("multithreaded_bootstrap", "Landlock must be applied before additional threads are created.")
 
 
-def apply_landlock_policy(policy: SandboxPolicy, *, abi: int | None = None) -> None:
+def apply_landlock_policy(policy: SandboxPolicy) -> None:
     """Apply policy filesystem grants to the current process and future children.
 
     Unlisted filesystem access is denied for all rights handled by the detected
@@ -149,7 +149,7 @@ def apply_landlock_policy(policy: SandboxPolicy, *, abi: int | None = None) -> N
     if not isinstance(policy, SandboxPolicy):
         raise TypeError("policy must be a SandboxPolicy.")
     _ensure_single_threaded()
-    version = query_landlock_abi() if abi is None else abi
+    version = query_landlock_abi()
     handled = _handled_rights(version)
 
     libc = ctypes.CDLL(None, use_errno=True)
@@ -178,6 +178,19 @@ def apply_landlock_policy(policy: SandboxPolicy, *, abi: int | None = None) -> N
                 allowed |= _FS_WRITE
                 if version >= 2:
                     allowed |= _FS_REFER
+                if version >= 3:
+                    allowed |= _FS_TRUNCATE
+            info = os.fstat(path_fd)
+            is_directory = stat.S_ISDIR(info.st_mode)
+            allowed = (1 << 0) | (1 << 2)  # EXECUTE | READ_FILE
+            if is_directory:
+                allowed |= 1 << 3  # READ_DIR
+            if grant.access == FilesystemAccess.READ_WRITE:
+                allowed |= 1 << 1  # WRITE_FILE
+                if is_directory:
+                    allowed |= (1 << 4) | (1 << 5) | (1 << 7) | (1 << 8) | (1 << 9) | (1 << 10) | (1 << 12)
+                    if version >= 2:
+                        allowed |= _FS_REFER
                 if version >= 3:
                     allowed |= _FS_TRUNCATE
             rule = _PathBeneathAttr(allowed_access=allowed & handled, parent_fd=path_fd)
