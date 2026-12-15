@@ -182,3 +182,22 @@ def test_unknown_or_unavailable_component_cannot_be_enabled():
 def test_invalid_enablement_input_is_rejected():
     with pytest.raises(ComponentCatalogError, match="ComponentRef"):
         resolve_components(discovery(), enabled_components=["sample.plugin/tool"])
+
+
+def test_long_dependency_chain_does_not_depend_on_python_recursion_limit():
+    components = []
+    enabled = []
+    previous = None
+    for index in range(1200):
+        plugin_id = f"p{index:04d}.plugin"
+        component_id = "component"
+        ref = ComponentRef(plugin_id, component_id)
+        dependencies = [previous] if previous is not None else []
+        components.append(plugin(plugin_id, [tool(component_id, dependencies)]))
+        enabled.append(ref)
+        previous = ref
+
+    result = resolve_components(discovery(*components), enabled_components=enabled)
+
+    assert len(result.components) == 1200
+    assert result.get(previous).status == "ready"
