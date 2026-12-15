@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 35: Approval-Gated Tool Continuation
 
-**Status:** Implemented; focused validation pending  
+**Status:** Implemented and user-validated  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 34 Iterative Chat Tool Loop
 
@@ -74,7 +74,7 @@ Run focused validation:
   vramd/api/server.py
 ```
 
-**Validation status:** User-run focused tests and compile check are pending.
+**Validation status:** User-run approval-resolution and action-authorization suites: 24 passed in 1.00s; plugin API tests: 21 passed, 174 deselected in 11.46s. The chat-scoped revoke UUID validation regression was fixed in commit `a3111080`. Compileall was not reported.
 
 ## Explicit non-goals
 
