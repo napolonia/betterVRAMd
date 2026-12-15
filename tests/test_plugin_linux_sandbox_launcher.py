@@ -250,7 +250,7 @@ def test_registry_resolver_rejects_symlinked_private_storage_root(tmp_path):
     resolver = LinuxPluginLaunchContextResolver(
         python_executable=sys.executable,
         application_package=app,
-        runtime_roots=(runtime,),
+        runtime_roots=tuple(dict.fromkeys((Path(sys.prefix), Path(sys.base_prefix)))),
         plugin_root=root,
         data_root=linked,
         workspace_root=tmp_path / "workspace",
