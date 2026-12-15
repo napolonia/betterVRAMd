@@ -12,6 +12,7 @@ import subprocess
 from collections.abc import Callable, Sequence
 from typing import Any
 
+from .cgroup_v2 import CgroupV2ResourceScope, build_cgroup_exec_wrapper
 from .unix_credential_channel import (
     UnixPluginCredentialChannel,
     create_unix_credential_channel,
@@ -28,6 +29,11 @@ class LinuxPluginProcess:
 
     process: Any
     credential_channel: UnixPluginCredentialChannel
+    resource_scope: CgroupV2ResourceScope | None = None
+
+    def cleanup_resources(self) -> None:
+        if self.resource_scope is not None:
+            self.resource_scope.cleanup()
 
     @property
     def pid(self) -> int:
@@ -65,6 +71,8 @@ def spawn_bubblewrap_plugin(
     authenticate_timeout: float = 5.0,
     cleanup_timeout: float = 2.0,
     popen_factory: Callable[..., Any] = subprocess.Popen,
+    resource_scope: CgroupV2ResourceScope | None = None,
+    cgroup_helper_executable: str | None = None,
 ) -> LinuxPluginProcess:
     """Create the credential socketpair, spawn Bubblewrap, and authenticate PID.
 
@@ -79,6 +87,13 @@ def spawn_bubblewrap_plugin(
                         ("cleanup_timeout", cleanup_timeout)):
         if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0 or value > 30:
             raise ValueError(f"{name} must be greater than zero and no greater than 30 seconds.")
+    if resource_scope is not None:
+        if not isinstance(resource_scope, CgroupV2ResourceScope):
+            raise TypeError("resource_scope must be a CgroupV2ResourceScope or None.")
+        if not isinstance(cgroup_helper_executable, str) or not cgroup_helper_executable.startswith("/"):
+            raise LinuxPluginLaunchError("A trusted absolute Python interpreter is required for cgroup placement.")
+    elif cgroup_helper_executable is not None:
+        raise LinuxPluginLaunchError("A cgroup helper interpreter requires a resource scope.")
     channel, child_endpoint = create_unix_credential_channel(plugin_id)
     process = None
     try:
@@ -93,24 +108,40 @@ def spawn_bubblewrap_plugin(
             raise LinuxPluginLaunchError("Bubblewrap credential descriptor does not match the child endpoint.")
         if command.count("--preserve-fd") != 1:
             raise LinuxPluginLaunchError("Bubblewrap command contains an unexpected credential descriptor.")
+        spawn_command = command
+        inherited_fds = [child_fd]
+        if resource_scope is not None:
+            spawn_command = build_cgroup_exec_wrapper(
+                command,
+                python_executable=cgroup_helper_executable,
+                cgroup_procs_fd=resource_scope.procs_fd,
+            )
+            inherited_fds.append(resource_scope.procs_fd)
         process = popen_factory(
-            command,
+            spawn_command,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             cwd="/" if cwd is None else cwd,
             env={} if environment is None else environment,
             close_fds=True,
-            pass_fds=(child_fd,),
+            pass_fds=tuple(inherited_fds),
             bufsize=0,
         )
     except Exception as exc:
         channel.close()
+        if resource_scope is not None:
+            try:
+                resource_scope.cleanup()
+            except Exception:
+                pass
         if isinstance(exc, LinuxPluginLaunchError):
             raise
         raise LinuxPluginLaunchError("Bubblewrap process could not be created.") from exc
     finally:
         child_endpoint.close()
+        if resource_scope is not None:
+            resource_scope.close_placement_fd()
 
     try:
         if not isinstance(process.pid, int) or process.pid <= 0:
@@ -118,10 +149,15 @@ def spawn_bubblewrap_plugin(
         channel.authenticate_peer(timeout=float(authenticate_timeout), expected_pid=process.pid)
         if process.poll() is not None:
             raise LinuxPluginLaunchError("Sandbox process exited during credential authentication.")
-        return LinuxPluginProcess(process, channel)
+        return LinuxPluginProcess(process, channel, resource_scope)
     except Exception as exc:
         channel.close()
         _stop_failed_child(process, timeout=float(cleanup_timeout))
+        if resource_scope is not None:
+            try:
+                resource_scope.cleanup()
+            except Exception:
+                pass
         if isinstance(exc, LinuxPluginLaunchError):
             raise
         raise LinuxPluginLaunchError("Sandbox process failed credential peer authentication.") from exc
