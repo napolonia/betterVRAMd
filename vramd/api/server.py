@@ -4220,6 +4220,10 @@ class BetterVRAMdAPI:
                     plugin_id = unquote(path[len("/v1/plugins/"):-len("/package")].rstrip("/"))
                     if not plugin_id or "/" in plugin_id:
                         raise ApiRequestError(400, "Invalid plugin id.")
+                    if owner.plugin_runtime_service.is_active(plugin_id):
+                        raise ApiRequestError(
+                            409, "Stop the plugin before updating its package.", "plugin_active"
+                        )
                     if set(payload) != {"package_base64"} or not isinstance(payload.get("package_base64"), str):
                         raise ApiRequestError(400, "Plugin update requires a package_base64 string.")
                     encoded = payload["package_base64"]
@@ -4358,6 +4362,10 @@ class BetterVRAMdAPI:
                     plugin_id = unquote(path[len("/v1/plugins/"):])
                     if not plugin_id or "/" in plugin_id:
                         raise ApiRequestError(400, "Invalid plugin id.")
+                    if owner.plugin_runtime_service.is_active(plugin_id):
+                        raise ApiRequestError(
+                            409, "Stop the plugin before uninstalling it.", "plugin_active"
+                        )
                     payload = payload or {}
                     if set(payload) - {"data_policy"}:
                         raise ApiRequestError(400, "Uninstall request contains unsupported fields.")
