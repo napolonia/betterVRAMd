@@ -39,10 +39,17 @@ class LinuxPluginProcess:
     credential_channel: UnixPluginCredentialChannel
     plugin_pid: int
     resource_scope: CgroupV2ResourceScope | None = None
+    status_fd: int = -1
 
     def cleanup_resources(self) -> None:
         if self.resource_scope is not None:
             self.resource_scope.cleanup_after_exit()
+        if self.status_fd >= 0:
+            try:
+                os.close(self.status_fd)
+            except OSError:
+                pass
+            self.status_fd = -1
 
     @property
     def pid(self) -> int:
@@ -188,13 +195,16 @@ def spawn_bubblewrap_plugin(
         # intermediate PID-namespace init process. SCM_CREDENTIALS is the
         # kernel-authenticated identity of the actual bootstrap sender.
         _read_bubblewrap_child_pid(status_read_fd, timeout=float(authenticate_timeout))
-        os.close(status_read_fd)
-        status_read_fd = -1
+        # Keep the read end open for the entire Bubblewrap lifetime. With
+        # --json-status-fd Bubblewrap may emit a later child-exited record;
+        # closing here can deliver SIGPIPE to the supervisor on plugin exit.
         plugin_pid = channel.authenticate_peer(timeout=float(authenticate_timeout))
         if process.poll() is not None:
             raise LinuxPluginLaunchError("Sandbox process exited during credential authentication.")
         diagnostic_stream.close()
-        return LinuxPluginProcess(process, channel, plugin_pid, resource_scope)
+        launched = LinuxPluginProcess(process, channel, plugin_pid, resource_scope, status_read_fd)
+        status_read_fd = -1
+        return launched
     except Exception as exc:
         channel.close()
         _stop_failed_child(process, timeout=float(cleanup_timeout))
