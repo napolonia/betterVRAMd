@@ -1297,6 +1297,7 @@ class BetterVRAMdAPI:
         priority: int,
         conversation_context: dict[str, Any] | None,
         on_request_started: Any,
+        get_request_id: Any,
         on_event: Any,
         on_progress: Any,
         is_disconnected: Any,
@@ -1340,11 +1341,7 @@ class BetterVRAMdAPI:
                 break
             if is_disconnected():
                 raise InferenceCancelledError("The streaming client disconnected.")
-            request_id = getattr(self, "_active_tool_loop_request_id", None)
-            # The callback records the active request ID without exposing it to
-            # model-controlled arguments or catalog identities.
-            if callable(on_request_started):
-                request_id = getattr(on_request_started, "request_id", request_id)
+            request_id = get_request_id() if callable(get_request_id) else None
             if request_id is None:
                 loop_status = "rejected"
                 break
@@ -2788,6 +2785,7 @@ class BetterVRAMdAPI:
                             priority=priority,
                             conversation_context=conversation_context,
                             on_request_started=request_started,
+                            get_request_id=lambda: state.get("request_id"),
                             on_event=emit_event,
                             on_progress=emit_progress,
                             is_disconnected=lambda: state["disconnected"],
