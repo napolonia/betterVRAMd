@@ -288,7 +288,6 @@ class PluginRegistry:
         if not isinstance(plugin_id, str) or not _PLUGIN_ID.fullmatch(plugin_id):
             raise PluginRegistryError("invalid_plugin_id", "Invalid plugin id.")
         # Validate the new version and all persisted fields before taking the write lock.
-        current_timestamp = self._timestamp()
         with self._lock:
             entries = self._read()
             current = entries.get(plugin_id)
