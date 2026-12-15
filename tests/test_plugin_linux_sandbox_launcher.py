@@ -134,7 +134,7 @@ def test_concrete_launcher_rejects_environment_not_allowed_by_policy(tmp_path):
         capabilities=_capabilities(bwrap),
     )
     with pytest.raises(ValueError, match="Environment contains"):
-        launcher._build_command("example.plugin", policy, context, 17)
+        launcher._build_command("example.plugin", policy, context, 17, 18)
 
 
 
