@@ -21,6 +21,7 @@ from .registry import (
     default_plugin_registry_path,
 )
 from .package import PackageFile, PackageInspectionError, PackageInspectionResult, inspect_package
+from .uninstallation import PluginUninstallError, PluginUninstallResult, uninstall_plugin
 from .transaction import (
     PluginInstallResult,
     PluginInstallTransactionError,
@@ -39,6 +40,9 @@ __all__ = [
     "PluginDiscoveryError",
     "PluginDiscoveryResult",
     "discover_installed_plugins",
+    "PluginUninstallError",
+    "PluginUninstallResult",
+    "uninstall_plugin",
     "PluginInstallResult",
     "PluginInstallTransactionError",
     "install_and_register",
