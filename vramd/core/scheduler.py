@@ -3,6 +3,7 @@
 
 import copy
 import heapq
+import json
 import itertools
 import math
 import secrets
@@ -52,6 +53,7 @@ class InferenceRequest:
     thinking: bool | None = None
     reasoning_budget_tokens: int | None = None
     force: bool = False
+    tools: tuple[dict[str, Any], ...] = ()
 
 
 class InferenceScheduler:
@@ -102,6 +104,7 @@ class InferenceScheduler:
         thinking: bool | None = None,
         reasoning_budget_tokens: int | None = None,
         force: bool = False,
+        tools: Sequence[Mapping[str, Any]] | None = None,
     ) -> InferenceRequest:
         """Register and enqueue an inference request."""
         with self._lock:
@@ -195,6 +198,35 @@ class InferenceScheduler:
                     "timeout must be None or a finite number > 0."
                 )
 
+            normalized_tools: tuple[dict[str, Any], ...] = ()
+            if tools is not None:
+                if isinstance(tools, (str, bytes)) or not isinstance(tools, Sequence) or len(tools) > 128:
+                    raise ValueError("tools must be a sequence containing at most 128 definitions.")
+                copied_tools = []
+                for item in tools:
+                    if not isinstance(item, Mapping) or item.get("type") != "function":
+                        raise ValueError("Each Tool definition must be a function definition.")
+                    function = item.get("function")
+                    if not isinstance(function, Mapping):
+                        raise ValueError("Tool definitions must contain a function object.")
+                    name = function.get("name")
+                    parameters = function.get("parameters")
+                    if (
+                        not isinstance(name, str)
+                        or not 1 <= len(name) <= 128
+                        or not all(ch.isalnum() or ch in "_-" for ch in name)
+                        or not isinstance(parameters, Mapping)
+                    ):
+                        raise ValueError("Tool function definitions require a valid name and object parameters schema.")
+                    copied_tools.append(copy.deepcopy(dict(item)))
+                try:
+                    encoded_tools = json.dumps(copied_tools, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+                except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
+                    raise ValueError("Tool definitions must be valid JSON.") from exc
+                if len(encoded_tools) > 256 * 1024:
+                    raise ValueError("Tool definitions exceed the 256 KiB limit.")
+                normalized_tools = tuple(copied_tools)
+
             queued_count = sum(
                 request.status == RequestStatus.QUEUED
                 for request in self._requests.values()
@@ -247,6 +279,7 @@ class InferenceScheduler:
                 thinking=thinking,
                 reasoning_budget_tokens=reasoning_budget_tokens,
                 force=force,
+                tools=normalized_tools,
             )
 
             sequence = next(self._sequence)
