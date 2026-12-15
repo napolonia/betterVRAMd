@@ -26,6 +26,7 @@ class ComponentRecord:
     description: str
     integration_type: str | None
     dependencies: tuple[ComponentRef, ...]
+    config_schema: dict[str, object] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,6 +112,7 @@ def resolve_components(
                 description=raw.get("description", ""),
                 integration_type=raw.get("integration_type") if component_type == "integration" else None,
                 dependencies=tuple(sorted(dependencies)),
+                config_schema=raw.get("config_schema") if component_type == "integration" else None,
             )
 
     unknown_enabled = enabled - records.keys()
