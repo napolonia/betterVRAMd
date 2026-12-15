@@ -43,6 +43,20 @@ def _reject_constant(value: str) -> None:
     raise ValueError(f"non-standard JSON constant {value!r} is not allowed")
 
 
+def _reject_non_finite_numbers(value: Any) -> None:
+    """Reject numeric overflow such as the valid JSON token 1e999."""
+    if isinstance(value, float):
+        import math
+        if not math.isfinite(value):
+            raise PluginRPCProtocolError("JSON-RPC message contains a non-finite number.")
+    elif isinstance(value, dict):
+        for nested in value.values():
+            _reject_non_finite_numbers(nested)
+    elif isinstance(value, list):
+        for nested in value:
+            _reject_non_finite_numbers(nested)
+
+
 def _valid_id(value: Any, *, allow_null: bool = False) -> bool:
     if allow_null and value is None:
         return True
@@ -56,6 +70,7 @@ def validate_message(message: Any) -> dict[str, Any]:
     """Validate one JSON-RPC 2.0 request, notification, or response."""
     if not isinstance(message, dict):
         raise PluginRPCProtocolError("JSON-RPC message must be an object.")
+    _reject_non_finite_numbers(message)
     if message.get("jsonrpc") != "2.0":
         raise PluginRPCProtocolError("JSON-RPC version must be '2.0'.")
 
