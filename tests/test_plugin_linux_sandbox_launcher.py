@@ -74,7 +74,7 @@ def _capabilities(bwrap: Path) -> LinuxSandboxCapabilities:
     )
 
 
-def test_concrete_launcher_builds_bootstrap_and_preserves_exact_credential_fd(tmp_path):
+def test_concrete_launcher_builds_bootstrap_with_inherited_credential_and_status_fds(tmp_path):
     bwrap = tmp_path / "bwrap"
     bwrap.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     bwrap.chmod(0o700)
@@ -84,10 +84,11 @@ def test_concrete_launcher_builds_bootstrap_and_preserves_exact_credential_fd(tm
         capabilities=_capabilities(bwrap),
     )
 
-    command = launcher._build_command("example.plugin", policy, context, 17)
+    command = launcher._build_command("example.plugin", policy, context, 17, 18)
 
     assert command[0] == str(bwrap)
-    assert command[command.index("--preserve-fd") + 1] == "17"
+    assert command[command.index("--json-status-fd") + 1] == "18"
+    assert "--preserve-fd" not in command
     assert command[-7] == "-c"
     assert "apply_landlock_policy(policy)" in command[-6]
     assert "apply_seccomp_policy(policy)" in command[-6]
