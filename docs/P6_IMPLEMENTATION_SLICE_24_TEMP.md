@@ -148,8 +148,10 @@ Also run syntax checks:
   vramd/core/config.py
 ```
 
-- [ ] Runtime service and host lifecycle tests pass.\n- [ ] Virtual-environment interpreter path and runtime-root containment tests pass.
+- [ ] Runtime service and host lifecycle tests pass.
+- [ ] Virtual-environment interpreter path and runtime-root containment tests pass.
 - [ ] Runtime API route and active-package-mutation guard tests pass.
 - [ ] Config parsing/default tests pass.
-- [ ] Existing real Bubblewrap acceptance tests remain green.\n- [ ] Enabled application runtime starts, handshakes, verifies venv `sys.prefix`, and stops cleanly on WSL.
+- [ ] Existing real Bubblewrap acceptance tests remain green.
+- [ ] Enabled application runtime starts, handshakes, verifies venv `sys.prefix`, and stops cleanly on WSL.
 - [ ] Review runtime startup/shutdown behavior on the target WSL environment before enabling `plugins.runtime_enabled`.
