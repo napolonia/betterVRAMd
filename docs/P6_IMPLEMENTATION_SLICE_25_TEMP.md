@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 25: Plugin Action Invocation Contract
 
-**Status:** Initial implementation committed; focused user validation pending  
+**Status:** Implementation complete; focused user validation passed  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 24 application plugin runtime integration
 
@@ -75,7 +75,7 @@ The implementation now uses the following Slice 25 contract decisions:
 - [x] Add runtime-service manifest resolution, argument validation, bounds, and safe result/error handling.
 - [x] Serialize invocation against runtime lifecycle operations.
 - [x] Discard the process connection after invocation timeout; no retry or automatic restart.
-- [ ] User-run focused tests and address any failures.
+- [x] User-run focused tests passed: **98 passed in 0.94s**.
 
 Focused command:
 
@@ -95,7 +95,7 @@ Also run syntax compilation for the changed runtime modules:
   vramd/plugins/host.py \\
   vramd/plugins/runtime_service.py
 ```
-- [ ] Reconcile the completed slice into `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`.
+- [x] Reconcile the completed slice into `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`.
 
 ## Focused validation plan
 
@@ -107,8 +107,8 @@ Also run syntax compilation for the changed runtime modules:
 - [x] Invalid, oversized, malformed, and non-JSON plugin results are rejected.
 - [x] Process exit during invocation is surfaced as failure and does not trigger restart.
 - [x] Runtime remains disabled by default; invocation accepts no command, executable, path, environment, or sandbox policy from the caller.
-- [ ] User-run focused tests and syntax compilation pass.
+- [x] User-run focused tests pass: **98 passed in 0.94s**. The requested focused test command completed without failures.
 
 ## Exit criteria
 
-Slice 25 is complete when a trusted application caller can invoke a declared action on an already-running plugin through a fixed, validated, bounded protocol, and the application receives a validated success/failure result. Chat/model integration, approvals, and UI remain separate work.
+Slice 25 is complete. User-run focused validation on 2026-12-15: `.venv/bin/python -m pytest tests/test_plugin_manifest.py tests/test_plugin_host.py tests/test_plugin_runtime_service.py -q` completed with **98 passed in 0.94s**. A trusted application caller can invoke a declared action on an already-running plugin through a fixed, validated, bounded protocol and receive a validated success/failure result. Chat/model integration, approvals, and UI remain separate work.
