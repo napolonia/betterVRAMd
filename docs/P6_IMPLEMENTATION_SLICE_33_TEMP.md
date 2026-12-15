@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 33: Trusted Model Tool-call Dispatch
 
-**Status:** Implemented; focused validation pending  
+**Status:** Implemented and user-validated  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 32 Chat-Turn Tool Catalog Delivery
 
@@ -72,7 +72,11 @@ Add focused tests for:
 - availability/authorization failures and runtime failures remaining fail-closed;
 - bounded call count and malformed argument handling.
 
-Pending user-run validation. Run only the new orchestration tests and directly affected invocation/API tests, plus compile checks for changed modules.
+User-run validation on 2026-12-15:
+- `tests/test_plugin_model_tool_dispatch.py -q` — **5 passed in 0.52s**.
+- `tests/test_plugin_invocation_events.py -q` — **5 passed in 0.81s**.
+
+The requested compileall command was not included in the reported results.
 
 ## Exit criteria
 
