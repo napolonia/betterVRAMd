@@ -86,8 +86,7 @@ These are illustrative examples, not a first-release commitment:
 ### Disabling a component that is in use
 
 - A component must not be normally disabled while another component is actively using it for an execution.
-- The normal disable action should be blocked until the active use finishes.
-- The user may explicitly choose a **force shutdown** when they need to stop it immediately.
+- The normal disable action should be blocked until the active use finishes.- The user may explicitly choose a **force shutdown** when they need to stop it immediately.
 - Force shutdown may terminate the dependent operation(s) using that component, after which the component can be shut down.
 - The exact UI wording, confirmation, and cleanup/error behavior for force shutdown remain open.
 
@@ -99,14 +98,14 @@ This is the working checklist for the major P6 tasks. Check items off when the w
 
 ### Design closure
 - [ ] Resolve remaining architectural questions, including Integration selection when multiple compatible instances exist.
-- [ ] Define the complete plugin package/manifest contract. (Manifest v1 structure and validation are implemented in P6 Slice 01; archive layout, file inventory rules, and package-level integrity checks remain for Slice 02.)
+- [x] Define the complete plugin package/manifest contract. (Manifest v1 validation is complete in Slice 01; the ZIP-based `.bvrplugin` container, root-manifest rule, archive/path safety policy, resource limits, deterministic inventory, and package integrity inspection are complete in Slice 02. Installation remains a separate task.)
 - [ ] Define the remaining action argument validation, result/error contract, and execution limits.
 - [ ] Consolidate the permission and sandbox rules into an implementable policy.
 - [ ] Define acceptance scenarios for the complete user-to-Tool-to-conversation flow.
 - [ ] Review and approve the overall P6 design before implementation.
 
 ### Plugin foundation
-- [ ] Define and implement the complete plugin package format and manifest validation. (Manifest v1 validation is complete; package/archive format remains open for Slice 02.)
+- [x] Define and implement the plugin package format and manifest validation. Manifest v1 and safe, non-extracting `.bvrplugin` inspection are complete in Slices 01–02; local installation remains a separate task.
 - [ ] Implement local package installation into the managed plugin directory.
 - [ ] Implement plugin configuration, update, removal, and retained-data choices.
 - [ ] Implement the plugin process boundary and lifecycle management.
@@ -176,8 +175,7 @@ Questions still open:
 ### 2. Integration model
 
 Agreed plugin communication boundary:
-- The betterVRAMd plugin interface is independent of MCP and is the common contract used by all plugins, including first-party plugins.
-- MCP compatibility is provided through an adapter that maps MCP server capabilities into betterVRAMd's own Integration/Tool model.
+- The betterVRAMd plugin interface is independent of MCP and is the common contract used by all plugins, including first-party plugins.- MCP compatibility is provided through an adapter that maps MCP server capabilities into betterVRAMd's own Integration/Tool model.
 - Plugins are not required to implement or expose an MCP server.
 
 Agreed direction:
@@ -202,11 +200,11 @@ Agreed direction:
 Questions:
 - The first milestone includes backend MCP support through the native adapter and connection infrastructure. The full Toolbox UI for adding/configuring/managing MCP servers may follow later.
 - The application and its plugin/integration runtime are local. A Tool may connect directly to a remote service when that is its function; the remote service is the Tool's endpoint, not a separately hosted integration runtime.
-- What should a plugin package or manifest contain?
+- Package/manifest v1 scope is defined: the manifest declares plugin identity and components/actions/dependencies; the ZIP package contains one authoritative root `manifest.json` plus payload files. Nested `manifest.json` files are payload. Package signing, payload hash declarations, and future package-version extensions remain deferred.
 - What configuration and lifecycle should Toolbox expose for user-added MCP servers?
 - Can a Tool select among multiple compatible Integrations, and how should that selection/fallback be configured?
 
-**Status:** Partially decided: hybrid architecture and Tool/Integration separation agreed. The application and plugin/integration runtime are local; a Tool may connect directly to remote services as its endpoint. MCP support is built in, with user-managed MCP server connections in Toolbox; its internal implementation may remain a separate modular subsystem. MCP capabilities are exposed to the model through betterVRAMd Tool definitions, not directly as an uncontrolled MCP interface. Integrations may be shared across plugins and remain available while any enabled Tool depends on them. Multiple instances may coexist for different configurations or credentials, with global defaults and chat-specific settings/overrides that inherit global values for fields not overridden. Credentials are supplied when adding/configuring the relevant plugin and consumed by its Tools through the Integration. A plugin may request further credentials later when a new Integration requires them; the user supplies them before use. Initial protocol scope, provider selection, the later MCP server-management UI, and manifest details remain open. Backend MCP adapter and connection support are included in the first milestone.
+**Status:** Partially decided: hybrid architecture and Tool/Integration separation agreed. The application and plugin/integration runtime are local; a Tool may connect directly to remote services as its endpoint. MCP support is built in, with user-managed MCP server connections in Toolbox; its internal implementation may remain a separate modular subsystem. MCP capabilities are exposed to the model through betterVRAMd Tool definitions, not directly as an uncontrolled MCP interface. Integrations may be shared across plugins and remain available while any enabled Tool depends on them. Multiple instances may coexist for different configurations or credentials, with global defaults and chat-specific settings/overrides that inherit global values for fields not overridden. Credentials are supplied when adding/configuring the relevant plugin and consumed by its Tools through the Integration. A plugin may request further credentials later when a new Integration requires them; the user supplies them before use. Initial protocol scope, provider selection, and the later MCP server-management UI remain open. The manifest v1 and local ZIP package inspection contracts are complete in P6 Slices 01–02; package signing and payload hash declarations are deferred. Backend MCP adapter and connection support are included in the first milestone.
 
 ### 3. Tool execution and model interaction
 
@@ -266,8 +264,7 @@ Agreed sandboxing and access configuration:
 - Removing a plugin-specific override returns that setting to the current global default. Changes to global defaults affect plugins that still inherit them, but do not override explicit plugin-specific settings.
 - Toolbox must make each plugin's effective access level visible and allow the user to change or revoke its overrides.
 - The initial permission categories are a practical baseline, not a final or exhaustive list. They may be expanded, reduced, split into finer-grained permissions, or otherwise adjusted during implementation as real requirements become clear.
-- Initial categories to account for are:
-  - Filesystem access (restricted to the plugin workspace by default).
+- Initial categories to account for are:  - Filesystem access (restricted to the plugin workspace by default).
   - Network access (restricted by default).
   - Process execution (denied by default).
   - Environment-variable access (restricted by default).
@@ -356,7 +353,6 @@ _To be agreed during discussion._
 
 - Do not implement executable integrations before the execution and security boundaries are designed.- Do not treat the current declarative catalog or dormant permission grants as proof that an execution system already exists.- Do not assume that supporting MCP, arbitrary scripts, or remote APIs is required; decide scope explicitly.
 - Keep implementation proposals separate from accepted decisions.
-
 ## Decision record
 
 | Date | Topic | Decision | Reason / consequence |
@@ -445,3 +441,9 @@ _To be agreed during discussion._
 - 2026-12-14: Agreed user-directed and model-initiated Tool use share the same invocation path; the model may skip unnecessary Tool use unless the user explicitly requests it. Removed manual invocation as a separate open design question.
 - 2026-12-14: Deferred global agent-use settings and agent-specific Tool availability/permissions until the agent feature is designed. Current P6 milestone focuses on chat-based Tool use.
 - 2026-12-14: P6 Slice 01 completed: manifest v1 parser and validator implemented; duplicate-key/non-finite JSON rejection, size/depth limits, strict field validation, component dependencies, required action descriptions, and SemVer syntax covered. User-reported validation: `pytest -q tests/test_plugin_manifest.py tests/test_plugin_catalog.py` passed 44 tests in 0.19s. Slice 02 will define and validate the on-disk plugin package/archive format; package installation remains a separate subsequent step.
+
+## Slice reconciliation — 2026-12-15
+
+P6 Slice 02 has been reconciled with the master design. The local package contract is now defined through manifest v1 (Slice 01) and the ZIP-based `.bvrplugin` inspection implementation (Slice 02). The inspector validates the archive and every regular member without extraction, validates the root manifest through the Slice 01 parser, and returns a deterministic inventory. User-run focused validation passed: `tests/test_plugin_package.py`, `tests/test_plugin_manifest.py`, and `tests/test_plugin_catalog.py` — **68 passed in 0.30s**.
+
+This reconciliation does not mark installation or runtime work complete. Local installation into the managed plugin directory, atomic destination handling, process isolation, component discovery/lifecycle, Integration selection, action argument/result contracts, permissions/sandbox enforcement, and end-to-end chat execution remain separate design or implementation work. Signing, provenance, online distribution, and manifest-declared payload hashes remain deferred.
