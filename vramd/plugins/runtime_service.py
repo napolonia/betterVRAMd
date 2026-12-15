@@ -254,18 +254,22 @@ class PluginRuntimeService:
             host = self._hosts.get(plugin_id)
             return host.credential_channel if host is not None else None
 
-    def close(self) -> None:
-        """Stop all owned hosts; continue cleanup if one plugin fails."""
+    def stop_all(self) -> None:
+        """Stop every host while leaving the service reusable after API restart."""
         with self._lock:
-            if self._closed:
-                return
-            self._closed = True
-            hosts = list(self._hosts.items())
-            for plugin_id, host in hosts:
+            for plugin_id, host in list(self._hosts.items()):
                 try:
                     host.stop()
                 except Exception:
                     logger.exception("Plugin %s failed during application shutdown", plugin_id)
+
+    def close(self) -> None:
+        """Permanently close the service after stopping all owned hosts."""
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+            self.stop_all()
 
     def __enter__(self) -> "PluginRuntimeService":
         return self
