@@ -2882,6 +2882,7 @@ class VRAMdManager:
         *,
         on_submitted: Callable[[InferenceRequest], None] | None = None,
         on_progress: Callable[[str, str], None] | None = None,
+        tools: Sequence[Mapping[str, Any]] | None = None,
     ) -> InferenceRequest:
         """Re-enqueue a terminal request with its original input and options.
 
@@ -2915,6 +2916,10 @@ class VRAMdManager:
             "reasoning_budget_tokens": request.reasoning_budget_tokens,
             "force": request.force,
         }
+        if tools is not None:
+            submit_options["tools"] = tools
+        elif request.tools:
+            submit_options["tools"] = request.tools
         if on_submitted is not None:
             submit_options["on_submitted"] = on_submitted
         if on_progress is not None:
