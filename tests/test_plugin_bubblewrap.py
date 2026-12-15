@@ -201,6 +201,38 @@ def test_bubblewrap_uses_status_fd_and_inherited_credential_descriptor(tmp_path)
     assert "--preserve-fd" not in command
 
 
+
+@pytest.mark.parametrize("status_descriptor", [True, False, -1, 0, 1, 2, "10", 10.0, None])
+def test_bubblewrap_rejects_invalid_child_status_descriptor(tmp_path, status_descriptor):
+    runtime, package, data, workspace, policy, launch = _fixture(tmp_path)
+    with pytest.raises(BubblewrapError, match="child-status descriptor"):
+        build_bubblewrap_command(
+            "/usr/bin/bwrap", launch, policy, runtime_roots=(runtime,),
+            plugin_package=package, plugin_data=data, plugin_workspace=workspace,
+            credential_fd=9, status_fd=status_descriptor,
+        )
+
+
+def test_bubblewrap_requires_distinct_credential_and_status_descriptors(tmp_path):
+    runtime, package, data, workspace, policy, launch = _fixture(tmp_path)
+    with pytest.raises(BubblewrapError, match="must be distinct"):
+        build_bubblewrap_command(
+            "/usr/bin/bwrap", launch, policy, runtime_roots=(runtime,),
+            plugin_package=package, plugin_data=data, plugin_workspace=workspace,
+            credential_fd=9, status_fd=9,
+        )
+
+
+def test_bubblewrap_rejects_status_descriptor_without_credential_channel(tmp_path):
+    runtime, package, data, workspace, policy, launch = _fixture(tmp_path)
+    with pytest.raises(BubblewrapError, match="requires credential IPC"):
+        build_bubblewrap_command(
+            "/usr/bin/bwrap", launch, policy, runtime_roots=(runtime,),
+            plugin_package=package, plugin_data=data, plugin_workspace=workspace,
+            status_fd=10,
+        )
+
+
 @pytest.mark.parametrize("descriptor", [True, False, -1, 0, 1, 2, "9", 9.0])
 def test_bubblewrap_rejects_invalid_credential_descriptor(tmp_path, descriptor):
     runtime, package, data, workspace, policy, launch = _fixture(tmp_path)
