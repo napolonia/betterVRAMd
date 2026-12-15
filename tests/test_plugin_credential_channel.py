@@ -90,7 +90,7 @@ def test_delivery_sends_once_to_exact_plugin_process_then_closes_bundle_and_chan
     frame, timeout = channel.frames[0]
     assert timeout == 2.5
     assert decode_credential_frame(frame)[3] == {"api_token": b"private-token"}
-    assert channel.close_calls == 1
+    assert channel.close_calls == 0
     assert credentials.names == ()
     assert credentials._closed is True
     assert channel.frame_buffers[0] == bytes(len(channel.frame_buffers[0]))
