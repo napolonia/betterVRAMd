@@ -1,3 +1,4 @@
+from .runtime import PluginLaunchSpec, PluginRuntimeError, resolve_plugin_launch_spec
 from .sandbox_policy import (
     FilesystemAccess,
     FilesystemGrant,
@@ -115,6 +116,9 @@ from .validation import (
 )
 
 __all__ = [
+    "PluginLaunchSpec",
+    "PluginRuntimeError",
+    "resolve_plugin_launch_spec",
     "FilesystemAccess",
     "FilesystemGrant",
     "SandboxPolicy",
