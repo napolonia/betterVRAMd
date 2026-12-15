@@ -4280,7 +4280,11 @@ class BetterVRAMdAPI:
                         "data": {
                             "id": result.plugin_id,
                             "status": result.status,
-                            "cleanup_pending": result.status == "removed_cleanup_pending",
+                            "cleanup_pending": (
+                                result.status == "removed_cleanup_pending"
+                                or result.configuration_cleanup in {"pending", "failed"}
+                                or result.credentials_cleanup in {"pending", "failed"}
+                            ),
                             "cleanup_name": result.cleanup_path.name if result.cleanup_path else None,
                             "data_policy": result.data_policy,
                             "configuration_cleanup": result.configuration_cleanup,
