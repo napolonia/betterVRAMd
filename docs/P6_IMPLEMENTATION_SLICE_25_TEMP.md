@@ -76,6 +76,25 @@ The implementation now uses the following Slice 25 contract decisions:
 - [x] Serialize invocation against runtime lifecycle operations.
 - [x] Discard the process connection after invocation timeout; no retry or automatic restart.
 - [ ] User-run focused tests and address any failures.
+
+Focused command:
+
+```bash
+.venv/bin/python -m pytest \\
+  tests/test_plugin_manifest.py \\
+  tests/test_plugin_host.py \\
+  tests/test_plugin_runtime_service.py -q
+```
+
+Also run syntax compilation for the changed runtime modules:
+
+```bash
+.venv/bin/python -m compileall -q \\
+  vramd/plugins/validation.py \\
+  vramd/plugins/linux_sandbox_launcher.py \\
+  vramd/plugins/host.py \\
+  vramd/plugins/runtime_service.py
+```
 - [ ] Reconcile the completed slice into `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`.
 
 ## Focused validation plan
