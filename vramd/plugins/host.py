@@ -1,0 +1,298 @@
+"""Application-owned lifecycle supervision for isolated plugin processes.
+
+This module deliberately contains no OS process launcher. A trusted sandbox
+adapter must implement SandboxedPluginLauncher and enforce the application's
+sandbox before it creates a child process. There is no unsandboxed fallback.
+"""
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from enum import StrEnum
+import re
+from typing import Any, Protocol
+
+
+_PLUGIN_ID = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
+PLUGIN_PROTOCOL_VERSION = "1"
+DEFAULT_STARTUP_TIMEOUT = 10.0
+DEFAULT_SHUTDOWN_TIMEOUT = 5.0
+DEFAULT_FORCE_TIMEOUT = 2.0
+
+
+class PluginHostError(RuntimeError):
+    """Base error for plugin process lifecycle failures."""
+
+
+class PluginSandboxUnavailableError(PluginHostError):
+    """No application-enforced sandbox launcher is configured."""
+
+
+class PluginStartupError(PluginHostError):
+    """A plugin process failed to launch or complete its handshake."""
+
+
+class PluginShutdownError(PluginHostError):
+    """A plugin process could not be stopped within the escalation limits."""
+
+
+class PluginProcessState(StrEnum):
+    STOPPED = "stopped"
+    STARTING = "starting"
+    RUNNING = "running"
+    STOPPING = "stopping"
+    EXITED = "exited"
+    FAILED = "failed"
+
+
+class PluginProcessConnection(Protocol):
+    """Transport adapter for one owned child process.
+
+    Implementations must use the Slice 10 JSON-RPC stdio framing, keep stderr
+    separate from protocol stdout, bound all reads/writes, and never expose
+    arbitrary process controls to plugin code.
+    """
+
+    @property
+    def pid(self) -> int: ...
+
+    def request(self, method: str, params: dict[str, Any], *, timeout: float) -> Any:
+        """Send one JSON-RPC request and return its result."""
+        ...
+
+    def notify(self, method: str, params: dict[str, Any] | None = None) -> None:
+        """Send one JSON-RPC notification."""
+        ...
+
+    def poll(self) -> int | None:
+        """Return the process exit code, or None while it is running."""
+        ...
+
+    def wait(self, *, timeout: float) -> int:
+        """Wait for exit; raise TimeoutError when the deadline expires."""
+        ...
+
+    def terminate(self) -> None:
+        """Request graceful OS-level process termination."""
+        ...
+
+    def kill(self) -> None:
+        """Forcefully terminate the process."""
+        ...
+
+    def close(self) -> None:
+        """Close owned transport streams and reader resources."""
+        ...
+
+
+class SandboxedPluginLauncher(ABC):
+    """Trusted application adapter that launches only inside the app sandbox.
+
+    No concrete implementation is provided by this slice. In particular,
+    this project does not yet have a production launcher capable of starting
+    installed plugin code safely.
+    """
+
+    @abstractmethod
+    def launch(self, plugin_id: str) -> PluginProcessConnection:
+        """Launch the installed plugin under enforced sandbox policy."""
+        raise NotImplementedError
+
+
+class PluginProcessHost:
+    """Supervise one plugin's handshake, state, and shutdown escalation."""
+
+    def __init__(
+        self,
+        plugin_id: str,
+        launcher: SandboxedPluginLauncher | None,
+        *,
+        startup_timeout: float = DEFAULT_STARTUP_TIMEOUT,
+        shutdown_timeout: float = DEFAULT_SHUTDOWN_TIMEOUT,
+        force_timeout: float = DEFAULT_FORCE_TIMEOUT,
+    ) -> None:
+        if not isinstance(plugin_id, str) or not _PLUGIN_ID.fullmatch(plugin_id):
+            raise ValueError("plugin_id must be a valid lowercase plugin identifier")
+        for name, value in (
+            ("startup_timeout", startup_timeout),
+            ("shutdown_timeout", shutdown_timeout),
+            ("force_timeout", force_timeout),
+        ):
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+                raise ValueError(f"{name} must be a positive number")
+        self.plugin_id = plugin_id
+        self._launcher = launcher
+        self.startup_timeout = float(startup_timeout)
+        self.shutdown_timeout = float(shutdown_timeout)
+        self.force_timeout = float(force_timeout)
+        self._connection: PluginProcessConnection | None = None
+        self._state = PluginProcessState.STOPPED
+        self._exit_code: int | None = None
+        self._failure: str | None = None
+
+    @property
+    def state(self) -> PluginProcessState:
+        self.refresh()
+        return self._state
+
+    @property
+    def pid(self) -> int | None:
+        return self._connection.pid if self._connection is not None else None
+
+    @property
+    def exit_code(self) -> int | None:
+        self.refresh()
+        return self._exit_code
+
+    @property
+    def failure(self) -> str | None:
+        return self._failure
+
+    def refresh(self) -> PluginProcessState:
+        """Observe unexpected child exit without attempting an automatic restart."""
+        if self._connection is not None and self._state == PluginProcessState.RUNNING:
+            code = self._connection.poll()
+            if code is not None:
+                self._exit_code = code
+                self._state = (
+                    PluginProcessState.EXITED if code == 0 else PluginProcessState.FAILED
+                )
+                self._close_connection()
+        return self._state
+
+    def start(self) -> None:
+        """Launch through the injected sandbox adapter and negotiate the protocol."""
+        if self._state in (PluginProcessState.STARTING, PluginProcessState.RUNNING,
+                           PluginProcessState.STOPPING):
+            raise PluginHostError(f"Plugin {self.plugin_id} is already active.")
+        if self._launcher is None:
+            self._state = PluginProcessState.FAILED
+            self._failure = "Application sandbox launcher is not configured."
+            raise PluginSandboxUnavailableError(self._failure)
+
+        self._state = PluginProcessState.STARTING
+        self._failure = None
+        self._exit_code = None
+        connection: PluginProcessConnection | None = None
+        try:
+            connection = self._launcher.launch(self.plugin_id)
+            self._connection = connection
+            if connection.poll() is not None:
+                raise PluginStartupError("Plugin process exited before initialization.")
+            result = connection.request(
+                "initialize",
+                {
+                    "protocolVersion": PLUGIN_PROTOCOL_VERSION,
+                    "pluginId": self.plugin_id,
+                },
+                timeout=self.startup_timeout,
+            )
+            if not isinstance(result, dict):
+                raise PluginStartupError("Plugin initialize result must be an object.")
+            if result.get("protocolVersion") != PLUGIN_PROTOCOL_VERSION:
+                raise PluginStartupError("Plugin protocol version is missing or incompatible.")
+            if connection.poll() is not None:
+                raise PluginStartupError("Plugin process exited during initialization.")
+            connection.notify("initialized", {})
+            self._state = PluginProcessState.RUNNING
+        except Exception as exc:
+            self._failure = str(exc) or type(exc).__name__
+            self._state = PluginProcessState.FAILED
+            if connection is not None:
+                self._stop_after_start_failure(connection)
+            if isinstance(exc, PluginHostError):
+                raise
+            raise PluginStartupError(
+                f"Plugin {self.plugin_id} failed to initialize: {self._failure}"
+            ) from exc
+
+    def stop(self) -> None:
+        """Request protocol shutdown, then escalate terminate -> kill if needed."""
+        connection = self._connection
+        if connection is None:
+            if self._state not in (PluginProcessState.FAILED, PluginProcessState.EXITED):
+                self._state = PluginProcessState.STOPPED
+            return
+        if connection.poll() is not None:
+            self._exit_code = connection.poll()
+            self._state = (
+                PluginProcessState.EXITED if self._exit_code == 0 else PluginProcessState.FAILED
+            )
+            self._close_connection()
+            return
+
+        self._state = PluginProcessState.STOPPING
+        shutdown_error: Exception | None = None
+        try:
+            connection.request("shutdown", {}, timeout=self.shutdown_timeout)
+        except Exception as exc:
+            shutdown_error = exc
+
+        try:
+            self._exit_code = connection.wait(timeout=self.shutdown_timeout)
+            self._state = PluginProcessState.STOPPED if self._exit_code == 0 else PluginProcessState.FAILED
+            self._close_connection()
+            if shutdown_error is not None:
+                self._failure = f"Plugin exited after shutdown request error: {shutdown_error}"
+            return
+        except TimeoutError:
+            pass
+
+        try:
+            connection.terminate()
+            self._exit_code = connection.wait(timeout=self.force_timeout)
+            self._state = PluginProcessState.STOPPED if self._exit_code == 0 else PluginProcessState.FAILED
+            self._close_connection()
+            return
+        except TimeoutError:
+            pass
+        except Exception as exc:
+            shutdown_error = shutdown_error or exc
+
+        try:
+            connection.kill()
+            self._exit_code = connection.wait(timeout=self.force_timeout)
+            self._state = PluginProcessState.STOPPED if self._exit_code == 0 else PluginProcessState.FAILED
+            self._close_connection()
+        except Exception as exc:
+            self._state = PluginProcessState.FAILED
+            self._failure = f"Plugin process could not be reaped: {exc}"
+            raise PluginShutdownError(self._failure) from exc
+
+    def _stop_after_start_failure(self, connection: PluginProcessConnection) -> None:
+        """Best-effort cleanup after failed startup; never mask startup cause."""
+        try:
+            if connection.poll() is None:
+                connection.terminate()
+                try:
+                    connection.wait(timeout=self.force_timeout)
+                except TimeoutError:
+                    connection.kill()
+                    connection.wait(timeout=self.force_timeout)
+        except Exception:
+            self._failure = (self._failure or "startup failed") + "; process cleanup failed"
+        finally:
+            self._close_connection()
+
+    def _close_connection(self) -> None:
+        connection, self._connection = self._connection, None
+        if connection is not None:
+            try:
+                connection.close()
+            except Exception:
+                # Closing streams must not overwrite the lifecycle outcome.
+                pass
+
+
+__all__ = [
+    "DEFAULT_FORCE_TIMEOUT",
+    "DEFAULT_SHUTDOWN_TIMEOUT",
+    "DEFAULT_STARTUP_TIMEOUT",
+    "PLUGIN_PROTOCOL_VERSION",
+    "PluginHostError",
+    "PluginProcessHost",
+    "PluginProcessState",
+    "PluginSandboxUnavailableError",
+    "PluginShutdownError",
+    "PluginStartupError",
+    "SandboxedPluginLauncher",
+]
