@@ -119,6 +119,11 @@ def uninstall_plugin(
 
     if _is_reparse_point(root_info) or not stat.S_ISDIR(root_info.st_mode):
         raise PluginUninstallError("unsafe_managed_root", "Managed plugin root must be a real, non-linked directory.", plugin_id=plugin_id)
+    if os.name == "posix":
+        try:
+            os.chmod(root, 0o700)
+        except OSError as exc:
+            raise PluginUninstallError("managed_root_unavailable", "Managed plugin root permissions could not be secured.", plugin_id=plugin_id) from exc
 
     lock_path, lock_descriptor = _acquire_lock(root)
     try:
@@ -148,7 +153,15 @@ def uninstall_plugin(
                 plugin_id=plugin_id,
             ) from exc
 
-        _assert_plain_tree(destination)
+        try:
+            _assert_plain_tree(destination)
+        except PluginUninstallError:
+            raise
+        except OSError as exc:
+            raise PluginUninstallError(
+                "package_inspection_failed", "Installed package contents could not be safely inspected.",
+                plugin_id=plugin_id,
+            ) from exc
         quarantine = root / f"{_UNINSTALL_PREFIX}{plugin_id}-{uuid.uuid4().hex}"
         try:
             os.rename(destination, quarantine)
