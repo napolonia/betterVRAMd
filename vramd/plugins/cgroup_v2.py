@@ -155,6 +155,9 @@ class CgroupV2ResourceScope:
         mountpoint = _find_cgroup2_mount(root, mountinfo_path)
         if root == mountpoint:
             raise CgroupV2Error("The cgroup filesystem root itself is not an acceptable delegation.")
+        root_info = root.stat()
+        if root_info.st_uid != os.geteuid() or root_info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+            raise CgroupV2Error("Delegated cgroup root must be owned by the application user and not group/world writable.")
         if not os.access(root, os.R_OK | os.W_OK | os.X_OK):
             raise CgroupV2Error("Delegated cgroup root is not readable and writable.")
         required = set()
