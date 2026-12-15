@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 13: Integration Instances and Selection
 
-**Status:** Implemented; awaiting user validation  
+**Status:** Complete; user-validated  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 12, Component Catalog and Dependency Resolution  
 **Master design:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -74,7 +74,7 @@ This tracker is an in-memory lifecycle primitive, not a connection manager. A fu
 - [x] Fail closed for invalid explicit choices and unavailable instances.
 - [x] Add shared-use reference counting and removal guard.
 - [x] Export the public Integration contracts.
-- [ ] User-run focused validation: `tests/test_plugin_integrations.py`.
+- [x] User-run focused validation: `tests/test_plugin_integrations.py` — **13 passed in 0.12s**.
 - [ ] Reconcile the implementation contract with the master design.
 
 ## 7. Validation
