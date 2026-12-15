@@ -347,3 +347,22 @@ def test_unreaped_startup_process_blocks_restart_and_package_mutation(launch_con
         with service.mutation_guard("example.plugin"):
             pytest.fail("package mutation must remain blocked")
     assert mutation_error.value.code == "plugin_active"
+
+
+
+def test_stop_all_is_reusable_for_api_restart(launch_context):
+    launcher = FakeLauncher()
+    service = PluginRuntimeService(
+        enabled=True,
+        resolver=lambda plugin_id: launch_context,
+        launcher=launcher,
+    )
+
+    service.start("example.plugin")
+    service.stop_all()
+    assert service.status("example.plugin")["state"] == "stopped"
+    assert service.availability.available is True
+
+    service.start("example.plugin")
+    assert len(launcher.launches) == 2
+    service.close()
