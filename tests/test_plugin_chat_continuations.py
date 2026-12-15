@@ -188,6 +188,7 @@ def test_claim_reconstructs_approved_tool_result_without_reexecution():
         "conversation_id": conversation_id,
         "tool_event_id": event_id,
         "pending_tool_call_id": "call-approved",
+        "base_message_count": 1,
         "messages": [{"role": "user", "content": "do the work"}],
         "tool_calls": call_payloads,
         "tool_outcomes": [{
