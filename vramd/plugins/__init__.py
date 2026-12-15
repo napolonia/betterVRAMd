@@ -1,6 +1,7 @@
 from .runtime import PluginLaunchSpec, PluginRuntimeError, resolve_plugin_launch_spec
 from .linux_sandbox import LinuxSandboxCapabilities, LinuxSandboxProbeError, probe_linux_sandbox
 from .linux_launcher import LinuxPluginLaunchError, LinuxPluginProcess, spawn_bubblewrap_plugin
+from .linux_sandbox_launcher import LinuxBubblewrapPluginLauncher, LinuxPluginLaunchContext
 from .process_connection import LinuxPluginRPCConnection
 from .landlock import LandlockError, apply_landlock_policy, query_landlock_abi
 from .seccomp import SeccompError, apply_seccomp_policy
@@ -140,6 +141,8 @@ __all__ = [
     "LinuxPluginProcess",
     "spawn_bubblewrap_plugin",
     "LinuxPluginRPCConnection",
+    "LinuxBubblewrapPluginLauncher",
+    "LinuxPluginLaunchContext",
     "LandlockError",
     "apply_landlock_policy",
     "query_landlock_abi",
