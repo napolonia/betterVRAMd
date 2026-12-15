@@ -22,6 +22,7 @@ MAX_PERMISSIONS_PER_ACTION = 32
 
 _IDENTIFIER = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
 _PERMISSION = re.compile(r"^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)+$")
+_RUNTIME_ENTRYPOINT = re.compile(r"^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*\\.py$")
 _VERSION = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$")
 
 
@@ -104,7 +105,7 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
         raise ManifestValidationError([ManifestIssue("$", "object keys must be strings")])
 
     root = dict(payload)
-    _unknown_fields(root, {"manifest_version", "plugin", "components"}, "$", issues)
+    _unknown_fields(root, {"manifest_version", "plugin", "components", "runtime"}, "$", issues)
     version = root.get("manifest_version")
     if type(version) is not int or version != MANIFEST_VERSION:
         issues.append(ManifestIssue("$.manifest_version", f"unsupported manifest version; expected {MANIFEST_VERSION}"))
@@ -125,6 +126,25 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
     for optional in ("description", "publisher"):
         if optional in plugin and not _is_text(plugin[optional], minimum=0, maximum=500 if optional == "description" else 120):
             issues.append(ManifestIssue(f"$.plugin.{optional}", "must be a string within the allowed length"))
+
+    runtime = root.get("runtime")
+    normalized_runtime: dict[str, str] | None = None
+    if runtime is not None:
+        if not isinstance(runtime, dict):
+            issues.append(ManifestIssue("$.runtime", "must be an object"))
+        else:
+            _unknown_fields(runtime, {"kind", "entrypoint"}, "$.runtime", issues)
+            kind = runtime.get("kind")
+            entrypoint = runtime.get("entrypoint")
+            if kind != "python":
+                issues.append(ManifestIssue("$.runtime.kind", "must be 'python'"))
+            if not isinstance(entrypoint, str) or not _RUNTIME_ENTRYPOINT.fullmatch(entrypoint):
+                issues.append(ManifestIssue(
+                    "$.runtime.entrypoint",
+                    "must be a package-relative Python file path using forward slashes and safe path segments",
+                ))
+            else:
+                normalized_runtime = {"kind": "python", "entrypoint": entrypoint}
 
     components = root.get("components")
     if not isinstance(components, list):
@@ -278,4 +298,5 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
             **({"publisher": plugin["publisher"].strip()} if "publisher" in plugin else {}),
         },
         "components": normalized_components,
+        **({"runtime": normalized_runtime} if normalized_runtime is not None else {}),
     }
