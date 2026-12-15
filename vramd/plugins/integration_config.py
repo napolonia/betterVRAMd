@@ -8,6 +8,7 @@ started by this module.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -56,6 +57,8 @@ class StoredIntegrationInstance:
     config: dict[str, Any]
     config_valid: bool = True
     config_issues: tuple[ConfigSchemaIssue, ...] = ()
+    config_schema_fingerprint: str | None = None
+    config_needs_migration: bool = False
 
 
 def default_integration_config_path() -> Path:
@@ -322,9 +325,10 @@ class IntegrationConfigStore:
 
     @staticmethod
     def _instance_record(raw: Any) -> StoredIntegrationInstance:
-        if not isinstance(raw, dict) or set(raw) != {
-            "ref", "integration_type", "enabled", "config"
-        }:
+        if not isinstance(raw, dict) or set(raw) not in (
+            {"ref", "integration_type", "enabled", "config"},
+            {"ref", "integration_type", "enabled", "config", "config_schema_fingerprint"},
+        ):
             raise IntegrationConfigError("invalid_instance", "Stored Integration instance has invalid fields.")
         ref = _instance_ref(raw["ref"])
         integration_type = raw["integration_type"]
@@ -332,7 +336,50 @@ class IntegrationConfigStore:
         if not isinstance(integration_type, str) or not integration_type.strip() or type(enabled) is not bool:
             raise IntegrationConfigError("invalid_instance", "Stored Integration instance metadata is invalid.")
         config = _validate_config(raw["config"])
-        return StoredIntegrationInstance(IntegrationInstance(ref, integration_type, enabled), config)
+        fingerprint = raw.get("config_schema_fingerprint")
+        if fingerprint is not None and (
+            not isinstance(fingerprint, str) or not re.fullmatch(r"[0-9a-f]{64}", fingerprint)
+        ):
+            raise IntegrationConfigError("invalid_instance", "Stored Integration schema fingerprint is invalid.")
+        return StoredIntegrationInstance(
+            IntegrationInstance(ref, integration_type, enabled), config,
+            config_schema_fingerprint=fingerprint,
+        )
+
+    @staticmethod
+    def _schema_fingerprint(schema: dict[str, Any] | None) -> str | None:
+        if schema is None:
+            return None
+        canonical = json.dumps(
+            schema, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+        ).encode("utf-8")
+        return hashlib.sha256(canonical).hexdigest()
+
+    @staticmethod
+    def _instance_data(record: StoredIntegrationInstance) -> dict[str, Any]:
+        result = {
+            "ref": _ref_data(record.instance.ref),
+            "integration_type": record.instance.integration_type,
+            "enabled": record.instance.enabled,
+            "config": record.config,
+        }
+        if record.config_schema_fingerprint is not None:
+            result["config_schema_fingerprint"] = record.config_schema_fingerprint
+        return result
+
+    @classmethod
+    def _check_record_schema(cls, record: StoredIntegrationInstance, schema: dict[str, Any] | None) -> StoredIntegrationInstance:
+        current = cls._schema_fingerprint(schema)
+        if current != record.config_schema_fingerprint:
+            issue = ConfigSchemaIssue("$", "configuration schema version changed; explicit migration is required")
+            return StoredIntegrationInstance(record.instance, record.config, False, (issue,), record.config_schema_fingerprint, True)
+        if schema is None:
+            return record
+        try:
+            validate_integration_config(schema, record.config)
+        except ConfigSchemaError as exc:
+            return StoredIntegrationInstance(record.instance, record.config, False, tuple(exc.issues), record.config_schema_fingerprint, False)
+        return record
 
     def list_instances(self, catalog: ComponentCatalog) -> tuple[StoredIntegrationInstance, ...]:
         with self._lock:
@@ -349,15 +396,7 @@ class IntegrationConfigStore:
             for record in records:
                 resolution = catalog.get(record.instance.ref.component)
                 schema = resolution.component.config_schema if resolution is not None else None
-                if schema is None:
-                    checked.append(record)
-                    continue
-                try:
-                    validate_integration_config(schema, record.config)
-                except ConfigSchemaError as exc:
-                    checked.append(StoredIntegrationInstance(record.instance, record.config, False, tuple(exc.issues)))
-                else:
-                    checked.append(record)
+                checked.append(self._check_record_schema(record, schema))
             return tuple(sorted(checked, key=lambda item: item.instance.ref))
 
     def put_instance(
@@ -390,16 +429,55 @@ class IntegrationConfigStore:
             records = {self._instance_record(item).instance.ref: self._instance_record(item) for item in data["instances"]}
             if ref not in records and len(records) >= _MAX_INSTANCES:
                 raise IntegrationConfigError("too_many_instances", "Integration instance limit exceeded.")
-            record = StoredIntegrationInstance(instance, config_value)
+            record = StoredIntegrationInstance(
+                instance, config_value,
+                config_schema_fingerprint=self._schema_fingerprint(config_schema),
+            )
             records[ref] = record
             data["instances"] = [
-                {"ref": _ref_data(item.instance.ref), "integration_type": item.instance.integration_type,
-                 "enabled": item.instance.enabled, "config": item.config}
+                self._instance_data(item)
                 for item in sorted(records.values(), key=lambda item: item.instance.ref)
             ]
             self._write(data)
             self.usage_tracker.allow_instance(ref)
             return record
+
+    def migrate_instance(
+        self,
+        catalog: ComponentCatalog,
+        ref: IntegrationInstanceRef,
+        *,
+        config: dict[str, Any] | None = None,
+    ) -> StoredIntegrationInstance:
+        """Explicitly migrate one instance to the catalog's current schema."""
+        resolution = catalog.get(ref.component)
+        if resolution is None or resolution.component.component_type != "integration":
+            raise IntegrationConfigError("instance_catalog_mismatch", "Integration component is unavailable.")
+        schema = resolution.component.config_schema
+        with self._lock:
+            data = self._read()
+            raw_record = next((item for item in data["instances"] if _instance_ref(item["ref"]) == ref), None)
+            if raw_record is None:
+                raise IntegrationConfigError("instance_not_found", "Integration instance does not exist.")
+            existing = self._instance_record(raw_record)
+            candidate = _validate_config(existing.config if config is None else config)
+            if schema is not None:
+                try:
+                    candidate = apply_integration_config_defaults(schema, candidate)
+                    candidate = _validate_config(candidate)
+                    validate_integration_config(schema, candidate)
+                except ConfigSchemaError as exc:
+                    raise IntegrationConfigError("config_schema_invalid", str(exc)) from exc
+            migrated = StoredIntegrationInstance(
+                existing.instance, candidate,
+                config_schema_fingerprint=self._schema_fingerprint(schema),
+            )
+            data["instances"] = [
+                self._instance_data(migrated) if _instance_ref(item["ref"]) == ref else item
+                for item in data["instances"]
+            ]
+            self._write(data)
+            return migrated
 
     def remove_instance(self, ref: IntegrationInstanceRef) -> bool:
         def remove() -> bool:
@@ -409,11 +487,7 @@ class IntegrationConfigStore:
                 kept = [item for item in existing if item.instance.ref != ref]
                 if len(kept) == len(existing):
                     return False
-                data["instances"] = [
-                    {"ref": _ref_data(item.instance.ref), "integration_type": item.instance.integration_type,
-                     "enabled": item.instance.enabled, "config": item.config}
-                    for item in kept
-                ]
+                data["instances"] = [self._instance_data(item) for item in kept]
                 data["global_selections"] = [
                     item for item in data["global_selections"] if _instance_ref(item["instance"]) != ref
                 ]
@@ -463,11 +537,10 @@ class IntegrationConfigStore:
             selected_record = next((item for item in records if item.instance.ref == instance), None)
             resolution = catalog.get(integration)
             schema = resolution.component.config_schema if resolution is not None else None
-            if selected_record is not None and schema is not None:
-                try:
-                    validate_integration_config(schema, selected_record.config)
-                except ConfigSchemaError as exc:
-                    raise IntegrationConfigError("config_schema_invalid", str(exc)) from exc
+            if selected_record is not None:
+                checked = self._check_record_schema(selected_record, schema)
+                if not checked.config_valid:
+                    raise IntegrationConfigError("config_schema_invalid", "; ".join(issue.message for issue in checked.config_issues))
             stored = [item.instance for item in records]
             try:
                 resolved = resolve_integration_selection(
@@ -564,14 +637,13 @@ class IntegrationConfigStore:
                 )
                 resolution = catalog.get(result.selected.component)
                 schema = resolution.component.config_schema if resolution is not None else None
-                if selected_record is not None and schema is not None:
-                    try:
-                        validate_integration_config(schema, selected_record.config)
-                    except ConfigSchemaError:
+                if selected_record is not None:
+                    checked = self._check_record_schema(selected_record, schema)
+                    if not checked.config_valid:
                         return IntegrationSelection(
                             tool, integration, "unavailable",
                             candidates=result.candidates, source=result.source,
-                            error="configuration_invalid",
+                            error="configuration_migration_required" if checked.config_needs_migration else "configuration_invalid",
                         )
             return result
 
