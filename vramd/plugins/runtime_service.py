@@ -332,7 +332,7 @@ class PluginRuntimeService:
                 f"Action timeout must be greater than zero and no more than {MAX_ACTION_TIMEOUT_SECONDS:g} seconds.",
                 code="invalid_action_timeout",
             )
-        self._bounded_json_size(arguments, limit=MAX_ACTION_ARGUMENT_BYTES, label="action arguments")
+        self._bounded_json_size(arguments, limit=MAX_ACTION_ARGUMENT_BYTES, label="arguments")
 
         with self._lock:
             self._require_ready()
@@ -379,7 +379,7 @@ class PluginRuntimeService:
                 response = host.call_action(
                     component_id, action_id, arguments, timeout=float(timeout)
                 )
-                self._bounded_json_size(response, limit=MAX_ACTION_RESULT_BYTES, label="action result")
+                self._bounded_json_size(response, limit=MAX_ACTION_RESULT_BYTES, label="result")
                 if not isinstance(response, dict) or set(response) not in (
                     {"ok", "result"}, {"ok", "error"}
                 ) or type(response.get("ok")) is not bool:
