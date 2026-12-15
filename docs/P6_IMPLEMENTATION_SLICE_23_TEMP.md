@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 23: Linux Sandbox Capability Probe
 
-**Status:** Capability probe implemented and user-validated; WSL prerequisites available  
+**Status:** Capability probe user-validated; Landlock enforcement implementation in progress  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 22 platform sandbox enforcement design
 
@@ -23,10 +23,17 @@ Establish a real runtime capability report for Linux before implementing process
 - Unsupported platforms and missing prerequisites are reported explicitly.
 - `ready_for_backend` is true only when Linux, Bubblewrap, the namespace probe, Landlock ABI 1+, and loadable libseccomp are all present.
 - Exported the probe API from `vramd.plugins`.
+- Began the Landlock enforcement layer in `vramd/plugins/landlock.py`:
+  - runtime ABI detection and ABI-aware filesystem rights;
+  - no-follow, descriptor-relative path traversal for grant roots;
+  - single-threaded bootstrap requirement;
+  - `no_new_privs`, ruleset creation, path-beneath grants, and self-restriction;
+  - read-only and read/write grants scoped to regular files or directories, without granting device-node creation or device ioctl access.
+- Added subprocess-based OS enforcement tests in `tests/test_plugin_landlock.py` for read-only access, write denial, unlisted-path denial, read/write scope, symlink rejection, and ABI handling. These tests have not yet been run by the user.
 
 ## Security boundary
 
-This slice is prerequisite detection only. It does not create a plugin process, compile or apply seccomp filters, apply Landlock rules, enforce filesystem grants, set resource limits, or create credential IPC. A successful probe is not a claim that plugin execution is safe. The production launcher remains unavailable until those controls are implemented and verified. The probe retains a bounded Bubblewrap stderr diagnostic so namespace failures can be identified instead of reported only as a generic failure. The first WSL run exposed an incomplete smoke-test root: `/usr` was mounted, but the dynamic loader paths were not. The probe now read-only mounts `/lib` and optionally `/lib64` before executing the trusted test binary. This corrected the probe without relaxing isolation. User validation now confirms that Bubblewrap namespace and mount setup succeeds in the WSL environment. This remains prerequisite detection only, not enforcement of a plugin sandbox.
+This slice is prerequisite detection only. It does not create a plugin process, compile or apply seccomp filters, construct the final filesystem namespace, set resource limits, or create credential IPC. Landlock application has now been implemented as a separate primitive, but is not yet integrated into a launcher. A successful probe is not a claim that plugin execution is safe. The production launcher remains unavailable until those controls are implemented and verified. The probe retains a bounded Bubblewrap stderr diagnostic so namespace failures can be identified instead of reported only as a generic failure. The first WSL run exposed an incomplete smoke-test root: `/usr` was mounted, but the dynamic loader paths were not. The probe now read-only mounts `/lib` and optionally `/lib64` before executing the trusted test binary. This corrected the probe without relaxing isolation. User validation now confirms that Bubblewrap namespace and mount setup succeeds in the WSL environment. This remains prerequisite detection only, not enforcement of a plugin sandbox.
 
 ## Validation
 
@@ -45,7 +52,7 @@ Run:
 - [x] User-run focused validation after runtime-mount correction: `.venv/bin/python -m pytest tests/test_plugin_linux_sandbox.py -q` — **21 passed in 0.13s**.
 - [x] User-run WSL capability probe: Bubblewrap 0.11.1; namespace probe passed; Landlock ABI 7; libseccomp available; cgroup v2 controllers `cpu`, `cpuset`, `io`, `memory`, `pids`; `failure_code=None`, `namespace_error=None`.
 - [ ] Implement and test seccomp filter compilation/application
-- [ ] Implement and test Landlock ruleset application
+- [ ] User-run validation of Landlock ruleset application and actual filesystem denials
 - [ ] Implement filesystem namespace construction and private credential IPC
 - [ ] Implement process supervision and actual OS denial tests
 
