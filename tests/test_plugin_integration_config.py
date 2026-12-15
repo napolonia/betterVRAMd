@@ -388,7 +388,7 @@ def test_loading_configuration_invalidated_by_schema_change_is_flagged_not_rewri
         new_catalog, tool=tool_ref, integration=integration_ref
     )
     assert selection.status == "unavailable"
-    assert selection.error == "configuration_invalid"
+    assert selection.error == "configuration_migration_required"
     with pytest.raises(IntegrationConfigError) as error:
         IntegrationConfigStore(path).set_selection(
             new_catalog, tool=tool_ref, integration=integration_ref, instance=ref
@@ -414,3 +414,98 @@ def test_secret_like_schema_default_is_rejected_by_existing_secret_boundary(tmp_
             catalog, instance_ref(integration_ref, "primary"), "web.search"
         )
     assert error.value.code == "secret_in_plaintext_config"
+
+
+def test_schema_change_requires_explicit_migration_even_when_config_still_valid(tmp_path: Path):
+    old_schema = {
+        "type": "object",
+        "properties": {"endpoint": {"type": "string"}},
+        "required": ["endpoint"],
+        "additionalProperties": False,
+    }
+    new_schema = {
+        "type": "object",
+        "properties": {
+            "endpoint": {"type": "string"},
+            "timeout": {"type": "integer", "default": 20},
+        },
+        "required": ["endpoint", "timeout"],
+        "additionalProperties": False,
+    }
+    old_catalog, tool_ref, integration_ref = setup_catalog(old_schema)
+    path = tmp_path / "integrations.json"
+    store = IntegrationConfigStore(path)
+    ref = instance_ref(integration_ref, "primary")
+    store.put_instance(old_catalog, ref, "web.search", config={"endpoint": "https://search.example"})
+    before = path.read_bytes()
+
+    new_catalog, _, _ = setup_catalog(new_schema)
+    stale = IntegrationConfigStore(path).list_instances(new_catalog)[0]
+    assert stale.config == {"endpoint": "https://search.example"}
+    assert stale.config_valid is False
+    assert stale.config_needs_migration is True
+    assert stale.config_schema_fingerprint
+
+    selection = IntegrationConfigStore(path).resolve_selection(
+        new_catalog, tool=tool_ref, integration=integration_ref
+    )
+    assert selection.status == "unavailable"
+    assert selection.error == "configuration_migration_required"
+    assert path.read_bytes() == before
+
+
+def test_explicit_migration_applies_new_defaults_and_updates_schema_fingerprint(tmp_path: Path):
+    old_schema = {
+        "type": "object",
+        "properties": {"endpoint": {"type": "string"}},
+        "required": ["endpoint"],
+        "additionalProperties": False,
+    }
+    new_schema = {
+        "type": "object",
+        "properties": {
+            "endpoint": {"type": "string"},
+            "timeout": {"type": "integer", "default": 20},
+        },
+        "required": ["endpoint", "timeout"],
+        "additionalProperties": False,
+    }
+    old_catalog, _, integration_ref = setup_catalog(old_schema)
+    path = tmp_path / "integrations.json"
+    ref = instance_ref(integration_ref, "primary")
+    store = IntegrationConfigStore(path)
+    original = store.put_instance(
+        old_catalog, ref, "web.search", config={"endpoint": "https://search.example"}
+    )
+
+    new_catalog, _, _ = setup_catalog(new_schema)
+    migrated = store.migrate_instance(new_catalog, ref)
+    assert migrated.config == {"endpoint": "https://search.example", "timeout": 20}
+    assert migrated.config_valid is True
+    assert migrated.config_needs_migration is False
+    assert migrated.config_schema_fingerprint != original.config_schema_fingerprint
+
+    loaded = IntegrationConfigStore(path).list_instances(new_catalog)[0]
+    assert loaded.config_valid is True
+    assert loaded.config_needs_migration is False
+    assert loaded.config == migrated.config
+
+
+def test_explicit_migration_accepts_reviewed_replacement_for_invalid_old_config(tmp_path: Path):
+    old_schema = {"type": "object", "properties": {"endpoint": {"type": "string"}}, "required": ["endpoint"]}
+    new_schema = {"type": "object", "properties": {"endpoint": {"type": "integer"}}, "required": ["endpoint"]}
+    old_catalog, _, integration_ref = setup_catalog(old_schema)
+    path = tmp_path / "integrations.json"
+    ref = instance_ref(integration_ref, "primary")
+    store = IntegrationConfigStore(path)
+    store.put_instance(old_catalog, ref, "web.search", config={"endpoint": "https://old.example"})
+
+    new_catalog, _, _ = setup_catalog(new_schema)
+    with pytest.raises(IntegrationConfigError) as error:
+        store.migrate_instance(new_catalog, ref)
+    assert error.value.code == "config_schema_invalid"
+
+    migrated = store.migrate_instance(new_catalog, ref, config={"endpoint": 42})
+    assert migrated.config == {"endpoint": 42}
+    assert migrated.config_valid is True
+    assert IntegrationConfigStore(path).list_instances(new_catalog)[0].config_valid is True
