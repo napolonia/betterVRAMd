@@ -83,6 +83,7 @@ from vramd.api.image_context import filter_message_image_context, resolve_image_
 from vramd.plugins.credentials import PluginCredentialStore
 from vramd.plugins.runtime_service import PluginRuntimeServiceError
 from vramd.plugins.tool_availability import ToolAvailabilityStore, ToolAvailabilityService
+from vramd.plugins.chat_continuations import ChatContinuationStore
 from vramd.plugins.model_tool_catalog import (
     ModelToolCatalog,
     ModelToolCatalogError,
@@ -816,6 +817,9 @@ class BetterVRAMdAPI:
                 else "unregistered"
             ),
         )
+        # Executable continuation state is intentionally ephemeral and never
+        # persisted alongside conversation or approval records.
+        self._chat_continuations = ChatContinuationStore()
         self._lifecycle_lock = threading.RLock()
         self._model_load_progress_lock = threading.Lock()
         self._model_load_progress = {
