@@ -37,6 +37,7 @@ from .registry import (
 )
 from .package import PackageFile, PackageInspectionError, PackageInspectionResult, inspect_package
 from .uninstallation import PluginUninstallError, PluginUninstallResult, uninstall_plugin
+from .updates import PluginUpdateError, PluginUpdateResult, update_plugin_package
 from .transaction import (
     PluginInstallResult,
     PluginInstallTransactionError,
@@ -67,6 +68,9 @@ __all__ = [
     "PluginUninstallError",
     "PluginUninstallResult",
     "uninstall_plugin",
+    "PluginUpdateError",
+    "PluginUpdateResult",
+    "update_plugin_package",
     "PluginInstallResult",
     "PluginInstallTransactionError",
     "install_and_register",
