@@ -169,7 +169,7 @@ class PluginCredentialStore:
         except Exception:
             raise PluginCredentialError("secure_store_operation_failed", "Credential deletion failed.") from None
 
-    def delete_plugin_credentials(self, plugin_id: str) -> int:
+    def _delete_plugin_credentials_after_uninstall(self, plugin_id: str) -> int:
         """Delete all credentials for a plugin after uninstall commits."""
         plugin_id = self._validate_plugin_id(plugin_id)
         self._ensure_available()
