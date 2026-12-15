@@ -51,7 +51,7 @@ def test_cgroup_exec_wrapper_places_helper_before_exec_and_is_valid_python():
         ((), "/usr/bin/python3", 9),
         (("/bin/true",), "python3", 9),
         (("/bin/true",), "/usr/bin/python3", 2),
-        (("/bin/true", "\\x00bad"), "/usr/bin/python3", 9),
+        (("/bin/true", "\x00bad"), "/usr/bin/python3", 9),
     ],
 )
 def test_cgroup_exec_wrapper_rejects_invalid_inputs(command, interpreter, fd):
