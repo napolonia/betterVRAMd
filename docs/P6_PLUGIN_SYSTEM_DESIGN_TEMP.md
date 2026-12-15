@@ -783,3 +783,14 @@ Bubblewrap 0.11.1 does not implement a --preserve-fd option. The earlier command
 - The builder does not execute Bubblewrap, construct credential IPC, apply Landlock/seccomp, enforce resource limits, or launch plugin code. The eventual launcher must validate the executable with the capability probe and apply all remaining controls transactionally before plugin code executes.
 - Added `tests/test_plugin_bubblewrap.py` for command layout and fail-closed validation. The overlapping-root case is tested at the `SandboxPolicy` boundary because invalid policies reject overlapping roots before reaching the builder. User-run validation on 2026-12-15: `.venv/bin/python -m pytest tests/test_plugin_bubblewrap.py -q` — **9 passed in 0.08s**.
 - The command builder is now user-validated, but it is still not an executable launcher. Private credential IPC, resource limits, process supervision, integrated Landlock/seccomp application, and actual OS-denial/cleanup acceptance tests remain outstanding.
+
+
+### Slice 23 reconciliation: Linux sandbox launch path user-validated
+
+Slice 23's Linux sandbox launch path is implemented and its focused WSL acceptance checks are user-validated. The real Bubblewrap run completed with **25 passed in 2.19s**, including the trusted bootstrap, libseccomp SONAME fallback under Bubblewrap's cleared environment, Landlock filesystem denial, seccomp network/process denial, credential authentication, and process-tree cleanup after forced termination. The subsequent cgroup/launcher run completed with **26 passed in 1.31s**, covering delegated-controller validation, resource-limit application, empty-leaf cleanup, refusal to clean populated cgroups, cgroup.kill subtree termination, PID-preserving placement, and launcher fail-closed behavior.
+
+The cgroup suite uses controlled fixtures. It does **not** establish that the current WSL environment exposes a writable delegated cgroup v2 subtree or prove memory/pids enforcement in a real delegated subtree. Keep this limitation explicit; do not claim real cgroup enforcement on WSL until that acceptance run is possible.
+
+The resulting Linux launcher composes the application-owned registry resolver, Bubblewrap namespaces/filesystem view, trusted Landlock/seccomp bootstrap, PID-authenticated private Unix credential channel, JSON-RPC process connection, and optional delegated cgroup v2 resource scope. The launcher is not yet wired into application lifecycle management. Plugin execution must remain unavailable by default, with no unsandboxed fallback.
+
+Application composition, disabled-by-default runtime configuration, per-plugin host ownership, API lifecycle routes, and deterministic API-shutdown cleanup are assigned to **Slice 24**, tracked in `docs/P6_IMPLEMENTATION_SLICE_24_TEMP.md`.
