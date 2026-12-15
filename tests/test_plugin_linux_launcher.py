@@ -14,9 +14,8 @@ from vramd.plugins.linux_launcher import (
 def test_spawn_transaction_inherits_only_child_endpoint_and_authenticates_pid():
     source = (
         "import socket, sys, time; "
-        "from vramd.plugins.unix_credential_channel import announce_unix_credential_channel; "
         "endpoint = socket.socket(fileno=int(sys.argv[1])); "
-        "announce_unix_credential_channel(endpoint, 'example.plugin'); "
+        "endpoint.sendmsg([b'BVRCH1\\x00example.plugin']); "
         "time.sleep(0.25)"
     )
 
