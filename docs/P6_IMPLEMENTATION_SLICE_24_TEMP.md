@@ -140,7 +140,12 @@ Run after pulling the implementation commits:
 Also run syntax checks:
 
 ```bash
-.venv/bin/python -m compileall -q vramd/plugins/runtime_service.py vramd/api/server.py vramd/core/config.py
+.venv/bin/python -m compileall -q \
+  vramd/plugins/runtime.py \
+  vramd/plugins/linux_sandbox_launcher.py \
+  vramd/plugins/runtime_service.py \
+  vramd/api/server.py \
+  vramd/core/config.py
 ```
 
 - [ ] Runtime service and host lifecycle tests pass.\n- [ ] Virtual-environment interpreter path and runtime-root containment tests pass.
