@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 17: Integration Configuration Schema Versioning and Migration
 
-**Status:** Implementation complete; user validation pending  
+**Status:** Complete and user-validated  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 16, Schema-Aware Integration Configuration  
 **Master design:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -49,9 +49,10 @@ Make Integration configuration schema changes explicit and non-destructive. A co
 - [x] Add an explicit, atomic migration operation.
 - [x] Support default-assisted migration and caller-supplied replacement values.
 - [x] Prevent migration while active operations hold the instance.
-- [ ] User-run focused validation.
+- [x] User-run focused validation.
 - [x] Reconcile implementation with the master design.
 
 ## 7. Changelog
 
 - 2026-12-15: Implemented explicit schema fingerprinting and migration service.
+- 2026-12-15: User-run focused validation passed: **55 passed in 0.31s**.
