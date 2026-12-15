@@ -19,6 +19,7 @@ MAX_COMPONENTS = 128
 MAX_ACTIONS_PER_TOOL = 128
 MAX_DEPENDENCIES = 64
 MAX_PERMISSIONS_PER_ACTION = 32
+DEFAULT_ACTION_INPUT_SCHEMA = {"type": "object", "properties": {}, "additionalProperties": False}
 
 _IDENTIFIER = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
 _PERMISSION = re.compile(r"^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)+$")
@@ -230,7 +231,7 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
                 if not isinstance(action, dict):
                     issues.append(ManifestIssue(action_path, "must be an object"))
                     continue
-                _unknown_fields(action, {"id", "name", "description", "permissions"}, action_path, issues)
+                _unknown_fields(action, {"id", "name", "description", "permissions", "input_schema"}, action_path, issues)
                 action_id = _required_text(action, "id", action_path, issues, maximum=64)
                 if action_id is not None:
                     if not _IDENTIFIER.fullmatch(action_id):
@@ -254,11 +255,20 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
                         issues.append(ManifestIssue(f"{action_path}.permissions[{permission_index}]", "duplicate permission identifier"))
                     else:
                         normalized_permissions.append(permission)
+                input_schema = DEFAULT_ACTION_INPUT_SCHEMA
+                if "input_schema" in action:
+                    try:
+                        input_schema = validate_config_schema(action["input_schema"])
+                    except ConfigSchemaError as exc:
+                        for schema_issue in exc.issues:
+                            suffix = schema_issue.path[1:] if schema_issue.path.startswith("$") else "." + schema_issue.path
+                            issues.append(ManifestIssue(f"{action_path}.input_schema{suffix}", schema_issue.message))
                 normalized_actions.append({
                     "id": action_id,
                     "name": action_name,
                     "description": action_description or "",
                     "permissions": normalized_permissions,
+                    "input_schema": input_schema,
                 })
             normalized["actions"] = normalized_actions
         elif component_type == "integration":
