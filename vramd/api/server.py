@@ -4374,6 +4374,20 @@ class BetterVRAMdAPI:
                         if retry_catalog is not None:
                             with owner._queued_conversation_contexts_lock:
                                 owner._queued_tool_catalogs[submitted.request_id] = retry_catalog
+                                history_limit = getattr(
+                                    getattr(owner.manager, "scheduler", None),
+                                    "history_limit",
+                                    200,
+                                )
+                                try:
+                                    history_limit = max(1, int(history_limit))
+                                except (TypeError, ValueError):
+                                    history_limit = 200
+                                while len(owner._queued_tool_catalogs) > history_limit:
+                                    oldest_request_id = next(iter(owner._queued_tool_catalogs))
+                                    if oldest_request_id == submitted.request_id:
+                                        break
+                                    owner._queued_tool_catalogs.pop(oldest_request_id, None)
 
                     request = self._manager_operation(
                         "request_retry_failed",
