@@ -3793,3 +3793,39 @@ def test_plugin_runtime_api_rejects_start_options(api_server):
 
     assert status == 400
     assert error["error"]["code"] == "invalid_request"
+
+
+
+def test_plugin_runtime_api_routes_start_stop_and_status(api_server):
+    _, api, base = api_server
+
+    class RuntimeStub:
+        def snapshot(self):
+            return {"enabled": True, "available": True, "plugins": {}}
+
+        def start(self, plugin_id):
+            return {"plugin_id": plugin_id, "state": "running", "pid": 1234}
+
+        def stop(self, plugin_id):
+            return {"plugin_id": plugin_id, "state": "stopped", "pid": None}
+
+        def status(self, plugin_id):
+            return {"plugin_id": plugin_id, "state": "running", "pid": 1234}
+
+    api.plugin_runtime_service = RuntimeStub()
+
+    status, started = request_json(
+        base + "/v1/plugins/sample.plugin/start", method="POST", payload={}
+    )
+    assert status == 200
+    assert started["data"]["state"] == "running"
+
+    status, current = request_json(base + "/v1/plugins/sample.plugin/runtime")
+    assert status == 200
+    assert current["data"]["pid"] == 1234
+
+    status, stopped = request_json(
+        base + "/v1/plugins/sample.plugin/stop", method="POST", payload={}
+    )
+    assert status == 200
+    assert stopped["data"]["state"] == "stopped"
