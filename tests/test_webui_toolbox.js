@@ -58,3 +58,11 @@ test("Toolbox submenu targets use the current anchored sections", () => {
   assert.doesNotMatch(app, /tools-discover|tools-registry|tools-manage/);
   assert.doesNotMatch(app, /byId\(id\)\.hidden = id !== selectedToolsView/);
 });
+
+
+test("Toolbox submenu entries show one dedicated section at a time", () => {
+  assert.match(app, /for \(const id of toolboxSections\) \{\s*byId\(id\)\.hidden = id !== activeViewAnchor;/);
+  assert.match(app, /byId\("toolbox-test-guide"\)\.hidden = activeViewAnchor !== "tools-install"/);
+  assert.match(html, /id="toolbox-test-guide"/);
+  assert.match(app, /"tools-install": "Install plugin",[\s\S]*?"tools-installed": "Installed plugins",[\s\S]*?"tools-availability": "Tool availability"/);
+});
