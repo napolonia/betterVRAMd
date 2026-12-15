@@ -533,6 +533,19 @@ class LlamaCppBackend(InferenceBackend):
                 raise InferenceRequestError(
                     "llama.cpp worker returned an invalid formatted chat prompt."
                 )
+            if tools and logger.isEnabledFor(logging.DEBUG):
+                logger.debug(
+                    "Tool-enabled chat request %s supplied Tool schemas to "
+                    "llama.cpp:\n%s",
+                    request_tag,
+                    json.dumps(list(tools), ensure_ascii=False, indent=2, default=str),
+                )
+                logger.debug(
+                    "Tool-enabled chat request %s rendered /apply-template "
+                    "prompt:\n%s",
+                    request_tag,
+                    prompt,
+                )
 
             token_data = self._post_json(
                 "/tokenize",
@@ -883,7 +896,34 @@ class LlamaCppBackend(InferenceBackend):
             ):
                 generation_rate = None
 
+        if tools and logger.isEnabledFor(logging.DEBUG):
+            logger.debug(
+                "Tool-enabled chat request %s llama.cpp response: "
+                "finish_reason=%r content=%r raw_tool_calls=%s",
+                request_tag,
+                finish_reason,
+                text,
+                json.dumps(raw_tool_calls, ensure_ascii=False, default=str),
+            )
+
         parsed_tool_calls = self._parse_tool_calls(raw_tool_calls)
+        if tools and logger.isEnabledFor(logging.DEBUG):
+            logger.debug(
+                "Tool-enabled chat request %s parsed Tool calls: %s",
+                request_tag,
+                json.dumps(
+                    [
+                        {
+                            "id": call.id,
+                            "name": call.name,
+                            "arguments": call.arguments,
+                        }
+                        for call in parsed_tool_calls
+                    ],
+                    ensure_ascii=False,
+                    default=str,
+                ),
+            )
         if parsed_tool_calls and not tools:
             raise InferenceRequestError("llama.cpp returned Tool calls when no Tools were supplied.")
         return InferenceResult(
