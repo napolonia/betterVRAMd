@@ -838,3 +838,14 @@ Slice 25 adds the first application-owned action invocation path on top of the S
 - API startup recovery marks pending, awaiting-approval, and running Tool events interrupted. No event is resumed or re-executed.
 - Added focused database lifecycle, bounds, migration, cascade deletion, and API startup-recovery tests. User validation is pending.
 - This is the persistence foundation only. The future model invocation orchestrator must create/update these events around real Tool execution, and the WebUI must render them with raw results collapsed by default.
+
+
+### Slice 28 reconciliation: persistent Tool activity events (implementation pending user validation)
+
+- Added conversation database schema version 11 with a `tool_events` table owned by each conversation and cascading deletion.
+- Added bounded create/update/list operations for Tool events, with validated plugin/component/action identity, request correlation, arguments, results, errors, timestamps, and explicit status transitions.
+- Initial event states are limited to pending, awaiting approval, or running. Terminal states cannot be reopened. Arguments are limited to 256 KiB, results to 1 MiB, and errors to 16 KiB.
+- `ConversationDatabase.get_conversation` now returns an ordered `tool_events` collection alongside existing messages, without changing message positions or message schemas.
+- API startup recovery marks pending, awaiting-approval, and running Tool events interrupted. No event is resumed or re-executed.
+- Added focused database lifecycle, bounds, migration, cascade deletion, and API startup-recovery tests. User validation is pending.
+- This is the persistence foundation only. The future model invocation orchestrator must create/update these events around real Tool execution, and the WebUI must render them with raw results collapsed by default.
