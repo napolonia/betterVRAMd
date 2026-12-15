@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import zipfile
+from types import SimpleNamespace
 
 import pytest
 
@@ -185,4 +186,23 @@ def test_uninstall_rejects_when_another_package_operation_holds_lock(tmp_path: P
 
     assert caught.value.code == "plugin_manager_busy"
     assert package.is_dir()
+    assert registry.get_entry("sample.plugin") is not None
+
+
+def test_uninstall_never_overwrites_preexisting_quarantine_name(tmp_path: Path, monkeypatch):
+    import vramd.plugins.uninstallation as module
+
+    root, package, registry = _registered_package(tmp_path)
+    quarantine = root / ".bvrplugin-uninstall-sample.plugin-fixed"
+    quarantine.mkdir()
+    marker = quarantine / "keep.txt"
+    marker.write_text("pre-existing", encoding="utf-8")
+    monkeypatch.setattr(module.uuid, "uuid4", lambda: SimpleNamespace(hex="fixed"))
+
+    with pytest.raises(PluginUninstallError) as caught:
+        uninstall_plugin("sample.plugin", root, registry)
+
+    assert caught.value.code == "quarantine_collision"
+    assert package.is_dir()
+    assert marker.read_text(encoding="utf-8") == "pre-existing"
     assert registry.get_entry("sample.plugin") is not None
