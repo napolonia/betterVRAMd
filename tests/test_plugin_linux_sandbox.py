@@ -195,5 +195,35 @@ def test_bubblewrap_probe_uses_explicit_required_namespaces_and_never_shell(monk
     assert "--unshare-pid" in command
     assert "--unshare-net" in command
     assert "--disable-userns" in command
+    assert command[command.index("--ro-bind") + 1:command.index("--ro-bind") + 3] == ["/usr", "/usr"]
+    lib_bind = command.index("--ro-bind", command.index("--ro-bind") + 1)
+    assert command[lib_bind + 1:lib_bind + 3] == ["/lib", "/lib"]
+    assert "--ro-bind-try" in command
+    assert command[command.index("--ro-bind-try") + 1:command.index("--ro-bind-try") + 3] == ["/lib64", "/lib64"]
     assert kwargs.get("shell", False) is False
     assert kwargs["stdin"] is linux_sandbox.subprocess.DEVNULL
+
+ 
+def test_bubblewrap_probe_returns_diagnostic_when_process_cannot_be_started(monkeypatch, tmp_path):
+    executable = tmp_path / "bwrap"
+    executable.write_text("#!/bin/sh\\nexit 0\\n")
+    executable.chmod(0o755)
+    calls = 0
+
+    class VersionResult:
+        stdout = "bubblewrap 0.11.1"
+
+    def fake_run(command, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return VersionResult()
+        raise OSError("simulated execution failure")
+
+    monkeypatch.setattr(linux_sandbox.subprocess, "run", fake_run)
+
+    version, passed, diagnostic = linux_sandbox._probe_bubblewrap(executable, timeout=2)
+
+    assert version == "bubblewrap 0.11.1"
+    assert passed is False
+    assert diagnostic == "Bubblewrap namespace probe could not run: OSError."
