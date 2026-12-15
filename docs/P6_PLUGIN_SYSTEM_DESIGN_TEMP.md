@@ -12,7 +12,7 @@ Define the scope, architecture, security model, user experience, and implementat
 
 ## Existing foundation
 
-The current application has a Tools / Plugins UI placeholder. The P6 plugin foundation now includes manifest validation, safe `.bvrplugin` inspection, staged local package installation, an installed-plugin registry, read-only installed-package discovery, transactional install-and-register through the API, quarantine-based safe uninstallation, and isolated per-plugin ordinary configuration storage with GET/PUT API routes. Configuration and credentials are retained by default when a package is uninstalled. Slice 07 provides native secure credential storage with opaque plugin-scoped references. Slice 08 implements and user-validates the explicit retain/delete uninstall policy; Slice 15 adds Draft 2020-12 Integration configuration schema declarations and value validation (user-validated: 49 focused tests passed); persistence integration, UI, defaults, and migrations remain outstanding. It does **not** yet provide executable tools, external connections, plugin activation, or model-initiated tool execution. The existing Tools / Plugins UI remains a placeholder and has not yet been adapted to the new installed-plugin API.
+The current application has a Tools / Plugins UI placeholder. The P6 plugin foundation now includes manifest validation, safe `.bvrplugin` inspection, staged local package installation, an installed-plugin registry, read-only installed-package discovery, transactional install-and-register through the API, quarantine-based safe uninstallation, and isolated per-plugin ordinary configuration storage with GET/PUT API routes. Configuration and credentials are retained by default when a package is uninstalled. Slice 07 provides native secure credential storage with opaque plugin-scoped references. Slice 08 implements and user-validates the explicit retain/delete uninstall policy; Slice 15 adds Draft 2020-12 Integration configuration schemas and value validation; Slice 16 connects those schemas to persistent Integration configuration, explicit defaults, non-destructive validation on load, and fail-closed selection (user-validated: 51 focused tests passed). UI, schema migrations, and credential delivery remain outstanding. It does **not** yet provide executable tools, external connections, plugin activation, or model-initiated tool execution. The existing Tools / Plugins UI remains a placeholder and has not yet been adapted to the new installed-plugin API.
 
 P6 design must account for the existing foundation rather than assume a blank slate.
 
@@ -115,7 +115,7 @@ This is the working checklist for the major P6 tasks. Check items off when the w
 - [ ] Implement the common betterVRAMd plugin contract for first-party and third-party plugins.
 
 ### Integrations and MCP
-- [ ] Complete the Integration abstraction and configuration/instance management. Slices 13–14 define non-secret instance identity, deterministic selection, shared-use tracking, persistence, and global/chat selection storage. Slice 15 defines Draft 2020-12 Integration configuration schemas and a reusable value validator (49 focused tests passed). Applying schemas to persisted instances, defaults/migrations, per-chat configuration-value overlays, credential binding, and connection adapters remain outstanding.
+- [ ] Complete the Integration abstraction and configuration/instance management. Slices 13–14 define non-secret instance identity, deterministic selection, shared-use tracking, persistence, and global/chat selection storage. Slice 15 defines Draft 2020-12 Integration configuration schemas and a reusable value validator (49 focused tests passed). Slice 16 applies schemas to persisted instances and explicit defaults, while preserving invalid stored configurations on schema drift. Schema migrations, per-chat configuration-value overlays, credential binding, and connection adapters remain outstanding.
 - [ ] Implement the native MCP backend adapter and server connection infrastructure.
 - [ ] Map MCP capabilities into betterVRAMd Integration and Tool definitions.
 - [ ] Implement direct HTTP/API and built-in Integration paths as needed by initial Tools.
@@ -619,7 +619,7 @@ User-run validation on 2026-12-15: `tests/test_plugin_config_schema.py tests/tes
 This completes the schema contract and standalone value validator only. Slice 14 persistence does not yet automatically validate stored configuration against the schema; defaults, schema/version migrations, configuration UI/API, per-chat configuration-value overlays, credential binding/delivery, and Integration connections/adapters remain outstanding.
 
 
-## Slice 16 implementation note — 2026-12-15
+## Slice 16 reconciliation — 2026-12-15
 
 Slice 16 connects the Slice 15 JSON Schema contract to the Slice 14 Integration configuration lifecycle. The component catalog now exposes each Integration component's validated `config_schema`. `IntegrationConfigStore.put_instance` applies declared defaults explicitly to a copied configuration, validates the resulting value against the schema, rechecks the existing secret-key boundary, and only then persists it. Existing values are never overwritten by defaults. Default application is separate from validation and does not mutate caller-owned input.
 
@@ -627,4 +627,4 @@ Slice 16 connects the Slice 15 JSON Schema contract to the Slice 14 Integration 
 
 Components without a schema retain the previous Slice 14 behavior. Secret-like keys remain prohibited, including in schema defaults; opaque credential references remain the only supported pointer to separately stored secrets. No UI/API, per-chat configuration-value overlays, schema migration/version pinning, credential delivery, connection adapters, or plugin execution is added.
 
-Implementation: `vramd/plugins/components.py`, `vramd/plugins/config_schema.py`, and `vramd/plugins/integration_config.py`; focused coverage in `tests/test_plugin_integration_config.py` and `tests/test_plugin_config_schema.py`. See `docs/P6_IMPLEMENTATION_SLICE_16_TEMP.md`. User validation is pending.
+Implementation: `vramd/plugins/components.py`, `vramd/plugins/config_schema.py`, and `vramd/plugins/integration_config.py`; focused coverage in `tests/test_plugin_integration_config.py` and `tests/test_plugin_config_schema.py`. See `docs/P6_IMPLEMENTATION_SLICE_16_TEMP.md`. User-run validation on 2026-12-15: focused Integration configuration, schema, and component catalog suites — **51 passed in 0.38s**.
