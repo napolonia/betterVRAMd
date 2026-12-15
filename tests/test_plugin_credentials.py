@@ -166,6 +166,6 @@ def test_delete_plugin_credentials_removes_only_target_plugin_items_after_unregi
     other = store.store_secret("other", "Other", "other-secret")
     registry.unregister_installation("sample")
 
-    assert store.delete_plugin_credentials("sample") == 2
+    assert store._delete_plugin_credentials_after_uninstall("sample") == 2
     assert backend.items == {("other", other.reference): ("Other", b"other-secret")}
     assert store.delete_plugin_credentials("sample") == 0
