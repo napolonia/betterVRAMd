@@ -472,17 +472,6 @@ time.sleep(60)
         assert worker_pid is not None, "plugin worker process did not become visible"
         connection.kill()
         assert connection.wait(timeout=5) != 0
-    finally:
-        if connection is not None:
-            if connection.poll() is None:
-                connection.kill()
-                try:
-                    connection.wait(timeout=5)
-                except Exception:
-                    pass
-            connection.close()
-
-    try:
         assert worker_pid is not None
         deadline = time.monotonic() + 3
         while time.monotonic() < deadline:
@@ -492,4 +481,12 @@ time.sleep(60)
             time.sleep(0.02)
         assert _host_process_state(worker_pid) in {None, "Z", "X"}
     finally:
+        if connection is not None:
+            if connection.poll() is None:
+                connection.kill()
+                try:
+                    connection.wait(timeout=5)
+                except Exception:
+                    pass
+            connection.close()
         shutil.rmtree(root, ignore_errors=True)
