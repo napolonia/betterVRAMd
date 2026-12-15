@@ -860,7 +860,7 @@ Slice 27 implements the separate capability-availability layer. It does not repl
 
 **Result:** Slice 27 is implemented and user-validated. Global availability and chat activation are persisted and enforced by the application-owned invocation entrypoint.
 
-### Slice 28 reconciliation: persistent Tool activity events (implementation pending user validation)
+### Slice 28 reconciliation: persistent Tool activity events (user-validated)
 
 Slice 28 adds the conversation-history persistence foundation for Tool activity. It does not yet connect event creation/update to a model-driven invocation orchestrator.
 
@@ -870,6 +870,6 @@ Slice 28 adds the conversation-history persistence foundation for Tool activity.
 - `ConversationDatabase.get_conversation` returns ordered `tool_events` separately from messages. Existing message order and message APIs are unchanged.
 - API startup recovery marks pending, awaiting-approval, and running events interrupted. No pending operation is resumed or re-executed.
 - The migration is now idempotent when the Tool event table/indexes already exist, including older-schema recovery fixtures.
-- Focused database and API startup-recovery tests have been added. User validation is pending.
+- Focused user validation on 2026-12-15: `tests/test_conversation_tool_events.py tests/test_conversation_database.py -q` **55 passed in 1.47s**; `tests/test_api_server.py -k "incomplete_tool_events_interrupted" -q` **1 passed, 193 deselected in 1.33s**; compileall completed without errors.
 
-**Result:** Slice 28 is implemented pending user validation. The future invocation orchestrator must write lifecycle events around real Tool execution, and the WebUI must render those events with raw results collapsed by default.
+**Result:** Slice 28 is implemented and user-validated. The future invocation orchestrator must write lifecycle events around real Tool execution, and the WebUI must render those events with raw results collapsed by default.
