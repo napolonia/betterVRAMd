@@ -73,9 +73,12 @@ class WindowsCredentialBackend:
         credential.CredentialBlob = ctypes.cast(blob, ctypes.POINTER(ctypes.c_ubyte))
         credential.Persist = _CRED_PERSIST_LOCAL_MACHINE
         credential.UserName = plugin_id
-        if not self._api.CredWriteW(ctypes.byref(credential), 0):
-            code = ctypes.get_last_error()
-            raise PluginCredentialError("secure_store_operation_failed", f"Windows Credential Manager write failed (error {code}).")
+        try:
+            if not self._api.CredWriteW(ctypes.byref(credential), 0):
+                code = ctypes.get_last_error()
+                raise PluginCredentialError("secure_store_operation_failed", f"Windows Credential Manager write failed (error {code}).")
+        finally:
+            ctypes.memset(blob, 0, len(secret))
 
     def retrieve(self, plugin_id: str, reference: str) -> bytes:
         pointer = ctypes.POINTER(_CREDENTIALW)()
