@@ -209,11 +209,30 @@ def spawn_bubblewrap_plugin(
 
 
 def _read_bubblewrap_child_pid(fd: int, *, timeout: float) -> int:
-    """Read Bubblewrap's bounded JSON status record and return its host PID."""
+    """Read Bubblewrap JSON status records until the sandbox child PID appears."""
     deadline = time.monotonic() + timeout
     payload = bytearray()
+    total_bytes = 0
+    records = 0
     try:
-        while b"\n" not in payload:
+        while True:
+            while b"\\n" in payload:
+                line, remainder = payload.split(b"\\n", 1)
+                payload = bytearray(remainder)
+                if not line:
+                    continue
+                records += 1
+                if records > 16:
+                    raise ValueError("Bubblewrap emitted too many startup status records")
+                record = json.loads(line.decode("utf-8"))
+                if not isinstance(record, dict):
+                    raise ValueError("Bubblewrap status record is not a JSON object")
+                if "child-pid" not in record:
+                    continue
+                child_pid = record["child-pid"]
+                if isinstance(child_pid, bool) or not isinstance(child_pid, int) or child_pid <= 0:
+                    raise ValueError("Bubblewrap child-status record has no valid child PID")
+                return child_pid
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError("timed out waiting for child status")
@@ -223,15 +242,10 @@ def _read_bubblewrap_child_pid(fd: int, *, timeout: float) -> int:
             chunk = os.read(fd, 1024)
             if not chunk:
                 raise OSError("Bubblewrap closed its status channel before reporting the child PID")
+            total_bytes += len(chunk)
+            if total_bytes > 4096:
+                raise ValueError("Bubblewrap startup status exceeds the size limit")
             payload.extend(chunk)
-            if len(payload) > 4096:
-                raise ValueError("Bubblewrap child-status record exceeds the size limit")
-        line = bytes(payload).split(b"\n", 1)[0]
-        record = json.loads(line.decode("utf-8"))
-        child_pid = record.get("child-pid") if isinstance(record, dict) else None
-        if isinstance(child_pid, bool) or not isinstance(child_pid, int) or child_pid <= 0:
-            raise ValueError("Bubblewrap child-status record has no valid child PID")
-        return child_pid
     except (OSError, TimeoutError, ValueError, UnicodeError, json.JSONDecodeError) as exc:
         raise LinuxPluginLaunchError(f"Bubblewrap did not report a valid sandbox child PID: {exc}") from None
 
