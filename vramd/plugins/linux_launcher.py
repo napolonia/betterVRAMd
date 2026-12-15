@@ -40,6 +40,16 @@ class LinuxPluginProcess:
     plugin_pid: int
     resource_scope: CgroupV2ResourceScope | None = None
     status_fd: int = -1
+    diagnostic_stream: Any = None
+
+    def diagnostics(self) -> str:
+        if self.diagnostic_stream is None or self.diagnostic_stream.closed:
+            return ""
+        self.diagnostic_stream.flush()
+        self.diagnostic_stream.seek(0, os.SEEK_END)
+        size = self.diagnostic_stream.tell()
+        self.diagnostic_stream.seek(max(0, size - 4096))
+        return self.diagnostic_stream.read(4096).decode("utf-8", errors="replace").strip()
 
     def cleanup_resources(self) -> None:
         if self.resource_scope is not None:
@@ -50,6 +60,8 @@ class LinuxPluginProcess:
             except OSError:
                 pass
             self.status_fd = -1
+        if self.diagnostic_stream is not None and not self.diagnostic_stream.closed:
+            self.diagnostic_stream.close()
 
     @property
     def pid(self) -> int:
@@ -206,8 +218,9 @@ def spawn_bubblewrap_plugin(
         plugin_pid = channel.authenticate_peer(timeout=float(authenticate_timeout))
         if process.poll() is not None:
             raise LinuxPluginLaunchError("Sandbox process exited during credential authentication.")
-        diagnostic_stream.close()
-        launched = LinuxPluginProcess(process, channel, plugin_pid, resource_scope, status_read_fd)
+        launched = LinuxPluginProcess(
+            process, channel, plugin_pid, resource_scope, status_read_fd, diagnostic_stream
+        )
         status_read_fd = -1
         return launched
     except Exception as exc:
