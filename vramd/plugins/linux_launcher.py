@@ -57,6 +57,11 @@ class LinuxPluginProcess:
 
     def close_channel(self) -> None:
         self.credential_channel.close()
+        if self.process.poll() is not None:
+            try:
+                self.cleanup_resources()
+            except Exception:
+                pass
 
 
 def _stop_failed_child(process: Any, *, timeout: float) -> None:
