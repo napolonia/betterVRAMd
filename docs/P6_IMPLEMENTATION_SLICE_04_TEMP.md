@@ -1,6 +1,6 @@
 # P6 Implementation Slice 04 — Installed Plugin Registry and Transactional Installation
 
-**Status:** Contract agreed; implementation not started  
+**Status:** Registry persistence validated; installed-package discovery implemented, awaiting user validation  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** `docs/P6_IMPLEMENTATION_SLICE_03_TEMP.md` (complete and reconciled)  
 **Master design:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -144,8 +144,8 @@ Exact names and codes will be finalized with implementation.
 
 1. [ ] Confirm registry responsibilities, data model, storage location, and crash-recovery boundary.
 2. [ ] Review and define the replacement for the placeholder `PluginCatalog` API.
-3. [ ] Implement strict, atomic installed-registry persistence.
-4. [ ] Implement validated discovery/list/lookup of registered installations and report orphan/broken states.
+3. [x] Implement strict, atomic installed-registry persistence. Focused user validation: 14 passed.
+4. [x] Implement validated discovery/list/lookup of registered installations and report orphan/broken states. Focused tests added; user validation pending.
 5. [ ] Implement one application-level install-and-register operation with rollback on registration failure.
 6. [ ] Replace placeholder catalog tests with focused registry and transaction tests.
 7. [ ] Run focused installer, package, manifest, registry, and relevant API tests.
@@ -175,7 +175,7 @@ Exact names and codes will be finalized with implementation.
 
 ## 11. Changelog
 
-- 2026-12-15: Added `vramd/plugins/registry.py` with schema-v1 registry records, strict JSON parsing (duplicate keys and non-finite constants rejected), bounded reads, safe registry file checks, atomic writes, private POSIX permissions, deterministic ordering, and register/lookup/list/unregister primitives. Added focused persistence tests in `tests/test_plugin_registry.py`.
+- 2026-12-15: Added read-only discovery in `vramd/plugins/discovery.py`. Registered directories and manifests are checked without following links; manifest identity/version are matched against registry records; missing or invalid installations are reported as broken; unregistered directories are reported as orphans. Staging and installer-lock entries are excluded. Added focused tests in `tests/test_plugin_discovery.py`. User validation pending.\n- 2026-12-15: Added `vramd/plugins/registry.py` with schema-v1 registry records, strict JSON parsing (duplicate keys and non-finite constants rejected), bounded reads, safe registry file checks, atomic writes, private POSIX permissions, deterministic ordering, and register/lookup/list/unregister primitives. Added focused persistence tests in `tests/test_plugin_registry.py`.
 
-- 2026-12-15: Created after Slice 03 validation and reconciliation. User agreed that installation and registration should be one user-facing operation, with rollback if registration fails.
+- 2026-12-15: User reported `14 passed in 0.58s` for `tests/test_plugin_registry.py`. Registry persistence is validated.\n- 2026-12-15: Created after Slice 03 validation and reconciliation. User agreed that installation and registration should be one user-facing operation, with rollback if registration fails.
 - 2026-12-15: Finalized registry storage and schema. The registry uses `installed_plugins.json` in the platform configuration directory, with no migration from the placeholder `plugins.json` catalog.
