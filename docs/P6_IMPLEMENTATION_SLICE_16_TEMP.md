@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 16: Schema-Aware Integration Configuration
 
-**Status:** Implemented; awaiting user validation  
+**Status:** Complete; user-validated and reconciled  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 15, Integration Configuration Schemas  
 **Master design:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -54,9 +54,10 @@ Run the focused suites:
 - [x] Surface schema-drift invalidity and preserve original stored values.
 - [x] Prevent schema-invalid configurations from being selected.
 - [x] Preserve secret-key and credential-reference boundaries.
-- [ ] User-run focused validation.
-- [ ] Reconcile with the master design.
+- [x] User-run focused validation: 51 passed in 0.38s across the Integration configuration, schema, and component catalog suites.
+- [x] Reconcile with the master design.
 
 ## 6. Changelog
 
 - 2026-12-15: Connected Integration configuration schemas to persistent configuration lifecycle.
+- 2026-12-15: User validation passed: **51 passed in 0.38s**.
