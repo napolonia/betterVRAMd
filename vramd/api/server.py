@@ -891,20 +891,138 @@ class BetterVRAMdAPI:
         context: ActionExecutionContext,
         *,
         approval_token: str | None = None,
+        tool_event_id: str | None = None,
+        request_id: str | int | None = None,
         timeout: float = 30.0,
     ) -> dict[str, Any]:
-        """Trusted application entrypoint; callers must supply server-built context."""
-        try:
-            if not isinstance(context, ActionExecutionContext) or context.scope_type != "chat":
-                raise ActionAuthorizationError(
-                    "A trusted chat execution context is required for Tool invocation.",
-                    code="action_context_required",
-                )
-            self.plugin_tool_availability.require_available(
-                plugin_id, component_id, context.scope_id
+        """Trusted chat entrypoint with durable Tool-event lifecycle recording."""
+        if not isinstance(context, ActionExecutionContext) or context.scope_type != "chat":
+            raise ActionAuthorizationError(
+                "A trusted chat execution context is required for Tool invocation.",
+                code="action_context_required",
             )
-            return self.plugin_action_authorization.invoke(
-                self.plugin_runtime_service,
+
+        # Availability is the first gate. Rejected/disabled Tools do not create
+        # activity records or reach the authorization service.
+        self.plugin_tool_availability.require_available(
+            plugin_id, component_id, context.scope_id
+        )
+
+        database = getattr(self.manager, "conversation_database", None)
+        if database is None:
+            raise ActionAuthorizationError(
+                "Persistent conversation history is required for Tool invocation.",
+                code="tool_event_storage_unavailable",
+            )
+        try:
+            conversation = database.get_conversation(context.scope_id)
+        except ConversationNotFoundError as exc:
+            raise ActionAuthorizationError(
+                "Conversation not found.", code="action_context_not_found"
+            ) from exc
+
+        if tool_event_id is None:
+            event = database.create_tool_event(
+                context.scope_id,
+                plugin_id,
+                component_id,
+                action_id,
+                request_id=request_id,
+                arguments=arguments,
+                status="pending",
+            )
+            event_id = event["id"]
+            event_status = "pending"
+        else:
+            if (
+                not isinstance(tool_event_id, str)
+                or len(tool_event_id) != 32
+                or any(char not in "0123456789abcdef" for char in tool_event_id)
+            ):
+                raise ActionAuthorizationError(
+                    "Tool event identity is invalid.", code="tool_event_identity_invalid"
+                )
+            event = next(
+                (
+                    item for item in conversation.get("tool_events", [])
+                    if item.get("id") == tool_event_id
+                ),
+                None,
+            )
+            if (
+                event is None
+                or event.get("plugin_id") != plugin_id
+                or event.get("component_id") != component_id
+                or event.get("action_id") != action_id
+                or event.get("arguments") != arguments
+                or event.get("status") != "awaiting_approval"
+            ):
+                raise ActionAuthorizationError(
+                    "Tool event cannot be continued with this action, arguments, or conversation.",
+                    code="tool_event_continuation_invalid",
+                )
+            event_id = tool_event_id
+            event_status = "awaiting_approval"
+
+        runtime_service = self.plugin_runtime_service
+
+        class _EventRecordingRuntime:
+            def invoke_action(_self, *args, **kwargs):
+                # The durable transition must succeed before the plugin can run.
+                database.update_tool_event(
+                    context.scope_id, event_id, "running"
+                )
+                try:
+                    response = runtime_service.invoke_action(*args, **kwargs)
+                except Exception as exc:
+                    code = getattr(exc, "code", None)
+                    if not isinstance(code, str) or not code:
+                        code = "tool_invocation_failed"
+                    try:
+                        database.update_tool_event(
+                            context.scope_id,
+                            event_id,
+                            "failed",
+                            error={
+                                "code": code[:128],
+                                "message": "Tool action failed during execution.",
+                            },
+                        )
+                    except Exception:
+                        logger.exception(
+                            "Could not persist failed Tool event %s", event_id
+                        )
+                    raise
+
+                if response.get("ok") is True:
+                    database.update_tool_event(
+                        context.scope_id,
+                        event_id,
+                        "completed",
+                        result=response.get("result"),
+                    )
+                else:
+                    plugin_error = response.get("error")
+                    code = (
+                        plugin_error.get("code")
+                        if isinstance(plugin_error, dict) else None
+                    )
+                    if not isinstance(code, str) or not code:
+                        code = "tool_action_failed"
+                    database.update_tool_event(
+                        context.scope_id,
+                        event_id,
+                        "failed",
+                        error={
+                            "code": code[:128],
+                            "message": "Tool action reported failure.",
+                        },
+                    )
+                return response
+
+        try:
+            response = self.plugin_action_authorization.invoke(
+                _EventRecordingRuntime(),
                 plugin_id,
                 component_id,
                 action_id,
@@ -914,13 +1032,42 @@ class BetterVRAMdAPI:
                 timeout=timeout,
             )
         except ActionAuthorizationError as exc:
-            if exc.approval_request is None:
-                raise
-            return {
-                "ok": False,
-                "error": {"code": exc.code, "message": str(exc)},
-                "approval_request": asdict(exc.approval_request),
-            }
+            if exc.approval_request is not None:
+                if event_status == "pending":
+                    database.update_tool_event(
+                        context.scope_id, event_id, "awaiting_approval"
+                    )
+                return {
+                    "ok": False,
+                    "error": {"code": exc.code, "message": str(exc)},
+                    "approval_request": asdict(exc.approval_request),
+                    "tool_event_id": event_id,
+                }
+            if event_status in {"pending", "awaiting_approval"}:
+                database.update_tool_event(
+                    context.scope_id,
+                    event_id,
+                    "failed",
+                    error={
+                        "code": exc.code[:128],
+                        "message": "Tool action was not authorized.",
+                    },
+                )
+            raise
+        except Exception:
+            if event_status in {"pending", "awaiting_approval"}:
+                database.update_tool_event(
+                    context.scope_id,
+                    event_id,
+                    "failed",
+                    error={
+                        "code": "tool_invocation_failed",
+                        "message": "Tool action could not be invoked.",
+                    },
+                )
+            raise
+
+        return {**response, "tool_event_id": event_id}
 
     def _read_api_token(self) -> str | None:
         if not self.config.api_authentication:
