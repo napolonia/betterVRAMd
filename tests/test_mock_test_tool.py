@@ -5,10 +5,10 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-import zipfile
 
 from vramd.plugins.manifest import parse_manifest
-from vramd.plugins.package import inspect_package\nfrom scripts.install_mock_test_tool import build_package
+from vramd.plugins.package import inspect_package
+from scripts.install_mock_test_tool import build_package
 
 
 ROOT = Path(__file__).resolve().parents[1]
