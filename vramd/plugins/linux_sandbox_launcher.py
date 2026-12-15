@@ -17,7 +17,10 @@ from .host import PluginProcessConnection, SandboxedPluginLauncher
 from .linux_launcher import LinuxPluginLaunchError, spawn_bubblewrap_plugin
 from .linux_sandbox import LinuxSandboxCapabilities, probe_linux_sandbox
 from .process_connection import LinuxPluginRPCConnection
-from .runtime import PluginLaunchSpec
+from .runtime import PluginLaunchSpec, resolve_plugin_launch_spec
+from .registry import PluginRegistry
+from .discovery import discover_installed_plugins
+from .installation import default_plugin_root
 from .sandbox_bootstrap import build_sandbox_bootstrap_argv
 from .sandbox_policy import SandboxPolicy
 
@@ -33,6 +36,131 @@ class LinuxPluginLaunchContext:
     plugin_data: str
     plugin_workspace: str
     environment: Mapping[str, str]
+
+
+
+class LinuxPluginLaunchContextResolver:
+    """Resolve installed plugin launch inputs from trusted application state.
+
+    The registry and managed installation root are authoritative. The installed
+    manifest is re-read and validated by discovery; its runtime declaration is
+    used only as a package-relative entrypoint. Interpreter, runtime mounts,
+    application package, and private storage roots are supplied by the app.
+    """
+
+    def __init__(
+        self,
+        *,
+        python_executable: str | os.PathLike[str],
+        application_package: str | os.PathLike[str],
+        runtime_roots: Sequence[str | os.PathLike[str]],
+        plugin_root: str | os.PathLike[str] | None = None,
+        data_root: str | os.PathLike[str],
+        workspace_root: str | os.PathLike[str],
+        registry: Any | None = None,
+        environment: Mapping[str, str] | None = None,
+    ) -> None:
+        self._python_executable = self._absolute_path(python_executable, "Python executable")
+        self._application_package = self._absolute_path(application_package, "application package")
+        self._runtime_roots = tuple(
+            self._absolute_path(item, "runtime root") for item in runtime_roots
+        )
+        self._plugin_root = self._absolute_path(
+            plugin_root if plugin_root is not None else default_plugin_root(), "plugin root"
+        )
+        self._data_root = self._absolute_path(data_root, "plugin data root")
+        self._workspace_root = self._absolute_path(workspace_root, "plugin workspace root")
+        self._registry = registry if registry is not None else PluginRegistry()
+        self._environment = dict(environment or {})
+        if any(not isinstance(key, str) or not isinstance(value, str) for key, value in self._environment.items()):
+            raise ValueError("Plugin environment must contain only string keys and values.")
+
+    @staticmethod
+    def _absolute_path(value: str | os.PathLike[str], label: str) -> Path:
+        try:
+            path = Path(value).expanduser()
+        except (TypeError, ValueError, OSError) as exc:
+            raise LinuxPluginLaunchError(f"{label} is not a valid path.") from exc
+        if not path.is_absolute():
+            raise LinuxPluginLaunchError(f"{label} must be an absolute path.")
+        return path
+
+    @staticmethod
+    def _require_real_directory(path: Path, label: str) -> Path:
+        try:
+            info = path.lstat()
+        except OSError as exc:
+            raise LinuxPluginLaunchError(f"{label} is unavailable: {exc}") from exc
+        if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+            raise LinuxPluginLaunchError(f"{label} must be a real, non-linked directory.")
+        try:
+            return path.resolve(strict=True)
+        except OSError as exc:
+            raise LinuxPluginLaunchError(f"{label} could not be resolved safely.") from exc
+
+    @classmethod
+    def _ensure_private_child(cls, root: Path, plugin_id: str, label: str) -> Path:
+        root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        resolved_root = cls._require_real_directory(root, label)
+        child = resolved_root / plugin_id
+        try:
+            child.mkdir(mode=0o700)
+        except FileExistsError:
+            pass
+        except OSError as exc:
+            raise LinuxPluginLaunchError(f"{label} could not be prepared: {exc}") from exc
+        resolved_child = cls._require_real_directory(child, f"{label} plugin directory")
+        if resolved_child.parent != resolved_root:
+            raise LinuxPluginLaunchError(f"{label} plugin directory escaped its managed root.")
+        if os.name == "posix":
+            try:
+                os.chmod(resolved_child, 0o700)
+            except OSError as exc:
+                raise LinuxPluginLaunchError(f"{label} permissions could not be secured.") from exc
+        return resolved_child
+
+    def __call__(self, plugin_id: str) -> LinuxPluginLaunchContext:
+        if not isinstance(plugin_id, str) or not plugin_id:
+            raise LinuxPluginLaunchError("A valid plugin id is required.")
+        try:
+            discovery = discover_installed_plugins(self._registry, self._plugin_root)
+        except Exception as exc:
+            raise LinuxPluginLaunchError(f"Installed plugin registry could not be validated: {exc}") from exc
+        matches = [item for item in discovery.plugins if item.plugin_id == plugin_id]
+        if len(matches) != 1 or matches[0].status != "installed" or matches[0].manifest is None:
+            raise LinuxPluginLaunchError(f"Plugin {plugin_id!r} is not a valid registered installation.")
+        installed = matches[0]
+        package = self._plugin_root / installed.entry.install_dir
+        try:
+            package_real = self._require_real_directory(package, "Installed plugin package")
+            root_real = self._require_real_directory(self._plugin_root, "Managed plugin root")
+            if package_real.parent != root_real:
+                raise LinuxPluginLaunchError("Installed plugin package escaped the managed plugin root.")
+            launch_spec = resolve_plugin_launch_spec(
+                installed.manifest,
+                install_dir=package_real,
+                python_executable=self._python_executable,
+            )
+            app_package = self._require_real_directory(self._application_package, "Application package")
+            runtime_roots = tuple(
+                str(self._require_real_directory(item, "Python runtime root"))
+                for item in self._runtime_roots
+            )
+            data = self._ensure_private_child(self._data_root, plugin_id, "Plugin data root")
+            workspace = self._ensure_private_child(self._workspace_root, plugin_id, "Plugin workspace root")
+        except LinuxPluginLaunchError:
+            raise
+        except Exception as exc:
+            raise LinuxPluginLaunchError(f"Plugin launch context could not be resolved: {exc}") from exc
+        return LinuxPluginLaunchContext(
+            launch_spec=launch_spec,
+            application_package=str(app_package),
+            runtime_roots=runtime_roots,
+            plugin_package=str(package_real),
+            plugin_data=str(data),
+            plugin_workspace=str(workspace),
+            environment=dict(self._environment),
+        )
 
 
 class LinuxBubblewrapPluginLauncher(SandboxedPluginLauncher):
@@ -153,4 +281,4 @@ class LinuxBubblewrapPluginLauncher(SandboxedPluginLauncher):
             ) from exc
 
 
-__all__ = ["LinuxBubblewrapPluginLauncher", "LinuxPluginLaunchContext"]
+__all__ = ["LinuxBubblewrapPluginLauncher", "LinuxPluginLaunchContext", "LinuxPluginLaunchContextResolver"]
