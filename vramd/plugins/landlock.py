@@ -8,7 +8,6 @@ Bubblewrap mount namespace.
 from __future__ import annotations
 
 import ctypes
-import errno
 import os
 from pathlib import Path
 import platform
@@ -41,12 +40,6 @@ _FS_BASE: Final = (
 _FS_REFER: Final = 1 << 13       # ABI 2
 _FS_TRUNCATE: Final = 1 << 14    # ABI 3
 _FS_IOCTL_DEV: Final = 1 << 15  # ABI 5
-
-_FS_READ: Final = (1 << 0) | (1 << 2) | (1 << 3)
-_FS_WRITE: Final = (
-    (1 << 1) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 8)
-    | (1 << 9) | (1 << 10) | (1 << 12)
-)
 
 
 class LandlockError(RuntimeError):
@@ -110,24 +103,39 @@ def _handled_rights(abi: int) -> int:
 
 
 def _grant_path_fd(raw_path: str) -> int:
+    """Open a grant root without following symlinks in any path component."""
     path = Path(raw_path)
     if not path.is_absolute():
         raise LandlockError("invalid_grant_path", "Landlock grant paths must be absolute.")
-    current = Path(path.anchor)
+    flags = os.O_PATH | os.O_CLOEXEC | os.O_NOFOLLOW
     try:
-        for part in path.parts[1:]:
-            current = current / part
-            info = current.lstat()
-            if stat.S_ISLNK(info.st_mode):
-                raise LandlockError("symlink_grant_path", "Landlock grant paths cannot contain symbolic links.")
-        info = current.stat()
-        if not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)):
-            raise LandlockError("unsupported_grant_path", "Landlock grants must target regular files or directories.")
-        return os.open(current, os.O_PATH | os.O_CLOEXEC)
+        current_fd = os.open(path.anchor, flags | os.O_DIRECTORY)
+        try:
+            parts = path.parts[1:]
+            for index, part in enumerate(parts):
+                component_flags = flags
+                if index < len(parts) - 1:
+                    component_flags |= os.O_DIRECTORY
+                next_fd = os.open(part, component_flags, dir_fd=current_fd)
+                os.close(current_fd)
+                current_fd = next_fd
+            info = os.fstat(current_fd)
+            if not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)):
+                raise LandlockError(
+                    "unsupported_grant_path",
+                    "Landlock grants must target regular files or directories.",
+                )
+            result_fd = current_fd
+            current_fd = -1
+            return result_fd
+        finally:
+            if current_fd >= 0:
+                os.close(current_fd)
     except LandlockError:
         raise
     except OSError as exc:
-        raise LandlockError("grant_path_unavailable", "A requested Landlock grant path is unavailable.") from exc
+        code = "symlink_grant_path" if exc.errno == getattr(os, "ELOOP", 40) else "grant_path_unavailable"
+        raise LandlockError(code, "A requested Landlock grant path is unavailable or contains a symlink.") from exc
 
 
 def _ensure_single_threaded() -> None:
@@ -173,13 +181,6 @@ def apply_landlock_policy(policy: SandboxPolicy) -> None:
                 continue
             path_fd = _grant_path_fd(grant.path)
             opened_fds.append(path_fd)
-            allowed = _FS_READ
-            if grant.access == FilesystemAccess.READ_WRITE:
-                allowed |= _FS_WRITE
-                if version >= 2:
-                    allowed |= _FS_REFER
-                if version >= 3:
-                    allowed |= _FS_TRUNCATE
             info = os.fstat(path_fd)
             is_directory = stat.S_ISDIR(info.st_mode)
             allowed = (1 << 0) | (1 << 2)  # EXECUTE | READ_FILE
