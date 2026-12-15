@@ -217,6 +217,9 @@ class PluginConfigStore:
         if len(encoded) > MAX_PLUGIN_CONFIG_BYTES:
             raise PluginConfigError("config_too_large", f"Plugin configuration exceeds the {MAX_PLUGIN_CONFIG_BYTES}-byte limit.")
         with self._lock:
+            # Refuse to replace corrupt or unsafe existing data implicitly.
+            # An explicit repair workflow can be designed separately.
+            self.get_config(plugin_id)
             directory = self._plugin_directory(plugin_id, create=True)
             path = directory / "config.json"
             try:
