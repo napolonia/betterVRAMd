@@ -186,6 +186,8 @@ def build_bubblewrap_command(
         raise BubblewrapError("A valid Bubblewrap child-status descriptor is required with credential IPC.")
     if credential_fd is None and status_fd is not None:
         raise BubblewrapError("A child-status descriptor requires credential IPC.")
+    if credential_fd is not None and status_fd == credential_fd:
+        raise BubblewrapError("Credential and child-status descriptors must be distinct.")
 
     supplied_env = {} if environment is None else dict(environment)
     if any(not isinstance(key, str) or key not in policy.environment_variables for key in supplied_env):
