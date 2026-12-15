@@ -98,6 +98,16 @@ def test_filesystem_grants_reject_invalid_access():
         FilesystemGrant("/workspace", "read_write")
 
 
+def test_policy_rejects_overlapping_filesystem_grants(tmp_path):
+    root = tmp_path / "workspace"
+    child = root / "subdir"
+    with pytest.raises(SandboxPolicyError, match="overlap"):
+        SandboxPolicy(filesystem=(
+            FilesystemGrant(str(root), FilesystemAccess.READ_WRITE),
+            FilesystemGrant(str(child), FilesystemAccess.READ_ONLY),
+        ))
+
+
 def test_policy_rejects_duplicate_normalized_filesystem_roots(tmp_path):
     root = tmp_path / "workspace"
     with pytest.raises(SandboxPolicyError, match="unique"):
