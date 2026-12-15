@@ -2300,17 +2300,28 @@ class BetterVRAMdAPI:
         # Keep explicit system/developer instructions supplied by an API client,
         # source persistent user/assistant turns from the database, and append
         # the trusted transient Tool protocol tail in its original order.
+        system_messages = [
+            (role, content)
+            for role, content in (request.messages or ())
+            if role in {"system", "developer"}
+        ]
         request.messages = tuple(
-            [
-                (role, content)
-                for role, content in (request.messages or ())
-                if role in {"system", "developer"}
-            ]
+            system_messages
             + prepared_messages
             + [
-                (item["role"], item)
+                (item["role"], item.get("content"))
                 for item in protocol_messages
             ]
+        )
+        request.structured_messages = (
+            tuple(
+                [
+                    {"role": role, "content": content}
+                    for role, content in system_messages + prepared_messages
+                ]
+                + protocol_messages
+            )
+            if protocol_messages else None
         )
 
     def _run_queued_stream(
