@@ -1884,9 +1884,10 @@ class ConversationDatabase:
                 value, ensure_ascii=False, separators=(",", ":"),
                 allow_nan=False,
             )
+            encoded_size = len(encoded.encode("utf-8"))
         except (TypeError, ValueError, RecursionError, UnicodeEncodeError) as exc:
             raise ValueError(f"Tool event {field} must be valid JSON data.") from exc
-        if len(encoded.encode("utf-8")) > limit:
+        if encoded_size > limit:
             raise ValueError(f"Tool event {field} exceeds the {limit}-byte limit.")
         return encoded
 
@@ -1935,7 +1936,7 @@ class ConversationDatabase:
             or not str(request_id) or len(str(request_id)) > 128
         ):
             raise ValueError("Tool event request_id must be bounded text or an integer.")
-        if status not in {"pending", "awaiting_approval", "running"}:
+        if not isinstance(status, str) or status not in {"pending", "awaiting_approval", "running"}:
             raise ValueError("New Tool events must start in a non-terminal state.")
         event_id = event_id or uuid.uuid4().hex
         if (
@@ -1992,7 +1993,7 @@ class ConversationDatabase:
         error: Any = None,
     ) -> dict[str, Any]:
         """Advance one Tool event through its lifecycle without reopening terminal states."""
-        if status not in self._TOOL_EVENT_STATUSES:
+        if not isinstance(status, str) or status not in self._TOOL_EVENT_STATUSES:
             raise ValueError("Tool event status is invalid.")
         if result is not None and error is not None:
             raise ValueError("Tool event cannot contain both a result and an error.")
@@ -2022,6 +2023,9 @@ class ConversationDatabase:
             if status == "completed" and error is not None:
                 connection.rollback()
                 raise ValueError("Completed Tool events cannot contain an error.")
+            if status in {"failed", "interrupted"} and result is not None:
+                connection.rollback()
+                raise ValueError("Failed or interrupted Tool events cannot contain a result.")
             if status in {"failed", "interrupted"} and error_json is None:
                 error_json = self._serialize_tool_event_json(
                     {"code": status, "message": "Tool operation did not complete."},
