@@ -12,7 +12,7 @@ Define the scope, architecture, security model, user experience, and implementat
 
 ## Existing foundation
 
-The current application has a Tools / Plugins UI placeholder. The P6 plugin foundation now includes manifest validation, safe `.bvrplugin` inspection, staged local package installation, an installed-plugin registry, read-only installed-package discovery, transactional install-and-register through the API, quarantine-based safe uninstallation, and isolated per-plugin ordinary configuration storage with GET/PUT API routes. Configuration and credentials are retained by default when a package is uninstalled. Slice 07 provides native secure credential storage with opaque plugin-scoped references. Slice 08 is implementing an explicit retain/delete uninstall policy; plugin-defined configuration schemas remain unimplemented. It does **not** yet provide executable tools, external connections, plugin activation, or model-initiated tool execution. The existing Tools / Plugins UI remains a placeholder and has not yet been adapted to the new installed-plugin API.
+The current application has a Tools / Plugins UI placeholder. The P6 plugin foundation now includes manifest validation, safe `.bvrplugin` inspection, staged local package installation, an installed-plugin registry, read-only installed-package discovery, transactional install-and-register through the API, quarantine-based safe uninstallation, and isolated per-plugin ordinary configuration storage with GET/PUT API routes. Configuration and credentials are retained by default when a package is uninstalled. Slice 07 provides native secure credential storage with opaque plugin-scoped references. Slice 08 implements and user-validates the explicit retain/delete uninstall policy; plugin-defined configuration schemas remain unimplemented. It does **not** yet provide executable tools, external connections, plugin activation, or model-initiated tool execution. The existing Tools / Plugins UI remains a placeholder and has not yet been adapted to the new installed-plugin API.
 
 P6 design must account for the existing foundation rather than assume a blank slate.
 
@@ -109,7 +109,7 @@ This is the working checklist for the major P6 tasks. Check items off when the w
 - [x] Implement the installed-plugin registry and transactional install-and-register operation. Slice 04 adds strict atomic registry persistence, registered/broken/orphan discovery, rollback-safe installation plus registration, and minimal API listing/lookup/install endpoints. User validation: 94 core tests passed and 3 focused API tests passed. The old descriptor catalog was removed; Toolbox UI remains deferred.
 - [x] Implement safe package uninstallation. Slice 05 adds a quarantine-based uninstall transaction, shared install/uninstall lock, safe rollback on registry failure, explicit cleanup-pending/recovery states, quarantine discovery, and `DELETE /v1/plugins/{plugin_id}`. User validation: 106 focused foundation/service tests and 4 focused plugin API tests passed.
 - [x] Implement ordinary per-plugin configuration storage. Slice 06 adds isolated JSON files outside the package/registry, strict bounded JSON validation, atomic writes, private permissions, safe path checks, and `GET`/`PUT /v1/plugins/{plugin_id}/config`. Configuration is retained when a plugin is uninstalled; this is ordinary non-secret configuration only, not credential storage. User validation: 16 configuration-store tests and 6 focused plugin API tests passed.
-- [ ] Implement plugin configuration, update, removal, and retained-data choices.
+- [x] Implement plugin configuration storage, safe package removal, and explicit retained-data choices. Slices 05, 06, and 08 cover package uninstall, ordinary configuration persistence, and post-uninstall retain/delete behavior respectively. Plugin updates and configuration schema/migration remain outstanding.
 - [ ] Implement the plugin process boundary and lifecycle management.
 - [ ] Implement component discovery, dependency resolution, and shared Integration lifecycle.
 - [ ] Implement the common betterVRAMd plugin contract for first-party and third-party plugins.
@@ -486,9 +486,9 @@ P6 Slice 07 has been implemented and user-validated. The internal `PluginCredent
 Credential operations remain trusted in-process service calls only. No public HTTP credential endpoints, credential UI, plugin execution, or activation were added. Uninstall continues to retain credentials; the future uninstall flow must offer an explicit retain/delete choice rather than silently deleting them. User-run validation on 2026-12-15: `tests/test_plugin_credentials.py` — **17 passed in 0.10s**. Native Windows/Linux secure-store integration still requires validation on hosts with the respective services available.
 
 
-## Slice 08 implementation progress — 2026-12-15
+## Slice 08 reconciliation — 2026-12-15
 
-Slice 08 implementation is underway on `vmm-sleep-wake`; focused tests have been authored but have not yet been run by the user.
+Slice 08 is complete and user-validated on `vmm-sleep-wake`.
 
 - Uninstall keeps `retain` as the default for omitted/legacy requests and accepts explicit `delete`.
 - Data deletion runs only after package registry removal commits. Configuration and credential cleanup are independent and their outcomes are reported separately; cleanup failure never resurrects the package registration.
@@ -497,4 +497,7 @@ Slice 08 implementation is underway on `vmm-sleep-wake`; focused tests have been
 - The DELETE API accepts an optional JSON body and reports cleanup state without exposing secret values, references, native identifiers, or raw backend errors.
 - Focused validation commands and implementation details are recorded in `docs/P6_IMPLEMENTATION_SLICE_08_TEMP.md`.
 
-Slice 08 is not complete until focused tests pass and native-store integration limitations are reviewed. No plugin code execution or activation has been introduced.
+User-run validation on 2026-12-15: **52 passed in 0.27s** across credential, configuration, and uninstallation tests; **8 passed, 173 deselected in 8.30s** for focused plugin API tests. The symlink-safety regression test initially failed because its setup omitted creation of the parent configuration directory; the test setup was corrected and the complete focused suite then passed. Native Windows Credential Manager and Linux Secret Service integration remains host-dependent and has not been validated on both operating systems. No plugin code execution or activation has been introduced.
+
+
+Slice 08 closes the agreed plugin-removal data-retention requirement: uninstall retains configuration and credentials by default; an explicit delete choice performs scoped post-commit cleanup and reports independent cleanup outcomes. This does not implement plugin updates, schema migrations, runtime activation, or Toolbox UI.
