@@ -1,0 +1,165 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from vramd.plugins.bubblewrap import BubblewrapError, build_bubblewrap_command
+from vramd.plugins.runtime import PluginLaunchSpec
+from vramd.plugins.sandbox_policy import (
+    FilesystemAccess,
+    FilesystemGrant,
+    SandboxPolicy,
+)
+
+
+def _fixture(tmp_path: Path):
+    runtime = tmp_path / "runtime"
+    package = tmp_path / "plugin" / "package"
+    data = tmp_path / "plugin" / "data"
+    workspace = tmp_path / "plugin" / "workspace"
+    for path in (runtime, package, data, workspace):
+        path.mkdir(parents=True)
+    interpreter = runtime / "python"
+    interpreter.write_text("trusted runtime placeholder")
+    script = package / "main.py"
+    script.write_text("print('plugin')")
+    policy = SandboxPolicy(
+        filesystem=(
+            FilesystemGrant(str(package), FilesystemAccess.READ_ONLY),
+            FilesystemGrant(str(data), FilesystemAccess.READ_WRITE),
+            FilesystemGrant(str(workspace), FilesystemAccess.READ_WRITE),
+        ),
+        environment_variables=("LANG", "PLUGIN_MODE"),
+    )
+    launch = PluginLaunchSpec(
+        executable=str(interpreter),
+        argv=(str(interpreter), "-I", "-B", str(script)),
+        cwd=str(package),
+        entrypoint=str(script),
+    )
+    return runtime, package, data, workspace, policy, launch
+
+
+def test_bubblewrap_command_builds_minimal_namespace_and_policy_mounts(tmp_path):
+    runtime, package, data, workspace, policy, launch = _fixture(tmp_path)
+
+    command = build_bubblewrap_command(
+        "/usr/bin/bwrap",
+        launch,
+        policy,
+        runtime_roots=(runtime,),
+        plugin_package=package,
+        plugin_data=data,
+        plugin_workspace=workspace,
+        environment={"LANG": "C.UTF-8"},
+    )
+
+    assert command[0] == "/usr/bin/bwrap"
+    assert "--die-with-parent" in command
+    assert "--new-session" in command
+    assert "--unshare-user" in command
+    assert "--unshare-pid" in command
+    assert "--unshare-ipc" in command
+    assert "--unshare-uts" in command
+    assert "--unshare-net" in command
+    assert "--disable-userns" in command
+    assert "--clearenv" in command
+    assert command[command.index("--ro-bind") + 1:command.index("--ro-bind") + 3] == (
+        str(runtime), str(runtime)
+    )
+    assert ("--ro-bind", str(package), str(package)) in tuple(
+        tuple(command[index:index + 3]) for index, value in enumerate(command[:-2]) if value == "--ro-bind"
+    )
+    assert ("--bind", str(data), str(data)) in tuple(
+        tuple(command[index:index + 3]) for index, value in enumerate(command[:-2]) if value == "--bind"
+    )
+    assert ("--bind", str(workspace), str(workspace)) in tuple(
+        tuple(command[index:index + 3]) for index, value in enumerate(command[:-2]) if value == "--bind"
+    )
+    assert command[-4:] == ("--chdir", str(package), "--", *launch.argv[-0:])[-4:] or command[-1] == launch.argv[-1]
+
+
+def test_bubblewrap_network_namespace_is_not_disabled_when_explicitly_granted(tmp_path):
+    runtime, package, data, workspace, policy, launch = _fixture(tmp_path)
+    policy = SandboxPolicy(
+        filesystem=policy.filesystem,
+        network_access=True,
+        environment_variables=policy.environment_variables,
+    )
+    command = build_bubblewrap_command(
+        "/usr/bin/bwrap", launch, policy, runtime_roots=(runtime,),
+        plugin_package=package, plugin_data=data, plugin_workspace=workspace,
+    )
+    assert "--unshare-net" not in command
+
+
+def test_bubblewrap_rejects_environment_variables_outside_allowlist(tmp_path):
+    runtime, package, data, workspace, policy, launch = _fixture(tmp_path)
+    with pytest.raises(BubblewrapError, match="not allowed"):
+        build_bubblewrap_command(
+            "/usr/bin/bwrap", launch, policy, runtime_roots=(runtime,),
+            plugin_package=package, plugin_data=data, plugin_workspace=workspace,
+            environment={"SECRET_TOKEN": "value"},
+        )
+
+
+def test_bubblewrap_rejects_unmounted_runtime_executable(tmp_path):
+    runtime, package, data, workspace, policy, launch = _fixture(tmp_path)
+    outside = tmp_path / "outside-python"
+    outside.write_text("not mounted")
+    launch = PluginLaunchSpec(
+        executable=str(outside),
+        argv=(str(outside), "-I", "-B", str(package / "main.py")),
+        cwd=str(package),
+        entrypoint=str(package / "main.py"),
+    )
+    with pytest.raises(BubblewrapError, match="contain the launch executable"):
+        build_bubblewrap_command(
+            "/usr/bin/bwrap", launch, policy, runtime_roots=(runtime,),
+            plugin_package=package, plugin_data=data, plugin_workspace=workspace,
+        )
+
+
+def test_bubblewrap_rejects_overlapping_mount_roots(tmp_path):
+    runtime, package, data, workspace, policy, launch = _fixture(tmp_path)
+    broad_policy = SandboxPolicy(
+        filesystem=(
+            FilesystemGrant(str(tmp_path), FilesystemAccess.READ_ONLY),
+            FilesystemGrant(str(package), FilesystemAccess.READ_ONLY),
+            FilesystemGrant(str(data), FilesystemAccess.READ_WRITE),
+            FilesystemGrant(str(workspace), FilesystemAccess.READ_WRITE),
+        ),
+    )
+    with pytest.raises(BubblewrapError, match="cannot overlap"):
+        build_bubblewrap_command(
+            "/usr/bin/bwrap", launch, broad_policy, runtime_roots=(runtime,),
+            plugin_package=package, plugin_data=data, plugin_workspace=workspace,
+        )
+
+
+def test_bubblewrap_rejects_symlinked_mount_root(tmp_path):
+    runtime, package, data, workspace, policy, launch = _fixture(tmp_path)
+    target = tmp_path / "target"
+    target.mkdir()
+    link = tmp_path / "runtime-link"
+    link.symlink_to(target, target_is_directory=True)
+    with pytest.raises(BubblewrapError, match="symbolic links"):
+        build_bubblewrap_command(
+            "/usr/bin/bwrap", launch, policy, runtime_roots=(link,),
+            plugin_package=package, plugin_data=data, plugin_workspace=workspace,
+        )
+
+
+def test_bubblewrap_requires_exact_package_data_and_workspace_grants(tmp_path):
+    runtime, package, data, workspace, policy, launch = _fixture(tmp_path)
+    incomplete = SandboxPolicy(filesystem=(
+        FilesystemGrant(str(package), FilesystemAccess.READ_ONLY),
+        FilesystemGrant(str(data), FilesystemAccess.READ_ONLY),
+        FilesystemGrant(str(workspace), FilesystemAccess.READ_WRITE),
+    ))
+    with pytest.raises(BubblewrapError, match="exact read/write"):
+        build_bubblewrap_command(
+            "/usr/bin/bwrap", launch, incomplete, runtime_roots=(runtime,),
+            plugin_package=package, plugin_data=data, plugin_workspace=workspace,
+        )
