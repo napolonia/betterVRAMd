@@ -3303,8 +3303,7 @@ class BetterVRAMdAPI:
                     tool_loop_elapsed = 0.0
                     if (
                         queued_execution
-                        and is_chat
-                        and result.tool_calls
+                        and (result.tool_calls or continuation_snapshot is not None)
                     ):
                         if continuation_snapshot is not None:
                             conversation_context = dict(original_context)
