@@ -1,0 +1,181 @@
+import json
+
+import pytest
+
+from vramd.inference.base import InferenceRequestError, InferenceToolCall
+from vramd.inference.llama_cpp import LlamaCppBackend
+
+
+TOOL_DEFINITIONS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "lookup_weather",
+            "description": "Look up current weather.",
+            "parameters": {
+                "type": "object",
+                "properties": {"city": {"type": "string"}},
+                "required": ["city"],
+                "additionalProperties": False,
+            },
+        },
+    }
+]
+
+
+def _backend_with_request(response):
+    backend = object.__new__(LlamaCppBackend)
+    captured = {}
+
+    def request(method, payload, timeout, **kwargs):
+        captured["method"] = method
+        captured["payload"] = payload
+        if callable(kwargs.get("on_event")):
+            for event in response:
+                kwargs["on_event"]("data: " + json.dumps(event) + "\n\n")
+            return None
+        return response
+
+    backend._request = request
+    return backend, captured
+
+
+def _call_arguments():
+    return {
+        "thinking": None,
+        "reasoning_channel": False,
+        "reasoning_budget_tokens": None,
+        "max_tokens": 64,
+        "temperature": 0.2,
+        "top_p": 0.9,
+        "stop": None,
+        "timeout": 10,
+        "on_token": None,
+        "on_event": None,
+        "tools": TOOL_DEFINITIONS,
+    }
+
+
+def test_non_streaming_tool_call_is_parsed_and_tool_definitions_are_sent():
+    response = {
+        "choices": [{
+            "message": {
+                "content": None,
+                "tool_calls": [{
+                    "id": "call_weather_1",
+                    "type": "function",
+                    "function": {
+                        "name": "lookup_weather",
+                        "arguments": '{"city":"Lisbon"}',
+                    },
+                }],
+            },
+            "finish_reason": "tool_calls",
+        }],
+        "usage": {"prompt_tokens": 12, "completion_tokens": 7},
+    }
+    backend, captured = _backend_with_request(response)
+
+    result = backend._generate_chat_completion(
+        [{"role": "user", "content": "Weather in Lisbon?"}],
+        **_call_arguments(),
+    )
+
+    assert captured["method"] == "chat_completion"
+    assert captured["payload"]["tools"] == TOOL_DEFINITIONS
+    assert captured["payload"]["tool_choice"] == "auto"
+    assert result.text == ""
+    assert result.finish_reason == "tool_calls"
+    assert result.tool_calls == (
+        InferenceToolCall(
+            id="call_weather_1",
+            name="lookup_weather",
+            arguments={"city": "Lisbon"},
+        ),
+    )
+
+
+def test_streaming_tool_call_fragments_are_assembled():
+    events = [
+        {
+            "choices": [{
+                "delta": {
+                    "tool_calls": [{
+                        "index": 0,
+                        "id": "call_weather_2",
+                        "type": "function",
+                        "function": {
+                            "name": "lookup_",
+                            "arguments": '{"city":',
+                        },
+                    }],
+                },
+                "finish_reason": None,
+            }],
+        },
+        {
+            "choices": [{
+                "delta": {
+                    "tool_calls": [{
+                        "index": 0,
+                        "function": {
+                            "name": "weather",
+                            "arguments": '"Porto"}',
+                        },
+                    }],
+                },
+                "finish_reason": "tool_calls",
+            }],
+        },
+    ]
+    backend, captured = _backend_with_request(events)
+    arguments = _call_arguments()
+    arguments["on_event"] = lambda _channel, _value: None
+
+    result = backend._generate_chat_completion(
+        [{"role": "user", "content": "Weather in Porto?"}],
+        **arguments,
+    )
+
+    assert captured["payload"]["stream"] is True
+    assert result.tool_calls[0].name == "lookup_weather"
+    assert result.tool_calls[0].arguments == {"city": "Porto"}
+
+
+def test_malformed_tool_call_arguments_are_rejected():
+    with pytest.raises(InferenceRequestError, match="invalid Tool-call arguments"):
+        LlamaCppBackend._parse_tool_calls([{
+            "id": "call_bad",
+            "type": "function",
+            "function": {"name": "lookup_weather", "arguments": "{not-json"},
+        }])
+
+
+def test_tool_calls_without_supplied_definitions_are_rejected():
+    backend, _captured = _backend_with_request({
+        "choices": [{
+            "message": {
+                "content": None,
+                "tool_calls": [{
+                    "id": "call_unavailable",
+                    "type": "function",
+                    "function": {"name": "not_available", "arguments": "{}"},
+                }],
+            },
+            "finish_reason": "tool_calls",
+        }],
+        "usage": {},
+    })
+    arguments = _call_arguments()
+    arguments.pop("tools")
+
+    with pytest.raises(InferenceRequestError, match="when no Tools were supplied"):
+        backend._generate_chat_completion(
+            [{"role": "user", "content": "Do something"}],
+            **arguments,
+        )
+
+
+def test_inference_tool_call_rejects_non_object_arguments():
+    with pytest.raises(TypeError, match="JSON object"):
+        InferenceToolCall(id="call_bad", name="lookup_weather", arguments=["Lisbon"])
