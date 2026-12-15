@@ -5,6 +5,7 @@ writes requests to stdin. stderr remains separate and is never parsed as RPC.
 """
 from __future__ import annotations
 
+import subprocess
 from queue import Empty, Queue
 import threading
 from typing import Any
@@ -151,14 +152,8 @@ class LinuxPluginRPCConnection:
     def wait(self, *, timeout: float) -> int:
         try:
             return int(self._process.wait(timeout=timeout))
-        except TimeoutError:
-            raise
-        except Exception as exc:
-            # subprocess.TimeoutExpired is deliberately translated to the
-            # lifecycle protocol's built-in TimeoutError.
-            if type(exc).__name__ == "TimeoutExpired":
-                raise TimeoutError("Plugin process did not exit before the deadline.") from None
-            raise
+        except subprocess.TimeoutExpired:
+            raise TimeoutError("Plugin process did not exit before the deadline.") from None
 
     def terminate(self) -> None:
         self._process.terminate()
