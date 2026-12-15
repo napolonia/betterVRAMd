@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 17: Integration Configuration Schema Versioning and Migration
 
-**Status:** Implementation in progress  
+**Status:** Implementation complete; user validation pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 16, Schema-Aware Integration Configuration  
 **Master design:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -50,7 +50,7 @@ Make Integration configuration schema changes explicit and non-destructive. A co
 - [x] Support default-assisted migration and caller-supplied replacement values.
 - [x] Prevent migration while active operations hold the instance.
 - [ ] User-run focused validation.
-- [ ] Reconcile with the master design.
+- [x] Reconcile implementation with the master design.
 
 ## 7. Changelog
 
