@@ -61,6 +61,11 @@ class LinuxPluginRPCConnection:
     def credential_channel(self):
         return self._launched.credential_channel
 
+    @property
+    def diagnostics(self) -> str:
+        """Return the bounded trusted-launch/plugin stderr tail for diagnosis."""
+        return self._launched.diagnostics()
+
     def _publish(self, item: Any) -> None:
         try:
             self._messages.put(item, timeout=1.0)
