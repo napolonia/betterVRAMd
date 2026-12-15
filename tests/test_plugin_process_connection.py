@@ -1,0 +1,97 @@
+from __future__ import annotations
+
+import json
+import sys
+
+import pytest
+
+from vramd.plugins.linux_launcher import spawn_bubblewrap_plugin
+from vramd.plugins.process_connection import LinuxPluginRPCConnection
+from vramd.plugins.rpc import PluginRPCProtocolError, PluginRPCRemoteError
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux Unix credential transport required")
+def test_linux_process_connection_runs_json_rpc_lifecycle_over_dedicated_pipes():
+    source = (
+        "import json, socket, sys; "
+        "endpoint=socket.socket(fileno=int(sys.argv[2])); "
+        "endpoint.sendmsg([b'BVRCH1\\x00example.plugin']); endpoint.close(); "
+        "for line in sys.stdin: "
+        " message=json.loads(line); "
+        " if 'id' in message: "
+        "  method=message['method']; "
+        "  result={'protocolVersion':'1'} if method=='initialize' else {}; "
+        "  print(json.dumps({'jsonrpc':'2.0','id':message['id'],'result':result}), flush=True); "
+        "  if method=='shutdown': break"
+    )
+    launched = spawn_bubblewrap_plugin(
+        "example.plugin",
+        lambda fd: (sys.executable, "-c", source, "--preserve-fd", str(fd)),
+    )
+    connection = LinuxPluginRPCConnection(launched)
+    try:
+        assert connection.pid == launched.pid
+        assert connection.credential_channel.pid == launched.pid
+        assert connection.request(
+            "initialize",
+            {"protocolVersion": "1", "pluginId": "example.plugin"},
+            timeout=2,
+        ) == {"protocolVersion": "1"}
+        connection.notify("initialized", {})
+        assert connection.request("shutdown", {}, timeout=2) == {}
+        assert connection.wait(timeout=2) == 0
+    finally:
+        connection.close()
+        if connection.poll() is None:
+            connection.terminate()
+            connection.wait(timeout=2)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux Unix credential transport required")
+def test_linux_process_connection_surfaces_remote_json_rpc_errors():
+    source = (
+        "import json, socket, sys; "
+        "endpoint=socket.socket(fileno=int(sys.argv[2])); "
+        "endpoint.sendmsg([b'BVRCH1\\x00example.plugin']); endpoint.close(); "
+        "line=sys.stdin.readline(); message=json.loads(line); "
+        "print(json.dumps({'jsonrpc':'2.0','id':message['id'],"
+        "'error':{'code':-32001,'message':'denied'}}), flush=True)"
+    )
+    launched = spawn_bubblewrap_plugin(
+        "example.plugin",
+        lambda fd: (sys.executable, "-c", source, "--preserve-fd", str(fd)),
+    )
+    connection = LinuxPluginRPCConnection(launched)
+    try:
+        with pytest.raises(PluginRPCRemoteError, match="denied") as caught:
+            connection.request("restricted", {}, timeout=2)
+        assert caught.value.code == -32001
+    finally:
+        connection.close()
+        if connection.poll() is None:
+            connection.terminate()
+            connection.wait(timeout=2)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux Unix credential transport required")
+def test_linux_process_connection_rejects_mismatched_response_id():
+    source = (
+        "import json, socket, sys; "
+        "endpoint=socket.socket(fileno=int(sys.argv[2])); "
+        "endpoint.sendmsg([b'BVRCH1\\x00example.plugin']); endpoint.close(); "
+        "line=sys.stdin.readline(); message=json.loads(line); "
+        "print(json.dumps({'jsonrpc':'2.0','id':message['id']+1,'result':{}}), flush=True)"
+    )
+    launched = spawn_bubblewrap_plugin(
+        "example.plugin",
+        lambda fd: (sys.executable, "-c", source, "--preserve-fd", str(fd)),
+    )
+    connection = LinuxPluginRPCConnection(launched)
+    try:
+        with pytest.raises(PluginRPCProtocolError, match="does not match"):
+            connection.request("initialize", {}, timeout=2)
+    finally:
+        connection.close()
+        if connection.poll() is None:
+            connection.terminate()
+            connection.wait(timeout=2)
