@@ -46,13 +46,27 @@ class _ScmpArgCmp(ctypes.Structure):
 
 
 def _load_library() -> ctypes.CDLL:
-    name = ctypes.util.find_library("seccomp")
-    if not name:
-        raise SeccompError("libseccomp_unavailable", "The libseccomp library is unavailable.")
-    try:
-        library = ctypes.CDLL(name, use_errno=True)
-    except OSError as exc:
-        raise SeccompError("libseccomp_unavailable", "The libseccomp library could not be loaded.") from exc
+    # ctypes.util.find_library may depend on PATH (ldconfig/gcc), but the
+    # Bubblewrap child deliberately starts with an empty environment. Try its
+    # result first, then the stable Linux SONAME so the dynamic loader can
+    # resolve libseccomp through the system cache without subprocess helpers.
+    discovered = ctypes.util.find_library("seccomp")
+    candidates = tuple(dict.fromkeys(
+        name for name in (discovered, "libseccomp.so.2", "libseccomp.so")
+        if isinstance(name, str) and name
+    ))
+    library = None
+    load_error = None
+    for name in candidates:
+        try:
+            library = ctypes.CDLL(name, use_errno=True)
+            break
+        except OSError as exc:
+            load_error = exc
+    if library is None:
+        if not candidates:
+            raise SeccompError("libseccomp_unavailable", "The libseccomp library is unavailable.")
+        raise SeccompError("libseccomp_unavailable", "The libseccomp library could not be loaded.") from load_error
 
     library.seccomp_init.argtypes = [ctypes.c_uint32]
     library.seccomp_init.restype = ctypes.c_void_p
