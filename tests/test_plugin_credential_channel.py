@@ -64,6 +64,9 @@ def test_binary_frame_round_trips_context_and_secret_bytes_without_json():
     assert values == {"api_token": b"private-token", "client.pem": b"\\x00\\x01binary"}
     assert b"private-token" in frame
     assert b'"api_token"' not in frame
+    with pytest.raises(CredentialChannelError) as wrong_recipient:
+        decode_credential_frame(frame, expected_plugin_id="another.plugin")
+    assert wrong_recipient.value.code == "credential_recipient_mismatch"
 
 
 def test_frame_decoder_rejects_bad_magic_truncation_and_trailing_data():
