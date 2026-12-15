@@ -149,7 +149,7 @@ def test_child_exit_is_observed_without_automatic_restart():
 
     assert host.state == PluginProcessState.FAILED
     assert host.exit_code == 7
-    assert launcher.launched == ["example.plugin"]
+    assert launcher.launched == [("example.plugin", host.sandbox_policy)]
     assert connection.close_calls == 1
 
 
