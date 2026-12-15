@@ -236,6 +236,8 @@ class PluginProcessHost:
             return
         except TimeoutError:
             pass
+        except Exception as exc:
+            shutdown_error = shutdown_error or exc
 
         try:
             connection.terminate()
@@ -262,10 +264,10 @@ class PluginProcessHost:
         """Best-effort cleanup after failed startup; never mask startup cause."""
         try:
             if connection.poll() is None:
-                connection.terminate()
                 try:
+                    connection.terminate()
                     connection.wait(timeout=self.force_timeout)
-                except TimeoutError:
+                except Exception:
                     connection.kill()
                     connection.wait(timeout=self.force_timeout)
         except Exception:
