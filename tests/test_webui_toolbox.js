@@ -38,8 +38,10 @@ test("global Tool availability and per-chat activation remain separate controls"
 
 test("Toolbox removes the retired descriptor-only messaging and exposes mock fixture steps", () => {
   assert.doesNotMatch(html, /Tool execution unavailable|catalog descriptor|metadata only/i);
-  assert.match(html, /mock-test-tool/);
-  assert.match(html, /controlled test failure|controlled test failure/i);
+  assert.match(html, /Install the local mock test fixture/);
+  assert.match(html, /scripts\/install_mock_test_tool\.py/);
+  assert.match(app, /Return a controlled test failure/);
+  assert.match(app, /plugin-direct-test-form/);
   assert.match(html, /Configure → Tools/);
   assert.match(app, /renderInstalledPlugins/);
   assert.match(app, /renderGlobalToolAvailability/);
