@@ -6,6 +6,7 @@ import pytest
 
 from vramd.api.server import BetterVRAMdAPI
 from vramd.db.database import ConversationDatabase
+from vramd.plugins.chat_continuations import ChatContinuationStore
 from vramd.plugins.action_authorization import (
     ActionApprovalStore,
     ActionAuthorizationError,
@@ -64,6 +65,10 @@ def _api(tmp_path):
     availability = _Availability()
     runtime = _Runtime()
     api = object.__new__(BetterVRAMdAPI)
+    api._chat_continuations = ChatContinuationStore()
+    api._chat_continuation_bindings = {}
+    import threading
+    api._chat_continuation_bindings_lock = threading.RLock()
     api.manager = SimpleNamespace(conversation_database=database)
     api.plugin_tool_availability = availability
     api.plugin_action_authorization = authorization
