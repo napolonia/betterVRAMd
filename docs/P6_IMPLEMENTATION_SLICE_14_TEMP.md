@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 14: Persistent Integration Configuration
 
-**Status:** Implemented; awaiting user validation  
+**Status:** Complete; user-validated  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 13, Integration Instances and Selection  
 **Master design:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -62,8 +62,8 @@ All stored selections are validated against the instance inventory and component
 - [x] Validate persisted JSON structure, size, duplicate keys, instance identities, and selection references.
 - [x] Make instance removal atomic with respect to active-use lease acquisition and retire removed references.
 - [x] Export the public store contracts through `vramd.plugins`.
-- [ ] User-run focused validation: `tests/test_plugin_integration_config.py`.
-- [ ] Reconcile the implementation contract with the master design.
+- [x] User-run focused validation: `tests/test_plugin_integration_config.py` — **20 passed in 0.11s**.
+- [x] Reconcile the implementation contract with the master design.
 
 ## 7. Validation
 
@@ -78,3 +78,4 @@ The focused suite covers persistence/reload, instance replacement, secret-key re
 ## 8. Changelog
 
 - 2026-12-15: Added persistent Integration instances, non-secret configuration, and global/chat selection storage.
+- 2026-12-15: User validation passed: `tests/test_plugin_integration_config.py` — **20 passed in 0.11s**. A redundant `tmp_path` parent-directory creation in one test was removed; production implementation was unchanged.
