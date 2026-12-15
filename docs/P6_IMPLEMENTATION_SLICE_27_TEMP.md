@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 27: Global Tool Availability and Chat Activation
 
-**Status:** Implementation plan  
+**Status:** Implementation complete, pending user validation  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 26 action authorization and scoped approvals
 
@@ -66,14 +66,25 @@ No caller-provided boolean, model argument, plugin response, or manifest field m
 
 ## Implementation progress
 
-- [ ] Define and implement persistent global Tool availability.
-- [ ] Define and implement persistent chat Tool overrides.
-- [ ] Implement authoritative installed-Tool identity resolution.
-- [ ] Implement effective availability resolution and safe defaults.
-- [ ] Add narrow review/update API routes with conversation ownership/existence checks.
-- [ ] Add an invocation-facing availability gate for later shared dispatch integration.
-- [ ] Add focused unit and API tests.
+- [x] Define and implement persistent global Tool availability.
+- [x] Define and implement persistent chat Tool overrides.
+- [x] Implement authoritative installed-Tool identity resolution.
+- [x] Implement effective availability resolution and safe defaults.
+- [x] Add narrow review/update API routes with conversation existence checks.
+- [x] Add an invocation-facing availability gate (`require_available`) for shared dispatch integration.
+- [x] Add focused unit and API tests.
 - [ ] User-run validation.
+
+## Implementation notes
+
+- Added `vramd/plugins/tool_availability.py` with private SQLite persistence for global Tool enablement and per-conversation overrides.
+- Availability defaults to disabled. A chat may deactivate a globally enabled Tool, but cannot activate a globally disabled Tool. Clearing an override returns the chat to the global setting.
+- State is namespaced by the registry installation timestamp, so uninstall/reinstall does not inherit the previous installation's enabled state or chat overrides.
+- Added `GET /v1/plugins/tools` with optional `conversation_id`, and `POST /v1/plugins/tools/availability` for global or chat-scoped updates. Chat operations verify that the conversation exists.
+- Tool identity is resolved against the installed manifest. Unknown, uninstalled, broken, or non-Tool components fail closed.
+- The service exposes `require_available` as the shared invocation gate. Slice 27 does not yet insert a model-driven invocation loop.
+- Dependency-bearing Tools fail closed by default until the application supplies an Integration readiness provider. Tools without dependencies can become available when enabled.
+- Tool availability and Slice 26 action approvals remain separate stores and separate decisions.
 
 ## Focused validation plan
 
