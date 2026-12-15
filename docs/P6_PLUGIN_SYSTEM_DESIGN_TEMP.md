@@ -941,7 +941,7 @@ Tracked in `docs/P6_IMPLEMENTATION_SLICE_31_TEMP.md`. Status: implemented and us
 - Approval-required outcomes pause immediately and return the approval request and durable event ID. Failed Tool outcomes are returned to the model as bounded safe Tool messages. Invalid batches, disconnects, and transfer/round limits stop further inference; Tool actions are never automatically retried.
 - Bounds: 4 Tool rounds, 32 total calls, 1 MiB aggregate call-argument payload, 256 KiB per Tool outcome, and 1 MiB aggregate outcome payload. Oversized outcomes are replaced with an omission marker.
 - Added tests/test_plugin_chat_tool_loop.py for one-round completion, multiple rounds with fresh request/catalog IDs, failed Tool results, approval pause, disconnect handling, round limit, and oversized result handling.
-- Implementation commits: e896699, 9cf4d75, 8c8d47a, a4b653b, 5bac9db; focused tests: 58ed6e0, 1e0b2ee, 4c61ed9.
+- Implementation commits: e896699, 9cf4d75, 8c8d47a, a4b653b, 5bac9db, fd9317e, f105d52; focused tests: 58ed6e0, 1e0b2ee, 4c61ed9.
 - User validation is pending. Run tests/test_plugin_chat_tool_loop.py tests/test_plugin_model_tool_dispatch.py -q and compileall -q vramd/api/server.py.
 
 **Current result:** Slice 34 implementation is committed; user validation is the next checkpoint. Approval continuation and UI activity/approval surfaces remain separate work.
