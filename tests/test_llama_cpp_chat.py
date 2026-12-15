@@ -675,6 +675,56 @@ def test_inference_result_rejects_invalid_generation_rate(rate):
 
 
 
+def test_tool_chat_debug_logs_rendered_prompt_and_structured_response(backend, caplog):
+    import logging
+
+    tool_definitions = [{
+        "type": "function",
+        "function": {
+            "name": "echo",
+            "description": "Echo a message",
+            "parameters": {"type": "object"},
+        },
+    }]
+    raw_tool_calls = [{
+        "id": "call-echo-1",
+        "type": "function",
+        "function": {
+            "name": "echo",
+            "arguments": "{\\"message\\":\\"hello\\"}",
+        },
+    }]
+    backend._post_json.side_effect = [
+        {"prompt": "formatted prompt with <tools> and <tool_call>"},
+        {"tokens": [1, 2, 3]},
+    ]
+    backend._request = Mock(return_value={
+        "choices": [{
+            "message": {"content": "", "tool_calls": raw_tool_calls},
+            "finish_reason": "tool_calls",
+        }],
+        "usage": {"prompt_tokens": 12, "completion_tokens": 4},
+    })
+
+    with caplog.at_level(logging.DEBUG, logger="vramd.inference.llama_cpp"):
+        result = backend.generate_messages(
+            [{"role": "user", "content": "Echo hello"}],
+            max_tokens=20,
+            tools=tool_definitions,
+            request_tag=91,
+        )
+
+    assert len(result.tool_calls) == 1
+    assert result.tool_calls[0].name == "echo"
+    assert result.tool_calls[0].arguments == {"message": "hello"}
+    assert "Tool schemas to llama.cpp" in caplog.text
+    assert "formatted prompt with <tools> and <tool_call>" in caplog.text
+    assert "raw_tool_calls=" in caplog.text
+    assert '"finish_reason":' not in caplog.text
+    assert "parsed Tool calls" in caplog.text
+    assert "request 91" in caplog.text
+
+
 def test_generate_messages_preserves_assistant_tool_calls_and_tool_results(backend):
     messages = [
         {"role": "user", "content": "Read notes.txt."},
