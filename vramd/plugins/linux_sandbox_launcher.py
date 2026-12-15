@@ -89,20 +89,40 @@ class LinuxPluginLaunchContextResolver:
     @staticmethod
     def _require_real_directory(path: Path, label: str) -> Path:
         try:
-            info = path.lstat()
+            absolute = path.absolute()
+            resolved = absolute.resolve(strict=True)
+            if resolved != absolute:
+                raise LinuxPluginLaunchError(f"{label} path contains a symbolic-link or traversal component.")
+            current = Path(absolute.anchor)
+            for part in absolute.parts[1:]:
+                current = current / part
+                info = current.lstat()
+                if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+                    raise LinuxPluginLaunchError(f"{label} must contain only real directories.")
+            return resolved
+        except LinuxPluginLaunchError:
+            raise
         except OSError as exc:
-            raise LinuxPluginLaunchError(f"{label} is unavailable: {exc}") from exc
-        if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
-            raise LinuxPluginLaunchError(f"{label} must be a real, non-linked directory.")
-        try:
-            return path.resolve(strict=True)
-        except OSError as exc:
-            raise LinuxPluginLaunchError(f"{label} could not be resolved safely.") from exc
+            raise LinuxPluginLaunchError(f"{label} is unavailable or could not be resolved safely: {exc}") from exc
+
+    @classmethod
+    def _ensure_directory_tree(cls, root: Path, label: str) -> Path:
+        absolute = root.absolute()
+        current = Path(absolute.anchor)
+        for part in absolute.parts[1:]:
+            current = current / part
+            try:
+                current.mkdir(mode=0o700)
+            except FileExistsError:
+                pass
+            except OSError as exc:
+                raise LinuxPluginLaunchError(f"{label} could not be prepared: {exc}") from exc
+            cls._require_real_directory(current, label)
+        return cls._require_real_directory(absolute, label)
 
     @classmethod
     def _ensure_private_child(cls, root: Path, plugin_id: str, label: str) -> Path:
-        root.mkdir(parents=True, exist_ok=True, mode=0o700)
-        resolved_root = cls._require_real_directory(root, label)
+        resolved_root = cls._ensure_directory_tree(root, label)
         child = resolved_root / plugin_id
         try:
             child.mkdir(mode=0o700)
