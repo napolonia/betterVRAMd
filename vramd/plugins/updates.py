@@ -1,0 +1,261 @@
+"""Transactional replacement of an installed plugin package.
+
+Updates replace package files only. Configuration and credential stores are
+intentionally outside this module and remain untouched.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import uuid
+
+from .installation import (
+    _INSTALL_LOCK,
+    _create_staging_directory,
+    _is_reparse_point,
+    _materialize,
+    _open_source,
+)
+from .package import PackageInspectionError, inspect_package
+from .registry import PluginRegistry, PluginRegistryEntry, PluginRegistryError
+from .uninstallation import _assert_plain_tree, _identity
+
+_UPDATE_QUARANTINE_PREFIX = ".bvrplugin-update-"
+_SEMVER = re.compile(
+    r"^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)"
+    r"(?:-((?:0|[1-9]\\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)"
+    r"(?:\\.(?:0|[1-9]\\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*))?"
+    r"(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"
+)
+
+
+class PluginUpdateError(RuntimeError):
+    """A plugin package update could not safely complete."""
+
+    __slots__ = ("code", "plugin_id", "recovery_path")
+
+    def __init__(
+        self, code: str, message: str, *, plugin_id: str | None = None,
+        recovery_path: Path | None = None,
+    ) -> None:
+        self.code = code
+        self.plugin_id = plugin_id
+        self.recovery_path = recovery_path
+        super().__init__(message)
+
+
+@dataclass(frozen=True, slots=True)
+class PluginUpdateResult:
+    """Outcome of a committed package update."""
+
+    plugin_id: str
+    plugin_version: str
+    registry_entry: PluginRegistryEntry
+    status: str
+    cleanup_path: Path | None = None
+
+
+def _version_parts(value: str):
+    match = _SEMVER.fullmatch(value) if isinstance(value, str) else None
+    if match is None:
+        raise PluginUpdateError("invalid_version", "Plugin version is not valid semantic version syntax.")
+    major, minor, patch, prerelease = match.groups()
+    identifiers = tuple(prerelease.split(".")) if prerelease is not None else None
+    return (int(major), int(minor), int(patch)), identifiers
+
+
+def _compare_versions(left: str, right: str) -> int:
+    """Return -1/0/1 using SemVer precedence; build metadata is ignored."""
+    left_core, left_pre = _version_parts(left)
+    right_core, right_pre = _version_parts(right)
+    if left_core != right_core:
+        return (left_core > right_core) - (left_core < right_core)
+    if left_pre is None:
+        return 0 if right_pre is None else 1
+    if right_pre is None:
+        return -1
+    for a, b in zip(left_pre, right_pre):
+        if a == b:
+            continue
+        a_numeric = a.isdigit()
+        b_numeric = b.isdigit()
+        if a_numeric and b_numeric:
+            return (int(a) > int(b)) - (int(a) < int(b))
+        if a_numeric != b_numeric:
+            return -1 if a_numeric else 1
+        return (a > b) - (a < b)
+    return (len(left_pre) > len(right_pre)) - (len(left_pre) < len(right_pre))
+
+
+def _acquire_lock(root: Path) -> tuple[Path, int]:
+    lock_path = root / _INSTALL_LOCK
+    try:
+        descriptor = os.open(
+            lock_path,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0),
+            0o600,
+        )
+    except FileExistsError as exc:
+        raise PluginUpdateError("plugin_manager_busy", "Another plugin package operation is in progress.") from exc
+    except OSError as exc:
+        raise PluginUpdateError("plugin_lock_failed", "Could not acquire the plugin package operation lock.") from exc
+    return lock_path, descriptor
+
+
+def _restore(quarantine: Path, destination: Path, identity: tuple[int, int, int]) -> None:
+    if destination.exists() or destination.is_symlink():
+        raise OSError("canonical installation path is occupied; refusing to overwrite it")
+    if _identity(quarantine) != identity:
+        raise OSError("quarantined package identity changed; refusing to restore it")
+    os.rename(quarantine, destination)
+
+
+def update_plugin_package(
+    source_path: str | os.PathLike[str],
+    plugin_id: str,
+    managed_root: str | os.PathLike[str],
+    registry: PluginRegistry,
+) -> PluginUpdateResult:
+    """Replace an installed package with a strictly newer matching version."""
+    try:
+        initial_entry = registry.get_entry(plugin_id)
+    except PluginRegistryError as exc:
+        raise PluginUpdateError(exc.code, str(exc), plugin_id=plugin_id) from exc
+    if initial_entry is None:
+        raise PluginUpdateError("not_registered", "Plugin is not registered as installed.", plugin_id=plugin_id)
+
+    try:
+        source_name, source_stream = _open_source(source_path)
+    except Exception as exc:
+        raise PluginUpdateError("source_unreadable", "Update package source could not be opened safely.", plugin_id=plugin_id) from exc
+
+    try:
+        with source_stream:
+            try:
+                inspection = inspect_package(source_stream)
+            except PackageInspectionError as exc:
+                raise PluginUpdateError(f"package_{exc.code}", str(exc), plugin_id=plugin_id) from exc
+            package_plugin = inspection.manifest["plugin"]
+            if package_plugin["id"] != plugin_id:
+                raise PluginUpdateError("plugin_id_mismatch", "Update package plugin id does not match the requested plugin.", plugin_id=plugin_id)
+            if _compare_versions(package_plugin["version"], initial_entry.plugin_version) <= 0:
+                raise PluginUpdateError("version_not_newer", "Update package version must be strictly newer than the installed version.", plugin_id=plugin_id)
+
+            root = Path(managed_root).expanduser().absolute()
+            try:
+                root.mkdir(parents=True, exist_ok=True, mode=0o700)
+                root_info = root.lstat()
+            except OSError as exc:
+                raise PluginUpdateError("managed_root_unavailable", "Managed plugin root could not be accessed.", plugin_id=plugin_id) from exc
+            if _is_reparse_point(root_info) or not stat.S_ISDIR(root_info.st_mode):
+                raise PluginUpdateError("unsafe_managed_root", "Managed plugin root must be a real, non-linked directory.", plugin_id=plugin_id)
+            if os.name == "posix":
+                try:
+                    os.chmod(root, 0o700)
+                except OSError as exc:
+                    raise PluginUpdateError("managed_root_unavailable", "Managed plugin root permissions could not be secured.", plugin_id=plugin_id) from exc
+
+            lock_path, lock_descriptor = _acquire_lock(root)
+            staging: Path | None = None
+            try:
+                try:
+                    current = registry.get_entry(plugin_id)
+                except PluginRegistryError as exc:
+                    raise PluginUpdateError(exc.code, str(exc), plugin_id=plugin_id) from exc
+                if current is None:
+                    raise PluginUpdateError("not_registered", "Plugin is no longer registered.", plugin_id=plugin_id)
+                if current != initial_entry:
+                    raise PluginUpdateError("registry_changed", "Plugin registration changed while the update was being prepared.", plugin_id=plugin_id)
+                if _compare_versions(package_plugin["version"], current.plugin_version) <= 0:
+                    raise PluginUpdateError("version_not_newer", "Update package version must be strictly newer than the installed version.", plugin_id=plugin_id)
+
+                destination = root / current.install_dir
+                try:
+                    old_identity = _identity(destination)
+                    _assert_plain_tree(destination)
+                except FileNotFoundError as exc:
+                    raise PluginUpdateError("installation_missing", "Registered plugin package directory is missing.", plugin_id=plugin_id) from exc
+                except PluginUpdateError:
+                    raise
+                except OSError as exc:
+                    raise PluginUpdateError("unsafe_installation", "Installed package is not a safe directory tree.", plugin_id=plugin_id) from exc
+
+                staging = _create_staging_directory(root)
+                source_stream.seek(0)
+                _materialize(source_stream, staging, inspection.files, plugin_id)
+
+                quarantine = None
+                for _ in range(8):
+                    candidate = root / f"{_UPDATE_QUARANTINE_PREFIX}{plugin_id}-{uuid.uuid4().hex}"
+                    try:
+                        candidate.lstat()
+                    except FileNotFoundError:
+                        quarantine = candidate
+                        break
+                    except OSError as exc:
+                        raise PluginUpdateError("quarantine_unavailable", "Could not inspect update quarantine destination.", plugin_id=plugin_id) from exc
+                if quarantine is None:
+                    raise PluginUpdateError("quarantine_collision", "Could not allocate a unique update quarantine name.", plugin_id=plugin_id)
+
+                try:
+                    os.rename(destination, quarantine)
+                except OSError as exc:
+                    raise PluginUpdateError("quarantine_failed", "Could not move the old package into update quarantine.", plugin_id=plugin_id) from exc
+                try:
+                    if _identity(quarantine) != old_identity:
+                        raise OSError("old package identity changed during quarantine")
+                    _assert_plain_tree(quarantine)
+                    if destination.exists() or destination.is_symlink():
+                        raise OSError("canonical installation path was occupied during update")
+                    os.rename(staging, destination)
+                    staging = None
+                    new_identity = _identity(destination)
+                except Exception as exc:
+                    try:
+                        _restore(quarantine, destination, old_identity)
+                    except Exception as restore_error:
+                        raise PluginUpdateError("recovery_required", "Update staging failed and the old package could not be restored safely.", plugin_id=plugin_id, recovery_path=quarantine) from restore_error
+                    if isinstance(exc, PluginUpdateError):
+                        raise
+                    raise PluginUpdateError("package_commit_failed", "New package could not be committed; the old package was restored.", plugin_id=plugin_id) from exc
+
+                try:
+                    updated_entry = registry.update_installation(plugin_id, package_plugin["version"])
+                except Exception as registry_error:
+                    try:
+                        if _identity(destination) != new_identity:
+                            raise OSError("new package identity changed before rollback")
+                        if staging is not None and (staging.exists() or staging.is_symlink()):
+                            raise OSError("staging recovery path is occupied")
+                        os.rename(destination, staging or (root / f"{_UPDATE_QUARANTINE_PREFIX}new-{uuid.uuid4().hex}"))
+                        _restore(quarantine, destination, old_identity)
+                    except Exception as restore_error:
+                        raise PluginUpdateError("recovery_required", "Registry update failed and the previous package could not be restored safely.", plugin_id=plugin_id, recovery_path=quarantine) from registry_error
+                    raise PluginUpdateError("registry_update_failed", "Registry update failed; the previous package was restored.", plugin_id=plugin_id) from registry_error
+
+                try:
+                    if _identity(quarantine) != old_identity:
+                        raise OSError("old package identity changed before cleanup")
+                    _assert_plain_tree(quarantine)
+                    shutil.rmtree(quarantine)
+                except Exception:
+                    return PluginUpdateResult(plugin_id, package_plugin["version"], updated_entry, "updated_cleanup_pending", quarantine)
+                return PluginUpdateResult(plugin_id, package_plugin["version"], updated_entry, "updated")
+            finally:
+                if staging is not None:
+                    shutil.rmtree(staging, ignore_errors=True)
+                os.close(lock_descriptor)
+                try:
+                    lock_path.unlink()
+                except OSError:
+                    pass
+    finally:
+        # Keep the source descriptor lifetime entirely within this operation.
+        pass
+
+
+__all__ = ["PluginUpdateError", "PluginUpdateResult", "update_plugin_package"]
