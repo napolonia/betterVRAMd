@@ -72,6 +72,7 @@ def build_bubblewrap_command(
     plugin_workspace: str | os.PathLike[str],
     environment: Mapping[str, str] | None = None,
     credential_fd: int | None = None,
+    status_fd: int | None = None,
     bootstrap_argv: Sequence[str] | None = None,
     cgroup_enforced: bool = False,
 ) -> tuple[str, ...]:
@@ -179,6 +180,13 @@ def build_bubblewrap_command(
     ):
         raise BubblewrapError("Credential descriptor must be an openable descriptor number >= 3.")
 
+    if credential_fd is not None and (
+        isinstance(status_fd, bool) or not isinstance(status_fd, int) or status_fd < 3
+    ):
+        raise BubblewrapError("A valid Bubblewrap child-status descriptor is required with credential IPC.")
+    if credential_fd is None and status_fd is not None:
+        raise BubblewrapError("A child-status descriptor requires credential IPC.")
+
     supplied_env = {} if environment is None else dict(environment)
     if any(not isinstance(key, str) or key not in policy.environment_variables for key in supplied_env):
         raise BubblewrapError("Environment contains a variable not allowed by the sandbox policy.")
@@ -201,10 +209,10 @@ def build_bubblewrap_command(
         args.extend(("--rlimit-cpu", str(limits.cpu_seconds)))
     if limits.open_files is not None:
         args.extend(("--rlimit-nofile", str(limits.open_files)))
-    if credential_fd is not None:
-        # The launcher must pass this exact descriptor to Bubblewrap with
-        # subprocess pass_fds. Bubblewrap then preserves it into the sandbox.
-        args.extend(("--preserve-fd", str(credential_fd)))
+    if status_fd is not None:
+        # Bubblewrap reports the actual sandbox child PID here. The credential
+        # socket is inherited through Popen(pass_fds), not a bwrap CLI option.
+        args.extend(("--json-status-fd", str(status_fd)))
     args.extend(("--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--clearenv"))
     created: set[str] = {"/", "/proc", "/dev", "/tmp"}
 
