@@ -29,17 +29,19 @@ class ToolAvailabilityStore:
                 CREATE TABLE IF NOT EXISTS plugin_tool_global_availability (
                     plugin_id TEXT NOT NULL,
                     component_id TEXT NOT NULL,
+                    installation_id TEXT NOT NULL,
                     enabled INTEGER NOT NULL CHECK(enabled IN (0, 1)),
-                    PRIMARY KEY(plugin_id, component_id)
+                    PRIMARY KEY(plugin_id, component_id, installation_id)
                 )
             """)
             db.execute("""
                 CREATE TABLE IF NOT EXISTS plugin_tool_chat_overrides (
                     plugin_id TEXT NOT NULL,
                     component_id TEXT NOT NULL,
+                    installation_id TEXT NOT NULL,
                     conversation_id TEXT NOT NULL,
                     active INTEGER NOT NULL CHECK(active IN (0, 1)),
-                    PRIMARY KEY(plugin_id, component_id, conversation_id)
+                    PRIMARY KEY(plugin_id, component_id, installation_id, conversation_id)
                 )
             """)
         if os.name == "posix":
@@ -57,29 +59,30 @@ class ToolAvailabilityStore:
         if not isinstance(component_id, str) or not _COMPONENT_ID.fullmatch(component_id):
             raise ValueError("Invalid component id.")
 
-    def get_global(self, plugin_id: str, component_id: str) -> bool:
+    def get_global(self, plugin_id: str, component_id: str, installation_id: str = "default") -> bool:
         self._validate(plugin_id, component_id)
         with self._lock, closing(self._connect()) as db:
             row = db.execute(
-                "SELECT enabled FROM plugin_tool_global_availability WHERE plugin_id=? AND component_id=?",
-                (plugin_id, component_id),
+                "SELECT enabled FROM plugin_tool_global_availability WHERE plugin_id=? AND component_id=? AND installation_id=?",
+                (plugin_id, component_id, installation_id),
             ).fetchone()
         return bool(row[0]) if row is not None else False
 
-    def set_global(self, plugin_id: str, component_id: str, enabled: bool) -> bool:
+    def set_global(self, plugin_id: str, component_id: str, enabled: bool, installation_id: str = "default") -> bool:
         self._validate(plugin_id, component_id)
         if type(enabled) is not bool:
             raise ValueError("enabled must be a boolean.")
         with self._lock, closing(self._connect()) as db:
             db.execute("""
-                INSERT INTO plugin_tool_global_availability VALUES (?, ?, ?)
-                ON CONFLICT(plugin_id, component_id)
+                INSERT INTO plugin_tool_global_availability VALUES (?, ?, ?, ?)
+                ON CONFLICT(plugin_id, component_id, installation_id)
                 DO UPDATE SET enabled=excluded.enabled
-            """, (plugin_id, component_id, int(enabled)))
+            """, (plugin_id, component_id, installation_id, int(enabled)))
         return enabled
 
     def get_chat_override(
-        self, plugin_id: str, component_id: str, conversation_id: str
+        self, plugin_id: str, component_id: str, conversation_id: str,
+        installation_id: str = "default",
     ) -> bool | None:
         self._validate(plugin_id, component_id)
         if not isinstance(conversation_id, str) or not _SCOPE_ID.fullmatch(conversation_id):
@@ -87,13 +90,13 @@ class ToolAvailabilityStore:
         with self._lock, closing(self._connect()) as db:
             row = db.execute("""
                 SELECT active FROM plugin_tool_chat_overrides
-                WHERE plugin_id=? AND component_id=? AND conversation_id=?
-            """, (plugin_id, component_id, conversation_id)).fetchone()
+                WHERE plugin_id=? AND component_id=? AND installation_id=? AND conversation_id=?
+            """, (plugin_id, component_id, installation_id, conversation_id)).fetchone()
         return bool(row[0]) if row is not None else None
 
     def set_chat_override(
         self, plugin_id: str, component_id: str, conversation_id: str,
-        active: bool | None,
+        active: bool | None, installation_id: str = "default",
     ) -> bool | None:
         self._validate(plugin_id, component_id)
         if not isinstance(conversation_id, str) or not _SCOPE_ID.fullmatch(conversation_id):
@@ -104,21 +107,22 @@ class ToolAvailabilityStore:
             if active is None:
                 db.execute("""
                     DELETE FROM plugin_tool_chat_overrides
-                    WHERE plugin_id=? AND component_id=? AND conversation_id=?
-                """, (plugin_id, component_id, conversation_id))
+                    WHERE plugin_id=? AND component_id=? AND installation_id=? AND conversation_id=?
+                """, (plugin_id, component_id, installation_id, conversation_id))
             else:
                 db.execute("""
-                    INSERT INTO plugin_tool_chat_overrides VALUES (?, ?, ?, ?)
-                    ON CONFLICT(plugin_id, component_id, conversation_id)
+                    INSERT INTO plugin_tool_chat_overrides VALUES (?, ?, ?, ?, ?)
+                    ON CONFLICT(plugin_id, component_id, installation_id, conversation_id)
                     DO UPDATE SET active=excluded.active
-                """, (plugin_id, component_id, conversation_id, int(active)))
+                """, (plugin_id, component_id, installation_id, conversation_id, int(active)))
         return active
 
     def effective(
-        self, plugin_id: str, component_id: str, conversation_id: str
+        self, plugin_id: str, component_id: str, conversation_id: str,
+        installation_id: str = "default",
     ) -> dict[str, Any]:
-        global_enabled = self.get_global(plugin_id, component_id)
-        override = self.get_chat_override(plugin_id, component_id, conversation_id)
+        global_enabled = self.get_global(plugin_id, component_id, installation_id)
+        override = self.get_chat_override(plugin_id, component_id, conversation_id, installation_id)
         active = global_enabled and override is not False
         return {
             "plugin_id": plugin_id,
@@ -138,11 +142,15 @@ class ToolAvailabilityService:
         manifest_resolver: Callable[[str], Mapping[str, Any]],
         *,
         dependency_ready: Callable[[str, str, Mapping[str, Any]], bool] | None = None,
+        installation_identity: Callable[[str], str] | None = None,
     ) -> None:
         if not isinstance(store, ToolAvailabilityStore) or not callable(manifest_resolver):
             raise TypeError("Availability store and installed manifest resolver are required.")
+        if installation_identity is not None and not callable(installation_identity):
+            raise TypeError("installation_identity must be callable.")
         self._store = store
         self._manifest_resolver = manifest_resolver
+        self._installation_identity = installation_identity or (lambda _plugin: "default")
         # Dependencies are not assumed ready. Until an application-owned
         # Integration readiness provider is wired, dependency-bearing Tools fail closed.
         self._dependency_ready = dependency_ready or (
@@ -182,7 +190,8 @@ class ToolAvailabilityService:
 
     def set_global(self, plugin_id: str, component_id: str, enabled: bool) -> dict[str, Any]:
         self._tool(plugin_id, component_id)
-        self._store.set_global(plugin_id, component_id, enabled)
+        identity = self._installation_identity(plugin_id)
+        self._store.set_global(plugin_id, component_id, enabled, identity)
         return self.review(plugin_id, component_id)
 
     def set_chat(
@@ -190,25 +199,27 @@ class ToolAvailabilityService:
         active: bool | None,
     ) -> dict[str, Any]:
         _manifest, tool = self._tool(plugin_id, component_id)
-        if active is True and not self._store.get_global(plugin_id, component_id):
+        identity = self._installation_identity(plugin_id)
+        if active is True and not self._store.get_global(plugin_id, component_id, identity):
             raise ActionAuthorizationError(
                 "A chat cannot activate a Tool that is globally unavailable.",
                 code="tool_globally_disabled",
             )
-        self._store.set_chat_override(plugin_id, component_id, conversation_id, active)
+        self._store.set_chat_override(plugin_id, component_id, conversation_id, active, identity)
         return self.review(plugin_id, component_id, conversation_id)
 
     def review(
         self, plugin_id: str, component_id: str, conversation_id: str | None = None
     ) -> dict[str, Any]:
         _manifest, tool = self._tool(plugin_id, component_id)
+        identity = self._installation_identity(plugin_id)
         result = (
-            self._store.effective(plugin_id, component_id, conversation_id)
+            self._store.effective(plugin_id, component_id, conversation_id, identity)
             if conversation_id is not None
             else {
                 "plugin_id": plugin_id,
                 "component_id": component_id,
-                "global_enabled": self._store.get_global(plugin_id, component_id),
+                "global_enabled": self._store.get_global(plugin_id, component_id, identity),
             }
         )
         ready = bool(self._dependency_ready(plugin_id, component_id, tool))
