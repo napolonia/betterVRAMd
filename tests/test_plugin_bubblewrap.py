@@ -188,15 +188,17 @@ def test_bubblewrap_fails_closed_for_configured_resource_limits(tmp_path):
             plugin_package=package, plugin_data=data, plugin_workspace=workspace,
         )
 
-def test_bubblewrap_preserves_only_explicit_credential_descriptor(tmp_path):
+def test_bubblewrap_uses_status_fd_and_inherited_credential_descriptor(tmp_path):
     runtime, package, data, workspace, policy, launch = _fixture(tmp_path)
     command = build_bubblewrap_command(
         "/usr/bin/bwrap", launch, policy, runtime_roots=(runtime,),
         plugin_package=package, plugin_data=data, plugin_workspace=workspace,
         credential_fd=9,
+        status_fd=10,
     )
-    preserve_index = command.index("--preserve-fd")
-    assert command[preserve_index + 1] == "9"
+    status_index = command.index("--json-status-fd")
+    assert command[status_index + 1] == "10"
+    assert "--preserve-fd" not in command
 
 
 @pytest.mark.parametrize("descriptor", [True, False, -1, 0, 1, 2, "9", 9.0])
@@ -227,7 +229,7 @@ def test_bubblewrap_runs_trusted_sandbox_bootstrap_before_plugin_entrypoint(tmp_
     command = build_bubblewrap_command(
         "/usr/bin/bwrap", launch, bootstrap_policy, runtime_roots=(runtime,),
         plugin_package=package, plugin_data=data, plugin_workspace=workspace,
-        credential_fd=9, bootstrap_argv=bootstrap,
+        credential_fd=9, status_fd=10, bootstrap_argv=bootstrap,
     )
     separator = command.index("--")
     assert command[separator + 1:separator + 4] == (launch.executable, "-I", "-B")
