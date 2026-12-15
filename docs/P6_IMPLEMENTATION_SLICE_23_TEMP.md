@@ -81,7 +81,9 @@ Run:
 - [x] Implement standalone Linux Unix socket-pair credential transport and kernel peer authentication; user-run combined validation: **37 passed in 0.32s**.
 - [x] Add explicit child credential descriptor preservation to Bubblewrap command construction; user-run validation: **23 passed in 0.39s**.
 - [x] Validate trusted bootstrap, Bubblewrap integration, seccomp credential socket receive, and Unix credential transport: **33 passed, 1 message-case mismatch**; after correction, bootstrap tests **4 passed**. Full focused set should be rerun before declaring the combined set green.
-- [x] Apply CPU-time and open-file RLIMITs before bootstrap; keep memory/process-count enforcement delegated to cgroup v2.\n- [ ] Validate delegated cgroup v2 scope creation, controller checks, memory.max/pids.max, and cleanup tests.\n- [ ] Validate race-free cgroup placement wrapper and launcher fail-closed behavior on the user environment.
+- [x] Apply CPU-time and open-file RLIMITs before bootstrap; keep memory/process-count enforcement delegated to cgroup v2.
+- [ ] Validate delegated cgroup v2 scope creation, controller checks, memory.max/pids.max, and cleanup tests.
+- [ ] Validate race-free cgroup placement wrapper and launcher fail-closed behavior on the user environment.
 - [x] Implement transactional descriptor inheritance, child-endpoint closure, and peer PID authentication in `linux_launcher.py`; user-run validation: **30 passed** in the combined launcher/credential/Bubblewrap suite.
 - [x] Implement authenticated process JSON-RPC connection and lifecycle pipe handling; user-run validation: **52 passed** in the combined process/launcher/credential/Bubblewrap/host suite.
 - [x] Assemble a concrete fail-closed `SandboxedPluginLauncher` and registry-backed launch-context resolver; user-run focused resolver/launcher validation: **54 passed in 1.15s**.
