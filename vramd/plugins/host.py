@@ -258,6 +258,9 @@ class PluginProcessHost:
         except Exception as exc:
             self._state = PluginProcessState.FAILED
             self._failure = f"Plugin process could not be reaped: {exc}"
+            # Even when the OS process cannot be reaped, release our pipe and
+            # transport handles so the host does not leak local resources.
+            self._close_connection()
             raise PluginShutdownError(self._failure) from exc
 
     def _stop_after_start_failure(self, connection: PluginProcessConnection) -> None:
