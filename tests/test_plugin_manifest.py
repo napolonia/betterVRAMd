@@ -285,3 +285,39 @@ def test_invalid_runtime_declarations_are_rejected(runtime):
 
 def test_runtime_is_optional_for_declarative_plugins():
     assert "runtime" not in validate_manifest(manifest([tool()]))
+
+
+def test_action_input_schema_is_normalized_and_validated():
+    payload = manifest([tool()])
+    result = validate_manifest(payload)
+    assert result["components"][0]["actions"][0]["input_schema"] == {
+        "type": "object", "properties": {}, "additionalProperties": False
+    }
+
+    payload = manifest([tool(actions=[{
+        "id": "query", "name": "Search query", "description": "Run a search",
+        "permissions": [], "input_schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object", "properties": {"query": {"type": "string"}},
+            "required": ["query"], "additionalProperties": False,
+        },
+    }])])
+    schema = validate_manifest(payload)["components"][0]["actions"][0]["input_schema"]
+    assert schema["required"] == ["query"]
+
+
+def test_invalid_action_input_schema_is_rejected():
+    payload = manifest([tool(actions=[{
+        "id": "query", "name": "Search query", "description": "Run a search",
+        "permissions": [], "input_schema": {"type": "not-a-json-schema-type"},
+    }])])
+    assert "$.components[0].actions[0].input_schema" in errors(payload)
+
+
+def test_action_input_schema_rejects_remote_references():
+    payload = manifest([tool(actions=[{
+        "id": "query", "name": "Search query", "description": "Run a search",
+        "permissions": [], "input_schema": {"$ref": "https://example.com/schema.json"},
+    }])])
+    paths = errors(payload)
+    assert "$.components[0].actions[0].input_schema.$ref" in paths
