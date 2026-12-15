@@ -101,8 +101,17 @@ def test_resource_scope_applies_limits_and_cleans_empty_leaf(tmp_path, monkeypat
     assert (scope.path / "pids.max").read_text(encoding="ascii").strip() == "12"
     assert scope.procs_fd >= 3
     scope.close_placement_fd()
-    for name in ("memory.max", "pids.max", "cgroup.procs"):
-        (scope.path / name).unlink()
+    original_rmdir = Path.rmdir
+
+    def rmdir_as_cgroupfs(directory):
+        if directory == scope.path:
+            for name in ("memory.max", "pids.max", "cgroup.procs"):
+                control = directory / name
+                if control.exists():
+                    control.unlink()
+        return original_rmdir(directory)
+
+    monkeypatch.setattr(Path, "rmdir", rmdir_as_cgroupfs)
     scope.cleanup()
     assert not scope.path.exists()
 
