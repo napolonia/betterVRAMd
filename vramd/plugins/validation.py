@@ -19,7 +19,6 @@ MAX_COMPONENTS = 128
 MAX_ACTIONS_PER_TOOL = 128
 MAX_DEPENDENCIES = 64
 MAX_PERMISSIONS_PER_ACTION = 32
-DEFAULT_ACTION_INPUT_SCHEMA = {"type": "object", "properties": {}, "additionalProperties": False}
 
 _IDENTIFIER = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
 _PERMISSION = re.compile(r"^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)+$")
