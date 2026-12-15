@@ -148,6 +148,7 @@ class PluginProcessHost:
     @property
     def credential_channel(self) -> PrivatePluginCredentialChannel | None:
         """Private launcher-provided endpoint, available only while the host is active."""
+        self.refresh()
         if self._connection is None or self._state != PluginProcessState.RUNNING:
             return None
         channel = getattr(self._connection, "credential_channel", None)
