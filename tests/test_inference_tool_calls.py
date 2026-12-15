@@ -4,6 +4,8 @@ import pytest
 
 from vramd.inference.base import InferenceRequestError, InferenceToolCall
 from vramd.inference.llama_cpp import LlamaCppBackend
+from vramd.core.config import VRAMdConfig
+from vramd.core.scheduler import InferenceScheduler
 
 
 TOOL_DEFINITIONS = [
@@ -179,3 +181,28 @@ def test_tool_calls_without_supplied_definitions_are_rejected():
 def test_inference_tool_call_rejects_non_object_arguments():
     with pytest.raises(TypeError, match="JSON object"):
         InferenceToolCall(id="call_bad", name="lookup_weather", arguments=["Lisbon"])
+
+
+
+def test_scheduler_copies_bounded_tool_definitions_for_chat_requests():
+    scheduler = InferenceScheduler(VRAMdConfig())
+    request = scheduler.submit(
+        model_name="test-model",
+        messages=[{"role": "user", "content": "Weather in Lisbon?"}],
+        tools=TOOL_DEFINITIONS,
+    )
+
+    assert request.tools == tuple(TOOL_DEFINITIONS)
+    request.tools[0]["function"]["name"] = "mutated"
+    stored = scheduler.get_request(request.request_id)
+    assert stored.tools[0]["function"]["name"] == "lookup_weather"
+
+
+def test_scheduler_rejects_tool_definitions_for_plain_completion():
+    scheduler = InferenceScheduler(VRAMdConfig())
+    with pytest.raises(ValueError, match="only for chat messages"):
+        scheduler.submit(
+            model_name="test-model",
+            prompt="Hello",
+            tools=TOOL_DEFINITIONS,
+        )
