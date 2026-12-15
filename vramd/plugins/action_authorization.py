@@ -341,7 +341,7 @@ class ActionAuthorizationService:
     def revoke(self, plugin_id: str, component_id: str, action_id: str,
                scope_type: str, scope_id: str) -> bool:
         self._identity(plugin_id, component_id, action_id)
-        if scope_type not in _SCOPE_TYPES or not isinstance(scope_id, str) or not _IDENTIFIER.fullmatch(scope_id):
+        if scope_type not in _SCOPE_TYPES or not isinstance(scope_id, str) or not _SCOPE_IDENTIFIER.fullmatch(scope_id):
             raise ActionAuthorizationError("Invalid approval scope.", code="approval_scope_invalid")
         return self._store.revoke(plugin_id, component_id, action_id, scope_type, scope_id)
 
