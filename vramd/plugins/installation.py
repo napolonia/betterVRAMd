@@ -7,14 +7,24 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import os
+import shutil
 import stat
 import tempfile
+import zlib
 from pathlib import Path
+import zipfile
 
-from .package import PackageFile
+from .package import (
+    PackageFile,
+    PackageInspectionError,
+    _normalize_member_path,
+    inspect_package,
+)
 
 
 _STAGE_PREFIX = ".bvrplugin-staging-"
+_INSTALL_LOCK = ".bvrplugin-install.lock"
+_COPY_CHUNK_BYTES = 64 * 1024
 
 
 class PackageInstallationError(ValueError):
@@ -146,8 +156,252 @@ def _create_staging_directory(managed_root: Path) -> Path:
     return staging
 
 
+def _open_source(path: str | os.PathLike[str]):
+    """Open one regular, non-linked source file and retain its descriptor."""
+    try:
+        source_path = Path(path).expanduser()
+        before = source_path.lstat()
+        if _is_reparse_point(before) or not stat.S_ISREG(before.st_mode):
+            raise PackageInstallationError(
+                "unsafe_source", "plugin package source must be a regular file, not a link"
+            )
+        flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+        descriptor = os.open(source_path, flags)
+        opened = os.fstat(descriptor)
+        if _is_reparse_point(opened) or not stat.S_ISREG(opened.st_mode):
+            os.close(descriptor)
+            raise PackageInstallationError(
+                "unsafe_source", "plugin package source must be a regular file, not a link"
+            )
+        return source_path, os.fdopen(descriptor, "rb")
+    except PackageInstallationError:
+        raise
+    except (OSError, TypeError, ValueError) as exc:
+        raise PackageInstallationError(
+            "source_unreadable", f"plugin package source could not be opened: {exc}"
+        ) from exc
+
+
+def _safe_destination(staging: Path, relative_path: str) -> Path:
+    """Resolve one normalized package path and prove it remains under staging."""
+    candidate = staging.joinpath(*relative_path.split("/"))
+    try:
+        root_resolved = staging.resolve(strict=True)
+        candidate_resolved = candidate.resolve(strict=False)
+        if os.path.commonpath((str(root_resolved), str(candidate_resolved))) != str(root_resolved):
+            raise ValueError("destination escapes staging directory")
+    except (OSError, ValueError) as exc:
+        raise PackageInstallationError(
+            "unsafe_destination", f"package destination is not safely contained: {exc}",
+            member=relative_path,
+        ) from exc
+    return candidate
+
+
+def _ensure_destination_parent(staging: Path, relative_path: str) -> Path:
+    """Create each parent directory and reject links or non-directory objects."""
+    parts = relative_path.split("/")[:-1]
+    current = staging
+    for part in parts:
+        current = current / part
+        try:
+            current.mkdir(mode=0o700)
+        except FileExistsError:
+            pass
+        except OSError as exc:
+            raise PackageInstallationError(
+                "destination_unavailable", f"could not create package directory: {exc}",
+                member=relative_path,
+            ) from exc
+        try:
+            info = current.lstat()
+        except OSError as exc:
+            raise PackageInstallationError(
+                "unsafe_destination", f"could not inspect package directory: {exc}",
+                member=relative_path,
+            ) from exc
+        if _is_reparse_point(info) or not stat.S_ISDIR(info.st_mode):
+            raise PackageInstallationError(
+                "unsafe_destination", "package parent is not a real directory",
+                member=relative_path,
+            )
+    return current
+
+
+def _materialize(stream, staging: Path, files: tuple[PackageFile, ...], plugin_id: str) -> None:
+    """Copy only inspected members, checking size and CRC while writing."""
+    expected = {item.path: item for item in files}
+    try:
+        with zipfile.ZipFile(stream, mode="r") as archive:
+            seen: set[str] = set()
+            for info in archive.infolist():
+                if info.is_dir():
+                    continue
+                relative = _normalize_member_path(info.filename)
+                item = expected.get(relative)
+                if item is None or relative in seen:
+                    raise PackageInstallationError(
+                        "inventory_mismatch", "package members changed after inspection",
+                        plugin_id=plugin_id, member=relative,
+                    )
+                seen.add(relative)
+                destination = _safe_destination(staging, relative)
+                _ensure_destination_parent(staging, relative)
+                flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+                flags |= getattr(os, "O_NOFOLLOW", 0)
+                try:
+                    descriptor = os.open(destination, flags, 0o600)
+                    written = 0
+                    checksum = 0
+                    with os.fdopen(descriptor, "wb") as output, archive.open(info, "r") as source:
+                        while True:
+                            chunk = source.read(_COPY_CHUNK_BYTES)
+                            if not chunk:
+                                break
+                            written += len(chunk)
+                            if written > item.size:
+                                raise PackageInstallationError(
+                                    "member_size_mismatch", "package member expanded beyond inspected size",
+                                    plugin_id=plugin_id, member=relative,
+                                )
+                            checksum = zlib.crc32(chunk, checksum)
+                            output.write(chunk)
+                        output.flush()
+                        os.fsync(output.fileno())
+                except PackageInstallationError:
+                    raise
+                except (OSError, RuntimeError, EOFError, zipfile.BadZipFile, NotImplementedError) as exc:
+                    raise PackageInstallationError(
+                        "member_write_failed", f"could not materialize package member: {exc}",
+                        plugin_id=plugin_id, member=relative,
+                    ) from exc
+                if written != item.size or checksum & 0xFFFFFFFF != item.crc32:
+                    raise PackageInstallationError(
+                        "member_integrity_mismatch", "written member does not match inspected size/CRC",
+                        plugin_id=plugin_id, member=relative,
+                    )
+            if seen != set(expected):
+                raise PackageInstallationError(
+                    "inventory_mismatch", "package inventory changed after inspection",
+                    plugin_id=plugin_id,
+                )
+    except PackageInstallationError:
+        raise
+    except (OSError, zipfile.BadZipFile, zipfile.LargeZipFile, EOFError) as exc:
+        raise PackageInstallationError(
+            "archive_read_failed", f"could not read package during installation: {exc}",
+            plugin_id=plugin_id,
+        ) from exc
+
+
+def install_package(
+    source_path: str | os.PathLike[str],
+    managed_root: str | os.PathLike[str],
+) -> PackageInstallationResult:
+    """Validate and atomically install a local package without executing it."""
+    source_path_obj, stream = _open_source(source_path)
+    staging: Path | None = None
+    lock_path: Path | None = None
+    lock_descriptor: int | None = None
+    try:
+        with stream:
+            try:
+                inspection = inspect_package(stream)
+            except PackageInspectionError as exc:
+                raise PackageInstallationError(
+                    f"package_{exc.code}", str(exc), member=exc.member
+                ) from exc
+
+            plugin = inspection.manifest["plugin"]
+            plugin_id = plugin["id"]
+            plugin_version = plugin["version"]
+            root = _ensure_managed_root(managed_root)
+
+            # A private exclusive lock serializes cooperating installers so
+            # the final destination cannot be replaced by another installer.
+            lock_path = root / _INSTALL_LOCK
+            try:
+                lock_descriptor = os.open(
+                    lock_path,
+                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0),
+                    0o600,
+                )
+            except FileExistsError as exc:
+                raise PackageInstallationError(
+                    "installation_busy", "another plugin installation is in progress"
+                ) from exc
+            except OSError as exc:
+                raise PackageInstallationError(
+                    "installation_lock_failed", f"could not acquire plugin installation lock: {exc}"
+                ) from exc
+
+            destination = root / plugin_id
+            try:
+                destination.lstat()
+            except FileNotFoundError:
+                pass
+            except OSError as exc:
+                raise PackageInstallationError(
+                    "destination_unavailable", f"could not inspect plugin destination: {exc}",
+                    plugin_id=plugin_id,
+                ) from exc
+            else:
+                raise PackageInstallationError(
+                    "already_installed", "a plugin with this id is already installed",
+                    plugin_id=plugin_id,
+                )
+
+            staging = _create_staging_directory(root)
+            stream.seek(0)
+            _materialize(stream, staging, inspection.files, plugin_id)
+
+            # The managed root is private to the current user. The exclusive
+            # lock serializes installer transactions; rename stays on-volume.
+            try:
+                destination.lstat()
+            except FileNotFoundError:
+                pass
+            else:
+                raise PackageInstallationError(
+                    "already_installed", "a plugin with this id is already installed",
+                    plugin_id=plugin_id,
+                )
+            try:
+                os.rename(staging, destination)
+            except FileExistsError as exc:
+                raise PackageInstallationError(
+                    "already_installed", "a plugin with this id is already installed",
+                    plugin_id=plugin_id,
+                ) from exc
+            except OSError as exc:
+                raise PackageInstallationError(
+                    "commit_failed", f"could not commit plugin installation: {exc}",
+                    plugin_id=plugin_id,
+                ) from exc
+            staging = None
+            return PackageInstallationResult(
+                plugin_id=plugin_id,
+                plugin_version=plugin_version,
+                install_dir=destination,
+                files=inspection.files,
+            )
+    finally:
+        if staging is not None:
+            shutil.rmtree(staging, ignore_errors=True)
+        if lock_descriptor is not None:
+            os.close(lock_descriptor)
+        if lock_path is not None:
+            try:
+                lock_path.unlink()
+            except FileNotFoundError:
+                pass
+            except OSError:
+                pass
+
+
 __all__ = [
     "PackageInstallationError",
     "PackageInstallationResult",
     "default_plugin_root",
+    "install_package",
 ]
