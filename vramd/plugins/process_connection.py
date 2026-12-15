@@ -188,6 +188,7 @@ class LinuxPluginRPCConnection:
                 self._launched.cleanup_resources()
             except Exception:
                 pass
+        self._launched.close_diagnostics()
         for stream in (self._stdin, self._stdout):
             try:
                 stream.close()
