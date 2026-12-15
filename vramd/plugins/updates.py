@@ -25,10 +25,10 @@ from .registry import PluginRegistry, PluginRegistryEntry, PluginRegistryError
 
 _UPDATE_QUARANTINE_PREFIX = ".bvrplugin-update-"
 _SEMVER = re.compile(
-    r"^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)"
-    r"(?:-((?:0|[1-9]\\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)"
-    r"(?:\\.(?:0|[1-9]\\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*))?"
-    r"(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"
+    r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
+    r"(?:-((?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)"
+    r"(?:\.(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*))?"
+    r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$"
 )
 
 
@@ -90,7 +90,7 @@ def _compare_versions(left: str, right: str) -> int:
     return (len(left_pre) > len(right_pre)) - (len(left_pre) < len(right_pre))
 
 
-def _directory_identity(path: Path) -> tuple[int, int, int]:
+def _directory_directory_identity(path: Path) -> tuple[int, int, int]:
     info = path.lstat()
     if _is_reparse_point(info) or not stat.S_ISDIR(info.st_mode):
         raise OSError("package path is not a real directory")
@@ -130,7 +130,7 @@ def _acquire_lock(root: Path) -> tuple[Path, int]:
 def _restore(quarantine: Path, destination: Path, identity: tuple[int, int, int]) -> None:
     if destination.exists() or destination.is_symlink():
         raise OSError("canonical installation path is occupied; refusing to overwrite it")
-    if _directory_identity(quarantine) != identity:
+    if _directory_directory_identity(quarantine) != identity:
         raise OSError("quarantined package identity changed; refusing to restore it")
     os.rename(quarantine, destination)
 
@@ -196,7 +196,7 @@ def update_plugin_package(
 
                 destination = root / current.install_dir
                 try:
-                    old_identity = _directory_identity(destination)
+                    old_identity = _directory_directory_identity(destination)
                     _assert_plain_tree(destination)
                 except FileNotFoundError as exc:
                     raise PluginUpdateError("installation_missing", "Registered plugin package directory is missing.", plugin_id=plugin_id) from exc
@@ -227,14 +227,14 @@ def update_plugin_package(
                 except OSError as exc:
                     raise PluginUpdateError("quarantine_failed", "Could not move the old package into update quarantine.", plugin_id=plugin_id) from exc
                 try:
-                    if _directory_identity(quarantine) != old_identity:
+                    if _directory_directory_identity(quarantine) != old_identity:
                         raise OSError("old package identity changed during quarantine")
                     _assert_plain_tree(quarantine)
                     if destination.exists() or destination.is_symlink():
                         raise OSError("canonical installation path was occupied during update")
                     os.rename(staging, destination)
                     staging = None
-                    new_identity = _identity(destination)
+                    new_identity = _directory_identity(destination)
                 except Exception as exc:
                     try:
                         _restore(quarantine, destination, old_identity)
@@ -248,7 +248,7 @@ def update_plugin_package(
                     updated_entry = registry.update_installation(plugin_id, package_plugin["version"])
                 except Exception as registry_error:
                     try:
-                        if _directory_identity(destination) != new_identity:
+                        if _directory_directory_identity(destination) != new_identity:
                             raise OSError("new package identity changed before rollback")
                         if staging is not None and (staging.exists() or staging.is_symlink()):
                             raise OSError("staging recovery path is occupied")
@@ -261,7 +261,7 @@ def update_plugin_package(
                     raise PluginUpdateError("registry_update_failed", "Registry update failed; the previous package was restored.", plugin_id=plugin_id) from registry_error
 
                 try:
-                    if _identity(quarantine) != old_identity:
+                    if _directory_identity(quarantine) != old_identity:
                         raise OSError("old package identity changed before cleanup")
                     _assert_plain_tree(quarantine)
                     shutil.rmtree(quarantine)
