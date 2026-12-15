@@ -94,7 +94,15 @@ def spawn_bubblewrap_plugin(
             raise LinuxPluginLaunchError("A trusted absolute Python interpreter is required for cgroup placement.")
     elif cgroup_helper_executable is not None:
         raise LinuxPluginLaunchError("A cgroup helper interpreter requires a resource scope.")
-    channel, child_endpoint = create_unix_credential_channel(plugin_id)
+    try:
+        channel, child_endpoint = create_unix_credential_channel(plugin_id)
+    except Exception as exc:
+        if resource_scope is not None:
+            try:
+                resource_scope.cleanup()
+            except Exception:
+                pass
+        raise LinuxPluginLaunchError("Private credential channel could not be created.") from exc
     process = None
     try:
         child_fd = child_endpoint.fileno()
