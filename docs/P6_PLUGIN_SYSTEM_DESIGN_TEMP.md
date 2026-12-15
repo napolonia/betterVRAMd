@@ -700,10 +700,10 @@ User-run validation on 2026-12-15: `tests/test_plugin_integration_config.py test
 - Slice 22 is a design draft. It does not implement a launcher or authorize plugin execution. Target-environment review and actual OS implementation remain outstanding.
 
 
-### Slice 23: Linux sandbox capability probe (implementation awaiting validation)
+### Slice 23: Linux sandbox capability probe (runtime-mount correction awaiting validation)
 
 - Added `vramd/plugins/linux_sandbox.py` and exported `LinuxSandboxCapabilities`, `LinuxSandboxProbeError`, and `probe_linux_sandbox`.
-- The probe validates a trusted Bubblewrap executable, executes a bounded namespace/mount smoke test using only `/usr/bin/true`, queries the Landlock ABI through the runtime syscall interface, checks that libseccomp can be loaded, and discovers cgroup v2 controllers.
+- The probe validates a trusted Bubblewrap executable, executes a bounded namespace/mount smoke test using only `/usr/bin/true` (with `/usr` and the dynamic loader paths `/lib` plus optional `/lib64` mounted read-only), queries the Landlock ABI through the runtime syscall interface, checks that libseccomp can be loaded, and discovers cgroup v2 controllers.
 - The readiness flag is deliberately strict: it requires Linux, Bubblewrap, a passing namespace test, Landlock ABI 1+, and loadable libseccomp.
 - This is prerequisite detection only. It does not launch plugins or claim any restrictions are enforced. The actual seccomp/Landlock policy application, filesystem view, process transport, credential IPC, and OS-denial tests remain outstanding.
-- Focused validation command: `.venv/bin/python -m pytest tests/test_plugin_linux_sandbox.py -q`; user-validated: 20 tests passed. WSL probe found Bubblewrap 0.11.1, Landlock ABI 7, loadable libseccomp, and cgroup v2 controllers (`cpu`, `cpuset`, `io`, `memory`, `pids`), but the namespace/mount smoke test failed (`required_namespaces_unavailable`). This blocks the Linux launcher on this WSL environment until the namespace restriction is diagnosed; no weaker fallback is permitted.
+- Earlier focused validation: `.venv/bin/python -m pytest tests/test_plugin_linux_sandbox.py -q`; 20 tests passed before the latest correction. The WSL probe found Bubblewrap 0.11.1, Landlock ABI 7, loadable libseccomp, and cgroup v2 controllers (`cpu`, `cpuset`, `io`, `memory`, `pids`). Its diagnostic was `bwrap: execvp /usr/bin/true: No such file or directory`, indicating the smoke-test root lacked the dynamic loader paths, not yet proving a namespace restriction. The probe now mounts `/lib` and optional `/lib64` read-only; the corrected tests and WSL capability probe are awaiting user validation. No weaker fallback is permitted.
