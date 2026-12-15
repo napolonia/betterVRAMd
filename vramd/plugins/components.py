@@ -120,58 +120,85 @@ def resolve_components(
             f"Cannot enable unknown or unavailable component: {first.plugin_id}/{first.component_id}"
         )
 
+    # Iterative graph traversal avoids Python recursion limits for valid
+    # manifests spread across the maximum number of installed plugins.
     cycle_nodes: set[ComponentRef] = set()
-    visiting: list[ComponentRef] = []
     visited: set[ComponentRef] = set()
-
-    def find_cycles(ref: ComponentRef) -> None:
-        if ref in visited:
-            return
-        if ref in visiting:
-            cycle_nodes.update(visiting[visiting.index(ref):])
-            return
-        visiting.append(ref)
-        for dependency in records[ref].dependencies:
-            if dependency in records:
-                find_cycles(dependency)
-        visiting.pop()
-        visited.add(ref)
-
-    for ref in sorted(records):
-        find_cycles(ref)
+    for root in sorted(records):
+        if root in visited:
+            continue
+        path: list[ComponentRef] = [root]
+        positions: dict[ComponentRef, int] = {root: 0}
+        visited.add(root)
+        stack: list[tuple[ComponentRef, object]] = [
+            (root, iter(dep for dep in records[root].dependencies if dep in records))
+        ]
+        while stack:
+            current, dependencies = stack[-1]
+            try:
+                dependency = next(dependencies)
+            except StopIteration:
+                stack.pop()
+                path.pop()
+                positions.pop(current, None)
+                continue
+            if dependency in positions:
+                cycle_nodes.update(path[positions[dependency]:])
+            elif dependency not in visited:
+                visited.add(dependency)
+                positions[dependency] = len(path)
+                path.append(dependency)
+                stack.append((
+                    dependency,
+                    iter(dep for dep in records[dependency].dependencies if dep in records),
+                ))
 
     memo: dict[ComponentRef, ComponentResolution] = {}
+    for ref in cycle_nodes:
+        memo[ref] = ComponentResolution(
+            records[ref], ref in enabled, "blocked", error="dependency_cycle"
+        )
 
-    def resolve(ref: ComponentRef) -> ComponentResolution:
-        if ref in memo:
-            return memo[ref]
-        record = records[ref]
-        is_enabled = ref in enabled
-        if ref in cycle_nodes:
-            result = ComponentResolution(record, is_enabled, "blocked", error="dependency_cycle")
-            memo[ref] = result
-            return result
-        if not is_enabled:
-            result = ComponentResolution(record, False, "disabled")
-            memo[ref] = result
-            return result
-
-        blockers: list[ComponentRef] = []
-        for dependency in record.dependencies:
-            if dependency not in records:
-                blockers.append(dependency)
+    # Iterative dependency-first resolution. Cycle members are terminal blocked
+    # nodes; their dependants are then blocked through the ordinary path.
+    for root in sorted(records):
+        if root in memo:
+            continue
+        stack: list[tuple[ComponentRef, bool]] = [(root, False)]
+        scheduled: set[ComponentRef] = set()
+        while stack:
+            ref, expanded = stack.pop()
+            if ref in memo:
                 continue
-            if resolve(dependency).status != "ready":
-                blockers.append(dependency)
+            record = records[ref]
+            if not expanded:
+                if ref in scheduled:
+                    continue
+                scheduled.add(ref)
+                stack.append((ref, True))
+                for dependency in reversed(record.dependencies):
+                    if dependency in records and dependency not in memo:
+                        stack.append((dependency, False))
+                continue
 
-        if blockers:
-            result = ComponentResolution(record, True, "blocked", blockers=tuple(sorted(set(blockers))))
-        else:
-            result = ComponentResolution(record, True, "ready")
-        memo[ref] = result
-        return result
+            is_enabled = ref in enabled
+            if not is_enabled:
+                memo[ref] = ComponentResolution(record, False, "disabled")
+                continue
+            blockers = [
+                dependency
+                for dependency in record.dependencies
+                if dependency not in records
+                or memo[dependency].status != "ready"
+            ]
+            if blockers:
+                memo[ref] = ComponentResolution(
+                    record, True, "blocked", blockers=tuple(sorted(set(blockers)))
+                )
+            else:
+                memo[ref] = ComponentResolution(record, True, "ready")
 
-    resolutions = tuple(resolve(ref) for ref in sorted(records))
+    resolutions = tuple(memo[ref] for ref in sorted(records))
     return ComponentCatalog(
         components=tuple(records[ref] for ref in sorted(records)),
         resolutions=resolutions,
