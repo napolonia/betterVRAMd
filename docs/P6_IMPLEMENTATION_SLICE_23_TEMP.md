@@ -14,7 +14,7 @@ Establish a real runtime capability report for Linux before implementing process
 - Added immutable `LinuxSandboxCapabilities` report:
   - platform;
   - trusted Bubblewrap executable path and version;
-  - result of an actual Bubblewrap user/PID/IPC/UTS/network namespace and mount probe;
+  - result of an actual Bubblewrap user/PID/IPC/UTS/network namespace and mount probe, including a bounded stderr diagnostic on failure;
   - Landlock ABI queried through `landlock_create_ruleset(..., LANDLOCK_CREATE_RULESET_VERSION)`;
   - loadability of the system libseccomp library;
   - available cgroup v2 controllers.
@@ -26,7 +26,7 @@ Establish a real runtime capability report for Linux before implementing process
 
 ## Security boundary
 
-This slice is prerequisite detection only. It does not create a plugin process, compile or apply seccomp filters, apply Landlock rules, enforce filesystem grants, set resource limits, or create credential IPC. A successful probe is not a claim that plugin execution is safe. The production launcher remains unavailable until those controls are implemented and verified. The user's WSL environment currently fails the Bubblewrap namespace smoke test (`required_namespaces_unavailable`), so Linux launcher work must first diagnose the specific namespace restriction. Landlock ABI 7, libseccomp, and cgroup v2 controllers are present, but these do not compensate for unavailable namespace isolation.
+This slice is prerequisite detection only. It does not create a plugin process, compile or apply seccomp filters, apply Landlock rules, enforce filesystem grants, set resource limits, or create credential IPC. A successful probe is not a claim that plugin execution is safe. The production launcher remains unavailable until those controls are implemented and verified. The probe now retains a bounded Bubblewrap stderr diagnostic so namespace failures can be identified instead of reported only as a generic failure. This diagnostic change needs a fresh focused test run. The user's WSL environment currently fails the Bubblewrap namespace smoke test (`required_namespaces_unavailable`), so Linux launcher work must first diagnose the specific namespace restriction. Landlock ABI 7, libseccomp, and cgroup v2 controllers are present, but these do not compensate for unavailable namespace isolation.
 
 ## Validation
 
