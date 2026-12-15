@@ -154,3 +154,37 @@ def test_unauthorized_action_is_not_dispatched(tmp_path):
         approval_token=token,
     ) == {"ok": True}
     assert runtime.called
+
+
+def test_agent_approval_is_isolated_from_chat_and_other_agents(tmp_path):
+    service, _store, _manifest_data = _service(tmp_path)
+    agent_context = _context("agent-a", "agent")
+    request = service.request("sample.plugin", "sample.tool", "read", agent_context)
+    service.remember(request.approval_request.request_id)
+
+    assert service.request("sample.plugin", "sample.tool", "read", agent_context).allowed
+    assert not service.request("sample.plugin", "sample.tool", "read", _context("chat-a")).allowed
+    assert not service.request(
+        "sample.plugin", "sample.tool", "read", _context("agent-b", "agent")
+    ).allowed
+
+
+def test_pending_approval_expires_and_cannot_be_approved(tmp_path):
+    now = [100.0]
+    service, _store, _manifest_data = _service(tmp_path, clock=lambda: now[0])
+    request = service.request("sample.plugin", "sample.tool", "read", _context())
+    now[0] += 301.0
+
+    with pytest.raises(ActionAuthorizationError) as error:
+        service.approve_once(request.approval_request.request_id)
+    assert error.value.code == "approval_request_expired"
+
+
+def test_invalid_manifest_permission_declaration_fails_closed(tmp_path):
+    manifest = _manifest()
+    manifest["components"][0]["actions"][0]["permissions"] = "filesystem.read"
+    service, _store, _manifest_data = _service(tmp_path, manifest)
+
+    with pytest.raises(ActionAuthorizationError) as error:
+        service.request("sample.plugin", "sample.tool", "read", _context())
+    assert error.value.code == "plugin_permissions_invalid"
