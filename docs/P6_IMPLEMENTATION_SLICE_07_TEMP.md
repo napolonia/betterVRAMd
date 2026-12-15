@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 07 — Secure Credential Storage
 
-**Status:** Proposed scope; implementation not started  
+**Status:** Implementation in progress; focused tests authored, not yet user-validated  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** `docs/P6_IMPLEMENTATION_SLICE_06_TEMP.md` (complete and reconciled)  
 **Master design:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -133,7 +133,19 @@ No public HTTP endpoints are added in this slice. Status, store, replace, retrie
 - [ ] Platform integration tests pass where a native secure store is available.
 - [ ] No plugin code is imported, activated, launched, or executed.
 
-## 11. Deferred decisions
+## 11. Implementation notes
+
+- Added `vramd/plugins/credentials.py` with `PluginCredentialStore`, `CredentialReference`, `CredentialStatus`, and `PluginCredentialError`.
+- Credential references use the versioned opaque form `bvr1_<random-token>`. The OS-store identity includes the application namespace, registered plugin ID, and reference, so a reference cannot resolve under another plugin.
+- Added `vramd/plugins/credential_windows.py`, which uses Windows Credential Manager's native generic-credential APIs and probes the store before reporting it available.
+- Added `vramd/plugins/credential_linux.py`, which uses the Secret Service D-Bus API through `secretstorage`. GNOME Keyring and KWallet are supported when their Secret Service interface is available. Locked collections are reported as locked; the service does not bypass or silently unlock them.
+- Added optional Linux dependency declaration in `requirements-plugins.txt`. Windows uses only built-in OS APIs.
+- Secret input is limited to 2,500 bytes to stay within the Windows generic credential limit. Secret values are not part of result dataclasses; backend exceptions are converted to sanitized errors with suppressed exception chains.
+- The service validates current plugin registration for every operation. Uninstall therefore makes retained credentials inaccessible until the same plugin ID is registered again; uninstall does not delete secure-store entries.
+- No HTTP routes or UI were added. Credential operations are internal application calls only.
+- Added `tests/test_plugin_credentials.py` with fake-backend tests for storing, retrieving, replacing, deleting, plugin isolation, unregistered access, locked-store behavior, bounds, and sanitized failures. These tests are authored but not yet run.
+
+## 12. Deferred decisions
 
 - Credential field declarations and user-facing forms.
 - Integration instance ownership and sharing of credentials.
@@ -144,7 +156,7 @@ No public HTTP endpoints are added in this slice. Status, store, replace, retrie
 - Secret expiry and automatic rotation.
 - Runtime delivery of credentials to isolated plugin processes without exposing them to the model.
 
-## 12. Changelog
+## 13. Changelog
 
 - 2026-12-15: Corrected to preserve the previously agreed native-store architecture. Windows Credential Manager and Linux Secret Service/KWallet are fixed requirements; no generic keyring fallback or public secret-retrieval endpoint.
 - 2026-12-15: Implemented the internal credential service, opaque plugin-scoped references, Windows Credential Manager adapter, Linux Secret Service adapter, optional Linux dependency declaration, and fake-backend tests. Native-store integration and user-run test validation remain outstanding.
