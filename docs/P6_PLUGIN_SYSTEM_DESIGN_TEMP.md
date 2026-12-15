@@ -700,7 +700,9 @@ User-run validation on 2026-12-15: `tests/test_plugin_integration_config.py test
 - Slice 22 is a design draft. It does not implement a launcher or authorize plugin execution. Target-environment review and actual OS implementation remain outstanding.
 
 
-### Slice 23: Linux sandbox capability probe and enforcement primitives (partially user-validated)
+### Slice 23: Linux sandbox capability probe and enforcement primitives (implementation complete; WSL acceptance user-validated)
+
+The following bullets preserve incremental implementation checkpoints and may describe earlier intermediate states. The later **Slice 23 reconciliation: Linux sandbox launch path user-validated** section at the end of this document is the authoritative final status and supersedes earlier pending/not-yet-integrated notes.
 
 - Added `vramd/plugins/linux_sandbox.py` and exported `LinuxSandboxCapabilities`, `LinuxSandboxProbeError`, and `probe_linux_sandbox`.
 - The probe validates a trusted Bubblewrap executable, executes a bounded namespace/mount smoke test using only `/usr/bin/true` (with `/usr` and the dynamic loader paths `/lib` plus optional `/lib64` mounted read-only), queries the Landlock ABI through the runtime syscall interface, checks that libseccomp can be loaded, and discovers cgroup v2 controllers.
