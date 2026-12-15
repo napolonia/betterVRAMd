@@ -40,13 +40,14 @@ class CredentialChannelError(RuntimeError):
 
 
 class PrivatePluginCredentialChannel(ABC):
-    """One-use private channel created and bound by the trusted sandbox launcher.
+    """Process-scoped private channel created and bound by the trusted sandbox launcher.
 
     Implementations must not use plugin stdio, JSON-RPC, command-line arguments,
     environment variables, files, or logs. send_frame must write the complete
-    bounded frame or raise. The endpoint must be inaccessible to other users
-    and unrelated processes. close must be idempotent. This abstract contract
-    has no OS implementation.
+    bounded frame or raise, and serialize concurrent frames without
+    interleaving. The endpoint remains open for the process lifetime and must
+    be inaccessible to other users and unrelated processes. close must be
+    idempotent. This abstract contract has no OS implementation.
     """
 
     @property
@@ -170,11 +171,12 @@ def deliver_integration_credentials(
 ) -> None:
     """Deliver one bundle to its exact owning plugin process, then destroy it.
 
-    This function intentionally consumes both the credential bundle and the
-    one-use channel on success or failure. A real channel is not available
-    until a sandbox-enforcing launcher supplies one.
+    The process-scoped channel remains open after successful delivery for
+    subsequent Integration operations. A failed/mismatched delivery closes
+    the channel. The credential bundle is consumed on every path.
     """
     frame: bytearray | None = None
+    delivered = False
     try:
         if isinstance(expected_pid, bool) or not isinstance(expected_pid, int) or expected_pid <= 0:
             raise CredentialChannelError("invalid_process_binding", "Expected plugin process identity is invalid.")
@@ -192,6 +194,7 @@ def deliver_integration_credentials(
             credentials=credentials,
         )
         channel.send_frame(frame, timeout=float(timeout))
+        delivered = True
     except CredentialChannelError:
         raise
     except Exception:
@@ -199,10 +202,11 @@ def deliver_integration_credentials(
     finally:
         if frame is not None:
             frame[:] = bytes(len(frame))
-        try:
-            channel.close()
-        except Exception:
-            pass
+        if not delivered:
+            try:
+                channel.close()
+            except Exception:
+                pass
         credentials.close()
 
 
