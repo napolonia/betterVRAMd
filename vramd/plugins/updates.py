@@ -22,7 +22,6 @@ from .installation import (
 )
 from .package import PackageInspectionError, inspect_package
 from .registry import PluginRegistry, PluginRegistryEntry, PluginRegistryError
-from .uninstallation import _assert_plain_tree, _identity
 
 _UPDATE_QUARANTINE_PREFIX = ".bvrplugin-update-"
 _SEMVER = re.compile(
@@ -91,6 +90,28 @@ def _compare_versions(left: str, right: str) -> int:
     return (len(left_pre) > len(right_pre)) - (len(left_pre) < len(right_pre))
 
 
+def _directory_identity(path: Path) -> tuple[int, int, int]:
+    info = path.lstat()
+    if _is_reparse_point(info) or not stat.S_ISDIR(info.st_mode):
+        raise OSError("package path is not a real directory")
+    return info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)
+
+
+def _assert_plain_tree(root: Path) -> None:
+    pending = [root]
+    while pending:
+        directory = pending.pop()
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                info = entry.stat(follow_symlinks=False)
+                if _is_reparse_point(info):
+                    raise OSError("package contains a symlink or reparse point")
+                if stat.S_ISDIR(info.st_mode):
+                    pending.append(Path(entry.path))
+                elif not stat.S_ISREG(info.st_mode):
+                    raise OSError("package contains a special filesystem entry")
+
+
 def _acquire_lock(root: Path) -> tuple[Path, int]:
     lock_path = root / _INSTALL_LOCK
     try:
@@ -109,7 +130,7 @@ def _acquire_lock(root: Path) -> tuple[Path, int]:
 def _restore(quarantine: Path, destination: Path, identity: tuple[int, int, int]) -> None:
     if destination.exists() or destination.is_symlink():
         raise OSError("canonical installation path is occupied; refusing to overwrite it")
-    if _identity(quarantine) != identity:
+    if _directory_identity(quarantine) != identity:
         raise OSError("quarantined package identity changed; refusing to restore it")
     os.rename(quarantine, destination)
 
@@ -129,7 +150,7 @@ def update_plugin_package(
         raise PluginUpdateError("not_registered", "Plugin is not registered as installed.", plugin_id=plugin_id)
 
     try:
-        source_name, source_stream = _open_source(source_path)
+        _source_name, source_stream = _open_source(source_path)
     except Exception as exc:
         raise PluginUpdateError("source_unreadable", "Update package source could not be opened safely.", plugin_id=plugin_id) from exc
 
@@ -175,7 +196,7 @@ def update_plugin_package(
 
                 destination = root / current.install_dir
                 try:
-                    old_identity = _identity(destination)
+                    old_identity = _directory_identity(destination)
                     _assert_plain_tree(destination)
                 except FileNotFoundError as exc:
                     raise PluginUpdateError("installation_missing", "Registered plugin package directory is missing.", plugin_id=plugin_id) from exc
@@ -206,7 +227,7 @@ def update_plugin_package(
                 except OSError as exc:
                     raise PluginUpdateError("quarantine_failed", "Could not move the old package into update quarantine.", plugin_id=plugin_id) from exc
                 try:
-                    if _identity(quarantine) != old_identity:
+                    if _directory_identity(quarantine) != old_identity:
                         raise OSError("old package identity changed during quarantine")
                     _assert_plain_tree(quarantine)
                     if destination.exists() or destination.is_symlink():
@@ -227,11 +248,13 @@ def update_plugin_package(
                     updated_entry = registry.update_installation(plugin_id, package_plugin["version"])
                 except Exception as registry_error:
                     try:
-                        if _identity(destination) != new_identity:
+                        if _directory_identity(destination) != new_identity:
                             raise OSError("new package identity changed before rollback")
                         if staging is not None and (staging.exists() or staging.is_symlink()):
                             raise OSError("staging recovery path is occupied")
-                        os.rename(destination, staging or (root / f"{_UPDATE_QUARANTINE_PREFIX}new-{uuid.uuid4().hex}"))
+                        rollback_staging = root / f".bvrplugin-staging-rollback-{plugin_id}-{uuid.uuid4().hex}"
+                        os.rename(destination, rollback_staging)
+                        staging = rollback_staging
                         _restore(quarantine, destination, old_identity)
                     except Exception as restore_error:
                         raise PluginUpdateError("recovery_required", "Registry update failed and the previous package could not be restored safely.", plugin_id=plugin_id, recovery_path=quarantine) from registry_error
@@ -253,9 +276,6 @@ def update_plugin_package(
                     lock_path.unlink()
                 except OSError:
                     pass
-    finally:
-        # Keep the source descriptor lifetime entirely within this operation.
-        pass
 
 
 __all__ = ["PluginUpdateError", "PluginUpdateResult", "update_plugin_package"]
