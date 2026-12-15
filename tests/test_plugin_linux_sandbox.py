@@ -152,7 +152,7 @@ def test_linux_probe_reports_namespace_failure_and_missing_kernel_controls(monke
     executable.chmod(0o755)
     monkeypatch.setattr(linux_sandbox.platform, "system", lambda: "Linux")
     monkeypatch.setattr(linux_sandbox.shutil, "which", lambda name: str(executable))
-    monkeypatch.setattr(linux_sandbox, "_probe_bubblewrap", lambda path, timeout: ("bubblewrap 0.10", False))
+    monkeypatch.setattr(linux_sandbox, "_probe_bubblewrap", lambda path, timeout: ("bubblewrap 0.10", False, "unshare failed: Operation not permitted"))
     monkeypatch.setattr(linux_sandbox, "_probe_landlock_abi", lambda: None)
     monkeypatch.setattr(linux_sandbox, "_probe_seccomp_library", lambda: None)
     monkeypatch.setattr(linux_sandbox, "_read_cgroup2_controllers", lambda: ())
@@ -160,6 +160,7 @@ def test_linux_probe_reports_namespace_failure_and_missing_kernel_controls(monke
     report = linux_sandbox.probe_linux_sandbox()
 
     assert report.namespace_probe_passed is False
+    assert report.namespace_error == "unshare failed: Operation not permitted"
     assert report.failure_code == "required_namespaces_unavailable"
     assert report.ready_for_backend is False
 
