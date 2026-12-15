@@ -14,7 +14,7 @@ Define a bounded, process-bound private binary channel for delivering resolved I
 - Binary frame magic: `BVRCRD1\0`; protocol version: 1.
 - Network-byte-order fixed header carries version, credential count, identity-field lengths, and payload length.
 - Identity fields carry plugin ID, Integration component ID, and Integration instance ID.
-- Each credential entry carries a bounded UTF-8/ASCII binding name and raw secret bytes. Secret values are never JSON encoded.
+- Each credential entry carries a bounded ASCII binding name and raw secret bytes. Secret values are never JSON encoded.
 - Maximum 64 credentials per frame; maximum 2,500 bytes per credential; maximum frame size 256 KiB; delivery timeout is capped at 30 seconds.
 - Decoder rejects wrong magic/version, malformed identity, invalid/duplicate names, invalid lengths, truncation, and trailing data.
 - The encoder returns a mutable frame buffer. Temporary payload and frame buffers are overwritten after frame construction/delivery.
