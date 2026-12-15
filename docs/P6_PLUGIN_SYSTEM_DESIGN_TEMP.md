@@ -931,9 +931,9 @@ Tracked in `docs/P6_IMPLEMENTATION_SLICE_31_TEMP.md`. Status: implemented and us
 - Slice 33 implementation: commit `3b8450e`; focused tests: commit `5ab9ff1`.
 - User validation on 2026-12-15: `tests/test_plugin_model_tool_dispatch.py -q` — **5 passed in 0.52s**; `tests/test_plugin_invocation_events.py -q` — **5 passed in 0.81s**. Compileall was not reported.
 
-**Result:** Slice 33 is implemented and user-validated. Slice 34 now implements the bounded chat Tool loop; focused validation is pending. Approval continuation orchestration and UI activity/approval surfaces remain for later slices.
+**Result:** Slice 33 is implemented and user-validated. Slice 34 implements the bounded chat Tool loop and is user-validated: four focused suites, **19 passed in 5.15s** on 2026-12-15. Compileall was not reported. Approval-gated action continuation and UI activity/approval surfaces remain for later slices.
 
-### Slice 34 implementation update: iterative chat Tool loop (validation pending)
+### Slice 34 reconciliation: iterative chat Tool loop (user-validated)
 
 - Added a bounded orchestration loop to scheduler-backed persistent chat streaming. Each model Tool-call batch is dispatched using the exact scheduler request ID and its private catalog snapshot; the resulting assistant Tool-call message and ordered Tool-result messages are sent to a new inference request.
 - Each follow-up request receives a fresh Tool catalog built from current installed-plugin availability and a new private request/catalog/context snapshot registered before worker execution. Retry follow-ups are linked to the original persistent user message.
@@ -942,6 +942,11 @@ Tracked in `docs/P6_IMPLEMENTATION_SLICE_31_TEMP.md`. Status: implemented and us
 - Bounds: 4 Tool rounds, 32 total calls, 1 MiB aggregate call-argument payload, 256 KiB per Tool outcome, and 1 MiB aggregate outcome payload. Oversized outcomes are replaced with an omission marker.
 - Added tests/test_plugin_chat_tool_loop.py for one-round completion, multiple rounds with fresh request/catalog IDs, failed Tool results, approval pause, disconnect handling, round limit, and oversized result handling.
 - Implementation commits: e896699, 9cf4d75, 8c8d47a, a4b653b, 5bac9db, fd9317e, f105d52, e8ffcdb; focused tests: 58ed6e0, 1e0b2ee, 4c61ed9.
-- User validation is pending. Run tests/test_plugin_chat_tool_loop.py tests/test_plugin_model_tool_dispatch.py -q and compileall -q vramd/api/server.py.
+- User validation on 2026-12-15: `tests/test_plugin_chat_tool_loop.py tests/test_plugin_model_tool_dispatch.py tests/test_plugin_chat_tool_delivery.py tests/test_plugin_invocation_events.py -q` — **19 passed in 5.15s**. Compileall was not reported.
 
-**Current result:** Slice 34 implementation is committed; user validation is the next checkpoint. Approval continuation and UI activity/approval surfaces remain separate work.
+**Result:** Slice 34 is implemented and user-validated. The model-to-Tool-to-model loop is bounded and approval pauses execution. Slice 35 will implement explicit Allow once/Remember/Deny continuation for the exact pending Tool event; model-loop resumption and WebUI approval/activity surfaces remain separate work.
+
+
+### Slice 35 plan: approval-gated Tool continuation
+
+Slice 35 will connect explicit user decisions to the durable `awaiting_approval` Tool event. The API will accept only the approval request ID, event ID, and decision; action identity and arguments must be derived from the event. It will verify request/event pairing before consuming or remembering approval, then execute Allow once or Remember through the existing trusted invocation path, or cancel the event on Deny. Availability is rechecked and decisions are single-use. The model loop remains paused after action completion; model-response resumption and WebUI approval/activity rendering are explicit later work. Plan: `docs/P6_IMPLEMENTATION_SLICE_35_TEMP.md`.
