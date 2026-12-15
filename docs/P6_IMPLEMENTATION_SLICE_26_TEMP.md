@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 26: Action Authorization and Scoped Approvals
 
-**Status:** Implementation in progress  
+**Status:** Authorization core implemented; focused user validation pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 25 bounded plugin action invocation
 
@@ -65,22 +65,39 @@ Keep this slice focused on the authorization core and persistence/API contract. 
 
 Do not weaken the existing sandbox. An approval answers whether an action is authorized for the current context; the sandbox independently determines what the process can access.
 
-## Validation plan
+## Implementation progress
 
-- [ ] Manifest permission declarations normalize to a stable application-owned representation.
-- [ ] Missing/unknown permission declarations fail closed.
-- [ ] Ordinary actions require explicit approval by default.
-- [ ] The web-search exception applies only to the designated web-search action and only when enabled for the chat.
-- [ ] Approve-once authorizes only the matching pending request.
-- [ ] Remembered approval applies only to its exact chat or agent scope.
-- [ ] Chat approvals never authorize another chat; agent approvals never authorize a chat or another agent.
-- [ ] Revocation takes effect before the next invocation.
-- [ ] Stale grants are invalidated when their action permission contract changes, if that identity rule is selected.
-- [ ] Restart clears pending requests but preserves remembered approvals, if persistence is selected.
-- [ ] Authorization never expands sandbox/resource access.
-- [ ] Unauthorized calls are rejected before Slice 25 dispatch.
-- [ ] Focused tests cover concurrent/replayed approval requests and stale context.
+- [x] Add dedicated SQLite persistence for remembered action approvals, separate from conversation records.
+- [x] Add trusted chat/agent execution context and validate Tool availability before authorization.
+- [x] Resolve action identity and permission declarations from the authoritative installed manifest callback.
+- [x] Require approval by default, including actions with an empty permission list.
+- [x] Bind grants and one-time tokens to exact action, scope, and permission fingerprint.
+- [x] Add bounded, expiring, in-memory approval requests and one-time tokens.
+- [x] Add approve-once, remember, list, and revoke operations.
+- [x] Add trusted application auto-approval callback; plugins cannot self-designate auto-approved actions.
+- [x] Add an authorized invocation wrapper that rejects calls before runtime dispatch unless remembered, application-auto-approved, or carrying a matching one-time token.
+- [x] Export the authorization contracts from vramd.plugins.
+- [ ] Wire the authorization service into application-owned action dispatch and expose the required approval/review/revoke API operations.
+- [ ] User-run focused tests and syntax compilation.
+
+## Focused validation plan
+
+Command:
+
+```bash
+.venv/bin/python -m pytest tests/test_plugin_action_authorization.py -q
+.venv/bin/python -m compileall -q vramd/plugins/action_authorization.py vramd/plugins/__init__.py
+```
+
+Coverage added for default approval, empty permission lists, approve-once binding and replay prevention, chat/agent scope isolation, persistent remembered grants, permission-fingerprint invalidation, immediate revocation, Tool availability gating, trusted auto-approval, plugin self-designation rejection, pending expiry, invalid permission declarations, and rejection before runtime dispatch.
+
+- [ ] User-run focused tests and syntax compilation pass.
 
 ## Exit criteria
 
 A trusted application caller cannot dispatch a protected action without a current authorization decision. One-time and remembered approvals are constrained to their agreed execution scope, reviewable and revocable, and remain independent from sandbox/resource enforcement.
+
+
+### Implementation notes and current boundary
+
+The authorization core currently lives in `vramd/plugins/action_authorization.py`. It deliberately remains a separate service rather than adding an `approved=True` parameter to the low-level runtime API. Application code must route future user/model action execution through `ActionAuthorizationService.invoke`; the lower-level `PluginRuntimeService.invoke_action` remains a trusted internal primitive and must not be exposed directly to model/chat callers. The API server currently has no action-dispatch route, so the next implementation work is application composition plus approval/review/revoke endpoints. The default automatic-action policy is empty; web search must be registered by trusted application code when that action exists. The approval store uses a dedicated SQLite file so deleting or branching a conversation does not silently erase or transfer a remembered approval.
