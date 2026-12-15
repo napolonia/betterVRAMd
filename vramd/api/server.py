@@ -758,7 +758,8 @@ class BetterVRAMdAPI:
     ):
         self.manager = manager
         self.config = config or manager.config
-        self.plugin_registry = PluginRegistry()\n        self.plugin_root = default_plugin_root()
+        self.plugin_registry = PluginRegistry()
+        self.plugin_root = default_plugin_root()
         self._lifecycle_lock = threading.RLock()
         self._model_load_progress_lock = threading.Lock()
         self._model_load_progress = {
@@ -2845,7 +2846,6 @@ class BetterVRAMdAPI:
                             "version": result.registry_entry.plugin_version,
                             "installed_at": result.registry_entry.installed_at,
                             "status": "installed",
-                            "manifest": discover_installed_plugins(owner.plugin_registry, owner.plugin_root).plugins[-1].manifest,
                         }
                     }
                 if path == "/v1/config/persist/reset":
