@@ -32,7 +32,7 @@ def plugin(plugin_id, components):
     )
 
 
-def integration(component_id="search", integration_type="web.search"):
+def integration(component_id="search", integration_type="web.search", config_schema=None):
     return {
         "id": component_id,
         "type": "integration",
@@ -40,6 +40,7 @@ def integration(component_id="search", integration_type="web.search"):
         "description": "Integration fixture",
         "dependencies": [],
         "integration_type": integration_type,
+        **({"config_schema": config_schema} if config_schema is not None else {}),
     }
 
 
@@ -57,11 +58,11 @@ def tool(component_id="web_search", dependency=None):
     }
 
 
-def setup_catalog():
+def setup_catalog(config_schema=None):
     integration_ref = ComponentRef("provider.plugin", "search")
     tool_ref = ComponentRef("consumer.plugin", "web_search")
     discovery = SimpleNamespace(plugins=(
-        plugin("provider.plugin", [integration()]),
+        plugin("provider.plugin", [integration(config_schema=config_schema)]),
         plugin("consumer.plugin", [tool(dependency=integration_ref)]),
     ))
     catalog = resolve_components(
