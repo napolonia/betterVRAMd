@@ -286,5 +286,8 @@ def update_plugin_package(
                 except OSError:
                     pass
 
+    except Exception:
+        raise
+
 
 __all__ = ["PluginUpdateError", "PluginUpdateResult", "update_plugin_package"]
