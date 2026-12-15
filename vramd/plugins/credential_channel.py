@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from .integration_config import ResolvedIntegrationCredentials
 
-_MAGIC = b"BVRCRD1\\x00"
+_MAGIC = b"BVRCRD1\x00"
 _VERSION = 1
 _HEADER = struct.Struct("!8sHHHHHI")
 _PLUGIN_ID = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
