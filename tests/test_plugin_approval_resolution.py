@@ -17,11 +17,12 @@ from vramd.plugins.action_authorization import (
 class _Availability:
     def __init__(self):
         self.available = True
+        self.fail_on_call = None
         self.calls = 0
 
     def require_available(self, *_args):
         self.calls += 1
-        if not self.available:
+        if not self.available or self.calls == self.fail_on_call:
             raise ActionAuthorizationError(
                 "Tool is not available.", code="tool_not_available"
             )
@@ -192,3 +193,49 @@ def test_unavailable_tool_does_not_consume_approval_or_execute(tmp_path):
     assert error.value.code == "tool_not_available"
     assert database.get_tool_event(pending["tool_event_id"])["status"] == "awaiting_approval"
     assert runtime.calls == []
+
+
+
+def test_availability_change_at_invocation_gate_closes_event(tmp_path):
+    api, database, _conversation_id, context, availability, runtime, _store = _api(tmp_path)
+    pending = _pending(api, context)
+    availability.fail_on_call = availability.calls + 2
+
+    with pytest.raises(ActionAuthorizationError) as error:
+        api.resolve_plugin_approval(
+            pending["approval_request"]["request_id"],
+            pending["tool_event_id"],
+            "allow_once",
+        )
+
+    assert error.value.code == "tool_not_available"
+    assert database.get_tool_event(pending["tool_event_id"])["status"] == "failed"
+    assert runtime.calls == []
+
+
+@pytest.mark.parametrize("decision", ["allow_once", "remember", "deny"])
+def test_mismatched_event_does_not_consume_any_approval_decision(tmp_path, decision):
+    api, database, _conversation_id, context, _availability, runtime, store = _api(tmp_path)
+    first = _pending(api, context, arguments={"path": "first.txt"})
+    second = _pending(api, context, arguments={"path": "second.txt"})
+
+    with pytest.raises(ActionAuthorizationError) as error:
+        api.resolve_plugin_approval(
+            first["approval_request"]["request_id"],
+            second["tool_event_id"],
+            decision,
+        )
+
+    assert error.value.code == "approval_request_mismatch"
+    assert database.get_tool_event(first["tool_event_id"])["status"] == "awaiting_approval"
+    assert database.get_tool_event(second["tool_event_id"])["status"] == "awaiting_approval"
+    assert runtime.calls == []
+    assert store.list_for_scope("chat", context.scope_id) == []
+
+    result = api.resolve_plugin_approval(
+        first["approval_request"]["request_id"],
+        first["tool_event_id"],
+        decision,
+    )
+    assert result["status"] in {"completed", "cancelled"}
+    assert len(runtime.calls) == (0 if decision == "deny" else 1)
