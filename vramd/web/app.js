@@ -4045,10 +4045,13 @@
     onDecision = null,
     readOnly = true,
     onlyRequestId = null,
+    onlyEventIds = null,
   } = {}) {
     if (!area || !Array.isArray(events)) return;
     const selected = events.filter((event) => (
-      event && (onlyRequestId == null || String(event.request_id ?? "") === String(onlyRequestId))
+      event
+      && (onlyRequestId == null || String(event.request_id ?? "") === String(onlyRequestId))
+      && (onlyEventIds == null || onlyEventIds.has(event.id))
     ));
     for (const event of selected) {
       if (typeof event.id !== "string") continue;
@@ -7681,11 +7684,12 @@
           });
         }
       }
-      if (
-        Array.isArray(streamedToolResults)
-        && streamedToolResults.length
-        && activeConversationId === conversationId
-      ) {
+      const liveToolEventIds = new Set(
+        (Array.isArray(streamedToolResults) ? streamedToolResults : [])
+          .map((outcome) => outcome?.tool_event_id)
+          .filter((eventId) => typeof eventId === "string")
+      );
+      if (liveToolEventIds.size && activeConversationId === conversationId) {
         try {
           const savedConversation = await api(
             "/v1/conversations/" + encodeURIComponent(conversationId)
@@ -7697,7 +7701,7 @@
               approvalRequests: liveApprovalRequests,
               onDecision: (approval) => handleToolApprovalDecision(conversationId, approval),
               readOnly: liveApprovalRequests.size === 0,
-              onlyRequestId: request.requestId,
+              onlyEventIds: liveToolEventIds,
             },
           );
         } catch (activityError) {
