@@ -13,8 +13,19 @@ from vramd.plugins.host import (
 )
 
 
+class FakeChannel:
+    plugin_id = "example.plugin"
+    pid = 4242
+
+    def __init__(self):
+        self.close_calls = 0
+
+    def close(self):
+        self.close_calls += 1
+
+
 class FakeConnection:
-    def __init__(self, *, initialize_result=None, request_error=None, waits=()):
+    def __init__(self, *, initialize_result=None, request_error=None, waits=(), credential_channel=None):
         self.initialize_result = initialize_result or {"protocolVersion": "1"}
         self.request_error = request_error
         self.waits = deque(waits)
@@ -24,6 +35,7 @@ class FakeConnection:
         self.kill_calls = 0
         self.close_calls = 0
         self.exit_code = None
+        self.credential_channel = credential_channel
 
     @property
     def pid(self):
@@ -217,3 +229,19 @@ def test_plugin_identifier_is_validated_before_launch():
     with pytest.raises(ValueError, match="plugin_id"):
         PluginProcessHost("../plugin", launcher)
     assert launcher.launched == []
+
+
+
+def test_private_credential_channel_is_exposed_only_while_running_and_closed_with_process():
+    channel = FakeChannel()
+    connection = FakeConnection(credential_channel=channel)
+    host = PluginProcessHost("example.plugin", FakeLauncher(connection))
+
+    assert host.credential_channel is None
+    host.start()
+    assert host.credential_channel is channel
+
+    connection.exit_code = 0
+    assert host.state == PluginProcessState.EXITED
+    assert host.credential_channel is None
+    assert channel.close_calls == 1
