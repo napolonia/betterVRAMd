@@ -3942,7 +3942,8 @@ def test_plugin_tool_availability_api_persists_global_and_chat_state(api_server,
 
     status, initial = request_json(base + "/v1/plugins/tools")
     assert status == 200
-    assert initial["data"] == []
+    assert len(initial["data"]) == 1
+    assert initial["data"][0]["global_enabled"] is False
 
     status, enabled = request_json(
         base + "/v1/plugins/tools/availability",
