@@ -16,7 +16,7 @@ import re
 import stat
 import tempfile
 import threading
-from typing import Any
+from typing import Any, Callable
 
 from .components import ComponentCatalog, ComponentRef
 from .config_schema import ConfigSchemaError, ConfigSchemaIssue, apply_integration_config_defaults, validate_integration_config
@@ -68,6 +68,7 @@ class ResolvedIntegrationCredentials:
 
     _values: dict[str, bytearray] = field(repr=False)
     _closed: bool = field(default=False, init=False, repr=False)
+    _on_close: Callable[[], None] | None = field(default=None, repr=False)
 
     @property
     def names(self) -> tuple[str, ...]:
@@ -86,6 +87,9 @@ class ResolvedIntegrationCredentials:
             value[:] = b"\x00" * len(value)
         self._values.clear()
         self._closed = True
+        if self._on_close is not None:
+            callback, self._on_close = self._on_close, None
+            callback()
 
     def __enter__(self) -> "ResolvedIntegrationCredentials":
         if self._closed:
@@ -620,33 +624,35 @@ class IntegrationConfigStore:
     def resolve_credentials(
         self, catalog: ComponentCatalog, ref: IntegrationInstanceRef, credential_store: Any
     ) -> ResolvedIntegrationCredentials:
-        """Resolve bindings for trusted runtime use; never persist or log values."""
-        with self._lock:
-            data = self._read()
-            raw = next((item for item in data["instances"] if _instance_ref(item["ref"]) == ref), None)
-            if raw is None:
-                raise IntegrationConfigError("instance_not_found", "Integration instance does not exist.")
-            record = self._instance_record(raw)
-            resolution = catalog.get(ref.component)
-            if resolution is None or resolution.component.component_type != "integration":
-                raise IntegrationConfigError("instance_catalog_mismatch", "Integration component is unavailable.")
-            checked = self._check_record_schema(record, resolution.component.config_schema)
-            if not checked.config_valid:
-                code = "configuration_migration_required" if checked.config_needs_migration else "configuration_invalid"
-                raise IntegrationConfigError(code, "Integration configuration must be valid before credentials can be resolved.")
-            if not record.instance.enabled:
-                raise IntegrationConfigError("integration_disabled", "Integration instance is disabled.")
-            bindings = record.credential_bindings
+        """Resolve bindings for trusted runtime use; returned bundle holds an active-use lease."""
+        self.usage_tracker.acquire(ref)
         values: dict[str, bytearray] = {}
         try:
+            with self._lock:
+                data = self._read()
+                raw = next((item for item in data["instances"] if _instance_ref(item["ref"]) == ref), None)
+                if raw is None:
+                    raise IntegrationConfigError("instance_not_found", "Integration instance does not exist.")
+                record = self._instance_record(raw)
+                resolution = catalog.get(ref.component)
+                if resolution is None or resolution.component.component_type != "integration":
+                    raise IntegrationConfigError("instance_catalog_mismatch", "Integration component is unavailable.")
+                checked = self._check_record_schema(record, resolution.component.config_schema)
+                if not checked.config_valid:
+                    code = "configuration_migration_required" if checked.config_needs_migration else "configuration_invalid"
+                    raise IntegrationConfigError(code, "Integration configuration must be valid before credentials can be resolved.")
+                if not record.instance.enabled:
+                    raise IntegrationConfigError("integration_disabled", "Integration instance is disabled.")
+                bindings = record.credential_bindings
             for name, reference in bindings:
                 secret = credential_store.retrieve_secret(ref.component.plugin_id, reference)
                 values[name] = bytearray(secret)
-            return ResolvedIntegrationCredentials(values)
+            return ResolvedIntegrationCredentials(values, _on_close=lambda: self.usage_tracker.release(ref))
         except Exception as exc:
             for value in values.values():
                 value[:] = b"\\x00" * len(value)
             values.clear()
+            self.usage_tracker.release(ref)
             if isinstance(exc, IntegrationConfigError):
                 raise
             # Credential-store exceptions are sanitized at their own boundary;
