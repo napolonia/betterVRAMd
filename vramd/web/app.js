@@ -4026,10 +4026,13 @@
               eventNode: node,
             });
           } catch (error) {
-            actions.dataset.busy = "false";
-            actions.querySelectorAll("button").forEach((item) => { item.disabled = false; });
-            button.textContent = label;
-            notice("Could not resolve Tool approval: " + formatError(error));
+            actions.dataset.busy = "true";
+            actions.querySelectorAll("button").forEach((item) => { item.disabled = true; });
+            button.textContent = "Status unknown";
+            addText(card, "p",
+              "The decision could not be confirmed. Refresh the conversation to check its status. Do not submit this decision again.",
+              "chat-tool-continuation-unavailable");
+            notice("Could not confirm the Tool approval decision. Refresh the conversation before taking further action.");
           }
         });
       }
@@ -4059,12 +4062,19 @@
       });
       if (!node) continue;
       const requestId = event.request_id == null ? "" : String(event.request_id);
+      if (requestId) node.dataset.requestId = requestId;
       const ownerMessage = requestId
         ? [...area.querySelectorAll(".chat-message.assistant[data-request-id]")]
           .find((message) => message.dataset.requestId === requestId)
         : null;
-      if (ownerMessage) ownerMessage.after(node);
-      else area.appendChild(node);
+      if (ownerMessage) {
+        let anchor = ownerMessage;
+        for (let sibling = anchor.nextElementSibling; sibling?.classList.contains("chat-tool-event")
+          && sibling.dataset.requestId === requestId; sibling = anchor.nextElementSibling) {
+          anchor = sibling;
+        }
+        anchor.after(node);
+      } else area.appendChild(node);
     }
   }
 
@@ -4094,8 +4104,11 @@
         "chat-tool-continuation-unavailable");
       return message;
     }
-    const assistantNode = eventNode?.previousElementSibling?.matches?.(".chat-message.assistant")
-      ? eventNode.previousElementSibling : null;
+    const requestId = eventNode?.dataset.requestId;
+    const assistantNode = requestId
+      ? [...byId("chat-messages").querySelectorAll(".chat-message.assistant[data-request-id]")]
+        .find((message) => message.dataset.requestId === requestId)
+      : null;
     const markdownNode = assistantNode?.querySelector(".chat-markdown");
     if (!markdownNode) {
       notice("The action was approved, but the original assistant turn is no longer visible. Reload the conversation to continue.");
@@ -4103,26 +4116,33 @@
     }
     let answer = "";
     let thinking = "";
-    const completion = await streamChatCompletion(
-      {conversation_id: conversationId, continuation_handle: handle},
-      undefined,
-      (token) => {
-        answer += token;
-        markdownNode.textContent = answer;
-      },
-      (channel, token) => {
-        if (channel === "thinking") thinking += token;
-      },
-      () => {},
-      "/v1/chat/continuations/stream",
-    );
-    const incomplete = completion?.choices?.[0]?.delta?.incomplete === true;
-    if (incomplete) {
-      markdownNode.textContent = answer || "The approved action completed, but the model did not produce a final answer. You can continue this conversation.";
-    } else {
-      const renderer = window.betterVRAMdMarkdownRenderer;
-      if (renderer) renderer.render(markdownNode, answer);
-      else markdownNode.textContent = answer;
+    try {
+      const completion = await streamChatCompletion(
+        {conversation_id: conversationId, continuation_handle: handle},
+        undefined,
+        (token) => {
+          answer += token;
+          markdownNode.textContent = answer;
+        },
+        (channel, token) => {
+          if (channel === "thinking") thinking += token;
+        },
+        () => {},
+        "/v1/chat/continuations/stream",
+      );
+      const incomplete = completion?.choices?.[0]?.delta?.incomplete === true;
+      if (incomplete) {
+        markdownNode.textContent = answer || "The approved action completed, but the model did not produce a final answer. You can continue this conversation.";
+      } else {
+        const renderer = window.betterVRAMdMarkdownRenderer;
+        if (renderer) renderer.render(markdownNode, answer);
+        else markdownNode.textContent = answer;
+      }
+    } catch {
+      markdownNode.textContent = answer
+        ? answer + "\\n\\nThe approved action completed, but the follow-up response could not be confirmed. You can continue with a new message."
+        : "The approved action completed, but the follow-up response could not be confirmed. You can continue with a new message.";
+      notice("The action was approved, but its follow-up response could not be confirmed. Do not retry the approval.");
     }
     if (activeConversationId === conversationId) {
       await loadSavedConversation(conversationId, false, "replace");
