@@ -33,6 +33,7 @@ class InferenceRequest:
     model_name: str
     prompt: str | None = None
     messages: tuple[tuple[str, Any], ...] | None = None
+    structured_messages: tuple[dict[str, Any], ...] | None = None
     priority: int = 0
     status: RequestStatus = RequestStatus.QUEUED
     phase: str = "queued"
@@ -131,6 +132,7 @@ class InferenceScheduler:
                     raise ValueError("reasoning_budget_tokens is supported only for chat messages.")
 
             normalized_messages = None
+            structured_messages = None
             if prompt is not None:
                 if not isinstance(prompt, str) or not prompt.strip():
                     raise ValueError("Prompt cannot be empty.")
@@ -143,20 +145,55 @@ class InferenceScheduler:
                     raise ValueError("messages must be a non-empty sequence.")
 
                 normalized = []
+                structured = []
+                has_tool_protocol = False
                 for item in messages:
                     if not isinstance(item, Mapping):
                         raise TypeError("Each message must be a mapping.")
                     role = item.get("role")
                     content = item.get("content")
-                    if role not in {"system", "developer", "user", "assistant"}:
+                    if role not in {"system", "developer", "user", "assistant", "tool"}:
                         raise ValueError(f"Unsupported chat role: {role!r}")
-                    normalized_content = normalize_message_content(content)
-                    if not isinstance(normalized_content, str) and role != "user":
-                        raise ValueError("Multimodal content parts are supported only in user messages.")
+                    if role == "tool":
+                        tool_call_id = item.get("tool_call_id")
+                        if not isinstance(tool_call_id, str) or not tool_call_id or len(tool_call_id) > 128:
+                            raise ValueError("Tool messages require a valid tool_call_id.")
+                        if not isinstance(content, str) or not content:
+                            raise ValueError("Tool messages require non-empty text content.")
+                        normalized_content = content
+                        has_tool_protocol = True
+                    elif role == "assistant" and "tool_calls" in item:
+                        tool_calls = item.get("tool_calls")
+                        if (
+                            not isinstance(tool_calls, Sequence)
+                            or isinstance(tool_calls, (str, bytes))
+                            or not tool_calls
+                            or len(tool_calls) > 16
+                        ):
+                            raise ValueError("Assistant Tool-call messages require a bounded non-empty tool_calls list.")
+                        if content not in (None, ""):
+                            raise ValueError("Assistant Tool-call messages cannot contain text content.")
+                        normalized_content = None
+                        has_tool_protocol = True
+                    else:
+                        normalized_content = normalize_message_content(content)
+                        if not isinstance(normalized_content, str) and role != "user":
+                            raise ValueError("Multimodal content parts are supported only in user messages.")
                     normalized.append((role, copy.deepcopy(normalized_content)))
+                    structured_item = {
+                        "role": role,
+                        "content": copy.deepcopy(normalized_content),
+                    }
+                    if role == "tool":
+                        structured_item["tool_call_id"] = item["tool_call_id"]
+                    if role == "assistant" and "tool_calls" in item:
+                        structured_item["tool_calls"] = copy.deepcopy(item["tool_calls"])
+                    structured.append(structured_item)
                 if not any(role == "user" for role, _ in normalized):
                     raise ValueError("Chat messages must include a user message.")
                 normalized_messages = tuple(normalized)
+                if has_tool_protocol:
+                    structured_messages = tuple(structured)
 
             if not isinstance(priority, int) or isinstance(priority, bool):
                 raise TypeError("Priority must be an integer.")
@@ -272,6 +309,7 @@ class InferenceScheduler:
                 model_name=model_name,
                 prompt=prompt,
                 messages=normalized_messages,
+                structured_messages=structured_messages,
                 priority=priority if self.priority_enabled else 0,
                 max_tokens=max_tokens,
                 temperature=temperature,
@@ -298,6 +336,7 @@ class InferenceScheduler:
             return replace(
                 request,
                 messages=copy.deepcopy(request.messages),
+                structured_messages=copy.deepcopy(request.structured_messages),
                 tools=copy.deepcopy(request.tools),
             )
 
@@ -387,6 +426,7 @@ class InferenceScheduler:
                 return replace(
                     request,
                     messages=copy.deepcopy(request.messages),
+                    structured_messages=copy.deepcopy(request.structured_messages),
                 )
 
             if request_id is not None:
@@ -463,7 +503,7 @@ class InferenceScheduler:
             self._require_running(request)
             request.phase = phase
             request.phase_updated_at = time.time()
-            return replace(request, messages=copy.deepcopy(request.messages))
+            return replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages))
 
     def _finish_model_turn_unlocked(self, model_name: str) -> None:
         """Rotate a drained model behind other models that still have queued work."""
@@ -650,7 +690,7 @@ class InferenceScheduler:
             # Return a shallow copy to prevent external modification of
             # internal scheduler state. Mutable fields such as result are
             # still shared references and must not be modified by callers.
-            return replace(self._requests[request_id], messages=copy.deepcopy(self._requests[request_id].messages))
+            return replace(self._requests[request_id], messages=copy.deepcopy(self._requests[request_id].messages), structured_messages=copy.deepcopy(self._requests[request_id].structured_messages))
 
     def list_requests(self) -> list[InferenceRequest]:
         """Return snapshots of all registered requests."""
