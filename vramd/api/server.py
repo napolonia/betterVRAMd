@@ -2779,7 +2779,6 @@ class BetterVRAMdAPI:
                         queued_execution
                         and is_chat
                         and result.tool_calls
-                        and isinstance(state.get("request_id"), int)
                     ):
                         conversation_context = (
                             original_context
