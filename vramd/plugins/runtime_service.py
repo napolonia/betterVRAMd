@@ -171,6 +171,7 @@ class PluginRuntimeService:
             "state": state.value,
             "pid": host.pid if state == PluginProcessState.RUNNING else None,
             "exit_code": host.exit_code,
+            "cleanup_pending": host.process_may_be_alive,
             "failure": "Plugin process failed. Check application logs." if host.failure else None,
         }
 
@@ -183,7 +184,7 @@ class PluginRuntimeService:
             return True
         # A failed startup/shutdown with no observed exit code is ambiguous:
         # the OS process may still exist even though transport handles closed.
-        return state == PluginProcessState.FAILED and host.exit_code is None
+        return host.process_may_be_alive
 
     def is_active(self, plugin_id: str) -> bool:
         """Return whether a plugin may still own a live process."""
@@ -211,7 +212,7 @@ class PluginRuntimeService:
             host = self._hosts.get(plugin_id)
             if host is None:
                 return {"plugin_id": plugin_id, "state": PluginProcessState.STOPPED.value,
-                        "pid": None, "exit_code": None, "failure": None}
+                        "pid": None, "exit_code": None, "cleanup_pending": False, "failure": None}
             return {"plugin_id": plugin_id, **self._snapshot_host(host)}
 
     def snapshot(self) -> dict[str, Any]:
