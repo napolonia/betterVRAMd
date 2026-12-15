@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 33: Trusted Model Tool-call Dispatch
 
-**Status:** Planned  
+**Status:** Implemented; focused validation pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 32 Chat-Turn Tool Catalog Delivery
 
@@ -20,6 +20,17 @@ This slice establishes the secure execution boundary. It does not yet implement 
 6. Preserve approval-required outcomes and Tool event IDs as structured orchestration results. If an action requires approval, stop the remaining batch so later calls do not run past an unresolved approval.
 7. Keep authorization, current availability, dependency readiness, runtime state, and durable event recording enforced by the existing invocation entrypoint.
 8. Bound orchestration work and returned payload sizes. Fail closed if request context, catalog snapshot, conversation, or event persistence is unavailable.
+
+## Implementation
+
+- Added `BetterVRAMdAPI.dispatch_model_tool_calls` as the trusted orchestration boundary.
+- The dispatcher accepts only an integer scheduler request ID, retrieves the exact private catalog and conversation context under the application lock, and fails closed if either snapshot or the persistent conversation is unavailable.
+- It validates the whole batch before dispatch: 1–16 calls, unique bounded call IDs, object arguments, finite JSON serialization, a 256 KiB argument limit, and exact catalog name resolution. Any malformed or unknown call rejects the batch before the first side effect.
+- Resolved bindings supply plugin/component/action identity. The model-facing name is never parsed for identity. The dispatcher constructs chat execution context only from the private request conversation ID.
+- Calls are invoked in model-returned order through `invoke_plugin_action`, with scheduler request correlation. That existing path rechecks current availability and authorization and records durable events.
+- Results are returned as bounded per-call outcomes. An approval-required result includes its approval request and event ID and stops the remaining batch. Runtime exceptions are logged internally and returned with a safe generic error.
+- The scheduler-backed chat SSE completion now includes `tool_results` alongside the original structured `tool_calls`. This is a one-pass dispatch only; there is no Tool-result follow-up inference loop.
+- Added `tests/test_plugin_model_tool_dispatch.py` for ordered trusted resolution, all-before-any validation, approval stop behavior, duplicate call rejection, and missing-snapshot failure.
 
 ## Security constraints
 
@@ -61,7 +72,7 @@ Add focused tests for:
 - availability/authorization failures and runtime failures remaining fail-closed;
 - bounded call count and malformed argument handling.
 
-Run only the new orchestration tests and directly affected invocation/API tests, plus compile checks for changed modules.
+Pending user-run validation. Run only the new orchestration tests and directly affected invocation/API tests, plus compile checks for changed modules.
 
 ## Exit criteria
 
