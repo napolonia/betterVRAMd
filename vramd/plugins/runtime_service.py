@@ -171,7 +171,11 @@ class PluginRuntimeService:
             "state": state.value,
             "pid": host.pid if state == PluginProcessState.RUNNING else None,
             "exit_code": host.exit_code,
-            "cleanup_pending": host.process_may_be_alive,
+            # A live process is expected while running; cleanup is pending only
+            # when the host is not healthy but the OS process may still exist.
+            "cleanup_pending": (
+                state != PluginProcessState.RUNNING and host.process_may_be_alive
+            ),
             "failure": "Plugin process failed. Check application logs." if host.failure else None,
         }
 
