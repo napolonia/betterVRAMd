@@ -769,6 +769,12 @@ The standalone seccomp enforcement primitive is now user-validated alongside the
 
 Bubblewrap 0.11.1 does not implement a --preserve-fd option. The earlier command-builder assumption was invalid and has been removed. The launcher inherits the private credential socket via subprocess.Popen(pass_fds=...); Bubblewrap forwards inherited descriptors to the command it executes. A separate pipe passed through --json-status-fd reports the sandbox command's host PID, which is then checked against SCM_CREDENTIALS. The Bubblewrap monitor PID remains the process-supervision handle and is deliberately distinct from the authenticated plugin PID. Real Bubblewrap acceptance tests are the required validation for this corrected path.
 
+### Slice 23 WSL runtime mount correction
+
+- The installed Bubblewrap 0.11.1 package does not provide `--preserve-fd`; this is now handled without requiring a newer Bubblewrap. The credential socket is inherited with `Popen(pass_fds=...)`, and `--json-status-fd` reports the sandbox command PID for kernel credential verification.
+- Ubuntu/WSL uses merged-`/usr` aliases where `/lib` and `/lib64` are symlinks into `/usr`. Since mount roots must be real directories, the builder recreates only the exact conventional aliases inside the sandbox when those host symlinks resolve to `/usr/lib` and `/usr/lib64`. It does not bind symlink roots or expose additional host paths.
+- The process-connection tests were updated to report the child PID through the inherited status descriptor. Real Bubblewrap acceptance tests must now verify the merged-`/usr` loader paths and complete handshake on WSL.
+
 ### Slice 23 implementation update: Bubblewrap filesystem view builder (user-validated)
 
 - Added `vramd/plugins/bubblewrap.py` and exported `build_bubblewrap_command` / `BubblewrapError`.
