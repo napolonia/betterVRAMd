@@ -16,8 +16,18 @@ from vramd.plugins.landlock import (
     _handled_rights,
     apply_landlock_policy,
     query_landlock_abi,
+    _syscall_number,
 )
 from vramd.plugins.sandbox_policy import FilesystemAccess, FilesystemGrant, SandboxPolicy
+
+
+
+def test_landlock_operations_use_distinct_syscall_numbers():
+    assert _syscall_number("create_ruleset") == 444
+    assert _syscall_number("add_rule") == 445
+    assert _syscall_number("restrict_self") == 446
+    with pytest.raises(ValueError, match="Unknown Landlock operation"):
+        _syscall_number("unknown")
 
 
 def test_handled_rights_follow_landlock_abi_versions():
