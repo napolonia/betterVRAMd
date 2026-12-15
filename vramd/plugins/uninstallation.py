@@ -1,0 +1,217 @@
+"""Safe application-level removal of registered plugin packages.
+
+Uninstallation never imports or executes plugin code. It uses a same-root
+quarantine rename so registry persistence can be rolled back safely.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import os
+from pathlib import Path
+import shutil
+import stat
+import uuid
+
+from .installation import _INSTALL_LOCK, _is_reparse_point
+from .registry import PluginRegistry, PluginRegistryError
+
+_UNINSTALL_PREFIX = ".bvrplugin-uninstall-"
+
+
+class PluginUninstallError(RuntimeError):
+    """A plugin uninstall could not safely complete."""
+
+    __slots__ = ("code", "plugin_id", "recovery_path")
+
+    def __init__(
+        self, code: str, message: str, *, plugin_id: str | None = None,
+        recovery_path: Path | None = None,
+    ) -> None:
+        self.code = code
+        self.plugin_id = plugin_id
+        self.recovery_path = recovery_path
+        super().__init__(message)
+
+
+@dataclass(frozen=True, slots=True)
+class PluginUninstallResult:
+    """Outcome of an uninstall after the registry commit decision."""
+
+    plugin_id: str
+    status: str
+    cleanup_path: Path | None = None
+
+
+def _identity(path: Path) -> tuple[int, int, int]:
+    info = path.lstat()
+    if _is_reparse_point(info) or not stat.S_ISDIR(info.st_mode):
+        raise OSError("path is not a real directory")
+    return info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)
+
+
+def _assert_plain_tree(root: Path) -> None:
+    """Reject links, reparse points, and special files anywhere in the tree."""
+    pending = [root]
+    while pending:
+        directory = pending.pop()
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                info = entry.stat(follow_symlinks=False)
+                if _is_reparse_point(info):
+                    raise PluginUninstallError(
+                        "unsafe_package_entry",
+                        "Installed package contains a symlink or reparse point; refusing recursive removal.",
+                    )
+                if stat.S_ISDIR(info.st_mode):
+                    pending.append(Path(entry.path))
+                elif not stat.S_ISREG(info.st_mode):
+                    raise PluginUninstallError(
+                        "unsafe_package_entry",
+                        "Installed package contains a non-regular filesystem entry; refusing removal.",
+                    )
+
+
+def _restore(quarantine: Path, destination: Path, identity: tuple[int, int, int]) -> None:
+    if destination.exists() or destination.is_symlink():
+        raise OSError("original installation path is occupied; refusing to overwrite it")
+    if _identity(quarantine) != identity:
+        raise OSError("quarantined directory identity changed; refusing to restore it")
+    os.rename(quarantine, destination)
+
+
+def _acquire_lock(root: Path) -> tuple[Path, int]:
+    lock_path = root / _INSTALL_LOCK
+    try:
+        descriptor = os.open(
+            lock_path,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0),
+            0o600,
+        )
+    except FileExistsError as exc:
+        raise PluginUninstallError("plugin_manager_busy", "Another plugin package operation is in progress.") from exc
+    except OSError as exc:
+        raise PluginUninstallError("plugin_lock_failed", "Could not acquire the plugin package operation lock.") from exc
+    return lock_path, descriptor
+
+
+def uninstall_plugin(
+    plugin_id: str,
+    managed_root: str | os.PathLike[str],
+    registry: PluginRegistry,
+) -> PluginUninstallResult:
+    """Unregister and remove one registered package without following links."""
+    try:
+        entry = registry.get_entry(plugin_id)
+    except PluginRegistryError as exc:
+        raise PluginUninstallError(exc.code, str(exc), plugin_id=plugin_id) from exc
+    if entry is None:
+        raise PluginUninstallError("not_registered", "Plugin is not registered as installed.", plugin_id=plugin_id)
+
+    root = Path(managed_root).expanduser().absolute()
+    try:
+        root_info = root.lstat()
+    except FileNotFoundError:
+        try:
+            registry.unregister_installation(plugin_id)
+        except Exception as exc:
+            raise PluginUninstallError(
+                "registry_update_failed", "The missing installation could not be removed from the registry.",
+                plugin_id=plugin_id,
+            ) from exc
+        return PluginUninstallResult(plugin_id, "removed_missing")
+
+    if _is_reparse_point(root_info) or not stat.S_ISDIR(root_info.st_mode):
+        raise PluginUninstallError("unsafe_managed_root", "Managed plugin root must be a real, non-linked directory.", plugin_id=plugin_id)
+
+    lock_path, lock_descriptor = _acquire_lock(root)
+    try:
+        # Re-read after acquiring the shared install/uninstall lock.
+        try:
+            entry = registry.get_entry(plugin_id)
+        except PluginRegistryError as exc:
+            raise PluginUninstallError(exc.code, str(exc), plugin_id=plugin_id) from exc
+        if entry is None:
+            raise PluginUninstallError("not_registered", "Plugin is not registered as installed.", plugin_id=plugin_id)
+
+        destination = root / entry.install_dir
+        try:
+            identity = _identity(destination)
+        except FileNotFoundError:
+            try:
+                registry.unregister_installation(plugin_id)
+            except Exception as exc:
+                raise PluginUninstallError(
+                    "registry_update_failed", "The missing installation could not be removed from the registry.",
+                    plugin_id=plugin_id,
+                ) from exc
+            return PluginUninstallResult(plugin_id, "removed_missing")
+        except OSError as exc:
+            raise PluginUninstallError(
+                "unsafe_installation", "Registered installation is not a safe real directory.",
+                plugin_id=plugin_id,
+            ) from exc
+
+        _assert_plain_tree(destination)
+        quarantine = root / f"{_UNINSTALL_PREFIX}{plugin_id}-{uuid.uuid4().hex}"
+        try:
+            os.rename(destination, quarantine)
+        except OSError as exc:
+            raise PluginUninstallError(
+                "quarantine_failed", "Could not move the package into its private uninstall quarantine.",
+                plugin_id=plugin_id,
+            ) from exc
+
+        try:
+            if _identity(quarantine) != identity:
+                raise OSError("quarantined directory identity changed during rename")
+            _assert_plain_tree(quarantine)
+        except Exception as exc:
+            try:
+                _restore(quarantine, destination, identity)
+            except Exception as restore_error:
+                raise PluginUninstallError(
+                    "recovery_required",
+                    f"Package was quarantined but could not be safely restored: {restore_error}",
+                    plugin_id=plugin_id, recovery_path=quarantine,
+                ) from exc
+            if isinstance(exc, PluginUninstallError):
+                raise
+            raise PluginUninstallError("unsafe_installation", "Package changed during quarantine; uninstall was aborted.", plugin_id=plugin_id) from exc
+
+        try:
+            removed = registry.unregister_installation(plugin_id)
+            if not removed:
+                raise PluginRegistryError("not_registered", "Plugin registry entry disappeared during uninstall.")
+        except Exception as registry_error:
+            try:
+                _restore(quarantine, destination, identity)
+            except Exception as restore_error:
+                raise PluginUninstallError(
+                    "recovery_required",
+                    f"Registry update failed and the package could not be restored: {restore_error}",
+                    plugin_id=plugin_id, recovery_path=quarantine,
+                ) from registry_error
+            raise PluginUninstallError(
+                "registry_update_failed", "Registry update failed; the package was restored.",
+                plugin_id=plugin_id,
+            ) from registry_error
+
+        # Registry removal is committed. A cleanup failure must not resurrect
+        # the registry record; expose the quarantine path for later recovery.
+        try:
+            if _identity(quarantine) != identity:
+                raise OSError("quarantined directory identity changed before cleanup")
+            _assert_plain_tree(quarantine)
+            shutil.rmtree(quarantine)
+        except Exception:
+            return PluginUninstallResult(plugin_id, "removed_cleanup_pending", quarantine)
+        return PluginUninstallResult(plugin_id, "removed")
+    finally:
+        os.close(lock_descriptor)
+        try:
+            lock_path.unlink()
+        except OSError:
+            pass
+
+
+__all__ = ["PluginUninstallError", "PluginUninstallResult", "uninstall_plugin"]
