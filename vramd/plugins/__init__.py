@@ -3,6 +3,7 @@ from .linux_sandbox import LinuxSandboxCapabilities, LinuxSandboxProbeError, pro
 from .landlock import LandlockError, apply_landlock_policy, query_landlock_abi
 from .seccomp import SeccompError, apply_seccomp_policy
 from .bubblewrap import BubblewrapError, build_bubblewrap_command
+from .sandbox_bootstrap import SandboxBootstrapError, build_sandbox_bootstrap_argv
 from .unix_credential_channel import (
     UnixCredentialChannelError,
     UnixPluginCredentialChannel,
@@ -140,6 +141,8 @@ __all__ = [
     "apply_seccomp_policy",
     "BubblewrapError",
     "build_bubblewrap_command",
+    "SandboxBootstrapError",
+    "build_sandbox_bootstrap_argv",
     "UnixCredentialChannelError",
     "UnixPluginCredentialChannel",
     "announce_unix_credential_channel",
