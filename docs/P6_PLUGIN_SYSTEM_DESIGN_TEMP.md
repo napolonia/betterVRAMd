@@ -698,3 +698,12 @@ User-run validation on 2026-12-15: `tests/test_plugin_integration_config.py test
 - Both platforms require a transactional pre-exec setup, independent verification of applied restrictions, descendant cleanup, and a process-bound private credential endpoint. No normal subprocess fallback is allowed.
 - Acceptance tests must prove actual OS denials and process-tree cleanup; mocks and command-line inspection are insufficient.
 - Slice 22 is a design draft. It does not implement a launcher or authorize plugin execution. Target-environment review and actual OS implementation remain outstanding.
+
+
+### Slice 23: Linux sandbox capability probe (implementation awaiting validation)
+
+- Added `vramd/plugins/linux_sandbox.py` and exported `LinuxSandboxCapabilities`, `LinuxSandboxProbeError`, and `probe_linux_sandbox`.
+- The probe validates a trusted Bubblewrap executable, executes a bounded namespace/mount smoke test using only `/usr/bin/true`, queries the Landlock ABI through the runtime syscall interface, checks that libseccomp can be loaded, and discovers cgroup v2 controllers.
+- The readiness flag is deliberately strict: it requires Linux, Bubblewrap, a passing namespace test, Landlock ABI 1+, and loadable libseccomp.
+- This is prerequisite detection only. It does not launch plugins or claim any restrictions are enforced. The actual seccomp/Landlock policy application, filesystem view, process transport, credential IPC, and OS-denial tests remain outstanding.
+- Focused validation command: `.venv/bin/python -m pytest tests/test_plugin_linux_sandbox.py -q`; user result pending.
