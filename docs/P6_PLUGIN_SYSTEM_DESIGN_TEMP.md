@@ -106,7 +106,7 @@ This is the working checklist for the major P6 tasks. Check items off when the w
 
 ### Plugin foundation
 - [x] Define and implement the plugin package format, manifest validation, safe inspection, and local installation. Manifest v1, non-extracting `.bvrplugin` inspection, and staged installation into the managed plugin directory are complete in Slices 01–03.
-- [x] Implement the installed-plugin registry and transactional install-and-register operation. Slice 04 adds strict atomic registry persistence, registered/broken/orphan discovery, rollback-safe installation plus registration, and minimal API listing/lookup/install endpoints. User validation: 94 core tests passed and 3 focused API tests passed. The old descriptor catalog was removed; Toolbox UI remains deferred.
+- [x] Implement the installed-plugin registry and transactional install-and-register operation. Slice 04 adds strict atomic registry persistence, registered/broken/orphan discovery, rollback-safe installation plus registration, and minimal API listing/lookup/install endpoints. User validation: 94 core tests passed and 3 focused API tests passed. The old descriptor catalog was removed. Slice 38 replaces the obsolete descriptor-only screen with installed-plugin discovery, package install/uninstall, explicit runtime controls, global Tool availability, and per-chat activation UI; online catalogue and full Integration management remain deferred.
 - [x] Implement safe package uninstallation. Slice 05 adds a quarantine-based uninstall transaction, shared install/uninstall lock, safe rollback on registry failure, explicit cleanup-pending/recovery states, quarantine discovery, and `DELETE /v1/plugins/{plugin_id}`. User validation: 106 focused foundation/service tests and 4 focused plugin API tests passed.
 - [x] Implement ordinary per-plugin configuration storage. Slice 06 adds isolated JSON files outside the package/registry, strict bounded JSON validation, atomic writes, private permissions, safe path checks, and `GET`/`PUT /v1/plugins/{plugin_id}/config`. Configuration is retained when a plugin is uninstalled; this is ordinary non-secret configuration only, not credential storage. User validation: 16 configuration-store tests and 6 focused plugin API tests passed.
 - [x] Implement plugin configuration storage, safe package removal, and explicit retained-data choices. Slices 05, 06, and 08 cover package uninstall, ordinary configuration persistence, and post-uninstall retain/delete behavior respectively. Plugin package updates are complete in Slice 09 and preserve configuration/credentials; configuration schema/migration remains outstanding.
@@ -133,14 +133,14 @@ This is the working checklist for the major P6 tasks. Check items off when the w
 ### Initial Tools and chat flow
 - [ ] Implement the initial web-search Tool and its Integration.
 - [ ] Implement workspace-restricted read-only file access.
-- [ ] Implement global Tool availability and per-chat activation through the chat Tools controls.
+- [x] Implement global Tool availability and per-chat activation through the chat Tools controls. Slice 27 supplies the persisted enforcement; Slice 38 exposes the separate global and chat controls in the WebUI.
 - [ ] Implement model-driven Tool invocation through the shared invocation path. Slice 30 implements structured model Tool-call transport; subsequent orchestration must route calls through the existing trusted dispatch path.
-- [ ] Implement approval handling and enforcement before protected actions execute.
-- [ ] Display Tool activity and expandable raw results as first-class conversation events.
+- [x] Implement approval handling and enforcement before protected actions execute. Slices 26 and 35 provide authorization and approval resolution; Slice 37 renders approval controls and resumes the paused chat through Slice 36.
+- [x] Display Tool activity and expandable raw results as first-class conversation events. Slice 37 renders durable events and safe collapsed payloads in chat/history.
 - [x] Persist Tool events and handle restart/interruption without automatic re-execution. Slice 28 adds bounded lifecycle persistence and startup interruption recovery; Slice 29 wires event creation and lifecycle updates around trusted action dispatch; model-driven orchestration remains outstanding.
 
 ### Toolbox and user experience
-- [ ] Implement plugin discovery, installation, and management in Toolbox.
+- [x] Implement installed-plugin discovery, package installation/uninstallation, and runtime management in Toolbox. Slice 38 connects the WebUI to the installed-plugin APIs; an online catalogue remains deferred.
 - [ ] Implement global Tool and Integration configuration.
 - [ ] Make component dependencies, readiness, and effective permissions understandable.
 - [ ] Implement review and revocation of remembered approvals.
@@ -967,3 +967,18 @@ Slice 35 will connect explicit user decisions to the durable `awaiting_approval`
 ### Slice 36 plan: resume chat after Tool approval
 
 Slice 36 captures the exact server-owned loop state when a Tool call pauses for approval. Allow once or Remember will resolve the exact durable Tool event and return an opaque, single-use continuation handle. A dedicated streaming continuation endpoint will claim that handle, append the approved Tool result to the original assistant Tool-call protocol message, build a fresh Tool catalog/request snapshot, and resume the same bounded turn. Deny never resumes. Continuation state is bounded and expiring in memory; process restart invalidates it rather than reconstructing executable state from client input. Full plan: `docs/P6_IMPLEMENTATION_SLICE_36_TEMP.md`.
+
+
+### Slice 38 reconciliation: operational Plugin Toolbox
+
+- Replaced the retired descriptor-only Tools / Plugins placeholder with a real installed-plugin Toolbox.
+- Toolbox now displays installed package identity/status, declared components and actions, plugin process state, and runtime readiness.
+- Added validated package upload, explicit process Start / Stop, and safe Uninstall controls using the existing API contracts.
+- Added global Tool availability controls separately from per-chat activation in Configure → Tools. These controls do not grant action approval.
+- Updated the mock fixture README and Toolbox instructions so the primary manual test path uses the WebUI and the normal chat pipeline. The existing CLI activation helper remains an optional fallback.
+- Added focused static contract coverage in `tests/test_webui_toolbox.js`.
+- Implementation commits: `34faa31`, `5bec498`, `c0f1780`, `ef71b77`, `7d3e2e0`, `879ea31`.
+- Local validation and browser/WSL end-to-end testing remain pending.
+- This slice does not introduce automatic plugin process startup/restart, bypass action approval, or close the remaining Integration readiness/configuration work.
+
+**Result:** The existing plugin backend can now be operated through the WebUI, and the mock fixture has a documented end-to-end chat test path. Slice 38 is implemented but not yet user-validated.
