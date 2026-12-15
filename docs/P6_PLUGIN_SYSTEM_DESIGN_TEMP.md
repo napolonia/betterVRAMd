@@ -671,7 +671,7 @@ User-run validation on 2026-12-15: `tests/test_plugin_integration_config.py test
 ### Slice 20: Sandbox policy model and launcher handoff
 
 - `vramd.plugins.sandbox_policy` defines immutable filesystem grants, network/process/environment/system/device/clipboard/desktop capabilities, and optional resource limits.
-- The restrictive baseline grants read-only access to the installed package and application workspace, read/write access to the plugin's own data directory, and denies network, process execution, environment variables, system information, device access, clipboard, and desktop automation.
+- The restrictive baseline grants read-only access to the installed package and read/write access to the plugin's own data/private workspace. It does not grant application-workspace access by default; a component that needs it must receive a separate explicit read-only grant. Network, process execution, environment variables, system information, device access, clipboard, and desktop automation are denied.
 - Per-plugin overrides use `None` to inherit the current global default; explicit false/empty values remain explicit. Removing an override restores inheritance.
 - `PluginProcessHost` passes the complete resolved `SandboxPolicy` to `SandboxedPluginLauncher.launch(plugin_id, policy)`. When no policy is supplied, the host uses a deny-all policy. Invalid policy objects are rejected before launch.
 - This is not enforcement. The policy model does not mount/open filesystem paths, constrain networking/processes, sanitize an OS process environment, or apply resource limits. A production backend must enforce every granted and denied capability before process creation and fail closed if any required control is unavailable.
