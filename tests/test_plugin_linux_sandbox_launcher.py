@@ -274,7 +274,7 @@ def test_launcher_rejects_cgroup_limits_without_delegated_root(tmp_path, monkeyp
     from vramd.plugins.sandbox_policy import SandboxPolicy, SandboxResourceLimits
 
     bwrap = tmp_path / "bwrap"
-    bwrap.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+    bwrap.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     bwrap.chmod(0o700)
     context, policy = _context(tmp_path)
     limited = SandboxPolicy(
