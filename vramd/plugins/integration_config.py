@@ -133,7 +133,16 @@ def _validate_value(value: Any, depth: int) -> None:
         for key, item in value.items():
             if not isinstance(key, str):
                 raise IntegrationConfigError("invalid_config", "Configuration keys must be strings.")
-            _validate_value({key: item}, depth)
+            normalized = key.casefold().replace("-", "_")
+            if (
+                any(part in normalized for part in _SECRET_KEY_PARTS)
+                or normalized in {"token", "credential", "credentials", "authorization", "client_secret"}
+            ):
+                raise IntegrationConfigError(
+                    "secret_in_plaintext_config",
+                    "Secret values must use the secure credential store, not Integration configuration.",
+                )
+            _validate_value(item, depth + 1)
         return
     raise IntegrationConfigError("invalid_config", "Integration configuration must contain JSON values.")
 
