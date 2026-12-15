@@ -12,7 +12,7 @@ Define the scope, architecture, security model, user experience, and implementat
 
 ## Existing foundation
 
-The current application has a Tools / Plugins UI and a declarative catalog with dormant permission configuration. It does **not** currently provide executable tools, external connections, package installation, or model-initiated tool execution.
+The current application has a Tools / Plugins UI placeholder. The P6 plugin foundation now includes manifest validation, safe `.bvrplugin` inspection, staged local package installation, an installed-plugin registry, read-only installed-package discovery, and transactional install-and-register through the API. It does **not** yet provide executable tools, external connections, plugin activation, or model-initiated tool execution. The existing Tools / Plugins UI remains a placeholder and has not yet been adapted to the new installed-plugin API.
 
 P6 design must account for the existing foundation rather than assume a blank slate.
 
@@ -106,7 +106,7 @@ This is the working checklist for the major P6 tasks. Check items off when the w
 
 ### Plugin foundation
 - [x] Define and implement the plugin package format, manifest validation, safe inspection, and local installation. Manifest v1, non-extracting `.bvrplugin` inspection, and staged installation into the managed plugin directory are complete in Slices 01–03.
-- [ ] Implement the installed-plugin registry and transactional install-and-register operation (Slice 04 in progress).
+- [x] Implement the installed-plugin registry and transactional install-and-register operation. Slice 04 adds strict atomic registry persistence, registered/broken/orphan discovery, rollback-safe installation plus registration, and minimal API listing/lookup/install endpoints. User validation: 94 core tests passed and 3 focused API tests passed. The old descriptor catalog was removed; Toolbox UI remains deferred.
 - [ ] Implement plugin configuration, update, removal, and retained-data choices.
 - [ ] Implement the plugin process boundary and lifecycle management.
 - [ ] Implement component discovery, dependency resolution, and shared Integration lifecycle.
@@ -454,3 +454,13 @@ This reconciliation does not mark installation or runtime work complete. Local i
 P6 Slice 03 has been reconciled with the master design. Local package installation is implemented through `install_package(source_path, managed_root)`: it revalidates the package from one open source handle, materializes only the inspected inventory into a private staging directory, checks written sizes and CRC-32 values, serializes cooperating installers with a per-root exclusive lock, and commits by same-volume directory rename. Existing plugin IDs are rejected; failed installs clean up only their own staging directory and lock. The original package remains untouched. The installer is filesystem-only and does not register, enable, import, launch, or execute plugin code. `default_plugin_root()` supplies Windows LocalAppData and Linux XDG data locations. User-run focused validation passed: installer, package, manifest, and catalog tests — **75 passed in 0.49s**.
 
 This completes local package installation only. Plugin configuration, updates/removal, process isolation and lifecycle, component discovery/dependency resolution, Integration/MCP infrastructure, permissions/sandbox enforcement, Toolbox UI, and end-to-end chat execution remain outstanding. Cross-platform behavior beyond the user's current test environment still requires validation. Package signing, provenance, online distribution, and manifest-declared payload hashes remain deferred.
+
+## Slice reconciliation — 2026-12-15
+
+P6 Slice 04 has been implemented, user-validated, and reconciled with this master design. The old declarative `PluginCatalog` and its placeholder permission-grant semantics have been removed. The installed-plugin registry is stored separately from plugin payloads in the application configuration directory as `installed_plugins.json`, with schema version 1, strict JSON/schema validation, bounded reads, safe path/file checks, atomic writes, private POSIX permissions, and deterministic records. Registry entries retain only plugin ID, installed version, relative install directory, and UTC installation timestamp; validated installed manifests remain authoritative for plugin metadata.
+
+Read-only discovery validates registered directories and manifests, matches manifest identity/version to registry entries, reports missing or invalid registrations as broken, and reports unregistered package directories as orphans. It does not silently adopt, delete, or repair them. The application-level `install_and_register()` operation preflights package identity, rejects registered/existing IDs, installs through the Slice 03 safe installer, verifies the committed directory identity, and rolls back only the directory it created if registry registration fails. It does not import, activate, launch, or execute plugin code.
+
+The minimal API now exposes `GET /v1/plugins`, `GET /v1/plugins/{plugin_id}`, and `POST /v1/plugins/install`. Package upload currently uses a bounded Base64 JSON body with a 16 MiB decoded-package limit. The old descriptor creation, enable/permission update, and deletion placeholder routes are no longer supported. The existing Tools / Plugins WebUI is still a placeholder and must be redesigned before it can manage installed plugins; this remains deferred rather than being folded into Slice 04.
+
+User-run validation on 2026-12-15: **94 passed in 1.12s** across manifest, package, installation, registry, discovery, and transaction tests; **3 passed, 173 deselected in 14.62s** for focused plugin API tests in `tests/test_api_server.py`. Cross-platform validation outside the user's current environment remains outstanding. Plugin enable/disable, update/uninstall, process isolation, execution, permissions, sandboxing, Integrations/MCP, and Toolbox UI remain future work.
