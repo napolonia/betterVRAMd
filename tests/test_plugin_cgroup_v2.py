@@ -105,7 +105,7 @@ def test_resource_scope_applies_limits_and_cleans_empty_leaf(tmp_path, monkeypat
 
     def rmdir_as_cgroupfs(directory):
         if directory == scope.path:
-            for name in ("memory.max", "pids.max", "cgroup.procs"):
+            for name in ("memory.max", "pids.max", "cgroup.procs", "cgroup.kill"):
                 control = directory / name
                 if control.exists():
                     control.unlink()
