@@ -10,6 +10,17 @@ from .host import (
     SandboxedPluginLauncher,
 )
 
+from .integrations import (
+    IntegrationError,
+    IntegrationInUseError,
+    IntegrationInstance,
+    IntegrationInstanceRef,
+    IntegrationSelection,
+    IntegrationUsageTracker,
+    resolve_integration_selection,
+    validate_integration_instances,
+)
+
 from .components import (
     ComponentCatalog,
     ComponentCatalogError,
@@ -70,6 +81,14 @@ from .validation import (
 )
 
 __all__ = [
+    "IntegrationError",
+    "IntegrationInUseError",
+    "IntegrationInstance",
+    "IntegrationInstanceRef",
+    "IntegrationSelection",
+    "IntegrationUsageTracker",
+    "resolve_integration_selection",
+    "validate_integration_instances",
     "ComponentCatalog",
     "ComponentCatalogError",
     "ComponentRecord",
