@@ -669,8 +669,7 @@ class LlamaCppBackend(InferenceBackend):
                         state["completion_tokens"] = completion_count
                 timings = event_data.get("timings")
                 if isinstance(timings, dict):
-                    raw_tool_calls = message.get("tool_calls", [])
-            generation_rate = timings.get("predicted_per_second")
+                    generation_rate = timings.get("predicted_per_second")
                     if (
                         isinstance(generation_rate, (int, float))
                         and not isinstance(generation_rate, bool)
@@ -761,7 +760,10 @@ class LlamaCppBackend(InferenceBackend):
                 raise InferenceRequestError(
                     "llama.cpp chat-completion response did not contain a message."
                 )
-            text = message.get("content")
+            raw_tool_calls = message.get("tool_calls", [])
+            text = message.get("content", "")
+            if text is None and raw_tool_calls:
+                text = ""
             if not isinstance(text, str):
                 raise InferenceRequestError(
                     "llama.cpp chat-completion response did not contain text content."
