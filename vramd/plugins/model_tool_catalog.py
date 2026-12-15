@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import secrets
+from copy import deepcopy
 from typing import Any, Iterable, Mapping
 
 from .action_authorization import ActionAuthorizationError
@@ -144,8 +145,8 @@ def build_model_tool_catalog(
                     "type": "function",
                     "function": {
                         "name": function_name,
-                        "description": description,
-                        "parameters": dict(schema),
+                        "description": f"{action_name}: {description}",
+                        "parameters": deepcopy(dict(schema)),
                     },
                 })
                 bindings[function_name] = ModelToolBinding(
