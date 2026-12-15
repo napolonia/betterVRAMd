@@ -91,7 +91,9 @@ def test_concrete_launcher_builds_bootstrap_with_inherited_credential_and_status
     assert "--preserve-fd" not in command
     assert command[-7] == "-c"
     assert "apply_landlock_policy(policy)" in command[-6]
-    assert "apply_seccomp_policy(policy)" in command[-6]
+    assert "load_seccomp_library()" in command[-6]
+    assert "apply_seccomp_policy(" in command[-6]
+    assert "library=seccomp_library" in command[-6]
     assert command[-1] == "17"
     assert "--unshare-net" in command
     assert "--ro-bind" in command
