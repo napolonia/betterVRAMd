@@ -1,4 +1,5 @@
 from .runtime import PluginLaunchSpec, PluginRuntimeError, resolve_plugin_launch_spec
+from .cgroup_v2 import CgroupV2Error, CgroupV2ResourceScope, build_cgroup_exec_wrapper
 from .linux_sandbox import LinuxSandboxCapabilities, LinuxSandboxProbeError, probe_linux_sandbox
 from .linux_launcher import LinuxPluginLaunchError, LinuxPluginProcess, spawn_bubblewrap_plugin
 from .linux_sandbox_launcher import (
@@ -138,6 +139,9 @@ __all__ = [
     "PluginLaunchSpec",
     "PluginRuntimeError",
     "resolve_plugin_launch_spec",
+    "CgroupV2Error",
+    "CgroupV2ResourceScope",
+    "build_cgroup_exec_wrapper",
     "LinuxSandboxCapabilities",
     "LinuxSandboxProbeError",
     "probe_linux_sandbox",
