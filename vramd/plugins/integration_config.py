@@ -375,26 +375,30 @@ class IntegrationConfigStore:
             return record
 
     def remove_instance(self, ref: IntegrationInstanceRef) -> bool:
-        self.usage_tracker.ensure_removable(ref)
-        with self._lock:
-            data = self._read()
-            existing = [self._instance_record(item) for item in data["instances"]]
-            kept = [item for item in existing if item.instance.ref != ref]
-            if len(kept) == len(existing):
-                return False
-            data["instances"] = [
-                {"ref": _ref_data(item.instance.ref), "integration_type": item.instance.integration_type,
-                 "enabled": item.instance.enabled, "config": item.config}
-                for item in kept
-            ]
-            data["global_selections"] = [
-                item for item in data["global_selections"] if _instance_ref(item["instance"]) != ref
-            ]
-            data["chat_overrides"] = [
-                item for item in data["chat_overrides"] if _instance_ref(item["instance"]) != ref
-            ]
-            self._write(data)
-            return True
+        def remove() -> bool:
+            with self._lock:
+                data = self._read()
+                existing = [self._instance_record(item) for item in data["instances"]]
+                kept = [item for item in existing if item.instance.ref != ref]
+                if len(kept) == len(existing):
+                    return False
+                data["instances"] = [
+                    {"ref": _ref_data(item.instance.ref), "integration_type": item.instance.integration_type,
+                     "enabled": item.instance.enabled, "config": item.config}
+                    for item in kept
+                ]
+                data["global_selections"] = [
+                    item for item in data["global_selections"] if _instance_ref(item["instance"]) != ref
+                ]
+                data["chat_overrides"] = [
+                    item for item in data["chat_overrides"] if _instance_ref(item["instance"]) != ref
+                ]
+                self._write(data)
+                return True
+
+        # The usage lock remains held throughout the store transaction, so an
+        # operation cannot acquire a lease between the in-use check and removal.
+        return self.usage_tracker.run_if_unused(ref, remove)
 
     @staticmethod
     def _selection_key(tool: ComponentRef, integration: ComponentRef) -> dict[str, str]:
