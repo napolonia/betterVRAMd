@@ -130,7 +130,9 @@ policy = SandboxPolicy(
 )
 
 from vramd.plugins.landlock import apply_landlock_policy
-from vramd.plugins.seccomp import apply_seccomp_policy, verify_single_threaded_bootstrap
+from vramd.plugins.seccomp import (
+    apply_seccomp_policy, load_seccomp_library, verify_single_threaded_bootstrap
+)
 from vramd.plugins.unix_credential_channel import announce_unix_credential_channel
 
 # Load all trusted bootstrap modules before installing irreversible controls.
@@ -142,13 +144,18 @@ endpoint = socket.socket(fileno=fd)
 # Verify the bootstrap is single-threaded while procfs task metadata is still
 # readable. Landlock intentionally removes access to /proc/self/task.
 verify_single_threaded_bootstrap()
+# ctypes.util.find_library may invoke a compiler and create temporary files.
+# Resolve and load libseccomp before Landlock removes write access to /tmp.
+seccomp_library = load_seccomp_library()
 apply_landlock_policy(policy)
 
 # Complete the one-time trusted-process handshake before seccomp removes
 # socket metadata and creation operations. No plugin code has run at this point.
 announce_unix_credential_channel(endpoint, plugin_id)
 
-apply_seccomp_policy(policy, thread_state_verified=True)
+apply_seccomp_policy(
+    policy, thread_state_verified=True, library=seccomp_library
+)
 os.environ["BVR_CREDENTIAL_FD"] = str(fd)
 sys.argv = [entrypoint]
 runpy.run_path(entrypoint, run_name="__main__")
