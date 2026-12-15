@@ -650,7 +650,7 @@
       for (const id of toolboxSections) {
         byId(id).hidden = id !== activeViewAnchor;
       }
-      byId("toolbox-test-guide").hidden = activeViewAnchor !== "tools-install";
+      byId("toolbox-direct-test").hidden = activeViewAnchor !== "tools-install";
       byId("tools-page-title").textContent = ({
         "tools-install": "Install plugin",
         "tools-installed": "Installed plugins",
@@ -1940,6 +1940,7 @@
       pluginRuntimeSnapshot = runtimeState;
       renderInstalledPlugins(pluginList, runtimeState);
       renderGlobalToolAvailability(tools.data || []);
+      renderDirectPluginTest();
       const runtimeBadge = byId("plugins-runtime-state");
       runtimeBadge.textContent = !runtimeState.enabled ? "Disabled"
         : runtimeState.available ? "Ready" : "Unavailable";
