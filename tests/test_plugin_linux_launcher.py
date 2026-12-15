@@ -14,7 +14,7 @@ from vramd.plugins.linux_launcher import (
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux Unix credential transport required")
-def test_spawn_transaction_inherits_only_child_endpoint_and_authenticates_pid():
+def test_spawn_transaction_inherits_credential_fd_and_authenticates_reported_child_pid():
     source = (
         "import json, os, socket, sys, time; "
         "endpoint = socket.socket(fileno=int(sys.argv[1])); "
