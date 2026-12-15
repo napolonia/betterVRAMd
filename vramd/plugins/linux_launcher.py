@@ -33,7 +33,7 @@ class LinuxPluginProcess:
 
     def cleanup_resources(self) -> None:
         if self.resource_scope is not None:
-            self.resource_scope.cleanup()
+            self.resource_scope.cleanup_after_exit()
 
     @property
     def pid(self) -> int:
