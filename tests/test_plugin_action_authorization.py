@@ -39,6 +39,15 @@ def _service(tmp_path, manifest=None, **kwargs):
     return service, store, current
 
 
+def test_scope_ids_accept_uuid_values_that_begin_with_a_digit(tmp_path):
+    scope_id = "4f6c2b9e-6a13-4e8d-a5f0-8d9c2b1a7e63"
+    context = ActionExecutionContext("chat", scope_id, True, True)
+    store = ActionApprovalStore(tmp_path / "approvals.sqlite3")
+
+    assert context.scope_id == scope_id
+    assert store.list_for_scope("chat", scope_id) == []
+
+
 def test_actions_require_approval_by_default_even_with_no_declared_permissions(tmp_path):
     service, _store, manifest = _service(tmp_path, _manifest([]))
     decision = service.request("sample.plugin", "sample.tool", "read", _context())
