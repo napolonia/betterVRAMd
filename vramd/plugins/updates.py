@@ -14,6 +14,7 @@ import stat
 import uuid
 
 from .installation import (
+    PackageInstallationError,
     _INSTALL_LOCK,
     _create_staging_directory,
     _is_reparse_point,
@@ -205,9 +206,17 @@ def update_plugin_package(
                 except OSError as exc:
                     raise PluginUpdateError("unsafe_installation", "Installed package is not a safe directory tree.", plugin_id=plugin_id) from exc
 
-                staging = _create_staging_directory(root)
-                source_stream.seek(0)
-                _materialize(source_stream, staging, inspection.files, plugin_id)
+                try:
+                    staging = _create_staging_directory(root)
+                    source_stream.seek(0)
+                    _materialize(source_stream, staging, inspection.files, plugin_id)
+                except PackageInstallationError as exc:
+                    code = (
+                        "staging_failed"
+                        if exc.code in {"staging_unavailable", "unsafe_staging_directory"}
+                        else f"package_{exc.code}"
+                    )
+                    raise PluginUpdateError(code, str(exc), plugin_id=plugin_id) from exc
 
                 quarantine = None
                 for _ in range(8):
