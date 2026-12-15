@@ -135,11 +135,13 @@ from vramd.plugins.unix_credential_channel import announce_unix_credential_chann
 
 # Load all trusted bootstrap modules before installing irreversible controls.
 # Plugin code itself is not imported or executed until both controls succeed.
+# Wrap the inherited descriptor before seccomp blocks socket metadata operations.
+fd = int(credential_fd)
+endpoint = socket.socket(fileno=fd)
+
 apply_landlock_policy(policy)
 apply_seccomp_policy(policy)
 
-fd = int(credential_fd)
-endpoint = socket.socket(fileno=fd)
 announce_unix_credential_channel(endpoint, plugin_id)
 os.environ["BVR_CREDENTIAL_FD"] = str(fd)
 sys.argv = [entrypoint]
