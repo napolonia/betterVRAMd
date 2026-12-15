@@ -162,7 +162,24 @@ def uninstall_plugin(
                 "package_inspection_failed", "Installed package contents could not be safely inspected.",
                 plugin_id=plugin_id,
             ) from exc
-        quarantine = root / f"{_UNINSTALL_PREFIX}{plugin_id}-{uuid.uuid4().hex}"
+        quarantine: Path | None = None
+        for _attempt in range(8):
+            candidate = root / f"{_UNINSTALL_PREFIX}{plugin_id}-{uuid.uuid4().hex}"
+            try:
+                candidate.lstat()
+            except FileNotFoundError:
+                quarantine = candidate
+                break
+            except OSError as exc:
+                raise PluginUninstallError(
+                    "quarantine_unavailable", "Could not safely inspect a quarantine destination.",
+                    plugin_id=plugin_id,
+                ) from exc
+        if quarantine is None:
+            raise PluginUninstallError(
+                "quarantine_collision", "Could not allocate a unique uninstall quarantine name.",
+                plugin_id=plugin_id,
+            )
         try:
             os.rename(destination, quarantine)
         except OSError as exc:
