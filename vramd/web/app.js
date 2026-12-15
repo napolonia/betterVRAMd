@@ -3955,6 +3955,181 @@
     identityNode.hidden = parts.length === 0;
   }
 
+  function renderToolEventNode(event, {approvalRequest = null, onDecision = null, readOnly = true} = {}) {
+    if (!event || typeof event !== "object" || typeof event.id !== "string") return null;
+    const node = addText(document.createElement("div"), "section", "", "chat-tool-event");
+    node.dataset.toolEventId = event.id;
+    node.dataset.toolEventStatus = String(event.status || "unknown");
+    const header = addText(node, "div", "", "chat-tool-event-header");
+    const identity = [event.component_id, event.action_id].filter(
+      (value) => typeof value === "string" && value
+    ).join(" · ") || "Tool action";
+    addText(header, "strong", identity, "chat-tool-event-title");
+    addText(header, "span", String(event.status || "unknown").replaceAll("_", " "), "chat-tool-event-status");
+    if (typeof event.plugin_id === "string") {
+      addText(node, "small", "Plugin: " + event.plugin_id, "chat-tool-event-plugin");
+    }
+    const payload = (value) => {
+      if (value == null) return "";
+      let rendered;
+      try {
+        rendered = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+      } catch {
+        rendered = "[Payload unavailable]";
+      }
+      if (typeof rendered !== "string") rendered = String(rendered);
+      return rendered.length > 16000
+        ? rendered.slice(0, 16000) + "\\n[Display truncated]"
+        : rendered;
+    };
+    for (const [label, value] of [
+      ["Arguments", event.arguments],
+      ["Result", event.result],
+      ["Error", event.error],
+    ]) {
+      if (value == null) continue;
+      const details = addText(node, "details", "", "chat-tool-event-payload");
+      addText(details, "summary", label);
+      addText(details, "pre", payload(value), "chat-tool-event-json");
+    }
+    if (
+      !readOnly
+      && event.status === "awaiting_approval"
+      && approvalRequest
+      && approvalRequest.tool_event_id === event.id
+      && typeof approvalRequest.request_id === "string"
+      && typeof onDecision === "function"
+    ) {
+      const card = addText(node, "div", "", "chat-tool-approval");
+      addText(card, "strong", "Approval required", "chat-tool-approval-title");
+      addText(card, "p", "This action is waiting for your decision. Review its arguments above before allowing it.", "chat-tool-approval-copy");
+      const actions = addText(card, "div", "", "chat-tool-approval-actions");
+      const choices = [
+        ["Allow once", "allow_once"],
+        ["Always allow in this chat", "remember"],
+        ["Deny", "deny"],
+      ];
+      for (const [label, decision] of choices) {
+        const button = addText(actions, "button", label, decision === "deny"
+          ? "chat-tool-approval-button danger" : "chat-tool-approval-button");
+        button.type = "button";
+        button.addEventListener("click", async () => {
+          if (actions.dataset.busy === "true") return;
+          actions.dataset.busy = "true";
+          actions.querySelectorAll("button").forEach((item) => { item.disabled = true; });
+          button.textContent = decision === "deny" ? "Denying…" : "Applying…";
+          try {
+            await onDecision({
+              requestId: approvalRequest.request_id,
+              toolEventId: event.id,
+              decision,
+              eventNode: node,
+            });
+          } catch (error) {
+            actions.dataset.busy = "false";
+            actions.querySelectorAll("button").forEach((item) => { item.disabled = false; });
+            button.textContent = label;
+            notice("Could not resolve Tool approval: " + formatError(error));
+          }
+        });
+      }
+    }
+    return node;
+  }
+
+  function renderConversationToolEvents(area, events, {
+    approvalRequests = new Map(),
+    onDecision = null,
+    readOnly = true,
+    onlyRequestId = null,
+  } = {}) {
+    if (!area || !Array.isArray(events)) return;
+    const selected = events.filter((event) => (
+      event && (onlyRequestId == null || String(event.request_id ?? "") === String(onlyRequestId))
+    ));
+    for (const event of selected) {
+      if (typeof event.id !== "string") continue;
+      for (const existing of area.querySelectorAll(".chat-tool-event")) {
+        if (existing.dataset.toolEventId === event.id) existing.remove();
+      }
+      const node = renderToolEventNode(event, {
+        approvalRequest: approvalRequests.get(event.id) || null,
+        onDecision,
+        readOnly,
+      });
+      if (!node) continue;
+      const requestId = event.request_id == null ? "" : String(event.request_id);
+      const ownerMessage = requestId
+        ? [...area.querySelectorAll(".chat-message.assistant[data-request-id]")]
+          .find((message) => message.dataset.requestId === requestId)
+        : null;
+      if (ownerMessage) ownerMessage.after(node);
+      else area.appendChild(node);
+    }
+  }
+
+  async function handleToolApprovalDecision(conversationId, approval) {
+    const response = await api("/v1/plugins/approvals/resolve", {
+      method: "POST",
+      body: JSON.stringify({
+        request_id: approval.requestId,
+        tool_event_id: approval.toolEventId,
+        decision: approval.decision,
+      }),
+    });
+    const resolved = response.data || {};
+    const eventNode = approval.eventNode;
+    if (approval.decision === "deny") {
+      const status = eventNode?.querySelector(".chat-tool-event-status");
+      if (status) status.textContent = "cancelled";
+      eventNode?.querySelector(".chat-tool-approval")?.remove();
+      notice("Tool action denied.");
+      return;
+    }
+    const handle = resolved.continuation_handle;
+    eventNode?.querySelector(".chat-tool-approval")?.remove();
+    if (typeof handle !== "string" || !handle) {
+      const message = addText(eventNode, "p",
+        "The action was approved, but this paused response is no longer available. You can continue the conversation with a new message.",
+        "chat-tool-continuation-unavailable");
+      return message;
+    }
+    const assistantNode = eventNode?.previousElementSibling?.matches?.(".chat-message.assistant")
+      ? eventNode.previousElementSibling : null;
+    const markdownNode = assistantNode?.querySelector(".chat-markdown");
+    if (!markdownNode) {
+      notice("The action was approved, but the original assistant turn is no longer visible. Reload the conversation to continue.");
+      return;
+    }
+    let answer = "";
+    let thinking = "";
+    const completion = await streamChatCompletion(
+      {conversation_id: conversationId, continuation_handle: handle},
+      undefined,
+      (token) => {
+        answer += token;
+        markdownNode.textContent = answer;
+      },
+      (channel, token) => {
+        if (channel === "thinking") thinking += token;
+      },
+      () => {},
+      "/v1/chat/continuations/stream",
+    );
+    const incomplete = completion?.choices?.[0]?.delta?.incomplete === true;
+    if (incomplete) {
+      markdownNode.textContent = answer || "The approved action completed, but the model did not produce a final answer. You can continue this conversation.";
+    } else {
+      const renderer = window.betterVRAMdMarkdownRenderer;
+      if (renderer) renderer.render(markdownNode, answer);
+      else markdownNode.textContent = answer;
+    }
+    if (activeConversationId === conversationId) {
+      await loadSavedConversation(conversationId, false, "replace");
+      await refreshConversationHistory();
+    }
+  }
+
   function appendMessage(role, content, thinking = "", interruption = null, actionMeta = {}) {
     const area = actionMeta.targetArea || byId("chat-messages");
     const empty = area.querySelector(".chat-empty");
