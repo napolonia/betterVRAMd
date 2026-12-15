@@ -16,38 +16,31 @@ from vramd.plugins.linux_launcher import (
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux Unix credential transport required")
 def test_spawn_transaction_inherits_only_child_endpoint_and_authenticates_pid():
     source = (
-        "import socket, sys, time; "
-        "endpoint = socket.socket(fileno=int(sys.argv[2])); "
+        "import json, os, socket, sys, time; "
+        "endpoint = socket.socket(fileno=int(sys.argv[1])); "
+        "os.write(int(sys.argv[2]), json.dumps({'child-pid': os.getpid()}).encode() + b'\\n'); "
         "endpoint.sendmsg([b'BVRCH1\\x00example.plugin']); "
         "time.sleep(0.25)"
     )
 
     launched = spawn_bubblewrap_plugin(
         "example.plugin",
-        lambda fd: (sys.executable, "-c", source, "--preserve-fd", str(fd)),
+        lambda fd, status_fd: (sys.executable, "-c", source, str(fd), str(status_fd)),
     )
     try:
         assert launched.pid > 0
-        assert launched.credential_channel.pid == launched.pid
+        assert launched.credential_channel.pid == launched.plugin_pid
         assert launched.credential_channel.plugin_id == "example.plugin"
     finally:
         launched.close_channel()
         launched.process.wait(timeout=2)
 
 
-def test_spawn_transaction_rejects_mismatched_preserved_descriptor():
-    with pytest.raises(LinuxPluginLaunchError, match="does not match"):
+def test_spawn_transaction_rejects_missing_bubblewrap_child_status():
+    with pytest.raises(LinuxPluginLaunchError, match="child PID"):
         spawn_bubblewrap_plugin(
             "example.plugin",
-            lambda fd: ("/usr/bin/true", "--preserve-fd", str(fd + 1)),
-        )
-
-
-def test_spawn_transaction_rejects_command_without_preserved_descriptor():
-    with pytest.raises(LinuxPluginLaunchError, match="does not preserve"):
-        spawn_bubblewrap_plugin(
-            "example.plugin",
-            lambda fd: ("/usr/bin/true",),
+            lambda fd, status_fd: ("/usr/bin/true",),
         )
 
 
@@ -63,14 +56,15 @@ def test_spawn_places_trusted_helper_in_cgroup_before_exec_and_preserves_pid(tmp
         _procs_fd=os.open(procs_path, os.O_WRONLY),
     )
     source = (
-        "import socket, sys; "
-        "endpoint=socket.socket(fileno=int(sys.argv[2])); "
+        "import json, os, socket, sys; "
+        "endpoint=socket.socket(fileno=int(sys.argv[1])); "
+        "os.write(int(sys.argv[2]), json.dumps({'child-pid': os.getpid()}).encode() + b'\\n'); "
         "endpoint.sendmsg([b'BVRCH1\\x00example.plugin']); endpoint.close()"
     )
 
     launched = spawn_bubblewrap_plugin(
         "example.plugin",
-        lambda fd: (sys.executable, "-c", source, "--preserve-fd", str(fd)),
+        lambda fd, status_fd: (sys.executable, "-c", source, str(fd), str(status_fd)),
         resource_scope=scope,
         cgroup_helper_executable=sys.executable,
     )
