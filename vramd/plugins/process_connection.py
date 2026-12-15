@@ -5,6 +5,7 @@ writes requests to stdin. stderr remains separate and is never parsed as RPC.
 """
 from __future__ import annotations
 
+import logging
 import subprocess
 from queue import Empty, Queue
 import threading
@@ -20,6 +21,8 @@ from .rpc import (
     write_message,
 )
 
+
+logger = logging.getLogger(__name__)
 
 _EOF = object()
 _MAX_QUEUED_MESSAGES = 64
@@ -163,9 +166,19 @@ class LinuxPluginRPCConnection:
             raise TimeoutError("Plugin process did not exit before the deadline.") from None
 
     def terminate(self) -> None:
+        logger.warning(
+            "Plugin %s pid %s: process connection is sending SIGTERM",
+            self._launched.credential_channel.plugin_id,
+            self.pid,
+        )
         self._process.terminate()
 
     def kill(self) -> None:
+        logger.error(
+            "Plugin %s pid %s: process connection is sending SIGKILL",
+            self._launched.credential_channel.plugin_id,
+            self.pid,
+        )
         if self._launched.resource_scope is not None:
             try:
                 self._launched.resource_scope.kill_all()
