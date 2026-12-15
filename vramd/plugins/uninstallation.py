@@ -109,7 +109,7 @@ def uninstall_plugin(
     credential_store=None,
 ) -> PluginUninstallResult:
     """Unregister and remove one package, then apply an explicit data policy."""
-    if data_policy not in {"retain", "delete"}:
+    if not isinstance(data_policy, str) or data_policy not in {"retain", "delete"}:
         raise PluginUninstallError("invalid_data_policy", "Data policy must be 'retain' or 'delete'.")
     
     def cleanup_data(status: str, cleanup_path: Path | None = None) -> PluginUninstallResult:
