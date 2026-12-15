@@ -22,6 +22,7 @@ from .integration_config import (
     IntegrationConfigError,
     IntegrationConfigStore,
     StoredIntegrationInstance,
+    ResolvedIntegrationCredentials,
     default_integration_config_path,
 )
 
@@ -104,6 +105,7 @@ __all__ = [
     "IntegrationConfigError",
     "IntegrationConfigStore",
     "StoredIntegrationInstance",
+    "ResolvedIntegrationCredentials",
     "default_integration_config_path",
     "IntegrationError",
     "IntegrationInUseError",
