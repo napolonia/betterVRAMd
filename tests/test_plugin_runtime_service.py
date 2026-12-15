@@ -275,7 +275,6 @@ def test_active_state_tracks_host_and_clears_after_stop(launch_context):
 
 
 def test_plugin_runtime_toml_settings_are_loaded(tmp_path):
-    from pathlib import Path
     from vramd.core.config import load_config
 
     config_file = tmp_path / "config.toml"
