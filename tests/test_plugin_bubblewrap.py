@@ -236,3 +236,41 @@ def test_bubblewrap_runs_trusted_sandbox_bootstrap_before_plugin_entrypoint(tmp_
     assert "apply_seccomp_policy(policy)" in command[separator + 5]
     assert command[separator + 9] == launch.entrypoint
 
+def test_bubblewrap_applies_cpu_and_open_file_limits(tmp_path):
+    from vramd.plugins.sandbox_policy import SandboxResourceLimits
+
+    runtime, package, data, workspace, policy, launch = _fixture(tmp_path)
+    limited = SandboxPolicy(
+        filesystem=policy.filesystem,
+        environment_variables=policy.environment_variables,
+        resource_limits=SandboxResourceLimits(open_files=64, cpu_seconds=30),
+    )
+    command = build_bubblewrap_command(
+        "/usr/bin/bwrap", launch, limited, runtime_roots=(runtime,),
+        plugin_package=package, plugin_data=data, plugin_workspace=workspace,
+    )
+    assert command[command.index("--rlimit-cpu") + 1] == "30"
+    assert command[command.index("--rlimit-nofile") + 1] == "64"
+
+
+@pytest.mark.parametrize(
+    "limits",
+    [
+        {"memory_bytes": 1024 * 1024},
+        {"process_count": 2},
+    ],
+)
+def test_bubblewrap_rejects_limits_requiring_cgroup_v2(tmp_path, limits):
+    from vramd.plugins.sandbox_policy import SandboxResourceLimits
+
+    runtime, package, data, workspace, policy, launch = _fixture(tmp_path)
+    limited = SandboxPolicy(
+        filesystem=policy.filesystem,
+        resource_limits=SandboxResourceLimits(**limits),
+    )
+    with pytest.raises(BubblewrapError, match="cgroup v2"):
+        build_bubblewrap_command(
+            "/usr/bin/bwrap", launch, limited, runtime_roots=(runtime,),
+            plugin_package=package, plugin_data=data, plugin_workspace=workspace,
+        )
+
