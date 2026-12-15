@@ -1,0 +1,165 @@
+from __future__ import annotations
+
+import pytest
+
+from vramd.plugins.config_schema import (
+    ConfigSchemaError,
+    validate_config_schema,
+    validate_integration_config,
+)
+from vramd.plugins.manifest import parse_manifest
+from vramd.plugins.validation import ManifestValidationError
+
+
+def manifest(component):
+    return {
+        "manifest_version": 1,
+        "plugin": {"id": "sample.plugin", "name": "Sample", "version": "1.0.0"},
+        "components": [component],
+    }
+
+
+def integration(**extra):
+    return {
+        "id": "provider",
+        "type": "integration",
+        "name": "Provider",
+        "description": "External service provider",
+        "dependencies": [],
+        "integration_type": "http.api",
+        **extra,
+    }
+
+
+def schema():
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "endpoint": {"type": "string", "format": "uri", "minLength": 1},
+            "timeout": {"type": "integer", "minimum": 1, "maximum": 120, "default": 30},
+            "headers": {
+                "type": "object",
+                "additionalProperties": {"type": "string"},
+            },
+        },
+        "required": ["endpoint"],
+        "additionalProperties": False,
+    }
+
+
+def test_integration_manifest_accepts_and_preserves_json_schema():
+    source_schema = schema()
+    parsed = parse_manifest(manifest(integration(config_schema=source_schema)))
+    assert parsed["components"][0]["config_schema"] == source_schema
+    assert source_schema["properties"]["timeout"]["default"] == 30
+
+
+def test_integration_config_schema_is_optional_for_existing_manifests():
+    parsed = parse_manifest(manifest(integration()))
+    assert "config_schema" not in parsed["components"][0]
+
+
+@pytest.mark.parametrize("bad_schema", [
+    [],
+    {"type": "made-up"},
+    {"type": ["object", "mystery"]},
+    {"properties": {"endpoint": {"type": "string", "minLength": -1}}},
+    {"required": "endpoint"},
+])
+def test_invalid_json_schemas_are_rejected(bad_schema):
+    with pytest.raises(ManifestValidationError) as error:
+        parse_manifest(manifest(integration(config_schema=bad_schema)))
+    assert any(".config_schema" in issue.path for issue in error.value.issues)
+
+
+def test_remote_schema_references_are_rejected_without_fetching():
+    with pytest.raises(ManifestValidationError, match="local JSON Schema references"):
+        parse_manifest(manifest(integration(config_schema={
+            "$ref": "https://example.invalid/schema.json",
+        })))
+
+
+def test_tool_cannot_declare_integration_configuration_schema():
+    tool = {
+        "id": "lookup",
+        "type": "tool",
+        "name": "Lookup",
+        "description": "Look things up",
+        "dependencies": [],
+        "actions": [{
+            "id": "run",
+            "name": "Run",
+            "description": "Run lookup",
+            "permissions": [],
+        }],
+        "config_schema": schema(),
+    }
+    with pytest.raises(ManifestValidationError, match="unknown field"):
+        parse_manifest(manifest(tool))
+
+
+def test_config_values_are_checked_against_required_types_and_constraints():
+    config_schema = schema()
+    validate_integration_config(config_schema, {
+        "endpoint": "https://search.example",
+        "timeout": 20,
+        "headers": {"X-Region": "eu"},
+    })
+
+    with pytest.raises(ConfigSchemaError) as error:
+        validate_integration_config(config_schema, {
+            "timeout": "slow",
+            "unexpected": True,
+        })
+    paths = {issue.path for issue in error.value.issues}
+    assert "$" in paths
+    assert "/timeout" in paths
+
+
+def test_nested_objects_arrays_enums_and_local_references_are_supported():
+    config_schema = validate_config_schema({
+        "$defs": {
+            "credential": {
+                "type": "object",
+                "properties": {
+                    "mode": {"enum": ["none", "bearer"]},
+                    "reference": {"type": "string"},
+                },
+                "required": ["mode"],
+                "additionalProperties": False,
+            },
+        },
+        "type": "object",
+        "properties": {
+            "credentials": {"$ref": "#/$defs/credential"},
+            "endpoints": {
+                "type": "array",
+                "items": {"type": "string"},
+                "minItems": 1,
+                "uniqueItems": True,
+            },
+        },
+        "required": ["credentials", "endpoints"],
+    })
+    validate_integration_config(config_schema, {
+        "credentials": {"mode": "bearer", "reference": "bvr1_opaque"},
+        "endpoints": ["https://one.example", "https://two.example"],
+    })
+    with pytest.raises(ConfigSchemaError):
+        validate_integration_config(config_schema, {
+            "credentials": {"mode": "password"},
+            "endpoints": [],
+        })
+
+
+def test_schema_defaults_are_annotations_not_automatically_applied():
+    config_schema = schema()
+    config = {"endpoint": "https://search.example"}
+    validate_integration_config(config_schema, config)
+    assert "timeout" not in config
+
+
+def test_schema_size_and_depth_are_bounded():
+    with pytest.raises(ConfigSchemaError, match="nesting"):
+        validate_config_schema({"properties": {"a": {"properties": {"b": {"properties": {"c": {"type": "string"}}}}}}} | {"x": [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[0]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]})
