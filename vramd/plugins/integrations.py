@@ -14,7 +14,8 @@ from typing import Callable, Iterable, TypeVar
 from .components import ComponentCatalog, ComponentRef
 
 
-_INSTANCE_ID = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$")\n_T = TypeVar("_T")
+_INSTANCE_ID = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$")
+_T = TypeVar("_T")
 
 
 @dataclass(frozen=True, order=True, slots=True)
