@@ -156,7 +156,7 @@ def build_bubblewrap_command(
             or command_argv[1:4] != ("-I", "-B", "-c")
             or not isinstance(command_argv[4], str)
             or "apply_landlock_policy(policy)" not in command_argv[4]
-            or "apply_seccomp_policy(policy)" not in command_argv[4]
+            or "apply_seccomp_policy(policy, thread_state_verified=True)" not in command_argv[4]
             or "runpy.run_path(entrypoint, run_name=\"__main__\")" not in command_argv[4]
             or command_argv[5] not in ({str(root) for root in runtime} | {str(root) for root, access in grants.items() if access == FilesystemAccess.READ_ONLY})
             or command_argv[7] == ""
