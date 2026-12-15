@@ -1,6 +1,6 @@
 # P6 Implementation Slice 03 — Local Package Installation
 
-**Status:** Implementation complete; focused validation pending  
+**Status:** Complete; focused validation passed; reconciled with master design  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** `docs/P6_IMPLEMENTATION_SLICE_02_TEMP.md` (implementation and focused validation complete)  
 **Master design:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -95,7 +95,7 @@ These names are exported from `vramd.plugins`. Catalog registration is deliberat
 - [x] Existing destinations are not overwritten.
 - [x] Failed installs clean their own staging directory and lock only.
 - [x] No package code is imported, executed, or activated.
-- [ ] User-run focused test suites pass.
+- [x] User-run focused test suites pass (75 passed in 0.49s).
 - [ ] Cross-platform validation is reviewed.
 
 ## 9. Changelog
@@ -104,4 +104,5 @@ These names are exported from `vramd.plugins`. Catalog registration is deliberat
 - 2026-12-15: Agreed extracted-directory installation, platform application-data root conventions, path-only source input held open across validation/copy, and filesystem-only scope with no catalog mutation.
 - 2026-12-15: Added immutable `PackageInstallationError` and `PackageInstallationResult` contracts.
 - 2026-12-15: Added `default_plugin_root()`, managed-root validation, private staging creation, one-handle inspection/materialization, bounded copying with CRC verification, exclusive file creation, per-root installer lock, atomic same-volume rename, and failure cleanup. Added `tests/test_plugin_installation.py`.
-- 2026-12-15: Focused user-run validation pending.
+- 2026-12-15: User-run validation passed: `tests/test_plugin_installation.py`, `tests/test_plugin_package.py`, `tests/test_plugin_manifest.py`, and `tests/test_plugin_catalog.py` — 75 passed in 0.49s.
+- 2026-12-15: Reconciled Slice 03 with `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`. Cross-platform validation outside the user's current environment remains pending.
