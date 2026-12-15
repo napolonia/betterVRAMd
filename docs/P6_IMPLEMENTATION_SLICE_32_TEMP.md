@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 32: Chat-Turn Tool Catalog Delivery
 
-**Status:** Planned  
+**Status:** Implemented; focused validation pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 31 Trusted Model Tool Catalog
 
@@ -34,9 +34,22 @@ Connect the trusted per-chat model Tool catalog to the scheduler-backed chat inf
 - No approval/activity WebUI.
 - No agent-scoped Tool catalogs.
 
+## Implementation
+
+- `BetterVRAMdAPI` builds a fresh catalog from authoritative installed-plugin discovery and the effective availability service for the persistent conversation being submitted.
+- Only scheduler-backed chat requests with a trusted conversation identity receive catalog definitions. Definitions pass through the application-owned manager submission path; HTTP payload fields cannot construct or override them. Non-chat, demo, direct synchronous, and unscoped chat requests receive no Tools.
+- The private `ModelToolCatalog` snapshot is retained in a bounded application-owned map keyed by scheduler request ID. It is registered before the worker can claim the request and remains available after completion, cancellation, or failure for later orchestration and retry.
+- Streaming retries rebuild the catalog for the original conversation. The ordinary queued retry endpoint also rebuilds and retains a new snapshot. `VRAMDManager.retry_request` accepts an explicit trusted catalog, including an empty catalog to prevent stale definitions from a previous installation being reused.
+- Structured `InferenceResult.tool_calls` remain intact on the scheduler result and are included in the terminal SSE choice as structured calls. They are not resolved or executed in this slice.
+- Added `tests/test_plugin_chat_tool_delivery.py` for request-owned catalog retention, structured result preservation, and retry replacement of stale definitions.
+
 ## Focused validation
 
-To be finalized after implementation. Keep validation limited to the new chat catalog delivery tests and directly affected API/scheduler tests.
+Pending user-run validation. Keep it limited to:
+- `tests/test_plugin_chat_tool_delivery.py`
+- directly affected API retry/stream tests
+- the existing structured Tool-call transport tests
+- compile checks for the changed Python modules.
 
 ## Exit criteria
 
