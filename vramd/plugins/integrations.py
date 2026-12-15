@@ -8,7 +8,8 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass
 import re
-from typing import Iterable, Mapping
+import threading
+from typing import Iterable
 
 from .components import ComponentCatalog, ComponentRef
 
@@ -164,23 +165,35 @@ class IntegrationUsageTracker:
 
     def __init__(self) -> None:
         self._active: Counter[IntegrationInstanceRef] = Counter()
+        self._lock = threading.RLock()
+
+    @staticmethod
+    def _validate_ref(instance: IntegrationInstanceRef) -> None:
+        if not isinstance(instance, IntegrationInstanceRef):
+            raise IntegrationError("instance must be an IntegrationInstanceRef")
+        if not isinstance(instance.component, ComponentRef):
+            raise IntegrationError("instance component reference is invalid")
+        if not isinstance(instance.instance_id, str) or not _INSTANCE_ID.fullmatch(instance.instance_id):
+            raise IntegrationError("instance id must be 1 to 64 safe identifier characters")
 
     def acquire(self, instance: IntegrationInstanceRef) -> None:
-        if not isinstance(instance, IntegrationInstanceRef):
-            raise IntegrationError("instance must be an IntegrationInstanceRef")
-        self._active[instance] += 1
+        self._validate_ref(instance)
+        with self._lock:
+            self._active[instance] += 1
 
     def release(self, instance: IntegrationInstanceRef) -> None:
-        if not isinstance(instance, IntegrationInstanceRef):
-            raise IntegrationError("instance must be an IntegrationInstanceRef")
-        if self._active[instance] <= 0:
-            raise IntegrationError("Integration instance has no active usage to release")
-        self._active[instance] -= 1
-        if self._active[instance] == 0:
-            del self._active[instance]
+        self._validate_ref(instance)
+        with self._lock:
+            if self._active[instance] <= 0:
+                raise IntegrationError("Integration instance has no active usage to release")
+            self._active[instance] -= 1
+            if self._active[instance] == 0:
+                del self._active[instance]
 
     def usage_count(self, instance: IntegrationInstanceRef) -> int:
-        return self._active[instance]
+        self._validate_ref(instance)
+        with self._lock:
+            return self._active[instance]
 
     def ensure_removable(self, instance: IntegrationInstanceRef) -> None:
         count = self.usage_count(instance)
