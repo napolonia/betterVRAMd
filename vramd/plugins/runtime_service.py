@@ -19,7 +19,6 @@ from .host import (
     PluginHostError,
     PluginProcessHost,
     PluginProcessState,
-    PluginSandboxUnavailableError,
     PluginShutdownError,
 )
 from .linux_sandbox_launcher import (
@@ -106,6 +105,8 @@ class PluginRuntimeService:
         cgroup_root: str | os.PathLike[str] | None = None,
     ) -> "PluginRuntimeService":
         """Build the only supported application launcher, without fallback."""
+        if type(enabled) is not bool:
+            raise ValueError("enabled must be a boolean.")
         if not enabled:
             return cls(enabled=False)
         if not sys.platform.startswith("linux"):
