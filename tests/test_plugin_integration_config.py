@@ -253,7 +253,6 @@ def test_refuses_to_persist_instance_not_in_enabled_catalog(tmp_path: Path):
 
 def test_rejects_duplicate_keys_and_corrupt_store_without_overwriting(tmp_path: Path):
     path = tmp_path / "integrations.json"
-    path.parent.mkdir()
     path.write_text('{"schema_version":1,"schema_version":1}', encoding="utf-8")
     store = IntegrationConfigStore(path)
     with pytest.raises(IntegrationConfigError) as error:
