@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 37: Chat Tool Activity and Approval UI
 
-**Status:** UI implementation and mock test fixture implemented; focused validation pending  
+**Status:** UI implementation and mock test fixture implemented; fixture unit validation passed; runtime/browser acceptance pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 36, Resume Chat After Tool Approval
 
@@ -33,7 +33,8 @@ This slice is the first user-facing chat surface for the backend Tool flow. It d
 - Deny never submits a continuation request. Ambiguous approval/continuation network outcomes are not automatically retried; the UI asks the user to refresh/check status rather than resubmitting a single-use decision.
 - Added focused UI assertions for history rendering, collapsed/safe payloads, exact approval binding, decisions, continuation endpoint wiring, and multiple Tool rounds.
 - Validation: `node --check vramd/web/app.js` passed; `node --test tests/test_webui_chat_interactions.js` passed (63 tests, 0 failures).
-- Remaining: run the fixture tests, install/start the mock plugin on the user's WSL environment, activate it for a test conversation, and exercise approval, continuation, failure rendering, and historical read-only behavior in the browser. Do not weaken sandbox requirements if runtime startup is unavailable.
+- Fixture validation: `.venv/bin/python -m pytest tests/test_mock_test_tool.py -q` passed (3 tests). The tests cover manifest/package inspection, the standalone JSON-RPC lifecycle and action results, and package construction.
+- Remaining: install/start the mock plugin on the user's WSL environment, activate it for a test conversation, and exercise approval, continuation, failure rendering, and historical read-only behavior in the browser. Do not weaken sandbox requirements if runtime startup is unavailable.
 
 ## Harmless test fixture
 
@@ -53,7 +54,7 @@ Install it against a running local API with:
 .venv/bin/python scripts/install_mock_test_tool.py
 ```
 
-The installer builds the package in memory and calls the existing package-install API. It does not start the plugin or enable it. Runtime execution still requires the explicit `plugins.runtime_enabled` configuration and the supported Linux Bubblewrap sandbox. The fixture README documents the manual activation and test sequence.
+The installer builds a ZIP archive with the `.bvrplugin` package contents in memory and calls the existing package-install API. The API stages the uploaded bytes as a temporary `.bvrplugin` file and passes it through the normal package inspection and install/register transaction. It does not start the plugin or enable it. Runtime execution still requires the explicit `plugins.runtime_enabled` configuration and the supported Linux Bubblewrap sandbox. The fixture README documents the manual activation and test sequence.
 
 ## Security and lifecycle constraints
 
