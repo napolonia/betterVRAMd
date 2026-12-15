@@ -44,7 +44,9 @@ The continuation must be owned by the server. The browser must not be able to su
 - When the Tool loop pauses for approval, it now snapshots the server-owned messages, Tool-call batch/outcomes, model/options, conversation context, usage totals, and remaining loop/byte budgets. The snapshot is associated with the exact approval-request ID and durable Tool-event ID.
 - Allow once / Remember returns the opaque continuation handle only after the matching Tool event completes successfully. Deny and failed outcomes discard the binding. Approval/event binding expires after five minutes and is single-consumption.
 - Added focused tests for exact approval/event pairing and binding expiry.
-- The streaming continuation endpoint is not yet implemented. The handle is currently returned to the caller but cannot yet be exchanged for resumed inference.
+- Added the server-side claim/reconstruction path: it atomically consumes the handle, checks the durable Tool event is completed and belongs to the same conversation, reconstructs the assistant Tool-call message, sources the approved result from the durable event, and marks later undispatched calls as not executed. This path does not invoke any Tool action.
+- Added focused tests for approved-result reconstruction, skipped calls, cross-conversation rejection, and single-use claims.
+- The streaming continuation endpoint is not yet implemented. The handle can now be claimed and reconstructed internally, but cannot yet be exchanged for resumed inference.
 
 ## Implementation approach
 
