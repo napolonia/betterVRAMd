@@ -3807,6 +3807,27 @@ class BetterVRAMdAPI:
                                 retry_request_id=int(raw_id, 10),
                             )
                             return
+                        if path == "/v1/chat/continuations/stream":
+                            if (
+                                set(payload) != {"continuation_handle", "conversation_id", "stream"}
+                                or payload.get("stream") is not True
+                                or not isinstance(payload.get("continuation_handle"), str)
+                                or not 32 <= len(payload["continuation_handle"]) <= 128
+                                or not isinstance(payload.get("conversation_id"), str)
+                                or not payload["conversation_id"].strip()
+                                or len(payload["conversation_id"]) > 128
+                            ):
+                                raise ApiRequestError(
+                                    400,
+                                    "Chat continuation requires only a valid handle, conversation ID, and stream=true.",
+                                )
+                            self._stream_completion(
+                                "/v1/chat/completions",
+                                {"stream": True},
+                                continuation_handle=payload["continuation_handle"],
+                                continuation_conversation_id=payload["conversation_id"],
+                            )
+                            return
                         if (
                             path in {"/v1/chat/completions", "/v1/completions"}
                             and payload.get("stream") is True
