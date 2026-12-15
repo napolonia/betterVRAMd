@@ -194,6 +194,24 @@ def test_stop_escalates_from_graceful_shutdown_to_terminate_then_kill():
     assert connection.close_calls == 1
 
 
+def test_stop_logs_signal_escalation_reason(caplog):
+    connection = FakeConnection(waits=[
+        TimeoutError("graceful timeout"),
+        TimeoutError("terminate timeout"),
+        0,
+    ])
+    host = PluginProcessHost("example.plugin", FakeLauncher(connection))
+
+    with caplog.at_level("WARNING", logger="vramd.plugins.host"):
+        host.start()
+        host.stop()
+
+    assert "sending SIGTERM after graceful shutdown timed out" in caplog.text
+    assert "sending SIGKILL after SIGTERM did not stop the process" in caplog.text
+    assert "example.plugin" in caplog.text
+    assert "4242" in caplog.text
+
+
 def test_stop_reports_unreaped_process():
     connection = FakeConnection(waits=[
         TimeoutError("graceful timeout"),
