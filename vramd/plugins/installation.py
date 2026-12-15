@@ -59,6 +59,20 @@ class PackageInstallationResult:
     files: tuple[PackageFile, ...]
 
 
+def default_plugin_root() -> Path:
+    """Return the platform application-data directory for installed plugins."""
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA")
+        if base:
+            return Path(base).expanduser() / "betterVRAMd" / "plugins"
+        return Path.home() / "AppData" / "Local" / "betterVRAMd" / "plugins"
+
+    data_home = os.environ.get("XDG_DATA_HOME")
+    if data_home:
+        return Path(data_home).expanduser() / "bettervramd" / "plugins"
+    return Path.home() / ".local" / "share" / "bettervramd" / "plugins"
+
+
 def _is_reparse_point(info: os.stat_result) -> bool:
     """Return whether metadata identifies a symlink or Windows reparse point."""
     if stat.S_ISLNK(info.st_mode):
@@ -132,4 +146,8 @@ def _create_staging_directory(managed_root: Path) -> Path:
     return staging
 
 
-__all__ = ["PackageInstallationError", "PackageInstallationResult"]
+__all__ = [
+    "PackageInstallationError",
+    "PackageInstallationResult",
+    "default_plugin_root",
+]
