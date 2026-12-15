@@ -3920,7 +3920,7 @@ def test_plugin_approval_resolution_rejects_client_action_overrides(api_server):
         },
     )
     assert status == 400
-    assert "unsupported or missing" in error["error"]["message"].lower()
+    assert "requires request_id" in error["error"]["message"].lower()
 
 
 def test_plugin_approval_api_rejects_unknown_pending_requests(api_server):
