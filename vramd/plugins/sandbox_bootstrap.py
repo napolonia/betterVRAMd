@@ -8,7 +8,9 @@ post-filter execve. The application package directory is mounted read-only.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
+import stat
 from typing import Sequence
 
 from .runtime import PluginLaunchSpec
@@ -20,9 +22,30 @@ from .sandbox_policy import (
 )
 
 
+_PLUGIN_ID = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
+_MAX_POLICY_PAYLOAD_BYTES = 128 * 1024
+
+
 class SandboxBootstrapError(ValueError):
     """The trusted sandbox bootstrap command could not be constructed."""
 
+
+def _real_directory(raw: str | Path, *, label: str) -> Path:
+    path = Path(raw)
+    if not path.is_absolute():
+        raise SandboxBootstrapError(f"{label} must be an absolute path.")
+    try:
+        current = Path(path.anchor)
+        for part in path.parts[1:]:
+            current = current / part
+            info = current.lstat()
+            if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+                raise SandboxBootstrapError(f"{label} cannot contain symlinks or non-directory components.")
+        return path.resolve(strict=True)
+    except SandboxBootstrapError:
+        raise
+    except OSError as exc:
+        raise SandboxBootstrapError(f"{label} is unavailable.") from exc
 
 def _policy_payload(policy: SandboxPolicy) -> str:
     value = {
@@ -44,7 +67,10 @@ def _policy_payload(policy: SandboxPolicy) -> str:
             "cpu_seconds": policy.resource_limits.cpu_seconds,
         },
     }
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    payload = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    if len(payload.encode("ascii")) > _MAX_POLICY_PAYLOAD_BYTES:
+        raise SandboxBootstrapError("Effective sandbox policy exceeds the bootstrap argument limit.")
+    return payload
 
 
 def _with_bootstrap_read_grants(
@@ -135,33 +161,20 @@ def build_sandbox_bootstrap_argv(
         raise TypeError("launch_spec must be a PluginLaunchSpec.")
     if not isinstance(policy, SandboxPolicy):
         raise TypeError("policy must be a SandboxPolicy.")
-    if (
-        not isinstance(plugin_id, str)
-        or not plugin_id
-        or len(plugin_id) > 64
-        or not plugin_id[0].islower()
-        or any(char not in "abcdefghijklmnopqrstuvwxyz0123456789._-" for char in plugin_id)
-    ):
+    if not isinstance(plugin_id, str) or not _PLUGIN_ID.fullmatch(plugin_id):
         raise SandboxBootstrapError("Plugin identifier is invalid.")
     if isinstance(credential_fd, bool) or not isinstance(credential_fd, int) or credential_fd < 3:
         raise SandboxBootstrapError("Credential descriptor must be an integer >= 3.")
 
-    app_package = Path(application_package)
-    if not app_package.is_absolute() or not app_package.is_dir() or app_package.is_symlink():
-        raise SandboxBootstrapError("Application package directory must be an existing absolute real directory.")
-    runtime = tuple(Path(item) for item in runtime_roots)
+    app_package = _real_directory(application_package, label="Application package directory")
+    runtime = tuple(_real_directory(item, label="Runtime root") for item in runtime_roots)
     if not runtime:
         raise SandboxBootstrapError("At least one runtime root is required.")
-    for root in runtime:
-        if not root.is_absolute() or not root.is_dir() or root.is_symlink():
-            raise SandboxBootstrapError("Runtime roots must be existing absolute real directories.")
-
     effective = _with_bootstrap_read_grants(
         policy, application_package=app_package, runtime_roots=runtime
     )
     # Validate that the application package and runtime grants do not widen or
     # overlap any existing policy grant.
-    effective.__post_init__()
     return (
         launch_spec.executable,
         "-I",
