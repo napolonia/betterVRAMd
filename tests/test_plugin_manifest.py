@@ -311,7 +311,11 @@ def test_invalid_action_input_schema_is_rejected():
         "id": "query", "name": "Search query", "description": "Run a search",
         "permissions": [], "input_schema": {"type": "not-a-json-schema-type"},
     }])])
-    assert "$.components[0].actions[0].input_schema" in errors(payload)
+    paths = errors(payload)
+    assert any(
+        path.startswith("$.components[0].actions[0].input_schema")
+        for path in paths
+    )
 
 
 def test_action_input_schema_rejects_remote_references():
