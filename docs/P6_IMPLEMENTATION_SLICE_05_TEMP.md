@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 05 — Safe Plugin Uninstallation
 
-**Status:** Scope proposal, awaiting review  
+**Status:** Implementation in progress; focused user validation pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** `docs/P6_IMPLEMENTATION_SLICE_04_TEMP.md` (complete and reconciled)  
 **Master design:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -103,11 +103,11 @@ Those stores do not yet have an implemented plugin ownership/retention contract.
 
 ## 8. Implementation and validation checklist
 
-1. [ ] Confirm uninstall behavior for valid, missing, broken, and unsafe installations.
-2. [ ] Confirm quarantine naming, interrupted-state visibility, and rollback behavior.
-3. [ ] Implement a focused uninstall service using directory identity checks and the existing registry atomic-write path.
-4. [ ] Add the minimal DELETE API route and structured response mapping.
-5. [ ] Add focused tests for successful uninstall, source/unrelated-file preservation, broken/missing states, symlink/reparse rejection, replacement-path protection, registry-write rollback, and post-commit cleanup failure.
+1. [x] Confirm uninstall behavior for valid, missing, broken, and unsafe installations. Invalid manifests do not block explicit uninstall; unsafe roots/targets fail closed.
+2. [x] Confirm quarantine naming, interrupted-state visibility, and rollback behavior. Nested links/reparse points and special files are rejected; quarantine directories are reported as `pending_uninstall` by discovery.
+3. [x] Implement a focused uninstall service using directory identity checks, the shared install/uninstall lock, quarantine rename, and the existing registry atomic-write path.
+4. [x] Add `DELETE /v1/plugins/{plugin_id}` and structured response mapping.
+5. [x] Add focused tests for successful uninstall, source/unrelated-file preservation, broken/missing states, symlink/reparse rejection, replacement-path protection, registry-write rollback, and post-commit cleanup failure.
 6. [ ] User runs focused uninstall, registry, discovery, and API tests.
 7. [ ] Reconcile Slice 05 with the master design only after validation passes.
 
@@ -124,11 +124,25 @@ Those stores do not yet have an implemented plugin ownership/retention contract.
 - [ ] Configuration, credentials, and future user data are untouched.
 - [ ] Focused user-run tests pass.
 
-## 10. Open decisions before implementation
+## 10. Decisions adopted
 
-1. **Registered directory with an invalid manifest:** proposed behavior is to allow uninstall after filesystem/path safety checks, because uninstall should not require trusting or successfully parsing the package manifest. Confirm or revise.
-2. **Nested symlink/reparse entries inside the installed directory:** proposed behavior is to reject the uninstall and preserve the whole directory for manual recovery rather than risk recursive deletion. Confirm or revise.
+1. A registered directory with an invalid manifest may be uninstalled after filesystem/path safety checks. Uninstall does not need to trust or parse the manifest.
+2. Nested symlinks/reparse points and non-regular filesystem entries cause uninstall to fail closed, preserving the package for manual recovery.
+3. Install and uninstall share `.bvrplugin-install.lock` so cooperating package operations serialize.
+4. If the managed root is absent but a registry record exists, the operation creates/validates the empty managed root, acquires the shared lock, and removes the stale registry record. This avoids racing a concurrent installer.
 
-## 11. Changelog
+## 11. Current implementation notes
+
+- `vramd/plugins/uninstallation.py` implements `uninstall_plugin()`, `PluginUninstallResult`, and `PluginUninstallError`.
+- The package directory is renamed to a unique `.bvrplugin-uninstall-<plugin-id>-<nonce>` quarantine directory before registry removal.
+- Registry failure restores the original directory only if its captured identity is unchanged and the original destination remains absent. Otherwise a `recovery_required` error exposes the quarantine path.
+- After registry removal commits, cleanup failure returns `removed_cleanup_pending`; the registry is not recreated.
+- Discovery exposes leftover quarantine directories as `pending_uninstall` and unsafe quarantine objects as `unsafe_quarantine`; it never deletes them.
+- `DELETE /v1/plugins/{plugin_id}` is now the real installed-package uninstall route. A missing registry entry returns 404; unsafe/busy/recovery-required states return 409.
+- No UI, runtime, activation, update, or data-retention behavior has been added.
+
+## 12. Changelog
 
 - 2026-12-15: Created as the proposed next implementation slice after Slice 04 reconciliation. Scope is limited to safe package uninstall; update, configuration, retained data, runtime, security policy, and Toolbox UI remain deferred.
+
+- 2026-12-15: Implemented the uninstall transaction, shared package-operation lock, quarantine discovery, public exports, DELETE API route, and focused service/discovery/API tests. User validation pending.
