@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 06 — Plugin Configuration Storage
 
-**Status:** Proposed scope; implementation not started  
+**Status:** Implementation in progress; focused user validation pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** `docs/P6_IMPLEMENTATION_SLICE_05_TEMP.md` (complete and reconciled)  
 **Master design:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -95,24 +95,24 @@ Credentials are explicitly out of scope for this store.
 
 ## 8. Implementation checklist
 
-1. [ ] Confirm the storage/API contract and non-secret boundary.
-2. [ ] Implement the per-plugin configuration store and default paths.
-3. [ ] Add strict JSON validation, atomic writes, and path/permission protections.
-4. [ ] Add GET/PUT plugin configuration API routes.
-5. [ ] Add focused store and API tests.
+1. [x] Confirm the storage/API contract and non-secret boundary.
+2. [x] Implement the per-plugin configuration store and default paths.
+3. [x] Add strict JSON validation, atomic writes, and path/permission protections.
+4. [x] Add GET/PUT plugin configuration API routes.
+5. [x] Add focused store and API tests.
 6. [ ] User runs focused validation.
 7. [ ] Reconcile the completed slice with the master design.
 
 ## 9. Acceptance criteria
 
-- [ ] Each registered plugin has isolated ordinary configuration.
-- [ ] One plugin cannot read or overwrite another plugin's configuration through the API.
-- [ ] Configuration is stored outside the installed package and registry.
-- [ ] Corrupt/unsafe files are reported, not silently reset.
-- [ ] Failed writes preserve the previous file.
-- [ ] Credentials are not accepted or persisted by this store or its API.
-- [ ] Uninstall leaves configuration untouched.
-- [ ] No plugin code is imported, activated, launched, or executed.
+- [x] Each registered plugin has isolated ordinary configuration.
+- [x] One plugin cannot read or overwrite another plugin's configuration through the API.
+- [x] Configuration is stored outside the installed package and registry.
+- [x] Corrupt/unsafe files are reported, not silently reset.
+- [x] Failed writes preserve the previous file.
+- [x] Credentials are outside the store/API contract; the API exposes only generic ordinary configuration and performs no credential operations.
+- [x] Uninstall leaves configuration untouched.
+- [x] No plugin code is imported, activated, launched, or executed.
 - [ ] Focused user-run tests pass.
 
 ## 10. Deferred decisions
@@ -124,6 +124,17 @@ Credentials are explicitly out of scope for this store.
 - User-facing retain/delete configuration and credential choices during uninstall.
 - UI for editing plugin configuration.
 
-## 11. Changelog
+## 11. Implementation notes
+
+- Added `vramd/plugins/configuration.py` with `PluginConfigStore`, `PluginConfigError`, and `default_plugin_config_root()`.
+- Configuration is stored at `<config-root>/<plugin-id>/config.json`; the plugin ID must be valid and currently registered.
+- Missing configuration reads as an empty object without creating files. Writes create private directories and use a same-directory temporary file plus atomic replacement.
+- JSON parsing rejects duplicate keys, NaN/Infinity, malformed/non-object values, excessive nesting, and files over 256 KiB. Existing corrupt/unsafe files cannot be overwritten by an ordinary PUT.
+- The API now exposes `GET /v1/plugins/{plugin_id}/config` and `PUT /v1/plugins/{plugin_id}/config`. PUT replaces the complete object; an empty object clears ordinary settings.
+- No credential fields, secure-store calls, plugin-defined schemas, plugin code execution, or configuration deletion during uninstall were added.
+- Added `tests/test_plugin_configuration.py` and focused API coverage in `tests/test_api_server.py`.
+
+## 12. Changelog
 
 - 2026-12-15: Proposed as the next narrow persistence slice after package installation and uninstallation. Scope is limited to ordinary non-secret configuration storage; credentials and runtime remain separate.
+- 2026-12-15: Implemented configuration storage and GET/PUT API routes with focused store/API tests. User validation pending.
