@@ -372,7 +372,7 @@ def test_loading_configuration_invalidated_by_schema_change_is_flagged_not_rewri
         "required": ["endpoint"],
         "additionalProperties": False,
     }
-    old_catalog, _, integration_ref = setup_catalog(old_schema)
+    old_catalog, tool_ref, integration_ref = setup_catalog(old_schema)
     path = tmp_path / "integrations.json"
     store = IntegrationConfigStore(path)
     ref = instance_ref(integration_ref, "primary")
@@ -384,6 +384,16 @@ def test_loading_configuration_invalidated_by_schema_change_is_flagged_not_rewri
     assert records[0].config == {"endpoint": "https://search.example"}
     assert records[0].config_valid is False
     assert records[0].config_issues
+    selection = IntegrationConfigStore(path).resolve_selection(
+        new_catalog, tool=tool_ref, integration=integration_ref
+    )
+    assert selection.status == "unavailable"
+    assert selection.error == "configuration_invalid"
+    with pytest.raises(IntegrationConfigError) as error:
+        IntegrationConfigStore(path).set_selection(
+            new_catalog, tool=tool_ref, integration=integration_ref, instance=ref
+        )
+    assert error.value.code == "config_schema_invalid"
     assert path.read_bytes() == before
 
 
