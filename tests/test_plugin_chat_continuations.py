@@ -1,0 +1,126 @@
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+
+from vramd.plugins.chat_continuations import (
+    ChatContinuationError,
+    ChatContinuationStore,
+)
+
+
+def test_create_claim_is_single_use_and_returns_isolated_snapshot():
+    store = ChatContinuationStore()
+    snapshot = {"messages": [{"role": "user", "content": "hello"}], "rounds": 2}
+
+    handle = store.create("conversation-a", snapshot)
+    snapshot["messages"][0]["content"] = "mutated by caller"
+
+    claimed = store.claim(handle, "conversation-a")
+    assert claimed == {
+        "messages": [{"role": "user", "content": "hello"}],
+        "rounds": 2,
+    }
+    with pytest.raises(ChatContinuationError):
+        store.claim(handle, "conversation-a")
+    assert len(store) == 0
+
+
+def test_wrong_conversation_scope_does_not_consume_valid_handle():
+    store = ChatContinuationStore()
+    handle = store.create("conversation-a", {"safe": True})
+
+    with pytest.raises(ChatContinuationError):
+        store.claim(handle, "conversation-b")
+
+    assert store.claim(handle, "conversation-a") == {"safe": True}
+
+
+def test_expired_continuation_cannot_be_claimed():
+    now = [100.0]
+    store = ChatContinuationStore(clock=lambda: now[0], ttl_seconds=5)
+    handle = store.create("conversation-a", {"safe": True})
+    now[0] = 105.0
+
+    with pytest.raises(ChatContinuationError):
+        store.claim(handle, "conversation-a")
+    assert len(store) == 0
+
+
+def test_expire_reports_removed_entries():
+    now = [1.0]
+    store = ChatContinuationStore(clock=lambda: now[0], ttl_seconds=2)
+    store.create("conversation-a", {"one": 1})
+    store.create("conversation-b", {"two": 2})
+    now[0] = 3.0
+
+    assert store.expire() == 2
+    assert len(store) == 0
+
+
+def test_concurrent_claims_have_exactly_one_winner():
+    store = ChatContinuationStore()
+    handle = store.create("conversation-a", {"approved": True})
+
+    def claim():
+        try:
+            return store.claim(handle, "conversation-a")
+        except ChatContinuationError:
+            return None
+
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        results = list(pool.map(lambda _index: claim(), range(12)))
+
+    winners = [item for item in results if item is not None]
+    assert winners == [{"approved": True}]
+    assert len(store) == 0
+
+
+def test_capacity_is_bounded_and_expired_entries_free_capacity():
+    now = [10.0]
+    store = ChatContinuationStore(
+        clock=lambda: now[0], max_entries=1, ttl_seconds=2
+    )
+    store.create("conversation-a", {"one": 1})
+
+    with pytest.raises(ChatContinuationError) as error:
+        store.create("conversation-b", {"two": 2})
+    assert error.value.code == "continuation_capacity"
+
+    now[0] = 12.0
+    assert store.create("conversation-b", {"two": 2})
+
+
+@pytest.mark.parametrize("snapshot", [
+    {"not_json": object()},
+    {"not_finite": float("nan")},
+])
+def test_snapshot_rejects_non_json_values(snapshot):
+    store = ChatContinuationStore()
+    with pytest.raises(ValueError):
+        store.create("conversation-a", snapshot)
+
+
+def test_snapshot_size_limit_is_enforced():
+    store = ChatContinuationStore(max_snapshot_bytes=16)
+    with pytest.raises(ValueError):
+        store.create("conversation-a", {"payload": "x" * 100})
+
+
+def test_invalid_scope_and_handle_fail_closed():
+    store = ChatContinuationStore()
+    with pytest.raises(ValueError):
+        store.create("", {"safe": True})
+    with pytest.raises(ChatContinuationError):
+        store.claim("", "conversation-a")
+
+
+def test_discard_invalidates_handle():
+    store = ChatContinuationStore()
+    handle = store.create("conversation-a", {"safe": True})
+
+    assert store.discard(handle) is True
+    assert store.discard(handle) is False
+    with pytest.raises(ChatContinuationError):
+        store.claim(handle, "conversation-a")
