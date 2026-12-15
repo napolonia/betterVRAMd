@@ -2209,3 +2209,41 @@ footer { max-width: 1160px; margin: 0 auto; }
   .chat-tool-event { margin-left: 12px; }
   .chat-tool-approval-actions { flex-direction: column; align-items: stretch; }
 }
+
+
+.plugin-direct-test-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  max-width: 760px;
+}
+.plugin-direct-test-form label {
+  display: grid;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+}
+.plugin-direct-test-form label:nth-child(4) { grid-column: 1 / -1; }
+.plugin-direct-test-form textarea {
+  width: 100%;
+  min-height: 108px;
+  resize: vertical;
+  font-family: var(--font-mono, monospace);
+}
+.plugin-direct-test-result {
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  max-width: 900px;
+  overflow: auto;
+}
+.plugin-direct-test-result pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.82rem;
+}
+@media (max-width: 680px) {
+  .plugin-direct-test-form { grid-template-columns: 1fr; }
+  .plugin-direct-test-form label:nth-child(4) { grid-column: auto; }
+}
