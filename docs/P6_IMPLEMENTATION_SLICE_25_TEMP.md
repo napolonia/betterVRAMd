@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 25: Plugin Action Invocation Contract
 
-**Status:** Planning baseline created after Slice 24 reconciliation  
+**Status:** Initial implementation committed; focused user validation pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 24 application plugin runtime integration
 
@@ -43,16 +43,16 @@ Slice 24 can start, initialize, inspect, and stop plugin processes. It does not 
 
 ## Contract decisions to settle before implementation
 
-These are proposed defaults for Slice 25, not yet approved design decisions:
+The implementation now uses the following Slice 25 contract decisions:
 
 1. **Invocation identity:** application calls identify `plugin_id`, `component_id`, and `action_id`. The plugin receives a stable action identifier and a JSON object of arguments; it does not choose its own permission boundary.
-2. **Manifest argument schema:** each action declares an `input_schema` using JSON Schema Draft 2020-12. The schema is bounded in size/depth and validated when the manifest is parsed. If omitted for compatibility, arguments default to an empty object only when the action explicitly declares no inputs; otherwise require an explicit schema.
-3. **Protocol method:** use one fixed JSON-RPC method (proposed: `tools/call`) with params containing the component ID, action ID, and validated arguments. Do not expose arbitrary plugin RPC methods through the application API.
-4. **Success result:** plugin returns a JSON object with a bounded structured content/result payload. The exact envelope should be agreed before code is written.
-5. **Failure result:** distinguish a valid plugin-declared action failure from transport/protocol failure, timeout, process exit, and invalid plugin output. Do not return raw tracebacks or credential material to the model/UI.
-6. **Bounds:** enforce a maximum argument size and result size independently of the transport's existing 8 MiB framing ceiling. Choose concrete limits and a default action timeout before implementation.
-7. **Concurrency:** start with serialized action calls per plugin process unless the process protocol explicitly negotiates safe concurrent requests. Do not infer concurrency safety from JSON-RPC request IDs alone.
-8. **Cancellation:** cancellation and Force Quit are deferred to a separate operation-lifecycle slice unless the current host/connection architecture supports a safe, bounded cancellation mechanism without compromising framing.
+2. **Manifest argument schema:** optional `input_schema` on each action, using the existing JSON Schema Draft 2020-12 validator and its local-reference-only, size, and depth restrictions. Omission normalizes to an object schema with no properties and `additionalProperties: false`, preserving existing manifest v1 packages while allowing them no arguments.
+3. **Protocol method:** the host sends only the fixed JSON-RPC method `tools/call`, with `componentId`, `actionId`, and `arguments`. No caller-supplied method is accepted.
+4. **Result envelope:** plugin returns exactly one of `{ "ok": true, "result": <JSON value> }` or `{ "ok": false, "error": { "code": <stable identifier>, "message": <text> } }`. Application returns success payloads unchanged; plugin-declared error messages are replaced with a fixed safe message while preserving the code.
+5. **Failure result:** plugin-declared action failure is the `ok: false` envelope. Transport/protocol failure, timeout, process exit, and invalid plugin output are application errors with stable codes. Raw tracebacks and plugin error text are not returned.
+6. **Bounds:** arguments are limited to 256 KiB; results to 1 MiB; JSON nesting to 32 levels; default timeout is 30 seconds with a hard maximum of 120 seconds. These are stricter than the transport's 8 MiB framing ceiling.
+7. **Concurrency:** calls are serialized by the host and by the existing RPC connection's one-outstanding-request lock. The runtime service lock also serializes invocation against lifecycle and package mutation.
+8. **Cancellation:** no in-band cancellation is introduced. On timeout, the connection is discarded by stopping/escalating the plugin process, preventing a late response from being mistaken for a later request.
 
 ## Security and lifecycle invariants
 
@@ -66,15 +66,17 @@ These are proposed defaults for Slice 25, not yet approved design decisions:
 - Plugin errors and output are treated as untrusted data and are not allowed to leak secrets or internal filesystem paths.
 - The existing process sandbox remains the independent resource/access boundary; action permissions are not a substitute for sandbox policy.
 
-## Implementation sequence
+## Implementation progress
 
-1. Inspect current manifest versioning, schema validator availability, RPC connection concurrency behavior, and runtime service/API ownership.
-2. Confirm the contract decisions above against the P6 design before changing manifest compatibility.
-3. Implement bounded action input-schema validation and manifest normalization.
-4. Add a fixed action-call method to the process host/connection with timeout and serialized dispatch.
-5. Add runtime-service resolution and invocation, deriving all metadata from the authoritative manifest.
-6. Add focused tests at manifest, RPC/host, and service layers.
-7. Record the exact user-run validation results and reconcile the completed slice into `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`.
+- [x] Reuse the existing Draft 2020-12 validator for optional action input schemas.
+- [x] Normalize omitted schemas to a no-arguments object schema without changing manifest version 1.
+- [x] Preserve the authoritative installed manifest in the Linux launch context.
+- [x] Add fixed `tools/call` dispatch to the process host.
+- [x] Add runtime-service manifest resolution, argument validation, bounds, and safe result/error handling.
+- [x] Serialize invocation against runtime lifecycle operations.
+- [x] Discard the process connection after invocation timeout; no retry or automatic restart.
+- [ ] User-run focused tests and address any failures.
+- [ ] Reconcile the completed slice into `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`.
 
 ## Focused validation plan
 
