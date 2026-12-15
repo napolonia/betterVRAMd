@@ -489,3 +489,24 @@ def test_action_timeout_discards_plugin_connection_without_retry(launch_context)
     assert error.value.code == "plugin_action_timeout"
     assert connection.closed is True
     assert len(launcher.launches) == 1
+
+
+def test_invoke_action_does_not_report_success_when_process_exits_during_call(launch_context):
+    launcher = FakeLauncher()
+    service = PluginRuntimeService(
+        enabled=True, resolver=lambda plugin_id: launch_context, launcher=launcher,
+    )
+    service.start("example.plugin")
+    connection = launcher.connections[0]
+
+    def exit_during_call(method, params, *, timeout):
+        if method == "tools/call":
+            connection.exit_code = 7
+            return {"ok": True, "result": {"late": True}}
+        return {}
+
+    connection.request = exit_during_call
+    with pytest.raises(PluginRuntimeServiceError) as error:
+        service.invoke_action("example.plugin", "search", "query", {"query": "x"})
+    assert error.value.code == "plugin_action_failed"
+    assert service.status("example.plugin")["state"] == "failed"
