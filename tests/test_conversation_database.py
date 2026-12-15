@@ -23,7 +23,7 @@ def test_database_creates_parent_directory_and_versioned_schema(tmp_path: Path):
     assert database.database_file == database_file
     assert database_file.is_file()
     with sqlite3.connect(database_file) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 10
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 11
         tables = {
             row[0]
             for row in connection.execute(
@@ -517,7 +517,7 @@ def test_existing_schema_migrates_to_unpinned_conversations_and_request_links(tm
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 10
 
 
-def test_schema_v10_migration_preserves_existing_conversation_backups(tmp_path: Path):
+def test_schema_v11_migration_preserves_existing_conversation_backups(tmp_path: Path):
     database_file = tmp_path / "conversations.sqlite3"
     database = ConversationDatabase(database_file)
     conversation = database.create_conversation("Existing backup")
@@ -531,7 +531,7 @@ def test_schema_v10_migration_preserves_existing_conversation_backups(tmp_path: 
             """,
             (conversation["id"], "marker-message", 2, 3, 123.0),
         )
-        # Schema 9 already has backups; schema 10 adds retry context.
+        # Schema 9 already has backups; schema 10 adds retry context and schema 11 adds Tool events.
         connection.execute("ALTER TABLE messages DROP COLUMN retry_context_json")
         connection.execute("PRAGMA user_version = 9")
 
@@ -544,7 +544,7 @@ def test_schema_v10_migration_preserves_existing_conversation_backups(tmp_path: 
         version = connection.execute("PRAGMA user_version").fetchone()[0]
 
     assert backup == (conversation["id"], "marker-message", 2, 3, 123.0)
-    assert version == 10
+    assert version == 11
     assert migrated.get_conversation(conversation["id"])["title"] == "Existing backup"
 
 
@@ -846,7 +846,7 @@ def test_retry_inputs_survive_database_reopen(tmp_path):
     reopened = ConversationDatabase(database_path)
     restored = reopened.get_conversation(conversation["id"])["messages"][0]
 
-    assert reopened.SCHEMA_VERSION == 10
+    assert reopened.SCHEMA_VERSION == 11
     assert saved["retry_context"] == context
     assert restored["retry_context"] == context
     assert restored["generation_options"] == options
