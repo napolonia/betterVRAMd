@@ -10,6 +10,7 @@ from vramd.plugins.sandbox_policy import (
     FilesystemAccess,
     FilesystemGrant,
     SandboxPolicy,
+    SandboxPolicyError,
 )
 
 
@@ -121,22 +122,17 @@ def test_bubblewrap_rejects_unmounted_runtime_executable(tmp_path):
         )
 
 
-def test_bubblewrap_rejects_overlapping_mount_roots(tmp_path):
-    runtime, package, data, workspace, policy, launch = _fixture(tmp_path)
-    broad_policy = SandboxPolicy(
-        filesystem=(
-            FilesystemGrant(str(tmp_path), FilesystemAccess.READ_ONLY),
-            FilesystemGrant(str(package), FilesystemAccess.READ_ONLY),
-            FilesystemGrant(str(data), FilesystemAccess.READ_WRITE),
-            FilesystemGrant(str(workspace), FilesystemAccess.READ_WRITE),
-        ),
-    )
-    with pytest.raises(BubblewrapError, match="cannot overlap"):
-        build_bubblewrap_command(
-            "/usr/bin/bwrap", launch, broad_policy, runtime_roots=(runtime,),
-            plugin_package=package, plugin_data=data, plugin_workspace=workspace,
+def test_sandbox_policy_rejects_overlapping_mount_roots(tmp_path):
+    _, package, data, workspace, _, _ = _fixture(tmp_path)
+    with pytest.raises(SandboxPolicyError, match="cannot overlap"):
+        SandboxPolicy(
+            filesystem=(
+                FilesystemGrant(str(tmp_path), FilesystemAccess.READ_ONLY),
+                FilesystemGrant(str(package), FilesystemAccess.READ_ONLY),
+                FilesystemGrant(str(data), FilesystemAccess.READ_WRITE),
+                FilesystemGrant(str(workspace), FilesystemAccess.READ_WRITE),
+            ),
         )
-
 
 def test_bubblewrap_rejects_symlinked_mount_root(tmp_path):
     runtime, package, data, workspace, policy, launch = _fixture(tmp_path)
