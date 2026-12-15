@@ -677,3 +677,14 @@ User-run validation on 2026-12-15: `tests/test_plugin_integration_config.py test
 - This is not enforcement. The policy model does not mount/open filesystem paths, constrain networking/processes, sanitize an OS process environment, or apply resource limits. A production backend must enforce every granted and denied capability before process creation and fail closed if any required control is unavailable.
 - Global/per-plugin policy persistence and UI are not yet implemented. Manifest v1 also has no runtime entrypoint contract, so a launcher must not guess how to execute installed package contents.
 - Slice 20 implementation, design reconciliation, and user validation are complete (39 focused tests passed). See `docs/P6_IMPLEMENTATION_SLICE_20_TEMP.md`.
+
+
+### Slice 21: Plugin runtime entrypoint contract
+
+- Manifest v1 now accepts an optional top-level `runtime` object with `kind: "python"` and a package-relative `.py` entrypoint. Runtime metadata cannot specify an interpreter, arbitrary command, arguments, working directory, environment, or OS permissions.
+- Runtime declarations are optional so declarative-only plugins remain valid; a plugin without one cannot be started as a process. Unknown runtime kinds are rejected.
+- Package inspection verifies the entrypoint exists as a non-empty regular file in the inspected archive inventory. Existing archive safety checks reject symbolic links and unsafe paths.
+- `vramd.plugins.runtime.resolve_plugin_launch_spec` uses an application-supplied absolute Python interpreter, validates the installed package root and each path component without following symlinks, and returns an immutable `-I -B` launch specification. It does not create a process or execute code.
+- The future OS launcher must protect the installation tree against replacement between path resolution and process start, and independently enforce the complete Slice 20 sandbox policy. The launch spec is not proof of isolation.
+- Additional runtimes require a separately designed contract. No production process launcher or Windows/Linux sandbox backend is implemented yet.
+- Slice 21 implementation and design reconciliation are complete; user validation is pending. See `docs/P6_IMPLEMENTATION_SLICE_21_TEMP.md`.
