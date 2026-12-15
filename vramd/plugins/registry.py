@@ -287,7 +287,6 @@ class PluginRegistry:
         """Atomically update the recorded package version, preserving install identity."""
         if not isinstance(plugin_id, str) or not _PLUGIN_ID.fullmatch(plugin_id):
             raise PluginRegistryError("invalid_plugin_id", "Invalid plugin id.")
-        # Validate the new version and all persisted fields before taking the write lock.
         with self._lock:
             entries = self._read()
             current = entries.get(plugin_id)
