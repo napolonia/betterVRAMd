@@ -144,8 +144,11 @@ def apply_seccomp_policy(policy: SandboxPolicy) -> None:
         if not policy.network_access:
             for name in (
                 "socket", "socketpair", "connect", "bind", "listen",
-                "accept", "accept4", "sendto", "recvfrom", "sendmsg",
-                "recvmsg", "shutdown", "getsockname", "getpeername",
+                "accept", "accept4", "sendto", "recvfrom",
+                # sendmsg/recvmsg remain available for the one inherited AF_UNIX
+                # credential descriptor. Socket creation and network connection
+                # syscalls are denied, and the launcher passes no other sockets.
+                "shutdown", "getsockname", "getpeername",
                 "setsockopt", "getsockopt",
             ):
                 _add_deny_rule(library, context, name)
