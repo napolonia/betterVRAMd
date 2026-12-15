@@ -7,7 +7,7 @@ started by this module.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 import json
 import os
@@ -59,6 +59,48 @@ class StoredIntegrationInstance:
     config_issues: tuple[ConfigSchemaIssue, ...] = ()
     config_schema_fingerprint: str | None = None
     config_needs_migration: bool = False
+    credential_bindings: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(slots=True)
+class ResolvedIntegrationCredentials:
+    """Short-lived secret bundle; repr and string conversion never expose values."""
+
+    _values: dict[str, bytearray] = field(repr=False)
+    _closed: bool = field(default=False, init=False, repr=False)
+
+    @property
+    def names(self) -> tuple[str, ...]:
+        return tuple(sorted(self._values))
+
+    def get(self, name: str) -> memoryview:
+        if self._closed:
+            raise IntegrationConfigError("credentials_closed", "Resolved credentials are no longer available.")
+        try:
+            return memoryview(self._values[name]).toreadonly()
+        except KeyError:
+            raise IntegrationConfigError("credential_binding_not_found", "Credential binding was not found.") from None
+
+    def close(self) -> None:
+        for value in self._values.values():
+            value[:] = b"\\x00" * len(value)
+        self._values.clear()
+        self._closed = True
+
+    def __enter__(self) -> "ResolvedIntegrationCredentials":
+        if self._closed:
+            raise IntegrationConfigError("credentials_closed", "Resolved credentials are no longer available.")
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+    def __repr__(self) -> str:
+        return f"ResolvedIntegrationCredentials(names={self.names!r}, values=<redacted>)"
+
+
+_CREDENTIAL_NAME = re.compile(r"^[a-z][a-z0-9._-]{0,63}$")
+_CREDENTIAL_REFERENCE = re.compile(r"^bvr1_[A-Za-z0-9_-]{32}$")
 
 
 def default_integration_config_path() -> Path:
@@ -325,10 +367,9 @@ class IntegrationConfigStore:
 
     @staticmethod
     def _instance_record(raw: Any) -> StoredIntegrationInstance:
-        if not isinstance(raw, dict) or set(raw) not in (
-            {"ref", "integration_type", "enabled", "config"},
-            {"ref", "integration_type", "enabled", "config", "config_schema_fingerprint"},
-        ):
+        allowed = {"ref", "integration_type", "enabled", "config", "config_schema_fingerprint", "credential_bindings"}
+        required = {"ref", "integration_type", "enabled", "config"}
+        if not isinstance(raw, dict) or not required.issubset(raw) or not set(raw).issubset(allowed):
             raise IntegrationConfigError("invalid_instance", "Stored Integration instance has invalid fields.")
         ref = _instance_ref(raw["ref"])
         integration_type = raw["integration_type"]
@@ -341,9 +382,20 @@ class IntegrationConfigStore:
             not isinstance(fingerprint, str) or not re.fullmatch(r"[0-9a-f]{64}", fingerprint)
         ):
             raise IntegrationConfigError("invalid_instance", "Stored Integration schema fingerprint is invalid.")
+        raw_bindings = raw.get("credential_bindings", {})
+        if not isinstance(raw_bindings, dict) or len(raw_bindings) > 64:
+            raise IntegrationConfigError("invalid_credential_bindings", "Stored credential bindings are invalid.")
+        bindings: list[tuple[str, str]] = []
+        for name, reference in raw_bindings.items():
+            if not isinstance(name, str) or not _CREDENTIAL_NAME.fullmatch(name):
+                raise IntegrationConfigError("invalid_credential_bindings", "Stored credential binding name is invalid.")
+            if not isinstance(reference, str) or not _CREDENTIAL_REFERENCE.fullmatch(reference):
+                raise IntegrationConfigError("invalid_credential_bindings", "Stored credential reference is invalid.")
+            bindings.append((name, reference))
         return StoredIntegrationInstance(
             IntegrationInstance(ref, integration_type, enabled), config,
             config_schema_fingerprint=fingerprint,
+            credential_bindings=tuple(sorted(bindings)),
         )
 
     @staticmethod
@@ -365,6 +417,8 @@ class IntegrationConfigStore:
         }
         if record.config_schema_fingerprint is not None:
             result["config_schema_fingerprint"] = record.config_schema_fingerprint
+        if record.credential_bindings:
+            result["credential_bindings"] = dict(record.credential_bindings)
         return result
 
     @classmethod
