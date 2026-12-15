@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 18: Integration Credential Binding and Resolution
 
-**Status:** Implemented and reconciled; awaiting user validation  
+**Status:** Complete and user-validated  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 17, Integration Configuration Schema Versioning and Migration  
 **Master design:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -57,9 +57,9 @@ The runtime bundle is an application-side handoff primitive, not permission for 
 - [x] Overwrite owned mutable buffers and release the active-use lease on close.
 - [x] Clean up partial resolution failures.
 - [x] Add focused tests.
-- [ ] User-run focused validation.
+- [x] User-run focused validation.
 - [x] Reconcile Slice 18 with the master design.
 
 ## 7. Changelog
 
-- 2026-12-15: Implemented persistent Integration credential references and short-lived resolution bundles. Actual child-process delivery remains blocked on the sandboxed private transport.
+- 2026-12-15: Implemented persistent Integration credential references and short-lived resolution bundles. User validation: `tests/test_plugin_integration_config.py tests/test_plugin_credentials.py` — **52 passed in 0.45s**. Actual child-process delivery remains blocked on the sandboxed private transport.
