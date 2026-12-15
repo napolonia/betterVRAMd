@@ -34,7 +34,7 @@ fd = int(sys.argv[1])
 argv = sys.argv[3:]
 if not argv:
     raise SystemExit("missing trusted command")
-payload = (str(os.getpid()) + "\\n").encode("ascii")
+payload = (str(os.getpid()) + "\n").encode("ascii")
 written = os.write(fd, payload)
 os.close(fd)
 if written != len(payload):
@@ -51,7 +51,7 @@ def build_cgroup_exec_wrapper(
 ) -> tuple[str, ...]:
     """Wrap a trusted command so its PID enters cgroup before execve(command)."""
     if not isinstance(command, (tuple, list)) or not command or any(
-        not isinstance(item, str) or not item or "\\x00" in item for item in command
+        not isinstance(item, str) or not item or "\x00" in item for item in command
     ):
         raise CgroupV2Error("Trusted command must be a non-empty argument sequence.")
     interpreter = Path(python_executable)
@@ -114,7 +114,7 @@ def _real_directory(path: Path, *, label: str) -> Path:
 def _write_limit(path: Path, value: int) -> None:
     try:
         with path.open("w", encoding="ascii") as stream:
-            stream.write(f"{value}\\n")
+            stream.write(f"{value}\n")
         actual = path.read_text(encoding="ascii").strip()
     except OSError as exc:
         raise CgroupV2Error(f"Could not apply cgroup limit {path.name}.") from exc
