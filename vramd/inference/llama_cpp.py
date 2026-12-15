@@ -746,7 +746,17 @@ class LlamaCppBackend(InferenceBackend):
             prompt_tokens = state["prompt_tokens"]
             completion_tokens = state["completion_tokens"]
             generation_rate = state["generation_tokens_per_second"]
-            raw_tool_calls = [state["tool_calls"][index] for index in sorted(state["tool_calls"])]
+            raw_tool_calls = [
+                {
+                    "id": state["tool_calls"][index]["id"],
+                    "type": "function",
+                    "function": {
+                        "name": state["tool_calls"][index]["name"],
+                        "arguments": state["tool_calls"][index]["arguments"],
+                    },
+                }
+                for index in sorted(state["tool_calls"])
+            ]
         else:
             request_options = {"request_tag": request_tag}
             if on_diagnostic is not None:
