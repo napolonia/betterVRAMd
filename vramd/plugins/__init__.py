@@ -1,4 +1,5 @@
 from .runtime import PluginLaunchSpec, PluginRuntimeError, resolve_plugin_launch_spec
+from .linux_sandbox import LinuxSandboxCapabilities, LinuxSandboxProbeError, probe_linux_sandbox
 from .sandbox_policy import (
     FilesystemAccess,
     FilesystemGrant,
@@ -119,6 +120,9 @@ __all__ = [
     "PluginLaunchSpec",
     "PluginRuntimeError",
     "resolve_plugin_launch_spec",
+    "LinuxSandboxCapabilities",
+    "LinuxSandboxProbeError",
+    "probe_linux_sandbox",
     "FilesystemAccess",
     "FilesystemGrant",
     "SandboxPolicy",
