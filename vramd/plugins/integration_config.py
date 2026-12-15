@@ -232,6 +232,42 @@ class IntegrationConfigStore:
             or not all(isinstance(raw.get(key), list) for key in ("instances", "global_selections", "chat_overrides"))
         ):
             raise IntegrationConfigError("unsupported_schema", "Integration configuration has an unsupported schema.")
+        if len(raw["instances"]) > _MAX_INSTANCES:
+            raise IntegrationConfigError("too_many_instances", "Integration instance limit exceeded.")
+        instance_refs: set[IntegrationInstanceRef] = set()
+        for item in raw["instances"]:
+            record = self._instance_record(item)
+            if record.instance.ref in instance_refs:
+                raise IntegrationConfigError("duplicate_instance", "Integration configuration contains duplicate instance references.")
+            instance_refs.add(record.instance.ref)
+        for collection, is_chat in ((raw["global_selections"], False), (raw["chat_overrides"], True)):
+            seen: set[tuple[Any, ...]] = set()
+            for item in collection:
+                expected = {
+                    "tool_plugin_id", "tool_component_id", "integration_plugin_id",
+                    "integration_component_id", "instance",
+                }
+                if is_chat:
+                    expected.add("chat_id")
+                if not isinstance(item, dict) or set(item) != expected:
+                    raise IntegrationConfigError("invalid_selection", "Stored Integration selection has invalid fields.")
+                tool_ref = _component_ref(item["tool_plugin_id"], item["tool_component_id"])
+                integration_ref = _component_ref(item["integration_plugin_id"], item["integration_component_id"])
+                selected_ref = _instance_ref(item["instance"])
+                if selected_ref.component != integration_ref:
+                    raise IntegrationConfigError("invalid_selection", "Stored selection references a different Integration component.")
+                identity: tuple[Any, ...] = (tool_ref, integration_ref)
+                if is_chat:
+                    chat_id = item["chat_id"]
+                    if (
+                        not isinstance(chat_id, str) or not chat_id.strip()
+                        or len(chat_id) > _MAX_CHAT_ID or any(ord(char) < 32 for char in chat_id)
+                    ):
+                        raise IntegrationConfigError("invalid_chat_id", "Stored chat identifier is invalid.")
+                    identity += (chat_id,)
+                if identity in seen:
+                    raise IntegrationConfigError("duplicate_selection", "Integration configuration contains duplicate selections.")
+                seen.add(identity)
         return raw
 
     def _write(self, data: dict[str, Any]) -> None:
