@@ -5256,6 +5256,7 @@
           );
         }
       }
+      renderConversationToolEvents(area, conversation.tool_events || []);
       byId("history-preview-status").textContent = "Read-only preview";
     } catch (error) {
       if (sequence !== historyPreviewLoadSequence) return;
@@ -5463,6 +5464,7 @@
         }
         renderAssistantAttemptSelectors(area);
       }
+      renderConversationToolEvents(area, conversation.tool_events || []);
       activeConversationId = conversationId;
       activeConversationTitle = String(conversation.title || "Conversation");
       updateChatHeader();
