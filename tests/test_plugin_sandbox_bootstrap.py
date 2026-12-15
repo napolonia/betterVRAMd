@@ -52,6 +52,7 @@ def test_bootstrap_argv_applies_landlock_and_seccomp_before_plugin(tmp_path):
     )
     assert argv[:4] == (spec.executable, "-I", "-B", "-c")
     source = argv[4]
+    compile(source, "<trusted-sandbox-bootstrap>", "exec")
     assert source.index("apply_landlock_policy(policy)") < source.index("apply_seccomp_policy(policy)")
     assert source.index("apply_seccomp_policy(policy)") < source.index("runpy.run_path")
     assert argv[5] == str(app)
