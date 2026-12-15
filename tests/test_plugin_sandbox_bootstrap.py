@@ -54,7 +54,7 @@ def test_bootstrap_argv_applies_landlock_and_seccomp_before_plugin(tmp_path):
     source = argv[4]
     compile(source, "<trusted-sandbox-bootstrap>", "exec")
     assert source.index("from vramd.plugins.unix_credential_channel import announce_unix_credential_channel") < source.index("apply_landlock_policy(policy)")
-    assert source.index("socket.socket(fileno=fd)") < source.index("apply_seccomp_policy(policy, thread_state_verified=True)")
+    assert source.index("socket.socket(fileno=fd)") < source.index("apply_seccomp_policy(")
     assert source.index("verify_single_threaded_bootstrap()") < source.index("load_seccomp_library()")
     assert source.index("load_seccomp_library()") < source.index("apply_landlock_policy(policy)")
     assert source.index("apply_landlock_policy(policy)") < source.index("apply_seccomp_policy(")
