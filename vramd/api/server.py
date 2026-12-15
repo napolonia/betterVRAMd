@@ -73,11 +73,11 @@ from vramd.plugins import (
     uninstall_plugin,
     PluginUpdateError,
     update_plugin_package,
-    PluginRuntimeError,
     PluginRuntimeService,
 )
 from vramd.api.image_context import filter_message_image_context, resolve_image_context
 from vramd.plugins.credentials import PluginCredentialStore
+from vramd.plugins.runtime_service import PluginRuntimeServiceError
 
 logger = logging.getLogger(__name__)
 _MAX_BODY_BYTES = 24 * 1024 * 1024
@@ -2610,7 +2610,7 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(400, "Invalid plugin id.")
                     try:
                         return {"data": owner.plugin_runtime_service.status(plugin_id)}
-                    except PluginRuntimeError as exc:
+                    except PluginRuntimeServiceError as exc:
                         status = 400 if exc.code == "invalid_plugin_id" else 500
                         raise ApiRequestError(status, str(exc), exc.code) from exc
                 if path.startswith("/v1/plugins/") and path.endswith("/config"):
@@ -2876,7 +2876,7 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(400, "Plugin start does not accept request options.")
                     try:
                         return {"data": owner.plugin_runtime_service.start(plugin_id)}
-                    except PluginRuntimeError as exc:
+                    except PluginRuntimeServiceError as exc:
                         status = 400 if exc.code == "invalid_plugin_id" else (
                             409 if exc.code in {"plugin_already_active", "plugin_runtime_stopping"} else 503
                         )
@@ -2889,7 +2889,7 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(400, "Plugin stop does not accept request options.")
                     try:
                         return {"data": owner.plugin_runtime_service.stop(plugin_id)}
-                    except PluginRuntimeError as exc:
+                    except PluginRuntimeServiceError as exc:
                         status = 400 if exc.code == "invalid_plugin_id" else 503
                         raise ApiRequestError(status, str(exc), exc.code) from exc
                 if path == "/v1/plugins/install":
@@ -4276,7 +4276,7 @@ class BetterVRAMdAPI:
                                 }
                             }
 
-                    except PluginRuntimeError as exc:
+                    except PluginRuntimeServiceError as exc:
                         raise ApiRequestError(409, str(exc), exc.code) from exc
                 if path.startswith("/v1/plugins/") and path.endswith("/config"):
                     plugin_id = unquote(path[len("/v1/plugins/"):-len("/config")].rstrip("/"))
@@ -4411,7 +4411,7 @@ class BetterVRAMdAPI:
                                 }
                             }
 
-                    except PluginRuntimeError as exc:
+                    except PluginRuntimeServiceError as exc:
                         raise ApiRequestError(409, str(exc), exc.code) from exc
                 if path.startswith("/v1/library/"):
                     file_id = unquote(path[len("/v1/library/"):])
