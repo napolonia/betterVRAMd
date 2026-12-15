@@ -83,7 +83,10 @@ from vramd.api.image_context import filter_message_image_context, resolve_image_
 from vramd.plugins.credentials import PluginCredentialStore
 from vramd.plugins.runtime_service import PluginRuntimeServiceError
 from vramd.plugins.tool_availability import ToolAvailabilityStore, ToolAvailabilityService
-from vramd.plugins.chat_continuations import ChatContinuationStore
+from vramd.plugins.chat_continuations import (
+    ChatContinuationError,
+    ChatContinuationStore,
+)
 from vramd.plugins.model_tool_catalog import (
     ModelToolCatalog,
     ModelToolCatalogError,
