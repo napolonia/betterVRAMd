@@ -3915,7 +3915,8 @@ def test_plugin_approval_api_rejects_unknown_pending_requests(api_server):
     assert error["error"]["code"] == "approval_request_expired"
 
 
-def test_plugin_tool_availability_api_persists_global_and_chat_state(api_server, tmp_path):
+def test_plugin_tool_availability_api_persists_global_and_chat_state(api_server, tmp_path, monkeypatch):
+    from types import SimpleNamespace
     from vramd.plugins.tool_availability import ToolAvailabilityService, ToolAvailabilityStore
 
     manager, api, base = api_server
@@ -3929,6 +3930,14 @@ def test_plugin_tool_availability_api_persists_global_and_chat_state(api_server,
     api.plugin_tool_availability = ToolAvailabilityService(
         ToolAvailabilityStore(tmp_path / "tool-availability.sqlite3"),
         lambda plugin_id: manifest if plugin_id == "sample.plugin" else {},
+    )
+    monkeypatch.setattr(
+        "vramd.api.server.discover_installed_plugins",
+        lambda *_args: SimpleNamespace(plugins=(SimpleNamespace(
+            status="installed",
+            manifest=manifest,
+            entry=SimpleNamespace(plugin_id="sample.plugin"),
+        ),)),
     )
 
     status, initial = request_json(base + "/v1/plugins/tools")
@@ -3969,7 +3978,8 @@ def test_plugin_tool_availability_api_persists_global_and_chat_state(api_server,
     assert chat_b["data"][0]["available"] is True
 
 
-def test_plugin_tool_availability_api_rejects_chat_enable_when_global_disabled(api_server, tmp_path):
+def test_plugin_tool_availability_api_rejects_chat_enable_when_global_disabled(api_server, tmp_path, monkeypatch):
+    from types import SimpleNamespace
     from vramd.plugins.tool_availability import ToolAvailabilityService, ToolAvailabilityStore
 
     manager, api, base = api_server
@@ -3982,6 +3992,14 @@ def test_plugin_tool_availability_api_rejects_chat_enable_when_global_disabled(a
     api.plugin_tool_availability = ToolAvailabilityService(
         ToolAvailabilityStore(tmp_path / "tool-availability.sqlite3"),
         lambda plugin_id: manifest if plugin_id == "sample.plugin" else {},
+    )
+    monkeypatch.setattr(
+        "vramd.api.server.discover_installed_plugins",
+        lambda *_args: SimpleNamespace(plugins=(SimpleNamespace(
+            status="installed",
+            manifest=manifest,
+            entry=SimpleNamespace(plugin_id="sample.plugin"),
+        ),)),
     )
 
     status, error = request_json(
