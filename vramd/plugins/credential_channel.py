@@ -59,7 +59,7 @@ class PrivatePluginCredentialChannel(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def send_frame(self, frame: bytes, *, timeout: float) -> None:
+    def send_frame(self, frame: bytearray, *, timeout: float) -> None:
         raise NotImplementedError
 
     @abstractmethod
@@ -79,8 +79,8 @@ def encode_credential_frame(
     component_id: str,
     instance_id: str,
     credentials: ResolvedIntegrationCredentials,
-) -> bytes:
-    """Encode one bounded binary frame. Secret values are never JSON encoded."""
+) -> bytearray:
+    """Encode one bounded binary frame into a wipeable buffer, never JSON."""
     plugin = _identity_bytes(plugin_id, _PLUGIN_ID, "plugin id")
     component = _identity_bytes(component_id, _COMPONENT_ID, "component id")
     instance = _identity_bytes(instance_id, _INSTANCE_ID, "instance id")
@@ -103,13 +103,16 @@ def encode_credential_frame(
     header = _HEADER.pack(
         _MAGIC, _VERSION, len(names), len(plugin), len(component), len(instance), len(payload)
     )
-    return header + payload
+    frame = bytearray(header)
+    frame.extend(payload)
+    return frame
 
 
 def decode_credential_frame(frame: bytes) -> tuple[str, str, str, dict[str, bytes]]:
     """Strict reference decoder used by transport adapters and protocol tests."""
-    if not isinstance(frame, bytes) or len(frame) < _HEADER.size or len(frame) > MAX_CREDENTIAL_FRAME_BYTES:
+    if not isinstance(frame, (bytes, bytearray, memoryview)) or len(frame) < _HEADER.size or len(frame) > MAX_CREDENTIAL_FRAME_BYTES:
         raise CredentialChannelError("invalid_credential_frame", "Credential frame size is invalid.")
+    frame = bytes(frame)
     magic, version, count, plugin_len, component_len, instance_len, payload_len = _HEADER.unpack_from(frame)
     if magic != _MAGIC or version != _VERSION or count > MAX_CREDENTIAL_COUNT:
         raise CredentialChannelError("invalid_credential_frame", "Credential frame header is invalid.")
@@ -170,6 +173,7 @@ def deliver_integration_credentials(
     one-use channel on success or failure. A real channel is not available
     until a sandbox-enforcing launcher supplies one.
     """
+    frame: bytearray | None = None
     try:
         if isinstance(expected_pid, bool) or not isinstance(expected_pid, int) or expected_pid <= 0:
             raise CredentialChannelError("invalid_process_binding", "Expected plugin process identity is invalid.")
@@ -192,6 +196,8 @@ def deliver_integration_credentials(
     except Exception:
         raise CredentialChannelError("credential_delivery_failed", "Private credential delivery failed.") from None
     finally:
+        if frame is not None:
+            frame[:] = bytes(len(frame))
         try:
             channel.close()
         except Exception:
