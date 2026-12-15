@@ -15,6 +15,7 @@ from .config_schema import (
     ConfigSchemaIssue,
     validate_config_schema,
     validate_integration_config,
+    apply_integration_config_defaults,
 )
 
 from .integration_config import (
@@ -99,6 +100,7 @@ __all__ = [
     "ConfigSchemaIssue",
     "validate_config_schema",
     "validate_integration_config",
+    "apply_integration_config_defaults",
     "IntegrationConfigError",
     "IntegrationConfigStore",
     "StoredIntegrationInstance",
