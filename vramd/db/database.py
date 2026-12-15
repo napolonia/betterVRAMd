@@ -31,7 +31,7 @@ class ConversationOperationConflictError(ConversationDatabaseError):
 class ConversationDatabase:
     """Persist conversations independently of volatile scheduler history."""
 
-    SCHEMA_VERSION = 10
+    SCHEMA_VERSION = 11
     MESSAGE_ROLES = frozenset({"system", "developer", "user", "assistant"})
 
     def __init__(self, database_file: Path | str):
@@ -245,6 +245,41 @@ class ConversationDatabase:
                 if version < 10:
                     connection.execute(
                         "ALTER TABLE messages ADD COLUMN retry_context_json TEXT"
+                    )
+                if version < 11:
+                    connection.execute(
+                        """
+                        CREATE TABLE tool_events (
+                            id TEXT PRIMARY KEY,
+                            conversation_id TEXT NOT NULL
+                                REFERENCES conversations(id) ON DELETE CASCADE,
+                            request_id TEXT,
+                            plugin_id TEXT NOT NULL,
+                            component_id TEXT NOT NULL,
+                            action_id TEXT NOT NULL,
+                            status TEXT NOT NULL CHECK(status IN (
+                                'pending', 'awaiting_approval', 'running',
+                                'completed', 'failed', 'cancelled', 'interrupted'
+                            )),
+                            arguments_json TEXT NOT NULL,
+                            result_json TEXT,
+                            error_json TEXT,
+                            created_at REAL NOT NULL,
+                            updated_at REAL NOT NULL
+                        )
+                        """
+                    )
+                    connection.execute(
+                        """
+                        CREATE INDEX tool_events_conversation_order
+                        ON tool_events(conversation_id, created_at, id)
+                        """
+                    )
+                    connection.execute(
+                        """
+                        CREATE INDEX tool_events_request
+                        ON tool_events(request_id, conversation_id)
+                        """
                     )
                 connection.execute(f"PRAGMA user_version = {self.SCHEMA_VERSION}")
                 connection.commit()
@@ -1822,6 +1857,236 @@ class ConversationDatabase:
             )
             connection.commit()
         return self._message(row)
+
+    _TOOL_EVENT_STATUSES = frozenset({
+        "pending", "awaiting_approval", "running", "completed",
+        "failed", "cancelled", "interrupted",
+    })
+    _TOOL_EVENT_TRANSITIONS = {
+        "pending": frozenset({"awaiting_approval", "running", "failed", "interrupted"}),
+        "awaiting_approval": frozenset({"running", "failed", "interrupted"}),
+        "running": frozenset({"completed", "failed", "cancelled", "interrupted"}),
+    }
+
+    @staticmethod
+    def _serialize_tool_event_json(value: Any, *, limit: int, field: str) -> str:
+        try:
+            encoded = json.dumps(
+                value, ensure_ascii=False, separators=(",", ":"),
+                allow_nan=False,
+            )
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"Tool event {field} must be valid JSON data.") from exc
+        if len(encoded.encode("utf-8")) > limit:
+            raise ValueError(f"Tool event {field} exceeds the {limit}-byte limit.")
+        return encoded
+
+    @staticmethod
+    def _tool_event(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "id": row["id"],
+            "conversation_id": row["conversation_id"],
+            "request_id": row["request_id"],
+            "plugin_id": row["plugin_id"],
+            "component_id": row["component_id"],
+            "action_id": row["action_id"],
+            "status": row["status"],
+            "arguments": json.loads(row["arguments_json"]),
+            "result": json.loads(row["result_json"]) if row["result_json"] is not None else None,
+            "error": json.loads(row["error_json"]) if row["error_json"] is not None else None,
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
+
+    def create_tool_event(
+        self,
+        conversation_id: str,
+        plugin_id: str,
+        component_id: str,
+        action_id: str,
+        *,
+        request_id: str | int | None = None,
+        arguments: Any = None,
+        status: str = "pending",
+        event_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Persist a Tool action event; it is history, never a runnable queue item."""
+        import re
+
+        identity_pattern = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
+        for value, label in (
+            (plugin_id, "plugin_id"),
+            (component_id, "component_id"),
+            (action_id, "action_id"),
+        ):
+            if not isinstance(value, str) or not identity_pattern.fullmatch(value):
+                raise ValueError(f"Tool event {label} is invalid.")
+        if request_id is not None and (
+            isinstance(request_id, bool) or not isinstance(request_id, (str, int))
+            or not str(request_id) or len(str(request_id)) > 128
+        ):
+            raise ValueError("Tool event request_id must be bounded text or an integer.")
+        if status not in {"pending", "awaiting_approval", "running"}:
+            raise ValueError("New Tool events must start in a non-terminal state.")
+        event_id = event_id or uuid.uuid4().hex
+        if (
+            not isinstance(event_id, str) or len(event_id) != 32
+            or any(char not in "0123456789abcdef" for char in event_id)
+        ):
+            raise ValueError("Tool event ID must be a generated 32-character hexadecimal ID.")
+        arguments_json = self._serialize_tool_event_json(
+            {} if arguments is None else arguments,
+            limit=256 * 1024,
+            field="arguments",
+        )
+        now = time.time()
+        with self._connection() as connection:
+            try:
+                connection.execute("BEGIN IMMEDIATE")
+                connection.execute(
+                    """
+                    INSERT INTO tool_events(
+                        id, conversation_id, request_id, plugin_id, component_id,
+                        action_id, status, arguments_json, result_json, error_json,
+                        created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)
+                    """,
+                    (
+                        event_id, conversation_id,
+                        str(request_id) if request_id is not None else None,
+                        plugin_id, component_id, action_id, status,
+                        arguments_json, now, now,
+                    ),
+                )
+                row = connection.execute(
+                    "SELECT * FROM tool_events WHERE id = ?", (event_id,)
+                ).fetchone()
+                connection.execute(
+                    "UPDATE conversations SET updated_at = MAX(updated_at, ?) WHERE id = ?",
+                    (now, conversation_id),
+                )
+                connection.commit()
+            except sqlite3.IntegrityError as exc:
+                connection.rollback()
+                raise ConversationNotFoundError(
+                    "Conversation not found or Tool event identity already exists."
+                ) from exc
+        return self._tool_event(row)
+
+    def update_tool_event(
+        self,
+        conversation_id: str,
+        event_id: str,
+        status: str,
+        *,
+        result: Any = None,
+        error: Any = None,
+    ) -> dict[str, Any]:
+        """Advance one Tool event through its lifecycle without reopening terminal states."""
+        if status not in self._TOOL_EVENT_STATUSES:
+            raise ValueError("Tool event status is invalid.")
+        if result is not None and error is not None:
+            raise ValueError("Tool event cannot contain both a result and an error.")
+        result_json = (
+            self._serialize_tool_event_json(result, limit=1024 * 1024, field="result")
+            if result is not None else None
+        )
+        error_json = (
+            self._serialize_tool_event_json(error, limit=16 * 1024, field="error")
+            if error is not None else None
+        )
+        now = time.time()
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT * FROM tool_events WHERE id = ? AND conversation_id = ?",
+                (event_id, conversation_id),
+            ).fetchone()
+            if row is None:
+                connection.rollback()
+                raise ConversationNotFoundError("Tool event not found.")
+            if status not in self._TOOL_EVENT_TRANSITIONS.get(row["status"], frozenset()):
+                connection.rollback()
+                raise ConversationOperationConflictError(
+                    f"Tool event cannot transition from {row['status']} to {status}."
+                )
+            if status == "completed" and error is not None:
+                connection.rollback()
+                raise ValueError("Completed Tool events cannot contain an error.")
+            if status in {"failed", "interrupted"} and error_json is None:
+                error_json = self._serialize_tool_event_json(
+                    {"code": status, "message": "Tool operation did not complete."},
+                    limit=16 * 1024,
+                    field="error",
+                )
+            connection.execute(
+                """
+                UPDATE tool_events
+                SET status = ?, result_json = ?, error_json = ?, updated_at = ?
+                WHERE id = ? AND conversation_id = ?
+                """,
+                (status, result_json, error_json, now, event_id, conversation_id),
+            )
+            updated = connection.execute(
+                "SELECT * FROM tool_events WHERE id = ?", (event_id,)
+            ).fetchone()
+            connection.execute(
+                "UPDATE conversations SET updated_at = MAX(updated_at, ?) WHERE id = ?",
+                (now, conversation_id),
+            )
+            connection.commit()
+        return self._tool_event(updated)
+
+    def list_tool_events(
+        self, conversation_id: str, *, limit: int = 200
+    ) -> list[dict[str, Any]]:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
+            raise ValueError("Tool event limit must be between 1 and 1000.")
+        with self._connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT * FROM tool_events
+                WHERE conversation_id = ?
+                ORDER BY created_at, id
+                LIMIT ?
+                """,
+                (conversation_id, limit),
+            ).fetchall()
+        return [self._tool_event(row) for row in rows]
+
+    def mark_incomplete_tool_events_interrupted(
+        self, conversation_id: str | None = None
+    ) -> int:
+        """Mark abandoned operations interrupted; never resume them after restart."""
+        now = time.time()
+        error_json = self._serialize_tool_event_json(
+            {"code": "interrupted", "message": "Application stopped before the Tool operation completed."},
+            limit=16 * 1024,
+            field="error",
+        )
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            if conversation_id is None:
+                cursor = connection.execute(
+                    """
+                    UPDATE tool_events
+                    SET status = 'interrupted', error_json = ?, updated_at = ?
+                    WHERE status IN ('pending', 'awaiting_approval', 'running')
+                    """,
+                    (error_json, now),
+                )
+            else:
+                cursor = connection.execute(
+                    """
+                    UPDATE tool_events
+                    SET status = 'interrupted', error_json = ?, updated_at = ?
+                    WHERE conversation_id = ?
+                      AND status IN ('pending', 'awaiting_approval', 'running')
+                    """,
+                    (error_json, now, conversation_id),
+                )
+            connection.commit()
+        return cursor.rowcount
 
     def create_attachment(
         self,
