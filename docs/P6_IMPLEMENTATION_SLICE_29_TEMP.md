@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 29: Tool Invocation Event Orchestration
 
-**Status:** Implemented, pending user validation  
+**Status:** Implemented and user-validated  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 28 persistent Tool activity events
 
@@ -62,8 +62,8 @@ Connect the existing trusted application Tool-dispatch entrypoint to the Slice 2
 - [x] Persist approval-pending, running, completed, and failed transitions.
 - [x] Fail closed if event persistence fails.
 - [x] Add focused API invocation lifecycle tests.
-- [ ] User-run validation.
-- [ ] Reconcile the completed slice into `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`.
+- [x] User-run focused validation.
+- [x] Reconcile the completed slice into `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`.
 
 ## Focused validation plan
 
@@ -73,7 +73,12 @@ Connect the existing trusted application Tool-dispatch entrypoint to the Slice 2
 .venv/bin/python -m compileall -q vramd/api/server.py
 ```
 
-User-run validation is pending.
+User-run focused validation on 2026-12-15:
+
+- `.venv/bin/python -m pytest tests/test_plugin_invocation_events.py -q` — **5 passed in 4.33s**.
+- `.venv/bin/python -m pytest tests/test_api_server.py -k "plugin_action_dispatch" -q` — **1 passed, 193 deselected in 1.32s**.
+
+The requested `compileall` command was not included in the reported results.
 
 ## Exit criteria
 
