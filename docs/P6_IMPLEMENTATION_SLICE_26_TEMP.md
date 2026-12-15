@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 26: Action Authorization and Scoped Approvals
 
-**Status:** Proposed scope; design decisions require confirmation before implementation  
+**Status:** Implementation in progress  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 25 bounded plugin action invocation
 
@@ -48,15 +48,16 @@ Slice 25 provides a bounded invocation primitive. It does not authorize actions.
 - No global Always allow.
 - No blanket approval of all actions belonging to a plugin or Tool.
 
-## Decisions to settle before implementation
+## Decisions for this slice
 
-The design document deliberately leaves several details open. Confirm these before coding:
+1. **Permission vocabulary:** preserve the existing manifest permission identifiers as opaque declarations. They are not grants. The authorization core treats every ordinary action as approval-required by default, including actions with an empty permission list. Unknown identifiers fail closed rather than being silently ignored. A future application-owned permission catalogue can add finer classifications without changing manifest IDs.
+2. **Remembered approval identity:** bind each grant to `(plugin_id, component_id, action_id, scope_type, scope_id)` and a SHA-256 fingerprint of the normalized permission declaration. A permission change invalidates the grant.
+3. **Approval lifetime:** persist remembered approvals in a dedicated SQLite store. Pending approval requests and approve-once tokens are in-memory only, bounded, and expire. Restart therefore clears pending and one-time approvals but retains remembered grants.
+4. **Resource scope:** Slice 26 does not add resource-scope selection. Existing sandbox policy remains independently enforced and cannot be widened by an approval.
+5. **Agent scope:** support `chat` and `agent` scope identifiers in the approval data model. This does not implement agent lifecycle or allow an untrusted caller to choose an agent identity.
+6. **Web search exception:** no manifest field can self-designate an action as automatically approved. Automatic actions are supplied through an application-owned allowlist/callback; the default is empty until the application explicitly registers its trusted web-search action.
 
-1. **Permission vocabulary:** should Slice 26 use the existing manifest permission identifiers as the complete initial vocabulary, or introduce a smaller normalized application-owned set and map declarations onto it?
-2. **Remembered approval identity:** should the grant key be exactly `(plugin_id, component_id, action_id, chat_id|agent_id)`, or should it also include a permission-set/version fingerprint so manifest permission changes invalidate prior grants?
-3. **Approval lifetime:** should remembered approvals persist in the existing application database across restarts, while pending approval requests remain memory-only?
-4. **Resource scope:** should Slice 26 only enforce the existing sandbox policy as an independent boundary, leaving fine-grained resource-scope selection and UI for a later slice?
-5. **Agent scope:** should the data model support agent-scoped approvals now even though configured-agent lifecycle is deferred, or should agent support wait until that identity model exists?
+The SQLite approval store is a dedicated file rather than an extension of the conversation database. This keeps security grants independent of conversation deletion/branching and avoids coupling plugin authorization to conversation-message schema migrations.
 
 ## Suggested implementation boundary
 
