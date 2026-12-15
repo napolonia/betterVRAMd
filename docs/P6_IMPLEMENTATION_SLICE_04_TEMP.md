@@ -142,12 +142,12 @@ Exact names and codes will be finalized with implementation.
 
 ## 8. Implementation and validation steps
 
-1. [ ] Confirm registry responsibilities, data model, storage location, and crash-recovery boundary.
-2. [ ] Review and define the replacement for the placeholder `PluginCatalog` API.
+1. [x] Confirm registry responsibilities, data model, storage location, and crash-recovery boundary.
+2. [x] Review and replace the placeholder `PluginCatalog` API with installed-plugin discovery and transactional installation.
 3. [x] Implement strict, atomic installed-registry persistence. Focused user validation: 14 passed.
 4. [x] Implement validated discovery/list/lookup of registered installations and report orphan/broken states. Focused user validation: 11 passed.
 5. [x] Implement one application-level install-and-register operation with rollback on registration failure. Focused user validation: 29 passed across transaction, discovery, and registry tests.
-6. [ ] Replace placeholder catalog tests with focused registry and transaction tests.
+6. [x] Replace placeholder catalog tests with focused registry, transaction, and installed-plugin API tests.
 7. [ ] Run focused installer, package, manifest, registry, and relevant API tests.
 8. [ ] Reconcile Slice 04 with the master design.
 
@@ -171,14 +171,14 @@ Focused API tests were added to `tests/test_api_server.py` for install/register/
 
 ## 9. Acceptance criteria
 
-- [ ] A single application-level operation installs and registers a valid package.
-- [ ] The operation reports success only after both installation and registry persistence succeed.
-- [ ] A registration failure rolls back only the installation created by that operation.
-- [ ] Existing plugin installations and registry records are never overwritten.
-- [ ] Registry metadata is derived from validated installed manifests, not duplicated editable declarations.
-- [ ] Missing/invalid registered installations and orphan directories are reported without silent mutation.
-- [ ] Registry data is strictly validated and written atomically.
-- [ ] No plugin code is imported, launched, activated, or executed.
+- [x] A single application-level operation installs and registers a valid package.
+- [x] The operation reports success only after both installation and registry persistence succeed.
+- [x] A registration failure rolls back only the installation created by that operation.
+- [x] Existing plugin installations and registry records are never overwritten.
+- [x] Registry metadata is derived from validated installed manifests, not duplicated editable declarations.
+- [x] Missing/invalid registered installations and orphan directories are reported without silent mutation.
+- [x] Registry data is strictly validated and written atomically.
+- [x] No plugin code is imported, launched, activated, or executed.
 - [ ] Focused user-run tests pass.
 
 ## 10. Deferred work
@@ -201,6 +201,8 @@ Focused API tests were added to `tests/test_api_server.py` for install/register/
 
 ### Slice 04 validation update
 
-- 2026-12-15: User validated transactional install, discovery, and registry together: **29 passed in 0.45s**. The registry persistence, discovery, and install-and-register checkpoints are now validated. API migration remains outstanding.
+- 2026-12-15: User validated transactional install, discovery, and registry together: **29 passed in 0.45s**. The registry persistence, discovery, and install-and-register checkpoints are validated.
 
 - 2026-12-15: Replaced the placeholder plugin API with installed-package listing/lookup and transactional package installation. Removed the obsolete `PluginCatalog` implementation, exports, and tests. Added API coverage for package installation, listing, lookup, duplicate/invalid uploads, and rejection of placeholder create/enable/delete operations. API validation pending.
+
+- 2026-12-15: Audit after the interrupted response confirmed there are no duplicate API test definitions or duplicate catalog-removal changes. The remaining unchecked implementation-plan items are the combined focused test run and master-design reconciliation; the new API tests are pending user validation.
