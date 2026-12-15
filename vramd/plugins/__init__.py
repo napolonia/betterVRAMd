@@ -2,6 +2,7 @@ from .runtime import PluginLaunchSpec, PluginRuntimeError, resolve_plugin_launch
 from .linux_sandbox import LinuxSandboxCapabilities, LinuxSandboxProbeError, probe_linux_sandbox
 from .landlock import LandlockError, apply_landlock_policy, query_landlock_abi
 from .seccomp import SeccompError, apply_seccomp_policy
+from .bubblewrap import BubblewrapError, build_bubblewrap_command
 from .sandbox_policy import (
     FilesystemAccess,
     FilesystemGrant,
@@ -130,6 +131,8 @@ __all__ = [
     "query_landlock_abi",
     "SeccompError",
     "apply_seccomp_policy",
+    "BubblewrapError",
+    "build_bubblewrap_command",
     "FilesystemAccess",
     "FilesystemGrant",
     "SandboxPolicy",
