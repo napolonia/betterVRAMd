@@ -306,6 +306,10 @@ def _real_bubblewrap_launcher(root: Path, source: str, capabilities, *, process_
         pytest.skip("The test interpreter is not available beneath the trusted /usr runtime mount.")
 
     app_package = Path(__file__).resolve().parents[1] / "vramd"
+    runtime_roots = [usr]
+    for optional_root in (Path("/lib"), Path("/lib64")):
+        if optional_root.exists() and not optional_root.is_symlink() and optional_root.is_dir():
+            runtime_roots.append(optional_root)
     package = _directory(root / "plugin")
     entrypoint = package / "main.py"
     entrypoint.write_text(source, encoding="utf-8")
@@ -320,7 +324,7 @@ def _real_bubblewrap_launcher(root: Path, source: str, capabilities, *, process_
     context = LinuxPluginLaunchContext(
         launch_spec=spec,
         application_package=str(app_package),
-        runtime_roots=(str(usr),),
+        runtime_roots=tuple(str(item) for item in runtime_roots),
         plugin_package=str(package),
         plugin_data=str(data),
         plugin_workspace=str(workspace),
