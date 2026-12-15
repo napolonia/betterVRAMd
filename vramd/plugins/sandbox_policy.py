@@ -155,14 +155,14 @@ def default_sandbox_policy(
     *,
     plugin_package: str,
     plugin_data: str,
-    workspace: str,
+    plugin_workspace: str,
 ) -> SandboxPolicy:
-    """Build the restrictive baseline for a plugin's own package/data and workspace."""
+    """Build the restrictive baseline for a plugin package and private workspace."""
     return SandboxPolicy(
         filesystem=(
             FilesystemGrant(plugin_package, FilesystemAccess.READ_ONLY),
             FilesystemGrant(plugin_data, FilesystemAccess.READ_WRITE),
-            FilesystemGrant(workspace, FilesystemAccess.READ_ONLY),
+            FilesystemGrant(plugin_workspace, FilesystemAccess.READ_WRITE),
         ),
         network_access=False,
         process_execution=False,
