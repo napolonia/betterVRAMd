@@ -3905,6 +3905,24 @@ def test_plugin_approval_api_reviews_chat_scope_and_revokes_exact_action(api_ser
     assert missing["error"]["message"] == "Conversation not found."
 
 
+def test_plugin_approval_resolution_rejects_client_action_overrides(api_server):
+    _, _, base = api_server
+    status, error = request_json(
+        base + "/v1/plugins/approvals/resolve",
+        method="POST",
+        payload={
+            "request_id": "approval-id",
+            "tool_event_id": "a" * 32,
+            "decision": "allow_once",
+            "plugin_id": "attacker.plugin",
+            "action_id": "attacker_action",
+            "arguments": {"path": "/private"},
+        },
+    )
+    assert status == 400
+    assert "unsupported or missing" in error["error"]["message"].lower()
+
+
 def test_plugin_approval_api_rejects_unknown_pending_requests(api_server):
     _, _, base = api_server
     status, error = request_json(
