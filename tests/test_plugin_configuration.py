@@ -188,7 +188,7 @@ def test_delete_plugin_config_works_after_registry_removal_and_is_idempotent(tmp
     assert registry.unregister_installation("sample") is True
     assert store._delete_plugin_config_after_uninstall("sample") is True
     assert not (root / "sample").exists()
-    assert store.delete_plugin_config("sample") is False
+    assert store._delete_plugin_config_after_uninstall("sample") is False
 
 
 def test_delete_plugin_config_refuses_symlinked_directory(tmp_path: Path):
