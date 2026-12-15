@@ -291,13 +291,15 @@ class PluginProcessHost:
     def _stop_after_start_failure(self, connection: PluginProcessConnection) -> None:
         """Best-effort cleanup after failed startup; never mask startup cause."""
         try:
-            if connection.poll() is None:
+            exit_code = connection.poll()
+            if exit_code is None:
                 try:
                     connection.terminate()
-                    connection.wait(timeout=self.force_timeout)
+                    exit_code = connection.wait(timeout=self.force_timeout)
                 except Exception:
                     connection.kill()
-                    connection.wait(timeout=self.force_timeout)
+                    exit_code = connection.wait(timeout=self.force_timeout)
+            self._exit_code = exit_code
         except Exception:
             self._failure = (self._failure or "startup failed") + "; process cleanup failed"
         finally:
