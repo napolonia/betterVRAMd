@@ -32,6 +32,7 @@ class LinuxSandboxCapabilities:
     seccomp_library: str | None
     cgroup2_controllers: tuple[str, ...]
     failure_code: str | None = None
+    namespace_error: str | None = None
 
     @property
     def ready_for_backend(self) -> bool:
@@ -94,7 +95,7 @@ def _probe_seccomp_library() -> str | None:
     return library
 
 
-def _probe_bubblewrap(executable: Path, *, timeout: float) -> tuple[str, bool]:
+def _probe_bubblewrap(executable: Path, *, timeout: float) -> tuple[str, bool, str | None]:
     env = {"PATH": "/usr/bin:/bin", "LANG": "C", "LC_ALL": "C"}
     try:
         version = subprocess.run(
@@ -142,7 +143,12 @@ def _probe_bubblewrap(executable: Path, *, timeout: float) -> tuple[str, bool]:
         )
     except (OSError, subprocess.SubprocessError):
         return version, False
-    return version, result.returncode == 0
+    if result.returncode == 0:
+        return version, True, None
+    # Keep only a bounded diagnostic from the trusted Bubblewrap executable.
+    diagnostic = result.stderr.decode("utf-8", errors="replace").strip()
+    diagnostic = " ".join(diagnostic.split())[:500] or f"Bubblewrap exited with status {result.returncode}."
+    return version, False, diagnostic
 
 
 def _read_cgroup2_controllers(path: str | os.PathLike[str] = "/sys/fs/cgroup/cgroup.controllers") -> tuple[str, ...]:
@@ -192,7 +198,7 @@ def probe_linux_sandbox(
 
     try:
         executable = _trusted_executable(requested)
-        version, namespace_ok = _probe_bubblewrap(executable, timeout=float(timeout))
+        version, namespace_ok, namespace_error = _probe_bubblewrap(executable, timeout=float(timeout))
     except LinuxSandboxProbeError:
         raise
 
@@ -216,6 +222,7 @@ def probe_linux_sandbox(
         seccomp_library=seccomp_library,
         cgroup2_controllers=controllers,
         failure_code=failure,
+        namespace_error=namespace_error,
     )
 
 
