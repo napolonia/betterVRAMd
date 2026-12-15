@@ -22,7 +22,7 @@ Turn the agreed sandbox defaults and per-plugin override model into an explicit,
   - clipboard access;
   - desktop automation;
   - resource limits (memory, process count, open files, CPU time).
-- Default policy denies network, process execution, environment variables, system information, device access, clipboard, and desktop automation. The package is read-only, plugin data is read/write, and the application workspace is read-only.
+- Default policy denies network, process execution, environment variables, system information, device access, clipboard, and desktop automation. The package is read-only, plugin data and the plugin's private workspace are read/write. Application workspace access is not granted by default; a component needing it must receive an explicit separate grant.
 - Resource limits are represented explicitly but remain unset until platform-specific limits and defaults are agreed and enforceable.
 - `SandboxPolicyOverrides` uses `None` to inherit the current global value. Explicit false/empty values are preserved and can narrow or replace inherited access.
 - `resolve_sandbox_policy` produces one complete immutable effective policy. Removing an override is represented by `None`, so it inherits future global-default changes.
