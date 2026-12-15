@@ -56,7 +56,17 @@ from vramd.inference.media import (
     ImageInputError,
     load_image,
 )
-from vramd.plugins import PluginCatalog, PluginCatalogError
+from vramd.plugins import (
+    PackageInstallationError,
+    PackageInspectionError,
+    PluginDiscoveryError,
+    PluginInstallTransactionError,
+    PluginRegistry,
+    PluginRegistryError,
+    default_plugin_root,
+    discover_installed_plugins,
+    install_and_register,
+)
 from vramd.api.image_context import filter_message_image_context, resolve_image_context
 
 logger = logging.getLogger(__name__)
@@ -748,7 +758,7 @@ class BetterVRAMdAPI:
     ):
         self.manager = manager
         self.config = config or manager.config
-        self.plugin_catalog = PluginCatalog()
+        self.plugin_registry = PluginRegistry()\n        self.plugin_root = default_plugin_root()
         self._lifecycle_lock = threading.RLock()
         self._model_load_progress_lock = threading.Lock()
         self._model_load_progress = {
@@ -2558,10 +2568,51 @@ class BetterVRAMdAPI:
                     return {"data": discovered}
                 if path == "/v1/plugins":
                     try:
-                        return owner.plugin_catalog.list_plugins()
-                    except PluginCatalogError as exc:
-                        logger.exception("Plugin catalog read failed")
-                        raise ApiRequestError(500, str(exc), "plugin_catalog_unavailable") from exc
+                        result = discover_installed_plugins(owner.plugin_registry, owner.plugin_root)
+                    except (PluginRegistryError, PluginDiscoveryError) as exc:
+                        logger.exception("Installed plugin discovery failed")
+                        raise ApiRequestError(500, str(exc), "plugin_discovery_failed") from exc
+                    return {
+                        "data": [
+                            {
+                                "id": item.entry.plugin_id,
+                                "version": item.entry.plugin_version,
+                                "installed_at": item.entry.installed_at,
+                                "status": item.status,
+                                "manifest": item.manifest,
+                                "error_code": item.error_code,
+                                "error": item.error,
+                            }
+                            for item in result.plugins
+                        ],
+                        "orphans": [
+                            {"name": item.name, "status": item.status}
+                            for item in result.orphans
+                        ],
+                    }
+                if path.startswith("/v1/plugins/"):
+                    plugin_id = unquote(path[len("/v1/plugins/"):])
+                    if not plugin_id or "/" in plugin_id:
+                        raise ApiRequestError(400, "Invalid plugin id.")
+                    try:
+                        result = discover_installed_plugins(owner.plugin_registry, owner.plugin_root)
+                    except (PluginRegistryError, PluginDiscoveryError) as exc:
+                        logger.exception("Installed plugin lookup failed")
+                        raise ApiRequestError(500, str(exc), "plugin_discovery_failed") from exc
+                    item = next((entry for entry in result.plugins if entry.entry.plugin_id == plugin_id), None)
+                    if item is None:
+                        raise ApiRequestError(404, "Installed plugin not found.")
+                    return {
+                        "data": {
+                            "id": item.entry.plugin_id,
+                            "version": item.entry.plugin_version,
+                            "installed_at": item.entry.installed_at,
+                            "status": item.status,
+                            "manifest": item.manifest,
+                            "error_code": item.error_code,
+                            "error": item.error,
+                        }
+                    }
                 if path == "/v1/queue":
                     queue = self._manager_operation(
                         "scheduler_status_failed", owner.manager.get_queue_status,
@@ -2751,14 +2802,52 @@ class BetterVRAMdAPI:
                         "status": "shutting_down",
                         "message": "betterVRAMd is shutting down cleanly.",
                     }
-                if path == "/v1/plugins":
+                if path == "/v1/plugins/install":
+                    if set(payload) != {"package_base64"} or not isinstance(payload.get("package_base64"), str):
+                        raise ApiRequestError(400, "Plugin installation requires a package_base64 string.")
+                    encoded = payload["package_base64"]
+                    if not encoded or len(encoded) > 22 * 1024 * 1024:
+                        raise ApiRequestError(413, "Encoded plugin package exceeds the upload limit.")
                     try:
-                        return {"data": owner.plugin_catalog.add_plugin(payload)}
-                    except PluginCatalogError as exc:
-                        raise ApiRequestError(400, str(exc)) from exc
-                    except OSError as exc:
-                        logger.exception("Plugin catalog write failed")
-                        raise ApiRequestError(500, "Unable to save the plugin catalog.", "plugin_catalog_write_failed") from exc
+                        package_bytes = base64.b64decode(encoded, validate=True)
+                    except (ValueError, base64.binascii.Error) as exc:
+                        raise ApiRequestError(400, "package_base64 must contain valid standard Base64.") from exc
+                    if not package_bytes or len(package_bytes) > 16 * 1024 * 1024:
+                        raise ApiRequestError(413, "Plugin package exceeds the 16 MiB API upload limit.")
+                    temporary_path = None
+                    try:
+                        with tempfile.NamedTemporaryFile(prefix="bettervramd-plugin-", suffix=".bvrplugin", delete=False) as handle:
+                            temporary_path = Path(handle.name)
+                            handle.write(package_bytes)
+                            handle.flush()
+                            os.fsync(handle.fileno())
+                        result = install_and_register(temporary_path, owner.plugin_root, owner.plugin_registry)
+                    except PluginInstallTransactionError as exc:
+                        status = 409 if exc.code == "already_registered" else 500
+                        raise ApiRequestError(status, str(exc), exc.code) from exc
+                    except PackageInspectionError as exc:
+                        raise ApiRequestError(400, str(exc), exc.code) from exc
+                    except PackageInstallationError as exc:
+                        status = 409 if exc.code in {"already_installed", "installation_busy"} else 400
+                        raise ApiRequestError(status, str(exc), exc.code) from exc
+                    except (PluginRegistryError, OSError) as exc:
+                        logger.exception("Plugin installation failed")
+                        raise ApiRequestError(500, "Plugin installation could not be completed.", "plugin_install_failed") from exc
+                    finally:
+                        if temporary_path is not None:
+                            try:
+                                temporary_path.unlink()
+                            except OSError:
+                                logger.warning("Unable to remove temporary plugin upload %s", temporary_path)
+                    return {
+                        "data": {
+                            "id": result.registry_entry.plugin_id,
+                            "version": result.registry_entry.plugin_version,
+                            "installed_at": result.registry_entry.installed_at,
+                            "status": "installed",
+                            "manifest": discover_installed_plugins(owner.plugin_registry, owner.plugin_root).plugins[-1].manifest,
+                        }
+                    }
                 if path == "/v1/config/persist/reset":
                     if set(payload) != {"settings"} or not isinstance(payload.get("settings"), list):
                         raise ApiRequestError(
@@ -4038,19 +4127,6 @@ class BetterVRAMdAPI:
                 self._dispatch("GET")
 
             def _patch(self, path: str, payload: dict[str, Any]) -> Any:
-                if path.startswith("/v1/plugins/"):
-                    plugin_id = unquote(path[len("/v1/plugins/"):])
-                    if not plugin_id or "/" in plugin_id:
-                        raise ApiRequestError(400, "Invalid plugin id.")
-                    try:
-                        return {"data": owner.plugin_catalog.update_plugin(plugin_id, payload)}
-                    except KeyError as exc:
-                        raise ApiRequestError(404, "Plugin catalog entry not found.") from exc
-                    except PluginCatalogError as exc:
-                        raise ApiRequestError(400, str(exc)) from exc
-                    except OSError as exc:
-                        logger.exception("Plugin catalog update failed")
-                        raise ApiRequestError(500, "Unable to save plugin permissions.", "plugin_catalog_write_failed") from exc
                 if path.startswith("/v1/conversations/"):
                     conversation_id = unquote(path[len("/v1/conversations/"):])
                     if not conversation_id or "/" in conversation_id:
@@ -4108,20 +4184,6 @@ class BetterVRAMdAPI:
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _delete(self, path: str) -> Any:
-                if path.startswith("/v1/plugins/"):
-                    plugin_id = unquote(path[len("/v1/plugins/"):])
-                    if not plugin_id or "/" in plugin_id:
-                        raise ApiRequestError(400, "Invalid plugin id.")
-                    try:
-                        deleted = owner.plugin_catalog.delete_plugin(plugin_id)
-                    except PluginCatalogError as exc:
-                        raise ApiRequestError(400, str(exc)) from exc
-                    except OSError as exc:
-                        logger.exception("Plugin catalog deletion failed")
-                        raise ApiRequestError(500, "Unable to update the plugin catalog.", "plugin_catalog_write_failed") from exc
-                    if not deleted:
-                        raise ApiRequestError(404, "Plugin catalog entry not found.")
-                    return {"deleted_plugin": plugin_id}
                 if path.startswith("/v1/library/"):
                     file_id = unquote(path[len("/v1/library/"):])
                     if not file_id or "/" in file_id:
