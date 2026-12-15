@@ -161,5 +161,8 @@ def test_schema_defaults_are_annotations_not_automatically_applied():
 
 
 def test_schema_size_and_depth_are_bounded():
+    deeply_nested = {"type": "string"}
+    for _ in range(40):
+        deeply_nested = {"properties": {"nested": deeply_nested}}
     with pytest.raises(ConfigSchemaError, match="nesting"):
-        validate_config_schema({"properties": {"a": {"properties": {"b": {"properties": {"c": {"type": "string"}}}}}}} | {"x": [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[0]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]})
+        validate_config_schema(deeply_nested)
