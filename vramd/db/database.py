@@ -1884,7 +1884,7 @@ class ConversationDatabase:
                 value, ensure_ascii=False, separators=(",", ":"),
                 allow_nan=False,
             )
-        except (TypeError, ValueError) as exc:
+        except (TypeError, ValueError, RecursionError, UnicodeEncodeError) as exc:
             raise ValueError(f"Tool event {field} must be valid JSON data.") from exc
         if len(encoded.encode("utf-8")) > limit:
             raise ValueError(f"Tool event {field} exceeds the {limit}-byte limit.")
@@ -2052,6 +2052,11 @@ class ConversationDatabase:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
             raise ValueError("Tool event limit must be between 1 and 1000.")
         with self._connection() as connection:
+            exists = connection.execute(
+                "SELECT 1 FROM conversations WHERE id = ?", (conversation_id,)
+            ).fetchone()
+            if exists is None:
+                raise ConversationNotFoundError("Conversation not found.")
             rows = connection.execute(
                 """
                 SELECT * FROM tool_events
