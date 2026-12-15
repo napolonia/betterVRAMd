@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 30: Structured Model Tool-Call Transport
 
-**Status:** Planned, implementation not started  
+**Status:** Implemented, pending user validation  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 29 Tool invocation event orchestration
 
@@ -51,16 +51,27 @@ Extend the inference contract so a model can return structured Tool calls, rathe
 
 ## Implementation checklist
 
-- [ ] Add the common structured Tool-call result model and validation limits.
-- [ ] Thread trusted Tool definitions through scheduler requests and manager execution.
-- [ ] Add llama.cpp request serialization and non-streaming Tool-call parsing.
-- [ ] Add incremental streaming Tool-call assembly.
-- [ ] Add focused inference, scheduler, and manager tests.
+- [x] Add the common structured Tool-call result model and validation limits.
+- [x] Thread trusted Tool definitions through scheduler requests and manager execution.
+- [x] Add llama.cpp request serialization and non-streaming Tool-call parsing.
+- [x] Add incremental streaming Tool-call assembly.
+- [x] Add focused inference and scheduler tests. Manager execution wiring is covered through the shared scheduler request path.
 - [ ] Reconcile the completed slice into `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`.
 
 ## Focused validation plan
 
-Exact test paths and commands will be recorded after implementation, based on the touched modules. Do not run the full repository suite for this slice.
+Focused validation:
+
+```bash
+.venv/bin/python -m pytest tests/test_inference_tool_calls.py -q
+.venv/bin/python -m compileall -q \
+  vramd/inference/base.py \
+  vramd/inference/llama_cpp.py \
+  vramd/core/scheduler.py \
+  vramd/core/manager.py
+```
+
+The slice is implemented and awaiting user-run validation. Do not run the full repository suite.
 
 ## Exit criteria
 
