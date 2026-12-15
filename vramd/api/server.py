@@ -63,9 +63,11 @@ from vramd.plugins import (
     PluginInstallTransactionError,
     PluginRegistry,
     PluginRegistryError,
+    PluginUninstallError,
     default_plugin_root,
     discover_installed_plugins,
     install_and_register,
+    uninstall_plugin,
 )
 from vramd.api.image_context import filter_message_image_context, resolve_image_context
 
@@ -2423,6 +2425,30 @@ class BetterVRAMdAPI:
                         ),
                         classify_expected_errors=False,
                     )
+                if path.startswith("/v1/plugins/"):
+                    plugin_id = unquote(path[len("/v1/plugins/"):])
+                    if not plugin_id or "/" in plugin_id:
+                        raise ApiRequestError(400, "Invalid plugin id.")
+                    try:
+                        result = uninstall_plugin(plugin_id, owner.plugin_root, owner.plugin_registry)
+                    except PluginUninstallError as exc:
+                        if exc.code == "not_registered":
+                            raise ApiRequestError(404, str(exc), exc.code) from exc
+                        if exc.code in {
+                            "plugin_manager_busy", "unsafe_managed_root", "unsafe_installation",
+                            "unsafe_package_entry", "recovery_required",
+                        }:
+                            raise ApiRequestError(409, str(exc), exc.code) from exc
+                        logger.exception("Plugin uninstall failed")
+                        raise ApiRequestError(500, str(exc), exc.code) from exc
+                    return {
+                        "data": {
+                            "id": result.plugin_id,
+                            "status": result.status,
+                            "cleanup_pending": result.status == "removed_cleanup_pending",
+                            "cleanup_name": result.cleanup_path.name if result.cleanup_path else None,
+                        }
+                    }
                 if path.startswith("/v1/library/"):
                     file_id = unquote(path[len("/v1/library/"):])
                     if not file_id or "/" in file_id:
