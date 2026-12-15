@@ -2666,8 +2666,9 @@ class BetterVRAMdAPI:
 
                 retry_request = None
                 persisted_retry = False
-                original_user_message = None
-                original_context = None
+                if continuation_handle is None:
+                    original_user_message = None
+                    original_context = None
                 database = getattr(owner.manager, "conversation_database", None)
                 if continuation_handle is not None:
                     pass
