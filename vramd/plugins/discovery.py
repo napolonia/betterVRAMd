@@ -163,7 +163,11 @@ def discover_installed_plugins(
         except OSError:
             continue
         if child.name.startswith(_UNINSTALL_PREFIX):
-            status = "unsafe_quarantine" if _is_reparse_point(child_info) else "pending_uninstall"
+            status = (
+                "pending_uninstall"
+                if stat.S_ISDIR(child_info.st_mode) and not _is_reparse_point(child_info)
+                else "unsafe_quarantine"
+            )
             orphans.append(OrphanPluginDirectory(child.name, child, status))
         elif stat.S_ISDIR(child_info.st_mode) or _is_reparse_point(child_info):
             status = "unsafe_orphan" if _is_reparse_point(child_info) else "orphan"
