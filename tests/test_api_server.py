@@ -3832,3 +3832,33 @@ def test_plugin_runtime_api_routes_start_stop_and_status(api_server):
     )
     assert status == 200
     assert stopped["data"]["state"] == "stopped"
+
+
+
+def test_plugin_package_mutations_are_blocked_while_runtime_is_active(api_server):
+    _, api, base = api_server
+
+    class ActiveRuntimeStub:
+        def is_active(self, plugin_id):
+            return True
+
+        def stop_all(self):
+            pass
+
+    api.plugin_runtime_service = ActiveRuntimeStub()
+
+    status, update_error = request_json(
+        base + "/v1/plugins/sample.plugin/package",
+        method="PUT",
+        payload={},
+    )
+    assert status == 409
+    assert update_error["error"]["code"] == "plugin_active"
+
+    status, uninstall_error = request_json(
+        base + "/v1/plugins/sample.plugin",
+        method="DELETE",
+        payload={},
+    )
+    assert status == 409
+    assert uninstall_error["error"]["code"] == "plugin_active"
