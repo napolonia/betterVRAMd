@@ -141,3 +141,55 @@ def test_tool_round_limit_stops_after_four_dispatched_rounds():
     assert len(result[1]) == 4
     assert len(dispatched) == 4
     assert len(submissions) == 4
+
+
+
+def test_multiple_rounds_use_fresh_request_ids_and_catalogs():
+    initial = InferenceResult(text="", tool_calls=(_call("call-1"),))
+    second = InferenceResult(text="", tool_calls=(_call("call-2", "tool_round_1"),))
+    final = InferenceResult(text="Finished.", prompt_tokens=2, completion_tokens=1)
+    dispatched = []
+    api = _api()
+
+    def dispatch(request_id, calls):
+        dispatched.append((request_id, calls[0].id))
+        return [{
+            "tool_call_id": calls[0].id,
+            "status": "completed",
+            "result": {"value": calls[0].id},
+        }]
+
+    result, submissions = _run_loop(
+        api,
+        initial,
+        dispatch=dispatch,
+        followup_results=[second, final],
+    )
+
+    assert result[0].text == "Finished."
+    assert dispatched == [(81, "call-1"), (82, "call-2")]
+    assert len(submissions) == 2
+    assert submissions[0]["tool_catalog"].definitions[0]["function"]["name"] == "tool_round_1"
+    assert submissions[1]["tool_catalog"].definitions[0]["function"]["name"] == "tool_round_2"
+    assert submissions[1]["messages"][-2]["tool_calls"][0]["id"] == "call-2"
+    assert submissions[1]["messages"][-1]["tool_call_id"] == "call-2"
+    assert result[2] == "completed"
+
+
+def test_oversized_tool_result_stops_before_followup():
+    initial = InferenceResult(text="", tool_calls=(_call(),))
+    api = _api()
+    result, submissions = _run_loop(
+        api,
+        initial,
+        dispatch=lambda _request_id, calls: [{
+            "tool_call_id": calls[0].id,
+            "status": "completed",
+            "result": {"large": "x" * (300 * 1024)},
+        }],
+        followup_results=[],
+    )
+
+    assert result[2] == "limit_reached"
+    assert result[1][0]["tool_results"][0]["result"]["omitted"] is True
+    assert submissions == []
