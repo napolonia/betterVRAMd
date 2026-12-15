@@ -4079,6 +4079,19 @@
   }
 
   async function handleToolApprovalDecision(conversationId, approval) {
+    const eventNode = approval.eventNode;
+    if (activeConversationId !== conversationId || !eventNode?.isConnected) {
+      throw new Error("This approval card is no longer active in the selected conversation.");
+    }
+    const requestId = eventNode.dataset.requestId;
+    const assistantNode = requestId
+      ? [...byId("chat-messages").querySelectorAll(".chat-message.assistant[data-request-id]")]
+        .find((message) => message.dataset.requestId === requestId)
+      : null;
+    const markdownNode = assistantNode?.querySelector(".chat-markdown");
+    if (approval.decision !== "deny" && !markdownNode) {
+      throw new Error("The original assistant turn is no longer available.");
+    }
     const response = await api("/v1/plugins/approvals/resolve", {
       method: "POST",
       body: JSON.stringify({
@@ -4088,7 +4101,6 @@
       }),
     });
     const resolved = response.data || {};
-    const eventNode = approval.eventNode;
     if (approval.decision === "deny") {
       const status = eventNode?.querySelector(".chat-tool-event-status");
       if (status) status.textContent = "cancelled";
@@ -4103,16 +4115,6 @@
         "The action was approved, but this paused response is no longer available. You can continue the conversation with a new message.",
         "chat-tool-continuation-unavailable");
       return message;
-    }
-    const requestId = eventNode?.dataset.requestId;
-    const assistantNode = requestId
-      ? [...byId("chat-messages").querySelectorAll(".chat-message.assistant[data-request-id]")]
-        .find((message) => message.dataset.requestId === requestId)
-      : null;
-    const markdownNode = assistantNode?.querySelector(".chat-markdown");
-    if (!markdownNode) {
-      notice("The action was approved, but the original assistant turn is no longer visible. Reload the conversation to continue.");
-      return;
     }
     let answer = "";
     let thinking = "";
