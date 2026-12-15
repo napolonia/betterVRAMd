@@ -1,6 +1,6 @@
 # P6 Implementation Slice 02 — Plugin Package Container and Inspection
 
-**Status:** In progress — Steps 1–5 complete; ZIP central-directory inspection implemented, payload validation pending  
+**Status:** In progress — Steps 1–6 complete; public package inspection implemented, focused tests pending  
 **Branch:** `vmm-sleep-wake`  
 **Created:** 2026-12-14  
 **Predecessor:** `docs/P6_IMPLEMENTATION_SLICE_01_TEMP.md` (complete)
@@ -136,6 +136,18 @@ Exact internal helpers and error-code enumeration will be settled alongside the 
 - Added a separate 64 MiB compressed archive-size limit.
 - This step does not read or CRC-check payload data, parse the manifest, construct the final inventory, or expose a public `inspect_package` function. Those belong to the next step.
 - No tests were added or run in this implementation step.
+## 6.7 Step 6 completion
+
+- Added `_read_and_validate_members()` to read every regular archive member in bounded 64 KiB chunks without extracting it.
+- Every regular member is read to EOF. Python's ZIP reader verifies the member CRC; read/decompression/CRC failures are wrapped as `PackageInspectionError` with the offending member.
+- Actual expanded byte counts are checked against the central-directory declarations.
+- The root `manifest.json` bytes are retained only within the manifest size limit and passed to the existing Slice 01 `parse_manifest()` function.
+- Manifest validation failures are wrapped as `PackageInspectionError(code='manifest_invalid')` while retaining the original structured `ManifestIssue` values.
+- Added public `inspect_package(source)`, which combines source handling, central-directory checks, payload/CRC validation, manifest validation, and deterministic inventory construction.
+- Inventory includes regular files only and is sorted by normalized path. Each entry retains normalized path, uncompressed size and CRC-32.
+- Exported `inspect_package` from `vramd.plugins`.
+- Inspection remains read-only and non-extracting. It does not import, execute, install, or activate package contents.
+- No focused tests were added or run in this implementation step; test coverage is the next step.
 ## 7. Test plan
 
 - Valid minimal package and valid package with nested payload files.
@@ -156,8 +168,8 @@ Exact internal helpers and error-code enumeration will be settled alongside the 
 - [x] Confirm ZIP-based package format and `.bvrplugin` extension.
 - [x] Define inspection result/error contract and public API shape.
 - [x] Confirm archive member/path policy and resource limits.
-- [ ] Implement safe package inspection without extraction (payload reads, CRC validation, manifest parsing and public API remain).
-- [ ] Reuse Slice 01 manifest parser and validator.
+- [x] Implement safe package inspection without extraction.
+- [x] Reuse Slice 01 manifest parser and validator.
 - [ ] Add focused package-inspection tests.
 - [ ] Run package, manifest and catalog test suites.
 - [ ] Review the result against the master P6 design and reconcile completed work.
@@ -180,3 +192,4 @@ Exact internal helpers and error-code enumeration will be settled alongside the 
 - 2026-12-14: Step 3 added read-only path opening and caller-owned binary stream validation/position preservation via a private context manager. ZIP parsing remains deferred.
 - 2026-12-14: Step 4 centralized initial ZIP safety limits and compression policy, and added pure portable path normalization/validation. Archive parsing remains deferred.
 - 2026-12-14: Step 5 added read-only ZIP central-directory inspection and metadata safety checks. Member payload reads, CRC validation and manifest parsing remain deferred.
+- 2026-12-15: Step 6 implemented bounded member reads, CRC/data-integrity verification, Slice 01 manifest parsing, deterministic inventory creation, and the public `inspect_package` API. Focused tests remain pending.
