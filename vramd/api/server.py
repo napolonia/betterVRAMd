@@ -83,6 +83,11 @@ from vramd.api.image_context import filter_message_image_context, resolve_image_
 from vramd.plugins.credentials import PluginCredentialStore
 from vramd.plugins.runtime_service import PluginRuntimeServiceError
 from vramd.plugins.tool_availability import ToolAvailabilityStore, ToolAvailabilityService
+from vramd.plugins.model_tool_catalog import (
+    ModelToolCatalog,
+    ModelToolCatalogError,
+    build_model_tool_catalog,
+)
 
 logger = logging.getLogger(__name__)
 _MAX_BODY_BYTES = 24 * 1024 * 1024
@@ -856,6 +861,9 @@ class BetterVRAMdAPI:
         self._stream_subscribers_lock = threading.Lock()
         self._queued_conversation_contexts: dict[int, dict[str, Any]] = {}
         self._queued_conversation_contexts_lock = threading.Lock()
+        # Private model-name -> installed-action bindings stay attached to the
+        # exact scheduler request and are never copied into client metadata.
+        self._queued_tool_catalogs: dict[int, ModelToolCatalog] = {}
         self._request_condition = threading.Condition()
         self._active_requests = 0
         self._stopping = False
@@ -881,6 +889,29 @@ class BetterVRAMdAPI:
                 code="plugin_manifest_unavailable",
             )
         return installed.manifest
+
+    def _build_chat_tool_catalog(self, conversation_id: str) -> ModelToolCatalog:
+        """Build a fresh catalog from authoritative installed state for one chat."""
+        try:
+            discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
+            return build_model_tool_catalog(
+                discovery.plugins,
+                self.plugin_tool_availability,
+                conversation_id,
+            )
+        except (PluginRegistryError, PluginDiscoveryError, ModelToolCatalogError):
+            logger.warning(
+                "Could not build the model Tool catalog for conversation %s; continuing without Tools.",
+                conversation_id,
+                exc_info=True,
+            )
+            return ModelToolCatalog(definitions=(), _bindings={})
+        except Exception:
+            logger.exception(
+                "Unexpected model Tool catalog failure for conversation %s; continuing without Tools.",
+                conversation_id,
+            )
+            return ModelToolCatalog(definitions=(), _bindings={})
 
     def invoke_plugin_action(
         self,
@@ -1277,6 +1308,7 @@ class BetterVRAMdAPI:
         priority: int,
         on_request_started: Any,
         conversation_context: dict[str, Any] | None = None,
+        tool_catalog: ModelToolCatalog | None = None,
         on_token: Any,
         on_event: Any,
         on_progress: Any,
@@ -1320,12 +1352,30 @@ class BetterVRAMdAPI:
                         if oldest_request_id == request.request_id:
                             break
                         self._queued_conversation_contexts.pop(oldest_request_id, None)
+            if tool_catalog is not None:
+                with self._queued_conversation_contexts_lock:
+                    self._queued_tool_catalogs[request.request_id] = tool_catalog
+                    history_limit = getattr(
+                        getattr(self.manager, "scheduler", None),
+                        "history_limit",
+                        200,
+                    )
+                    try:
+                        history_limit = max(1, int(history_limit))
+                    except (TypeError, ValueError):
+                        history_limit = 200
+                    while len(self._queued_tool_catalogs) > history_limit:
+                        oldest_request_id = next(iter(self._queued_tool_catalogs))
+                        if oldest_request_id == request.request_id:
+                            break
+                        self._queued_tool_catalogs.pop(oldest_request_id, None)
             try:
                 on_request_started(request.request_id)
             except Exception:
                 self._remove_stream_subscriber(request.request_id)
                 with self._queued_conversation_contexts_lock:
                     self._queued_conversation_contexts.pop(request.request_id, None)
+                    self._queued_tool_catalogs.pop(request.request_id, None)
                 raise
 
         try:
@@ -1335,6 +1385,9 @@ class BetterVRAMdAPI:
                     on_progress=queue_progress,
                 )
             else:
+                submission_options = dict(options)
+                if tool_catalog is not None and tool_catalog.definitions:
+                    submission_options["tools"] = list(tool_catalog.definitions)
                 request = self.manager.submit_request(
                     model_name=model_name,
                     prompt=prompt,
@@ -1342,13 +1395,14 @@ class BetterVRAMdAPI:
                     priority=priority,
                     on_submitted=register_request,
                     on_progress=queue_progress,
-                    **options,
+                    **submission_options,
                 )
         except Exception:
             if submitted_request_id is not None:
                 self._remove_stream_subscriber(submitted_request_id)
                 with self._queued_conversation_contexts_lock:
                     self._queued_conversation_contexts.pop(submitted_request_id, None)
+                    self._queued_tool_catalogs.pop(submitted_request_id, None)
             raise
         self._wake_queue_workers()
         write_submitted(request.request_id)
@@ -2285,8 +2339,28 @@ class BetterVRAMdAPI:
                                     {"incomplete": True, "incomplete_reason": "no_final_answer"}
                                     if incomplete else {}
                                 ),
-                                "finish_reason": result.finish_reason or ("length" if incomplete else "stop"),
+                                "finish_reason": (
+                                    "tool_calls" if result.tool_calls
+                                    else result.finish_reason or ("length" if incomplete else "stop")
+                                ),
                             }
+                            if result.tool_calls:
+                                final_choice["tool_calls"] = [
+                                    {
+                                        "id": call.id,
+                                        "type": "function",
+                                        "function": {
+                                            "name": call.name,
+                                            "arguments": json.dumps(
+                                                dict(call.arguments),
+                                                ensure_ascii=False,
+                                                allow_nan=False,
+                                                separators=(",", ":"),
+                                            ),
+                                        },
+                                    }
+                                    for call in result.tool_calls
+                                ]
                         else:
                             final_choice = {
                                 "index": 0,
