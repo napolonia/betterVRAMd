@@ -216,8 +216,8 @@ def _read_bubblewrap_child_pid(fd: int, *, timeout: float) -> int:
     records = 0
     try:
         while True:
-            while b"\\n" in payload:
-                line, remainder = payload.split(b"\\n", 1)
+            while b"\n" in payload:
+                line, remainder = payload.split(b"\n", 1)
                 payload = bytearray(remainder)
                 if not line:
                     continue
