@@ -247,3 +247,40 @@ def test_mapping_input_obeys_size_limit_and_rejects_non_string_nested_keys():
         validate_manifest(malformed)
     with pytest.raises(ManifestValidationError, match="non-JSON object type"):
         validate_manifest({**manifest([tool()]), "extension": ("not", "json")})
+
+
+
+@pytest.mark.parametrize("entrypoint", [
+    "main.py",
+    "src/main.py",
+    "pkg_1/worker-2.py",
+])
+def test_valid_python_runtime_entrypoint_is_preserved(entrypoint):
+    payload = manifest([tool()])
+    payload["runtime"] = {"kind": "python", "entrypoint": entrypoint}
+    result = validate_manifest(payload)
+    assert result["runtime"] == {"kind": "python", "entrypoint": entrypoint}
+
+
+@pytest.mark.parametrize("runtime", [
+    "python",
+    {},
+    {"kind": "node", "entrypoint": "main.py"},
+    {"kind": "python", "entrypoint": ""},
+    {"kind": "python", "entrypoint": "/main.py"},
+    {"kind": "python", "entrypoint": "../main.py"},
+    {"kind": "python", "entrypoint": "src/../main.py"},
+    {"kind": "python", "entrypoint": "src\\\\main.py"},
+    {"kind": "python", "entrypoint": "main.pyc"},
+    {"kind": "python", "entrypoint": "src//main.py"},
+    {"kind": "python", "entrypoint": "main.py", "executable": "evil.exe"},
+])
+def test_invalid_runtime_declarations_are_rejected(runtime):
+    payload = manifest([tool()])
+    payload["runtime"] = runtime
+    with pytest.raises(ManifestValidationError):
+        validate_manifest(payload)
+
+
+def test_runtime_is_optional_for_declarative_plugins():
+    assert "runtime" not in validate_manifest(manifest([tool()]))
