@@ -650,7 +650,7 @@
       for (const id of toolboxSections) {
         byId(id).hidden = id !== activeViewAnchor;
       }
-      byId("toolbox-direct-test").hidden = activeViewAnchor !== "tools-install";
+      byId("toolbox-direct-test").hidden = activeViewAnchor !== "tools-installed";
       byId("tools-page-title").textContent = ({
         "tools-install": "Install plugin",
         "tools-installed": "Installed plugins",
