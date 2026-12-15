@@ -56,6 +56,7 @@ def test_bootstrap_argv_applies_landlock_and_seccomp_before_plugin(tmp_path):
     assert source.index("from vramd.plugins.unix_credential_channel import announce_unix_credential_channel") < source.index("apply_landlock_policy(policy)")
     assert source.index("socket.socket(fileno=fd)") < source.index("apply_seccomp_policy(policy)")
     assert source.index("apply_landlock_policy(policy)") < source.index("apply_seccomp_policy(policy)")
+    assert source.index("apply_seccomp_policy(policy)") < source.index("announce_unix_credential_channel(endpoint, plugin_id)")
     assert source.index("apply_seccomp_policy(policy)") < source.index("runpy.run_path")
     assert argv[5] == str(app)
     assert argv[7:] == ("provider.plugin", spec.entrypoint, "9")
