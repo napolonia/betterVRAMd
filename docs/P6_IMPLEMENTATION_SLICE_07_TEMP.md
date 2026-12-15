@@ -71,7 +71,7 @@ If the OS secure store is unavailable, locked, unsupported, or cannot safely com
 
 The platform choice is settled: use Windows Credential Manager on Windows and the Linux Secret Service interface, supporting Secret Service providers such as GNOME Keyring and KWallet where they expose that interface. Keep one platform-independent application service above these native adapters. Backend selection is explicit and fail-closed; do not delegate provider choice to a generic fallback chain.
 
-The Linux adapter's optional dependency is declared in `requirements-plugins.txt` (`secretstorage`). Windows uses the built-in operating-system API. No generic keyring dependency or plaintext-capable fallback is used.
+The Linux adapter's optional dependency is declared in `requirements-plugins.txt` (`secretstorage`); install it with `.venv/bin/pip install -r requirements-plugins.txt`. KWallet must have its Secret Service interface enabled. Windows uses the built-in operating-system API. No generic keyring dependency or plaintext-capable fallback is used.
 
 ## 5. Storage and persistence
 
