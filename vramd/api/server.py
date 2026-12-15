@@ -72,6 +72,7 @@ from vramd.plugins import (
     uninstall_plugin,
 )
 from vramd.api.image_context import filter_message_image_context, resolve_image_context
+from vramd.plugins.credentials import PluginCredentialStore
 
 logger = logging.getLogger(__name__)
 _MAX_BODY_BYTES = 24 * 1024 * 1024
@@ -765,6 +766,7 @@ class BetterVRAMdAPI:
         self.plugin_registry = PluginRegistry()
         self.plugin_root = default_plugin_root()
         self.plugin_config_store = PluginConfigStore(registry=self.plugin_registry)
+        self.plugin_credential_store = PluginCredentialStore(registry=self.plugin_registry)
         self._lifecycle_lock = threading.RLock()
         self._model_load_progress_lock = threading.Lock()
         self._model_load_progress = {
@@ -2310,7 +2312,10 @@ class BetterVRAMdAPI:
                             return
                         result = self._post(path, payload)
                     elif method == "DELETE":
-                        result = self._delete(path)
+                        delete_payload = None
+                        if path.startswith("/v1/plugins/") and int(self.headers.get("Content-Length", "0") or "0") > 0:
+                            delete_payload = self._body()
+                        result = self._delete(path, delete_payload)
                     elif method == "PUT":
                         payload = self._body()
                         if not isinstance(payload, dict):
@@ -4236,17 +4241,28 @@ class BetterVRAMdAPI:
                     return {"data": config, "scope": "runtime_session"}
                 raise ApiRequestError(404, "Endpoint not found.")
 
-            def _delete(self, path: str) -> Any:
+            def _delete(self, path: str, payload: dict[str, Any] | None = None) -> Any:
                 if path.startswith("/v1/plugins/"):
                     plugin_id = unquote(path[len("/v1/plugins/"):])
                     if not plugin_id or "/" in plugin_id:
                         raise ApiRequestError(400, "Invalid plugin id.")
+                    payload = payload or {}
+                    if set(payload) - {"data_policy"}:
+                        raise ApiRequestError(400, "Uninstall request contains unsupported fields.")
+                    data_policy = payload.get("data_policy", "retain")
+                    if data_policy not in {"retain", "delete"}:
+                        raise ApiRequestError(400, "'data_policy' must be 'retain' or 'delete'.")
                     try:
-                        result = uninstall_plugin(plugin_id, owner.plugin_root, owner.plugin_registry)
+                        result = uninstall_plugin(
+                            plugin_id, owner.plugin_root, owner.plugin_registry,
+                            data_policy=data_policy,
+                            config_store=owner.plugin_config_store,
+                            credential_store=owner.plugin_credential_store,
+                        )
                     except PluginUninstallError as exc:
                         if exc.code == "not_registered":
                             raise ApiRequestError(404, str(exc), exc.code) from exc
-                        if exc.code == "invalid_plugin_id":
+                        if exc.code in {"invalid_plugin_id", "invalid_data_policy"}:
                             raise ApiRequestError(400, str(exc), exc.code) from exc
                         if exc.code in {
                             "plugin_manager_busy", "unsafe_managed_root", "unsafe_installation",
@@ -4261,6 +4277,9 @@ class BetterVRAMdAPI:
                             "status": result.status,
                             "cleanup_pending": result.status == "removed_cleanup_pending",
                             "cleanup_name": result.cleanup_path.name if result.cleanup_path else None,
+                            "data_policy": result.data_policy,
+                            "configuration_cleanup": result.configuration_cleanup,
+                            "credentials_cleanup": result.credentials_cleanup,
                         }
                     }
                 if path.startswith("/v1/library/"):
