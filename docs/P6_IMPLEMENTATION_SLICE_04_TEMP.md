@@ -1,6 +1,6 @@
 # P6 Implementation Slice 04 — Installed Plugin Registry and Transactional Installation
 
-**Status:** Registry, discovery, transaction, and API implementation complete; API validation pending  
+**Status:** Complete and validated  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** `docs/P6_IMPLEMENTATION_SLICE_03_TEMP.md` (complete and reconciled)  
 **Master design:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -148,8 +148,8 @@ Exact names and codes will be finalized with implementation.
 4. [x] Implement validated discovery/list/lookup of registered installations and report orphan/broken states. Focused user validation: 11 passed.
 5. [x] Implement one application-level install-and-register operation with rollback on registration failure. Focused user validation: 29 passed across transaction, discovery, and registry tests.
 6. [x] Replace placeholder catalog tests with focused registry, transaction, and installed-plugin API tests.
-7. [ ] Run focused installer, package, manifest, registry, and relevant API tests.
-8. [ ] Reconcile Slice 04 with the master design.
+7. [x] Run focused installer, package, manifest, registry, and relevant API tests. User validation: 94 core tests passed; 3 plugin API tests passed.
+8. [x] Reconcile Slice 04 with the master design.
 
 ### API migration implementation
 
@@ -167,7 +167,7 @@ The upload currently uses Base64 JSON rather than multipart or raw binary. This 
 
 The existing Tools / Plugins WebUI is still the earlier catalog placeholder and calls the removed descriptor/permission endpoints. It is intentionally not adapted in this slice because Toolbox UI redesign is deferred; the page must be remade before it is treated as a usable installed-plugin manager. The API itself no longer supports those old actions.
 
-Focused API tests were added to `tests/test_api_server.py` for install/register/list/lookup, duplicate and invalid package handling, and rejection of the old placeholder mutation routes. The old `tests/test_plugin_catalog.py` was removed because it tested descriptor/permission semantics that no longer exist. **These new API tests have not yet been run by the user.**
+Focused API tests were added to `tests/test_api_server.py` for install/register/list/lookup, duplicate and invalid package handling, and rejection of the old placeholder mutation routes. The old `tests/test_plugin_catalog.py` was removed because it tested descriptor/permission semantics that no longer exist. User validation: **3 passed, 173 deselected in 14.62s** (`tests/test_api_server.py -k plugin_api`).
 
 ## 9. Acceptance criteria
 
@@ -179,7 +179,7 @@ Focused API tests were added to `tests/test_api_server.py` for install/register/
 - [x] Missing/invalid registered installations and orphan directories are reported without silent mutation.
 - [x] Registry data is strictly validated and written atomically.
 - [x] No plugin code is imported, launched, activated, or executed.
-- [ ] Focused user-run tests pass.
+- [x] Focused user-run tests pass.
 
 ## 10. Deferred work
 
@@ -193,7 +193,8 @@ Focused API tests were added to `tests/test_api_server.py` for install/register/
 
 ## 11. Changelog
 
-- 2026-12-15: Added `install_and_register()` in `vramd/plugins/transaction.py`. It validates package identity before installation, rejects already-registered IDs, installs through the existing safe installer, verifies the committed directory identity, and rolls back only that directory if registry registration fails. It also checks for source identity/version changes between preflight inspection and installation. Focused tests added in `tests/test_plugin_transaction.py`; user validation: 29 passed in 0.45s across `tests/test_plugin_transaction.py`, `tests/test_plugin_discovery.py`, and `tests/test_plugin_registry.py`.\n- 2026-12-15: Added read-only discovery in `vramd/plugins/discovery.py`. Registered directories and manifests are checked without following links; manifest identity/version are matched against registry records; missing or invalid installations are reported as broken; unregistered directories are reported as orphans. Staging and installer-lock entries are excluded. Added focused tests in `tests/test_plugin_discovery.py`. User validation: 11 passed in 0.17s (`tests/test_plugin_discovery.py`).\n- 2026-12-15: Added `vramd/plugins/registry.py` with schema-v1 registry records, strict JSON parsing (duplicate keys and non-finite constants rejected), bounded reads, safe registry file checks, atomic writes, private POSIX permissions, deterministic ordering, and register/lookup/list/unregister primitives. Added focused persistence tests in `tests/test_plugin_registry.py`.
+- 2026-12-15: Added `install_and_register()` in `vramd/plugins/transaction.py`. It validates package identity before installation, rejects already-registered IDs, installs through the existing safe installer, verifies the committed directory identity, and rolls back only that directory if registry registration fails. It also checks for source identity/version changes between preflight inspection and installation. Focused tests added in `tests/test_plugin_transaction.py`; user validation: 29 passed in 0.45s across `tests/test_plugin_transaction.py`, `tests/test_plugin_discovery.py`, and `tests/test_plugin_registry.py`.
+- 2026-12-15: Added read-only discovery in `vramd/plugins/discovery.py`. Registered directories and manifests are checked without following links; manifest identity/version are matched against registry records; missing or invalid installations are reported as broken; unregistered directories are reported as orphans. Staging and installer-lock entries are excluded. Added focused tests in `tests/test_plugin_discovery.py`. User validation: 11 passed in 0.17s (`tests/test_plugin_discovery.py`).\n- 2026-12-15: Added `vramd/plugins/registry.py` with schema-v1 registry records, strict JSON parsing (duplicate keys and non-finite constants rejected), bounded reads, safe registry file checks, atomic writes, private POSIX permissions, deterministic ordering, and register/lookup/list/unregister primitives. Added focused persistence tests in `tests/test_plugin_registry.py`.
 
 - 2026-12-15: User reported `14 passed in 0.58s` for `tests/test_plugin_registry.py`. Registry persistence is validated.\n- 2026-12-15: Created after Slice 03 validation and reconciliation. User agreed that installation and registration should be one user-facing operation, with rollback if registration fails.
 - 2026-12-15: Finalized registry storage and schema. The registry uses `installed_plugins.json` in the platform configuration directory, with no migration from the placeholder `plugins.json` catalog.
@@ -203,6 +204,8 @@ Focused API tests were added to `tests/test_api_server.py` for install/register/
 
 - 2026-12-15: User validated transactional install, discovery, and registry together: **29 passed in 0.45s**. The registry persistence, discovery, and install-and-register checkpoints are validated.
 
-- 2026-12-15: Replaced the placeholder plugin API with installed-package listing/lookup and transactional package installation. Removed the obsolete `PluginCatalog` implementation, exports, and tests. Added API coverage for package installation, listing, lookup, duplicate/invalid uploads, and rejection of placeholder create/enable/delete operations. API validation pending.
+- 2026-12-15: Replaced the placeholder plugin API with installed-package listing/lookup and transactional package installation. Removed the obsolete `PluginCatalog` implementation, exports, and tests. Added API coverage for package installation, listing, lookup, duplicate/invalid uploads, and rejection of placeholder create/enable/delete operations. User validation: 3 passed, 173 deselected in 14.62s.
 
-- 2026-12-15: Audit after the interrupted response confirmed there are no duplicate API test definitions or duplicate catalog-removal changes. The remaining unchecked implementation-plan items are the combined focused test run and master-design reconciliation; the new API tests are pending user validation.
+- 2026-12-15: Post-streaming-interruption audit confirmed no duplicate API test definitions or duplicate catalog-removal changes. The implementation and documentation were checked against the branch tree.
+
+- 2026-12-15: User validated the final Slice 04 test runs: **3 passed, 173 deselected in 14.62s** for the focused API tests, and **94 passed in 1.12s** across manifest, package, installation, registry, discovery, and transaction tests. Slice 04 is complete and reconciled with the master design.
