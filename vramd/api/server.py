@@ -1314,6 +1314,7 @@ class BetterVRAMdAPI:
         working_messages = list(messages)
         tool_rounds: list[dict[str, Any]] = []
         total_calls = 0
+        total_call_payload_bytes = 0
         total_result_bytes = 0
         loop_status: str | None = None
         usage_totals: dict[str, int | None] = {
@@ -1341,6 +1342,23 @@ class BetterVRAMdAPI:
                 break
             if is_disconnected():
                 raise InferenceCancelledError("The streaming client disconnected.")
+            try:
+                call_payload_bytes = sum(
+                    len(json.dumps(
+                        dict(call.arguments),
+                        ensure_ascii=False,
+                        allow_nan=False,
+                        separators=(",", ":"),
+                    ).encode("utf-8"))
+                    for call in calls
+                )
+            except (TypeError, ValueError, UnicodeError, RecursionError):
+                loop_status = "rejected"
+                break
+            if total_call_payload_bytes + call_payload_bytes > max_tool_result_bytes:
+                loop_status = "limit_reached"
+                break
+            total_call_payload_bytes += call_payload_bytes
             request_id = get_request_id() if callable(get_request_id) else None
             if request_id is None:
                 loop_status = "rejected"
@@ -1375,6 +1393,43 @@ class BetterVRAMdAPI:
                 }
                 for call in calls
             ]
+            safe_outcomes: list[dict[str, Any]] = []
+            for outcome in outcomes:
+                try:
+                    encoded_outcome = json.dumps(
+                        outcome,
+                        ensure_ascii=False,
+                        allow_nan=False,
+                        separators=(",", ":"),
+                    )
+                    outcome_size = len(encoded_outcome.encode("utf-8"))
+                except (TypeError, ValueError, UnicodeError, RecursionError):
+                    outcome_size = max_single_tool_result_bytes + 1
+                if (
+                    outcome_size > max_single_tool_result_bytes
+                    or total_result_bytes + outcome_size > max_tool_result_bytes
+                ):
+                    safe_outcome = {
+                        "status": outcome.get("status", "failed"),
+                        "tool_call_id": outcome.get("tool_call_id"),
+                        "tool_event_id": outcome.get("tool_event_id"),
+                        "result": {
+                            "omitted": True,
+                            "reason": "tool_result_transfer_limit",
+                        },
+                    }
+                    if outcome.get("status") != "completed":
+                        safe_outcome.pop("result", None)
+                        safe_outcome["error"] = {
+                            "code": "tool_result_transfer_limit",
+                            "message": "Tool outcome exceeded the response transfer limit.",
+                        }
+                    safe_outcomes.append(safe_outcome)
+                    loop_status = "limit_reached"
+                else:
+                    total_result_bytes += outcome_size
+                    safe_outcomes.append(outcome)
+            outcomes = safe_outcomes
             round_record = {
                 "tool_calls": call_payloads,
                 "tool_results": outcomes,
@@ -1382,7 +1437,7 @@ class BetterVRAMdAPI:
             tool_rounds.append(round_record)
             total_calls += len(calls)
 
-            if loop_status == "rejected":
+            if loop_status in {"rejected", "limit_reached"}:
                 break
             if any(item.get("status") == "awaiting_approval" for item in outcomes):
                 loop_status = "awaiting_approval"
