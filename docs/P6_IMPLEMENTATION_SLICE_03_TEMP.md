@@ -71,8 +71,6 @@ The implementation accepts an explicit managed root for tests and callers. This 
 
 ## 5. Agreed public contract
 
-Candidate API:
-
 - `install_package(source_path, managed_root) -> PackageInstallationResult`
 - `PackageInstallationError`: stable machine-readable error code, human-readable message, and optional plugin/member context.
 - `PackageInstallationResult`: validated plugin ID, plugin version, installed directory, and the package inventory.
@@ -96,7 +94,7 @@ The managed root is explicit in the initial API. A production default path resol
 ## 7. Implementation steps
 
 1. [x] Agree installation contract, storage layout, and source ownership rules.
-2. [ ] Add immutable installation result/error types and exports.
+2. [x] Add immutable installation result/error types and exports.
 3. [ ] Implement managed-root and staging-directory validation/creation.
 4. [ ] Implement validation-plus-materialization from one open source handle.
 5. [ ] Implement atomic commit and failure cleanup.
@@ -120,3 +118,4 @@ The managed root is explicit in the initial API. A production default path resol
 
 - 2026-12-15: Created after Slice 02 reconciliation.
 - 2026-12-15: Agreed extracted-directory installation, platform application-data root conventions, path-only source input held open across validation/copy, and filesystem-only scope with no catalog mutation.
+- 2026-12-15: Added immutable `PackageInstallationError` and `PackageInstallationResult` contracts in `vramd/plugins/installation.py`; exported both from `vramd.plugins`. No installation behavior is implemented yet.
