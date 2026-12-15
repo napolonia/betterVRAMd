@@ -3588,6 +3588,9 @@ def test_plugin_api_uninstalls_registered_package(api_server, tmp_path):
         "status": "removed",
         "cleanup_pending": False,
         "cleanup_name": None,
+        "data_policy": "retain",
+        "configuration_cleanup": "retained",
+        "credentials_cleanup": "retained",
     }
     assert not (api.plugin_root / "sample.plugin").exists()
     assert api.plugin_registry.get_entry("sample.plugin") is None
