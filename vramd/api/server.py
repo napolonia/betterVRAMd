@@ -4539,8 +4539,12 @@ class BetterVRAMdAPI:
                         worker_thread.start()
                     self._worker_threads = started_workers
         except Exception:
-            # Startup is transactional: do not leave a bound HTTP socket or
-            # partially started queue-consumer group behind.
+            # Startup is transactional: do not leave a bound HTTP socket,
+            # plugin process, or partially started queue-consumer group behind.
+            try:
+                self.plugin_runtime_service.stop_all()
+            except Exception:
+                logger.exception("Plugin runtime cleanup failed during API startup rollback")
             self._worker_stop.set()
             self._wake_queue_workers()
             for worker_thread in started_workers:
