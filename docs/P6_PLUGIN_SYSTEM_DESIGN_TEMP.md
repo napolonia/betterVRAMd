@@ -586,3 +586,14 @@ Slice 14 adds the application-owned `IntegrationConfigStore` in `vramd.plugins.i
 Removal prunes references to the removed instance and is coordinated with the usage tracker so a new operation cannot acquire a lease between the in-use check and removal. This is persistence/service logic only: no API/UI, plugin-defined config schema, field-level chat config merge, credential delivery, connection adapter, or plugin execution is added.
 
 Focused user validation is pending. See `docs/P6_IMPLEMENTATION_SLICE_14_TEMP.md`.
+
+
+## Slice 14 reconciliation — 2026-12-15
+
+Slice 14 is complete and user-validated. `vramd.plugins.integration_config.IntegrationConfigStore` persists Integration instance identity, enabled state, non-secret JSON configuration, global Tool-to-Integration defaults, and per-chat instance-selection overrides in an application-owned `integrations.json` store. The store uses bounded strict JSON, atomic writes, private POSIX permissions, and symlink/special-file checks. Instance and selection records are validated against the current enabled, dependency-ready component catalog. Secret-like configuration keys are rejected; opaque credential references are allowed, while secret values remain in the native credential store.
+
+Removal prunes global and chat selections referencing the instance and is coordinated with the Slice 13 usage tracker to prevent new leases racing with removal. Removed instance references remain retired until explicitly recreated. Chat overrides affect instance selection only: field-level per-chat configuration-value overlays remain deferred. Plugin-defined configuration schemas, defaults, UI, migrations, credential delivery, API endpoints, connection adapters, and plugin execution are not part of this slice.
+
+User-run validation on 2026-12-15: `tests/test_plugin_integration_config.py` — **20 passed in 0.11s**. The first run exposed a redundant `tmp_path` parent-directory creation in a test fixture; that test-only setup line was removed and the complete focused suite passed. No production implementation changes were required for the correction.
+
+Slice 14 completes persistent Integration instance/configuration and global/chat selection storage. The broader Integration abstraction remains incomplete until plugin-defined configuration schemas, credential binding, connection lifecycle, and built-in/MCP/direct-API adapters are implemented.
