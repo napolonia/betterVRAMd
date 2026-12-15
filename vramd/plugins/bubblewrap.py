@@ -1,0 +1,174 @@
+"""Fail-closed Bubblewrap command construction for Linux plugin sandboxes.
+
+This module only builds an argument vector. It does not execute Bubblewrap or
+claim that a sandbox is active. The caller must validate the executable,
+execute the command transactionally, and independently apply Landlock/seccomp
+before plugin code is imported.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+import os
+import stat
+from typing import Mapping, Sequence
+
+from .runtime import PluginLaunchSpec
+from .sandbox_policy import FilesystemAccess, SandboxPolicy
+
+
+class BubblewrapError(ValueError):
+    """The requested filesystem view cannot be represented safely."""
+
+
+def _trusted_directory(raw: str | os.PathLike[str], *, label: str) -> Path:
+    path = Path(raw)
+    if not path.is_absolute():
+        raise BubblewrapError(f"{label} must be an absolute path.")
+    try:
+        current = Path(path.anchor)
+        for part in path.parts[1:]:
+            current = current / part
+            info = current.lstat()
+            if stat.S_ISLNK(info.st_mode):
+                raise BubblewrapError(f"{label} cannot contain symbolic links.")
+            if not stat.S_ISDIR(info.st_mode):
+                raise BubblewrapError(f"{label} must resolve to a directory.")
+        resolved = path.resolve(strict=True)
+        if not resolved.is_dir():
+            raise BubblewrapError(f"{label} must be a directory.")
+        return resolved
+    except BubblewrapError:
+        raise
+    except OSError as exc:
+        raise BubblewrapError(f"{label} is unavailable.") from exc
+
+
+def _is_ancestor(first: Path, second: Path) -> bool:
+    try:
+        second.relative_to(first)
+        return True
+    except ValueError:
+        return False
+
+
+def _add_destination_parents(args: list[str], destination: Path, created: set[str]) -> None:
+    parents = list(reversed(destination.parents))
+    for parent in parents:
+        value = str(parent)
+        if value == "/" or value in created:
+            continue
+        args.extend(("--dir", value))
+        created.add(value)
+
+
+def build_bubblewrap_command(
+    bubblewrap_executable: str | os.PathLike[str],
+    launch_spec: PluginLaunchSpec,
+    policy: SandboxPolicy,
+    *,
+    runtime_roots: Sequence[str | os.PathLike[str]],
+    plugin_package: str | os.PathLike[str],
+    plugin_data: str | os.PathLike[str],
+    plugin_workspace: str | os.PathLike[str],
+    environment: Mapping[str, str] | None = None,
+) -> tuple[str, ...]:
+    """Build a minimal Bubblewrap argv for a resolved plugin launch.
+
+    All bind roots must be existing real directories. The runtime roots and
+    plugin package are read-only; policy grants determine access for data,
+    workspace, and any additional approved directory roots. File-level grants
+    are rejected here rather than widened to their parent directory.
+    """
+    if not isinstance(launch_spec, PluginLaunchSpec):
+        raise TypeError("launch_spec must be a PluginLaunchSpec.")
+    if not isinstance(policy, SandboxPolicy):
+        raise TypeError("policy must be a SandboxPolicy.")
+    executable = Path(bubblewrap_executable)
+    if not executable.is_absolute():
+        raise BubblewrapError("Bubblewrap executable must be an absolute path.")
+    if not launch_spec.argv or launch_spec.argv[0] != launch_spec.executable:
+        raise BubblewrapError("Launch specification argv must begin with its executable.")
+    if not Path(launch_spec.executable).is_absolute() or not Path(launch_spec.cwd).is_absolute():
+        raise BubblewrapError("Launch executable and working directory must be absolute.")
+
+    package = _trusted_directory(plugin_package, label="Plugin package")
+    data = _trusted_directory(plugin_data, label="Plugin data directory")
+    workspace = _trusted_directory(plugin_workspace, label="Plugin workspace")
+    runtime = tuple(
+        _trusted_directory(item, label="Runtime root") for item in runtime_roots
+    )
+    if not runtime:
+        raise BubblewrapError("At least one trusted runtime root is required.")
+
+    grants: dict[Path, FilesystemAccess] = {}
+    for grant in policy.filesystem:
+        if grant.access == FilesystemAccess.DENIED:
+            continue
+        root = _trusted_directory(grant.path, label="Filesystem grant")
+        if root in grants:
+            raise BubblewrapError("Filesystem grant roots must be unique after resolution.")
+        grants[root] = grant.access
+
+    if grants.get(package) != FilesystemAccess.READ_ONLY:
+        raise BubblewrapError("Plugin package must have an exact read-only filesystem grant.")
+    if grants.get(data) != FilesystemAccess.READ_WRITE:
+        raise BubblewrapError("Plugin data directory must have an exact read/write filesystem grant.")
+    if grants.get(workspace) != FilesystemAccess.READ_WRITE:
+        raise BubblewrapError("Plugin workspace must have an exact read/write filesystem grant.")
+
+    mounts: list[tuple[Path, FilesystemAccess]] = [
+        (root, FilesystemAccess.READ_ONLY) for root in runtime
+    ]
+    mounts.extend(grants.items())
+    paths = [root for root, _ in mounts]
+    for index, first in enumerate(paths):
+        for second in paths[index + 1:]:
+            if _is_ancestor(first, second) or _is_ancestor(second, first):
+                raise BubblewrapError("Runtime and filesystem mount roots cannot overlap.")
+
+    for root, _ in mounts:
+        if not _is_ancestor(root, Path(launch_spec.executable)) and root == Path(launch_spec.executable):
+            raise BubblewrapError("Executable mount root is invalid.")
+    if not any(_is_ancestor(root, Path(launch_spec.executable)) for root in runtime):
+        raise BubblewrapError("Trusted runtime roots must contain the launch executable.")
+    if not any(_is_ancestor(root, Path(launch_spec.cwd)) for root, _ in mounts):
+        raise BubblewrapError("The launch working directory must be inside an approved mount.")
+
+    supplied_env = {} if environment is None else dict(environment)
+    if any(not isinstance(key, str) or key not in policy.environment_variables for key in supplied_env):
+        raise BubblewrapError("Environment contains a variable not allowed by the sandbox policy.")
+    if any(not isinstance(value, str) or "\x00" in value for value in supplied_env.values()):
+        raise BubblewrapError("Environment values must be NUL-free strings.")
+
+    args: list[str] = [
+        str(executable),
+        "--die-with-parent",
+        "--new-session",
+        "--unshare-user",
+        "--unshare-pid",
+        "--unshare-ipc",
+        "--unshare-uts",
+        "--disable-userns",
+    ]
+    if not policy.network_access:
+        args.append("--unshare-net")
+    args.extend(("--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--clearenv"))
+    created: set[str] = {"/", "/proc", "/dev", "/tmp"}
+
+    # Create empty destination parent directories first, then mount only
+    # explicitly approved roots. No host home, /run, D-Bus, or session tree is
+    # mounted implicitly.
+    for root, access in sorted(mounts, key=lambda item: len(item[0].parts)):
+        _add_destination_parents(args, root, created)
+        args.extend(("--dir", str(root))) if str(root) not in created else None
+        created.add(str(root))
+        option = "--ro-bind" if access == FilesystemAccess.READ_ONLY else "--bind"
+        args.extend((option, str(root), str(root)))
+
+    for name, value in sorted(supplied_env.items()):
+        args.extend(("--setenv", name, value))
+    args.extend(("--chdir", launch_spec.cwd, "--", *launch_spec.argv))
+    return tuple(args)
+
+
+__all__ = ["BubblewrapError", "build_bubblewrap_command"]
