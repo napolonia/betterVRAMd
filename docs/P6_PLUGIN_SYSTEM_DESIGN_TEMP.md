@@ -106,6 +106,7 @@ This is the working checklist for the major P6 tasks. Check items off when the w
 
 ### Plugin foundation
 - [x] Define and implement the plugin package format, manifest validation, safe inspection, and local installation. Manifest v1, non-extracting `.bvrplugin` inspection, and staged installation into the managed plugin directory are complete in Slices 01–03.
+- [ ] Implement the installed-plugin registry and transactional install-and-register operation (Slice 04 in progress).
 - [ ] Implement plugin configuration, update, removal, and retained-data choices.
 - [ ] Implement the plugin process boundary and lifecycle management.
 - [ ] Implement component discovery, dependency resolution, and shared Integration lifecycle.
