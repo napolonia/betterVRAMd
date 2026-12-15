@@ -239,3 +239,27 @@ def test_mismatched_event_does_not_consume_any_approval_decision(tmp_path, decis
     )
     assert result["status"] in {"completed", "cancelled"}
     assert len(runtime.calls) == (0 if decision == "deny" else 1)
+
+
+
+def test_plugin_failure_is_returned_without_untrusted_error_text(tmp_path):
+    api, database, _conversation_id, context, _availability, runtime, _store = _api(tmp_path)
+    pending = _pending(api, context)
+    runtime.invoke_action = lambda *_args, **_kwargs: {
+        "ok": False,
+        "error": {"code": "plugin_denied", "message": "secret internal detail"},
+    }
+
+    result = api.resolve_plugin_approval(
+        pending["approval_request"]["request_id"],
+        pending["tool_event_id"],
+        "allow_once",
+    )
+
+    assert result["status"] == "failed"
+    assert result["outcome"]["error"] == {
+        "code": "plugin_denied",
+        "message": "Tool action failed.",
+    }
+    assert "secret internal detail" not in str(result)
+    assert database.get_tool_event(pending["tool_event_id"])["status"] == "failed"
