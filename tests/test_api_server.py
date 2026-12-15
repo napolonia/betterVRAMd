@@ -3812,7 +3812,7 @@ def test_plugin_runtime_api_routes_start_stop_and_status(api_server):
         def status(self, plugin_id):
             return {"plugin_id": plugin_id, "state": "running", "pid": 1234}
 
-        def close(self):
+        def stop_all(self):
             pass
 
     api.plugin_runtime_service = RuntimeStub()
