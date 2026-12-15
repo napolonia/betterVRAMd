@@ -165,7 +165,10 @@ class LinuxPluginRPCConnection:
             try:
                 self._launched.resource_scope.kill_all()
             finally:
-                self._process.kill()
+                try:
+                    self._process.kill()
+                except ProcessLookupError:
+                    pass
         else:
             self._process.kill()
 
