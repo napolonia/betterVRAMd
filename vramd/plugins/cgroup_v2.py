@@ -218,10 +218,20 @@ class CgroupV2ResourceScope:
         """Ask the kernel to SIGKILL every process in this cgroup subtree."""
         if self._cleaned:
             return
-        logger.error(
-            "Plugin cgroup %s: writing cgroup.kill to SIGKILL all remaining members",
-            self.path,
-        )
+        try:
+            members = (self.path / "cgroup.procs").read_text(encoding="ascii").split()
+        except OSError:
+            members = None
+        if members:
+            logger.warning(
+                "Plugin cgroup %s: cgroup.kill will SIGKILL remaining PIDs %s",
+                self.path,
+                ",".join(members),
+            )
+        elif members == []:
+            logger.debug("Plugin cgroup %s: cgroup.kill requested with no remaining members", self.path)
+        else:
+            logger.warning("Plugin cgroup %s: member list unavailable before cgroup.kill", self.path)
         try:
             with (self.path / "cgroup.kill").open("w", encoding="ascii") as stream:
                 stream.write("1")
