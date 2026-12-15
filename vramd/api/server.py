@@ -2878,7 +2878,7 @@ class BetterVRAMdAPI:
                         return {"data": owner.plugin_runtime_service.start(plugin_id)}
                     except PluginRuntimeServiceError as exc:
                         status = 400 if exc.code == "invalid_plugin_id" else (
-                            409 if exc.code in {"plugin_already_active", "plugin_runtime_stopping"} else 503
+                            409 if exc.code in {"plugin_already_active", "plugin_runtime_stopping", "plugin_process_unreaped"} else 503
                         )
                         raise ApiRequestError(status, str(exc), exc.code) from exc
                 if path.startswith("/v1/plugins/") and path.endswith("/stop"):
