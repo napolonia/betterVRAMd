@@ -68,14 +68,9 @@ If the OS secure store is unavailable, locked, unsupported, or cannot safely com
 - The backend stores secrets under an application-owned service namespace and plugin-scoped account identity.
 - Plugin code never receives OS-store handles, backend objects, or direct OS credential-store access.
 
-### Dependency decision (open)
+The platform choice is settled: use Windows Credential Manager on Windows and the Linux Secret Service interface, supporting Secret Service providers such as GNOME Keyring and KWallet where they expose that interface. Keep one platform-independent application service above these native adapters. Backend selection is explicit and fail-closed; do not delegate provider choice to a generic fallback chain.
 
-The repository currently has no general `requirements.txt`, `pyproject.toml`, or package metadata; only an optional PDF requirements file exists. The implementation must decide whether to:
-
-1. Add a narrowly scoped secure-store dependency (for example, Python `keyring`) and explicitly select/verify approved Windows and Linux backends; or
-2. Implement direct native adapters, using Windows Credential Manager APIs and Linux Secret Service/KWallet D-Bus protocols.
-
-Do not silently introduce an undeclared runtime dependency. Do not use a generic keyring backend without verifying its concrete backend class and rejecting insecure/fallback providers.
+The implementation must declare any required Linux D-Bus/Secret Service package in a dedicated optional dependency file. Windows uses the operating-system API. No generic plaintext-capable keyring fallback is permitted.
 
 ## 5. Storage and persistence
 
@@ -123,12 +118,12 @@ If the existing HTTP layer cannot guarantee non-logging and non-echoing of secre
 
 ## 9. Implementation checklist
 
-1. [ ] Confirm the secure-store dependency/native-adapter strategy.
-2. [ ] Finalize the reference format and ownership contract.
+1. [x] Carry forward the agreed Windows Credential Manager and Linux Secret Service/KWallet architecture.
+2. [x] Define a versioned opaque reference and plugin ownership contract.
 3. [ ] Implement the platform-independent credential service and typed errors.
-4. [ ] Implement explicit Windows and Linux native secure-store selection.
+4. [ ] Implement explicit Windows and Linux native secure-store adapters.
 5. [ ] Add fake-backend service tests and platform-gated integration tests.
-6. [ ] Add API credential entry/status/delete only if request-body secrecy can be guaranteed; otherwise defer HTTP entry.
+6. [x] Keep secret retrieval internal; do not add public HTTP credential endpoints.
 7. [ ] User runs focused validation on the available host platform.
 8. [ ] Reconcile the completed slice with the master design.
 
@@ -159,4 +154,4 @@ If the existing HTTP layer cannot guarantee non-logging and non-echoing of secre
 
 ## 12. Changelog
 
-- 2026-12-15: Proposed after Slice 06 to establish the OS-native credential boundary before Integration/runtime implementation. Dependency strategy and HTTP entry boundary remain open.
+- 2026-12-15: Corrected to preserve the previously agreed native-store architecture. Windows Credential Manager and Linux Secret Service/KWallet are fixed requirements; no generic keyring fallback or public secret-retrieval endpoint.
