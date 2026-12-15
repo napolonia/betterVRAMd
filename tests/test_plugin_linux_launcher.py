@@ -57,6 +57,7 @@ def test_spawn_places_trusted_helper_in_cgroup_before_exec_and_preserves_pid(tmp
     leaf.mkdir()
     procs_path = leaf / "cgroup.procs"
     procs_path.write_text("", encoding="ascii")
+    (leaf / "cgroup.kill").write_text("", encoding="ascii")
     scope = CgroupV2ResourceScope(
         path=leaf,
         _procs_fd=os.open(procs_path, os.O_WRONLY),
@@ -84,8 +85,11 @@ def test_spawn_places_trusted_helper_in_cgroup_before_exec_and_preserves_pid(tmp
         original_rmdir = Path.rmdir
 
         def rmdir_as_cgroupfs(directory):
-            if directory == leaf and procs_path.exists():
-                procs_path.unlink()
+            if directory == leaf:
+                for name in ("cgroup.procs", "cgroup.kill"):
+                    control = directory / name
+                    if control.exists():
+                        control.unlink()
             return original_rmdir(directory)
 
         monkeypatch.setattr(Path, "rmdir", rmdir_as_cgroupfs)
