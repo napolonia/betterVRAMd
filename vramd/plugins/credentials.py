@@ -132,12 +132,19 @@ class PluginCredentialStore:
         reference = self._validate_reference(reference)
         label = self._validate_label(label)
         encoded = self._encode_secret(secret)
+        try:
+            self.backend.retrieve(plugin_id, reference)
+        except PluginCredentialError:
+            raise
+        except Exception as exc:
+            raise PluginCredentialError("secure_store_operation_failed", "Credential replacement could not be verified.") from exc
         self._perform(lambda: self.backend.store(plugin_id, reference, label, encoded))
         return CredentialReference(reference, label)
 
     def retrieve_secret(self, plugin_id: str, reference: str) -> bytes:
         plugin_id = self._require_registered(plugin_id)
         reference = self._validate_reference(reference)
+        self._ensure_available()
         try:
             value = self.backend.retrieve(plugin_id, reference)
         except PluginCredentialError:
@@ -151,6 +158,7 @@ class PluginCredentialStore:
     def delete_secret(self, plugin_id: str, reference: str) -> bool:
         plugin_id = self._require_registered(plugin_id)
         reference = self._validate_reference(reference)
+        self._ensure_available()
         try:
             return bool(self.backend.delete(plugin_id, reference))
         except PluginCredentialError:
@@ -158,12 +166,20 @@ class PluginCredentialStore:
         except Exception as exc:
             raise PluginCredentialError("secure_store_operation_failed", "Credential deletion failed.") from exc
 
-    def _perform(self, operation) -> None:
+    def _ensure_available(self) -> None:
         try:
             status = self.backend.status()
-            if not status.available:
-                code = "secure_store_locked" if status.state == "locked" else "secure_store_unavailable"
-                raise PluginCredentialError(code, status.message)
+        except PluginCredentialError:
+            raise
+        except Exception as exc:
+            raise PluginCredentialError("secure_store_unavailable", "The native secure credential store is unavailable.") from exc
+        if not status.available:
+            code = "secure_store_locked" if status.state == "locked" else "secure_store_unavailable"
+            raise PluginCredentialError(code, status.message)
+
+    def _perform(self, operation) -> None:
+        try:
+            self._ensure_available()
             operation()
         except PluginCredentialError:
             raise
