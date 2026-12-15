@@ -567,3 +567,14 @@ This slice does not persist enablement, activate components, start plugin proces
 
 User-run validation on 2026-12-15: `tests/test_plugin_components.py` — **10 passed in 0.12s**.
 
+## Slice 13 reconciliation — 2026-12-15
+
+Slice 13 defines Integration instance identity and deterministic Tool-to-Integration selection in `vramd.plugins.integrations`. An Integration component may have multiple configured instances, each identified by its exact component reference plus a stable instance ID. Instance metadata contains only the Integration type and enabled state; configuration values and secrets are deliberately excluded.
+
+Selection precedence is chat override, then global default, then automatic selection when exactly one enabled instance exists. Multiple enabled instances without an explicit selection produce `selection_required`; no enabled instance produces `unavailable`. Invalid explicit selections fail closed and do not silently fall back. Selection is constrained to the exact Integration component declared by the Tool's manifest v1 dependency; capability matching across different Integration components remains deferred.
+
+The thread-safe `IntegrationUsageTracker` counts active operation leases and blocks normal removal while an instance is held. A future runtime owner must acquire/release leases across every operation exit path and coordinate this guard with actual connection lifecycle.
+
+Implementation is in `vramd/plugins/integrations.py`, exported through `vramd.plugins`, with focused tests in `tests/test_plugin_integrations.py` and the implementation contract in `docs/P6_IMPLEMENTATION_SLICE_13_TEMP.md`. User-run validation is pending.
+
+This slice does not persist Integration instances or selections, implement configuration schemas/overlays, bind credentials, create external connections, provide MCP/direct-API/built-in adapters, or launch plugin code. Sandbox enforcement remains a prerequisite to any production plugin process launch.
