@@ -112,6 +112,27 @@ def test_invalid_package_never_changes_installed_package_or_registry(tmp_path: P
     assert registry.get_entry("sample.plugin") == original_entry
 
 
+def test_materialization_failure_leaves_old_package_and_registry_unchanged(tmp_path: Path, monkeypatch):
+    import vramd.plugins.updates as updates
+    from vramd.plugins.installation import PackageInstallationError
+
+    root, package_dir, registry, original_entry = _installed(tmp_path)
+    source = tmp_path / "update.bvrplugin"
+    _package(source)
+
+    def fail(*_args, **_kwargs):
+        raise PackageInstallationError("injected_write_failure", "injected materialization failure")
+
+    monkeypatch.setattr(updates, "_materialize", fail)
+    with pytest.raises(PluginUpdateError) as caught:
+        update_plugin_package(source, "sample.plugin", root, registry)
+
+    assert caught.value.code == "package_injected_write_failure"
+    assert (package_dir / "payload.txt").read_text(encoding="utf-8") == "old payload"
+    assert registry.get_entry("sample.plugin") == original_entry
+    assert not list(root.glob(".bvrplugin-update-*"))
+
+
 def test_update_uses_shared_package_operation_lock(tmp_path: Path):
     root, package_dir, registry, original_entry = _installed(tmp_path)
     (root / ".bvrplugin-install.lock").write_text("busy", encoding="utf-8")
