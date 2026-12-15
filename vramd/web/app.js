@@ -4125,6 +4125,10 @@
     }
     let answer = "";
     let thinking = "";
+    const thinkingDetails = assistantNode.querySelector(".chat-thinking");
+    const thinkingNode = assistantNode.querySelector(".chat-thinking-content");
+    const requestStatus = assistantNode.querySelector(".chat-request-status");
+    if (requestStatus) requestStatus.textContent = "Resuming after approval…";
     try {
       const completion = await streamChatCompletion(
         {conversation_id: conversationId, continuation_handle: handle},
@@ -4134,7 +4138,14 @@
           markdownNode.textContent = answer;
         },
         (channel, token) => {
-          if (channel === "thinking") thinking += token;
+          if (channel === "thinking") {
+            thinking += token;
+            if (thinkingNode) thinkingNode.textContent = thinking;
+            if (thinkingDetails) {
+              thinkingDetails.hidden = !thinking;
+              thinkingDetails.open = true;
+            }
+          }
         },
         () => {},
         "/v1/chat/continuations/stream",
@@ -4142,15 +4153,19 @@
       const incomplete = completion?.choices?.[0]?.delta?.incomplete === true;
       if (incomplete) {
         markdownNode.textContent = answer || "The approved action completed, but the model did not produce a final answer. You can continue this conversation.";
+        if (requestStatus) requestStatus.textContent = "Incomplete";
       } else {
         const renderer = window.betterVRAMdMarkdownRenderer;
         if (renderer) renderer.render(markdownNode, answer);
         else markdownNode.textContent = answer;
+        if (requestStatus) requestStatus.textContent = "Completed";
+        if (thinkingDetails && thinking) thinkingDetails.open = false;
       }
     } catch {
       markdownNode.textContent = answer
         ? answer + "\\n\\nThe approved action completed, but the follow-up response could not be confirmed. You can continue with a new message."
         : "The approved action completed, but the follow-up response could not be confirmed. You can continue with a new message.";
+      if (requestStatus) requestStatus.textContent = "Continuation unavailable";
       notice("The action was approved, but its follow-up response could not be confirmed. Do not retry the approval.");
     }
     if (activeConversationId === conversationId) {
