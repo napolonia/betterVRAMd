@@ -117,6 +117,7 @@ def test_backend_exception_is_sanitized(tmp_path):
     assert error.value.code == "secure_store_operation_failed"
     assert "private-secret-should-not-leak" not in str(error.value)
     assert "private-secret-should-not-leak" not in repr(error.value)
+    assert error.value.__cause__ is None
 
 
 @pytest.mark.parametrize("secret", ["", b"", "x" * 2501, object()])
