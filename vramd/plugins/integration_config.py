@@ -84,7 +84,7 @@ class ResolvedIntegrationCredentials:
 
     def close(self) -> None:
         for value in self._values.values():
-            value[:] = b"\x00" * len(value)
+            value[:] = bytes(len(value))
         self._values.clear()
         self._closed = True
         if self._on_close is not None:
@@ -650,7 +650,7 @@ class IntegrationConfigStore:
             return ResolvedIntegrationCredentials(values, _on_close=lambda: self.usage_tracker.release(ref))
         except Exception as exc:
             for value in values.values():
-                value[:] = b"\\x00" * len(value)
+                value[:] = bytes(len(value))
             values.clear()
             self.usage_tracker.release(ref)
             if isinstance(exc, IntegrationConfigError):
