@@ -172,6 +172,15 @@ class PluginRuntimeService:
             "failure": host.failure,
         }
 
+    def is_active(self, plugin_id: str) -> bool:
+        """Return whether a plugin currently owns a live or transitioning process."""
+        self._validate_plugin_id(plugin_id)
+        with self._lock:
+            host = self._hosts.get(plugin_id)
+            return host is not None and host.state in {
+                PluginProcessState.STARTING, PluginProcessState.RUNNING, PluginProcessState.STOPPING
+            }
+
     def status(self, plugin_id: str) -> dict[str, Any]:
         self._validate_plugin_id(plugin_id)
         with self._lock:
