@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 29: Tool Invocation Event Orchestration
 
-**Status:** Planned for implementation  
+**Status:** Implemented, pending user validation  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 28 persistent Tool activity events
 
@@ -58,16 +58,22 @@ Connect the existing trusted application Tool-dispatch entrypoint to the Slice 2
 
 ## Implementation progress
 
-- [ ] Add trusted event creation/continuation around `BetterVRAMdAPI.invoke_plugin_action`.
-- [ ] Persist approval-pending, running, completed, and failed transitions.
-- [ ] Fail closed if event persistence fails.
-- [ ] Add focused API invocation lifecycle tests.
+- [x] Add trusted event creation/continuation around `BetterVRAMdAPI.invoke_plugin_action`.
+- [x] Persist approval-pending, running, completed, and failed transitions.
+- [x] Fail closed if event persistence fails.
+- [x] Add focused API invocation lifecycle tests.
 - [ ] User-run validation.
 - [ ] Reconcile the completed slice into `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`.
 
 ## Focused validation plan
 
-Run the new focused Tool invocation lifecycle tests together with existing Slice 26/27 dispatch-gate tests and syntax compilation. Exact commands will be recorded after implementation.
+```bash
+.venv/bin/python -m pytest tests/test_plugin_invocation_events.py -q
+.venv/bin/python -m pytest tests/test_api_server.py -k "plugin_action_dispatch" -q
+.venv/bin/python -m compileall -q vramd/api/server.py
+```
+
+User-run validation is pending.
 
 ## Exit criteria
 
