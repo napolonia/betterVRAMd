@@ -1,0 +1,188 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import zipfile
+
+import pytest
+
+from vramd.plugins import PluginRegistry
+from vramd.plugins.uninstallation import PluginUninstallError, uninstall_plugin
+
+
+def _manifest(*, valid: bool = True) -> bytes:
+    if not valid:
+        return b'{"not":"a plugin manifest"}'
+    return json.dumps({
+        "manifest_version": 1,
+        "plugin": {"id": "sample.plugin", "name": "Sample", "version": "1.0.0"},
+        "components": [{
+            "id": "search", "type": "tool", "name": "Search",
+            "description": "Search the web", "dependencies": [],
+            "actions": [{
+                "id": "query", "name": "Search query",
+                "description": "Run a search", "permissions": ["network.search"],
+            }],
+        }],
+    }).encode("utf-8")
+
+
+def _registered_package(tmp_path: Path, *, valid_manifest: bool = True):
+    root = tmp_path / "plugins"
+    package = root / "sample.plugin"
+    (package / "nested").mkdir(parents=True)
+    (package / "manifest.json").write_bytes(_manifest(valid=valid_manifest))
+    (package / "nested" / "payload.txt").write_text("plugin payload", encoding="utf-8")
+    registry = PluginRegistry(tmp_path / "config" / "installed_plugins.json")
+    registry.register_installation("sample.plugin", "1.0.0")
+    return root, package, registry
+
+
+def test_uninstall_removes_package_and_registry_but_not_source_or_neighbor(tmp_path: Path):
+    root, package, registry = _registered_package(tmp_path)
+    source = tmp_path / "sample.bvrplugin"
+    source.write_bytes(b"original package source")
+    neighbor = root / "another.plugin"
+    neighbor.mkdir()
+    marker = neighbor / "keep.txt"
+    marker.write_text("keep", encoding="utf-8")
+
+    result = uninstall_plugin("sample.plugin", root, registry)
+
+    assert result.status == "removed"
+    assert not package.exists()
+    assert registry.get_entry("sample.plugin") is None
+    assert source.read_bytes() == b"original package source"
+    assert marker.read_text(encoding="utf-8") == "keep"
+    assert not [item for item in root.iterdir() if item.name.startswith(".bvrplugin-uninstall-")]
+
+
+def test_uninstall_removes_stale_registry_entry_when_payload_is_missing(tmp_path: Path):
+    root = tmp_path / "plugins"
+    root.mkdir()
+    registry = PluginRegistry(tmp_path / "config" / "installed_plugins.json")
+    registry.register_installation("sample.plugin", "1.0.0")
+
+    result = uninstall_plugin("sample.plugin", root, registry)
+
+    assert result.status == "removed_missing"
+    assert registry.get_entry("sample.plugin") is None
+
+
+def test_uninstall_removes_registry_entry_when_managed_root_is_missing(tmp_path: Path):
+    root = tmp_path / "missing-plugins"
+    registry = PluginRegistry(tmp_path / "config" / "installed_plugins.json")
+    registry.register_installation("sample.plugin", "1.0.0")
+
+    result = uninstall_plugin("sample.plugin", root, registry)
+
+    assert result.status == "removed_missing"
+    assert registry.get_entry("sample.plugin") is None
+
+
+def test_uninstall_allows_registered_directory_with_invalid_manifest(tmp_path: Path):
+    root, package, registry = _registered_package(tmp_path, valid_manifest=False)
+
+    result = uninstall_plugin("sample.plugin", root, registry)
+
+    assert result.status == "removed"
+    assert not package.exists()
+    assert registry.get_entry("sample.plugin") is None
+
+
+def test_uninstall_rejects_nested_symlink_without_mutating_package_or_registry(tmp_path: Path):
+    root, package, registry = _registered_package(tmp_path)
+    outside = tmp_path / "outside.txt"
+    outside.write_text("outside", encoding="utf-8")
+    link = package / "nested" / "external"
+    try:
+        link.symlink_to(outside)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are unavailable")
+    with pytest.raises(PluginUninstallError) as caught:
+        uninstall_plugin("sample.plugin", root, registry)
+
+    assert caught.value.code == "unsafe_package_entry"
+    assert link.is_symlink()
+    assert outside.read_text(encoding="utf-8") == "outside"
+    assert registry.get_entry("sample.plugin") is not None
+
+
+def test_uninstall_rejects_symlinked_managed_root(tmp_path: Path):
+    real_root, package, registry = _registered_package(tmp_path)
+    linked_root = tmp_path / "linked-plugins"
+    try:
+        linked_root.symlink_to(real_root, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are unavailable")
+
+    with pytest.raises(PluginUninstallError) as caught:
+        uninstall_plugin("sample.plugin", linked_root, registry)
+
+    assert caught.value.code == "unsafe_managed_root"
+    assert package.exists()
+    assert registry.get_entry("sample.plugin") is not None
+
+
+def test_registry_failure_restores_quarantined_package(tmp_path: Path, monkeypatch):
+    root, package, registry = _registered_package(tmp_path)
+
+    def fail(_plugin_id):
+        raise RuntimeError("injected registry failure")
+
+    monkeypatch.setattr(registry, "unregister_installation", fail)
+    with pytest.raises(PluginUninstallError) as caught:
+        uninstall_plugin("sample.plugin", root, registry)
+
+    assert caught.value.code == "registry_update_failed"
+    assert package.is_dir()
+    assert (package / "nested" / "payload.txt").read_text(encoding="utf-8") == "plugin payload"
+    assert registry.get_entry("sample.plugin") is not None
+
+
+def test_registry_failure_never_overwrites_replacement_path(tmp_path: Path, monkeypatch):
+    root, package, registry = _registered_package(tmp_path)
+
+    def replace_then_fail(_plugin_id):
+        package.mkdir()
+        (package / "replacement.txt").write_text("do not remove", encoding="utf-8")
+        raise RuntimeError("injected registry failure")
+
+    monkeypatch.setattr(registry, "unregister_installation", replace_then_fail)
+    with pytest.raises(PluginUninstallError) as caught:
+        uninstall_plugin("sample.plugin", root, registry)
+
+    assert caught.value.code == "recovery_required"
+    assert (package / "replacement.txt").read_text(encoding="utf-8") == "do not remove"
+    assert caught.value.recovery_path is not None
+    assert caught.value.recovery_path.is_dir()
+    assert registry.get_entry("sample.plugin") is not None
+
+
+def test_post_commit_cleanup_failure_reports_quarantine_without_reregistering(tmp_path: Path, monkeypatch):
+    import vramd.plugins.uninstallation as module
+
+    root, package, registry = _registered_package(tmp_path)
+
+    def fail_cleanup(_path):
+        raise OSError("injected cleanup failure")
+
+    monkeypatch.setattr(module.shutil, "rmtree", fail_cleanup)
+    result = uninstall_plugin("sample.plugin", root, registry)
+
+    assert result.status == "removed_cleanup_pending"
+    assert result.cleanup_path is not None and result.cleanup_path.is_dir()
+    assert not package.exists()
+    assert registry.get_entry("sample.plugin") is None
+
+
+def test_uninstall_rejects_when_another_package_operation_holds_lock(tmp_path: Path):
+    root, package, registry = _registered_package(tmp_path)
+    (root / ".bvrplugin-install.lock").write_text("busy", encoding="utf-8")
+
+    with pytest.raises(PluginUninstallError) as caught:
+        uninstall_plugin("sample.plugin", root, registry)
+
+    assert caught.value.code == "plugin_manager_busy"
+    assert package.is_dir()
+    assert registry.get_entry("sample.plugin") is not None
