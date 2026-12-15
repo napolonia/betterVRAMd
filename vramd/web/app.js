@@ -645,15 +645,12 @@
       void refresh();
     }
     if (selected === "tools") {
-      const toolsViews = ["tools-discover", "tools-registry", "tools-manage"];
-      const selectedToolsView = toolsViews.includes(selectedAnchor) ? selectedAnchor : "tools-discover";
-      for (const id of toolsViews) byId(id).hidden = id !== selectedToolsView;
-      byId("tools-page-title").textContent = ({
-        "tools-discover": "Discover / Add",
-        "tools-registry": "Registry",
-        "tools-manage": "Manage / Activate",
-      })[selectedToolsView];
-      activeViewAnchor = selectedToolsView;
+      // Toolbox is one page with anchored sections, not the retired three-view
+      // layout. Keep the requested section as the navigation target without
+      // hiding the other sections.
+      const toolboxSections = ["tools-install", "tools-installed", "tools-availability"];
+      activeViewAnchor = toolboxSections.includes(selectedAnchor) ? selectedAnchor : "tools-install";
+      byId("tools-page-title").textContent = "Plugins & Tools";
     }
     document.querySelectorAll("[data-view-target]").forEach((button) => {
       const buttonAnchor = button.dataset.viewAnchor || null;
