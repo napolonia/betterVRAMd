@@ -319,3 +319,88 @@ def test_removed_instance_cannot_be_acquired_until_recreated(tmp_path: Path):
     store.put_instance(catalog, ref, "web.search")
     store.usage_tracker.acquire(ref)
     assert store.usage_tracker.usage_count(ref) == 1
+
+
+def test_put_instance_applies_declared_defaults_before_persisting(tmp_path: Path):
+    schema = {
+        "type": "object",
+        "properties": {
+            "endpoint": {"type": "string", "default": "https://search.example"},
+            "options": {
+                "type": "object",
+                "properties": {"timeout": {"type": "integer", "default": 30}},
+                "additionalProperties": False,
+                "default": {},
+            },
+        },
+        "required": ["endpoint", "options"],
+        "additionalProperties": False,
+    }
+    catalog, _, integration_ref = setup_catalog(schema)
+    store = IntegrationConfigStore(tmp_path / "integrations.json")
+    saved = store.put_instance(catalog, instance_ref(integration_ref, "primary"), "web.search")
+    assert saved.config == {"endpoint": "https://search.example", "options": {"timeout": 30}}
+    assert saved.config_valid is True
+    assert store.list_instances(catalog)[0].config == saved.config
+
+
+def test_put_instance_rejects_configuration_that_violates_schema(tmp_path: Path):
+    schema = {
+        "type": "object",
+        "properties": {"endpoint": {"type": "string", "minLength": 1}},
+        "required": ["endpoint"],
+        "additionalProperties": False,
+    }
+    catalog, _, integration_ref = setup_catalog(schema)
+    store = IntegrationConfigStore(tmp_path / "integrations.json")
+    with pytest.raises(IntegrationConfigError) as error:
+        store.put_instance(catalog, instance_ref(integration_ref, "primary"), "web.search", config={"endpoint": 42})
+    assert error.value.code == "config_schema_invalid"
+    assert not (tmp_path / "integrations.json").exists()
+
+
+def test_loading_configuration_invalidated_by_schema_change_is_flagged_not_rewritten(tmp_path: Path):
+    old_schema = {
+        "type": "object",
+        "properties": {"endpoint": {"type": "string"}},
+        "required": ["endpoint"],
+        "additionalProperties": False,
+    }
+    new_schema = {
+        "type": "object",
+        "properties": {"endpoint": {"type": "integer"}},
+        "required": ["endpoint"],
+        "additionalProperties": False,
+    }
+    old_catalog, _, integration_ref = setup_catalog(old_schema)
+    path = tmp_path / "integrations.json"
+    store = IntegrationConfigStore(path)
+    ref = instance_ref(integration_ref, "primary")
+    store.put_instance(old_catalog, ref, "web.search", config={"endpoint": "https://search.example"})
+    before = path.read_bytes()
+    new_catalog, _, _ = setup_catalog(new_schema)
+    records = IntegrationConfigStore(path).list_instances(new_catalog)
+    assert len(records) == 1
+    assert records[0].config == {"endpoint": "https://search.example"}
+    assert records[0].config_valid is False
+    assert records[0].config_issues
+    assert path.read_bytes() == before
+
+
+def test_schema_defaults_do_not_override_explicit_values(tmp_path: Path):
+    schema = {"type": "object", "properties": {"timeout": {"type": "integer", "default": 30}}}
+    catalog, _, integration_ref = setup_catalog(schema)
+    saved = IntegrationConfigStore(tmp_path / "integrations.json").put_instance(
+        catalog, instance_ref(integration_ref, "primary"), "web.search", config={"timeout": 12}
+    )
+    assert saved.config == {"timeout": 12}
+
+
+def test_secret_like_schema_default_is_rejected_by_existing_secret_boundary(tmp_path: Path):
+    schema = {"type": "object", "properties": {"api_key": {"type": "string", "default": "do-not-store"}}}
+    catalog, _, integration_ref = setup_catalog(schema)
+    with pytest.raises(IntegrationConfigError) as error:
+        IntegrationConfigStore(tmp_path / "integrations.json").put_instance(
+            catalog, instance_ref(integration_ref, "primary"), "web.search"
+        )
+    assert error.value.code == "secret_in_plaintext_config"
