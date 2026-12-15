@@ -70,6 +70,8 @@ from vramd.plugins import (
     discover_installed_plugins,
     install_and_register,
     uninstall_plugin,
+    PluginUpdateError,
+    update_plugin_package,
 )
 from vramd.api.image_context import filter_message_image_context, resolve_image_context
 from vramd.plugins.credentials import PluginCredentialStore
@@ -4165,6 +4167,63 @@ class BetterVRAMdAPI:
                 self._dispatch("GET")
 
             def _put(self, path: str, payload: dict[str, Any]) -> Any:
+                if path.startswith("/v1/plugins/") and path.endswith("/package"):
+                    plugin_id = unquote(path[len("/v1/plugins/"):-len("/package")].rstrip("/"))
+                    if not plugin_id or "/" in plugin_id:
+                        raise ApiRequestError(400, "Invalid plugin id.")
+                    if set(payload) != {"package_base64"} or not isinstance(payload.get("package_base64"), str):
+                        raise ApiRequestError(400, "Plugin update requires a package_base64 string.")
+                    encoded = payload["package_base64"]
+                    if not encoded or len(encoded) > 22 * 1024 * 1024:
+                        raise ApiRequestError(413, "Encoded plugin package exceeds the upload limit.")
+                    try:
+                        package_bytes = base64.b64decode(encoded, validate=True)
+                    except (ValueError, base64.binascii.Error) as exc:
+                        raise ApiRequestError(400, "package_base64 must contain valid standard Base64.") from exc
+                    if not package_bytes or len(package_bytes) > 16 * 1024 * 1024:
+                        raise ApiRequestError(413, "Plugin package exceeds the 16 MiB API upload limit.")
+                    temporary_path = None
+                    try:
+                        with tempfile.NamedTemporaryFile(prefix="bettervramd-plugin-update-", suffix=".bvrplugin", delete=False) as handle:
+                            temporary_path = Path(handle.name)
+                            handle.write(package_bytes)
+                            handle.flush()
+                            os.fsync(handle.fileno())
+                        result = update_plugin_package(
+                            temporary_path, plugin_id, owner.plugin_root, owner.plugin_registry
+                        )
+                    except PluginUpdateError as exc:
+                        if exc.code == "not_registered":
+                            status = 404
+                        elif exc.code in {"invalid_plugin_id", "plugin_id_mismatch", "invalid_version"}:
+                            status = 400
+                        elif exc.code in {
+                            "version_not_newer", "plugin_manager_busy", "registry_changed",
+                            "unsafe_managed_root", "unsafe_installation", "installation_missing",
+                            "recovery_required",
+                        }:
+                            status = 409
+                        elif exc.code.startswith("package_") or exc.code in {"source_unreadable"}:
+                            status = 400
+                        else:
+                            status = 500
+                        raise ApiRequestError(status, str(exc), exc.code) from exc
+                    finally:
+                        if temporary_path is not None:
+                            try:
+                                temporary_path.unlink()
+                            except OSError:
+                                logger.warning("Unable to remove temporary plugin update upload %s", temporary_path)
+                    return {
+                        "data": {
+                            "id": result.plugin_id,
+                            "version": result.plugin_version,
+                            "installed_at": result.registry_entry.installed_at,
+                            "status": result.status,
+                            "cleanup_pending": result.status == "updated_cleanup_pending",
+                            "cleanup_name": result.cleanup_path.name if result.cleanup_path else None,
+                        }
+                    }
                 if path.startswith("/v1/plugins/") and path.endswith("/config"):
                     plugin_id = unquote(path[len("/v1/plugins/"):-len("/config")].rstrip("/"))
                     if not plugin_id or "/" in plugin_id:
