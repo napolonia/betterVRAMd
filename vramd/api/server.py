@@ -82,6 +82,7 @@ from vramd.plugins import (
 from vramd.api.image_context import filter_message_image_context, resolve_image_context
 from vramd.plugins.credentials import PluginCredentialStore
 from vramd.plugins.runtime_service import PluginRuntimeServiceError
+from vramd.plugins.tool_availability import ToolAvailabilityStore, ToolAvailabilityService
 
 logger = logging.getLogger(__name__)
 _MAX_BODY_BYTES = 24 * 1024 * 1024
@@ -797,6 +798,13 @@ class BetterVRAMdAPI:
         self.plugin_action_authorization = ActionAuthorizationService(
             approval_store=self.plugin_action_approval_store,
             manifest_resolver=self._resolve_installed_plugin_manifest,
+        )
+        self.plugin_tool_availability_store = ToolAvailabilityStore(
+            approval_root / "tool-availability.sqlite3"
+        )
+        self.plugin_tool_availability = ToolAvailabilityService(
+            self.plugin_tool_availability_store,
+            self._resolve_installed_plugin_manifest,
         )
         self._lifecycle_lock = threading.RLock()
         self._model_load_progress_lock = threading.Lock()
@@ -2669,6 +2677,40 @@ class BetterVRAMdAPI:
                         lambda: owner.manager.discover_models(directory=directory),
                     )
                     return {"data": discovered}
+                if path == "/v1/plugins/tools":
+                    parameters = parse_qs(query, keep_blank_values=True)
+                    conversation_ids = parameters.get("conversation_id", [])
+                    if len(conversation_ids) > 1:
+                        raise ApiRequestError(400, "Specify at most one conversation_id.")
+                    conversation_id = unquote(conversation_ids[0]) if conversation_ids else None
+                    if conversation_id is not None:
+                        try:
+                            owner.manager.conversation_database.get_conversation(conversation_id)
+                        except ConversationNotFoundError as exc:
+                            raise ApiRequestError(404, "Conversation not found.") from exc
+                    try:
+                        discovery = discover_installed_plugins(owner.plugin_registry, owner.plugin_root)
+                    except (PluginRegistryError, PluginDiscoveryError) as exc:
+                        raise ApiRequestError(500, "Installed plugin inventory is unavailable.", "plugin_discovery_failed") from exc
+                    tools = []
+                    for installed in discovery.plugins:
+                        if installed.status != "installed" or not isinstance(installed.manifest, dict):
+                            continue
+                        for component in installed.manifest.get("components", []):
+                            if not isinstance(component, dict) or component.get("type") != "tool":
+                                continue
+                            try:
+                                state = owner.plugin_tool_availability.review(
+                                    installed.entry.plugin_id, component.get("id"), conversation_id
+                                )
+                            except ActionAuthorizationError:
+                                continue
+                            state.update({
+                                "name": component.get("name", component.get("id")),
+                                "plugin_name": installed.manifest.get("plugin", {}).get("name", installed.entry.plugin_id),
+                            })
+                            tools.append(state)
+                    return {"data": tools}
                 if path == "/v1/plugins/runtime":
                     return {"data": owner.plugin_runtime_service.snapshot()}
                 if path == "/v1/plugins/approvals":
@@ -2947,6 +2989,37 @@ class BetterVRAMdAPI:
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _post(self, path: str, payload: dict[str, Any]) -> Any:
+                if path == "/v1/plugins/tools/availability":
+                    allowed = {"plugin_id", "component_id", "enabled", "conversation_id", "active"}
+                    if set(payload) - allowed or not {"plugin_id", "component_id"}.issubset(payload):
+                        raise ApiRequestError(400, "Tool availability request contains unsupported or missing fields.")
+                    plugin_id, component_id = payload["plugin_id"], payload["component_id"]
+                    try:
+                        if "conversation_id" in payload:
+                            conversation_id = payload.get("conversation_id")
+                            if not isinstance(conversation_id, str) or not conversation_id.strip():
+                                raise ApiRequestError(400, "'conversation_id' must be non-empty text.")
+                            try:
+                                owner.manager.conversation_database.get_conversation(conversation_id)
+                            except ConversationNotFoundError as exc:
+                                raise ApiRequestError(404, "Conversation not found.") from exc
+                            if "enabled" in payload or "active" not in payload:
+                                raise ApiRequestError(400, "Chat-scoped updates require only 'active'.")
+                            state = owner.plugin_tool_availability.set_chat(
+                                plugin_id, component_id, conversation_id, payload["active"]
+                            )
+                        else:
+                            if set(payload) != {"plugin_id", "component_id", "enabled"}:
+                                raise ApiRequestError(400, "Global updates require 'enabled'.")
+                            state = owner.plugin_tool_availability.set_global(
+                                plugin_id, component_id, payload["enabled"]
+                            )
+                    except ActionAuthorizationError as exc:
+                        status = 404 if exc.code in {"plugin_manifest_unavailable", "unknown_plugin_component"} else 409
+                        raise ApiRequestError(status, str(exc), exc.code) from exc
+                    except ValueError as exc:
+                        raise ApiRequestError(400, str(exc)) from exc
+                    return {"data": state}
                 if path in {
                     "/v1/plugins/approvals/approve-once",
                     "/v1/plugins/approvals/remember",
