@@ -510,3 +510,25 @@ def test_invoke_action_does_not_report_success_when_process_exits_during_call(la
         service.invoke_action("example.plugin", "search", "query", {"query": "x"})
     assert error.value.code == "plugin_action_failed"
     assert service.status("example.plugin")["state"] == "failed"
+
+
+def test_action_payloads_reject_python_values_that_json_would_coerce(launch_context):
+    launcher = FakeLauncher()
+    service = PluginRuntimeService(
+        enabled=True, resolver=lambda plugin_id: launch_context, launcher=launcher,
+    )
+    service.start("example.plugin")
+
+    with pytest.raises(PluginRuntimeServiceError) as tuple_error:
+        service.invoke_action(
+            "example.plugin", "search", "query", {"query": ("not", "json")}
+        )
+    assert tuple_error.value.code == "invalid_action_arguments"
+
+    connection = launcher.connections[0]
+    connection.request = lambda method, params, *, timeout: {
+        "ok": True, "result": ("not", "json")
+    } if method == "tools/call" else {}
+    with pytest.raises(PluginRuntimeServiceError) as result_error:
+        service.invoke_action("example.plugin", "search", "query", {"query": "x"})
+    assert result_error.value.code == "invalid_action_result"
