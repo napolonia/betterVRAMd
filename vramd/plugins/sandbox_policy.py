@@ -98,6 +98,14 @@ class SandboxPolicy:
         paths = [os.path.normcase(os.path.normpath(item.path)) for item in self.filesystem]
         if len(paths) != len(set(paths)):
             raise SandboxPolicyError("Filesystem grant paths must be unique.")
+        for index, first in enumerate(paths):
+            for second in paths[index + 1:]:
+                try:
+                    common = os.path.commonpath((first, second))
+                except ValueError:
+                    continue
+                if common in (first, second):
+                    raise SandboxPolicyError("Filesystem grant roots cannot overlap.")
 
 
 @dataclass(frozen=True, slots=True)
