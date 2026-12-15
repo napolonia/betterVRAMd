@@ -53,8 +53,8 @@ Added `tests/test_plugin_approval_resolution.py` covering:
 - Allow once executes the exact stored action once and completes the same event.
 - Remember stores the scoped approval and executes the current event once.
 - Deny cancels the event without runtime invocation.
-- mismatched approval request/event action or conversation is rejected before approval consumption or persistence.
-- unavailable/disabled/reinstalled Tool fails closed.
+- mismatched approval request/event pairing is rejected before approval consumption or persistence, for all three decisions.
+- unavailable Tool fails closed, including an availability change at the final invocation gate.
 - expired, repeated, and terminal-event decisions do not execute.
 - malformed client payload cannot override action identity or arguments.
 - runtime failure is safely recorded and returned.
