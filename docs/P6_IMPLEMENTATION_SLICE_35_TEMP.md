@@ -57,7 +57,7 @@ Added `tests/test_plugin_approval_resolution.py` covering:
 - unavailable Tool fails closed, including an availability change at the final invocation gate.
 - expired, repeated, and terminal-event decisions do not execute.
 - malformed client payload cannot override action identity or arguments.
-- runtime failure is safely recorded and returned without exposing plugin-controlled error text.
+- runtime failure is safely recorded and returned without exposing plugin-controlled error text. The API rejects client-supplied action identity or argument overrides.
 - existing invocation-event and action-authorization behavior remains intact.
 
 Run focused validation:
