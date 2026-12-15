@@ -72,14 +72,19 @@ def _load_library() -> ctypes.CDLL:
     return library
 
 
-def verify_single_threaded_bootstrap() -> None:
-    """Verify thread state before filesystem confinement hides procfs task data."""
+def _ensure_single_threaded() -> None:
+    """Verify thread state while procfs task metadata is still accessible."""
     try:
         tasks = tuple(Path("/proc/self/task").iterdir())
     except OSError as exc:
         raise SeccompError("thread_state_unavailable", "Cannot verify the sandbox bootstrap thread state.") from exc
     if len(tasks) != 1:
         raise SeccompError("multithreaded_bootstrap", "Seccomp must be installed during the single-threaded sandbox bootstrap.")
+
+
+def verify_single_threaded_bootstrap() -> None:
+    """Public bootstrap precheck, performed before Landlock is applied."""
+    _ensure_single_threaded()
 
 
 def _add_deny_rule(
@@ -123,7 +128,7 @@ def apply_seccomp_policy(
     if not thread_state_verified:
         if os.name != "posix" or not Path("/proc/self/task").exists():
             raise SeccompError("unsupported_platform", "Seccomp enforcement requires Linux procfs.")
-        verify_single_threaded_bootstrap()
+        _ensure_single_threaded()
     library = _load_library()
     context = library.seccomp_init(_SCMP_ACT_ALLOW)
     if not context:
