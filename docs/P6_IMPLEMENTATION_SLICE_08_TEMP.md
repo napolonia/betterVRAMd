@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 08 — Explicit Retained-Data Choices
 
-**Status:** Implementation in progress; focused tests authored, not yet user-validated  
+**Status:** Complete and user-validated  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** `docs/P6_IMPLEMENTATION_SLICE_07_TEMP.md` (implemented, user-validated, reconciled)  
 **Master design:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -98,16 +98,16 @@ This is a lifecycle/data-management slice only. It does not execute, activate, o
 
 ## 8. Acceptance criteria
 
-- [ ] Uninstall without a policy retains configuration and credentials.
-- [ ] Explicit `retain` preserves both stores.
-- [ ] Explicit `delete` removes only the target plugin's configuration and credentials after package/registry removal commits.
-- [ ] A failed or rolled-back package uninstall never deletes user data.
-- [ ] One plugin's cleanup cannot delete another plugin's credentials or configuration.
-- [ ] Credential cleanup never returns secret values or native identifiers.
-- [ ] Locked/unavailable stores and partial cleanup failures are reported accurately.
-- [ ] Cleanup is idempotent.
-- [ ] Existing uninstall safety/rollback guarantees remain intact.
-- [ ] No plugin code is imported, activated, launched, or executed.
+- [x] Uninstall without a policy retains configuration and credentials.
+- [x] Explicit `retain` preserves both stores.
+- [x] Explicit `delete` removes only the target plugin's configuration and credentials after package/registry removal commits.
+- [x] A failed or rolled-back package uninstall never deletes user data.
+- [x] One plugin's cleanup cannot delete another plugin's credentials or configuration.
+- [x] Credential cleanup never returns secret values or native identifiers.
+- [x] Locked/unavailable stores and partial cleanup failures are reported accurately.
+- [x] Cleanup is idempotent.
+- [x] Existing uninstall safety/rollback guarantees remain intact.
+- [x] No plugin code is imported, activated, launched, or executed.
 
 ## 9. Deferred decisions
 
@@ -124,7 +124,7 @@ This is a lifecycle/data-management slice only. It does not execute, activate, o
 
 ## 11. Implementation progress — 2026-12-15
 
-Implemented on `vmm-sleep-wake` (not yet user-validated):
+Implemented and user-validated on `vmm-sleep-wake`:
 
 - Native backends now support exact plugin-scoped credential deletion. Windows enumerates the application's plugin target prefix and re-checks generic credential type and exact prefix before deletion. Linux searches by application namespace and plugin ID and re-checks attributes before deleting.
 - Credential and ordinary-configuration cleanup entry points are private post-uninstall methods. They deliberately bypass the now-removed registry entry only for the uninstall transaction; ordinary credential/configuration operations still require a registered plugin.
@@ -133,8 +133,14 @@ Implemented on `vmm-sleep-wake` (not yet user-validated):
 - `DELETE /v1/plugins/{plugin_id}` accepts an optional JSON body (maximum 1 KiB) with `data_policy`. Empty/omitted body retains data. The response exposes no secret values, references, native identifiers, or raw backend errors. `cleanup_pending` also reflects failed/pending data cleanup.
 - Added focused tests for native-backend contract fakes, config deletion safety, uninstall lifecycle and cleanup failures, API policy validation, and protection of user data when the registry commit rolls back.
 
-Validation still required:
-```bash
-.venv/bin/python -m pytest tests/test_plugin_credentials.py tests/test_plugin_configuration.py tests/test_plugin_uninstallation.py -q
-.venv/bin/python -m pytest tests/test_api_server.py -k plugin_api -q
-```
+User-run validation on 2026-12-15:
+- `.venv/bin/python -m pytest tests/test_plugin_credentials.py tests/test_plugin_configuration.py tests/test_plugin_uninstallation.py -q` — **52 passed in 0.27s**.
+- `.venv/bin/python -m pytest tests/test_api_server.py -k plugin_api -q` — **8 passed, 173 deselected in 8.30s**.
+- The initial symlink-safety test setup failed because its parent config root was not created. The test now creates that root before installing the symlink; the corrected focused suite passed.
+
+Native Windows Credential Manager and Linux Secret Service integration still require validation on hosts with those services available.
+
+
+## 12. Reconciliation — 2026-12-15
+
+Slice 08 is complete and reconciled with the master design. The uninstall flow now defaults to retaining ordinary configuration and credentials, while explicit `data_policy="delete"` performs plugin-scoped cleanup only after package/registry removal commits. Cleanup results are reported independently and idempotently; partial failure leaves the plugin uninstalled and reports the affected cleanup state. The API accepts a bounded optional body and rejects unknown policy fields/values. User validation passed **52 focused credential/configuration/uninstallation tests** and **8 focused plugin API tests**. Native secure-store integration on Windows and Linux remains host-dependent and is not claimed as validated by the fake-backend tests.
