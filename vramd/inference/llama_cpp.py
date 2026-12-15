@@ -452,6 +452,9 @@ class LlamaCppBackend(InferenceBackend):
                 item for turn in turns for item in turn
             ]
             template_payload = {"messages": active_messages}
+            if tools:
+                template_payload["tools"] = [dict(item) for item in tools]
+                template_payload["tool_choice"] = "auto"
             if thinking is not None:
                 template_payload["chat_template_kwargs"] = {
                     "enable_thinking": thinking,
