@@ -17,7 +17,7 @@ Make Integration configuration schema changes explicit and non-destructive. A co
 - A missing or mismatched fingerprint means migration is required, even if the old values happen to satisfy the new schema.
 - Migration-required configurations are invalid for selection and resolve as unavailable with `configuration_migration_required`.
 - A schema change that leaves values invalid is also migration-required; original configuration remains untouched.
-- Migration is an explicit store operation. It may apply current schema defaults to a copy of the existing values, or accept a caller-supplied replacement configuration. The final result must pass the current schema and existing secret-key checks before it is atomically persisted.
+- Migration is an explicit store operation and is blocked while an active operation holds the Integration instance. It may apply current schema defaults to a copy of the existing values, or accept a caller-supplied replacement configuration. The final result must pass the current schema and existing secret-key checks before it is atomically persisted.
 - A failed migration leaves the previous stored configuration and fingerprint untouched.
 - Schema-less Integrations retain the existing behavior and store no schema fingerprint.
 - Existing pre-Slice-17 records remain readable. Schema-backed records without fingerprints are treated as requiring explicit migration rather than being silently adopted.
@@ -48,6 +48,7 @@ Make Integration configuration schema changes explicit and non-destructive. A co
 - [x] Block migration-required configurations from new and existing selections.
 - [x] Add an explicit, atomic migration operation.
 - [x] Support default-assisted migration and caller-supplied replacement values.
+- [x] Prevent migration while active operations hold the instance.
 - [ ] User-run focused validation.
 - [ ] Reconcile with the master design.
 
