@@ -9,6 +9,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from enum import StrEnum
 import re
+import threading
 from typing import Any, Protocol
 
 from .credential_channel import PrivatePluginCredentialChannel
@@ -146,6 +147,7 @@ class PluginProcessHost:
         self._exit_code: int | None = None
         self._failure: str | None = None
         self._process_may_be_alive = False
+        self._action_lock = threading.Lock()
 
     @property
     def state(self) -> PluginProcessState:
@@ -244,6 +246,41 @@ class PluginProcessHost:
             raise PluginStartupError(
                 f"Plugin {self.plugin_id} failed to initialize: {self._failure}"
             ) from exc
+
+    def call_action(
+        self,
+        component_id: str,
+        action_id: str,
+        arguments: dict[str, Any],
+        *,
+        timeout: float = 30.0,
+    ) -> Any:
+        """Invoke only the fixed declared-action RPC on an already-running host."""
+        if not isinstance(component_id, str) or not _PLUGIN_ID.fullmatch(component_id):
+            raise ValueError("component_id must be a valid identifier.")
+        if not isinstance(action_id, str) or not _PLUGIN_ID.fullmatch(action_id):
+            raise ValueError("action_id must be a valid identifier.")
+        if not isinstance(arguments, dict):
+            raise TypeError("action arguments must be an object.")
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
+            raise ValueError("action timeout must be a positive number.")
+        with self._action_lock:
+            self.refresh()
+            if self._state != PluginProcessState.RUNNING or self._connection is None:
+                raise PluginHostError("Plugin must be running before an action can be invoked.")
+            connection = self._connection
+            if connection.poll() is not None:
+                self.refresh()
+                raise PluginHostError("Plugin process exited before action dispatch.")
+            return connection.request(
+                "tools/call",
+                {
+                    "componentId": component_id,
+                    "actionId": action_id,
+                    "arguments": arguments,
+                },
+                timeout=float(timeout),
+            )
 
     def stop(self) -> None:
         """Request protocol shutdown, then escalate terminate -> kill if needed."""
