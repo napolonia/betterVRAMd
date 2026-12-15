@@ -12,8 +12,9 @@ from vramd.plugins.rpc import PluginRPCProtocolError, PluginRPCRemoteError
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux Unix credential transport required")
 def test_linux_process_connection_runs_json_rpc_lifecycle_over_dedicated_pipes():
     source = (
-        "import json, socket, sys\n"
-        "endpoint=socket.socket(fileno=int(sys.argv[2]))\n"
+        "import json, os, socket, sys\n"
+        "os.write(int(sys.argv[2]), json.dumps({'child-pid': os.getpid()}).encode() + b'\\n')\n"
+        "endpoint=socket.socket(fileno=int(sys.argv[1]))\n"
         "endpoint.sendmsg([b'BVRCH1\\x00example.plugin'])\n"
         "endpoint.close()\n"
         "for line in sys.stdin:\n"
@@ -27,7 +28,7 @@ def test_linux_process_connection_runs_json_rpc_lifecycle_over_dedicated_pipes()
     )
     launched = spawn_bubblewrap_plugin(
         "example.plugin",
-        lambda fd: (sys.executable, "-c", source, "--preserve-fd", str(fd)),
+        lambda fd, status_fd: (sys.executable, "-c", source, "--", str(fd), str(status_fd)),
     )
     connection = LinuxPluginRPCConnection(launched)
     try:
@@ -51,8 +52,9 @@ def test_linux_process_connection_runs_json_rpc_lifecycle_over_dedicated_pipes()
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux Unix credential transport required")
 def test_linux_process_connection_surfaces_remote_json_rpc_errors():
     source = (
-        "import json, socket, sys; "
-        "endpoint=socket.socket(fileno=int(sys.argv[2])); "
+        "import json, os, socket, sys; "
+        "os.write(int(sys.argv[2]), json.dumps({'child-pid': os.getpid()}).encode() + b'\\n'); "
+        "endpoint=socket.socket(fileno=int(sys.argv[1])); "
         "endpoint.sendmsg([b'BVRCH1\\x00example.plugin']); endpoint.close(); "
         "line=sys.stdin.readline(); message=json.loads(line); "
         "print(json.dumps({'jsonrpc':'2.0','id':message['id'],"
@@ -60,7 +62,7 @@ def test_linux_process_connection_surfaces_remote_json_rpc_errors():
     )
     launched = spawn_bubblewrap_plugin(
         "example.plugin",
-        lambda fd: (sys.executable, "-c", source, "--preserve-fd", str(fd)),
+        lambda fd, status_fd: (sys.executable, "-c", source, "--", str(fd), str(status_fd)),
     )
     connection = LinuxPluginRPCConnection(launched)
     try:
@@ -77,15 +79,16 @@ def test_linux_process_connection_surfaces_remote_json_rpc_errors():
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux Unix credential transport required")
 def test_linux_process_connection_rejects_mismatched_response_id():
     source = (
-        "import json, socket, sys; "
-        "endpoint=socket.socket(fileno=int(sys.argv[2])); "
+        "import json, os, socket, sys; "
+        "os.write(int(sys.argv[2]), json.dumps({'child-pid': os.getpid()}).encode() + b'\\n'); "
+        "endpoint=socket.socket(fileno=int(sys.argv[1])); "
         "endpoint.sendmsg([b'BVRCH1\\x00example.plugin']); endpoint.close(); "
         "line=sys.stdin.readline(); message=json.loads(line); "
         "print(json.dumps({'jsonrpc':'2.0','id':message['id']+1,'result':{}}), flush=True)"
     )
     launched = spawn_bubblewrap_plugin(
         "example.plugin",
-        lambda fd: (sys.executable, "-c", source, "--preserve-fd", str(fd)),
+        lambda fd, status_fd: (sys.executable, "-c", source, "--", str(fd), str(status_fd)),
     )
     connection = LinuxPluginRPCConnection(launched)
     try:
