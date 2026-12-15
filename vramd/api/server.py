@@ -805,6 +805,11 @@ class BetterVRAMdAPI:
         self.plugin_tool_availability = ToolAvailabilityService(
             self.plugin_tool_availability_store,
             self._resolve_installed_plugin_manifest,
+            installation_identity=lambda plugin_id: (
+                self.plugin_registry.get_entry(plugin_id).installed_at
+                if self.plugin_registry.get_entry(plugin_id) is not None
+                else "unregistered"
+            ),
         )
         self._lifecycle_lock = threading.RLock()
         self._model_load_progress_lock = threading.Lock()
