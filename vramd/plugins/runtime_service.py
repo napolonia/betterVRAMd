@@ -293,6 +293,11 @@ class PluginRuntimeService:
             for plugin_id, host in list(self._hosts.items()):
                 try:
                     host.stop()
+                    if host.process_may_be_alive:
+                        logger.error(
+                            "Plugin %s may still be alive after shutdown escalation",
+                            plugin_id,
+                        )
                 except Exception:
                     logger.exception("Plugin %s failed during application shutdown", plugin_id)
 
