@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 10: Plugin JSON-RPC stdio protocol
 
-**Status:** Implemented; awaiting user validation  
+**Status:** Complete; implemented and user-validated  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 09, safe plugin package updates  
 **Master design:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -51,8 +51,8 @@ A later host must own the child process, keep protocol traffic separate from std
 - [x] Implement bounded newline-delimited UTF-8 framing.
 - [x] Keep plugin stdout protocol-only and stderr diagnostics-only in the contract.
 - [x] Add focused protocol/framing tests.
-- [ ] User-run focused validation.
-- [ ] Reconcile after user validation.
+- [x] User-run focused validation: `tests/test_plugin_rpc.py` — **21 passed in 0.07s**.
+- [x] Reconcile implementation and protocol decision with the master design.
 
 ## 6. Acceptance criteria
 
@@ -76,4 +76,5 @@ Cross-platform process-pipe behavior and native sandbox enforcement are not cove
 ## 8. Changelog
 
 - 2026-12-15: JSON-RPC 2.0 over stdio selected as the plugin process protocol.
-- 2026-12-15: Added strict message validation and bounded newline-delimited framing; awaiting user validation.
+- 2026-12-15: Added strict message validation and bounded newline-delimited framing.
+- 2026-12-15: Corrected a test fixture that used a literal backslash-n instead of a newline byte; user validation then passed: **21 passed in 0.07s**.
