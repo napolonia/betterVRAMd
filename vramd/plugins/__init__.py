@@ -10,6 +10,13 @@ from .host import (
     SandboxedPluginLauncher,
 )
 
+from .config_schema import (
+    ConfigSchemaError,
+    ConfigSchemaIssue,
+    validate_config_schema,
+    validate_integration_config,
+)
+
 from .integration_config import (
     IntegrationConfigError,
     IntegrationConfigStore,
@@ -88,6 +95,10 @@ from .validation import (
 )
 
 __all__ = [
+    "ConfigSchemaError",
+    "ConfigSchemaIssue",
+    "validate_config_schema",
+    "validate_integration_config",
     "IntegrationConfigError",
     "IntegrationConfigStore",
     "StoredIntegrationInstance",
