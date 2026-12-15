@@ -12,6 +12,7 @@ import re
 from typing import Any, Protocol
 
 from .credential_channel import PrivatePluginCredentialChannel
+from .sandbox_policy import SandboxPolicy
 
 
 _PLUGIN_ID = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
@@ -100,8 +101,8 @@ class SandboxedPluginLauncher(ABC):
     """
 
     @abstractmethod
-    def launch(self, plugin_id: str) -> PluginProcessConnection:
-        """Launch the installed plugin under enforced sandbox policy."""
+    def launch(self, plugin_id: str, policy: SandboxPolicy) -> PluginProcessConnection:
+        """Launch only after enforcing the complete application-resolved policy."""
         raise NotImplementedError
 
 
@@ -116,6 +117,7 @@ class PluginProcessHost:
         startup_timeout: float = DEFAULT_STARTUP_TIMEOUT,
         shutdown_timeout: float = DEFAULT_SHUTDOWN_TIMEOUT,
         force_timeout: float = DEFAULT_FORCE_TIMEOUT,
+        sandbox_policy: SandboxPolicy | None = None,
     ) -> None:
         if not isinstance(plugin_id, str) or not _PLUGIN_ID.fullmatch(plugin_id):
             raise ValueError("plugin_id must be a valid lowercase plugin identifier")
@@ -126,8 +128,11 @@ class PluginProcessHost:
         ):
             if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
                 raise ValueError(f"{name} must be a positive number")
+        if sandbox_policy is not None and not isinstance(sandbox_policy, SandboxPolicy):
+            raise ValueError("sandbox_policy must be a resolved SandboxPolicy.")
         self.plugin_id = plugin_id
         self._launcher = launcher
+        self.sandbox_policy = sandbox_policy or SandboxPolicy()
         self.startup_timeout = float(startup_timeout)
         self.shutdown_timeout = float(shutdown_timeout)
         self.force_timeout = float(force_timeout)
@@ -194,7 +199,7 @@ class PluginProcessHost:
         self._exit_code = None
         connection: PluginProcessConnection | None = None
         try:
-            connection = self._launcher.launch(self.plugin_id)
+            connection = self._launcher.launch(self.plugin_id, self.sandbox_policy)
             self._connection = connection
             if connection.poll() is not None:
                 raise PluginStartupError("Plugin process exited before initialization.")
