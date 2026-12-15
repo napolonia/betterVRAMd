@@ -82,7 +82,7 @@ No caller-provided boolean, model argument, plugin response, or manifest field m
 - State is namespaced by the registry installation timestamp, so uninstall/reinstall does not inherit the previous installation's enabled state or chat overrides.
 - Added `GET /v1/plugins/tools` with optional `conversation_id`, and `POST /v1/plugins/tools/availability` for global or chat-scoped updates. Chat operations verify that the conversation exists.
 - Tool identity is resolved against the installed manifest. Unknown, uninstalled, broken, or non-Tool components fail closed.
-- The service exposes `require_available` as the shared invocation gate. Slice 27 does not yet insert a model-driven invocation loop.
+- The service exposes `require_available`, and `BetterVRAMdAPI.invoke_plugin_action` enforces it before Slice 26 action authorization and runtime dispatch. No model-driven invocation loop is added.
 - Dependency-bearing Tools fail closed by default until the application supplies an Integration readiness provider. Tools without dependencies can become available when enabled.
 - Tool availability and Slice 26 action approvals remain separate stores and separate decisions.
 
