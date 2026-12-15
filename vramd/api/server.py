@@ -1108,6 +1108,185 @@ class BetterVRAMdAPI:
 
         return {**response, "tool_event_id": event_id}
 
+    def dispatch_model_tool_calls(
+        self,
+        request_id: int,
+        tool_calls: Any,
+    ) -> list[dict[str, Any]]:
+        """Resolve and dispatch one model Tool-call batch using its request snapshot.
+
+        All calls are structurally validated and resolved before the first
+        action is invoked. Model-facing function names are lookup keys only;
+        action identities and chat scope come exclusively from private,
+        application-owned request state.
+        """
+        from vramd.plugins.model_tool_catalog import ModelToolCatalog
+
+        if isinstance(request_id, bool) or not isinstance(request_id, int) or request_id < 1:
+            raise ActionAuthorizationError(
+                "The originating inference request is invalid.",
+                code="tool_request_identity_invalid",
+            )
+        with self._queued_conversation_contexts_lock:
+            catalog = self._queued_tool_catalogs.get(request_id)
+            context_snapshot = self._queued_conversation_contexts.get(request_id)
+            context_snapshot = (
+                dict(context_snapshot) if isinstance(context_snapshot, dict) else None
+            )
+        if not isinstance(catalog, ModelToolCatalog) or context_snapshot is None:
+            raise ActionAuthorizationError(
+                "The originating request's trusted Tool context is unavailable.",
+                code="tool_request_context_unavailable",
+            )
+        conversation_id = context_snapshot.get("conversation_id")
+        if not isinstance(conversation_id, str) or not conversation_id:
+            raise ActionAuthorizationError(
+                "The originating request has no trusted conversation scope.",
+                code="action_context_required",
+            )
+        database = getattr(self.manager, "conversation_database", None)
+        if database is None:
+            raise ActionAuthorizationError(
+                "Persistent conversation history is required for Tool invocation.",
+                code="tool_event_storage_unavailable",
+            )
+        try:
+            database.get_conversation(conversation_id)
+        except ConversationNotFoundError as exc:
+            raise ActionAuthorizationError(
+                "The originating conversation no longer exists.",
+                code="action_context_not_found",
+            ) from exc
+
+        if not isinstance(tool_calls, (tuple, list)) or not tool_calls:
+            raise ActionAuthorizationError(
+                "The model Tool-call batch is invalid.",
+                code="tool_call_batch_invalid",
+            )
+        if len(tool_calls) > 16:
+            raise ActionAuthorizationError(
+                "The model Tool-call batch exceeds the supported limit.",
+                code="tool_call_batch_too_large",
+            )
+
+        resolved: list[tuple[str, Any, dict[str, Any]]] = []
+        seen_call_ids: set[str] = set()
+        for call in tool_calls:
+            call_id = getattr(call, "id", None)
+            function_name = getattr(call, "name", None)
+            arguments = getattr(call, "arguments", None)
+            if (
+                not isinstance(call_id, str)
+                or not call_id
+                or len(call_id) > 128
+                or call_id in seen_call_ids
+                or not isinstance(function_name, str)
+                or not isinstance(arguments, dict)
+            ):
+                raise ActionAuthorizationError(
+                    "The model returned a malformed Tool call.",
+                    code="tool_call_invalid",
+                )
+            seen_call_ids.add(call_id)
+            try:
+                encoded_arguments = json.dumps(
+                    arguments,
+                    ensure_ascii=False,
+                    allow_nan=False,
+                    separators=(",", ":"),
+                ).encode("utf-8")
+            except (TypeError, ValueError, UnicodeError) as exc:
+                raise ActionAuthorizationError(
+                    "The model returned invalid Tool arguments.",
+                    code="tool_arguments_invalid",
+                ) from exc
+            if len(encoded_arguments) > 256 * 1024:
+                raise ActionAuthorizationError(
+                    "The model Tool arguments exceed the supported size limit.",
+                    code="tool_arguments_too_large",
+                )
+            binding = catalog.resolve(function_name)
+            if binding is None:
+                raise ActionAuthorizationError(
+                    "The model returned a Tool name that is not in its request catalog.",
+                    code="tool_name_unrecognized",
+                )
+            resolved.append((call_id, binding, arguments))
+
+        # Availability is rechecked by invoke_plugin_action. These flags are
+        # application-owned context values, never derived from model output.
+        execution_context = ActionExecutionContext(
+            "chat", conversation_id, True, True
+        )
+        outcomes: list[dict[str, Any]] = []
+        for call_id, binding, arguments in resolved:
+            try:
+                response = self.invoke_plugin_action(
+                    binding.plugin_id,
+                    binding.component_id,
+                    binding.action_id,
+                    arguments,
+                    execution_context,
+                    request_id=request_id,
+                )
+            except ActionAuthorizationError as exc:
+                outcome = {
+                    "tool_call_id": call_id,
+                    "status": "failed",
+                    "error": {"code": exc.code, "message": str(exc)},
+                }
+            except Exception:
+                logger.exception(
+                    "Trusted model Tool dispatch failed for request %s, call %s",
+                    request_id,
+                    call_id,
+                )
+                outcome = {
+                    "tool_call_id": call_id,
+                    "status": "failed",
+                    "error": {
+                        "code": "tool_invocation_failed",
+                        "message": "Tool action could not be invoked.",
+                    },
+                }
+            else:
+                approval_request = response.get("approval_request")
+                if approval_request is not None:
+                    outcome = {
+                        "tool_call_id": call_id,
+                        "status": "awaiting_approval",
+                        "approval_request": approval_request,
+                        "tool_event_id": response.get("tool_event_id"),
+                    }
+                elif response.get("ok") is True:
+                    outcome = {
+                        "tool_call_id": call_id,
+                        "status": "completed",
+                        "result": response.get("result"),
+                        "tool_event_id": response.get("tool_event_id"),
+                    }
+                else:
+                    error = response.get("error")
+                    outcome = {
+                        "tool_call_id": call_id,
+                        "status": "failed",
+                        "error": (
+                            {
+                                "code": error.get("code", "tool_action_failed"),
+                                "message": error.get("message", "Tool action failed."),
+                            }
+                            if isinstance(error, dict) else {
+                                "code": "tool_action_failed",
+                                "message": "Tool action failed.",
+                            }
+                        ),
+                        "tool_event_id": response.get("tool_event_id"),
+                    }
+            outcomes.append(outcome)
+            if outcome["status"] == "awaiting_approval":
+                break
+        return outcomes
+
     def _read_api_token(self) -> str | None:
         if not self.config.api_authentication:
             return None
@@ -2316,6 +2495,27 @@ class BetterVRAMdAPI:
                         )
                     else:
                         result = owner.manager.run(**run_options)
+                    tool_dispatch_results = None
+                    if (
+                        queued_execution
+                        and is_chat
+                        and result.tool_calls
+                        and isinstance(state.get("request_id"), int)
+                    ):
+                        try:
+                            tool_dispatch_results = owner.dispatch_model_tool_calls(
+                                state["request_id"], result.tool_calls
+                            )
+                        except ActionAuthorizationError as exc:
+                            logger.warning(
+                                "Model Tool-call batch rejected for request %s: %s",
+                                state["request_id"],
+                                exc.code,
+                            )
+                            tool_dispatch_results = [{
+                                "status": "rejected",
+                                "error": {"code": exc.code, "message": str(exc)},
+                            }]
                     # Inference has fully consumed its image paths. Remove staged
                     # uploads before sending the terminal SSE events so clients
                     # cannot observe a completed response while files remain.
@@ -2348,6 +2548,8 @@ class BetterVRAMdAPI:
                                     else result.finish_reason or ("length" if incomplete else "stop")
                                 ),
                             }
+                            if tool_dispatch_results is not None:
+                                final_choice["tool_results"] = tool_dispatch_results
                             if result.tool_calls:
                                 final_choice["tool_calls"] = [
                                     {
