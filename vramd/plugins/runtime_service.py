@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 _PLUGIN_ID = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
 
 
-class PluginRuntimeError(RuntimeError):
+class PluginRuntimeServiceError(RuntimeError):
     """Safe application-facing plugin runtime failure."""
 
     def __init__(self, message: str, *, code: str = "plugin_runtime_error") -> None:
@@ -151,9 +151,9 @@ class PluginRuntimeService:
     def _require_ready(self) -> None:
         availability = self.availability
         if not availability.enabled:
-            raise PluginRuntimeError("Plugin runtime is disabled by application configuration.", code="plugin_runtime_disabled")
+            raise PluginRuntimeServiceError("Plugin runtime is disabled by application configuration.", code="plugin_runtime_disabled")
         if not availability.available:
-            raise PluginRuntimeError(
+            raise PluginRuntimeServiceError(
                 availability.reason or "Plugin sandbox is unavailable.",
                 code="plugin_sandbox_unavailable",
             )
@@ -161,7 +161,7 @@ class PluginRuntimeService:
     @staticmethod
     def _validate_plugin_id(plugin_id: str) -> None:
         if not isinstance(plugin_id, str) or not _PLUGIN_ID.fullmatch(plugin_id):
-            raise PluginRuntimeError("Invalid plugin id.", code="invalid_plugin_id")
+            raise PluginRuntimeServiceError("Invalid plugin id.", code="invalid_plugin_id")
 
     @staticmethod
     def _snapshot_host(host: PluginProcessHost) -> dict[str, Any]:
@@ -191,7 +191,7 @@ class PluginRuntimeService:
             if host is not None and host.state in {
                 PluginProcessState.STARTING, PluginProcessState.RUNNING, PluginProcessState.STOPPING
             }:
-                raise PluginRuntimeError(
+                raise PluginRuntimeServiceError(
                     "Stop the plugin before changing its installed package.",
                     code="plugin_active",
                 )
@@ -224,12 +224,12 @@ class PluginRuntimeService:
         with self._lock:
             self._require_ready()
             if self._closed:
-                raise PluginRuntimeError("Plugin runtime is shutting down.", code="plugin_runtime_stopping")
+                raise PluginRuntimeServiceError("Plugin runtime is shutting down.", code="plugin_runtime_stopping")
             host = self._hosts.get(plugin_id)
             if host is not None and host.state in {
                 PluginProcessState.STARTING, PluginProcessState.RUNNING, PluginProcessState.STOPPING
             }:
-                raise PluginRuntimeError("Plugin is already active.", code="plugin_already_active")
+                raise PluginRuntimeServiceError("Plugin is already active.", code="plugin_already_active")
             try:
                 context = self._resolver(plugin_id)
                 policy = self._policy_factory(context)
@@ -241,11 +241,11 @@ class PluginRuntimeService:
                 else:
                     host.sandbox_policy = policy
                 host.start()
-            except PluginRuntimeError:
+            except PluginRuntimeServiceError:
                 raise
             except Exception as exc:
                 logger.exception("Plugin %s failed to start", plugin_id)
-                raise PluginRuntimeError(
+                raise PluginRuntimeServiceError(
                     "Plugin could not be started inside the configured sandbox.",
                     code="plugin_start_failed",
                 ) from exc
@@ -261,12 +261,12 @@ class PluginRuntimeService:
                 host.stop()
             except PluginShutdownError as exc:
                 logger.exception("Plugin %s did not shut down cleanly", plugin_id)
-                raise PluginRuntimeError(
+                raise PluginRuntimeServiceError(
                     "Plugin process could not be reaped during shutdown.",
                     code="plugin_shutdown_failed",
                 ) from exc
             except PluginHostError as exc:
-                raise PluginRuntimeError(
+                raise PluginRuntimeServiceError(
                     "Plugin shutdown failed.",
                     code="plugin_shutdown_failed",
                 ) from exc
@@ -305,6 +305,6 @@ class PluginRuntimeService:
 
 __all__ = [
     "PluginRuntimeAvailability",
-    "PluginRuntimeError",
+    "PluginRuntimeServiceError",
     "PluginRuntimeService",
 ]
