@@ -672,3 +672,42 @@ def test_backend_fails_closed_when_older_server_omits_reasoning_budget_capabilit
 def test_inference_result_rejects_invalid_generation_rate(rate):
     with pytest.raises((TypeError, ValueError)):
         InferenceResult(text="answer", generation_tokens_per_second=rate)
+
+
+
+def test_generate_messages_preserves_assistant_tool_calls_and_tool_results(backend):
+    messages = [
+        {"role": "user", "content": "Read notes.txt."},
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{
+                "id": "call-read-1",
+                "type": "function",
+                "function": {
+                    "name": "files.read",
+                    "arguments": "{\"path\":\"notes.txt\"}",
+                },
+            }],
+        },
+        {
+            "role": "tool",
+            "tool_call_id": "call-read-1",
+            "content": "{\"status\":\"completed\",\"result\":\"hello\"}",
+        },
+    ]
+    tool_definitions = [{
+        "type": "function",
+        "function": {"name": "files.read", "parameters": {"type": "object"}},
+    }]
+    backend._generate_chat_completion = Mock(
+        return_value=InferenceResult(text="The file says hello.")
+    )
+
+    result = backend.generate_messages(
+        messages, max_tokens=20, tools=tool_definitions
+    )
+
+    assert result.text == "The file says hello."
+    assert backend._generate_chat_completion.call_args.args[0] == messages
+    assert backend._generate_chat_completion.call_args.kwargs["tools"] == tool_definitions
