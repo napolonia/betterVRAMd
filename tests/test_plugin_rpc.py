@@ -110,3 +110,7 @@ def test_write_message_surfaces_broken_pipe():
 
     with pytest.raises(PluginRPCError, match="Could not write"):
         write_message(BrokenStream(), {"jsonrpc": "2.0", "id": 1, "result": {}})
+
+def test_rejects_numeric_overflow_to_infinity():
+    with pytest.raises(PluginRPCProtocolError, match="non-finite"):
+        decode_message(b'{"jsonrpc":"2.0","id":1,"result":1e999}\\n')
