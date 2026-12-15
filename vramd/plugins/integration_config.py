@@ -454,6 +454,16 @@ class IntegrationConfigStore:
         if resolution is None or resolution.component.component_type != "integration":
             raise IntegrationConfigError("instance_catalog_mismatch", "Integration component is unavailable.")
         schema = resolution.component.config_schema
+        try:
+            from .integrations import validate_integration_instances
+            validate_integration_instances(catalog, [self._instance_record({
+                "ref": _ref_data(ref),
+                "integration_type": resolution.component.integration_type,
+                "enabled": True,
+                "config": {},
+            }).instance])
+        except IntegrationError as exc:
+            raise IntegrationConfigError("instance_catalog_mismatch", str(exc)) from exc
         with self._lock:
             data = self._read()
             raw_record = next((item for item in data["instances"] if _instance_ref(item["ref"]) == ref), None)
