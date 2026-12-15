@@ -16,6 +16,7 @@ import queue
 import re
 import tempfile
 import uuid
+import sys
 import threading
 import time
 from dataclasses import asdict, is_dataclass
@@ -72,6 +73,8 @@ from vramd.plugins import (
     uninstall_plugin,
     PluginUpdateError,
     update_plugin_package,
+    PluginRuntimeError,
+    PluginRuntimeService,
 )
 from vramd.api.image_context import filter_message_image_context, resolve_image_context
 from vramd.plugins.credentials import PluginCredentialStore
@@ -769,6 +772,17 @@ class BetterVRAMdAPI:
         self.plugin_root = default_plugin_root()
         self.plugin_config_store = PluginConfigStore(registry=self.plugin_registry)
         self.plugin_credential_store = None
+        self.plugin_runtime_service = PluginRuntimeService.from_application(
+            enabled=bool(getattr(self.config, "plugin_runtime_enabled", False)),
+            registry=self.plugin_registry,
+            plugin_root=self.plugin_root,
+            python_executable=sys.executable,
+            application_package=Path(__file__).resolve().parents[1],
+            runtime_roots=tuple(dict.fromkeys((Path(sys.prefix), Path(sys.base_prefix)))),
+            data_root=getattr(self.config, "plugin_data_directory", Path.home() / ".local/share/vramd/plugin-data"),
+            workspace_root=getattr(self.config, "plugin_workspace_directory", Path.home() / ".local/share/vramd/plugin-workspaces"),
+            cgroup_root=getattr(self.config, "plugin_cgroup_root", None),
+        )
         self._lifecycle_lock = threading.RLock()
         self._model_load_progress_lock = threading.Lock()
         self._model_load_progress = {
@@ -2588,6 +2602,17 @@ class BetterVRAMdAPI:
                         lambda: owner.manager.discover_models(directory=directory),
                     )
                     return {"data": discovered}
+                if path == "/v1/plugins/runtime":
+                    return {"data": owner.plugin_runtime_service.snapshot()}
+                if path.startswith("/v1/plugins/") and path.endswith("/runtime"):
+                    plugin_id = unquote(path[len("/v1/plugins/"):-len("/runtime")].rstrip("/"))
+                    if not plugin_id or "/" in plugin_id:
+                        raise ApiRequestError(400, "Invalid plugin id.")
+                    try:
+                        return {"data": owner.plugin_runtime_service.status(plugin_id)}
+                    except PluginRuntimeError as exc:
+                        status = 400 if exc.code == "invalid_plugin_id" else 500
+                        raise ApiRequestError(status, str(exc), exc.code) from exc
                 if path.startswith("/v1/plugins/") and path.endswith("/config"):
                     plugin_id = unquote(path[len("/v1/plugins/"):-len("/config")].rstrip("/"))
                     if not plugin_id or "/" in plugin_id:
@@ -2843,6 +2868,30 @@ class BetterVRAMdAPI:
                         "status": "shutting_down",
                         "message": "betterVRAMd is shutting down cleanly.",
                     }
+                if path.startswith("/v1/plugins/") and path.endswith("/start"):
+                    plugin_id = unquote(path[len("/v1/plugins/"):-len("/start")].rstrip("/"))
+                    if not plugin_id or "/" in plugin_id:
+                        raise ApiRequestError(400, "Invalid plugin id.")
+                    if payload:
+                        raise ApiRequestError(400, "Plugin start does not accept request options.")
+                    try:
+                        return {"data": owner.plugin_runtime_service.start(plugin_id)}
+                    except PluginRuntimeError as exc:
+                        status = 400 if exc.code == "invalid_plugin_id" else (
+                            409 if exc.code in {"plugin_already_active", "plugin_runtime_stopping"} else 503
+                        )
+                        raise ApiRequestError(status, str(exc), exc.code) from exc
+                if path.startswith("/v1/plugins/") and path.endswith("/stop"):
+                    plugin_id = unquote(path[len("/v1/plugins/"):-len("/stop")].rstrip("/"))
+                    if not plugin_id or "/" in plugin_id:
+                        raise ApiRequestError(400, "Invalid plugin id.")
+                    if payload:
+                        raise ApiRequestError(400, "Plugin stop does not accept request options.")
+                    try:
+                        return {"data": owner.plugin_runtime_service.stop(plugin_id)}
+                    except PluginRuntimeError as exc:
+                        status = 400 if exc.code == "invalid_plugin_id" else 503
+                        raise ApiRequestError(status, str(exc), exc.code) from exc
                 if path == "/v1/plugins/install":
                     if set(payload) != {"package_base64"} or not isinstance(payload.get("package_base64"), str):
                         raise ApiRequestError(400, "Plugin installation requires a package_base64 string.")
@@ -4480,7 +4529,12 @@ class BetterVRAMdAPI:
         except Exception:
             # Startup is transactional: do not leave a bound HTTP socket or
             # partially started queue-consumer group behind.
-            self._worker_stop.set()
+            try:
+            self.plugin_runtime_service.close()
+        except Exception:
+            logger.exception("Plugin runtime shutdown did not complete cleanly")
+
+        self._worker_stop.set()
             self._wake_queue_workers()
             for worker_thread in started_workers:
                 if worker_thread.is_alive():
