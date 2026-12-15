@@ -30,6 +30,8 @@ Establish a real runtime capability report for Linux before implementing process
   - `no_new_privs`, ruleset creation, path-beneath grants, and self-restriction;
   - read-only and read/write grants scoped to regular files or directories, without granting device-node creation or device ioctl access.
 - Added subprocess-based OS enforcement tests in `tests/test_plugin_landlock.py` for read-only access, write denial, unlisted-path denial, read/write scope, symlink rejection, and ABI handling.
+- Added `vramd/plugins/seccomp.py` with libseccomp-backed filter construction, explicit denial of dangerous kernel interfaces, policy-controlled network and process-creation restrictions, `no_new_privs`, and thread-synchronized filter loading. The filter defaults to allow and is a capability-denial layer, not a syscall allowlist.
+- Added subprocess tests in `tests/test_plugin_seccomp.py` for network/process denials, thread compatibility, and explicitly granted network/process capabilities. These tests are awaiting user validation.
 - Corrected the Landlock syscall mapping: create-ruleset is syscall 444, add-rule is 445, and restrict-self is 446. Added a regression test for the distinct operation numbers.
 
 ## Security boundary
@@ -52,11 +54,11 @@ Run:
 - [x] Real namespace-probe command contract
 - [x] User-run focused validation after runtime-mount correction: `.venv/bin/python -m pytest tests/test_plugin_linux_sandbox.py -q` — **21 passed in 0.13s**.
 - [x] User-run WSL capability probe: Bubblewrap 0.11.1; namespace probe passed; Landlock ABI 7; libseccomp available; cgroup v2 controllers `cpu`, `cpuset`, `io`, `memory`, `pids`; `failure_code=None`, `namespace_error=None`.
-- [ ] Implement and test seccomp filter compilation/application
+- [ ] Implement and test seccomp filter compilation/application (initial `vramd/plugins/seccomp.py` implementation and subprocess tests added; awaiting user validation)
 - [x] User-run validation of Landlock ruleset application and actual filesystem denials: `.venv/bin/python -m pytest tests/test_plugin_landlock.py tests/test_plugin_linux_sandbox.py -q` — **33 passed in 0.52s**.
 - [ ] Implement filesystem namespace construction and private credential IPC
 - [ ] Implement process supervision and actual OS denial tests
 
 ## Next
 
-Continue Slice 23 with seccomp filter compilation/application and the remaining Linux enforcement layer. Keep the launcher disabled until filesystem, network, process, syscall, credential-channel, and cleanup behavior are all enforced and verified.
+Validate the initial seccomp enforcement primitive, then continue with Bubblewrap filesystem namespace construction and the remaining Linux enforcement layer. Keep the launcher disabled until filesystem, network, process, syscall, credential-channel, and cleanup behavior are all enforced and verified.
