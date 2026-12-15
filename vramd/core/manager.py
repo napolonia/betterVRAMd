@@ -1627,10 +1627,14 @@ class VRAMdManager:
                     # available. Supplying on_token as well duplicates every
                     # content delta in the API queue relay.
                     generation_options["on_event"] = emit_partial_event
-                structured_messages = [
-                    {"role": role, "content": content}
-                    for role, content in request.messages
-                ]
+                structured_messages = (
+                    copy.deepcopy(request.structured_messages)
+                    if request.structured_messages is not None
+                    else [
+                        {"role": role, "content": content}
+                        for role, content in request.messages
+                    ]
+                )
                 if calibration_request:
                     diagnostic_consumer = calibration_session.diagnostic_consumer
                     if not callable(diagnostic_consumer):
@@ -2901,9 +2905,12 @@ class VRAMdManager:
             )
 
         messages = (
-            [{"role": role, "content": content} for role, content in request.messages]
-            if request.messages is not None
-            else None
+            copy.deepcopy(request.structured_messages)
+            if request.structured_messages is not None
+            else (
+                [{"role": role, "content": content} for role, content in request.messages]
+                if request.messages is not None else None
+            )
         )
         submit_options = {
             "priority": request.priority,
