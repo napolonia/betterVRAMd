@@ -1610,6 +1610,7 @@
       );
       lifecycleButton.disabled = plugin.status !== "installed"
         || !runtime?.enabled || !runtime?.available
+        || process.cleanup_pending === true
         || !["running", "stopped", "failed"].includes(process.state);
       lifecycleButton.addEventListener("click", async () => {
         lifecycleButton.disabled = true;
@@ -1624,7 +1625,8 @@
         }
       });
       const uninstall = actionButton("Uninstall", "uninstall-plugin", plugin.id, "danger");
-      uninstall.disabled = process.state === "running" || process.cleanup_pending === true;
+      uninstall.disabled = !["stopped", "failed"].includes(process.state)
+        || process.cleanup_pending === true;
       uninstall.addEventListener("click", async () => {
         if (!await window.betterVRAMdConfirmation.confirm(
           "Uninstall " + (meta.name || plugin.id) + "? Plugin configuration will be retained.",
