@@ -515,3 +515,17 @@ Package installation, registration, uninstallation with explicit retained-data p
 ## Slice 09 reconciliation — 2026-12-15
 
 Slice 09 has been implemented and user-validated. The update operation only accepts a strictly newer package with the exact installed plugin ID, preserves the registry's original `installed_at`, and commits through guarded staging/quarantine/rollback. Configuration and credentials are not read or modified. The focused service suite passed **50 tests** and the focused plugin API suite passed **11 tests**. No plugin code execution or activation has been introduced.
+
+
+## Plugin process protocol decision — 2026-12-15
+
+The plugin process communication protocol is **JSON-RPC 2.0 over newline-delimited UTF-8 JSON on stdin/stdout**.
+
+- Each protocol message is one compact JSON object followed by a newline.
+- Plugin stdout is reserved for protocol traffic. Human-readable diagnostics and logs go to stderr.
+- Messages are bounded (8 MiB default) and strictly validated; duplicate object keys, non-finite numbers, invalid UTF-8, malformed envelopes, and oversized or unterminated lines are rejected.
+- Requests, notifications, success responses, and error responses are supported. JSON-RPC batch messages are not supported in the initial contract.
+- The protocol implementation is independent of the model-worker IPC. The existing worker IPC is a private socket protocol for the llama.cpp worker and is not reused as the plugin-facing contract.
+- Slice 10 implements message validation and framing only. It does not start plugin processes or execute installed package code.
+- A later plugin host must own process startup/supervision, enforce the application sandbox before launch, keep stderr separate, and define lifecycle/discovery methods and execution limits.
+
