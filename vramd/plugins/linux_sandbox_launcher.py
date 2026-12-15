@@ -164,10 +164,25 @@ class LinuxPluginLaunchContextResolver:
                 python_executable=self._python_executable,
             )
             app_package = self._require_real_directory(self._application_package, "Application package")
-            runtime_roots = tuple(
-                str(self._require_real_directory(item, "Python runtime root"))
+            runtime_root_paths = tuple(
+                self._require_real_directory(item, "Python runtime root")
                 for item in self._runtime_roots
             )
+            # Both the venv entry path and its resolved base-interpreter target
+            # must be inside application-owned, read-only runtime mounts. This
+            # preserves pyvenv.cfg semantics without allowing an executable
+            # symlink to escape the approved runtime view.
+            interpreter_path = Path(launch_spec.executable)
+            interpreter_target = interpreter_path.resolve(strict=True)
+            if not any(interpreter_path.is_relative_to(root) for root in runtime_root_paths):
+                raise LinuxPluginLaunchError(
+                    "Application Python interpreter path is outside the configured runtime roots."
+                )
+            if not any(interpreter_target.is_relative_to(root) for root in runtime_root_paths):
+                raise LinuxPluginLaunchError(
+                    "Application Python interpreter target is outside the configured runtime roots."
+                )
+            runtime_roots = tuple(str(item) for item in runtime_root_paths)
             data = self._ensure_private_child(self._data_root, plugin_id, "Plugin data root")
             workspace = self._ensure_private_child(self._workspace_root, plugin_id, "Plugin workspace root")
         except LinuxPluginLaunchError:
