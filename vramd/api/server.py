@@ -1499,6 +1499,9 @@ class BetterVRAMdAPI:
         )
         started_at = time.monotonic()
         working_messages = list(messages)
+        if isinstance(conversation_context, dict):
+            conversation_context = dict(conversation_context)
+            conversation_context.setdefault("base_message_count", len(messages))
         tool_rounds = (
             list(continuation_state.get("tool_rounds", []))
             if isinstance(continuation_state, dict) else []
@@ -1686,6 +1689,10 @@ class BetterVRAMdAPI:
                         "tool_event_id": event_id,
                         "pending_tool_call_id": pending_outcome.get("tool_call_id"),
                         "messages": working_messages,
+                        "base_message_count": (
+                            context_snapshot.get("base_message_count")
+                            if isinstance(context_snapshot, dict) else len(messages)
+                        ),
                         "tool_calls": call_payloads,
                         "tool_outcomes": outcomes,
                         "model_name": model_name,
@@ -1787,7 +1794,22 @@ class BetterVRAMdAPI:
             if is_disconnected():
                 raise InferenceCancelledError("The streaming client disconnected.")
 
-            context_snapshot = conversation_context
+            context_snapshot = (
+                dict(conversation_context)
+                if isinstance(conversation_context, dict) else None
+            )
+            if context_snapshot is not None:
+                base_message_count = context_snapshot.get("base_message_count")
+                if (
+                    isinstance(base_message_count, bool)
+                    or not isinstance(base_message_count, int)
+                    or not 0 <= base_message_count <= len(working_messages)
+                ):
+                    loop_status = "rejected"
+                    break
+                context_snapshot["tool_protocol_messages"] = list(
+                    working_messages[base_message_count:]
+                )
             conversation_id = (
                 context_snapshot.get("conversation_id")
                 if isinstance(context_snapshot, dict) else None
@@ -2018,7 +2040,15 @@ class BetterVRAMdAPI:
             **resumed_rounds[-1],
             "tool_results": resumed_outcomes,
         }
+        base_message_count = snapshot.get("base_message_count")
+        if (
+            isinstance(base_message_count, bool)
+            or not isinstance(base_message_count, int)
+            or not 0 <= base_message_count <= len(reconstructed)
+        ):
+            raise ChatContinuationError()
         snapshot["messages"] = reconstructed
+        snapshot["tool_protocol_messages"] = list(reconstructed[base_message_count:])
         snapshot["tool_rounds"] = resumed_rounds
         snapshot["resumed_tool_outcomes"] = resumed_outcomes
         return snapshot
