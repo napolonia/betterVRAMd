@@ -929,6 +929,9 @@ class LlamaCppBackend(InferenceBackend):
         openai_messages = []
         try:
             for message in messages:
+                if message.get("role") == "tool" or "tool_calls" in message:
+                    openai_messages.append(dict(message))
+                    continue
                 content = message["content"]
                 if isinstance(content, str):
                     openai_messages.append({"role": message["role"], "content": content})
