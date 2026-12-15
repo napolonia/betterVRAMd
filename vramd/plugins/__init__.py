@@ -1,6 +1,5 @@
-"""Plugin catalog, manifest, package inspection, and installation contracts."""
+"""Plugin manifest, package inspection, registry, and installation contracts."""
 
-from .catalog import PluginCatalog, PluginCatalogError
 from .discovery import (
     DiscoveredPlugin,
     OrphanPluginDirectory,
@@ -51,8 +50,6 @@ __all__ = [
     "PackageInstallationResult",
     "PackageInspectionError",
     "PackageInspectionResult",
-    "PluginCatalog",
-    "PluginCatalogError",
     "PluginRegistry",
     "PluginRegistryEntry",
     "PluginRegistryError",
