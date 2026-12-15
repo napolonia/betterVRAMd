@@ -1046,7 +1046,7 @@ class BetterVRAMdAPI:
                     "approval_request": asdict(exc.approval_request),
                     "tool_event_id": event_id,
                 }
-            if event_status in {"pending", "awaiting_approval"}:
+            if event_status in {"pending", "awaiting_approval"} and not dispatch_started:
                 database.update_tool_event(
                     context.scope_id,
                     event_id,
