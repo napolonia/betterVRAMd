@@ -174,14 +174,23 @@ class PluginRuntimeService:
             "failure": "Plugin process failed. Check application logs." if host.failure else None,
         }
 
+    @staticmethod
+    def _host_may_be_alive(host: PluginProcessHost) -> bool:
+        state = host.state
+        if state in {
+            PluginProcessState.STARTING, PluginProcessState.RUNNING, PluginProcessState.STOPPING
+        }:
+            return True
+        # A failed startup/shutdown with no observed exit code is ambiguous:
+        # the OS process may still exist even though transport handles closed.
+        return state == PluginProcessState.FAILED and host.exit_code is None
+
     def is_active(self, plugin_id: str) -> bool:
-        """Return whether a plugin currently owns a live or transitioning process."""
+        """Return whether a plugin may still own a live process."""
         self._validate_plugin_id(plugin_id)
         with self._lock:
             host = self._hosts.get(plugin_id)
-            return host is not None and host.state in {
-                PluginProcessState.STARTING, PluginProcessState.RUNNING, PluginProcessState.STOPPING
-            }
+            return host is not None and self._host_may_be_alive(host)
 
     @contextmanager
     def mutation_guard(self, plugin_id: str) -> Iterator[None]:
@@ -189,9 +198,7 @@ class PluginRuntimeService:
         self._validate_plugin_id(plugin_id)
         with self._lock:
             host = self._hosts.get(plugin_id)
-            if host is not None and host.state in {
-                PluginProcessState.STARTING, PluginProcessState.RUNNING, PluginProcessState.STOPPING
-            }:
+            if host is not None and self._host_may_be_alive(host):
                 raise PluginRuntimeServiceError(
                     "Stop the plugin before changing its installed package.",
                     code="plugin_active",
@@ -227,10 +234,9 @@ class PluginRuntimeService:
             if self._closed:
                 raise PluginRuntimeServiceError("Plugin runtime is shutting down.", code="plugin_runtime_stopping")
             host = self._hosts.get(plugin_id)
-            if host is not None and host.state in {
-                PluginProcessState.STARTING, PluginProcessState.RUNNING, PluginProcessState.STOPPING
-            }:
-                raise PluginRuntimeServiceError("Plugin is already active.", code="plugin_already_active")
+            if host is not None and self._host_may_be_alive(host):
+                code = "plugin_process_unreaped" if host.state == PluginProcessState.FAILED else "plugin_already_active"
+                raise PluginRuntimeServiceError("Plugin process may still be active.", code=code)
             try:
                 context = self._resolver(plugin_id)
                 policy = self._policy_factory(context)
