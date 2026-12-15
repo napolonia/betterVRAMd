@@ -23,7 +23,7 @@ from vramd.core.config import load_config
 from vramd.inference.base import InferenceCancelledError, InferenceResult
 from vramd.core.scheduler import InferenceRequest, RequestStatus
 from vramd.db import ConversationDatabase
-from vramd.plugins import PluginRegistry
+from vramd.plugins import PluginConfigStore, PluginRegistry
 
 
 class FakeManager:
@@ -3512,6 +3512,64 @@ def test_plugin_api_installs_registers_lists_and_looks_up_package(api_server, tm
     assert detail["data"]["id"] == "sample.plugin"
     assert detail["data"]["manifest"]["plugin"]["version"] == "1.0.0"
     assert (api.plugin_root / "sample.plugin" / "payload" / "readme.txt").read_bytes() == b"Package payload"
+
+
+def test_plugin_api_reads_and_replaces_isolated_configuration(api_server, tmp_path):
+    _, api, base = api_server
+    api.plugin_root = tmp_path / "plugins"
+    api.plugin_registry = PluginRegistry(tmp_path / "config" / "installed_plugins.json")
+    api.plugin_config_store = PluginConfigStore(tmp_path / "plugin-config", api.plugin_registry)
+
+    status, installed = _install_plugin_package(base, _plugin_package_bytes())
+    assert status == 200
+    api.plugin_registry.register_installation("other", "1.0.0")
+
+    status, empty = request_json(base + "/v1/plugins/sample.plugin/config")
+    assert status == 200
+    assert empty == {"data": {}}
+
+    status, saved = request_json(
+        base + "/v1/plugins/sample.plugin/config",
+        method="PUT",
+        payload={"theme": "green", "enabled": True},
+    )
+    assert status == 200
+    assert saved == {"data": {"theme": "green", "enabled": True}}
+
+    status, other = request_json(
+        base + "/v1/plugins/other/config",
+        method="PUT",
+        payload={"theme": "blue"},
+    )
+    assert status == 200
+    assert other == {"data": {"theme": "blue"}}
+
+    status, loaded = request_json(base + "/v1/plugins/sample.plugin/config")
+    assert status == 200
+    assert loaded == {"data": {"theme": "green", "enabled": True}}
+    assert "green" not in (tmp_path / "plugin-config" / "other" / "config.json").read_text(encoding="utf-8")
+
+
+def test_plugin_api_configuration_requires_registered_plugin_and_object(api_server, tmp_path):
+    _, api, base = api_server
+    api.plugin_registry = PluginRegistry(tmp_path / "config" / "installed_plugins.json")
+    api.plugin_config_store = PluginConfigStore(tmp_path / "plugin-config", api.plugin_registry)
+
+    status, missing = request_json(
+        base + "/v1/plugins/missing/config",
+        method="PUT",
+        payload={"setting": True},
+    )
+    assert status == 404
+    assert missing["error"]["code"] == "not_registered"
+
+    status, invalid = request_json(
+        base + "/v1/plugins/missing/config",
+        method="PUT",
+        payload=[],
+    )
+    assert status == 400
+    assert "JSON object" in invalid["error"]["message"]
 
 
 def test_plugin_api_uninstalls_registered_package(api_server, tmp_path):
