@@ -74,6 +74,10 @@ from vramd.plugins import (
     PluginUpdateError,
     update_plugin_package,
     PluginRuntimeService,
+    ActionApprovalStore,
+    ActionAuthorizationError,
+    ActionAuthorizationService,
+    ActionExecutionContext,
 )
 from vramd.api.image_context import filter_message_image_context, resolve_image_context
 from vramd.plugins.credentials import PluginCredentialStore
@@ -783,6 +787,17 @@ class BetterVRAMdAPI:
             workspace_root=getattr(self.config, "plugin_workspace_directory", Path.home() / ".local/share/vramd/plugin-workspaces"),
             cgroup_root=getattr(self.config, "plugin_cgroup_root", None),
         )
+        approval_root = Path(getattr(
+            self.config, "plugin_data_directory",
+            Path.home() / ".local/share/vramd/plugin-data",
+        )).expanduser()
+        self.plugin_action_approval_store = ActionApprovalStore(
+            approval_root / "action-approvals.sqlite3"
+        )
+        self.plugin_action_authorization = ActionAuthorizationService(
+            approval_store=self.plugin_action_approval_store,
+            manifest_resolver=self._resolve_installed_plugin_manifest,
+        )
         self._lifecycle_lock = threading.RLock()
         self._model_load_progress_lock = threading.Lock()
         self._model_load_progress = {
@@ -833,6 +848,49 @@ class BetterVRAMdAPI:
         self._stopping = False
         self._shutdown_requested = threading.Event()
         self._token = self._read_api_token()
+
+    def _resolve_installed_plugin_manifest(self, plugin_id: str) -> dict[str, Any]:
+        """Resolve authorization declarations only from the installed registry."""
+        try:
+            discovered = discover_installed_plugins(self.plugin_registry, self.plugin_root)
+        except (PluginRegistryError, PluginDiscoveryError) as exc:
+            raise ActionAuthorizationError(
+                "Installed plugin manifest is unavailable.",
+                code="plugin_manifest_unavailable",
+            ) from exc
+        installed = next(
+            (item for item in discovered.plugins if item.entry.plugin_id == plugin_id),
+            None,
+        )
+        if installed is None or not isinstance(installed.manifest, dict):
+            raise ActionAuthorizationError(
+                "Installed plugin manifest is unavailable.",
+                code="plugin_manifest_unavailable",
+            )
+        return installed.manifest
+
+    def invoke_plugin_action(
+        self,
+        plugin_id: str,
+        component_id: str,
+        action_id: str,
+        arguments: dict[str, Any],
+        context: ActionExecutionContext,
+        *,
+        approval_token: str | None = None,
+        timeout: float = 30.0,
+    ) -> dict[str, Any]:
+        """Trusted application entrypoint; callers must supply server-built context."""
+        return self.plugin_action_authorization.invoke(
+            self.plugin_runtime_service,
+            plugin_id,
+            component_id,
+            action_id,
+            arguments,
+            context,
+            approval_token=approval_token,
+            timeout=timeout,
+        )
 
     def _read_api_token(self) -> str | None:
         if not self.config.api_authentication:
@@ -2604,6 +2662,26 @@ class BetterVRAMdAPI:
                     return {"data": discovered}
                 if path == "/v1/plugins/runtime":
                     return {"data": owner.plugin_runtime_service.snapshot()}
+                if path == "/v1/plugins/approvals":
+                    parameters = parse_qs(query, keep_blank_values=True)
+                    scope_types = parameters.get("scope_type", ["chat"])
+                    scope_ids = parameters.get("scope_id", [])
+                    if len(scope_types) != 1 or len(scope_ids) != 1 or not scope_ids[0].strip():
+                        raise ApiRequestError(
+                            400, "Approval review requires one scope_type and one scope_id."
+                        )
+                    scope_type, scope_id = scope_types[0], unquote(scope_ids[0])
+                    if scope_type != "chat":
+                        raise ApiRequestError(
+                            400, "Only chat approvals can be reviewed through this API."
+                        )
+                    try:
+                        owner.manager.conversation_database.get_conversation(scope_id)
+                    except ConversationNotFoundError as exc:
+                        raise ApiRequestError(404, "Conversation not found.") from exc
+                    return {"data": owner.plugin_action_authorization.list_approvals(
+                        scope_type, scope_id
+                    )}
                 if path.startswith("/v1/plugins/") and path.endswith("/runtime"):
                     plugin_id = unquote(path[len("/v1/plugins/"):-len("/runtime")].rstrip("/"))
                     if not plugin_id or "/" in plugin_id:
@@ -2860,6 +2938,35 @@ class BetterVRAMdAPI:
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _post(self, path: str, payload: dict[str, Any]) -> Any:
+                if path in {
+                    "/v1/plugins/approvals/approve-once",
+                    "/v1/plugins/approvals/remember",
+                }:
+                    if set(payload) != {"request_id"} or not isinstance(payload.get("request_id"), str) or not payload["request_id"]:
+                        raise ApiRequestError(400, "Approval operation requires a request_id.")
+                    try:
+                        if path.endswith("/approve-once"):
+                            token = owner.plugin_action_authorization.approve_once(payload["request_id"])
+                            return {"data": {"approval_token": token}}
+                        owner.plugin_action_authorization.remember(payload["request_id"])
+                        return {"data": {"remembered": True}}
+                    except ActionAuthorizationError as exc:
+                        status = 404 if exc.code == "approval_request_expired" else 409
+                        raise ApiRequestError(status, str(exc), exc.code) from exc
+                if path == "/v1/plugins/approvals/revoke":
+                    required = {
+                        "plugin_id", "component_id", "action_id", "scope_type", "scope_id"
+                    }
+                    if set(payload) != required:
+                        raise ApiRequestError(400, "Approval revocation requires the exact action and scope identity.")
+                    try:
+                        revoked = owner.plugin_action_authorization.revoke(
+                            payload["plugin_id"], payload["component_id"], payload["action_id"],
+                            payload["scope_type"], payload["scope_id"],
+                        )
+                        return {"data": {"revoked": revoked}}
+                    except ActionAuthorizationError as exc:
+                        raise ApiRequestError(400, str(exc), exc.code) from exc
                 if path == "/v1/app/shutdown":
                     if payload:
                         raise ApiRequestError(400, "Shutdown does not accept request options.")
