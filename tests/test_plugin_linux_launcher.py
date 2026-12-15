@@ -70,7 +70,7 @@ def test_spawn_places_trusted_helper_in_cgroup_before_exec_and_preserves_pid(tmp
     )
     try:
         assert launched.pid > 0
-        assert launched.credential_channel.pid == launched.pid
+        assert launched.credential_channel.pid == launched.plugin_pid
         assert procs_path.read_text(encoding="ascii").strip() == str(launched.pid)
         assert launched.process.wait(timeout=2) == 0
         # A regular file stands in for the kernel-managed cgroup.procs file.
