@@ -12,8 +12,10 @@ import stat
 from typing import Any, BinaryIO, Iterator
 import unicodedata
 import zipfile
+import zlib
 
-from .validation import MAX_MANIFEST_BYTES, ManifestIssue
+from .manifest import parse_manifest
+from .validation import MAX_MANIFEST_BYTES, ManifestIssue, ManifestValidationError
 
 
 class PackageInspectionError(ValueError):
@@ -387,8 +389,118 @@ def _validate_zip_directory(stream: BinaryIO) -> tuple[zipfile.ZipInfo, ...]:
         return entries
 
 
+def _read_and_validate_members(
+    stream: BinaryIO, entries: tuple[zipfile.ZipInfo, ...]
+) -> PackageInspectionResult:
+    """Read every regular member to EOF, validating CRC and manifest content."""
+    files: list[PackageFile] = []
+    manifest_bytes: bytes | None = None
+
+    try:
+        with zipfile.ZipFile(stream, mode="r") as archive:
+            for info in entries:
+                if info.is_dir():
+                    continue
+
+                member_data = bytearray() if info.filename == "manifest.json" else None
+                bytes_read = 0
+                try:
+                    with archive.open(info, mode="r") as member_stream:
+                        while True:
+                            chunk = member_stream.read(64 * 1024)
+                            if not chunk:
+                                break
+                            bytes_read += len(chunk)
+                            if bytes_read > info.file_size:
+                                raise PackageInspectionError(
+                                    "member_size_mismatch",
+                                    "ZIP member expanded beyond its declared size",
+                                    member=info.filename,
+                                )
+                            if member_data is not None:
+                                if len(member_data) + len(chunk) > MAX_PACKAGE_MANIFEST_BYTES:
+                                    raise PackageInspectionError(
+                                        "manifest_too_large",
+                                        f"manifest exceeds the {MAX_PACKAGE_MANIFEST_BYTES}-byte limit",
+                                        member=info.filename,
+                                    )
+                                member_data.extend(chunk)
+                except PackageInspectionError:
+                    raise
+                except (
+                    zipfile.BadZipFile,
+                    RuntimeError,
+                    NotImplementedError,
+                    EOFError,
+                    OSError,
+                    zlib.error,
+                ) as exc:
+                    raise PackageInspectionError(
+                        "member_read_failed",
+                        f"could not read or verify ZIP member: {exc}",
+                        member=info.filename,
+                    ) from exc
+
+                if bytes_read != info.file_size:
+                    raise PackageInspectionError(
+                        "member_size_mismatch",
+                        "ZIP member size does not match its declared size",
+                        member=info.filename,
+                    )
+
+                normalized_path = _normalize_member_path(info.filename)
+                files.append(
+                    PackageFile(
+                        path=normalized_path,
+                        size=info.file_size,
+                        crc32=info.CRC,
+                    )
+                )
+                if member_data is not None:
+                    manifest_bytes = bytes(member_data)
+    except PackageInspectionError:
+        raise
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, OSError, EOFError) as exc:
+        raise PackageInspectionError(
+            "invalid_zip", f"could not inspect ZIP package contents: {exc}"
+        ) from exc
+
+    if manifest_bytes is None:
+        # The central-directory validator should already have guaranteed this.
+        raise PackageInspectionError(
+            "manifest_count", "package must contain exactly one root manifest.json file"
+        )
+
+    try:
+        manifest = parse_manifest(manifest_bytes)
+    except ManifestValidationError as exc:
+        raise PackageInspectionError(
+            "manifest_invalid",
+            f"plugin manifest is invalid: {exc}",
+            member="manifest.json",
+            manifest_issues=exc.issues,
+        ) from exc
+
+    files.sort(key=lambda item: item.path)
+    return PackageInspectionResult(manifest=manifest, files=tuple(files))
+
+
+def inspect_package(source: str | os.PathLike[str] | BinaryIO) -> PackageInspectionResult:
+    """Inspect a ZIP-based plugin package without extracting or executing it.
+
+    Paths are opened read-only and closed by this function. Caller-owned
+    seekable binary streams remain open and have their original position
+    restored. Every regular member is read to EOF so ZIP CRC checks are applied.
+    """
+    with _open_package_source(source) as stream:
+        entries = _validate_zip_directory(stream)
+        return _read_and_validate_members(stream, entries)
+
+
+
 __all__ = [
     "PackageFile",
     "PackageInspectionError",
     "PackageInspectionResult",
+    "inspect_package",
 ]
