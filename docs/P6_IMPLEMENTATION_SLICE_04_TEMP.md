@@ -1,6 +1,6 @@
 # P6 Implementation Slice 04 — Installed Plugin Registry and Transactional Installation
 
-**Status:** Registry persistence validated; installed-package discovery implemented, awaiting user validation  
+**Status:** Registry, discovery, transaction, and API implementation complete; API validation pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** `docs/P6_IMPLEMENTATION_SLICE_03_TEMP.md` (complete and reconciled)  
 **Master design:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -151,6 +151,22 @@ Exact names and codes will be finalized with implementation.
 7. [ ] Run focused installer, package, manifest, registry, and relevant API tests.
 8. [ ] Reconcile Slice 04 with the master design.
 
+### API migration implementation
+
+The server now uses `PluginRegistry`, `discover_installed_plugins()`, and `install_and_register()`. The previous descriptor catalog is no longer imported or exported, and `vramd/plugins/catalog.py` plus its catalog-only test file have been removed.
+
+Current API surface:
+
+- `GET /v1/plugins`: returns registered installations with validated manifest metadata and status, plus orphan-directory summaries.
+- `GET /v1/plugins/{plugin_id}`: returns one registered installation, including broken status when applicable.
+- `POST /v1/plugins/install`: accepts a JSON `package_base64` upload, enforces a 16 MiB decoded package limit, writes a private temporary upload, and invokes the transactional install-and-register operation. The temporary upload is removed after the operation.
+- Placeholder descriptor creation, enable/permission updates, and plugin deletion routes are no longer supported.
+- Listing and installation never import, activate, launch, or execute plugin code.
+
+The upload currently uses Base64 JSON rather than multipart or raw binary. This keeps the API change small and fits the existing bounded JSON request-body path. A more efficient transport can be considered separately if needed.
+
+Focused API tests were added to `tests/test_api_server.py` for install/register/list/lookup, duplicate and invalid package handling, and rejection of the old placeholder mutation routes. The old `tests/test_plugin_catalog.py` was removed because it tested descriptor/permission semantics that no longer exist. **These new API tests have not yet been run by the user.**
+
 ## 9. Acceptance criteria
 
 - [ ] A single application-level operation installs and registers a valid package.
@@ -184,3 +200,5 @@ Exact names and codes will be finalized with implementation.
 ### Slice 04 validation update
 
 - 2026-12-15: User validated transactional install, discovery, and registry together: **29 passed in 0.45s**. The registry persistence, discovery, and install-and-register checkpoints are now validated. API migration remains outstanding.
+
+- 2026-12-15: Replaced the placeholder plugin API with installed-package listing/lookup and transactional package installation. Removed the obsolete `PluginCatalog` implementation, exports, and tests. Added API coverage for package installation, listing, lookup, duplicate/invalid uploads, and rejection of placeholder create/enable/delete operations. API validation pending.
