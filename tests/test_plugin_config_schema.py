@@ -6,6 +6,7 @@ from vramd.plugins.config_schema import (
     ConfigSchemaError,
     validate_config_schema,
     validate_integration_config,
+    apply_integration_config_defaults,
 )
 from vramd.plugins.manifest import parse_manifest
 from vramd.plugins.validation import ManifestValidationError
@@ -181,3 +182,20 @@ def test_unresolved_local_references_and_unsupported_schema_dialects_are_rejecte
 def test_schema_size_limit_is_enforced():
     with pytest.raises(ConfigSchemaError, match="bytes"):
         validate_config_schema({"description": "x" * (64 * 1024)})
+
+
+def test_apply_defaults_returns_a_copy_and_preserves_explicit_values():
+    schema = {
+        "type": "object",
+        "properties": {
+            "timeout": {"type": "integer", "default": 30},
+            "options": {
+                "type": "object",
+                "properties": {"region": {"type": "string", "default": "eu"}},
+            },
+        },
+    }
+    original = {"timeout": 12, "options": {}}
+    result = apply_integration_config_defaults(schema, original)
+    assert result == {"timeout": 12, "options": {"region": "eu"}}
+    assert original == {"timeout": 12, "options": {}}
