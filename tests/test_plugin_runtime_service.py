@@ -108,6 +108,7 @@ def test_start_builds_restrictive_policy_and_reports_only_safe_process_state(lau
         "state": "running",
         "pid": 7312,
         "exit_code": None,
+        "cleanup_pending": False,
         "failure": None,
     }
     plugin_id, policy = launcher.launches[0]
@@ -336,6 +337,7 @@ def test_unreaped_startup_process_blocks_restart_and_package_mutation(launch_con
     assert connection.terminate_calls == 1
     assert connection.kill_calls == 1
     assert service.is_active("example.plugin") is True
+    assert service.status("example.plugin")["cleanup_pending"] is True
 
     with pytest.raises(PluginRuntimeServiceError) as restart_error:
         service.start("example.plugin")
