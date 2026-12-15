@@ -285,3 +285,26 @@ def test_uninstall_rejects_unknown_data_policy_without_mutation(tmp_path: Path):
     assert caught.value.code == "invalid_data_policy"
     assert package.is_dir()
     assert registry.get_entry("sample.plugin") is not None
+
+
+def test_failed_registry_commit_never_deletes_user_data(tmp_path: Path, monkeypatch):
+    root, package, registry = _registered_package(tmp_path)
+
+    class MustNotRun:
+        def _delete_plugin_config_after_uninstall(self, plugin_id):
+            raise AssertionError("configuration cleanup ran before commit")
+        def _delete_plugin_credentials_after_uninstall(self, plugin_id):
+            raise AssertionError("credential cleanup ran before commit")
+
+    def fail(_plugin_id):
+        raise RuntimeError("injected registry failure")
+
+    monkeypatch.setattr(registry, "unregister_installation", fail)
+    with pytest.raises(PluginUninstallError) as caught:
+        uninstall_plugin(
+            "sample.plugin", root, registry, data_policy="delete",
+            config_store=MustNotRun(), credential_store=MustNotRun(),
+        )
+    assert caught.value.code == "registry_update_failed"
+    assert package.is_dir()
+    assert registry.get_entry("sample.plugin") is not None
