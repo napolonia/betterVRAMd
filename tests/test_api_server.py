@@ -3514,6 +3514,31 @@ def test_plugin_api_installs_registers_lists_and_looks_up_package(api_server, tm
     assert (api.plugin_root / "sample.plugin" / "payload" / "readme.txt").read_bytes() == b"Package payload"
 
 
+def test_plugin_api_uninstalls_registered_package(api_server, tmp_path):
+    _, api, base = api_server
+    api.plugin_root = tmp_path / "plugins"
+    api.plugin_registry = PluginRegistry(tmp_path / "config" / "installed_plugins.json")
+
+    status, installed = _install_plugin_package(base, _plugin_package_bytes())
+    assert status == 200
+    assert (api.plugin_root / "sample.plugin").is_dir()
+
+    status, removed = request_json(base + "/v1/plugins/sample.plugin", method="DELETE")
+    assert status == 200
+    assert removed["data"] == {
+        "id": "sample.plugin",
+        "status": "removed",
+        "cleanup_pending": False,
+        "cleanup_name": None,
+    }
+    assert not (api.plugin_root / "sample.plugin").exists()
+    assert api.plugin_registry.get_entry("sample.plugin") is None
+
+    status, listing = request_json(base + "/v1/plugins")
+    assert status == 200
+    assert listing["data"] == []
+
+
 def test_plugin_api_rejects_duplicate_and_invalid_package_uploads(api_server, tmp_path):
     _, api, base = api_server
     api.plugin_root = tmp_path / "plugins"
