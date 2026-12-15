@@ -2313,8 +2313,12 @@ class BetterVRAMdAPI:
                         result = self._post(path, payload)
                     elif method == "DELETE":
                         delete_payload = None
-                        if path.startswith("/v1/plugins/") and int(self.headers.get("Content-Length", "0") or "0") > 0:
-                            delete_payload = self._body()
+                        if path.startswith("/v1/plugins/"):
+                            delete_length = int(self.headers.get("Content-Length", "0") or "0")
+                            if delete_length > 1024:
+                                raise ApiRequestError(413, "Plugin uninstall request body is too large.")
+                            if delete_length > 0:
+                                delete_payload = self._body()
                         result = self._delete(path, delete_payload)
                     elif method == "PUT":
                         payload = self._body()
