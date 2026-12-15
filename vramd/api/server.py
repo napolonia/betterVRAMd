@@ -1287,6 +1287,226 @@ class BetterVRAMdAPI:
                 break
         return outcomes
 
+    def _run_chat_tool_loop(
+        self,
+        *,
+        result: Any,
+        messages: list[dict[str, Any]],
+        model_name: str,
+        options: dict[str, Any],
+        priority: int,
+        conversation_context: dict[str, Any] | None,
+        on_request_started: Any,
+        on_event: Any,
+        on_progress: Any,
+        is_disconnected: Any,
+        write_keepalive: Any,
+        write_submitted: Any,
+        submit_followup: Any = None,
+    ) -> tuple[Any, list[dict[str, Any]], str | None, dict[str, int | None], float]:
+        """Run bounded model/Tool rounds inside one streamed chat response."""
+        max_tool_rounds = 4
+        max_tool_calls = 32
+        max_tool_result_bytes = 1024 * 1024
+        max_single_tool_result_bytes = 256 * 1024
+        started_at = time.monotonic()
+        working_messages = list(messages)
+        tool_rounds: list[dict[str, Any]] = []
+        total_calls = 0
+        total_result_bytes = 0
+        loop_status: str | None = None
+        usage_totals: dict[str, int | None] = {
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+        }
+
+        def add_usage(current: Any) -> None:
+            for field in ("prompt_tokens", "completion_tokens"):
+                value = getattr(current, field, None)
+                previous = usage_totals[field]
+                if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                    usage_totals[field] = None
+                elif previous is not None:
+                    usage_totals[field] = previous + value
+
+        add_usage(result)
+        while getattr(result, "tool_calls", ()):
+            calls = tuple(result.tool_calls)
+            if len(tool_rounds) >= max_tool_rounds:
+                loop_status = "limit_reached"
+                break
+            if total_calls + len(calls) > max_tool_calls:
+                loop_status = "limit_reached"
+                break
+            if is_disconnected():
+                raise InferenceCancelledError("The streaming client disconnected.")
+            request_id = getattr(self, "_active_tool_loop_request_id", None)
+            # The callback records the active request ID without exposing it to
+            # model-controlled arguments or catalog identities.
+            if callable(on_request_started):
+                request_id = getattr(on_request_started, "request_id", request_id)
+            if request_id is None:
+                loop_status = "rejected"
+                break
+            try:
+                outcomes = self.dispatch_model_tool_calls(request_id, calls)
+            except ActionAuthorizationError as exc:
+                logger.warning(
+                    "Model Tool-call batch rejected for request %s: %s",
+                    request_id,
+                    exc.code,
+                )
+                outcomes = [{
+                    "status": "rejected",
+                    "error": {"code": exc.code, "message": str(exc)},
+                }]
+                loop_status = "rejected"
+
+            call_payloads = [
+                {
+                    "id": call.id,
+                    "type": "function",
+                    "function": {
+                        "name": call.name,
+                        "arguments": json.dumps(
+                            dict(call.arguments),
+                            ensure_ascii=False,
+                            allow_nan=False,
+                            separators=(",", ":"),
+                        ),
+                    },
+                }
+                for call in calls
+            ]
+            round_record = {
+                "tool_calls": call_payloads,
+                "tool_results": outcomes,
+            }
+            tool_rounds.append(round_record)
+            total_calls += len(calls)
+
+            if loop_status == "rejected":
+                break
+            if any(item.get("status") == "awaiting_approval" for item in outcomes):
+                loop_status = "awaiting_approval"
+                break
+
+            working_messages.append({
+                "role": "assistant",
+                "content": None,
+                "tool_calls": call_payloads,
+            })
+            outcomes_by_id = {
+                item.get("tool_call_id"): item
+                for item in outcomes
+                if isinstance(item, dict) and isinstance(item.get("tool_call_id"), str)
+            }
+            for call in calls:
+                outcome = outcomes_by_id.get(call.id)
+                if outcome is None:
+                    loop_status = "rejected"
+                    break
+                payload = {"status": outcome.get("status", "failed")}
+                if outcome.get("status") == "completed":
+                    payload["result"] = outcome.get("result")
+                elif isinstance(outcome.get("error"), dict):
+                    payload["error"] = outcome["error"]
+                try:
+                    encoded = json.dumps(
+                        payload,
+                        ensure_ascii=False,
+                        allow_nan=False,
+                        separators=(",", ":"),
+                    )
+                    encoded_size = len(encoded.encode("utf-8"))
+                except (TypeError, ValueError, UnicodeError, RecursionError):
+                    encoded = json.dumps({
+                        "status": "failed",
+                        "error": {
+                            "code": "tool_result_invalid",
+                            "message": "Tool returned a result that could not be passed to the model.",
+                        },
+                    }, separators=(",", ":"))
+                    encoded_size = len(encoded.encode("utf-8"))
+                if encoded_size > max_single_tool_result_bytes:
+                    encoded = json.dumps({
+                        "status": "failed",
+                        "error": {
+                            "code": "tool_result_too_large",
+                            "message": "Tool result exceeded the model context transfer limit.",
+                        },
+                    }, separators=(",", ":"))
+                    encoded_size = len(encoded.encode("utf-8"))
+                if total_result_bytes + encoded_size > max_tool_result_bytes:
+                    loop_status = "limit_reached"
+                    break
+                total_result_bytes += encoded_size
+                working_messages.append({
+                    "role": "tool",
+                    "tool_call_id": call.id,
+                    "content": encoded,
+                })
+            if loop_status is not None:
+                break
+            if is_disconnected():
+                raise InferenceCancelledError("The streaming client disconnected.")
+
+            context_snapshot = conversation_context
+            conversation_id = (
+                context_snapshot.get("conversation_id")
+                if isinstance(context_snapshot, dict) else None
+            )
+            if not isinstance(conversation_id, str) or not conversation_id:
+                loop_status = "rejected"
+                break
+            next_catalog = self._build_chat_tool_catalog(conversation_id)
+            next_options = dict(options)
+            next_options.pop("tools", None)
+
+            next_submit_operation = None
+            if callable(submit_followup):
+                def next_submit_operation(
+                    on_submitted: Any,
+                    on_submit_progress: Any,
+                    *,
+                    _messages: list[dict[str, Any]] = list(working_messages),
+                    _options: dict[str, Any] = dict(next_options),
+                    _catalog: Any = next_catalog,
+                ) -> Any:
+                    submission_options = dict(_options)
+                    if _catalog.definitions:
+                        submission_options["tools"] = list(_catalog.definitions)
+                    return submit_followup(
+                        _messages,
+                        submission_options,
+                        on_submitted,
+                        on_submit_progress,
+                    )
+
+            result = self._run_queued_stream(
+                model_name=model_name,
+                prompt=None,
+                messages=list(working_messages),
+                options=next_options,
+                priority=priority,
+                on_request_started=on_request_started,
+                conversation_context=context_snapshot,
+                tool_catalog=next_catalog,
+                on_token=lambda _token: None,
+                on_event=on_event,
+                on_progress=on_progress,
+                submit_operation=next_submit_operation,
+                is_disconnected=is_disconnected,
+                write_keepalive=write_keepalive,
+                write_submitted=write_submitted,
+            )
+            add_usage(result)
+
+        if loop_status is None and tool_rounds:
+            loop_status = "completed"
+        elapsed = max(0.0, time.monotonic() - started_at)
+        return result, tool_rounds, loop_status, usage_totals, elapsed
+
     def _read_api_token(self) -> str | None:
         if not self.config.api_authentication:
             return None
@@ -2495,32 +2715,102 @@ class BetterVRAMdAPI:
                         )
                     else:
                         result = owner.manager.run(**run_options)
-                    tool_dispatch_results = None
+                    tool_rounds = []
+                    tool_loop_status = None
+                    tool_usage_totals = {
+                        "prompt_tokens": getattr(result, "prompt_tokens", None),
+                        "completion_tokens": getattr(result, "completion_tokens", None),
+                    }
+                    tool_loop_elapsed = 0.0
                     if (
                         queued_execution
                         and is_chat
                         and result.tool_calls
                         and isinstance(state.get("request_id"), int)
+                        and tool_catalog is not None
                     ):
-                        try:
-                            tool_dispatch_results = owner.dispatch_model_tool_calls(
-                                state["request_id"], result.tool_calls
+                        conversation_context = (
+                            original_context
+                            if (retry_request is not None or persisted_retry)
+                            else (
+                                {
+                                    "conversation_id": conversation_turn["user_message"]["conversation_id"],
+                                    "current_client_message_id": conversation_turn["client_message_id"],
+                                    "client_message_ids": queued_context_client_message_ids,
+                                    "image_context_attachment_ids": (
+                                        list(image_context_attachment_ids)
+                                        if image_context_attachment_ids is not None
+                                        else None
+                                    ),
+                                }
+                                if conversation_turn is not None
+                                and context_client_message_ids is not None
+                                else None
                             )
-                        except ActionAuthorizationError as exc:
-                            logger.warning(
-                                "Model Tool-call batch rejected for request %s: %s",
-                                state["request_id"],
-                                exc.code,
+                        )
+
+                        def submit_tool_followup(
+                            followup_messages: list[dict[str, Any]],
+                            followup_options: dict[str, Any],
+                            on_submitted: Any,
+                            on_submit_progress: Any,
+                        ) -> Any:
+                            def register_followup(submitted: Any) -> None:
+                                if original_user_message is not None:
+                                    database.link_message_to_request(
+                                        original_user_message["conversation_id"],
+                                        original_user_message["id"],
+                                        submitted.request_id,
+                                    )
+                                on_submitted(submitted)
+
+                            return owner.manager.submit_request(
+                                model_name=response_model,
+                                prompt=None,
+                                messages=followup_messages,
+                                priority=priority,
+                                on_submitted=register_followup,
+                                on_progress=on_submit_progress,
+                                **followup_options,
                             )
-                            tool_dispatch_results = [{
-                                "status": "rejected",
-                                "error": {"code": exc.code, "message": str(exc)},
-                            }]
+
+                        (
+                            result,
+                            tool_rounds,
+                            tool_loop_status,
+                            tool_usage_totals,
+                            tool_loop_elapsed,
+                        ) = owner._run_chat_tool_loop(
+                            result=result,
+                            messages=messages,
+                            model_name=response_model,
+                            options=options,
+                            priority=priority,
+                            conversation_context=conversation_context,
+                            on_request_started=request_started,
+                            on_event=emit_event,
+                            on_progress=emit_progress,
+                            is_disconnected=lambda: state["disconnected"],
+                            write_keepalive=write_keepalive,
+                            write_submitted=write_submitted,
+                            submit_followup=(
+                                submit_tool_followup
+                                if (retry_request is not None or persisted_retry)
+                                else None
+                            ),
+                        )
+                    tool_dispatch_results = [
+                        item
+                        for round_item in tool_rounds
+                        for item in round_item.get("tool_results", [])
+                    ] if tool_rounds else None
                     # Inference has fully consumed its image paths. Remove staged
                     # uploads before sending the terminal SSE events so clients
                     # cannot observe a completed response while files remain.
                     cleanup_image_directory()
                     elapsed_fallback = max(0.0, time.monotonic() - execution_started_at)
+                    if tool_loop_elapsed:
+                        elapsed_fallback = max(elapsed_fallback, tool_loop_elapsed)
                     request_snapshot = owner._request_snapshot_for_id(state["request_id"])
                     generation_metadata = owner._generation_metadata(
                         result,
@@ -2536,20 +2826,41 @@ class BetterVRAMdAPI:
                         )
                     if not state["disconnected"]:
                         if is_chat:
-                            incomplete = _is_incomplete_chat_result(result)
+                            incomplete = _is_incomplete_chat_result(result) or tool_loop_status in {
+                                "awaiting_approval", "rejected", "limit_reached"
+                            }
                             final_choice = {
                                 "index": 0,
                                 "delta": (
-                                    {"incomplete": True, "incomplete_reason": "no_final_answer"}
+                                    {
+                                        "incomplete": True,
+                                        "incomplete_reason": (
+                                            "tool_approval_required"
+                                            if tool_loop_status == "awaiting_approval"
+                                            else (
+                                                "tool_loop_limit"
+                                                if tool_loop_status == "limit_reached"
+                                                else "tool_dispatch_rejected"
+                                                if tool_loop_status == "rejected"
+                                                else "no_final_answer"
+                                            )
+                                        ),
+                                    }
                                     if incomplete else {}
                                 ),
                                 "finish_reason": (
-                                    "tool_calls" if result.tool_calls
+                                    "tool_calls"
+                                    if result.tool_calls or tool_loop_status in {
+                                        "awaiting_approval", "rejected", "limit_reached"
+                                    }
                                     else result.finish_reason or ("length" if incomplete else "stop")
                                 ),
                             }
                             if tool_dispatch_results is not None:
                                 final_choice["tool_results"] = tool_dispatch_results
+                            if tool_rounds:
+                                final_choice["tool_rounds"] = tool_rounds
+                                final_choice["tool_loop_status"] = tool_loop_status
                             if result.tool_calls:
                                 final_choice["tool_calls"] = [
                                     {
@@ -2587,12 +2898,27 @@ class BetterVRAMdAPI:
                             **response_metadata,
                             "choices": [],
                             "usage": {
-                                "prompt_tokens": result.prompt_tokens,
-                                "completion_tokens": result.completion_tokens,
+                                "prompt_tokens": (
+                                    tool_usage_totals.get("prompt_tokens")
+                                    if tool_rounds else result.prompt_tokens
+                                ),
+                                "completion_tokens": (
+                                    tool_usage_totals.get("completion_tokens")
+                                    if tool_rounds else result.completion_tokens
+                                ),
                                 "total_tokens": (
-                                    result.prompt_tokens + result.completion_tokens
-                                    if result.prompt_tokens is not None and result.completion_tokens is not None
-                                    else None
+                                    (
+                                        tool_usage_totals.get("prompt_tokens")
+                                        + tool_usage_totals.get("completion_tokens")
+                                    )
+                                    if tool_rounds
+                                    and tool_usage_totals.get("prompt_tokens") is not None
+                                    and tool_usage_totals.get("completion_tokens") is not None
+                                    else (
+                                        result.prompt_tokens + result.completion_tokens
+                                        if result.prompt_tokens is not None and result.completion_tokens is not None
+                                        else None
+                                    )
                                 ),
                             },
                             "timings": {
