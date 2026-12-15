@@ -65,8 +65,8 @@ def _local_reference_exists(root: Any, reference: str) -> bool:
     return False
 
 
-def _inspect_schema(value: Any, *, depth: int = 0, counter: list[int] | None = None,
-                    path: str = "$") -> list[ConfigSchemaIssue]:
+def _inspect_schema(value: Any, *, root: Any, depth: int = 0,
+                    counter: list[int] | None = None, path: str = "$") -> list[ConfigSchemaIssue]:
     if counter is None:
         counter = [0]
     counter[0] += 1
@@ -86,14 +86,14 @@ def _inspect_schema(value: Any, *, depth: int = 0, counter: list[int] | None = N
             if key in {"$ref", "$dynamicRef"}:
                 if not isinstance(child, str) or not child.startswith("#"):
                     issues.append(ConfigSchemaIssue(child_path, "only local JSON Schema references beginning with '#' are allowed"))
-                elif not _local_reference_exists(_SCHEMA_ROOT[0], child):
+                elif not _local_reference_exists(root, child):
                     issues.append(ConfigSchemaIssue(child_path, f"unresolved local JSON Schema reference: {child}"))
             if isinstance(child, (dict, list)):
-                issues.extend(_inspect_schema(child, depth=depth + 1, counter=counter, path=child_path))
+                issues.extend(_inspect_schema(child, root=root, depth=depth + 1, counter=counter, path=child_path))
     elif isinstance(value, list):
         for index, child in enumerate(value):
             if isinstance(child, (dict, list)):
-                issues.extend(_inspect_schema(child, depth=depth + 1, counter=counter, path=f"{path}[{index}]"))
+                issues.extend(_inspect_schema(child, root=root, depth=depth + 1, counter=counter, path=f"{path}[{index}]"))
     return issues
 
 
@@ -105,10 +105,7 @@ def validate_config_schema(schema: Any) -> dict[str, Any]:
     encoded = json.dumps(copied, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
     if len(encoded) > MAX_INTEGRATION_SCHEMA_BYTES:
         raise ConfigSchemaError([ConfigSchemaIssue("$", f"schema exceeds {MAX_INTEGRATION_SCHEMA_BYTES} bytes")])
-    global _SCHEMA_ROOT
-    _SCHEMA_ROOT = [copied]
-    issues = _inspect_schema(copied)
-    _SCHEMA_ROOT = [None]
+    issues = _inspect_schema(copied, root=copied)
     if issues:
         raise ConfigSchemaError(issues)
     try:
