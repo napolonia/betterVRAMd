@@ -1,6 +1,7 @@
 """Application-owned authorization and scoped approval storage."""
 from __future__ import annotations
 
+from contextlib import closing
 from dataclasses import dataclass
 import hashlib
 import json
@@ -77,7 +78,7 @@ class ActionApprovalStore:
         self.database_file = Path(database_file).expanduser()
         self.database_file.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
-        with self._connect() as db:
+        with closing(self._connect()) as db:
             db.execute("""
                 CREATE TABLE IF NOT EXISTS plugin_action_approvals (
                     plugin_id TEXT NOT NULL, component_id TEXT NOT NULL,
@@ -90,14 +91,14 @@ class ActionApprovalStore:
             """)
 
     def _connect(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self.database_file, timeout=10.0)
+        db = sqlite3.connect(self.database_file, timeout=10.0, isolation_level=None)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA busy_timeout=10000")
         return db
 
     def has(self, plugin_id: str, component_id: str, action_id: str,
             scope_type: str, scope_id: str, fingerprint: str) -> bool:
-        with self._lock, self._connect() as db:
+        with self._lock, closing(self._connect()) as db:
             row = db.execute("""
                 SELECT permission_fingerprint FROM plugin_action_approvals
                 WHERE plugin_id=? AND component_id=? AND action_id=?
