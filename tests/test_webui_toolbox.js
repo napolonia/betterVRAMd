@@ -1,0 +1,49 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const root = path.join(__dirname, "..");
+const html = fs.readFileSync(path.join(root, "vramd", "web", "index.html"), "utf8");
+const app = fs.readFileSync(path.join(root, "vramd", "web", "app.js"), "utf8");
+const css = fs.readFileSync(path.join(root, "vramd", "web", "style.css"), "utf8");
+const api = fs.readFileSync(path.join(root, "vramd", "api", "server.py"), "utf8");
+
+test("Toolbox exposes installed package management and runtime lifecycle", () => {
+  assert.match(html, /id="plugin-install-form"/);
+  assert.match(html, /id="plugin-package-file"[^>]*accept="\.bvrplugin/);
+  assert.match(html, /id="plugins-installed-list"/);
+  assert.match(html, /id="plugins-runtime-state"/);
+  assert.match(app, /api\("\/v1\/plugins\/install"/);
+  assert.match(app, /api\("\/v1\/plugins\/runtime"/);
+  assert.match(app, /api\("\/v1\/plugins\/" \+ encodeURIComponent\(plugin\.id\) \+ \(process\.state === "running" \? "\/stop" : "\/start"\)/);
+  assert.match(api, /path == "\/v1\/plugins\/install"/);
+  assert.match(api, /path\.endswith\("\/start"\)/);
+  assert.match(api, /path\.endswith\("\/stop"\)/);
+});
+
+test("global Tool availability and per-chat activation remain separate controls", () => {
+  assert.match(html, /id="plugins-tools-list"/);
+  assert.match(html, /id="chat-tools-list"/);
+  assert.match(app, /api\("\/v1\/plugins\/tools"\)/);
+  assert.match(app, /api\("\/v1\/plugins\/tools\?conversation_id="/);
+  assert.match(app, /component_id:tool\.component_id,[\s\S]*?enabled:toggle\.checked/);
+  assert.match(app, /conversation_id:activeConversationId,[\s\S]*?active:toggle\.checked/);
+  assert.match(api, /path == "\/v1\/plugins\/tools\/availability"/);
+  assert.match(api, /set_chat\(/);
+  assert.match(api, /set_global\(/);
+});
+
+test("Toolbox removes the retired descriptor-only messaging and exposes mock fixture steps", () => {
+  assert.doesNotMatch(html, /Tool execution unavailable|catalog descriptor|metadata only/i);
+  assert.match(html, /mock-test-tool/);
+  assert.match(html, /controlled test failure|controlled test failure/i);
+  assert.match(html, /Configure → Tools/);
+  assert.match(app, /renderInstalledPlugins/);
+  assert.match(app, /renderGlobalToolAvailability/);
+  assert.match(app, /renderChatTools/);
+  assert.match(css, /\.toolbox-runtime-panel/);
+  assert.match(css, /\.plugin-component-list/);
+});
