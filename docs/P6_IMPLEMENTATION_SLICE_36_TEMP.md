@@ -46,7 +46,9 @@ The continuation must be owned by the server. The browser must not be able to su
 - Added focused tests for exact approval/event pairing and binding expiry.
 - Added the server-side claim/reconstruction path: it atomically consumes the handle, checks the durable Tool event is completed and belongs to the same conversation, reconstructs the assistant Tool-call message, sources the approved result from the durable event, and marks later undispatched calls as not executed. This path does not invoke any Tool action.
 - Added focused tests for approved-result reconstruction, skipped calls, cross-conversation rejection, and single-use claims.
-- The streaming continuation endpoint is not yet implemented. The handle can now be claimed and reconstructed internally, but cannot yet be exchanged for resumed inference.
+- Added `POST /v1/chat/continuations/stream`. It accepts only the opaque handle, conversation ID, and `stream=true`; it restores the original model/options/priority/context, rebuilds a fresh Tool catalog, links scheduler requests to the original user message, and streams through the existing SSE path.
+- Resumed Tool loops restore prior rounds, usage totals, and bounded loop/byte counters. The approved Tool result is already in the reconstructed messages, so the action is not dispatched again.
+- Added coverage for restored loop accounting and rejection of client-supplied messages. End-to-end continuation streaming still needs validation.
 
 ## Implementation approach
 
