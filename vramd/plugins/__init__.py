@@ -8,6 +8,12 @@ from .installation import (
     install_package,
 )
 from .manifest import parse_manifest
+from .registry import (
+    PluginRegistry,
+    PluginRegistryEntry,
+    PluginRegistryError,
+    default_plugin_registry_path,
+)
 from .package import PackageFile, PackageInspectionError, PackageInspectionResult, inspect_package
 from .validation import (
     MANIFEST_VERSION,
@@ -27,6 +33,10 @@ __all__ = [
     "PackageInspectionResult",
     "PluginCatalog",
     "PluginCatalogError",
+    "PluginRegistry",
+    "PluginRegistryEntry",
+    "PluginRegistryError",
+    "default_plugin_registry_path",
     "default_plugin_root",
     "install_package",
     "inspect_package",
