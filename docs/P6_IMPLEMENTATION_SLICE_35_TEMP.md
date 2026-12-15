@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 35: Approval-Gated Tool Continuation
 
-**Status:** Planned  
+**Status:** Implemented; focused validation pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 34 Iterative Chat Tool Loop
 
@@ -37,9 +37,19 @@ This slice completes the action-level approval gate. Resuming the model's multi-
 - A runtime action may execute at most once for one event. A retry after a terminal transition must not dispatch again.
 - Do not persist one-time tokens. They remain memory-only and expiring.
 
+## Implementation delivered
+
+- Extended trusted `ActionExecutionContext` with an optional durable Tool event ID. The authorization service binds each pending approval and one-time token to that exact event, in addition to action identity, scope, and permission fingerprint.
+- Added atomic context-bound `approve_once_for_context`, `remember_for_context`, and `deny_for_context` operations. A mismatched event cannot consume, remember, or deny another pending approval.
+- `BetterVRamdAPI.invoke_plugin_action` now passes an event-bound context to the authorization layer after creating or validating the durable event.
+- Added `BetterVRAMdAPI.resolve_plugin_approval` and `POST /v1/plugins/approvals/resolve`. The client supplies only request ID, event ID, and decision. The action identity and arguments are loaded from the durable event.
+- Allow once and Remember recheck current Tool availability, then continue the same event through `invoke_plugin_action`. Deny consumes the exact pending request and marks the event cancelled without runtime dispatch.
+- Added `ConversationDatabase.get_tool_event` and the `awaiting_approval` to `cancelled` lifecycle transition.
+- Outcomes omit approval tokens and internal pending state. Existing remembered approval scope and permission fingerprint behavior are retained.
+
 ## Focused tests
 
-Add tests for:
+Added `tests/test_plugin_approval_resolution.py` covering:
 - Allow once executes the exact stored action once and completes the same event.
 - Remember stores the scoped approval and executes the current event once.
 - Deny cancels the event without runtime invocation.
