@@ -62,12 +62,18 @@ class PluginRuntimeService:
         resolver: Callable[[str], Any] | None = None,
         launcher: Any | None = None,
         unavailable_reason: str | None = None,
-        policy_factory: Callable[[Any], SandboxPolicy] = default_sandbox_policy,
+        policy_factory: Callable[[Any], SandboxPolicy] | None = None,
     ) -> None:
         if type(enabled) is not bool:
             raise ValueError("enabled must be a boolean.")
-        if not callable(policy_factory):
+        if policy_factory is not None and not callable(policy_factory):
             raise TypeError("policy_factory must be callable.")
+        if policy_factory is None:
+            policy_factory = lambda context: default_sandbox_policy(
+                plugin_package=context.plugin_package,
+                plugin_data=context.plugin_data,
+                plugin_workspace=context.plugin_workspace,
+            )
         self._enabled = enabled
         self._resolver = resolver
         self._launcher = launcher
