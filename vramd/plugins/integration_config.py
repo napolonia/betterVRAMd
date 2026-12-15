@@ -426,13 +426,13 @@ class IntegrationConfigStore:
         current = cls._schema_fingerprint(schema)
         if current != record.config_schema_fingerprint:
             issue = ConfigSchemaIssue("$", "configuration schema version changed; explicit migration is required")
-            return StoredIntegrationInstance(record.instance, record.config, False, (issue,), record.config_schema_fingerprint, True)
+            return StoredIntegrationInstance(record.instance, record.config, False, (issue,), record.config_schema_fingerprint, True, record.credential_bindings)
         if schema is None:
             return record
         try:
             validate_integration_config(schema, record.config)
         except ConfigSchemaError as exc:
-            return StoredIntegrationInstance(record.instance, record.config, False, tuple(exc.issues), record.config_schema_fingerprint, False)
+            return StoredIntegrationInstance(record.instance, record.config, False, tuple(exc.issues), record.config_schema_fingerprint, False, record.credential_bindings)
         return record
 
     def list_instances(self, catalog: ComponentCatalog) -> tuple[StoredIntegrationInstance, ...]:
@@ -483,9 +483,11 @@ class IntegrationConfigStore:
             records = {self._instance_record(item).instance.ref: self._instance_record(item) for item in data["instances"]}
             if ref not in records and len(records) >= _MAX_INSTANCES:
                 raise IntegrationConfigError("too_many_instances", "Integration instance limit exceeded.")
+            previous = records.get(ref)
             record = StoredIntegrationInstance(
                 instance, config_value,
                 config_schema_fingerprint=self._schema_fingerprint(config_schema),
+                credential_bindings=previous.credential_bindings if previous is not None else (),
             )
             records[ref] = record
             data["instances"] = [
@@ -538,6 +540,7 @@ class IntegrationConfigStore:
                 migrated = StoredIntegrationInstance(
                     existing.instance, candidate,
                     config_schema_fingerprint=self._schema_fingerprint(schema),
+                    credential_bindings=existing.credential_bindings,
                 )
                 data["instances"] = [
                     self._instance_data(migrated) if _instance_ref(item["ref"]) == ref else item
@@ -548,6 +551,100 @@ class IntegrationConfigStore:
 
         # Do not replace configuration while an operation holds this instance.
         return self.usage_tracker.run_if_unused(ref, migrate)
+
+    def bind_credential(
+        self, ref: IntegrationInstanceRef, name: str, credential_reference: str
+    ) -> StoredIntegrationInstance:
+        """Bind an opaque plugin-owned credential reference to an Integration name."""
+        if not isinstance(name, str) or not _CREDENTIAL_NAME.fullmatch(name):
+            raise IntegrationConfigError("invalid_credential_name", "Credential binding name is invalid.")
+        if not isinstance(credential_reference, str) or not _CREDENTIAL_REFERENCE.fullmatch(credential_reference):
+            raise IntegrationConfigError("invalid_credential_reference", "Credential reference is invalid.")
+        with self._lock:
+            data = self._read()
+            records = [self._instance_record(item) for item in data["instances"]]
+            current = next((item for item in records if item.instance.ref == ref), None)
+            if current is None:
+                raise IntegrationConfigError("instance_not_found", "Integration instance does not exist.")
+            # Credential references are plugin-scoped. An Integration can only
+            # consume credentials owned by the plugin that declares it.
+            updated_bindings = dict(current.credential_bindings)
+            updated_bindings[name] = credential_reference
+            updated = StoredIntegrationInstance(
+                current.instance, current.config,
+                config_valid=current.config_valid,
+                config_issues=current.config_issues,
+                config_schema_fingerprint=current.config_schema_fingerprint,
+                config_needs_migration=current.config_needs_migration,
+                credential_bindings=tuple(sorted(updated_bindings.items())),
+            )
+            data["instances"] = [
+                self._instance_data(updated if item.instance.ref == ref else item)
+                for item in records
+            ]
+            self._write(data)
+            return updated
+
+    def unbind_credential(self, ref: IntegrationInstanceRef, name: str) -> bool:
+        if not isinstance(name, str) or not _CREDENTIAL_NAME.fullmatch(name):
+            raise IntegrationConfigError("invalid_credential_name", "Credential binding name is invalid.")
+        with self._lock:
+            data = self._read()
+            records = [self._instance_record(item) for item in data["instances"]]
+            current = next((item for item in records if item.instance.ref == ref), None)
+            if current is None:
+                raise IntegrationConfigError("instance_not_found", "Integration instance does not exist.")
+            bindings = dict(current.credential_bindings)
+            if name not in bindings:
+                return False
+            del bindings[name]
+            updated = StoredIntegrationInstance(
+                current.instance, current.config,
+                config_schema_fingerprint=current.config_schema_fingerprint,
+                credential_bindings=tuple(sorted(bindings.items())),
+            )
+            data["instances"] = [
+                self._instance_data(updated if item.instance.ref == ref else item)
+                for item in records
+            ]
+            self._write(data)
+            return True
+
+    def resolve_credentials(
+        self, catalog: ComponentCatalog, ref: IntegrationInstanceRef, credential_store: Any
+    ) -> ResolvedIntegrationCredentials:
+        """Resolve bindings for trusted runtime use; never persist or log values."""
+        with self._lock:
+            data = self._read()
+            raw = next((item for item in data["instances"] if _instance_ref(item["ref"]) == ref), None)
+            if raw is None:
+                raise IntegrationConfigError("instance_not_found", "Integration instance does not exist.")
+            record = self._instance_record(raw)
+            resolution = catalog.get(ref.component)
+            if resolution is None or resolution.component.component_type != "integration":
+                raise IntegrationConfigError("instance_catalog_mismatch", "Integration component is unavailable.")
+            checked = self._check_record_schema(record, resolution.component.config_schema)
+            if not checked.config_valid:
+                code = "configuration_migration_required" if checked.config_needs_migration else "configuration_invalid"
+                raise IntegrationConfigError(code, "Integration configuration must be valid before credentials can be resolved.")
+            if not record.instance.enabled:
+                raise IntegrationConfigError("integration_disabled", "Integration instance is disabled.")
+            bindings = record.credential_bindings
+        values: dict[str, bytearray] = {}
+        try:
+            for name, reference in bindings:
+                secret = credential_store.retrieve_secret(ref.component.plugin_id, reference)
+                values[name] = bytearray(secret)
+            return ResolvedIntegrationCredentials(values)
+        except Exception as exc:
+            for value in values.values():
+                value[:] = b"\\x00" * len(value)
+            values.clear()
+            if isinstance(exc, IntegrationConfigError):
+                raise
+            # Credential-store exceptions are sanitized at their own boundary;
+            # do not propagate backend details into logs or API responses.
+            raise IntegrationConfigError("credential_resolution_failed", "One or more Integration credentials could not be resolved.") from None
 
     def remove_instance(self, ref: IntegrationInstanceRef) -> bool:
         def remove() -> bool:
