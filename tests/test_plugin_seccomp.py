@@ -125,3 +125,21 @@ print('allowed')
     result = _run_isolated(code)
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "allowed"
+
+def test_seccomp_keeps_inherited_unix_credential_message_syscalls_available():
+    code = """
+import socket
+from vramd.plugins.seccomp import apply_seccomp_policy
+from vramd.plugins.sandbox_policy import SandboxPolicy
+left, right = socket.socketpair()
+apply_seccomp_policy(SandboxPolicy(network_access=False))
+assert left.sendmsg([b'credential-hello']) == len(b'credential-hello')
+assert right.recv(64) == b'credential-hello'
+left.close()
+right.close()
+print('credential-channel-ok')
+"""
+    result = _run_isolated(code)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "credential-channel-ok"
+
