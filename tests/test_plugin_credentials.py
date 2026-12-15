@@ -42,6 +42,12 @@ class FakeCredentialBackend:
     def delete(self, plugin_id, reference):
         return self.items.pop((plugin_id, reference), None) is not None
 
+    def delete_plugin(self, plugin_id):
+        owned = [key for key in self.items if key[0] == plugin_id]
+        for key in owned:
+            del self.items[key]
+        return len(owned)
+
 
 def make_store(tmp_path):
     registry = PluginRegistry(tmp_path / "registry" / "installed_plugins.json")
@@ -151,3 +157,15 @@ def test_secret_store_status_is_exposed_without_secret_data(tmp_path):
     assert status.available is True
     assert status.provider == "test-secure-store"
     assert "secret" not in repr(status).lower()
+
+
+def test_delete_plugin_credentials_removes_only_target_plugin_items_after_unregistration(tmp_path):
+    store, registry, backend = make_store(tmp_path)
+    sample_a = store.store_secret("sample", "A", "secret-a")
+    sample_b = store.store_secret("sample", "B", "secret-b")
+    other = store.store_secret("other", "Other", "other-secret")
+    registry.unregister_installation("sample")
+
+    assert store.delete_plugin_credentials("sample") == 2
+    assert backend.items == {("other", other.reference): ("Other", b"other-secret")}
+    assert store.delete_plugin_credentials("sample") == 0
