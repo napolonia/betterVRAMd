@@ -5,6 +5,7 @@ launcher. Its default application factory is Linux-only and fails closed.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 import logging
 import os
@@ -12,7 +13,7 @@ from pathlib import Path
 import re
 import sys
 import threading
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 from .host import (
     PluginHostError,
@@ -180,6 +181,21 @@ class PluginRuntimeService:
             return host is not None and host.state in {
                 PluginProcessState.STARTING, PluginProcessState.RUNNING, PluginProcessState.STOPPING
             }
+
+    @contextmanager
+    def mutation_guard(self, plugin_id: str) -> Iterator[None]:
+        """Serialize package update/uninstall against plugin start and stop."""
+        self._validate_plugin_id(plugin_id)
+        with self._lock:
+            host = self._hosts.get(plugin_id)
+            if host is not None and host.state in {
+                PluginProcessState.STARTING, PluginProcessState.RUNNING, PluginProcessState.STOPPING
+            }:
+                raise PluginRuntimeError(
+                    "Stop the plugin before changing its installed package.",
+                    code="plugin_active",
+                )
+            yield
 
     def status(self, plugin_id: str) -> dict[str, Any]:
         self._validate_plugin_id(plugin_id)
