@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+import logging
 import os
 from pathlib import Path
 import stat
@@ -25,6 +26,9 @@ from .discovery import discover_installed_plugins
 from .installation import default_plugin_root
 from .sandbox_bootstrap import build_sandbox_bootstrap_argv
 from .sandbox_policy import SandboxPolicy
+
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -328,10 +332,20 @@ class LinuxBubblewrapPluginLauncher(SandboxedPluginLauncher):
                 # adapter construction.
                 try:
                     if launched.process.poll() is None:
+                        logger.warning(
+                            "Plugin %s pid %s: sending SIGTERM because RPC connection setup failed",
+                            plugin_id,
+                            launched.process.pid,
+                        )
                         launched.process.terminate()
                         try:
                             launched.process.wait(timeout=2.0)
                         except Exception:
+                            logger.error(
+                                "Plugin %s pid %s: sending SIGKILL after connection-setup SIGTERM timed out",
+                                plugin_id,
+                                launched.process.pid,
+                            )
                             launched.process.kill()
                             launched.process.wait(timeout=2.0)
                     try:
