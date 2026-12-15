@@ -799,6 +799,9 @@
 
   let libraryRows = [];
   let pluginRows = [];
+  let pluginToolAvailabilityRows = [];
+  let pluginChatToolRows = [];
+  let pluginRuntimeSnapshot = {};
   let pluginRefreshSequence = 0;
 
   function librarySize(bytes) {
@@ -1652,6 +1655,7 @@
   }
 
   function renderGlobalToolAvailability(tools) {
+    pluginToolAvailabilityRows = Array.isArray(tools) ? tools : [];
     const container = byId("plugins-tools-list");
     container.replaceChildren();
     if (!Array.isArray(tools) || !tools.length) {
@@ -1700,7 +1704,159 @@
     }
   }
 
+  function directTestComponents(pluginId) {
+    const plugin = pluginRows.find((item) => item.id === pluginId && item.status === "installed");
+    const components = plugin?.manifest?.components;
+    return Array.isArray(components)
+      ? components.filter((item) => item && item.type === "tool" && Array.isArray(item.actions))
+      : [];
+  }
+
+  function directTestSelected() {
+    const pluginId = byId("plugin-direct-test-plugin")?.value || "";
+    const componentId = byId("plugin-direct-test-component")?.value || "";
+    const actionId = byId("plugin-direct-test-action")?.value || "";
+    const plugin = pluginRows.find((item) => item.id === pluginId);
+    const component = directTestComponents(pluginId).find((item) => item.id === componentId);
+    const action = component?.actions?.find((item) => item.id === actionId);
+    return {plugin, component, action};
+  }
+
+  function updateDirectTestActions() {
+    const {plugin, component} = directTestSelected();
+    const select = byId("plugin-direct-test-action");
+    const previous = select.value;
+    select.replaceChildren();
+    for (const action of component?.actions || []) {
+      const option = document.createElement("option");
+      option.value = action.id;
+      option.textContent = action.name || action.id;
+      select.append(option);
+    }
+    if ([...select.options].some((option) => option.value === previous)) select.value = previous;
+    const action = directTestSelected().action;
+    const defaults = action?.id === "echo"
+      ? {message:"hello from the WebUI", label:"direct-plugin-test"}
+      : action?.id === "controlled_failure" ? {reason:"direct test"} : {};
+    byId("plugin-direct-test-arguments").value = JSON.stringify(defaults, null, 2);
+    updateDirectTestEligibility();
+  }
+
+  function updateDirectTestEligibility() {
+    const button = byId("plugin-direct-test-run");
+    if (!button) return;
+    const {plugin, component} = directTestSelected();
+    const availability = pluginToolAvailabilityRows.find((item) =>
+      item.plugin_id === plugin?.id && item.component_id === component?.id
+    );
+    const chatTool = pluginChatToolRows.find((item) =>
+      item.plugin_id === plugin?.id && item.component_id === component?.id
+    );
+    const process = plugin ? pluginRuntimeSnapshot?.plugins?.[plugin.id] : null;
+    const running = process?.state === "running";
+    const ready = plugin?.status === "installed"
+      && availability?.global_enabled === true
+      && chatTool?.available === true
+      && running;
+    button.disabled = !activeConversationId || !ready;
+    const chat = byId("plugin-direct-test-chat");
+    if (!activeConversationId) {
+      chat.textContent = "Open or create a saved chat, then return here. Direct tests are recorded in that chat.";
+    } else if (!plugin || !component) {
+      chat.textContent = "Select an installed Tool component.";
+    } else if (availability?.global_enabled !== true) {
+      chat.textContent = "Enable this Tool in Global Tool availability first.";
+    } else if (chatTool?.available !== true) {
+      chat.textContent = "Activate this Tool in Configure → Tools for the current chat first.";
+    } else if (!running) {
+      chat.textContent = "Start the plugin process in Installed plugins first.";
+    } else {
+      chat.textContent = "Ready. The action will run in the current chat without model inference.";
+    }
+  }
+
+  function renderDirectPluginTest() {
+    const pluginSelect = byId("plugin-direct-test-plugin");
+    if (!pluginSelect) return;
+    const previousPlugin = pluginSelect.value;
+    pluginSelect.replaceChildren();
+    const eligiblePlugins = pluginRows.filter((plugin) =>
+      plugin.status === "installed" && directTestComponents(plugin.id).length
+    );
+    for (const plugin of eligiblePlugins) {
+      const option = document.createElement("option");
+      option.value = plugin.id;
+      option.textContent = (plugin.manifest?.plugin?.name || plugin.id);
+      pluginSelect.append(option);
+    }
+    if ([...pluginSelect.options].some((option) => option.value === previousPlugin)) {
+      pluginSelect.value = previousPlugin;
+    }
+    const componentSelect = byId("plugin-direct-test-component");
+    const previousComponent = componentSelect.value;
+    componentSelect.replaceChildren();
+    for (const component of directTestComponents(pluginSelect.value)) {
+      const option = document.createElement("option");
+      option.value = component.id;
+      option.textContent = component.name || component.id;
+      componentSelect.append(option);
+    }
+    if ([...componentSelect.options].some((option) => option.value === previousComponent)) {
+      componentSelect.value = previousComponent;
+    }
+    updateDirectTestActions();
+  }
+
+  function showDirectTestOutcome(outcome) {
+    const panel = byId("plugin-direct-test-result");
+    panel.replaceChildren();
+    panel.hidden = false;
+    const approval = outcome?.approval_request;
+    if (approval && outcome.tool_event_id) {
+      addText(panel, "p", "Approval required before this action can run.", "muted compact");
+      const actions = document.createElement("div");
+      actions.className = "actions";
+      for (const [label, decision, style] of [
+        ["Allow once", "allow_once", "primary"],
+        ["Remember approval", "remember", "secondary"],
+        ["Deny", "deny", "danger"],
+      ]) {
+        const button = actionButton(label, "direct-test-approval", decision, style);
+        button.addEventListener("click", async () => {
+          button.disabled = true;
+          try {
+            const result = await api("/v1/plugins/approvals/resolve", {
+              method:"POST",
+              body:JSON.stringify({
+                request_id:approval.request_id,
+                tool_event_id:outcome.tool_event_id,
+                decision,
+              }),
+            });
+            showDirectTestOutcome(result.data || {});
+          } catch (error) {
+            addText(panel, "p", formatError(error), "request-error");
+            button.disabled = false;
+          }
+        });
+        actions.append(button);
+      }
+      panel.append(actions);
+      return;
+    }
+    const data = outcome?.outcome || outcome;
+    addText(panel, "p", data?.ok === true || data?.status === "completed"
+      ? "Plugin action completed."
+      : (data?.error?.message || "Plugin action did not complete."),
+      data?.ok === true || data?.status === "completed" ? "muted compact" : "request-error");
+    const pre = document.createElement("pre");
+    pre.textContent = JSON.stringify(data, null, 2);
+    panel.append(pre);
+  }
+
   function renderChatTools(tools) {
+    pluginChatToolRows = Array.isArray(tools) ? tools : [];
+    renderDirectPluginTest();
     const container = byId("chat-tools-list");
     if (!container) return;
     container.replaceChildren();
@@ -1781,6 +1937,7 @@
       if (sequence !== pluginRefreshSequence) return;
       const pluginList = installed.data || [];
       const runtimeState = runtime.data || {};
+      pluginRuntimeSnapshot = runtimeState;
       renderInstalledPlugins(pluginList, runtimeState);
       renderGlobalToolAvailability(tools.data || []);
       const runtimeBadge = byId("plugins-runtime-state");
@@ -8202,6 +8359,54 @@
       byId("plugins-status").textContent = "Plugin installation failed: " + formatError(error);
     } finally {
       button.disabled = false;
+    }
+  });
+
+  byId("plugin-direct-test-plugin").addEventListener("change", () => renderDirectPluginTest());
+  byId("plugin-direct-test-component").addEventListener("change", () => updateDirectTestActions());
+  byId("plugin-direct-test-action").addEventListener("change", () => {
+    const action = directTestSelected().action;
+    byId("plugin-direct-test-arguments").value = action?.id === "echo"
+      ? JSON.stringify({message:"hello from the WebUI",label:"direct-plugin-test"}, null, 2)
+      : action?.id === "controlled_failure"
+        ? JSON.stringify({reason:"direct test"}, null, 2) : "{}";
+  });
+  byId("plugin-direct-test-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const {plugin, component, action} = directTestSelected();
+    if (!activeConversationId || !plugin || !component || !action) return;
+    let argumentsValue;
+    try {
+      argumentsValue = JSON.parse(byId("plugin-direct-test-arguments").value || "{}");
+      if (!argumentsValue || Array.isArray(argumentsValue) || typeof argumentsValue !== "object") {
+        throw new Error("Arguments must be a JSON object.");
+      }
+    } catch (error) {
+      notice(error);
+      return;
+    }
+    const button = byId("plugin-direct-test-run");
+    const panel = byId("plugin-direct-test-result");
+    button.disabled = true;
+    panel.hidden = false;
+    panel.textContent = "Calling plugin directly…";
+    try {
+      const result = await api("/v1/plugins/actions/invoke", {
+        method:"POST",
+        body:JSON.stringify({
+          conversation_id:activeConversationId,
+          plugin_id:plugin.id,
+          component_id:component.id,
+          action_id:action.id,
+          arguments:argumentsValue,
+        }),
+      });
+      showDirectTestOutcome(result.data || {});
+    } catch (error) {
+      panel.replaceChildren();
+      addText(panel, "p", formatError(error), "request-error");
+    } finally {
+      updateDirectTestEligibility();
     }
   });
 
