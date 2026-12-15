@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 24: Application Plugin Runtime Integration
 
-**Status:** Planning baseline, implementation not started  
+**Status:** Initial application runtime service, configuration, and API lifecycle wiring implemented; focused user validation pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 23 Linux sandbox launch path
 
@@ -29,11 +29,20 @@ Slice 23 provides the enforcement primitives and concrete Linux launcher. Slice 
 9. **No implicit restart.** Unexpected plugin exits are reported; automatic restart is out of scope.
 10. **Secrets stay out of process arguments/environment/logs.** Credential delivery continues exclusively through the authenticated private channel and existing credential store.
 
+## Implemented so far
+
+- Added `vramd/plugins/runtime_service.py` with one-host-per-plugin ownership, serialized lifecycle operations, registry-backed resolver use, restrictive package/data/workspace policy construction, safe status snapshots, credential-channel access, and deterministic close/stop behavior.
+- Added `PluginRuntimeService.from_application`, which constructs only the Linux Bubblewrap launcher when explicitly enabled. Unsupported platforms and initialization failures produce an unavailable service; no subprocess fallback exists.
+- Added disabled-by-default `[plugins]` configuration: `runtime_enabled`, private data/workspace directories, and an optional administrator-provided delegated cgroup root.
+- Wired the runtime service into `BetterVRAMdAPI`, with GET runtime overview/per-plugin status and POST start/stop routes. Route bodies cannot supply commands, paths, environment variables, or policy grants.
+- API shutdown closes the runtime service after request admission is closed and in-flight requests have drained.
+- Added focused service and API tests for disabled defaults, fail-closed availability, restrictive policy, duplicate starts, failed initialization cleanup, safe status, route validation, and start/stop dispatch.
+
 ## Planned implementation
 
 ### 1. Application-owned runtime service
 
-Add a small service (proposed: `vramd/plugins/runtime_service.py`) that owns:
+Implemented in `vramd/plugins/runtime_service.py`. It owns:
 - the authoritative registry and managed installation root;
 - the Linux launch-context resolver;
 - the capability-gated `LinuxBubblewrapPluginLauncher`;
@@ -45,13 +54,11 @@ The service must not create a launcher when runtime execution is disabled. On un
 
 ### 2. Application configuration and paths
 
-Add an explicit disabled-by-default runtime enable switch and optional delegated cgroup root. Derive private plugin data/workspace roots from the app's managed data directory. Validate configured paths before constructing a launcher. Do not invent a cgroup root or automatically delegate controllers.
-
-The exact config names and path defaults will be finalized against the current configuration conventions before implementation.
+Implemented config names: `plugins.runtime_enabled` (false by default), `plugins.data_directory`, `plugins.workspace_directory`, and optional `plugins.cgroup_root`. Private plugin subdirectories are created by the resolver with restrictive permissions. The app does not invent a cgroup root or delegate controllers.
 
 ### 3. API lifecycle surface
 
-Add narrowly scoped plugin runtime operations:
+Implemented narrowly scoped plugin runtime operations:
 - inspect runtime availability and per-plugin process state;
 - start a registered plugin;
 - stop a running plugin;
@@ -101,3 +108,26 @@ Slice 24 is complete only when:
 - user-run focused service/API tests pass;
 - the existing real Bubblewrap acceptance tests remain green.
 
+
+
+## Focused validation
+
+Run after pulling the implementation commits:
+
+```bash
+.venv/bin/python -m pytest tests/test_plugin_runtime_service.py tests/test_plugin_host.py -q
+.venv/bin/python -m pytest tests/test_api_server.py -k plugin_runtime -q
+.venv/bin/python -m pytest tests/test_cli_config.py -q
+```
+
+Also run syntax checks:
+
+```bash
+.venv/bin/python -m compileall -q vramd/plugins/runtime_service.py vramd/api/server.py vramd/core/config.py
+```
+
+- [ ] Runtime service and host lifecycle tests pass.
+- [ ] Runtime API route tests pass.
+- [ ] Config parsing/default tests pass.
+- [ ] Existing real Bubblewrap acceptance tests remain green.
+- [ ] Review runtime startup/shutdown behavior on the target WSL environment before enabling `plugins.runtime_enabled`.
