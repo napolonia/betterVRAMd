@@ -38,7 +38,7 @@ class LinuxPluginLaunchContext:
     plugin_data: str
     plugin_workspace: str
     environment: Mapping[str, str]
-    manifest: Mapping[str, Any]
+    manifest: Mapping[str, Any] | None = None
 
 
 
