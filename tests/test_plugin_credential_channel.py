@@ -133,6 +133,19 @@ def test_delivery_rejects_wrong_plugin_or_process_and_destroys_material(channel,
     assert credentials.names == ()
 
 
+@pytest.mark.parametrize("timeout", [0, -1, True, 31, "5"])
+def test_delivery_rejects_unbounded_or_invalid_timeouts(timeout):
+    credentials = bundle()
+    channel = FakePrivateChannel()
+
+    with pytest.raises(CredentialChannelError) as error:
+        deliver_integration_credentials(credentials, channel, expected_pid=4242, timeout=timeout)
+
+    assert error.value.code == "invalid_delivery_timeout"
+    assert channel.close_calls == 1
+    assert credentials._closed is True
+
+
 def test_delivery_failure_closes_channel_and_zeroes_bundle():
     credentials = bundle()
     channel = FakePrivateChannel(error=OSError("private detail must not escape"))
