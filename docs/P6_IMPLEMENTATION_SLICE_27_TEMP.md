@@ -73,7 +73,7 @@ No caller-provided boolean, model argument, plugin response, or manifest field m
 - [x] Add narrow review/update API routes with conversation existence checks.
 - [x] Add an invocation-facing availability gate (`require_available`) for shared dispatch integration.
 - [x] Add focused unit and API tests.
-- [ ] User-run validation.
+- [x] User-run validation.
 
 ## Implementation notes
 
@@ -85,6 +85,15 @@ No caller-provided boolean, model argument, plugin response, or manifest field m
 - The service exposes `require_available`, and `BetterVRAMdAPI.invoke_plugin_action` enforces it before Slice 26 action authorization and runtime dispatch. No model-driven invocation loop is added.
 - Dependency-bearing Tools fail closed by default until the application supplies an Integration readiness provider. Tools without dependencies can become available when enabled.
 - Tool availability and Slice 26 action approvals remain separate stores and separate decisions.
+
+## Validation result
+
+User-run validation completed successfully:
+- `.venv/bin/python -m pytest tests/test_plugin_tool_availability.py -q`: **13 passed**.
+- `.venv/bin/python -m pytest tests/test_api_server.py -k "plugin_tool_availability or plugin_action_dispatch_checks_tool_availability" -q`: **3 passed, 190 deselected**.
+- `compileall` was included in the validation run; no error output was reported.
+
+**Slice 27 status: validated and closed.**
 
 ## Focused validation plan
 
