@@ -15,14 +15,14 @@ Define a bounded, process-bound private binary channel for delivering resolved I
 - Network-byte-order fixed header carries version, credential count, identity-field lengths, and payload length.
 - Identity fields carry plugin ID, Integration component ID, and Integration instance ID.
 - Each credential entry carries a bounded UTF-8/ASCII binding name and raw secret bytes. Secret values are never JSON encoded.
-- Maximum 64 credentials per frame; maximum 2,500 bytes per credential; maximum frame size 256 KiB.
+- Maximum 64 credentials per frame; maximum 2,500 bytes per credential; maximum frame size 256 KiB; delivery timeout is capped at 30 seconds.
 - Decoder rejects wrong magic/version, malformed identity, invalid/duplicate names, invalid lengths, truncation, and trailing data.
 - The encoder returns a mutable frame buffer. Temporary payload and frame buffers are overwritten after frame construction/delivery.
 
 ## 3. Process/channel contract
 
 - `PrivatePluginCredentialChannel` is an abstract trusted transport interface. It is process-scoped, bound to one plugin ID and exact PID, and remains open for multiple Integration deliveries during that process lifetime.
-- Implementations must serialize complete frames, enforce bounded writes/timeouts, keep the endpoint inaccessible to unrelated processes/users, and make close idempotent.
+- Implementations must synchronously write each complete frame before returning, never retain the mutable frame buffer, serialize concurrent frames, enforce bounded writes/timeouts, keep the endpoint inaccessible to unrelated processes/users, and make close idempotent.
 - `PluginProcessHost.credential_channel` exposes only a channel matching the active host plugin ID and child PID.
 - Host cleanup closes the channel on normal exit, unexpected exit, startup failure, and shutdown escalation.
 - `deliver_integration_credentials` verifies plugin/PID binding, encodes the bundle, writes one frame, and always closes/zeroes the resolved credential bundle. A channel mismatch or delivery failure closes the channel; successful delivery leaves it open for later frames.
