@@ -1873,7 +1873,7 @@ class ConversationDatabase:
     })
     _TOOL_EVENT_TRANSITIONS = {
         "pending": frozenset({"awaiting_approval", "running", "failed", "interrupted"}),
-        "awaiting_approval": frozenset({"running", "failed", "interrupted"}),
+        "awaiting_approval": frozenset({"running", "failed", "cancelled", "interrupted"}),
         "running": frozenset({"completed", "failed", "cancelled", "interrupted"}),
     }
 
