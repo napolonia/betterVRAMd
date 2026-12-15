@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 34: Iterative Chat Tool Loop
 
-**Status:** Planned  
+**Status:** Implemented; focused validation pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 33 Trusted Model Tool-call Dispatch
 
@@ -36,9 +36,18 @@ The model remains responsible for interpreting Tool results and deciding what to
 - Do not persist transient follow-up prompts as ordinary user messages or make them eligible for normal chat history selection.
 - Do not change the existing conversation message schema solely to represent Tool activity; durable Tool events remain the source of truth for activity history.
 
+## Implementation delivered
+
+- Added `_run_chat_tool_loop` to scheduler-backed persistent chat streaming. It dispatches each model Tool-call batch using the originating scheduler request ID, then submits follow-up inference with the assistant `tool_calls` message and matching `tool` result messages.
+- Every follow-up gets a new scheduler request, a fresh conversation Tool catalog, and a private catalog/context snapshot registered before worker execution. Tool definitions are rebuilt from current availability rather than copied from the previous request.
+- Preserves streamed content/thinking events in the same outer SSE response. The terminal choice includes ordered `tool_rounds`, flattened Tool results, and aggregate Tool calls; usage totals are aggregated across model rounds.
+- Approval-required outcomes pause immediately and are returned with the durable event ID. Invalid batches and limits stop without another model submission. Individual Tool failures are returned to the model as safe Tool-result messages so it can recover or explain the failure.
+- Enforces at most 4 Tool rounds, 32 total calls, 1 MiB aggregate Tool-call argument payload, 256 KiB per outcome/result transfer, and 1 MiB aggregate outcome/result transfer. Oversized results are replaced with a bounded omission marker. Disconnect checks prevent another round from being queued.
+- Retry follow-up requests are linked to the original persistent user message; ordinary chat follow-ups retain the existing trusted conversation context. No transient Tool protocol messages are written as ordinary conversation messages.
+
 ## Focused tests
 
-Add tests for:
+Added `tests/test_plugin_chat_tool_loop.py` covering:
 - one Tool round followed by a final model answer;
 - multiple sequential Tool rounds with a fresh catalog/request snapshot each round;
 - assistant Tool-call and matching Tool-result message construction, order, and call-ID preservation;
@@ -50,6 +59,12 @@ Add tests for:
 - per-round request/catalog ownership and no stale catalog reuse;
 - unchanged non-chat, demo, and direct synchronous behavior.
 
+Run the focused validation:
+```bash
+.venv/bin/python -m pytest tests/test_plugin_chat_tool_loop.py tests/test_plugin_model_tool_dispatch.py -q
+.venv/bin/python -m compileall -q vramd/api/server.py
+```
+
 ## Explicit non-goals
 
 - Approval UI or the user-facing activity renderer.
@@ -58,6 +73,8 @@ Add tests for:
 - Agent execution.
 - Toolbox UI or Integration/MCP implementation.
 - Broad test-suite execution.
+
+**Validation status:** User-run focused tests and compile check are pending.
 
 ## Exit criteria
 
