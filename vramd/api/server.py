@@ -766,7 +766,7 @@ class BetterVRAMdAPI:
         self.plugin_registry = PluginRegistry()
         self.plugin_root = default_plugin_root()
         self.plugin_config_store = PluginConfigStore(registry=self.plugin_registry)
-        self.plugin_credential_store = PluginCredentialStore(registry=self.plugin_registry)
+        self.plugin_credential_store = None
         self._lifecycle_lock = threading.RLock()
         self._model_load_progress_lock = threading.Lock()
         self._model_load_progress = {
@@ -4252,6 +4252,11 @@ class BetterVRAMdAPI:
                     data_policy = payload.get("data_policy", "retain")
                     if data_policy not in {"retain", "delete"}:
                         raise ApiRequestError(400, "'data_policy' must be 'retain' or 'delete'.")
+                    if data_policy == "delete" and owner.plugin_credential_store is None:
+                        try:
+                            owner.plugin_credential_store = PluginCredentialStore(registry=owner.plugin_registry)
+                        except Exception:
+                            owner.plugin_credential_store = None
                     try:
                         result = uninstall_plugin(
                             plugin_id, owner.plugin_root, owner.plugin_registry,
