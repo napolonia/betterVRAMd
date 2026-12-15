@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 37: Chat Tool Activity and Approval UI
 
-**Status:** UI implementation and mock test fixture implemented; fixture unit validation passed; runtime/browser acceptance pending  
+**Status:** UI implementation and mock fixture implemented; backend runtime diagnostics and real-sandbox integration test added; WSL runtime validation pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 36, Resume Chat After Tool Approval
 
@@ -35,6 +35,16 @@ This slice is the first user-facing chat surface for the backend Tool flow. It d
 - Validation: `node --check vramd/web/app.js` passed; `node --test tests/test_webui_chat_interactions.js` passed (63 tests, 0 failures).
 - Fixture validation: `.venv/bin/python -m pytest tests/test_mock_test_tool.py -q` passed (3 tests). The tests cover manifest/package inspection, the standalone JSON-RPC lifecycle and action results, and package construction.
 - Remaining: install/start the mock plugin on the user's WSL environment, activate it for a test conversation, and exercise approval, continuation, failure rendering, and historical read-only behavior in the browser. Do not weaken sandbox requirements if runtime startup is unavailable.
+
+## Backend runtime validation follow-up
+
+The first WSL activation exposed a process-lifecycle failure: the API reported the fixture as running immediately after startup, but its Bubblewrap process exited with status `-9` shortly afterward. Installation, registration, global availability, and chat-scoped availability were confirmed independently of the WebUI.
+
+- Updated `PluginProcessHost` to capture the bounded stderr tail before closing the process connection on unexpected exit or startup failure.
+- Unexpected non-zero exits now produce a warning containing the exit code and escaped stderr tail. The host retains the diagnostic text in its internal failure state; public runtime status continues to expose only a safe generic failure.
+- Added `tests/test_plugin_mock_runtime_integration.py`, an opt-in real-sandbox test that installs the repository fixture, starts it through `PluginRuntimeService.from_application`, invokes both `echo` and `controlled_failure` through JSON-RPC, verifies the process remains alive, and shuts it down cleanly.
+- The integration test skips when the real Linux namespace, Landlock, seccomp, or Bubblewrap prerequisites are unavailable. It does not weaken sandbox policy or substitute a fake launcher.
+- Next validation on the target WSL environment: run the host diagnostic tests and the real-sandbox integration test. If the fixture exits, the preserved stderr tail should now identify the failing bootstrap/runtime operation.
 
 ## Harmless test fixture
 
