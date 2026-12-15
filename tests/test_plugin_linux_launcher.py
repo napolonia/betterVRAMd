@@ -18,7 +18,7 @@ def test_spawn_transaction_inherits_credential_fd_and_authenticates_reported_chi
     source = (
         "import json, os, socket, sys, time; "
         "endpoint = socket.socket(fileno=int(sys.argv[1])); "
-        "os.write(int(sys.argv[2]), json.dumps({'child-pid': os.getpid()}).encode() + b'\\n'); "
+        "os.write(int(sys.argv[2]), b'{\"stage\":\"setup\"}\\n' + json.dumps({'child-pid': os.getpid()}).encode() + b'\\n'); "
         "endpoint.sendmsg([b'BVRCH1\\x00example.plugin']); "
         "time.sleep(0.25)"
     )
@@ -58,7 +58,7 @@ def test_spawn_places_trusted_helper_in_cgroup_before_exec_and_preserves_pid(tmp
     source = (
         "import json, os, socket, sys; "
         "endpoint=socket.socket(fileno=int(sys.argv[1])); "
-        "os.write(int(sys.argv[2]), json.dumps({'child-pid': os.getpid()}).encode() + b'\\n'); "
+        "os.write(int(sys.argv[2]), b'{\"stage\":\"setup\"}\\n' + json.dumps({'child-pid': os.getpid()}).encode() + b'\\n'); "
         "endpoint.sendmsg([b'BVRCH1\\x00example.plugin']); endpoint.close()"
     )
 
