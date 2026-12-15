@@ -2041,7 +2041,11 @@ class BetterVRAMdAPI:
                         if isinstance(original_context, dict)
                         else (
                             conversation_turn["user_message"]["conversation_id"]
-                            if conversation_turn is not None else None
+                            if conversation_turn is not None
+                            else (
+                                original_user_message.get("conversation_id")
+                                if original_user_message is not None else None
+                            )
                         )
                     )
                     if isinstance(catalog_conversation_id, str) and catalog_conversation_id:
