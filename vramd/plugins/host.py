@@ -157,6 +157,11 @@ class PluginProcessHost:
         return self._connection.pid if self._connection is not None else None
 
     @property
+    def process_may_be_alive(self) -> bool:
+        """Whether the OS process may still exist after launch or failed cleanup."""
+        return self._process_may_be_alive
+
+    @property
     def credential_channel(self) -> PrivatePluginCredentialChannel | None:
         """Private launcher-provided endpoint, available only while the host is active."""
         self.refresh()
