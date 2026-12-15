@@ -290,6 +290,13 @@ class PluginRuntimeService:
             elif isinstance(item, list):
                 for child in item:
                     check_depth(child, depth + 1)
+            elif item is None or isinstance(item, (str, bool, int, float)):
+                return
+            else:
+                raise PluginRuntimeServiceError(
+                    f"{label} contains a value that is not valid JSON data.",
+                    code=f"invalid_action_{label.replace(' ', '_')}",
+                )
 
         try:
             check_depth(value)
