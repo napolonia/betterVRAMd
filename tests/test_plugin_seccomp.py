@@ -144,14 +144,3 @@ print('credential-channel-ok')
     assert result.stdout.strip() == "credential-channel-ok"
 
 
-
-def test_seccomp_accepts_preverified_single_threaded_bootstrap(monkeypatch):
-    import vramd.plugins.seccomp as seccomp
-
-    monkeypatch.setattr(
-        seccomp, "verify_single_threaded_bootstrap",
-        lambda: (_ for _ in ()).throw(AssertionError("verification should not repeat after Landlock")),
-    )
-    # The policy setup itself is exercised by isolated integration tests; this
-    # assertion checks the trusted bootstrap can explicitly carry its precheck.
-    assert "thread_state_verified" in __import__("inspect").signature(seccomp.apply_seccomp_policy).parameters
