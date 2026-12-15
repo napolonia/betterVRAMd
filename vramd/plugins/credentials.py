@@ -114,7 +114,9 @@ class PluginCredentialStore:
     def status(self) -> CredentialStatus:
         try:
             return self.backend.status()
-        except Exception as exc:
+        except PluginCredentialError:
+            raise
+        except Exception:
             raise PluginCredentialError("secure_store_unavailable", "The native secure credential store is unavailable.") from None
 
     def store_secret(self, plugin_id: str, label: str, secret: str | bytes) -> CredentialReference:
