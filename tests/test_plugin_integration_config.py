@@ -312,7 +312,7 @@ def test_removed_instance_cannot_be_acquired_until_recreated(tmp_path: Path):
     store.put_instance(catalog, ref, "web.search")
     assert store.remove_instance(ref) is True
 
-    with pytest.raises(Exception, match="has been removed"):
+    with pytest.raises(IntegrationError, match="has been removed"):
         store.usage_tracker.acquire(ref)
 
     store.put_instance(catalog, ref, "web.search")
