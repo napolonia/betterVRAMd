@@ -264,6 +264,7 @@ def test_valid_python_runtime_entrypoint_is_preserved(entrypoint):
 
 @pytest.mark.parametrize("runtime", [
     "python",
+    None,
     {},
     {"kind": "node", "entrypoint": "main.py"},
     {"kind": "python", "entrypoint": ""},
