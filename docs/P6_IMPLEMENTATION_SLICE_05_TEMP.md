@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 05 — Safe Plugin Uninstallation
 
-**Status:** Implementation in progress; focused user validation pending  
+**Status:** Complete; user-validated  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** `docs/P6_IMPLEMENTATION_SLICE_04_TEMP.md` (complete and reconciled)  
 **Master design:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -108,21 +108,21 @@ Those stores do not yet have an implemented plugin ownership/retention contract.
 3. [x] Implement a focused uninstall service using directory identity checks, the shared install/uninstall lock, quarantine rename, and the existing registry atomic-write path.
 4. [x] Add `DELETE /v1/plugins/{plugin_id}` and structured response mapping.
 5. [x] Add focused tests for successful uninstall, source/unrelated-file preservation, broken/missing states, symlink/reparse rejection, replacement-path protection, registry-write rollback, and post-commit cleanup failure.
-6. [ ] User runs focused uninstall, registry, discovery, and API tests.
-7. [ ] Reconcile Slice 05 with the master design only after validation passes.
+6. [x] User-run focused uninstall, registry, discovery, and API validation passed.
+7. [x] Reconcile Slice 05 with the master design.
 
 ## 9. Acceptance criteria
 
-- [ ] A registered plugin can be uninstalled through one application-level operation.
-- [ ] The operation never follows or deletes a symlink/reparse point.
-- [ ] The registry and visible installation state remain consistent on ordinary success/failure paths.
-- [ ] Registry failure triggers a safe restore where possible; otherwise a distinct recovery error is reported.
-- [ ] A post-commit cleanup failure is not misreported as an installed plugin.
-- [ ] Missing/broken states are handled explicitly without touching unrelated paths.
-- [ ] Orphans are not automatically adopted or deleted.
-- [ ] No plugin code is imported, activated, launched, or executed.
-- [ ] Configuration, credentials, and future user data are untouched.
-- [ ] Focused user-run tests pass.
+- [x] A registered plugin can be uninstalled through one application-level operation.
+- [x] The operation never follows or deletes a symlink/reparse point.
+- [x] The registry and visible installation state remain consistent on ordinary success/failure paths.
+- [x] Registry failure triggers a safe restore where possible; otherwise a distinct recovery error is reported.
+- [x] A post-commit cleanup failure is not misreported as an installed plugin.
+- [x] Missing/broken states are handled explicitly without touching unrelated paths.
+- [x] Orphans are not automatically adopted or deleted.
+- [x] No plugin code is imported, activated, launched, or executed.
+- [x] Configuration, credentials, and future user data are untouched.
+- [x] Focused user-run tests pass.
 
 ## 10. Decisions adopted
 
@@ -145,4 +145,5 @@ Those stores do not yet have an implemented plugin ownership/retention contract.
 
 - 2026-12-15: Created as the proposed next implementation slice after Slice 04 reconciliation. Scope is limited to safe package uninstall; update, configuration, retained data, runtime, security policy, and Toolbox UI remain deferred.
 
-- 2026-12-15: Implemented the uninstall transaction, shared package-operation lock, quarantine discovery, public exports, DELETE API route, and focused service/discovery/API tests. User validation pending.
+- 2026-12-15: Implemented the uninstall transaction, shared package-operation lock, quarantine discovery, public exports, DELETE API route, and focused service/discovery/API tests.
+- 2026-12-15: User-run validation passed: **106 passed in 4.41s** across manifest, package, installation, registry, discovery, transaction, and uninstallation tests; **4 passed, 173 deselected in 12.43s** for focused plugin API tests. Slice 05 closed and reconciled with the master design.
