@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 24: Application Plugin Runtime Integration
 
-**Status:** Core service/API/config validation user-passed; virtual-environment interpreter hardening and enabled-mode WSL acceptance pending  
+**Status:** Implemented and focused user validation passed, including enabled-mode application runtime acceptance on WSL  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 23 Linux sandbox launch path
 
@@ -130,7 +130,7 @@ User-run validation before the interpreter-path hardening:
 - Plugin runtime API selection: **15 passed**.
 - CLI configuration: **14 passed**.
 
-The virtual-environment path changes and the new real enabled-application acceptance test were added after that checkpoint. Rerun the focused command below before Slice 24 documentation reconciliation.
+After that checkpoint, virtual-environment interpreter handling was hardened and the enabled application runtime acceptance test was added. User then ran the expanded focused suite: **56 passed in 2.76s**. This includes the real enabled-mode acceptance test, which completed rather than being skipped.
 
 ## Focused validation
 
@@ -157,10 +157,10 @@ Also run syntax checks:
   vramd/core/config.py
 ```
 
-- [ ] Runtime service and host lifecycle tests pass.
-- [ ] Virtual-environment interpreter path and runtime-root containment tests pass.
+- [x] Runtime service and host lifecycle tests pass.
+- [x] Virtual-environment interpreter path and runtime-root containment tests pass.
 - [ ] Runtime API route and active-package-mutation guard tests pass.
 - [ ] Config parsing/default tests pass.
-- [ ] Existing real Bubblewrap acceptance tests remain green.
-- [ ] Enabled application runtime starts, handshakes, verifies venv `sys.prefix`, and stops cleanly on WSL.
-- [ ] Review runtime startup/shutdown behavior on the target WSL environment before enabling `plugins.runtime_enabled`.
+- [x] Existing real Bubblewrap acceptance tests remain green.
+- [x] Enabled application runtime starts, handshakes, verifies venv `sys.prefix`, and stops cleanly on WSL.
+- [x] Review runtime startup/shutdown behavior through the real enabled-mode acceptance test on WSL.
