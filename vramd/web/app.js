@@ -7622,6 +7622,41 @@
         markConversationCurrentAfterSubmission(conversationId);
       });
 
+      const streamedToolResults = completion?.choices?.[0]?.delta?.tool_results;
+      const liveApprovalRequests = new Map();
+      for (const outcome of Array.isArray(streamedToolResults) ? streamedToolResults : []) {
+        const approvalRequest = outcome?.approval_request;
+        if (
+          outcome?.status === "awaiting_approval"
+          && typeof outcome.tool_event_id === "string"
+          && typeof approvalRequest?.request_id === "string"
+        ) {
+          liveApprovalRequests.set(outcome.tool_event_id, {
+            ...approvalRequest,
+            tool_event_id: outcome.tool_event_id,
+          });
+        }
+      }
+      if (liveApprovalRequests.size && activeConversationId === conversationId) {
+        try {
+          const savedConversation = await api(
+            "/v1/conversations/" + encodeURIComponent(conversationId)
+          );
+          renderConversationToolEvents(
+            byId("chat-messages"),
+            savedConversation.data?.tool_events || [],
+            {
+              approvalRequests: liveApprovalRequests,
+              onDecision: (approval) => handleToolApprovalDecision(conversationId, approval),
+              readOnly: false,
+              onlyRequestId: request.requestId,
+            },
+          );
+        } catch (activityError) {
+          notice("The response is waiting for Tool approval, but its activity card could not be loaded: " + formatError(activityError));
+        }
+      }
+
       if (
         activeConversationId === conversationId
         && pendingBranchTurn?.message?.clientMessageId === clientMessageId
