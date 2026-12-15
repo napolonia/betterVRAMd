@@ -1,5 +1,6 @@
 
 """Central application manager for betterVRAMd."""
+import copy
 import hashlib
 import logging
 import os
