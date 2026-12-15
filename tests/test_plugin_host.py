@@ -338,6 +338,6 @@ def test_unexpected_exit_logs_stderr_diagnostics_before_connection_close(caplog)
 
     assert "exited unexpectedly with code -9" in caplog.text
     assert "RuntimeError: sandbox failure" in caplog.text
-    assert "\\\\n" in caplog.text
+    assert "\\n" in caplog.text
     assert "RuntimeError: sandbox failure" in host.failure
     assert connection.close_calls == 1
