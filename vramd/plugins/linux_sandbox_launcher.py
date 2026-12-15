@@ -229,6 +229,7 @@ class LinuxBubblewrapPluginLauncher(SandboxedPluginLauncher):
         policy: SandboxPolicy,
         context: LinuxPluginLaunchContext,
         credential_fd: int,
+        status_fd: int,
         *,
         cgroup_enforced: bool = False,
     ) -> tuple[str, ...]:
@@ -264,6 +265,7 @@ class LinuxBubblewrapPluginLauncher(SandboxedPluginLauncher):
             plugin_workspace=context.plugin_workspace,
             environment=context.environment,
             credential_fd=credential_fd,
+            status_fd=status_fd,
             bootstrap_argv=bootstrap_argv,
             cgroup_enforced=cgroup_enforced,
         )
@@ -288,8 +290,9 @@ class LinuxBubblewrapPluginLauncher(SandboxedPluginLauncher):
                 CgroupV2ResourceScope.create(self._cgroup_root, plugin_id, limits)
                 if needs_cgroup else None
             )
-            command_factory = lambda fd: self._build_command(
-                plugin_id, policy, context, fd, cgroup_enforced=resource_scope is not None
+            command_factory = lambda fd, status_fd: self._build_command(
+                plugin_id, policy, context, fd, status_fd,
+                cgroup_enforced=resource_scope is not None,
             )
             launched = spawn_bubblewrap_plugin(
                 plugin_id,
