@@ -193,3 +193,19 @@ def test_resolver_or_handshake_failure_does_not_report_running(launch_context):
     assert error.value.code == "plugin_start_failed"
     assert service.status("example.plugin")["state"] == "stopped"
     assert launcher.launches == []
+
+
+
+def test_application_config_keeps_plugin_runtime_disabled_by_default():
+    from vramd.core.config import TOML_MAPPING, VRAMdConfig
+
+    config = VRAMdConfig()
+
+    assert config.plugin_runtime_enabled is False
+    assert config.plugin_cgroup_root is None
+    assert TOML_MAPPING["plugins"] == {
+        "runtime_enabled": "plugin_runtime_enabled",
+        "data_directory": "plugin_data_directory",
+        "workspace_directory": "plugin_workspace_directory",
+        "cgroup_root": "plugin_cgroup_root",
+    }
