@@ -1799,6 +1799,116 @@ class BetterVRAMdAPI:
         elapsed = max(0.0, time.monotonic() - started_at)
         return result, tool_rounds, loop_status, usage_totals, elapsed
 
+    def claim_chat_continuation(
+        self, handle: str, conversation_id: str
+    ) -> dict[str, Any]:
+        """Claim and reconstruct one approved Tool pause for model resumption."""
+        if not isinstance(conversation_id, str) or not conversation_id:
+            raise ChatContinuationError()
+        snapshot = self._chat_continuations.claim(handle, conversation_id)
+        if snapshot.get("version") != 1:
+            raise ChatContinuationError()
+        if snapshot.get("conversation_id") != conversation_id:
+            raise ChatContinuationError()
+        event_id = snapshot.get("tool_event_id")
+        pending_call_id = snapshot.get("pending_tool_call_id")
+        database = getattr(self.manager, "conversation_database", None)
+        if database is None or not isinstance(event_id, str):
+            raise ChatContinuationError()
+        try:
+            event = database.get_tool_event(event_id)
+        except (ConversationNotFoundError, ValueError):
+            raise ChatContinuationError() from None
+        if (
+            event.get("conversation_id") != conversation_id
+            or event.get("status") != "completed"
+            or not isinstance(event.get("result"), (dict, list, str, int, float, bool, type(None)))
+        ):
+            raise ChatContinuationError()
+        calls = snapshot.get("tool_calls")
+        outcomes = snapshot.get("tool_outcomes")
+        messages = snapshot.get("messages")
+        if (
+            not isinstance(calls, list) or not calls
+            or not isinstance(outcomes, list) or not isinstance(messages, list)
+            or not isinstance(pending_call_id, str) or not pending_call_id
+        ):
+            raise ChatContinuationError()
+        pending_calls = [
+            call for call in calls
+            if isinstance(call, dict) and call.get("id") == pending_call_id
+        ]
+        pending_outcomes = [
+            outcome for outcome in outcomes
+            if isinstance(outcome, dict)
+            and outcome.get("tool_call_id") == pending_call_id
+            and outcome.get("status") == "awaiting_approval"
+            and outcome.get("tool_event_id") == event_id
+        ]
+        if len(pending_calls) != 1 or len(pending_outcomes) != 1:
+            raise ChatContinuationError()
+
+        outcome_by_call = {
+            item.get("tool_call_id"): item
+            for item in outcomes
+            if isinstance(item, dict) and isinstance(item.get("tool_call_id"), str)
+        }
+        reconstructed = list(messages)
+        reconstructed.append({
+            "role": "assistant",
+            "content": None,
+            "tool_calls": calls,
+        })
+        resumed_outcomes: list[dict[str, Any]] = []
+        for call in calls:
+            call_id = call.get("id") if isinstance(call, dict) else None
+            previous = outcome_by_call.get(call_id)
+            if call_id == pending_call_id:
+                outcome = {
+                    "tool_call_id": call_id,
+                    "tool_event_id": event_id,
+                    "status": "completed",
+                    "result": event.get("result"),
+                }
+            elif previous is not None:
+                outcome = dict(previous)
+            else:
+                outcome = {
+                    "tool_call_id": call_id,
+                    "status": "not_executed",
+                    "error": {
+                        "code": "tool_call_not_executed",
+                        "message": "This Tool call was not executed because an earlier call required approval.",
+                    },
+                }
+            resumed_outcomes.append(outcome)
+            payload = {"status": outcome.get("status")}
+            if outcome.get("status") == "completed":
+                payload["result"] = outcome.get("result")
+            elif isinstance(outcome.get("error"), dict):
+                payload["error"] = outcome["error"]
+            encoded = json.dumps(
+                payload, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+            )
+            reconstructed.append({
+                "role": "tool",
+                "tool_call_id": call_id,
+                "content": encoded,
+            })
+
+        rounds = snapshot.get("tool_rounds")
+        if not isinstance(rounds, list) or not rounds or not isinstance(rounds[-1], dict):
+            raise ChatContinuationError()
+        resumed_rounds = list(rounds)
+        resumed_rounds[-1] = {
+            **resumed_rounds[-1],
+            "tool_results": resumed_outcomes,
+        }
+        snapshot["messages"] = reconstructed
+        snapshot["tool_rounds"] = resumed_rounds
+        snapshot["resumed_tool_outcomes"] = resumed_outcomes
+        return snapshot
+
     def _bind_chat_continuation(
         self, request_id: str, tool_event_id: str, handle: str
     ) -> None:
