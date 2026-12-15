@@ -126,7 +126,7 @@ class UnixPluginCredentialChannel(PrivatePluginCredentialChannel):
                 if remaining <= 0:
                     raise TimeoutError
                 self._endpoint.settimeout(remaining)
-                chunk, control, flags, _ = self._endpoint.recvmsg(
+                chunk, control, recv_flags, _ = self._endpoint.recvmsg(
                     len(self._token) - len(received),
                     socket.CMSG_SPACE(_CREDENTIALS.size),
                 )
@@ -134,6 +134,7 @@ class UnixPluginCredentialChannel(PrivatePluginCredentialChannel):
                     raise OSError("credential peer closed during handshake")
                 received.extend(chunk)
                 ancillary.extend(control)
+                flags |= recv_flags
         except (OSError, TimeoutError):
             self.close()
             raise UnixCredentialChannelError(
