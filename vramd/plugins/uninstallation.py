@@ -109,16 +109,13 @@ def uninstall_plugin(
 
     root = Path(managed_root).expanduser().absolute()
     try:
+        root.mkdir(parents=True, exist_ok=True, mode=0o700)
         root_info = root.lstat()
-    except FileNotFoundError:
-        try:
-            registry.unregister_installation(plugin_id)
-        except Exception as exc:
-            raise PluginUninstallError(
-                "registry_update_failed", "The missing installation could not be removed from the registry.",
-                plugin_id=plugin_id,
-            ) from exc
-        return PluginUninstallResult(plugin_id, "removed_missing")
+    except OSError as exc:
+        raise PluginUninstallError(
+            "managed_root_unavailable", "Managed plugin root could not be created or inspected.",
+            plugin_id=plugin_id,
+        ) from exc
 
     if _is_reparse_point(root_info) or not stat.S_ISDIR(root_info.st_mode):
         raise PluginUninstallError("unsafe_managed_root", "Managed plugin root must be a real, non-linked directory.", plugin_id=plugin_id)
