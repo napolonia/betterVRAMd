@@ -2595,8 +2595,69 @@ class BetterVRAMdAPI:
                 payload: dict[str, Any],
                 *,
                 retry_request_id: int | None = None,
+                continuation_handle: str | None = None,
+                continuation_conversation_id: str | None = None,
             ) -> None:
-                """Stream completion deltas, including an existing request retry."""
+                """Stream completion deltas, retries, or approved Tool continuations."""
+                continuation_snapshot = None
+                original_user_message = None
+                original_context = None
+                if continuation_handle is not None:
+                    if (
+                        path != "/v1/chat/completions"
+                        or retry_request_id is not None
+                        or not owner._worker_enabled
+                        or not isinstance(continuation_conversation_id, str)
+                        or not continuation_conversation_id
+                    ):
+                        raise ApiRequestError(400, "Invalid chat continuation request.")
+                    try:
+                        continuation_snapshot = owner.claim_chat_continuation(
+                            continuation_handle, continuation_conversation_id
+                        )
+                    except ChatContinuationError as exc:
+                        raise ApiRequestError(
+                            409, "This chat continuation is invalid, expired, or already used.",
+                            "chat_continuation_unavailable",
+                        ) from exc
+                    saved_model = continuation_snapshot.get("model_name")
+                    saved_options = continuation_snapshot.get("options")
+                    saved_context = continuation_snapshot.get("conversation_context")
+                    saved_messages = continuation_snapshot.get("messages")
+                    if (
+                        not isinstance(saved_model, str) or not saved_model.strip()
+                        or not isinstance(saved_options, dict)
+                        or not isinstance(saved_context, dict)
+                        or saved_context.get("conversation_id") != continuation_conversation_id
+                        or not isinstance(saved_messages, list)
+                    ):
+                        raise ApiRequestError(
+                            409, "The saved chat continuation is incomplete.",
+                            "chat_continuation_unavailable",
+                        )
+                    model = saved_model
+                    options = _generation_options(
+                        saved_options, accept_max_completion_tokens=True
+                    )
+                    original_context = dict(saved_context)
+                    database = getattr(owner.manager, "conversation_database", None)
+                    if database is None:
+                        raise ApiRequestError(503, "Persistent conversations are unavailable.")
+                    conversation = database.get_conversation(continuation_conversation_id)
+                    current_client_message_id = saved_context.get("current_client_message_id")
+                    original_user_message = next(
+                        (
+                            item for item in conversation.get("messages", [])
+                            if item.get("role") == "user"
+                            and item.get("client_message_id") == current_client_message_id
+                        ),
+                        None,
+                    )
+                    if original_user_message is None:
+                        raise ApiRequestError(
+                            409, "The original conversation turn is no longer available.",
+                            "chat_continuation_unavailable",
+                        )
                 stream = payload.get("stream", False)
                 if not isinstance(stream, bool):
                     raise ApiRequestError(400, "'stream' must be a boolean.")
@@ -2608,7 +2669,9 @@ class BetterVRAMdAPI:
                 original_user_message = None
                 original_context = None
                 database = getattr(owner.manager, "conversation_database", None)
-                if retry_request_id is not None:
+                if continuation_handle is not None:
+                    pass
+                elif retry_request_id is not None:
                     if path != "/v1/chat/completions" or not owner._worker_enabled:
                         raise ApiRequestError(
                             501, "Streaming retries require the scheduler-backed chat worker."
