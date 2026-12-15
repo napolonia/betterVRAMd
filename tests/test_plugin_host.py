@@ -327,7 +327,7 @@ def test_host_rejects_action_result_if_process_exits_during_call():
 
 def test_unexpected_exit_logs_stderr_diagnostics_before_connection_close(caplog):
     connection = FakeConnection(
-        diagnostics="Traceback:\\nRuntimeError: sandbox failure"
+        diagnostics="Traceback:\nRuntimeError: sandbox failure"
     )
     host = PluginProcessHost("example.plugin", FakeLauncher(connection))
     host.start()
