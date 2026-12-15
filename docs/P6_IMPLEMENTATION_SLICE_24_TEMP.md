@@ -128,7 +128,11 @@ Slice 24 is complete only when:
 Run after pulling the implementation commits:
 
 ```bash
-.venv/bin/python -m pytest tests/test_plugin_runtime_service.py tests/test_plugin_host.py -q
+.venv/bin/python -m pytest \
+  tests/test_plugin_runtime.py \
+  tests/test_plugin_linux_sandbox_launcher.py \
+  tests/test_plugin_runtime_service.py \
+  tests/test_plugin_host.py -q
 .venv/bin/python -m pytest tests/test_api_server.py -k 'plugin_runtime or plugin_package_mutations or plugin_api' -q
 .venv/bin/python -m pytest tests/test_cli_config.py -q
 ```
