@@ -4220,64 +4220,64 @@ class BetterVRAMdAPI:
                     plugin_id = unquote(path[len("/v1/plugins/"):-len("/package")].rstrip("/"))
                     if not plugin_id or "/" in plugin_id:
                         raise ApiRequestError(400, "Invalid plugin id.")
-                    if owner.plugin_runtime_service.is_active(plugin_id):
-                        raise ApiRequestError(
-                            409, "Stop the plugin before updating its package.", "plugin_active"
-                        )
-                    if set(payload) != {"package_base64"} or not isinstance(payload.get("package_base64"), str):
-                        raise ApiRequestError(400, "Plugin update requires a package_base64 string.")
-                    encoded = payload["package_base64"]
-                    if not encoded or len(encoded) > 22 * 1024 * 1024:
-                        raise ApiRequestError(413, "Encoded plugin package exceeds the upload limit.")
                     try:
-                        package_bytes = base64.b64decode(encoded, validate=True)
-                    except (ValueError, base64.binascii.Error) as exc:
-                        raise ApiRequestError(400, "package_base64 must contain valid standard Base64.") from exc
-                    if not package_bytes or len(package_bytes) > 16 * 1024 * 1024:
-                        raise ApiRequestError(413, "Plugin package exceeds the 16 MiB API upload limit.")
-                    temporary_path = None
-                    try:
-                        with tempfile.NamedTemporaryFile(prefix="bettervramd-plugin-update-", suffix=".bvrplugin", delete=False) as handle:
-                            temporary_path = Path(handle.name)
-                            handle.write(package_bytes)
-                            handle.flush()
-                            os.fsync(handle.fileno())
-                        result = update_plugin_package(
-                            temporary_path, plugin_id, owner.plugin_root, owner.plugin_registry
-                        )
-                    except PluginUpdateError as exc:
-                        if exc.code == "not_registered":
-                            status = 404
-                        elif exc.code in {"invalid_plugin_id", "plugin_id_mismatch", "invalid_version"}:
-                            status = 400
-                        elif exc.code in {
-                            "version_not_newer", "plugin_manager_busy", "registry_changed",
-                            "unsafe_managed_root", "unsafe_installation", "installation_missing",
-                            "recovery_required",
-                        }:
-                            status = 409
-                        elif (exc.code.startswith("package_") and exc.code != "package_commit_failed") or exc.code == "source_unreadable":
-                            status = 400
-                        else:
-                            status = 500
-                        raise ApiRequestError(status, str(exc), exc.code) from exc
-                    finally:
-                        if temporary_path is not None:
+                        with owner.plugin_runtime_service.mutation_guard(plugin_id):
+                            if set(payload) != {"package_base64"} or not isinstance(payload.get("package_base64"), str):
+                                raise ApiRequestError(400, "Plugin update requires a package_base64 string.")
+                            encoded = payload["package_base64"]
+                            if not encoded or len(encoded) > 22 * 1024 * 1024:
+                                raise ApiRequestError(413, "Encoded plugin package exceeds the upload limit.")
                             try:
-                                temporary_path.unlink()
-                            except OSError:
-                                logger.warning("Unable to remove temporary plugin update upload %s", temporary_path)
-                    return {
-                        "data": {
-                            "id": result.plugin_id,
-                            "version": result.plugin_version,
-                            "installed_at": result.registry_entry.installed_at,
-                            "status": result.status,
-                            "cleanup_pending": result.status == "updated_cleanup_pending",
-                            "cleanup_name": result.cleanup_path.name if result.cleanup_path else None,
-                        }
-                    }
-                if path.startswith("/v1/plugins/") and path.endswith("/config"):
+                                package_bytes = base64.b64decode(encoded, validate=True)
+                            except (ValueError, base64.binascii.Error) as exc:
+                                raise ApiRequestError(400, "package_base64 must contain valid standard Base64.") from exc
+                            if not package_bytes or len(package_bytes) > 16 * 1024 * 1024:
+                                raise ApiRequestError(413, "Plugin package exceeds the 16 MiB API upload limit.")
+                            temporary_path = None
+                            try:
+                                with tempfile.NamedTemporaryFile(prefix="bettervramd-plugin-update-", suffix=".bvrplugin", delete=False) as handle:
+                                    temporary_path = Path(handle.name)
+                                    handle.write(package_bytes)
+                                    handle.flush()
+                                    os.fsync(handle.fileno())
+                                result = update_plugin_package(
+                                    temporary_path, plugin_id, owner.plugin_root, owner.plugin_registry
+                                )
+                            except PluginUpdateError as exc:
+                                if exc.code == "not_registered":
+                                    status = 404
+                                elif exc.code in {"invalid_plugin_id", "plugin_id_mismatch", "invalid_version"}:
+                                    status = 400
+                                elif exc.code in {
+                                    "version_not_newer", "plugin_manager_busy", "registry_changed",
+                                    "unsafe_managed_root", "unsafe_installation", "installation_missing",
+                                    "recovery_required",
+                                }:
+                                    status = 409
+                                elif (exc.code.startswith("package_") and exc.code != "package_commit_failed") or exc.code == "source_unreadable":
+                                    status = 400
+                                else:
+                                    status = 500
+                                raise ApiRequestError(status, str(exc), exc.code) from exc
+                            finally:
+                                if temporary_path is not None:
+                                    try:
+                                        temporary_path.unlink()
+                                    except OSError:
+                                        logger.warning("Unable to remove temporary plugin update upload %s", temporary_path)
+                            return {
+                                "data": {
+                                    "id": result.plugin_id,
+                                    "version": result.plugin_version,
+                                    "installed_at": result.registry_entry.installed_at,
+                                    "status": result.status,
+                                    "cleanup_pending": result.status == "updated_cleanup_pending",
+                                    "cleanup_name": result.cleanup_path.name if result.cleanup_path else None,
+                                }
+                            }
+
+                    except PluginRuntimeError as exc:
+                        raise ApiRequestError(409, str(exc), exc.code) from exc                if path.startswith("/v1/plugins/") and path.endswith("/config"):
                     plugin_id = unquote(path[len("/v1/plugins/"):-len("/config")].rstrip("/"))
                     if not plugin_id or "/" in plugin_id:
                         raise ApiRequestError(400, "Invalid plugin id.")
@@ -4362,56 +4362,56 @@ class BetterVRAMdAPI:
                     plugin_id = unquote(path[len("/v1/plugins/"):])
                     if not plugin_id or "/" in plugin_id:
                         raise ApiRequestError(400, "Invalid plugin id.")
-                    if owner.plugin_runtime_service.is_active(plugin_id):
-                        raise ApiRequestError(
-                            409, "Stop the plugin before uninstalling it.", "plugin_active"
-                        )
-                    payload = payload or {}
-                    if set(payload) - {"data_policy"}:
-                        raise ApiRequestError(400, "Uninstall request contains unsupported fields.")
-                    data_policy = payload.get("data_policy", "retain")
-                    if not isinstance(data_policy, str) or data_policy not in {"retain", "delete"}:
-                        raise ApiRequestError(400, "'data_policy' must be 'retain' or 'delete'.")
-                    if data_policy == "delete" and owner.plugin_credential_store is None:
-                        try:
-                            owner.plugin_credential_store = PluginCredentialStore(registry=owner.plugin_registry)
-                        except Exception:
-                            owner.plugin_credential_store = None
                     try:
-                        result = uninstall_plugin(
-                            plugin_id, owner.plugin_root, owner.plugin_registry,
-                            data_policy=data_policy,
-                            config_store=owner.plugin_config_store,
-                            credential_store=owner.plugin_credential_store,
-                        )
-                    except PluginUninstallError as exc:
-                        if exc.code == "not_registered":
-                            raise ApiRequestError(404, str(exc), exc.code) from exc
-                        if exc.code in {"invalid_plugin_id", "invalid_data_policy"}:
-                            raise ApiRequestError(400, str(exc), exc.code) from exc
-                        if exc.code in {
-                            "plugin_manager_busy", "unsafe_managed_root", "unsafe_installation",
-                            "unsafe_package_entry", "recovery_required",
-                        }:
-                            raise ApiRequestError(409, str(exc), exc.code) from exc
-                        logger.exception("Plugin uninstall failed")
-                        raise ApiRequestError(500, str(exc), exc.code) from exc
-                    return {
-                        "data": {
-                            "id": result.plugin_id,
-                            "status": result.status,
-                            "cleanup_pending": (
-                                result.status == "removed_cleanup_pending"
-                                or result.configuration_cleanup in {"pending", "failed"}
-                                or result.credentials_cleanup in {"pending", "failed"}
-                            ),
-                            "cleanup_name": result.cleanup_path.name if result.cleanup_path else None,
-                            "data_policy": result.data_policy,
-                            "configuration_cleanup": result.configuration_cleanup,
-                            "credentials_cleanup": result.credentials_cleanup,
-                        }
-                    }
-                if path.startswith("/v1/library/"):
+                        with owner.plugin_runtime_service.mutation_guard(plugin_id):
+                            payload = payload or {}
+                            if set(payload) - {"data_policy"}:
+                                raise ApiRequestError(400, "Uninstall request contains unsupported fields.")
+                            data_policy = payload.get("data_policy", "retain")
+                            if not isinstance(data_policy, str) or data_policy not in {"retain", "delete"}:
+                                raise ApiRequestError(400, "'data_policy' must be 'retain' or 'delete'.")
+                            if data_policy == "delete" and owner.plugin_credential_store is None:
+                                try:
+                                    owner.plugin_credential_store = PluginCredentialStore(registry=owner.plugin_registry)
+                                except Exception:
+                                    owner.plugin_credential_store = None
+                            try:
+                                result = uninstall_plugin(
+                                    plugin_id, owner.plugin_root, owner.plugin_registry,
+                                    data_policy=data_policy,
+                                    config_store=owner.plugin_config_store,
+                                    credential_store=owner.plugin_credential_store,
+                                )
+                            except PluginUninstallError as exc:
+                                if exc.code == "not_registered":
+                                    raise ApiRequestError(404, str(exc), exc.code) from exc
+                                if exc.code in {"invalid_plugin_id", "invalid_data_policy"}:
+                                    raise ApiRequestError(400, str(exc), exc.code) from exc
+                                if exc.code in {
+                                    "plugin_manager_busy", "unsafe_managed_root", "unsafe_installation",
+                                    "unsafe_package_entry", "recovery_required",
+                                }:
+                                    raise ApiRequestError(409, str(exc), exc.code) from exc
+                                logger.exception("Plugin uninstall failed")
+                                raise ApiRequestError(500, str(exc), exc.code) from exc
+                            return {
+                                "data": {
+                                    "id": result.plugin_id,
+                                    "status": result.status,
+                                    "cleanup_pending": (
+                                        result.status == "removed_cleanup_pending"
+                                        or result.configuration_cleanup in {"pending", "failed"}
+                                        or result.credentials_cleanup in {"pending", "failed"}
+                                    ),
+                                    "cleanup_name": result.cleanup_path.name if result.cleanup_path else None,
+                                    "data_policy": result.data_policy,
+                                    "configuration_cleanup": result.configuration_cleanup,
+                                    "credentials_cleanup": result.credentials_cleanup,
+                                }
+                            }
+
+                    except PluginRuntimeError as exc:
+                        raise ApiRequestError(409, str(exc), exc.code) from exc                if path.startswith("/v1/library/"):
                     file_id = unquote(path[len("/v1/library/"):])
                     if not file_id or "/" in file_id:
                         raise ApiRequestError(400, "Invalid Library file ID.")
