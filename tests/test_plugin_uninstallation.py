@@ -245,9 +245,9 @@ def test_uninstall_omitted_policy_retains_data(tmp_path: Path):
     root, package, registry = _registered_package(tmp_path)
 
     class MustNotRun:
-        def delete_plugin_config(self, plugin_id):
+        def _delete_plugin_config_after_uninstall(self, plugin_id):
             raise AssertionError("configuration must be retained")
-        def delete_plugin_credentials(self, plugin_id):
+        def _delete_plugin_credentials_after_uninstall(self, plugin_id):
             raise AssertionError("credentials must be retained")
 
     result = uninstall_plugin(
