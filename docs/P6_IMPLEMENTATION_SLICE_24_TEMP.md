@@ -35,7 +35,7 @@ Slice 23 provides the enforcement primitives and concrete Linux launcher. Slice 
 - Added `PluginRuntimeService.from_application`, which constructs only the Linux Bubblewrap launcher when explicitly enabled. Unsupported platforms and initialization failures produce an unavailable service; no subprocess fallback exists.
 - Added disabled-by-default `[plugins]` configuration: `runtime_enabled`, private data/workspace directories, and an optional administrator-provided delegated cgroup root.
 - Wired the runtime service into `BetterVRAMdAPI`, with GET runtime overview/per-plugin status and POST start/stop routes. Route bodies cannot supply commands, paths, environment variables, or policy grants.
-- API shutdown closes the runtime service after request admission is closed and in-flight requests have drained.
+- API shutdown stops all plugin hosts after request admission is closed and in-flight requests have drained. The service remains reusable if the API object is restarted.
 - Added focused service and API tests for disabled defaults, fail-closed availability, restrictive policy, duplicate starts, failed initialization cleanup, safe status, route validation, and start/stop dispatch.
 
 ## Planned implementation
