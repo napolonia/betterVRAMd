@@ -1,0 +1,195 @@
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+
+from vramd.plugins.runtime_service import PluginRuntimeError, PluginRuntimeService
+from vramd.plugins.host import PluginProcessState
+from vramd.plugins.sandbox_policy import FilesystemAccess
+
+
+class FakeConnection:
+    def __init__(self, *, initialize_result=None):
+        self.initialize_result = initialize_result or {"protocolVersion": "1"}
+        self.requests = []
+        self.exit_code = None
+        self.closed = False
+        self.terminate_calls = 0
+        self.kill_calls = 0
+
+    @property
+    def pid(self):
+        return 7312
+
+    def request(self, method, params, *, timeout):
+        self.requests.append(method)
+        if method == "initialize":
+            return self.initialize_result
+        return {}
+
+    def notify(self, method, params=None):
+        pass
+
+    @property
+    def credential_channel(self):
+        return None
+
+    def poll(self):
+        return self.exit_code
+
+    def wait(self, *, timeout):
+        self.exit_code = 0
+        return 0
+
+    def terminate(self):
+        self.terminate_calls += 1
+
+    def kill(self):
+        self.kill_calls += 1
+
+    def close(self):
+        self.closed = True
+
+
+class FakeLauncher:
+    def __init__(self):
+        self.connections = []
+        self.launches = []
+
+    def launch(self, plugin_id, policy):
+        connection = FakeConnection()
+        self.connections.append(connection)
+        self.launches.append((plugin_id, policy))
+        return connection
+
+
+@pytest.fixture
+def launch_context():
+    return SimpleNamespace(
+        plugin_package="/managed/plugins/example.plugin",
+        plugin_data="/managed/data/example.plugin",
+        plugin_workspace="/managed/workspaces/example.plugin",
+    )
+
+
+def test_runtime_is_disabled_without_constructing_a_launcher():
+    service = PluginRuntimeService(enabled=False)
+
+    assert service.availability.enabled is False
+    assert service.availability.available is False
+    assert service.snapshot()["plugins"] == {}
+    with pytest.raises(PluginRuntimeError, match="disabled"):
+        service.start("example.plugin")
+
+
+def test_enabled_runtime_without_launcher_fails_closed():
+    service = PluginRuntimeService(enabled=True, unavailable_reason="No sandbox support.")
+
+    assert service.availability.enabled is True
+    assert service.availability.available is False
+    with pytest.raises(PluginRuntimeError) as error:
+        service.start("example.plugin")
+    assert error.value.code == "plugin_sandbox_unavailable"
+
+
+def test_start_builds_restrictive_policy_and_reports_only_safe_process_state(launch_context):
+    launcher = FakeLauncher()
+    service = PluginRuntimeService(
+        enabled=True,
+        resolver=lambda plugin_id: launch_context,
+        launcher=launcher,
+    )
+
+    result = service.start("example.plugin")
+
+    assert result == {
+        "plugin_id": "example.plugin",
+        "state": "running",
+        "pid": 7312,
+        "exit_code": None,
+        "failure": None,
+    }
+    plugin_id, policy = launcher.launches[0]
+    assert plugin_id == "example.plugin"
+    assert [(grant.path, grant.access) for grant in policy.filesystem] == [
+        (launch_context.plugin_package, FilesystemAccess.READ_ONLY),
+        (launch_context.plugin_data, FilesystemAccess.READ_WRITE),
+        (launch_context.plugin_workspace, FilesystemAccess.READ_WRITE),
+    ]
+    assert policy.network_access is False
+    assert policy.process_execution is False
+    assert policy.environment_variables == ()
+    assert "plugin_package" not in str(service.snapshot())
+
+
+def test_stop_and_close_reap_owned_plugin_hosts(launch_context):
+    launcher = FakeLauncher()
+    service = PluginRuntimeService(
+        enabled=True,
+        resolver=lambda plugin_id: launch_context,
+        launcher=launcher,
+    )
+    service.start("example.plugin")
+
+    result = service.stop("example.plugin")
+    assert result["state"] == PluginProcessState.STOPPED.value
+    assert launcher.connections[0].requests == ["initialize", "shutdown"]
+    assert launcher.connections[0].closed is True
+
+    service.start("example.plugin")
+    service.close()
+    assert launcher.connections[1].closed is True
+    assert service.availability.available is False
+    with pytest.raises(PluginRuntimeError):
+        service.start("example.plugin")
+
+
+def test_duplicate_start_is_rejected_without_second_process(launch_context):
+    launcher = FakeLauncher()
+    service = PluginRuntimeService(
+        enabled=True,
+        resolver=lambda plugin_id: launch_context,
+        launcher=launcher,
+    )
+    service.start("example.plugin")
+
+    with pytest.raises(PluginRuntimeError) as error:
+        service.start("example.plugin")
+
+    assert error.value.code == "plugin_already_active"
+    assert len(launcher.launches) == 1
+
+
+def test_invalid_plugin_identifier_is_rejected_before_resolver_or_launcher(launch_context):
+    launcher = FakeLauncher()
+    resolver_calls = []
+    service = PluginRuntimeService(
+        enabled=True,
+        resolver=lambda plugin_id: resolver_calls.append(plugin_id) or launch_context,
+        launcher=launcher,
+    )
+
+    with pytest.raises(PluginRuntimeError) as error:
+        service.start("../example")
+
+    assert error.value.code == "invalid_plugin_id"
+    assert resolver_calls == []
+    assert launcher.launches == []
+
+
+def test_resolver_or_handshake_failure_does_not_report_running(launch_context):
+    launcher = FakeLauncher()
+    service = PluginRuntimeService(
+        enabled=True,
+        resolver=lambda plugin_id: launch_context,
+        launcher=launcher,
+        policy_factory=lambda context: (_ for _ in ()).throw(RuntimeError("bad policy")),
+    )
+
+    with pytest.raises(PluginRuntimeError) as error:
+        service.start("example.plugin")
+
+    assert error.value.code == "plugin_start_failed"
+    assert service.status("example.plugin")["state"] == "stopped"
+    assert launcher.launches == []
