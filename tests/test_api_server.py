@@ -3759,3 +3759,37 @@ def test_plugin_api_rejects_unknown_uninstall_data_policy(api_server, tmp_path):
     assert status == 400
     assert (api.plugin_root / "sample.plugin").is_dir()
     assert api.plugin_registry.get_entry("sample.plugin") is not None
+
+
+
+def test_plugin_runtime_api_is_disabled_by_default(api_server):
+    _, api, base = api_server
+
+    status, runtime = request_json(base + "/v1/plugins/runtime")
+    assert status == 200
+    assert runtime["data"]["enabled"] is False
+    assert runtime["data"]["available"] is False
+    assert runtime["data"]["plugins"] == {}
+
+    status, error = request_json(
+        base + "/v1/plugins/sample.plugin/start", method="POST", payload={}
+    )
+    assert status == 503
+    assert error["error"]["code"] == "plugin_runtime_disabled"
+
+    status, state = request_json(base + "/v1/plugins/sample.plugin/runtime")
+    assert status == 200
+    assert state["data"]["state"] == "stopped"
+
+
+def test_plugin_runtime_api_rejects_start_options(api_server):
+    _, api, base = api_server
+
+    status, error = request_json(
+        base + "/v1/plugins/sample.plugin/start",
+        method="POST",
+        payload={"command": ["/bin/sh"]},
+    )
+
+    assert status == 400
+    assert error["error"]["code"] == "invalid_request"
