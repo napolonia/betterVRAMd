@@ -111,11 +111,11 @@ This is the working checklist for the major P6 tasks. Check items off when the w
 - [x] Implement ordinary per-plugin configuration storage. Slice 06 adds isolated JSON files outside the package/registry, strict bounded JSON validation, atomic writes, private permissions, safe path checks, and `GET`/`PUT /v1/plugins/{plugin_id}/config`. Configuration is retained when a plugin is uninstalled; this is ordinary non-secret configuration only, not credential storage. User validation: 16 configuration-store tests and 6 focused plugin API tests passed.
 - [x] Implement plugin configuration storage, safe package removal, and explicit retained-data choices. Slices 05, 06, and 08 cover package uninstall, ordinary configuration persistence, and post-uninstall retain/delete behavior respectively. Plugin package updates are complete in Slice 09 and preserve configuration/credentials; configuration schema/migration remains outstanding.
 - [ ] Implement the plugin process boundary and lifecycle management.
-- [ ] Complete component discovery, dependency resolution, and shared Integration lifecycle. Slices 11–12 provide the plugin host lifecycle contract and component dependency resolver; Slice 13 adds Integration instance selection and active-use tracking. Production process launch, sandbox enforcement, and actual connection lifecycle remain outstanding.
+- [ ] Complete component discovery, dependency resolution, and shared Integration lifecycle. Slices 11–12 provide the plugin host lifecycle contract and component dependency resolver; Slice 13 adds Integration instance selection and active-use tracking; Slice 14 adds persistent instance configuration and global/chat selection storage. Production process launch, sandbox enforcement, and actual connection lifecycle remain outstanding.
 - [ ] Implement the common betterVRAMd plugin contract for first-party and third-party plugins.
 
 ### Integrations and MCP
-- [ ] Complete the Integration abstraction and configuration/instance management. Slice 13 defines non-secret instance identity, selection, and shared-use tracking; persistence, configuration schemas/overlays, credentials binding, and connection adapters remain outstanding.
+- [ ] Complete the Integration abstraction and configuration/instance management. Slices 13–14 define non-secret instance identity, deterministic selection, shared-use tracking, persistence, and global/chat selection storage. Plugin-defined configuration schemas, per-chat configuration-value overlays, credential binding, and connection adapters remain outstanding.
 - [ ] Implement the native MCP backend adapter and server connection infrastructure.
 - [ ] Map MCP capabilities into betterVRAMd Integration and Tool definitions.
 - [ ] Implement direct HTTP/API and built-in Integration paths as needed by initial Tools.
@@ -575,6 +575,14 @@ Selection precedence is chat override, then global default, then automatic selec
 
 The thread-safe `IntegrationUsageTracker` counts active operation leases and blocks normal removal while an instance is held. A future runtime owner must acquire/release leases across every operation exit path and coordinate this guard with actual connection lifecycle.
 
-Implementation is in `vramd/plugins/integrations.py`, exported through `vramd.plugins`, with focused tests in `tests/test_plugin_integrations.py` and the implementation contract in `docs/P6_IMPLEMENTATION_SLICE_13_TEMP.md`. User-run validation is pending.
+Implementation is in `vramd/plugins/integrations.py`, exported through `vramd.plugins`, with focused tests in `tests/test_plugin_integrations.py` and the implementation contract in `docs/P6_IMPLEMENTATION_SLICE_13_TEMP.md`. User-run validation: `tests/test_plugin_integrations.py` — **13 passed in 0.12s**.
 
 This slice does not persist Integration instances or selections, implement configuration schemas/overlays, bind credentials, create external connections, provide MCP/direct-API/built-in adapters, or launch plugin code. Sandbox enforcement remains a prerequisite to any production plugin process launch.
+
+## Slice 14 implementation note — 2026-12-15
+
+Slice 14 adds the application-owned `IntegrationConfigStore` in `vramd.plugins.integration_config`. It persists Integration instances and non-secret configuration, global Tool-to-Integration defaults, and per-chat selection overrides in a strict, bounded, atomically replaced `integrations.json` file. The store validates instance records and selections against the caller's current component catalog. Secret-like configuration keys are rejected; credential references may be stored, but secret values remain in the native credential store.
+
+Removal prunes references to the removed instance and is coordinated with the usage tracker so a new operation cannot acquire a lease between the in-use check and removal. This is persistence/service logic only: no API/UI, plugin-defined config schema, field-level chat config merge, credential delivery, connection adapter, or plugin execution is added.
+
+Focused user validation is pending. See `docs/P6_IMPLEMENTATION_SLICE_14_TEMP.md`.
