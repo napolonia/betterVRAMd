@@ -272,7 +272,7 @@ class PluginProcessHost:
             if connection.poll() is not None:
                 self.refresh()
                 raise PluginHostError("Plugin process exited before action dispatch.")
-            return connection.request(
+            response = connection.request(
                 "tools/call",
                 {
                     "componentId": component_id,
@@ -281,6 +281,10 @@ class PluginProcessHost:
                 },
                 timeout=float(timeout),
             )
+            if connection.poll() is not None:
+                self.refresh()
+                raise PluginHostError("Plugin process exited during action invocation.")
+            return response
 
     def stop(self) -> None:
         """Request protocol shutdown, then escalate terminate -> kill if needed."""
