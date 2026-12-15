@@ -1668,9 +1668,13 @@ class BetterVRAMdAPI:
                         handle = self._chat_continuations.create(
                             conversation_id, continuation_snapshot
                         )
-                        self._bind_chat_continuation(
-                            approval_id, event_id, handle
-                        )
+                        try:
+                            self._bind_chat_continuation(
+                                approval_id, event_id, handle
+                            )
+                        except Exception:
+                            self._chat_continuations.discard(handle)
+                            raise
                     except (ValueError, RuntimeError):
                         logger.exception(
                             "Could not preserve paused Tool continuation for event %s",
