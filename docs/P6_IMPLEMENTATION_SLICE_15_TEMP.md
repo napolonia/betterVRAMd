@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 15: Integration Configuration Schemas
 
-**Status:** Implemented; awaiting user validation  
+**Status:** Complete; implemented, user-validated, and reconciled  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 14, Persistent Integration Configuration  
 **Master design:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -67,9 +67,10 @@ The focused tests cover valid and invalid Draft 2020-12 schemas, backward compat
 - [x] Validate Integration configuration values against declared schemas.
 - [x] Export schema validation APIs.
 - [x] Declare the JSON Schema dependency.
-- [ ] User-run focused validation.
-- [ ] Reconcile the implementation with the master design.
+- [x] User-run focused validation: 49 passed in 0.40s.
+- [x] Reconcile the implementation with the master design.
 
 ## 7. Changelog
 
 - 2026-12-15: Added Draft 2020-12 Integration configuration schema declarations and configuration-value validation.
+- 2026-12-15: User validation passed: `tests/test_plugin_config_schema.py tests/test_plugin_manifest.py` — **49 passed in 0.40s**. Master design reconciliation completed.
