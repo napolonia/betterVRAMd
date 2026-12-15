@@ -274,7 +274,7 @@ class PluginConfigStore:
                         pass
         return dict(normalized)
 
-    def delete_plugin_config(self, plugin_id: str) -> bool:
+    def _delete_plugin_config_after_uninstall(self, plugin_id: str) -> bool:
         """Delete one plugin's ordinary config after uninstall has committed.
 
         This internal cleanup deliberately works after registry removal. It
