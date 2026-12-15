@@ -66,9 +66,9 @@ No PATCH/merge semantics in this slice. Full replacement avoids ambiguous partia
 
 Credentials are explicitly out of scope for this store.
 
-- Never persist passwords, API keys, access/refresh tokens, private keys, or other credentials in `config.json`.
-- Do not provide a plaintext fallback or a credential field in these API routes.
-- Do not assume that a value is safe merely because its key is not named `password` or `token`; the caller must treat this API as non-secret configuration only.
+- This store has no credential-specific field, operation, or secure-store fallback.
+- The generic JSON object cannot reliably identify arbitrary secret material. Therefore the API contract requires callers to submit ordinary non-secret settings only. The store does not claim to detect or sanitize secrets embedded in arbitrary values.
+- A future secure credential service will expose opaque secret references to ordinary configuration while keeping secret material in the native secure store.
 - A future credential service will expose opaque secret references to ordinary configuration while keeping secret material in the native secure store.
 - If a future secure store is unavailable, credential operations must fail closed rather than fall back to ordinary files.
 - Credential retention/deletion on plugin uninstall remains a separate explicit user choice, as already agreed in the master design.
@@ -110,7 +110,7 @@ Credentials are explicitly out of scope for this store.
 - [x] Configuration is stored outside the installed package and registry.
 - [x] Corrupt/unsafe files are reported, not silently reset.
 - [x] Failed writes preserve the previous file.
-- [x] Credentials are outside the store/API contract; the API exposes only generic ordinary configuration and performs no credential operations.
+- [x] No credential-specific fields, operations, or plaintext credential fallback are exposed. The generic JSON contract cannot reliably classify arbitrary values as secrets, so callers must not submit credential material.
 - [x] Uninstall leaves configuration untouched.
 - [x] No plugin code is imported, activated, launched, or executed.
 - [ ] Focused user-run tests pass.
