@@ -67,6 +67,11 @@ class PluginProcessConnection(Protocol):
         ...
 
     @property
+    def process_may_be_alive(self) -> bool:
+        """Whether the OS process may still exist, including failed cleanup."""
+        return self._process_may_be_alive
+
+    @property
     def credential_channel(self) -> PrivatePluginCredentialChannel | None:
         """Launcher-created process-bound channel, if the sandbox provides one."""
         ...
@@ -140,6 +145,7 @@ class PluginProcessHost:
         self._state = PluginProcessState.STOPPED
         self._exit_code: int | None = None
         self._failure: str | None = None
+        self._process_may_be_alive = False
 
     @property
     def state(self) -> PluginProcessState:
@@ -178,6 +184,7 @@ class PluginProcessHost:
             code = self._connection.poll()
             if code is not None:
                 self._exit_code = code
+                self._process_may_be_alive = False
                 self._state = (
                     PluginProcessState.EXITED if code == 0 else PluginProcessState.FAILED
                 )
@@ -197,11 +204,14 @@ class PluginProcessHost:
         self._state = PluginProcessState.STARTING
         self._failure = None
         self._exit_code = None
+        self._process_may_be_alive = False
         connection: PluginProcessConnection | None = None
         try:
             connection = self._launcher.launch(self.plugin_id, self.sandbox_policy)
             self._connection = connection
+            self._process_may_be_alive = True
             if connection.poll() is not None:
+                self._process_may_be_alive = False
                 raise PluginStartupError("Plugin process exited before initialization.")
             result = connection.request(
                 "initialize",
@@ -239,6 +249,7 @@ class PluginProcessHost:
             return
         if connection.poll() is not None:
             self._exit_code = connection.poll()
+            self._process_may_be_alive = False
             self._state = (
                 PluginProcessState.EXITED if self._exit_code == 0 else PluginProcessState.FAILED
             )
@@ -254,6 +265,7 @@ class PluginProcessHost:
 
         try:
             self._exit_code = connection.wait(timeout=self.shutdown_timeout)
+            self._process_may_be_alive = False
             self._state = PluginProcessState.STOPPED if self._exit_code == 0 else PluginProcessState.FAILED
             self._close_connection()
             if shutdown_error is not None:
@@ -267,6 +279,7 @@ class PluginProcessHost:
         try:
             connection.terminate()
             self._exit_code = connection.wait(timeout=self.force_timeout)
+            self._process_may_be_alive = False
             self._state = PluginProcessState.STOPPED if self._exit_code == 0 else PluginProcessState.FAILED
             self._close_connection()
             return
@@ -278,6 +291,7 @@ class PluginProcessHost:
         try:
             connection.kill()
             self._exit_code = connection.wait(timeout=self.force_timeout)
+            self._process_may_be_alive = False
             self._state = PluginProcessState.STOPPED if self._exit_code == 0 else PluginProcessState.FAILED
             self._close_connection()
         except Exception as exc:
@@ -300,6 +314,7 @@ class PluginProcessHost:
                     connection.kill()
                     exit_code = connection.wait(timeout=self.force_timeout)
             self._exit_code = exit_code
+            self._process_may_be_alive = False
         except Exception:
             self._failure = (self._failure or "startup failed") + "; process cleanup failed"
         finally:
