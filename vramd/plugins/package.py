@@ -481,6 +481,24 @@ def _read_and_validate_members(
             manifest_issues=exc.issues,
         ) from exc
 
+    runtime = manifest.get("runtime")
+    if runtime is not None:
+        entrypoint = runtime["entrypoint"]
+        inventory = {item.path: item for item in files}
+        entrypoint_file = inventory.get(entrypoint)
+        if entrypoint_file is None:
+            raise PackageInspectionError(
+                "runtime_entrypoint_missing",
+                "declared runtime entrypoint is not a regular file in the package",
+                member=entrypoint,
+            )
+        if entrypoint_file.size == 0:
+            raise PackageInspectionError(
+                "runtime_entrypoint_empty",
+                "declared runtime entrypoint must not be empty",
+                member=entrypoint,
+            )
+
     files.sort(key=lambda item: item.path)
     return PackageInspectionResult(manifest=manifest, files=tuple(files))
 
