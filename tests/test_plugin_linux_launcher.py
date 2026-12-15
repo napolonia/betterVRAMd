@@ -40,7 +40,7 @@ def test_spawn_transaction_authenticates_kernel_sender_when_status_pid_is_superv
     source = (
         "import json, os, socket, sys; "
         "endpoint = socket.socket(fileno=int(sys.argv[1])); "
-        "os.write(int(sys.argv[2]), b'{\\\"child-pid\\\":1}\\\\n'); "
+        "os.write(int(sys.argv[2]), b'{\\\"child-pid\\\":1}\\n'); "
         "endpoint.sendmsg([b'BVRCH1\\x00example.plugin']); "
     )
 
