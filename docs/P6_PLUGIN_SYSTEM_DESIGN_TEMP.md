@@ -711,10 +711,15 @@ User-run validation on 2026-12-15: `tests/test_plugin_integration_config.py test
 - This validates the standalone Landlock primitive, not a complete sandbox. It is not connected to a plugin launcher. Seccomp application, filesystem namespace construction, resource limits, process supervision, private credential IPC, and integrated OS-denial/cleanup acceptance tests remain outstanding. No weaker fallback is permitted.
 
 
-### Slice 23 implementation update: initial seccomp primitive (awaiting validation)
+### Slice 23 implementation update: seccomp primitive (user-validated)
 
 - Added `vramd/plugins/seccomp.py` using the system libseccomp library. The filter denies dangerous kernel interfaces including ptrace, mount/namespace changes, kernel module operations, BPF, key-management calls, userfaultfd, perf events, and io_uring.
 - When `network_access` is false, socket and network syscalls are denied. When `process_execution` is false, fork/vfork/exec syscalls are denied, `clone3` returns ENOSYS to permit compatible thread-runtime fallback, and `clone` is denied unless `CLONE_THREAD` is set. Explicitly granted capabilities are not blocked by these policy-specific rules.
 - Filter installation requires a single-threaded bootstrap, enables `no_new_privs`, requests libseccomp thread synchronization, and fails closed if setup or loading fails. The filter is default-allow with explicit capability denials; it is not a syscall allowlist and must be paired with the independently enforced Bubblewrap, Landlock, and resource boundaries.
-- Added subprocess tests in `tests/test_plugin_seccomp.py` for denied network and process creation, permitted thread creation, and explicitly enabled network/process capabilities. User validation is pending.
+- Added subprocess tests in `tests/test_plugin_seccomp.py` for denied network and process creation, permitted thread creation, and explicitly enabled network/process capabilities. User-run validation on 2026-12-15: `.venv/bin/python -m pytest tests/test_plugin_seccomp.py tests/test_plugin_landlock.py tests/test_plugin_linux_sandbox.py -q` — **38 passed in 0.93s**.
 - This is not integrated into a process launcher and does not authorize plugin execution.
+
+
+### Slice 23 reconciliation: seccomp user validation
+
+The standalone seccomp enforcement primitive is now user-validated alongside the Landlock primitive and Linux capability probe. The focused combined test command completed with **38 passed in 0.93s**. The tests exercise actual subprocess denial of network and process creation, allow explicitly granted capabilities, and confirm ordinary thread creation still works under the process-creation restriction. Seccomp remains a standalone primitive, not integrated into a production plugin launcher. Bubblewrap filesystem namespace construction, resource limits, process supervision, private credential IPC, and integrated OS-denial/cleanup acceptance tests remain outstanding.
