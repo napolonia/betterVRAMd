@@ -304,3 +304,17 @@ def test_rejects_symlinked_store_file(tmp_path: Path):
     with pytest.raises(IntegrationConfigError) as error:
         store.list_instances(setup_catalog()[0])
     assert error.value.code == "unsafe_store_file"
+
+def test_removed_instance_cannot_be_acquired_until_recreated(tmp_path: Path):
+    catalog, _, integration_ref = setup_catalog()
+    store = IntegrationConfigStore(tmp_path / "integrations.json")
+    ref = instance_ref(integration_ref, "primary")
+    store.put_instance(catalog, ref, "web.search")
+    assert store.remove_instance(ref) is True
+
+    with pytest.raises(Exception, match="has been removed"):
+        store.usage_tracker.acquire(ref)
+
+    store.put_instance(catalog, ref, "web.search")
+    store.usage_tracker.acquire(ref)
+    assert store.usage_tracker.usage_count(ref) == 1
