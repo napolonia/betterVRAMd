@@ -364,14 +364,73 @@ class LlamaCppBackend(InferenceBackend):
                 raise TypeError("Each message must be a mapping.")
             role = message.get("role")
             content = message.get("content")
-            if role not in {"system", "developer", "user", "assistant"}:
+            if role not in {"system", "developer", "user", "assistant", "tool"}:
                 raise ValueError(f"Unsupported chat role: {role!r}")
+            if role == "tool":
+                tool_call_id = message.get("tool_call_id")
+                if not isinstance(tool_call_id, str) or not tool_call_id or len(tool_call_id) > 128:
+                    raise ValueError("Tool messages require a valid tool_call_id.")
+                if not isinstance(content, str) or not content:
+                    raise ValueError("Tool messages require non-empty text content.")
+                normalized.append({
+                    "role": "tool",
+                    "tool_call_id": tool_call_id,
+                    "content": content,
+                })
+                continue
+            if role == "assistant" and "tool_calls" in message:
+                tool_calls = message.get("tool_calls")
+                if (
+                    not isinstance(tool_calls, Sequence)
+                    or isinstance(tool_calls, (str, bytes))
+                    or not tool_calls
+                    or len(tool_calls) > 16
+                    or content not in (None, "")
+                ):
+                    raise ValueError("Assistant Tool-call messages are invalid.")
+                normalized_calls = []
+                seen_call_ids = set()
+                for call in tool_calls:
+                    function = call.get("function") if isinstance(call, Mapping) else None
+                    call_id = call.get("id") if isinstance(call, Mapping) else None
+                    if (
+                        not isinstance(call_id, str)
+                        or not call_id
+                        or len(call_id) > 128
+                        or call_id in seen_call_ids
+                        or not isinstance(call, Mapping)
+                        or call.get("type") != "function"
+                        or not isinstance(function, Mapping)
+                        or not isinstance(function.get("name"), str)
+                        or not function["name"]
+                        or not isinstance(function.get("arguments"), str)
+                        or len(function["arguments"].encode("utf-8")) > 256 * 1024
+                    ):
+                        raise ValueError("Assistant Tool-call messages contain an invalid function call.")
+                    seen_call_ids.add(call_id)
+                    normalized_calls.append({
+                        "id": call_id,
+                        "type": "function",
+                        "function": {
+                            "name": function["name"],
+                            "arguments": function["arguments"],
+                        },
+                    })
+                normalized.append({
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": normalized_calls,
+                })
+                continue
             normalized_content = normalize_message_content(content)
             if not isinstance(normalized_content, str) and role != "user":
                 raise ValueError("Multimodal content parts are supported only in user messages.")
             normalized.append({"role": role, "content": normalized_content})
 
-        if any(message_contains_images(item["content"]) for item in normalized):
+        if any(
+            item["content"] is not None and message_contains_images(item["content"])
+            for item in normalized
+        ):
             return self._generate_multimodal_messages(
                 normalized,
                 max_tokens=max_tokens,
@@ -391,14 +450,18 @@ class LlamaCppBackend(InferenceBackend):
 
         if on_diagnostic is not None:
             raise ValueError("Worker diagnostics are only supported for image-bearing requests.")
-        if any(not isinstance(item["content"], str) for item in normalized):
+        if any(
+            not isinstance(item["content"], str)
+            and not (item["role"] == "assistant" and "tool_calls" in item)
+            for item in normalized
+        ):
             raise ValueError("Typed content parts must include a supported image.")
 
         system_messages = [
             item for item in normalized
             if item["role"] in {"system", "developer"}
         ]
-        turns: list[list[dict[str, str]]] = []
+        turns: list[list[dict[str, Any]]] = []
         for item in normalized:
             if item["role"] in {"system", "developer"}:
                 continue
