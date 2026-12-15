@@ -25,7 +25,7 @@ from vramd.inference.base import InferenceCancelledError, InferenceResult
 from vramd.core.scheduler import InferenceRequest, RequestStatus
 from vramd.db import ConversationDatabase
 from vramd.plugins import PluginConfigStore, PluginRegistry
-from vramd.plugins.runtime_service import PluginRuntimeError
+from vramd.plugins.runtime_service import PluginRuntimeServiceError
 
 
 class FakeManager:
@@ -3843,7 +3843,7 @@ def test_plugin_package_mutations_are_blocked_while_runtime_is_active(api_server
     class ActiveRuntimeStub:
         @contextmanager
         def mutation_guard(self, plugin_id):
-            raise PluginRuntimeError(
+            raise PluginRuntimeServiceError(
                 "Stop the plugin before changing its installed package.",
                 code="plugin_active",
             )
