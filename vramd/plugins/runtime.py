@@ -61,10 +61,28 @@ def resolve_plugin_launch_spec(
         interpreter_input = Path(python_executable)
         if not interpreter_input.is_absolute():
             raise PluginRuntimeError("Application Python interpreter path must be absolute.")
-        interpreter = interpreter_input.resolve(strict=True)
-        interpreter_info = interpreter.stat()
-        if not stat.S_ISREG(interpreter_info.st_mode) or not os.access(interpreter, os.X_OK):
+        if ".." in interpreter_input.parts:
+            raise PluginRuntimeError("Application Python interpreter path cannot contain traversal components.")
+
+        # Preserve the application-supplied path. In a virtual environment,
+        # bin/python is commonly a symlink to the base interpreter. Executing
+        # through that venv path is what lets Python discover pyvenv.cfg and
+        # use the application's isolated site-packages. Resolve only to verify
+        # the actual executable target, not to replace the launch path.
+        current = Path(interpreter_input.anchor)
+        for part in interpreter_input.parts[1:-1]:
+            current = current / part
+            info = current.lstat()
+            if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+                raise PluginRuntimeError(
+                    "Application Python interpreter parent path must contain only real directories."
+                )
+        interpreter_target = interpreter_input.resolve(strict=True)
+        interpreter_info = interpreter_target.stat()
+        if not stat.S_ISREG(interpreter_info.st_mode) or not os.access(interpreter_target, os.X_OK):
             raise PluginRuntimeError("Application Python interpreter is not an executable file.")
+        if not (stat.S_ISREG(interpreter_input.lstat().st_mode) or interpreter_input.is_symlink()):
+            raise PluginRuntimeError("Application Python interpreter path is not a regular executable.")
 
         relative = PurePosixPath(runtime["entrypoint"])
         if relative.is_absolute() or any(part in ("", ".", "..") for part in relative.parts):
@@ -88,8 +106,8 @@ def resolve_plugin_launch_spec(
         raise PluginRuntimeError(f"Could not safely resolve plugin runtime: {exc}") from exc
 
     return PluginLaunchSpec(
-        executable=str(interpreter),
-        argv=(str(interpreter), "-I", "-B", str(entrypoint)),
+        executable=str(interpreter_input),
+        argv=(str(interpreter_input), "-I", "-B", str(entrypoint)),
         cwd=str(root),
         entrypoint=str(entrypoint),
     )
