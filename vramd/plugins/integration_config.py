@@ -459,7 +459,16 @@ class IntegrationConfigStore:
             raise IntegrationConfigError("invalid_chat_id", "Chat identifier is invalid.")
         with self._lock:
             data = self._read()
-            stored = [self._instance_record(item).instance for item in data["instances"]]
+            records = [self._instance_record(item) for item in data["instances"]]
+            selected_record = next((item for item in records if item.instance.ref == instance), None)
+            resolution = catalog.get(integration)
+            schema = resolution.component.config_schema if resolution is not None else None
+            if selected_record is not None and schema is not None:
+                try:
+                    validate_integration_config(schema, selected_record.config)
+                except ConfigSchemaError as exc:
+                    raise IntegrationConfigError("config_schema_invalid", str(exc)) from exc
+            stored = [item.instance for item in records]
             try:
                 resolved = resolve_integration_selection(
                     catalog, stored, tool=tool, integration=integration,
