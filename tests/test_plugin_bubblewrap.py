@@ -274,3 +274,19 @@ def test_bubblewrap_rejects_limits_requiring_cgroup_v2(tmp_path, limits):
             plugin_package=package, plugin_data=data, plugin_workspace=workspace,
         )
 
+
+
+def test_bubblewrap_accepts_cgroup_dependent_limits_only_when_enforced(tmp_path):
+    from vramd.plugins.sandbox_policy import SandboxResourceLimits
+
+    runtime, package, data, workspace, policy, launch = _fixture(tmp_path)
+    limited = SandboxPolicy(
+        filesystem=policy.filesystem,
+        resource_limits=SandboxResourceLimits(memory_bytes=1024 * 1024, process_count=8),
+    )
+    command = build_bubblewrap_command(
+        "/usr/bin/bwrap", launch, limited, runtime_roots=(runtime,),
+        plugin_package=package, plugin_data=data, plugin_workspace=workspace,
+        cgroup_enforced=True,
+    )
+    assert command[0] == "/usr/bin/bwrap"
