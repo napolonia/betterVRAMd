@@ -179,8 +179,9 @@ class FakeManager:
         self.cancelled = request_id
         return getattr(self, "cancel_outcome", None)
 
-    def retry_request(self, request_id, on_submitted=None):
+    def retry_request(self, request_id, on_submitted=None, tools=None):
         self.retried = request_id
+        self.retried_tools = tools
         request = SimpleNamespace(
             request_id=88,
             model_name="demo",
