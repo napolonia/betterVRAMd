@@ -73,6 +73,7 @@ def build_bubblewrap_command(
     environment: Mapping[str, str] | None = None,
     credential_fd: int | None = None,
     bootstrap_argv: Sequence[str] | None = None,
+    cgroup_enforced: bool = False,
 ) -> tuple[str, ...]:
     """Build a minimal Bubblewrap argv for a resolved plugin launch.
 
@@ -87,12 +88,14 @@ def build_bubblewrap_command(
         raise TypeError("policy must be a SandboxPolicy.")
     if any((policy.system_information, policy.device_access, policy.clipboard_access, policy.desktop_automation)):
         raise BubblewrapError("Requested system/device/clipboard/desktop capabilities are not supported by this Linux namespace builder.")
+    if type(cgroup_enforced) is not bool:
+        raise BubblewrapError("cgroup_enforced must be a boolean.")
     limits = policy.resource_limits
     # Bubblewrap applies these rlimits to the sandbox process before executing
     # the trusted bootstrap. Memory and process-count caps need cgroup v2:
     # RLIMIT_AS is virtual address space, not a reliable memory cap, and
     # RLIMIT_NPROC is per-UID rather than per-plugin.
-    if limits.memory_bytes is not None or limits.process_count is not None:
+    if (limits.memory_bytes is not None or limits.process_count is not None) and not cgroup_enforced:
         raise BubblewrapError(
             "Configured resource limits for memory and process-count require delegated cgroup v2 enforcement and are not yet supported."
         )
