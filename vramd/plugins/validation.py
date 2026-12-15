@@ -129,7 +129,7 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
 
     runtime = root.get("runtime")
     normalized_runtime: dict[str, str] | None = None
-    if runtime is not None:
+    if "runtime" in root:
         if not isinstance(runtime, dict):
             issues.append(ManifestIssue("$.runtime", "must be an object"))
         else:
