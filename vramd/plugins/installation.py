@@ -1,14 +1,20 @@
-"""Contracts for installing validated local plugin packages.
+"""Safe local installation of validated plugin package contents.
 
-Installation materializes package data only. It never imports, launches, or
-executes plugin code and does not mutate the plugin catalog.
+This module is deliberately filesystem-only. It does not register, enable,
+import, launch, or execute installed plugin code.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
+import stat
+import tempfile
 from pathlib import Path
 
 from .package import PackageFile
+
+
+_STAGE_PREFIX = ".bvrplugin-staging-"
 
 
 class PackageInstallationError(ValueError):
@@ -51,6 +57,79 @@ class PackageInstallationResult:
     plugin_version: str
     install_dir: Path
     files: tuple[PackageFile, ...]
+
+
+def _is_reparse_point(info: os.stat_result) -> bool:
+    """Return whether metadata identifies a symlink or Windows reparse point."""
+    if stat.S_ISLNK(info.st_mode):
+        return True
+    attributes = getattr(info, "st_file_attributes", 0)
+    reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    return bool(attributes & reparse_flag)
+
+
+def _ensure_managed_root(path: str | os.PathLike[str]) -> Path:
+    """Create and validate the managed root without accepting a linked root."""
+    try:
+        root = Path(path).expanduser().absolute()
+    except (OSError, TypeError, ValueError) as exc:
+        raise PackageInstallationError(
+            "invalid_managed_root", f"managed plugin root is not a valid path: {exc}"
+        ) from exc
+
+    try:
+        root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        info = root.lstat()
+    except OSError as exc:
+        raise PackageInstallationError(
+            "managed_root_unavailable",
+            f"managed plugin root could not be created or inspected: {exc}",
+        ) from exc
+
+    if _is_reparse_point(info) or not stat.S_ISDIR(info.st_mode):
+        raise PackageInstallationError(
+            "unsafe_managed_root",
+            "managed plugin root must be a real directory, not a link or reparse point",
+        )
+
+    if os.name == "posix":
+        try:
+            os.chmod(root, 0o700)
+        except OSError as exc:
+            raise PackageInstallationError(
+                "managed_root_unavailable",
+                f"managed plugin root permissions could not be secured: {exc}",
+            ) from exc
+    return root
+
+
+def _create_staging_directory(managed_root: Path) -> Path:
+    """Create a private staging directory directly beneath the managed root."""
+    try:
+        staging = Path(tempfile.mkdtemp(prefix=_STAGE_PREFIX, dir=managed_root))
+        info = staging.lstat()
+    except OSError as exc:
+        raise PackageInstallationError(
+            "staging_unavailable", f"could not create a plugin staging directory: {exc}"
+        ) from exc
+
+    if _is_reparse_point(info) or not stat.S_ISDIR(info.st_mode):
+        raise PackageInstallationError(
+            "unsafe_staging_directory", "created staging path is not a real directory"
+        )
+    if os.name == "posix":
+        try:
+            os.chmod(staging, 0o700)
+        except OSError as exc:
+            try:
+                staging.rmdir()
+            except OSError:
+                pass
+            raise PackageInstallationError(
+                "staging_unavailable",
+                f"staging directory permissions could not be secured: {exc}",
+            ) from exc
+    return staging
 
 
 __all__ = ["PackageInstallationError", "PackageInstallationResult"]
