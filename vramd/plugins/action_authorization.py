@@ -107,7 +107,7 @@ class ActionApprovalStore:
             return row is not None and row["permission_fingerprint"] == fingerprint
 
     def remember(self, pending: _Pending) -> None:
-        with self._lock, self._connect() as db:
+        with self._lock, closing(self._connect()) as db:
             db.execute("""
                 INSERT INTO plugin_action_approvals VALUES (?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(plugin_id, component_id, action_id, scope_type, scope_id)
@@ -118,7 +118,7 @@ class ActionApprovalStore:
 
     def revoke(self, plugin_id: str, component_id: str, action_id: str,
                scope_type: str, scope_id: str) -> bool:
-        with self._lock, self._connect() as db:
+        with self._lock, closing(self._connect()) as db:
             cur = db.execute("""
                 DELETE FROM plugin_action_approvals
                 WHERE plugin_id=? AND component_id=? AND action_id=?
@@ -129,7 +129,7 @@ class ActionApprovalStore:
     def list_for_scope(self, scope_type: str, scope_id: str) -> list[dict[str, Any]]:
         if scope_type not in _SCOPE_TYPES or not isinstance(scope_id, str) or not _IDENTIFIER.fullmatch(scope_id):
             raise ValueError("Invalid approval scope.")
-        with self._lock, self._connect() as db:
+        with self._lock, closing(self._connect()) as db:
             rows = db.execute("""
                 SELECT plugin_id, component_id, action_id, created_at
                 FROM plugin_action_approvals WHERE scope_type=? AND scope_id=?
