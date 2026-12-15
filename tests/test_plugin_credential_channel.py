@@ -106,6 +106,20 @@ def test_delivery_sends_once_to_exact_plugin_process_then_closes_bundle_and_chan
         (FakePrivateChannel(pid=9999), 4242),
     ],
 )
+def test_process_scoped_channel_accepts_multiple_deliveries_until_host_closes_it():
+    channel = FakePrivateChannel()
+
+    first = bundle({"api_token": b"first"})
+    deliver_integration_credentials(first, channel, expected_pid=4242)
+    second = bundle({"api_token": b"second"})
+    deliver_integration_credentials(second, channel, expected_pid=4242)
+
+    assert len(channel.frames) == 2
+    assert decode_credential_frame(channel.frames[0][0])[3] == {"api_token": b"first"}
+    assert decode_credential_frame(channel.frames[1][0])[3] == {"api_token": b"second"}
+    assert channel.close_calls == 0
+
+
 def test_delivery_rejects_wrong_plugin_or_process_and_destroys_material(channel, expected_pid):
     credentials = bundle()
 
