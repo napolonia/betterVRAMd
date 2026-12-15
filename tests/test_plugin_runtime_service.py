@@ -418,7 +418,7 @@ def test_invoke_action_rejects_unknown_component_and_action_before_rpc(launch_co
     with pytest.raises(PluginRuntimeServiceError) as action_error:
         service.invoke_action("example.plugin", "search", "missing", {"query": "x"})
     assert action_error.value.code == "unknown_plugin_action"
-    assert [item[0] for item in connection.requests] == ["initialize"]
+    assert connection.requests == ["initialize"]
 
 
 def test_invoke_action_rejects_arguments_outside_installed_schema(launch_context):
