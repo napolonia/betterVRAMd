@@ -105,8 +105,7 @@ This is the working checklist for the major P6 tasks. Check items off when the w
 - [ ] Review and approve the overall P6 design before implementation.
 
 ### Plugin foundation
-- [x] Define and implement the plugin package format and manifest validation. Manifest v1 and safe, non-extracting `.bvrplugin` inspection are complete in Slices 01–02; local installation remains a separate task.
-- [ ] Implement local package installation into the managed plugin directory.
+- [x] Define and implement the plugin package format, manifest validation, safe inspection, and local installation. Manifest v1, non-extracting `.bvrplugin` inspection, and staged installation into the managed plugin directory are complete in Slices 01–03.
 - [ ] Implement plugin configuration, update, removal, and retained-data choices.
 - [ ] Implement the plugin process boundary and lifecycle management.
 - [ ] Implement component discovery, dependency resolution, and shared Integration lifecycle.
@@ -447,3 +446,10 @@ _To be agreed during discussion._
 P6 Slice 02 has been reconciled with the master design. The local package contract is now defined through manifest v1 (Slice 01) and the ZIP-based `.bvrplugin` inspection implementation (Slice 02). The inspector validates the archive and every regular member without extraction, validates the root manifest through the Slice 01 parser, and returns a deterministic inventory. User-run focused validation passed: `tests/test_plugin_package.py`, `tests/test_plugin_manifest.py`, and `tests/test_plugin_catalog.py` — **68 passed in 0.30s**.
 
 This reconciliation does not mark installation or runtime work complete. Local installation into the managed plugin directory, atomic destination handling, process isolation, component discovery/lifecycle, Integration selection, action argument/result contracts, permissions/sandbox enforcement, and end-to-end chat execution remain separate design or implementation work. Signing, provenance, online distribution, and manifest-declared payload hashes remain deferred.
+
+
+## Slice reconciliation — 2026-12-15
+
+P6 Slice 03 has been reconciled with the master design. Local package installation is implemented through `install_package(source_path, managed_root)`: it revalidates the package from one open source handle, materializes only the inspected inventory into a private staging directory, checks written sizes and CRC-32 values, serializes cooperating installers with a per-root exclusive lock, and commits by same-volume directory rename. Existing plugin IDs are rejected; failed installs clean up only their own staging directory and lock. The original package remains untouched. The installer is filesystem-only and does not register, enable, import, launch, or execute plugin code. `default_plugin_root()` supplies Windows LocalAppData and Linux XDG data locations. User-run focused validation passed: installer, package, manifest, and catalog tests — **75 passed in 0.49s**.
+
+This completes local package installation only. Plugin configuration, updates/removal, process isolation and lifecycle, component discovery/dependency resolution, Integration/MCP infrastructure, permissions/sandbox enforcement, Toolbox UI, and end-to-end chat execution remain outstanding. Cross-platform behavior beyond the user's current test environment still requires validation. Package signing, provenance, online distribution, and manifest-declared payload hashes remain deferred.
