@@ -580,6 +580,8 @@ class IntegrationConfigStore:
             # Credential references are plugin-scoped. An Integration can only
             # consume credentials owned by the plugin that declares it.
             updated_bindings = dict(current.credential_bindings)
+            if name not in updated_bindings and len(updated_bindings) >= 64:
+                raise IntegrationConfigError("too_many_credential_bindings", "Integration credential binding limit exceeded.")
             updated_bindings[name] = credential_reference
             updated = StoredIntegrationInstance(
                 current.instance, current.config,
