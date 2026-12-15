@@ -23,6 +23,7 @@ from .integrations import (
     IntegrationError,
     IntegrationInstance,
     IntegrationInstanceRef,
+    IntegrationSelection,
     IntegrationUsageTracker,
     resolve_integration_selection,
 )
@@ -540,12 +541,30 @@ class IntegrationConfigStore:
                         chat_ref = _instance_ref(item.get("instance"))
                         break
             try:
-                return resolve_integration_selection(
+                result = resolve_integration_selection(
                     catalog, stored, tool=tool, integration=integration,
                     global_selection=global_ref, chat_override=chat_ref,
                 )
             except IntegrationError as exc:
                 raise IntegrationConfigError("selection_resolution_failed", str(exc)) from exc
+            if result.selected is not None:
+                selected_record = next(
+                    (self._instance_record(item) for item in data["instances"]
+                     if _instance_ref(item["ref"]) == result.selected),
+                    None,
+                )
+                resolution = catalog.get(result.selected.component)
+                schema = resolution.component.config_schema if resolution is not None else None
+                if selected_record is not None and schema is not None:
+                    try:
+                        validate_integration_config(schema, selected_record.config)
+                    except ConfigSchemaError:
+                        return IntegrationSelection(
+                            tool, integration, "unavailable",
+                            candidates=result.candidates, source=result.source,
+                            error="configuration_invalid",
+                        )
+            return result
 
 
 __all__ = [
