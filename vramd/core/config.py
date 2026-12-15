@@ -33,6 +33,10 @@ class VRAMdConfig(BaseModel):
     conversation_database_file: Path = Path.home() / ".local/share/vramd/conversations.sqlite3"
     attachment_directory: Path = Path.home() / ".local/share/vramd/attachments"
     library_directory: Path = Path.home() / ".local/share/vramd/library"
+    plugin_data_directory: Path = Path.home() / ".local/share/vramd/plugin-data"
+    plugin_workspace_directory: Path = Path.home() / ".local/share/vramd/plugin-workspaces"
+    plugin_cgroup_root: Path | None = None
+    plugin_runtime_enabled: bool = False
     runtime_directory: Path = Path("/tmp/vramd")
     config_directory: Path = PROJECT_ROOT / "config"
     llama_cpp_directory: Path = Path.home() / "llama.cpp"
@@ -118,7 +122,7 @@ class VRAMdConfig(BaseModel):
 
     @field_validator(
         "project_root", "model_directory", "cache_directory",
-        "log_directory", "registry_file", "conversation_database_file", "attachment_directory", "library_directory", "runtime_directory", "config_directory",
+        "log_directory", "registry_file", "conversation_database_file", "attachment_directory", "library_directory", "plugin_data_directory", "plugin_workspace_directory", "plugin_cgroup_root", "runtime_directory", "config_directory",
         "llama_cpp_directory", "llama_cli", "llama_server", "llama_fit_params", "api_api_key_file",
         mode="before",
     )
@@ -184,6 +188,9 @@ TOML_MAPPING = {
         "conversation_database_file": "conversation_database_file",
         "attachment_directory": "attachment_directory",
         "library_directory": "library_directory",
+        "plugin_data_directory": "plugin_data_directory",
+        "plugin_workspace_directory": "plugin_workspace_directory",
+        "plugin_cgroup_root": "plugin_cgroup_root",
         "runtime_directory": "runtime_directory",
         "config_directory": "config_directory",
         "llama_cpp_directory": "llama_cpp_directory",
@@ -246,6 +253,12 @@ TOML_MAPPING = {
         "enabled": "registry_enabled",
         "auto_discover": "auto_discover",
         "supported_formats": "supported_formats",
+    },
+    "plugins": {
+        "runtime_enabled": "plugin_runtime_enabled",
+        "data_directory": "plugin_data_directory",
+        "workspace_directory": "plugin_workspace_directory",
+        "cgroup_root": "plugin_cgroup_root",
     },
     "api": {
         "enabled": "api_enabled",
