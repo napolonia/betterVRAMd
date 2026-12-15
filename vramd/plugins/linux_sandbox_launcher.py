@@ -10,6 +10,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 import os
 from pathlib import Path
+import stat
 from typing import Any
 
 from .bubblewrap import build_bubblewrap_command
