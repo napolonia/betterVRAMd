@@ -820,6 +820,8 @@ class BetterVRAMdAPI:
         # Executable continuation state is intentionally ephemeral and never
         # persisted alongside conversation or approval records.
         self._chat_continuations = ChatContinuationStore()
+        self._chat_continuation_bindings: dict[tuple[str, str], tuple[float, str]] = {}
+        self._chat_continuation_bindings_lock = threading.RLock()
         self._lifecycle_lock = threading.RLock()
         self._model_load_progress_lock = threading.Lock()
         self._model_load_progress = {
@@ -1182,6 +1184,7 @@ class BetterVRAMdAPI:
             "chat", conversation_id, True, True, tool_event_id
         )
         if decision == "deny":
+            self._discard_chat_continuation(request_id, tool_event_id)
             self.plugin_action_authorization.deny_for_context(
                 request_id, plugin_id, component_id, action_id, context
             )
@@ -1261,7 +1264,20 @@ class BetterVRAMdAPI:
                 "code": error_code[:128],
                 "message": "Tool action failed.",
             }
-        return {"status": safe_outcome["status"], "outcome": safe_outcome, "tool_event": updated_event}
+        resolved = {
+            "status": safe_outcome["status"],
+            "outcome": safe_outcome,
+            "tool_event": updated_event,
+        }
+        if safe_outcome["status"] == "completed":
+            continuation_handle = self._take_chat_continuation(
+                request_id, tool_event_id
+            )
+            if continuation_handle is not None:
+                resolved["continuation_handle"] = continuation_handle
+        else:
+            self._discard_chat_continuation(request_id, tool_event_id)
+        return resolved
 
     def dispatch_model_tool_calls(
         self,
@@ -1596,6 +1612,70 @@ class BetterVRAMdAPI:
             if loop_status in {"rejected", "limit_reached"}:
                 break
             if any(item.get("status") == "awaiting_approval" for item in outcomes):
+                # Capture only the trusted, server-owned state needed to resume
+                # this exact paused batch. Later calls in this batch were not
+                # dispatched and will be marked not-executed on continuation.
+                pending_outcome = next(
+                    item for item in outcomes
+                    if item.get("status") == "awaiting_approval"
+                )
+                approval = pending_outcome.get("approval_request")
+                event_id = pending_outcome.get("tool_event_id")
+                approval_id = (
+                    approval.get("request_id")
+                    if isinstance(approval, dict) else None
+                )
+                context_snapshot = conversation_context
+                conversation_id = (
+                    context_snapshot.get("conversation_id")
+                    if isinstance(context_snapshot, dict) else None
+                )
+                if (
+                    isinstance(approval_id, str) and approval_id
+                    and isinstance(event_id, str) and event_id
+                    and isinstance(conversation_id, str) and conversation_id
+                ):
+                    continuation_snapshot = {
+                        "version": 1,
+                        "conversation_id": conversation_id,
+                        "approval_request_id": approval_id,
+                        "tool_event_id": event_id,
+                        "pending_tool_call_id": pending_outcome.get("tool_call_id"),
+                        "messages": working_messages,
+                        "tool_calls": call_payloads,
+                        "tool_outcomes": outcomes,
+                        "model_name": model_name,
+                        "options": {
+                            key: value for key, value in options.items()
+                            if key != "tools"
+                        },
+                        "priority": priority,
+                        "conversation_context": context_snapshot,
+                        "tool_rounds": tool_rounds,
+                        "usage_totals": usage_totals,
+                        "limits": {
+                            "max_tool_rounds": max_tool_rounds,
+                            "max_tool_calls": max_tool_calls,
+                            "max_tool_result_bytes": max_tool_result_bytes,
+                            "max_single_tool_result_bytes": max_single_tool_result_bytes,
+                            "total_calls": total_calls,
+                            "total_call_payload_bytes": total_call_payload_bytes,
+                            "total_outcome_bytes": total_outcome_bytes,
+                            "total_result_bytes": total_result_bytes,
+                        },
+                    }
+                    try:
+                        handle = self._chat_continuations.create(
+                            conversation_id, continuation_snapshot
+                        )
+                        self._bind_chat_continuation(
+                            approval_id, event_id, handle
+                        )
+                    except (ValueError, RuntimeError):
+                        logger.exception(
+                            "Could not preserve paused Tool continuation for event %s",
+                            event_id,
+                        )
                 loop_status = "awaiting_approval"
                 break
 
@@ -1714,6 +1794,61 @@ class BetterVRAMdAPI:
             loop_status = "completed"
         elapsed = max(0.0, time.monotonic() - started_at)
         return result, tool_rounds, loop_status, usage_totals, elapsed
+
+    def _bind_chat_continuation(
+        self, request_id: str, tool_event_id: str, handle: str
+    ) -> None:
+        """Bind an opaque continuation to one exact approval/event pair."""
+        if not request_id or not tool_event_id or not handle:
+            raise ValueError("A complete approval continuation identity is required.")
+        now = time.monotonic()
+        with self._chat_continuation_bindings_lock:
+            expired = [
+                key for key, (expires_at, _handle)
+                in self._chat_continuation_bindings.items()
+                if expires_at <= now
+            ]
+            for key in expired:
+                _expires_at, stale_handle = self._chat_continuation_bindings.pop(key)
+                self._chat_continuations.discard(stale_handle)
+            key = (request_id, tool_event_id)
+            previous = self._chat_continuation_bindings.pop(key, None)
+            if previous is not None:
+                self._chat_continuations.discard(previous[1])
+            if len(self._chat_continuation_bindings) >= 128:
+                raise RuntimeError("Too many pending approval continuations.")
+            self._chat_continuation_bindings[key] = (
+                now + 300.0, handle
+            )
+
+    def _take_chat_continuation(
+        self, request_id: str, tool_event_id: str
+    ) -> str | None:
+        """Consume the binding for an exact approval/event pair."""
+        now = time.monotonic()
+        with self._chat_continuation_bindings_lock:
+            expired = [
+                key for key, (expires_at, _handle)
+                in self._chat_continuation_bindings.items()
+                if expires_at <= now
+            ]
+            for key in expired:
+                _expires_at, stale_handle = self._chat_continuation_bindings.pop(key)
+                self._chat_continuations.discard(stale_handle)
+            entry = self._chat_continuation_bindings.pop(
+                (request_id, tool_event_id), None
+            )
+        return entry[1] if entry is not None else None
+
+    def _discard_chat_continuation(
+        self, request_id: str, tool_event_id: str
+    ) -> None:
+        with self._chat_continuation_bindings_lock:
+            entry = self._chat_continuation_bindings.pop(
+                (request_id, tool_event_id), None
+            )
+        if entry is not None:
+            self._chat_continuations.discard(entry[1])
 
     def _read_api_token(self) -> str | None:
         if not self.config.api_authentication:
