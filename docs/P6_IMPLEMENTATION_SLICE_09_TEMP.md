@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 09 — Safe Plugin Package Updates
 
-**Status:** Implementation in progress; focused tests authored, not yet user-validated  
+**Status:** Complete; user-validated and reconciled  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** `docs/P6_IMPLEMENTATION_SLICE_08_TEMP.md` (complete, user-validated, reconciled)  
 **Master design:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -77,20 +77,20 @@ The update endpoint uses `PUT /v1/plugins/{plugin_id}/package`, matching the exi
 3. [x] Add guarded rollback and post-commit quarantine cleanup.
 4. [x] Add API endpoint and bounded package request handling.
 5. [x] Add focused service and API tests.
-6. [ ] User runs focused validation.
-7. [ ] Reconcile the completed slice with the master design.
+6. [x] User runs focused validation.
+7. [x] Reconcile the completed slice with the master design.
 
 ## 7. Acceptance criteria
 
-- [ ] Only an already-installed plugin with the exact matching ID can be updated.
-- [ ] Only a strictly newer semantic version is accepted.
-- [ ] Invalid or unsafe packages never alter the installed package or registry.
-- [ ] A successful update atomically installs the new package and records its version.
-- [ ] Registry failure restores the old package or preserves it in a reported recovery location.
-- [ ] Cleanup failure after commit is reported without rolling back the new version.
-- [ ] Configuration and credentials are preserved byte-for-byte / reference-for-reference and are never touched by the update operation.
-- [ ] Install, update, and uninstall serialize through the same lock.
-- [ ] No plugin code is imported, activated, launched, or executed.
+- [x] Only an already-installed plugin with the exact matching ID can be updated.
+- [x] Only a strictly newer semantic version is accepted.
+- [x] Invalid or unsafe packages never alter the installed package or registry.
+- [x] A successful update atomically installs the new package and records its version.
+- [x] Registry failure restores the old package or preserves it in a reported recovery location.
+- [x] Cleanup failure after commit is reported without rolling back the new version.
+- [x] Configuration and credentials are preserved byte-for-byte / reference-for-reference and are never touched by the update operation.
+- [x] Install, update, and uninstall serialize through the same lock.
+- [x] No plugin code is imported, activated, launched, or executed.
 
 ## 8. Deferred decisions
 
@@ -100,9 +100,9 @@ The update endpoint uses `PUT /v1/plugins/{plugin_id}/package`, matching the exi
 - Schema-driven configuration migration, if ever required.
 - Running-process update coordination after plugin lifecycle exists.
 
-## 9. Implementation progress — 2026-12-15
+## 9. Implementation and validation — 2026-12-15
 
-Implemented on `vmm-sleep-wake`; focused tests are authored but not yet user-validated.
+Implemented on `vmm-sleep-wake` and user-validated.
 
 - Added `PluginRegistry.update_installation`, which atomically changes only the package version and preserves `installed_at`, `install_dir`, and plugin identity.
 - Added SemVer precedence comparison, including prerelease identifiers and build-metadata exclusion.
@@ -112,10 +112,17 @@ Implemented on `vmm-sleep-wake`; focused tests are authored but not yet user-val
 - Added **11 service tests** for successful replacement, SemVer ordering, ID mismatch, invalid packages, lock contention, materialization failure, rollback, recovery preservation, cleanup failure, and symlink safety.
 - Added **3 focused API tests** for successful update, mismatch/older-version rejection, and unknown request fields.
 
-Validation is pending. Suggested user-run commands:
+User-run validation on 2026-12-15:
+
+```text
+50 passed in 0.24s
+11 passed, 173 deselected in 6.14s
+```
+
+Commands run:
 
 ```bash
-.venv/bin/python -m pytest tests/test_plugin_updates.py -q
+.venv/bin/python -m pytest tests/test_plugin_updates.py tests/test_plugin_installation.py tests/test_plugin_registry.py tests/test_plugin_uninstallation.py -q
 .venv/bin/python -m pytest tests/test_api_server.py -k plugin_api -q
 ```
 
@@ -124,4 +131,5 @@ No plugin code execution, activation, or process lifecycle was introduced.
 ## 10. Changelog
 
 - 2026-12-15: Planned as the next narrow plugin-foundation slice after Slice 08.
-- 2026-12-15: Implemented the package update transaction, registry version update, and bounded API endpoint; user validation pending.
+- 2026-12-15: Implemented the package update transaction, registry version update, and bounded API endpoint.
+- 2026-12-15: User validation passed: 50 focused service tests and 11 focused plugin API tests; Slice 09 reconciled with the master design.
