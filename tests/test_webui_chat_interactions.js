@@ -889,3 +889,12 @@ test("approved Tool actions resume only through the opaque continuation stream",
   assert.match(app, /if \(approval\.decision === "deny"\)[\s\S]*?return;/);
   assert.match(apiServer, /path == "\/v1\/chat\/continuations\/stream"/);
 });
+
+
+test("live Tool activity is refreshed by durable event IDs across multiple Tool rounds", () => {
+  assert.match(app, /const liveToolEventIds = new Set\(/);
+  assert.match(app, /map\(\(outcome\) => outcome\?\.tool_event_id\)/);
+  assert.match(app, /onlyEventIds = null/);
+  assert.match(app, /onlyEventIds\.has\(event\.id\)/);
+  assert.match(app, /onlyEventIds: liveToolEventIds/);
+});
