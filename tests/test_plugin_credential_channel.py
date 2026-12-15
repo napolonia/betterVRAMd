@@ -83,7 +83,7 @@ def test_frame_decoder_rejects_bad_magic_truncation_and_trailing_data():
         decode_credential_frame(bytes(frame) + b"x")
 
 
-def test_delivery_sends_once_to_exact_plugin_process_then_closes_bundle_and_channel():
+def test_delivery_sends_once_then_closes_bundle_and_keeps_process_channel_open():
     credentials = bundle()
     channel = FakePrivateChannel()
 
@@ -99,13 +99,6 @@ def test_delivery_sends_once_to_exact_plugin_process_then_closes_bundle_and_chan
     assert channel.frame_buffers[0] == bytes(len(channel.frame_buffers[0]))
 
 
-@pytest.mark.parametrize(
-    "channel,expected_pid",
-    [
-        (FakePrivateChannel(plugin_id="other.plugin"), 4242),
-        (FakePrivateChannel(pid=9999), 4242),
-    ],
-)
 def test_process_scoped_channel_accepts_multiple_deliveries_until_host_closes_it():
     channel = FakePrivateChannel()
 
@@ -120,6 +113,13 @@ def test_process_scoped_channel_accepts_multiple_deliveries_until_host_closes_it
     assert channel.close_calls == 0
 
 
+@pytest.mark.parametrize(
+    "channel,expected_pid",
+    [
+        (FakePrivateChannel(plugin_id="other.plugin"), 4242),
+        (FakePrivateChannel(pid=9999), 4242),
+    ],
+)
 def test_delivery_rejects_wrong_plugin_or_process_and_destroys_material(channel, expected_pid):
     credentials = bundle()
 
