@@ -255,3 +255,58 @@ def test_claim_rejects_uncompleted_or_cross_conversation_tool_event():
 
     with pytest.raises(ChatContinuationError):
         api.claim_chat_continuation(handle, conversation_id)
+
+
+
+def test_resumed_tool_loop_preserves_prior_rounds_usage_and_budgets():
+    from types import SimpleNamespace
+
+    api = _api_with_bindings(lambda: 10.0)
+    prior_round = {
+        "tool_calls": [{"id": "call-approved"}],
+        "tool_results": [{
+            "tool_call_id": "call-approved",
+            "status": "completed",
+            "result": {"ok": True},
+        }],
+    }
+    snapshot = {
+        "tool_rounds": [prior_round],
+        "usage_totals": {"prompt_tokens": 11, "completion_tokens": 7},
+        "limits": {
+            "max_tool_rounds": 4,
+            "max_tool_calls": 32,
+            "max_tool_result_bytes": 1024 * 1024,
+            "max_single_tool_result_bytes": 256 * 1024,
+            "total_calls": 1,
+            "total_call_payload_bytes": 12,
+            "total_outcome_bytes": 34,
+            "total_result_bytes": 56,
+        },
+    }
+
+    result, rounds, status, usage, _elapsed = api._run_chat_tool_loop(
+        result=SimpleNamespace(
+            tool_calls=(),
+            prompt_tokens=3,
+            completion_tokens=2,
+        ),
+        messages=[{"role": "user", "content": "continue"}],
+        model_name="test-model",
+        options={},
+        priority=0,
+        conversation_context=None,
+        on_request_started=lambda _request_id: None,
+        get_request_id=lambda: 1,
+        on_event=lambda _channel, _token: None,
+        on_progress=lambda _stage, _message: None,
+        is_disconnected=lambda: False,
+        write_keepalive=lambda: True,
+        write_submitted=lambda _request_id: True,
+        continuation_state=snapshot,
+    )
+
+    assert result.tool_calls == ()
+    assert rounds == [prior_round]
+    assert status == "completed"
+    assert usage == {"prompt_tokens": 14, "completion_tokens": 9}
