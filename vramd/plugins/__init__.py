@@ -1,3 +1,13 @@
+from .sandbox_policy import (
+    FilesystemAccess,
+    FilesystemGrant,
+    SandboxPolicy,
+    SandboxPolicyError,
+    SandboxPolicyOverrides,
+    SandboxResourceLimits,
+    default_sandbox_policy,
+    resolve_sandbox_policy,
+)
 from .credential_channel import (
     MAX_CREDENTIAL_DELIVERY_TIMEOUT,
     CredentialChannelError,
@@ -105,6 +115,14 @@ from .validation import (
 )
 
 __all__ = [
+    "FilesystemAccess",
+    "FilesystemGrant",
+    "SandboxPolicy",
+    "SandboxPolicyError",
+    "SandboxPolicyOverrides",
+    "SandboxResourceLimits",
+    "default_sandbox_policy",
+    "resolve_sandbox_policy",
     "MAX_CREDENTIAL_DELIVERY_TIMEOUT",
     "CredentialChannelError",
     "PrivatePluginCredentialChannel",
