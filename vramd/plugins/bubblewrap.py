@@ -126,9 +126,13 @@ def build_bubblewrap_command(
             if _is_ancestor(first, second) or _is_ancestor(second, first):
                 raise BubblewrapError("Runtime and filesystem mount roots cannot overlap.")
 
-    for root, _ in mounts:
-        if not _is_ancestor(root, Path(launch_spec.executable)) and root == Path(launch_spec.executable):
-            raise BubblewrapError("Executable mount root is invalid.")
+    if launch_spec.argv != (
+        launch_spec.executable, "-I", "-B", launch_spec.entrypoint
+    ):
+        raise BubblewrapError("Launch specification arguments do not match the trusted Python runtime contract.")
+    entrypoint = Path(launch_spec.entrypoint)
+    if not _is_ancestor(package, entrypoint):
+        raise BubblewrapError("Plugin entrypoint must be inside the read-only package mount.")
     if not any(_is_ancestor(root, Path(launch_spec.executable)) for root in runtime):
         raise BubblewrapError("Trusted runtime roots must contain the launch executable.")
     if not any(_is_ancestor(root, Path(launch_spec.cwd)) for root, _ in mounts):
