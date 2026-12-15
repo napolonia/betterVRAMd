@@ -2,8 +2,11 @@
 
 This is the narrow OS launch primitive for Slice 23. Callers build the trusted
 Bubblewrap command using the child credential descriptor and status descriptor.
-The host endpoint is authenticated to the actual sandbox child PID reported by
-Bubblewrap before a process handle is returned.
+The host endpoint authenticates the actual sender PID using kernel-supplied
+SCM_CREDENTIALS. Bubblewrap's status channel is independently required to
+confirm that its sandbox child started; its reported PID is not assumed to be
+the credential sender when PID-namespace supervision introduces an intermediate
+process.
 """
 from __future__ import annotations
 
@@ -84,8 +87,11 @@ def spawn_bubblewrap_plugin(
 
     command_factory receives the child socket FD and a Bubblewrap JSON-status
     FD. The credential socket is inherited through subprocess pass_fds, and
-    Bubblewrap reports the actual sandbox child PID for kernel credential
-    verification. The host endpoint is never inherited.
+    Bubblewrap's JSON status channel confirms sandbox startup. The kernel-
+    supplied SCM_CREDENTIALS PID authenticates the actual bootstrap sender;
+    Bubblewrap's child-pid status value is not treated as that sender's PID
+    because PID-namespace supervision may introduce an intermediate process.
+    The host endpoint is never inherited.
     """
     if not callable(command_factory):
         raise TypeError("command_factory must be callable.")
@@ -176,10 +182,15 @@ def spawn_bubblewrap_plugin(
     try:
         if not isinstance(process.pid, int) or process.pid <= 0:
             raise LinuxPluginLaunchError("Spawned Bubblewrap process has an invalid PID.")
-        plugin_pid = _read_bubblewrap_child_pid(status_read_fd, timeout=float(authenticate_timeout))
+        # Require Bubblewrap to report successful sandbox startup, but do not
+        # equate its child-pid status value with the process that sends the
+        # credential hello. With --unshare-pid, Bubblewrap may supervise an
+        # intermediate PID-namespace init process. SCM_CREDENTIALS is the
+        # kernel-authenticated identity of the actual bootstrap sender.
+        _read_bubblewrap_child_pid(status_read_fd, timeout=float(authenticate_timeout))
         os.close(status_read_fd)
         status_read_fd = -1
-        channel.authenticate_peer(timeout=float(authenticate_timeout), expected_pid=plugin_pid)
+        plugin_pid = channel.authenticate_peer(timeout=float(authenticate_timeout))
         if process.poll() is not None:
             raise LinuxPluginLaunchError("Sandbox process exited during credential authentication.")
         diagnostic_stream.close()
