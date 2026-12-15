@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 31: Trusted Model Tool Catalog
 
-**Status:** Planned  
+**Status:** Implemented, pending user validation  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 30 Structured Model Tool-Call Transport
 
@@ -8,39 +8,30 @@
 
 Create a trusted, per-chat snapshot of model-facing Tool definitions from currently installed plugin manifests and effective chat availability. Each model-facing function name maps through an application-owned, ephemeral binding to exactly one installed plugin/component/action identity.
 
-## Scope
+## Implementation
 
-1. Discover only registered installations whose manifests validate and whose discovery status is `installed`.
-2. Include only Tool components that pass the existing global/chat availability and dependency-readiness gate for the target conversation.
-3. Build one OpenAI-compatible function definition per declared action, using its validated manifest description and `input_schema`.
-4. Generate opaque per-snapshot function names and retain a private mapping to exact `(plugin_id, component_id, action_id)` identities.
-5. Reject unknown model-returned function names; never parse model names as plugin, component, or action identifiers.
-6. Bound the catalog to the scheduler's 128-definition limit and preserve deterministic manifest/action ordering.
-7. Add focused tests for installed/broken discovery entries, disabled/unavailable Tools, opaque identity mapping, schema preservation, unknown names, and catalog limits.
-
-## Security constraints
-
-- The installed registry and validated manifest are the sole source of Tool identity, descriptions, and schemas.
-- Client request data and model output cannot add, replace, or expand catalog entries.
-- The model-facing name is a temporary lookup key only. It grants no authority.
-- Availability is checked while building the snapshot and must still be rechecked by `invoke_plugin_action` immediately before dispatch.
-- Action argument validation, approval, runtime readiness, event recording, and execution remain in the existing trusted invocation path.
-- The catalog is rebuilt for each chat inference turn; no persistent or cross-chat name mapping is introduced.
-
-## Explicit non-goals
-
-- No chat API request wiring or client-supplied Tool definitions.
-- No execution of returned model Tool calls or multi-turn agent loop.
-- No approval UI or continuation UX.
-- No plugin autostart or runtime lifecycle changes.
-- No WebUI activity rendering.
+- Added `vramd/plugins/model_tool_catalog.py`.
+- Catalog construction consumes read-only installed-plugin discovery records and the existing application-owned availability service.
+- Only registered installations with discovery status `installed`, matching validated manifest identity, available Tool components, and declared actions are included. Broken/unregistered entries, unavailable Tools, Integration components, and malformed entries are omitted.
+- Each action receives an ephemeral opaque `tool_<random>` name. The catalog privately maps that exact name to the installed `(plugin_id, component_id, action_id)` tuple. Model names are never parsed as identities; unknown names do not resolve.
+- Model-facing function definitions contain only manifest action descriptions and validated `input_schema` values.
+- The catalog is bounded to the scheduler's 128-definition limit and follows deterministic discovery/component/action ordering apart from random function names.
+- Availability is checked at catalog construction and remains subject to a second check in `BetterVRAMdAPI.invoke_plugin_action` before dispatch.
 
 ## Focused validation
+
+Run locally:
 
 ```bash
 .venv/bin/python -m pytest tests/test_plugin_model_tool_catalog.py -q
 .venv/bin/python -m compileall -q vramd/plugins/model_tool_catalog.py
 ```
+
+Do not run the full repository suite for this slice.
+
+## Boundaries
+
+This slice does not wire the catalog into public chat requests, execute returned calls, implement the model/tool multi-turn loop, start plugin runtimes, or add approval/activity UI. Catalog entries are definitions and temporary identity mappings only; they grant no authority.
 
 ## Exit criteria
 
