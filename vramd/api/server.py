@@ -4277,7 +4277,8 @@ class BetterVRAMdAPI:
                             }
 
                     except PluginRuntimeServiceError as exc:
-                        raise ApiRequestError(409, str(exc), exc.code) from exc
+                        status = 400 if exc.code == "invalid_plugin_id" else 409
+                        raise ApiRequestError(status, str(exc), exc.code) from exc
                 if path.startswith("/v1/plugins/") and path.endswith("/config"):
                     plugin_id = unquote(path[len("/v1/plugins/"):-len("/config")].rstrip("/"))
                     if not plugin_id or "/" in plugin_id:
