@@ -881,16 +881,25 @@ class BetterVRAMdAPI:
         timeout: float = 30.0,
     ) -> dict[str, Any]:
         """Trusted application entrypoint; callers must supply server-built context."""
-        return self.plugin_action_authorization.invoke(
-            self.plugin_runtime_service,
-            plugin_id,
-            component_id,
-            action_id,
-            arguments,
-            context,
-            approval_token=approval_token,
-            timeout=timeout,
-        )
+        try:
+            return self.plugin_action_authorization.invoke(
+                self.plugin_runtime_service,
+                plugin_id,
+                component_id,
+                action_id,
+                arguments,
+                context,
+                approval_token=approval_token,
+                timeout=timeout,
+            )
+        except ActionAuthorizationError as exc:
+            if exc.approval_request is None:
+                raise
+            return {
+                "ok": False,
+                "error": {"code": exc.code, "message": str(exc)},
+                "approval_request": asdict(exc.approval_request),
+            }
 
     def _read_api_token(self) -> str | None:
         if not self.config.api_authentication:
