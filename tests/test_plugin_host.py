@@ -26,7 +26,7 @@ class FakeChannel:
 
 
 class FakeConnection:
-    def __init__(self, *, initialize_result=None, request_error=None, waits=(), credential_channel=None):
+    def __init__(self, *, initialize_result=None, request_error=None, waits=(), credential_channel=None, diagnostics=""):
         self.initialize_result = initialize_result or {"protocolVersion": "1"}
         self.request_error = request_error
         self.waits = deque(waits)
@@ -37,6 +37,7 @@ class FakeConnection:
         self.close_calls = 0
         self.exit_code = None
         self.credential_channel = credential_channel
+        self.diagnostics = diagnostics
 
     @property
     def pid(self):
@@ -321,3 +322,22 @@ def test_host_rejects_action_result_if_process_exits_during_call():
     with pytest.raises(RuntimeError, match="exited during action"):
         host.call_action("search", "query", {"query": "hello"})
     assert host.state == PluginProcessState.FAILED
+
+ 
+
+def test_unexpected_exit_logs_stderr_diagnostics_before_connection_close(caplog):
+    connection = FakeConnection(
+        diagnostics="Traceback:\\nRuntimeError: sandbox failure"
+    )
+    host = PluginProcessHost("example.plugin", FakeLauncher(connection))
+    host.start()
+    connection.exit_code = -9
+
+    with caplog.at_level("WARNING", logger="vramd.plugins.host"):
+        assert host.state == PluginProcessState.FAILED
+
+    assert "exited unexpectedly with code -9" in caplog.text
+    assert "RuntimeError: sandbox failure" in caplog.text
+    assert "\\\\n" in caplog.text
+    assert "RuntimeError: sandbox failure" in host.failure
+    assert connection.close_calls == 1
