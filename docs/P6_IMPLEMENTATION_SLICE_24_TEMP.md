@@ -36,7 +36,7 @@ Slice 23 provides the enforcement primitives and concrete Linux launcher. Slice 
 - Added disabled-by-default `[plugins]` configuration: `runtime_enabled`, private data/workspace directories, and an optional administrator-provided delegated cgroup root.
 - Wired the runtime service into `BetterVRAMdAPI`, with GET runtime overview/per-plugin status and POST start/stop routes. Route bodies cannot supply commands, paths, environment variables, or policy grants. Package update/uninstall hold the service's per-plugin mutation guard so a concurrent start cannot race a package replacement.
 - API shutdown stops all plugin hosts after request admission is closed and in-flight requests have drained. The service remains reusable if the API object is restarted.
-- Added focused service and API tests for disabled defaults, fail-closed availability, restrictive policy, duplicate starts, failed initialization cleanup, safe status, route validation, and start/stop dispatch.
+- Added focused service and API tests for disabled defaults, fail-closed availability, restrictive policy, duplicate starts, failed initialization cleanup, safe status, route validation, start/stop dispatch, and atomic package-mutation exclusion while a plugin is active.
 
 ## Planned implementation
 
@@ -116,7 +116,7 @@ Run after pulling the implementation commits:
 
 ```bash
 .venv/bin/python -m pytest tests/test_plugin_runtime_service.py tests/test_plugin_host.py -q
-.venv/bin/python -m pytest tests/test_api_server.py -k 'plugin_runtime or plugin_package_mutations' -q
+.venv/bin/python -m pytest tests/test_api_server.py -k 'plugin_runtime or plugin_package_mutations or plugin_api' -q
 .venv/bin/python -m pytest tests/test_cli_config.py -q
 ```
 
