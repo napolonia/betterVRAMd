@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from vramd.plugins.runtime_service import PluginRuntimeError, PluginRuntimeService
+from vramd.plugins.runtime_service import PluginRuntimeServiceError, PluginRuntimeService
 from vramd.plugins.host import PluginProcessState
 from vramd.plugins.sandbox_policy import FilesystemAccess
 
@@ -79,7 +79,7 @@ def test_runtime_is_disabled_without_constructing_a_launcher():
     assert service.availability.enabled is False
     assert service.availability.available is False
     assert service.snapshot()["plugins"] == {}
-    with pytest.raises(PluginRuntimeError, match="disabled"):
+    with pytest.raises(PluginRuntimeServiceError, match="disabled"):
         service.start("example.plugin")
 
 
@@ -88,7 +88,7 @@ def test_enabled_runtime_without_launcher_fails_closed():
 
     assert service.availability.enabled is True
     assert service.availability.available is False
-    with pytest.raises(PluginRuntimeError) as error:
+    with pytest.raises(PluginRuntimeServiceError) as error:
         service.start("example.plugin")
     assert error.value.code == "plugin_sandbox_unavailable"
 
@@ -141,7 +141,7 @@ def test_stop_and_close_reap_owned_plugin_hosts(launch_context):
     service.close()
     assert launcher.connections[1].closed is True
     assert service.availability.available is False
-    with pytest.raises(PluginRuntimeError):
+    with pytest.raises(PluginRuntimeServiceError):
         service.start("example.plugin")
 
 
@@ -154,7 +154,7 @@ def test_duplicate_start_is_rejected_without_second_process(launch_context):
     )
     service.start("example.plugin")
 
-    with pytest.raises(PluginRuntimeError) as error:
+    with pytest.raises(PluginRuntimeServiceError) as error:
         service.start("example.plugin")
 
     assert error.value.code == "plugin_already_active"
@@ -170,7 +170,7 @@ def test_invalid_plugin_identifier_is_rejected_before_resolver_or_launcher(launc
         launcher=launcher,
     )
 
-    with pytest.raises(PluginRuntimeError) as error:
+    with pytest.raises(PluginRuntimeServiceError) as error:
         service.start("../example")
 
     assert error.value.code == "invalid_plugin_id"
@@ -187,7 +187,7 @@ def test_resolver_or_handshake_failure_does_not_report_running(launch_context):
         policy_factory=lambda context: (_ for _ in ()).throw(RuntimeError("bad policy")),
     )
 
-    with pytest.raises(PluginRuntimeError) as error:
+    with pytest.raises(PluginRuntimeServiceError) as error:
         service.start("example.plugin")
 
     assert error.value.code == "plugin_start_failed"
@@ -225,7 +225,7 @@ def test_failed_plugin_handshake_is_cleaned_up_and_reported_as_failed(launch_con
         launcher=FailingLauncher(),
     )
 
-    with pytest.raises(PluginRuntimeError) as error:
+    with pytest.raises(PluginRuntimeServiceError) as error:
         service.start("example.plugin")
 
     assert error.value.code == "plugin_start_failed"
@@ -252,7 +252,7 @@ def test_application_factory_refuses_unsupported_platform_without_fallback(monke
 
     assert service.availability.enabled is True
     assert service.availability.available is False
-    with pytest.raises(PluginRuntimeError) as error:
+    with pytest.raises(PluginRuntimeServiceError) as error:
         service.start("example.plugin")
     assert error.value.code == "plugin_sandbox_unavailable"
 
