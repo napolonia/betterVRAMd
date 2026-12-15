@@ -11,7 +11,7 @@ Turn the agreed sandbox defaults and per-plugin override model into an explicit,
 
 ## 2. Policy model
 
-- `FilesystemGrant` binds one absolute path root to `denied`, `read_only`, or `read_write` access. Relative paths, parent traversal, duplicate normalized roots, and invalid access values are rejected.
+- `FilesystemGrant` binds one absolute path root to `denied`, `read_only`, or `read_write` access. Relative paths, parent traversal, duplicate or overlapping normalized roots, and invalid access values are rejected.
 - `SandboxPolicy` is the complete effective policy for one plugin process:
   - filesystem grants;
   - network access;
