@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 21: Plugin Runtime Entrypoint Contract
 
-**Status:** Implemented, awaiting user validation  
+**Status:** Complete and user-validated  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 20, Sandbox Policy Model  
 **Master design:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -75,7 +75,7 @@ Manifest v1 accepts an optional top-level `runtime` object:
 - [x] Verify the entrypoint is present and non-empty during package inspection.
 - [x] Resolve only safe regular files beneath the installed package root.
 - [x] Add focused tests for manifest, package inventory, and path resolution.
-- [ ] User-run focused validation.
+- [x] User-run focused validation: `.venv/bin/python -m pytest tests/test_plugin_manifest.py tests/test_plugin_package.py tests/test_plugin_runtime.py -q` — **84 passed in 0.32s**.
 - [x] Reconcile the runtime contract with the master design.
 - [ ] Connect the launch specification to a real sandbox-enforcing OS launcher in a later slice.
 
