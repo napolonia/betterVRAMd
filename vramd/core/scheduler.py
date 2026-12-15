@@ -173,7 +173,41 @@ class InferenceScheduler:
                             raise ValueError("Assistant Tool-call messages require a bounded non-empty tool_calls list.")
                         if content not in (None, ""):
                             raise ValueError("Assistant Tool-call messages cannot contain text content.")
+                        seen_call_ids = set()
+                        normalized_calls = []
+                        for call in tool_calls:
+                            function = call.get("function") if isinstance(call, Mapping) else None
+                            call_id = call.get("id") if isinstance(call, Mapping) else None
+                            if (
+                                not isinstance(call_id, str)
+                                or not call_id
+                                or len(call_id) > 128
+                                or call_id in seen_call_ids
+                                or not isinstance(call, Mapping)
+                                or call.get("type") != "function"
+                                or not isinstance(function, Mapping)
+                                or not isinstance(function.get("name"), str)
+                                or not function["name"]
+                                or len(function["name"]) > 256
+                                or not isinstance(function.get("arguments"), str)
+                                or len(function["arguments"].encode("utf-8")) > 256 * 1024
+                            ):
+                                raise ValueError("Assistant Tool-call message contains an invalid function call.")
+                            seen_call_ids.add(call_id)
+                            normalized_calls.append({
+                                "id": call_id,
+                                "type": "function",
+                                "function": {
+                                    "name": function["name"],
+                                    "arguments": function["arguments"],
+                                },
+                            })
                         normalized_content = None
+                        item = {
+                            "role": role,
+                            "content": None,
+                            "tool_calls": normalized_calls,
+                        }
                         has_tool_protocol = True
                     else:
                         normalized_content = normalize_message_content(content)
