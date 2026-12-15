@@ -529,3 +529,13 @@ The plugin process communication protocol is **JSON-RPC 2.0 over newline-delimit
 - Slice 10 implements message validation and framing only. It does not start plugin processes or execute installed package code.
 - A later plugin host must own process startup/supervision, enforce the application sandbox before launch, keep stderr separate, and define lifecycle/discovery methods and execution limits.
 
+
+
+## Slice 10 reconciliation — 2026-12-15
+
+Slice 10 is complete and user-validated. The plugin-facing process protocol is JSON-RPC 2.0 over newline-delimited UTF-8 JSON on stdin/stdout, with stdout reserved for protocol messages and stderr for diagnostics. The new `vramd.plugins.rpc` module provides strict envelope validation, compact encoding, bounded line framing (8 MiB default), clean EOF handling, and stream read/write helpers. It rejects duplicate JSON keys, non-finite numeric values (including exponent overflow), invalid UTF-8, malformed envelopes, extra envelope fields, and oversized or unterminated messages. JSON-RPC batch messages are not supported in the initial contract.
+
+User-run validation on 2026-12-15: `tests/test_plugin_rpc.py` — **21 passed in 0.07s**. The first run exposed a test-fixture typo (literal backslash-n rather than a newline byte); the fixture was corrected and the full focused suite passed.
+
+This slice defines and tests message framing only. It does not launch or supervise plugin processes, execute installed package code, implement sandbox enforcement, or define lifecycle/discovery methods, multiplexing, cancellation, heartbeat, or action invocation. The process-boundary and lifecycle implementation remains outstanding, and sandbox enforcement remains a prerequisite to launching third-party plugin code.
+
