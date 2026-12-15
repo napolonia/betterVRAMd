@@ -4060,3 +4060,26 @@ def test_plugin_action_dispatch_checks_tool_availability_before_approval(api_ser
         )
     assert error.value.code == "tool_not_available"
     assert authorization.called is False
+
+
+def test_api_start_marks_incomplete_tool_events_interrupted(tmp_path):
+    manager = FakeManager()
+    manager.conversation_database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = manager.conversation_database.create_conversation("Interrupted Tool")
+    event = manager.conversation_database.create_tool_event(
+        conversation["id"],
+        "sample.plugin",
+        "sample_tool",
+        "read",
+        status="running",
+        arguments={"path": "README.md"},
+    )
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    api.start()
+    try:
+        restored = manager.conversation_database.get_conversation(conversation["id"])
+        saved = next(item for item in restored["tool_events"] if item["id"] == event["id"])
+        assert saved["status"] == "interrupted"
+        assert saved["error"]["code"] == "interrupted"
+    finally:
+        api.stop()
