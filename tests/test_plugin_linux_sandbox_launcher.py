@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 import json
 import sys
 import zipfile
@@ -228,3 +229,41 @@ def test_registry_resolver_rejects_symlinked_private_storage_root(tmp_path):
 
     with pytest.raises(RuntimeError, match="real, non-linked directory"):
         resolver("sample.plugin")
+
+
+
+def test_launcher_keeps_plugin_environment_out_of_bubblewrap_process(tmp_path, monkeypatch):
+    import vramd.plugins.linux_sandbox_launcher as launcher_module
+
+    bwrap = tmp_path / "bwrap"
+    bwrap.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    bwrap.chmod(0o700)
+    context, policy = _context(tmp_path)
+    context = LinuxPluginLaunchContext(
+        launch_spec=context.launch_spec,
+        application_package=context.application_package,
+        runtime_roots=context.runtime_roots,
+        plugin_package=context.plugin_package,
+        plugin_data=context.plugin_data,
+        plugin_workspace=context.plugin_workspace,
+        environment={"LANG": "C"},
+    )
+    captured = {}
+    launched = SimpleNamespace(
+        process=SimpleNamespace(poll=lambda: None),
+        close_channel=lambda: None,
+    )
+
+    def fake_spawn(plugin_id, command_factory, **kwargs):
+        captured.update(kwargs)
+        return launched
+
+    monkeypatch.setattr(launcher_module, "spawn_bubblewrap_plugin", fake_spawn)
+    launcher = LinuxBubblewrapPluginLauncher(
+        lambda plugin_id: context,
+        capabilities=_capabilities(bwrap),
+        connection_factory=lambda process: object(),
+    )
+
+    assert launcher.launch("example.plugin", policy) is not None
+    assert captured["environment"] == {}
