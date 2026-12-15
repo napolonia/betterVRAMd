@@ -80,7 +80,7 @@ def test_restart_recovery_marks_pending_approval_and_running_events_interrupted(
     pending = _create(database, conversation_id, status="pending")
     approval = _create(database, conversation_id, status="awaiting_approval")
     running = _create(database, conversation_id, status="running")
-    completed = _create(database, conversation_id)
+    completed = _create(database, conversation_id, status="running")
     database.update_tool_event(conversation_id, completed["id"], "completed", result={"ok": True})
 
     assert database.mark_incomplete_tool_events_interrupted() == 3
