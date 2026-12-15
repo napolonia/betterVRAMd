@@ -4,7 +4,8 @@ import sys
 
 import pytest
 
-from vramd.plugins.cgroup_v2 import CgroupV2ResourceScope\nfrom vramd.plugins.linux_launcher import (
+from vramd.plugins.cgroup_v2 import CgroupV2ResourceScope
+from vramd.plugins.linux_launcher import (
     LinuxPluginLaunchError,
     spawn_bubblewrap_plugin,
 )
