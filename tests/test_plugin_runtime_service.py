@@ -413,7 +413,7 @@ def test_invoke_action_rejects_unknown_component_and_action_before_rpc(launch_co
     with pytest.raises(PluginRuntimeServiceError) as component_error:
         service.invoke_action("example.plugin", "missing", "query", {"query": "x"})
     assert component_error.value.code == "unknown_plugin_component"
-    assert [item[0] for item in connection.requests] == ["initialize"]
+    assert connection.requests == ["initialize"]
 
     with pytest.raises(PluginRuntimeServiceError) as action_error:
         service.invoke_action("example.plugin", "search", "missing", {"query": "x"})
@@ -467,7 +467,7 @@ def test_invoke_action_rejects_malformed_and_oversized_results(launch_context):
     } if method == "tools/call" else {}
     with pytest.raises(PluginRuntimeServiceError) as oversized:
         service.invoke_action("example.plugin", "search", "query", {"query": "x"})
-    assert oversized.value.code == "action_action_result_too_large"
+    assert oversized.value.code == "action_result_too_large"
 
 
 def test_action_timeout_discards_plugin_connection_without_retry(launch_context):
