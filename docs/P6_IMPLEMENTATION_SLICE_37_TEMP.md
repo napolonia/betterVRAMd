@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 37: Chat Tool Activity and Approval UI
 
-**Status:** UI implementation complete; focused tests passing; browser acceptance pending  
+**Status:** UI implementation and mock test fixture implemented; focused validation pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 36, Resume Chat After Tool Approval
 
@@ -33,7 +33,27 @@ This slice is the first user-facing chat surface for the backend Tool flow. It d
 - Deny never submits a continuation request. Ambiguous approval/continuation network outcomes are not automatically retried; the UI asks the user to refresh/check status rather than resubmitting a single-use decision.
 - Added focused UI assertions for history rendering, collapsed/safe payloads, exact approval binding, decisions, continuation endpoint wiring, and multiple Tool rounds.
 - Validation: `node --check vramd/web/app.js` passed; `node --test tests/test_webui_chat_interactions.js` passed (63 tests, 0 failures).
-- Remaining: review the generated JS/CSS in a browser and exercise a real approval decision followed by continuation; address any integration findings before closing the slice.
+- Remaining: run the fixture tests, install/start the mock plugin on the user's WSL environment, activate it for a test conversation, and exercise approval, continuation, failure rendering, and historical read-only behavior in the browser. Do not weaken sandbox requirements if runtime startup is unavailable.
+
+## Harmless test fixture
+
+The repository now includes `examples/mock_test_tool/`, a real, installable plugin package fixture:
+
+- Plugin ID: `mock-test-tool`
+- Tool component: `test_tool`
+- `echo`: returns the supplied message and optional label as a predictable result.
+- `controlled_failure`: returns a predictable, non-sensitive Tool failure.
+- Both actions use the normal approval path.
+- The plugin has no network, filesystem, credential, or model operations.
+- It uses the normal manifest, package installer, sandboxed process runtime, JSON-RPC transport, availability, authorization, event, and continuation paths. No test-only runtime bypass is introduced.
+
+Install it against a running local API with:
+
+```bash
+.venv/bin/python scripts/install_mock_test_tool.py
+```
+
+The installer builds the package in memory and calls the existing package-install API. It does not start the plugin or enable it. Runtime execution still requires the explicit `plugins.runtime_enabled` configuration and the supported Linux Bubblewrap sandbox. The fixture README documents the manual activation and test sequence.
 
 ## Security and lifecycle constraints
 
