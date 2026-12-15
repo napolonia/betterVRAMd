@@ -296,3 +296,42 @@ def test_scheduler_round_robins_three_waiting_models():
 
     next_alpha = scheduler.next_request()
     assert next_alpha.request_id == requests["alpha"][1].request_id
+
+
+
+def test_scheduler_preserves_structured_tool_protocol_messages():
+    scheduler = InferenceScheduler(VRAMdConfig(worker_max_parallel_requests=1))
+    messages = [
+        {"role": "user", "content": "Read the file."},
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{
+                "id": "call-read-1",
+                "type": "function",
+                "function": {
+                    "name": "files.read",
+                    "arguments": "{\"path\":\"notes.txt\"}",
+                },
+            }],
+        },
+        {
+            "role": "tool",
+            "tool_call_id": "call-read-1",
+            "content": "{\"status\":\"completed\",\"result\":\"contents\"}",
+        },
+    ]
+
+    request = scheduler.submit("alpha", messages=messages)
+    messages[1]["tool_calls"][0]["function"]["name"] = "mutated.after.submit"
+
+    assert request.messages == (
+        ("user", "Read the file."),
+        ("assistant", None),
+        ("tool", "{\"status\":\"completed\",\"result\":\"contents\"}"),
+    )
+    assert request.structured_messages[1]["tool_calls"][0]["function"]["name"] == "files.read"
+    assert request.structured_messages[2]["tool_call_id"] == "call-read-1"
+
+    claimed = scheduler.next_request()
+    assert claimed.structured_messages == request.structured_messages
