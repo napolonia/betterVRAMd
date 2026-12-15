@@ -965,13 +965,16 @@ class BetterVRAMdAPI:
             event_status = "awaiting_approval"
 
         runtime_service = self.plugin_runtime_service
+        dispatch_started = False
 
         class _EventRecordingRuntime:
             def invoke_action(_self, *args, **kwargs):
+                nonlocal dispatch_started
                 # The durable transition must succeed before the plugin can run.
                 database.update_tool_event(
                     context.scope_id, event_id, "running"
                 )
+                dispatch_started = True
                 try:
                     response = runtime_service.invoke_action(*args, **kwargs)
                 except Exception as exc:
@@ -1055,16 +1058,21 @@ class BetterVRAMdAPI:
                 )
             raise
         except Exception:
-            if event_status in {"pending", "awaiting_approval"}:
-                database.update_tool_event(
-                    context.scope_id,
-                    event_id,
-                    "failed",
-                    error={
-                        "code": "tool_invocation_failed",
-                        "message": "Tool action could not be invoked.",
-                    },
-                )
+            if event_status in {"pending", "awaiting_approval"} and not dispatch_started:
+                try:
+                    database.update_tool_event(
+                        context.scope_id,
+                        event_id,
+                        "failed",
+                        error={
+                            "code": "tool_invocation_failed",
+                            "message": "Tool action could not be invoked.",
+                        },
+                    )
+                except Exception:
+                    logger.exception(
+                        "Could not persist rejected Tool event %s", event_id
+                    )
             raise
 
         return {**response, "tool_event_id": event_id}
