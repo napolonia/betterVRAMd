@@ -9,6 +9,14 @@ from .linux_sandbox_launcher import (
 )
 from .process_connection import LinuxPluginRPCConnection
 from .runtime_service import PluginRuntimeAvailability, PluginRuntimeServiceError, PluginRuntimeService
+from .action_authorization import (
+    ActionApprovalRequest,
+    ActionApprovalStore,
+    ActionAuthorizationDecision,
+    ActionAuthorizationError,
+    ActionAuthorizationService,
+    ActionExecutionContext,
+)
 from .landlock import LandlockError, apply_landlock_policy, query_landlock_abi
 from .seccomp import SeccompError, apply_seccomp_policy
 from .bubblewrap import BubblewrapError, build_bubblewrap_command
@@ -153,6 +161,12 @@ __all__ = [
     "PluginRuntimeAvailability",
     "PluginRuntimeServiceError",
     "PluginRuntimeService",
+    "ActionApprovalRequest",
+    "ActionApprovalStore",
+    "ActionAuthorizationDecision",
+    "ActionAuthorizationError",
+    "ActionAuthorizationService",
+    "ActionExecutionContext",
     "LinuxBubblewrapPluginLauncher",
     "LinuxPluginLaunchContext",
     "LinuxPluginLaunchContextResolver",
