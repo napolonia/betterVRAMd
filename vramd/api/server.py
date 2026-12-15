@@ -2766,6 +2766,12 @@ class BetterVRAMdAPI:
                         saved_options, accept_max_completion_tokens=True
                     )
                     original_context = dict(saved_context)
+                    original_context["base_message_count"] = continuation_snapshot.get(
+                        "base_message_count"
+                    )
+                    original_context["tool_protocol_messages"] = continuation_snapshot.get(
+                        "tool_protocol_messages", []
+                    )
                     database = getattr(owner.manager, "conversation_database", None)
                     if database is None:
                         raise ApiRequestError(503, "Persistent conversations are unavailable.")
