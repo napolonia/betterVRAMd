@@ -31,12 +31,12 @@ Slice 23 provides the enforcement primitives and concrete Linux launcher. Slice 
 
 ## Implemented so far
 
-- Added `vramd/plugins/runtime_service.py` with one-host-per-plugin ownership, serialized lifecycle operations, registry-backed resolver use, restrictive package/data/workspace policy construction, safe status snapshots, credential-channel access, and deterministic stop/close behavior. A per-plugin mutation guard serializes package update/uninstall against concurrent starts.
+- Added `vramd/plugins/runtime_service.py` with one-host-per-plugin ownership, serialized lifecycle operations, registry-backed resolver use, restrictive package/data/workspace policy construction, safe status snapshots, credential-channel access, and deterministic stop/close behavior. A per-plugin mutation guard serializes package update/uninstall against concurrent starts. If cleanup cannot confirm a failed process has exited, the service blocks restart and package mutation rather than assuming it is safe.
 - Added `PluginRuntimeService.from_application`, which constructs only the Linux Bubblewrap launcher when explicitly enabled. Unsupported platforms and initialization failures produce an unavailable service; no subprocess fallback exists.
 - Added disabled-by-default `[plugins]` configuration: `runtime_enabled`, private data/workspace directories, and an optional administrator-provided delegated cgroup root.
 - Wired the runtime service into `BetterVRAMdAPI`, with GET runtime overview/per-plugin status and POST start/stop routes. Route bodies cannot supply commands, paths, environment variables, or policy grants. Package update/uninstall hold the service's per-plugin mutation guard so a concurrent start cannot race a package replacement.
 - API shutdown stops all plugin hosts after request admission is closed and in-flight requests have drained. The service remains reusable if the API object is restarted.
-- Added focused service and API tests for disabled defaults, fail-closed availability, restrictive policy, duplicate starts, failed initialization cleanup, safe status, route validation, start/stop dispatch, and atomic package-mutation exclusion while a plugin is active.
+- Added focused service and API tests for disabled defaults, fail-closed availability, restrictive policy, duplicate starts, failed initialization cleanup, safe status, route validation, start/stop dispatch, atomic package-mutation exclusion while a plugin is active, and fail-closed handling of an unreaped process.
 
 ## Planned implementation
 
