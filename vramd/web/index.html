@@ -126,9 +126,9 @@
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v4m6-4v4M7 8h10v3a5 5 0 0 1-10 0zM12 16v4m-4 0h8"/></svg><span>Tools / Plugins</span><span class="nav-chevron" aria-hidden="true">⌄</span>
           </button>
           <div class="sidebar-nav-submenu" id="tools-submenu" hidden>
-            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="tools-discover">Discover / Add</button>
-            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="tools-registry">Registry</button>
-            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="tools-manage">Manage / Activate</button>
+            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="tools-install">Install plugin</button>
+            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="tools-installed">Installed plugins</button>
+            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="tools-availability">Tool availability</button>
           </div>
         </section>
         <section class="sidebar-nav-group">
@@ -204,9 +204,10 @@
             <p class="muted compact">Global defaults are stored in this browser. Existing conversations restore their most recently used turn settings. The selected model remains in the composer.</p>
           </section>
           <section id="chat-config-panel-tools" class="chat-config-panel" role="tabpanel" aria-labelledby="chat-config-tab-tools" data-chat-config-panel="tools" hidden>
-            <h3>Tools for this chat</h3>
-            <div class="chat-config-unavailable"><strong>Tool execution unavailable</strong><span>No executable tools are connected. Plugin catalog entries and permission grants remain descriptive metadata and cannot be invoked by a model.</span></div>
-            <button id="chat-tools-open-config" class="button secondary compact-button" type="button">Open Tools / Plugins</button>
+            <h3>Available in this chat</h3>
+            <p class="muted compact">A Tool must be enabled globally before it can be activated here. Action approvals are handled separately when a Tool is invoked.</p>
+            <div id="chat-tools-list" class="plugins-list" aria-live="polite"><p class="muted compact">Loading chat Tools…</p></div>
+            <button id="chat-tools-open-config" class="button secondary compact-button" type="button">Manage installed plugins</button>
           </section>
           <section id="chat-config-panel-advanced" class="chat-config-panel" role="tabpanel" aria-labelledby="chat-config-tab-advanced" data-chat-config-panel="advanced" hidden>
             <h3>Advanced inference</h3>
@@ -341,9 +342,9 @@
               <details class="composer-tools-menu">
                 <summary class="button secondary compact-button composer-attach-button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v4m6-4v4M7 8h10v3a5 5 0 0 1-10 0zM12 16v4m-4 0h8"/></svg> Tools</summary>
                 <div class="composer-tools-popover">
-                  <strong>Tools</strong>
-                  <p>No executable tools are available yet. Plugin catalog entries are descriptive metadata only.</p>
-                  <button id="chat-tools-open" class="button secondary compact-button" type="button">Open Tools / Plugins</button>
+                  <strong>Tools for this chat</strong>
+                  <p>Choose which globally enabled Tools this conversation may use. Approval is still required for ordinary actions.</p>
+                  <button id="chat-tools-open" class="button secondary compact-button" type="button">Configure chat Tools</button>
                 </div>
               </details>
             </div>
@@ -650,43 +651,52 @@
     <section id="view-tools" class="view-panel" data-view-panel="tools" hidden>
       <section class="panel tools-panel">
         <div class="section-heading tools-page-heading">
-          <div><p class="eyebrow">TOOLS / PLUGINS</p><h2 id="tools-page-title">Discover / Add</h2></div>
-          <button id="plugins-refresh" class="button secondary" type="button">Refresh catalog</button>
+          <div><p class="eyebrow">TOOLBOX</p><h2 id="tools-page-title">Plugins &amp; Tools</h2></div>
+          <button id="plugins-refresh" class="button secondary" type="button">Refresh</button>
         </div>
-        <p id="plugins-status" class="muted compact" role="status" aria-live="polite">Loading catalog…</p>
-        <section id="tools-discover" class="tools-subview">
-          <div class="tools-subview-intro">
-            <h3>Add a catalog descriptor</h3>
-            <p class="muted compact">This local catalog currently records integration metadata only. There is no external discovery service, installation, service connection, or executable plugin runtime.</p>
-          </div>
-          <form id="plugin-add-form" class="plugin-add-form">
-            <label>Identifier<input id="plugin-id" required pattern="[a-z][a-z0-9._-]{1,63}" maxlength="64" placeholder="vendor.integration"></label>
-            <label>Display name<input id="plugin-name" required maxlength="80" placeholder="Integration name"></label>
-            <label class="plugin-description-field">Description<textarea id="plugin-description" rows="2" maxlength="500" placeholder="What this integration is intended to provide"></textarea></label>
-            <fieldset class="plugin-permission-options">
-              <legend>Requested permissions</legend>
-              <label><input type="checkbox" name="plugin-permission" value="models.read"> Read registered model metadata</label>
-              <label><input type="checkbox" name="plugin-permission" value="library.read"> Read Library documents</label>
-              <label><input type="checkbox" name="plugin-permission" value="library.write"> Add or modify Library documents</label>
-              <label><input type="checkbox" name="plugin-permission" value="chat.context"> Receive explicitly selected chat context</label>
-              <label><input type="checkbox" name="plugin-permission" value="inference.submit"> Submit inference requests</label>
-            </fieldset>
-            <div class="actions"><button class="button primary" type="submit">Add descriptor</button></div>
+        <p id="plugins-status" class="muted compact" role="status" aria-live="polite">Checking installed plugins and runtime…</p>
+
+        <section class="toolbox-runtime-panel" aria-labelledby="toolbox-runtime-title">
+          <div class="toolbox-section-heading"><h3 id="toolbox-runtime-title">Plugin runtime</h3><span id="plugins-runtime-state" class="pill">Checking</span></div>
+          <p id="plugins-runtime-detail" class="muted compact">Runtime readiness is checked independently from plugin installation.</p>
+        </section>
+
+        <section id="tools-install" class="toolbox-section" aria-labelledby="tools-install-title">
+          <div class="toolbox-section-heading"><div><h3 id="tools-install-title">Install a plugin package</h3><p class="muted compact">Install a validated <code>.bvrplugin</code> package into the managed plugin directory.</p></div></div>
+          <form id="plugin-install-form" class="plugin-install-form">
+            <label class="plugin-package-picker">Plugin package<input id="plugin-package-file" type="file" accept=".bvrplugin,.zip,application/zip" required></label>
+            <button class="button primary" type="submit">Install plugin</button>
           </form>
+          <details class="toolbox-fixture-help">
+            <summary>Build the local mock test package</summary>
+            <p class="muted compact">From the repository root, create a package from the harmless development fixture:</p>
+            <pre><code>cd ~/projects/betterVRAMd
+.venv/bin/python -m zipfile -c /tmp/mock-test-tool.bvrplugin examples/mock_test_tool/manifest.json examples/mock_test_tool/plugin.py</code></pre>
+            <p class="muted compact">Then select <code>/tmp/mock-test-tool.bvrplugin</code> above. The fixture has no network, filesystem, credential, or model operations.</p>
+          </details>
         </section>
-        <section id="tools-registry" class="tools-subview" hidden>
-          <div class="tools-subview-intro">
-            <h3>Registered descriptors</h3>
-            <p class="muted compact">A read-only view of the integration identities and permission requests stored in the local catalog.</p>
-          </div>
-          <div id="plugins-registry-list" class="plugins-list" aria-live="polite"></div>
+
+        <section id="tools-installed" class="toolbox-section" aria-labelledby="tools-installed-title">
+          <div class="toolbox-section-heading"><div><h3 id="tools-installed-title">Installed plugins</h3><p class="muted compact">Inspect package health, component declarations and process state. Start and stop are explicit lifecycle operations.</p></div></div>
+          <div id="plugins-installed-list" class="plugins-list" aria-live="polite"><p class="muted compact">Loading installed plugins…</p></div>
         </section>
-        <section id="tools-manage" class="tools-subview" hidden>
-          <div class="tools-subview-intro">
-            <h3>Manage catalog entries</h3>
-            <p class="muted compact">You can enable a descriptor and review permission grants here. These are configuration flags only: they do not activate execution, connect services, or allow a model to invoke tools.</p>
-          </div>
-          <div id="plugins-manage-list" class="plugins-list" aria-live="polite"></div>
+
+        <section id="tools-availability" class="toolbox-section" aria-labelledby="tools-availability-title">
+          <div class="toolbox-section-heading"><div><h3 id="tools-availability-title">Global Tool availability</h3><p class="muted compact">Enable a Tool here before it can be activated in a chat. This does not grant action approval.</p></div></div>
+          <div id="plugins-tools-list" class="plugins-list" aria-live="polite"><p class="muted compact">Loading Tool availability…</p></div>
+        </section>
+
+        <section class="toolbox-section toolbox-test-guide" aria-labelledby="toolbox-test-title">
+          <div class="toolbox-section-heading"><div><h3 id="toolbox-test-title">Test the mock fixture</h3><p class="muted compact">Use the normal chat pipeline so availability, approval, runtime dispatch, Tool events and model follow-up are all exercised.</p></div></div>
+          <ol>
+            <li>Install <code>mock-test-tool</code> using the package helper above.</li>
+            <li>Enable its <strong>Test Tool</strong> component in Global Tool availability.</li>
+            <li>Start the plugin process from its Installed plugin card.</li>
+            <li>Open a chat, use Configure → Tools, and activate Test Tool.</li>
+            <li>Ask: <em>Use the Test Tool to echo the message "hello from the WebUI" with label "smoke-test". Show me the returned result.</em></li>
+            <li>Approve the requested action and inspect the Tool event in the conversation.</li>
+          </ol>
+          <p class="muted compact">For the failure path, ask the model to use the action that returns a controlled test failure. No action is executed by this guide itself.</p>
         </section>
       </section>
     </section>
