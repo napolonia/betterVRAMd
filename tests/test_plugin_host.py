@@ -1,0 +1,219 @@
+from __future__ import annotations
+
+from collections import deque
+
+import pytest
+
+from vramd.plugins.host import (
+    PluginProcessHost,
+    PluginProcessState,
+    PluginSandboxUnavailableError,
+    PluginShutdownError,
+    PluginStartupError,
+)
+
+
+class FakeConnection:
+    def __init__(self, *, initialize_result=None, request_error=None, waits=()):
+        self.initialize_result = initialize_result or {"protocolVersion": "1"}
+        self.request_error = request_error
+        self.waits = deque(waits)
+        self.requests = []
+        self.notifications = []
+        self.terminate_calls = 0
+        self.kill_calls = 0
+        self.close_calls = 0
+        self.exit_code = None
+
+    @property
+    def pid(self):
+        return 4242
+
+    def request(self, method, params, *, timeout):
+        self.requests.append((method, params, timeout))
+        if self.request_error:
+            raise self.request_error
+        if method == "initialize":
+            return self.initialize_result
+        if method == "shutdown":
+            return {}
+        return {}
+
+    def notify(self, method, params=None):
+        self.notifications.append((method, params))
+
+    def poll(self):
+        return self.exit_code
+
+    def wait(self, *, timeout):
+        result = self.waits.popleft() if self.waits else 0
+        if isinstance(result, BaseException):
+            raise result
+        self.exit_code = result
+        return result
+
+    def terminate(self):
+        self.terminate_calls += 1
+
+    def kill(self):
+        self.kill_calls += 1
+
+    def close(self):
+        self.close_calls += 1
+
+
+class FakeLauncher:
+    def __init__(self, connection=None):
+        self.connection = connection or FakeConnection()
+        self.launched = []
+
+    def launch(self, plugin_id):
+        self.launched.append(plugin_id)
+        return self.connection
+
+
+def test_start_requires_an_explicit_sandbox_launcher():
+    host = PluginProcessHost("example.plugin", None)
+
+    with pytest.raises(PluginSandboxUnavailableError, match="sandbox launcher"):
+        host.start()
+
+    assert host.state == PluginProcessState.FAILED
+    assert host.pid is None
+
+
+def test_start_negotiates_protocol_before_reporting_running():
+    connection = FakeConnection()
+    launcher = FakeLauncher(connection)
+    host = PluginProcessHost("example.plugin", launcher)
+
+    host.start()
+
+    assert host.state == PluginProcessState.RUNNING
+    assert host.pid == 4242
+    assert launcher.launched == ["example.plugin"]
+    assert connection.requests == [
+        ("initialize", {
+            "protocolVersion": "1",
+            "pluginId": "example.plugin",
+        }, 10.0)
+    ]
+    assert connection.notifications == [("initialized", {})]
+
+
+def test_incompatible_protocol_fails_closed_and_cleans_up():
+    connection = FakeConnection(initialize_result={"protocolVersion": "2"})
+    host = PluginProcessHost("example.plugin", FakeLauncher(connection))
+
+    with pytest.raises(PluginStartupError, match="incompatible"):
+        host.start()
+
+    assert host.state == PluginProcessState.FAILED
+    assert connection.terminate_calls == 1
+    assert connection.close_calls == 1
+    assert connection.notifications == []
+
+
+def test_startup_error_terminates_child_and_preserves_failure():
+    connection = FakeConnection(request_error=TimeoutError("handshake timeout"))
+    host = PluginProcessHost("example.plugin", FakeLauncher(connection))
+
+    with pytest.raises(PluginStartupError, match="handshake timeout"):
+        host.start()
+
+    assert host.state == PluginProcessState.FAILED
+    assert "handshake timeout" in host.failure
+    assert connection.terminate_calls == 1
+    assert connection.close_calls == 1
+
+
+def test_child_exit_is_observed_without_automatic_restart():
+    connection = FakeConnection()
+    launcher = FakeLauncher(connection)
+    host = PluginProcessHost("example.plugin", launcher)
+    host.start()
+    connection.exit_code = 7
+
+    assert host.state == PluginProcessState.FAILED
+    assert host.exit_code == 7
+    assert launcher.launched == ["example.plugin"]
+    assert connection.close_calls == 1
+
+
+def test_clean_child_exit_is_reported_as_exited():
+    connection = FakeConnection()
+    host = PluginProcessHost("example.plugin", FakeLauncher(connection))
+    host.start()
+    connection.exit_code = 0
+
+    assert host.state == PluginProcessState.EXITED
+
+
+def test_stop_uses_protocol_shutdown_before_closing():
+    connection = FakeConnection(waits=[0])
+    host = PluginProcessHost("example.plugin", FakeLauncher(connection))
+    host.start()
+
+    host.stop()
+
+    assert host.state == PluginProcessState.STOPPED
+    assert [item[0] for item in connection.requests] == ["initialize", "shutdown"]
+    assert connection.terminate_calls == 0
+    assert connection.kill_calls == 0
+    assert connection.close_calls == 1
+
+
+def test_stop_escalates_from_graceful_shutdown_to_terminate_then_kill():
+    connection = FakeConnection(waits=[
+        TimeoutError("graceful timeout"),
+        TimeoutError("terminate timeout"),
+        0,
+    ])
+    host = PluginProcessHost("example.plugin", FakeLauncher(connection))
+    host.start()
+
+    host.stop()
+
+    assert host.state == PluginProcessState.STOPPED
+    assert connection.terminate_calls == 1
+    assert connection.kill_calls == 1
+    assert connection.close_calls == 1
+
+
+def test_stop_reports_unreaped_process():
+    connection = FakeConnection(waits=[
+        TimeoutError("graceful timeout"),
+        TimeoutError("terminate timeout"),
+        TimeoutError("kill timeout"),
+    ])
+    host = PluginProcessHost("example.plugin", FakeLauncher(connection))
+    host.start()
+
+    with pytest.raises(PluginShutdownError, match="could not be reaped"):
+        host.stop()
+
+    assert host.state == PluginProcessState.FAILED
+    assert connection.kill_calls == 1
+    assert connection.close_calls == 1
+
+
+def test_start_rejects_duplicate_active_start():
+    connection = FakeConnection()
+    host = PluginProcessHost("example.plugin", FakeLauncher(connection))
+    host.start()
+
+    with pytest.raises(RuntimeError, match="already active"):
+        host.start()
+
+
+@pytest.mark.parametrize("value", [0, -1, True, "1"])
+def test_lifecycle_timeouts_must_be_positive_numbers(value):
+    with pytest.raises(ValueError):
+        PluginProcessHost("example.plugin", FakeLauncher(), startup_timeout=value)
+
+
+def test_plugin_identifier_is_validated_before_launch():
+    launcher = FakeLauncher()
+    with pytest.raises(ValueError, match="plugin_id"):
+        PluginProcessHost("../plugin", launcher)
+    assert launcher.launched == []
