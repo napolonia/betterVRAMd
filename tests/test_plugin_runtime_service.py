@@ -178,7 +178,7 @@ def test_invalid_plugin_identifier_is_rejected_before_resolver_or_launcher(launc
     assert launcher.launches == []
 
 
-def test_resolver_or_handshake_failure_does_not_report_running(launch_context):
+def test_policy_resolution_failure_does_not_report_running(launch_context):
     launcher = FakeLauncher()
     service = PluginRuntimeService(
         enabled=True,
@@ -293,3 +293,20 @@ def test_plugin_runtime_toml_settings_are_loaded(tmp_path):
     assert config.plugin_data_directory == tmp_path / "private-data"
     assert config.plugin_workspace_directory == tmp_path / "private-workspaces"
     assert config.plugin_cgroup_root == tmp_path / "delegated-cgroup"
+
+
+
+def test_package_mutation_guard_refuses_to_run_while_plugin_is_active(launch_context):
+    launcher = FakeLauncher()
+    service = PluginRuntimeService(
+        enabled=True,
+        resolver=lambda plugin_id: launch_context,
+        launcher=launcher,
+    )
+    service.start("example.plugin")
+
+    with pytest.raises(PluginRuntimeServiceError) as error:
+        with service.mutation_guard("example.plugin"):
+            pytest.fail("active plugin package mutation must not proceed")
+
+    assert error.value.code == "plugin_active"
