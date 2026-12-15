@@ -26,7 +26,7 @@ Define how a Tool dependency resolves to a configured Integration instance when 
   5. Unavailable when no enabled candidate exists.
 - Invalid explicit selections fail closed. An invalid chat override does not silently fall back to the global default.
 - Selection is constrained to the exact Integration component declared as a dependency by the Tool. This follows manifest v1's exact component-reference dependency contract.
-- Shared-use reference counting. An instance cannot be removed while one or more active operations hold it.
+- Thread-safe shared-use reference counting. An instance cannot be removed while one or more active operations hold it.
 - Public exports through `vramd.plugins`.
 
 ## 3. Excluded
