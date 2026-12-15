@@ -76,11 +76,11 @@ def test_frame_decoder_rejects_bad_magic_truncation_and_trailing_data():
         credentials=credentials,
     )
     with pytest.raises(CredentialChannelError):
-        decode_credential_frame(b"BADMAGIC" + frame[8:])
+        decode_credential_frame(b"BADMAGIC" + bytes(frame[8:]))
     with pytest.raises(CredentialChannelError):
         decode_credential_frame(frame[:-1])
     with pytest.raises(CredentialChannelError):
-        decode_credential_frame(frame + b"x")
+        decode_credential_frame(bytes(frame) + b"x")
 
 
 def test_delivery_sends_once_to_exact_plugin_process_then_closes_bundle_and_channel():
