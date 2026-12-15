@@ -214,14 +214,14 @@ def test_uninstall_delete_policy_cleans_config_and_credentials_only_after_regist
     class ConfigStore:
         def __init__(self):
             self.deleted = []
-        def delete_plugin_config(self, plugin_id):
+        def _delete_plugin_config_after_uninstall(self, plugin_id):
             assert registry.get_entry(plugin_id) is None
             self.deleted.append(plugin_id)
 
     class CredentialStore:
         def __init__(self):
             self.deleted = []
-        def delete_plugin_credentials(self, plugin_id):
+        def _delete_plugin_credentials_after_uninstall(self, plugin_id):
             assert registry.get_entry(plugin_id) is None
             self.deleted.append(plugin_id)
             return 2
