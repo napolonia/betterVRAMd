@@ -347,6 +347,11 @@ class PluginProcessHost:
             shutdown_error = shutdown_error or exc
 
         try:
+            logger.warning(
+                "Plugin %s pid %s: sending SIGTERM after graceful shutdown timed out",
+                self.plugin_id,
+                connection.pid,
+            )
             connection.terminate()
             self._exit_code = connection.wait(timeout=self.force_timeout)
             self._process_may_be_alive = False
@@ -359,6 +364,11 @@ class PluginProcessHost:
             shutdown_error = shutdown_error or exc
 
         try:
+            logger.error(
+                "Plugin %s pid %s: sending SIGKILL after SIGTERM did not stop the process",
+                self.plugin_id,
+                connection.pid,
+            )
             connection.kill()
             self._exit_code = connection.wait(timeout=self.force_timeout)
             self._process_may_be_alive = False
@@ -378,9 +388,19 @@ class PluginProcessHost:
             exit_code = connection.poll()
             if exit_code is None:
                 try:
+                    logger.warning(
+                        "Plugin %s pid %s: sending SIGTERM during startup-failure cleanup",
+                        self.plugin_id,
+                        connection.pid,
+                    )
                     connection.terminate()
                     exit_code = connection.wait(timeout=self.force_timeout)
                 except Exception:
+                    logger.error(
+                        "Plugin %s pid %s: sending SIGKILL after startup-failure SIGTERM failed",
+                        self.plugin_id,
+                        connection.pid,
+                    )
                     connection.kill()
                     exit_code = connection.wait(timeout=self.force_timeout)
             self._exit_code = exit_code
