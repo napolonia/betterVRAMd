@@ -112,7 +112,7 @@ def test_resource_scope_applies_limits_and_cleans_empty_leaf(tmp_path, monkeypat
         return original_rmdir(directory)
 
     monkeypatch.setattr(Path, "rmdir", rmdir_as_cgroupfs)
-    scope.cleanup()
+    scope.cleanup_after_exit()
     assert not scope.path.exists()
 
 
