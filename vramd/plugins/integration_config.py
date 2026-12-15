@@ -83,7 +83,7 @@ class ResolvedIntegrationCredentials:
 
     def close(self) -> None:
         for value in self._values.values():
-            value[:] = b"\\x00" * len(value)
+            value[:] = b"\x00" * len(value)
         self._values.clear()
         self._closed = True
 
