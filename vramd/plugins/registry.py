@@ -283,6 +283,27 @@ class PluginRegistry:
             self._write(entries)
         return entry
 
+    def update_installation(self, plugin_id: str, plugin_version: str) -> PluginRegistryEntry:
+        """Atomically update the recorded package version, preserving install identity."""
+        if not isinstance(plugin_id, str) or not _PLUGIN_ID.fullmatch(plugin_id):
+            raise PluginRegistryError("invalid_plugin_id", "Invalid plugin id.")
+        # Validate the new version and all persisted fields before taking the write lock.
+        current_timestamp = self._timestamp()
+        with self._lock:
+            entries = self._read()
+            current = entries.get(plugin_id)
+            if current is None:
+                raise PluginRegistryError("not_registered", "Plugin is not registered as installed.")
+            entry = _validate_entry({
+                "plugin_id": plugin_id,
+                "plugin_version": plugin_version,
+                "install_dir": current.install_dir,
+                "installed_at": current.installed_at,
+            })
+            entries[plugin_id] = entry
+            self._write(entries)
+        return entry
+
     def unregister_installation(self, plugin_id: str) -> bool:
         """Remove only a registry record; filesystem cleanup belongs to the transaction owner."""
         if not isinstance(plugin_id, str) or not _PLUGIN_ID.fullmatch(plugin_id):
