@@ -4102,3 +4102,22 @@ def test_api_start_marks_incomplete_tool_events_interrupted(tmp_path):
         assert saved["error"]["code"] == "interrupted"
     finally:
         api.stop()
+
+
+
+def test_chat_continuation_stream_rejects_client_supplied_context(api_server):
+    _, _, base = api_server
+
+    status, error = request_json(
+        base + "/v1/chat/continuations/stream",
+        method="POST",
+        payload={
+            "continuation_handle": "h" * 43,
+            "conversation_id": "conversation-a",
+            "stream": True,
+            "messages": [{"role": "user", "content": "attacker-controlled"}],
+        },
+    )
+
+    assert status == 400
+    assert "requires only" in error["error"]["message"]
