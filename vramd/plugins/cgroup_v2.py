@@ -8,6 +8,7 @@ which moves itself into the leaf cgroup before execve(Bubblewrap).
 from __future__ import annotations
 
 from dataclasses import dataclass
+import logging
 import os
 from pathlib import Path
 import re
@@ -21,6 +22,9 @@ from .sandbox_policy import SandboxResourceLimits
 
 class CgroupV2Error(RuntimeError):
     """A delegated cgroup v2 resource scope cannot be prepared safely."""
+
+
+logger = logging.getLogger(__name__)
 
 
 _MOUNT_ESCAPE = re.compile(r"\\([0-7]{3})")
@@ -214,6 +218,10 @@ class CgroupV2ResourceScope:
         """Ask the kernel to SIGKILL every process in this cgroup subtree."""
         if self._cleaned:
             return
+        logger.error(
+            "Plugin cgroup %s: writing cgroup.kill to SIGKILL all remaining members",
+            self.path,
+        )
         try:
             with (self.path / "cgroup.kill").open("w", encoding="ascii") as stream:
                 stream.write("1")
