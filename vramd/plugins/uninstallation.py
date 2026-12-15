@@ -14,6 +14,8 @@ import uuid
 
 from .installation import _INSTALL_LOCK, _is_reparse_point
 from .registry import PluginRegistry, PluginRegistryError
+from .configuration import PluginConfigError
+from .credentials import PluginCredentialError
 
 _UNINSTALL_PREFIX = ".bvrplugin-uninstall-"
 
@@ -40,6 +42,9 @@ class PluginUninstallResult:
     plugin_id: str
     status: str
     cleanup_path: Path | None = None
+    data_policy: str = "retain"
+    configuration_cleanup: str = "retained"
+    credentials_cleanup: str = "retained"
 
 
 def _identity(path: Path) -> tuple[int, int, int]:
@@ -98,8 +103,41 @@ def uninstall_plugin(
     plugin_id: str,
     managed_root: str | os.PathLike[str],
     registry: PluginRegistry,
+    *,
+    data_policy: str = "retain",
+    config_store=None,
+    credential_store=None,
 ) -> PluginUninstallResult:
-    """Unregister and remove one registered package without following links."""
+    """Unregister and remove one package, then apply an explicit data policy."""
+    if data_policy not in {"retain", "delete"}:
+        raise PluginUninstallError("invalid_data_policy", "Data policy must be 'retain' or 'delete'.")
+    
+    def cleanup_data(status: str, cleanup_path: Path | None = None) -> PluginUninstallResult:
+        config_result = "retained" if data_policy == "retain" else "complete"
+        credentials_result = "retained" if data_policy == "retain" else "complete"
+        if data_policy == "delete":
+            if config_store is not None:
+                try:
+                    config_store.delete_plugin_config(plugin_id)
+                except PluginConfigError:
+                    config_result = "failed"
+                except Exception:
+                    config_result = "failed"
+            else:
+                config_result = "pending"
+            if credential_store is not None:
+                try:
+                    credential_store.delete_plugin_credentials(plugin_id)
+                except PluginCredentialError:
+                    credentials_result = "failed"
+                except Exception:
+                    credentials_result = "failed"
+            else:
+                credentials_result = "pending"
+        return PluginUninstallResult(
+            plugin_id, status, cleanup_path, data_policy,
+            config_result, credentials_result,
+        )
     try:
         entry = registry.get_entry(plugin_id)
     except PluginRegistryError as exc:
@@ -146,7 +184,7 @@ def uninstall_plugin(
                     "registry_update_failed", "The missing installation could not be removed from the registry.",
                     plugin_id=plugin_id,
                 ) from exc
-            return PluginUninstallResult(plugin_id, "removed_missing")
+            return cleanup_data("removed_missing")
         except OSError as exc:
             raise PluginUninstallError(
                 "unsafe_installation", "Registered installation is not a safe real directory.",
@@ -231,8 +269,8 @@ def uninstall_plugin(
             _assert_plain_tree(quarantine)
             shutil.rmtree(quarantine)
         except Exception:
-            return PluginUninstallResult(plugin_id, "removed_cleanup_pending", quarantine)
-        return PluginUninstallResult(plugin_id, "removed")
+            return cleanup_data("removed_cleanup_pending", quarantine)
+        return cleanup_data("removed")
     finally:
         os.close(lock_descriptor)
         try:
