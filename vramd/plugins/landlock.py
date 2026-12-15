@@ -19,6 +19,9 @@ from .sandbox_policy import FilesystemAccess, SandboxPolicy
 
 _LANDLOCK_CREATE_RULESET_VERSION: Final = 1
 _LANDLOCK_RULE_PATH_BENEATH: Final = 1
+_LANDLOCK_SYSCALL_CREATE_RULESET: Final = 444
+_LANDLOCK_SYSCALL_ADD_RULE: Final = 445
+_LANDLOCK_SYSCALL_RESTRICT_SELF: Final = 446
 _PR_SET_NO_NEW_PRIVS: Final = 38
 
 # Filesystem rights from linux/landlock.h, grouped by ABI introduction.
@@ -63,11 +66,20 @@ class _PathBeneathAttr(ctypes.Structure):
     ]
 
 
-def _syscall_number() -> int:
+def _syscall_number(operation: str) -> int:
+    """Return the architecture's syscall number for a named Landlock operation."""
     machine = platform.machine().lower()
-    if machine in {"x86_64", "amd64", "aarch64", "arm64", "riscv64"}:
-        return 444
-    raise LandlockError("unsupported_architecture", "Landlock syscall numbers are unknown for this architecture.")
+    if machine not in {"x86_64", "amd64", "aarch64", "arm64", "riscv64"}:
+        raise LandlockError("unsupported_architecture", "Landlock syscall numbers are unknown for this architecture.")
+    numbers = {
+        "create_ruleset": _LANDLOCK_SYSCALL_CREATE_RULESET,
+        "add_rule": _LANDLOCK_SYSCALL_ADD_RULE,
+        "restrict_self": _LANDLOCK_SYSCALL_RESTRICT_SELF,
+    }
+    try:
+        return numbers[operation]
+    except KeyError as exc:
+        raise ValueError(f"Unknown Landlock operation: {operation}") from exc
 
 
 def query_landlock_abi() -> int:
@@ -78,7 +90,7 @@ def query_landlock_abi() -> int:
     syscall = libc.syscall
     syscall.restype = ctypes.c_long
     result = syscall(
-        ctypes.c_long(_syscall_number()),
+        ctypes.c_long(_syscall_number("create_ruleset")),
         ctypes.c_void_p(),
         ctypes.c_size_t(0),
         ctypes.c_uint(_LANDLOCK_CREATE_RULESET_VERSION),
@@ -174,7 +186,7 @@ def apply_landlock_policy(policy: SandboxPolicy) -> None:
     syscall.restype = ctypes.c_long
     attr = _RulesetAttr(handled_access_fs=handled)
     ruleset_fd = syscall(
-        ctypes.c_long(_syscall_number()),
+        ctypes.c_long(_syscall_number("create_ruleset")),
         ctypes.byref(attr),
         ctypes.c_size_t(ctypes.sizeof(attr)),
         ctypes.c_uint(0),
@@ -205,7 +217,7 @@ def apply_landlock_policy(policy: SandboxPolicy) -> None:
                     allowed |= _FS_TRUNCATE
             rule = _PathBeneathAttr(allowed_access=allowed & handled, parent_fd=path_fd)
             result = syscall(
-                ctypes.c_long(_syscall_number()),
+                ctypes.c_long(_syscall_number("add_rule")),
                 ctypes.c_int(ruleset_fd),
                 ctypes.c_int(_LANDLOCK_RULE_PATH_BENEATH),
                 ctypes.byref(rule),
@@ -219,7 +231,7 @@ def apply_landlock_policy(policy: SandboxPolicy) -> None:
             error = ctypes.get_errno()
             raise LandlockError("no_new_privs_failed", f"Could not enable no_new_privs: {os.strerror(error)}.")
         result = syscall(
-            ctypes.c_long(_syscall_number()),
+            ctypes.c_long(_syscall_number("restrict_self")),
             ctypes.c_int(ruleset_fd),
             ctypes.c_uint(0),
         )
