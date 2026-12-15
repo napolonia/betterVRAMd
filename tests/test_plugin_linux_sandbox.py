@@ -76,10 +76,15 @@ def test_trusted_executable_rejects_group_or_world_writable(tmp_path):
 def test_landlock_probe_uses_runtime_syscall_query(monkeypatch):
     calls = []
 
-    class FakeLibc:
-        def syscall(self, *args):
+    class FakeSyscall:
+        restype = None
+
+        def __call__(self, *args):
             calls.append(args)
             return 4
+
+    class FakeLibc:
+        syscall = FakeSyscall()
 
     monkeypatch.setattr(linux_sandbox.platform, "machine", lambda: "x86_64")
     monkeypatch.setattr(linux_sandbox.ctypes, "CDLL", lambda *args, **kwargs: FakeLibc())
