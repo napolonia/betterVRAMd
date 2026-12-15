@@ -1605,6 +1605,8 @@ class VRAMdManager:
                 "stop": request.stop,
                 "timeout": request.timeout,
             }
+            if request.tools:
+                generation_options["tools"] = request.tools
             if isinstance(backend, LlamaCppBackend):
                 generation_options["request_tag"] = request.request_id
 
