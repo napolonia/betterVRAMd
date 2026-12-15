@@ -184,10 +184,11 @@ def test_bubblewrap_probe_uses_explicit_required_namespaces_and_never_shell(monk
 
     monkeypatch.setattr(linux_sandbox.subprocess, "run", fake_run)
 
-    version, passed = linux_sandbox._probe_bubblewrap(executable, timeout=2)
+    version, passed, diagnostic = linux_sandbox._probe_bubblewrap(executable, timeout=2)
 
     assert version == "bubblewrap 0.10.0"
     assert passed is True
+    assert diagnostic is None
     assert len(calls) == 2
     command, kwargs = calls[1]
     assert "--unshare-user" in command
