@@ -9,12 +9,12 @@ from collections import Counter
 from dataclasses import dataclass
 import re
 import threading
-from typing import Iterable
+from typing import Callable, Iterable, TypeVar
 
 from .components import ComponentCatalog, ComponentRef
 
 
-_INSTANCE_ID = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$")
+_INSTANCE_ID = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$")\n_T = TypeVar("_T")
 
 
 @dataclass(frozen=True, order=True, slots=True)
@@ -201,6 +201,19 @@ class IntegrationUsageTracker:
             raise IntegrationInUseError(
                 f"Integration instance is in use by {count} active operation(s)"
             )
+
+    def run_if_unused(self, instance: IntegrationInstanceRef, operation: Callable[[], _T]) -> _T:
+        """Run a removal operation while preventing a concurrent acquire."""
+        self._validate_ref(instance)
+        if not callable(operation):
+            raise IntegrationError("operation must be callable")
+        with self._lock:
+            count = self._active[instance]
+            if count:
+                raise IntegrationInUseError(
+                    f"Integration instance is in use by {count} active operation(s)"
+                )
+            return operation()
 
 
 __all__ = [
