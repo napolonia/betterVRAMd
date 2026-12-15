@@ -228,12 +228,17 @@ class PluginRegistry:
             os.replace(temporary, self.path)
             temporary = None
             if os.name == "posix":
-                os.chmod(self.path, 0o600)
-                directory_fd = os.open(self.path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+                # The replacement is already committed. Directory fsync improves
+                # crash durability where supported, but must not turn a committed
+                # registry write into a reported failure that triggers install rollback.
                 try:
-                    os.fsync(directory_fd)
-                finally:
-                    os.close(directory_fd)
+                    directory_fd = os.open(self.path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+                    try:
+                        os.fsync(directory_fd)
+                    finally:
+                        os.close(directory_fd)
+                except OSError:
+                    pass
         except PluginRegistryError:
             raise
         except OSError as exc:
