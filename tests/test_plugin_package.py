@@ -212,10 +212,10 @@ def test_corrupt_member_crc_is_rejected():
     # Alter the central-directory CRC for payload.bin. The payload remains
     # decompressible, so zipfile must detect the mismatch when reading to EOF.
     filename = b"payload.bin"
-    name_offset = raw.find(filename)
-    central = raw.rfind(b"PK\x01\x02", 0, name_offset)
+    central = raw.rfind(b"PK\x01\x02")
     assert central >= 0
-    assert raw[central + 46:central + 46 + len(filename)] == filename
+    name_length = int.from_bytes(raw[central + 28:central + 30], "little")
+    assert raw[central + 46:central + 46 + name_length] == filename
     raw[central + 16] ^= 0x01
 
     error = package_error(io.BytesIO(raw), "member_read_failed")
