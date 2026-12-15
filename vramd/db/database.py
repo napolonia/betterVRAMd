@@ -677,8 +677,17 @@ class ConversationDatabase:
                 "SELECT marker_message_id FROM conversation_backups WHERE conversation_id = ?",
                 (conversation_id,),
             ).fetchone()
+            tool_events = connection.execute(
+                """
+                SELECT * FROM tool_events
+                WHERE conversation_id = ?
+                ORDER BY created_at, id
+                """,
+                (conversation_id,),
+            ).fetchall()
         result = self._conversation(row)
         result["messages"] = [self._message(message) for message in messages]
+        result["tool_events"] = [self._tool_event(event) for event in tool_events]
         result["backup_marker_message_id"] = backup["marker_message_id"] if backup else None
         result["has_backup"] = backup is not None
         return result
