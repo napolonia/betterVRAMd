@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import time
 import uuid
 from collections.abc import Sequence
 
@@ -188,6 +189,8 @@ class CgroupV2ResourceScope:
                 _write_limit(child / "memory.max", limits.memory_bytes)
             if limits.process_count is not None:
                 _write_limit(child / "pids.max", limits.process_count)
+            if not (child / "cgroup.kill").exists():
+                raise CgroupV2Error("Delegated cgroup v2 does not expose cgroup.kill for process-tree cleanup.")
             fd = os.open(child / "cgroup.procs", os.O_WRONLY | getattr(os, "O_CLOEXEC", 0))
         except Exception as exc:
             try:
@@ -206,6 +209,37 @@ class CgroupV2ResourceScope:
         if self._procs_fd >= 0:
             os.close(self._procs_fd)
             self._procs_fd = -1
+
+    def kill_all(self) -> None:
+        """Ask the kernel to SIGKILL every process in this cgroup subtree."""
+        if self._cleaned:
+            return
+        try:
+            with (self.path / "cgroup.kill").open("w", encoding="ascii") as stream:
+                stream.write("1")
+        except OSError as exc:
+            raise CgroupV2Error("Could not terminate the plugin cgroup process tree.") from exc
+
+    def cleanup_after_exit(self, *, timeout: float = 2.0) -> None:
+        """Kill residual descendants and wait for the kernel to empty the leaf."""
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0 or timeout > 30:
+            raise ValueError("timeout must be positive and no greater than 30 seconds.")
+        if self._cleaned:
+            return
+        self.close_placement_fd()
+        self.kill_all()
+        deadline = time.monotonic() + float(timeout)
+        while True:
+            try:
+                members = (self.path / "cgroup.procs").read_text(encoding="ascii").split()
+            except OSError as exc:
+                raise CgroupV2Error("Could not inspect plugin cgroup membership during cleanup.") from exc
+            if not members:
+                self.cleanup()
+                return
+            if time.monotonic() >= deadline:
+                raise CgroupV2Error("Plugin cgroup still contains processes after forced process-tree cleanup.")
+            time.sleep(0.02)
 
     def cleanup(self) -> None:
         """Remove the leaf only after every process has left it."""
