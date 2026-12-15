@@ -1,6 +1,6 @@
 # P6 Implementation Slice 02 — Plugin Package Container and Inspection
 
-**Status:** In progress — Steps 1–6 complete; public package inspection implemented, focused tests pending  
+**Status:** In progress — Steps 1–7 complete; focused package-inspection tests added, user-run validation pending  
 **Branch:** `vmm-sleep-wake`  
 **Created:** 2026-12-14  
 **Predecessor:** `docs/P6_IMPLEMENTATION_SLICE_01_TEMP.md` (complete)
@@ -163,6 +163,12 @@ Exact internal helpers and error-code enumeration will be settled alongside the 
 - Deterministic inventory ordering and stable structured errors.
 - Existing Slice 01 manifest and catalog tests remain green.
 
+## 7.1 Step 7 implementation
+
+- Added `tests/test_plugin_package.py` with focused coverage for valid path/stream inspection, deterministic inventory, stream ownership and position restoration, invalid ZIP data, missing/root-only manifest rules, structured manifest errors, unsafe and normalized duplicate paths, file/directory conflicts, oversized members/manifests, CRC corruption, and source immutability.
+- Tests are committed but have not yet been run in the user's local environment. The oversized-member test patches central-directory metadata so the limit can be checked without constructing a large payload.
+- This step adds tests only; no production implementation changes were made.
+
 ## 8. Completion checklist
 
 - [x] Confirm ZIP-based package format and `.bvrplugin` extension.
@@ -170,7 +176,7 @@ Exact internal helpers and error-code enumeration will be settled alongside the 
 - [x] Confirm archive member/path policy and resource limits.
 - [x] Implement safe package inspection without extraction.
 - [x] Reuse Slice 01 manifest parser and validator.
-- [ ] Add focused package-inspection tests.
+- [x] Add focused package-inspection tests.
 - [ ] Run package, manifest and catalog test suites.
 - [ ] Review the result against the master P6 design and reconcile completed work.
 
@@ -192,4 +198,4 @@ Exact internal helpers and error-code enumeration will be settled alongside the 
 - 2026-12-14: Step 3 added read-only path opening and caller-owned binary stream validation/position preservation via a private context manager. ZIP parsing remains deferred.
 - 2026-12-14: Step 4 centralized initial ZIP safety limits and compression policy, and added pure portable path normalization/validation. Archive parsing remains deferred.
 - 2026-12-14: Step 5 added read-only ZIP central-directory inspection and metadata safety checks. Member payload reads, CRC validation and manifest parsing remain deferred.
-- 2026-12-15: Step 6 implemented bounded member reads, CRC/data-integrity verification, Slice 01 manifest parsing, deterministic inventory creation, and the public `inspect_package` API. Focused tests remain pending.
+- 2026-12-15: Step 6 implemented bounded member reads, CRC/data-integrity verification, Slice 01 manifest parsing, deterministic inventory creation, and the public `inspect_package` API. Focused tests remained pending.\n- 2026-12-15: Step 7 added `tests/test_plugin_package.py` covering valid inspection, source ownership, malformed archives/manifests, unsafe paths, duplicates, size limits, CRC corruption, and source immutability. User-run test validation remains pending.
