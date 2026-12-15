@@ -140,7 +140,7 @@ def test_concrete_launcher_rejects_environment_not_allowed_by_policy(tmp_path):
 
 
 
-def _install_runtime_plugin(tmp_path: Path, *, source: str = "raise SystemExit(0)\\n"):
+def _install_runtime_plugin(tmp_path: Path, *, source: str = "raise SystemExit(0)\n"):
     root = tmp_path / "installed"
     archive_path = tmp_path / "sample.bvrplugin"
     payload = {
@@ -158,7 +158,7 @@ def _install_runtime_plugin(tmp_path: Path, *, source: str = "raise SystemExit(0
     }
     with zipfile.ZipFile(archive_path, "w") as archive:
         archive.writestr("manifest.json", json.dumps(payload))
-        archive.writestr("src/main.py", "raise SystemExit(0)\n")
+        archive.writestr("src/main.py", source)
     installed = install_package(archive_path, root)
     registry = PluginRegistry(tmp_path / "config" / "registry.json")
     registry.register_installation(installed.plugin_id, installed.plugin_version)
@@ -449,20 +449,20 @@ def test_application_runtime_starts_plugin_with_virtualenv_interpreter(tmp_path)
     workspace_root = tmp_path / "plugin-workspaces"
     marker = workspace_root / "sample.plugin" / "interpreter-prefix.txt"
     source = (
-        "import json, sys\\n"
-        f"marker = {str(marker)!r}\\n"
-        "def respond(request, result):\\n"
-        "    print(json.dumps({'jsonrpc': '2.0', 'id': request['id'], 'result': result}), flush=True)\\n"
-        "for line in sys.stdin:\\n"
-        "    request = json.loads(line)\\n"
-        "    method = request.get('method')\\n"
-        "    if method == 'initialize':\\n"
-        "        with open(marker, 'w', encoding='utf-8') as stream:\\n"
-        "            stream.write(sys.prefix)\\n"
-        "        respond(request, {'protocolVersion': '1'})\\n"
-        "    elif method == 'shutdown':\\n"
-        "        respond(request, {})\\n"
-        "        break\\n"
+        "import json, sys\n"
+        f"marker = {str(marker)!r}\n"
+        "def respond(request, result):\n"
+        "    print(json.dumps({'jsonrpc': '2.0', 'id': request['id'], 'result': result}), flush=True)\n"
+        "for line in sys.stdin:\n"
+        "    request = json.loads(line)\n"
+        "    method = request.get('method')\n"
+        "    if method == 'initialize':\n"
+        "        with open(marker, 'w', encoding='utf-8') as stream:\n"
+        "            stream.write(sys.prefix)\n"
+        "        respond(request, {'protocolVersion': '1'})\n"
+        "    elif method == 'shutdown':\n"
+        "        respond(request, {})\n"
+        "        break\n"
     )
     root, registry, _installed = _install_runtime_plugin(tmp_path, source=source)
     application_package = Path(__file__).resolve().parents[1] / "vramd"
