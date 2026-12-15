@@ -107,6 +107,7 @@ def encode_credential_frame(
     )
     frame = bytearray(header)
     frame.extend(payload)
+    payload[:] = bytes(len(payload))
     return frame
 
 
