@@ -676,4 +676,4 @@ User-run validation on 2026-12-15: `tests/test_plugin_integration_config.py test
 - `PluginProcessHost` passes the complete resolved `SandboxPolicy` to `SandboxedPluginLauncher.launch(plugin_id, policy)`. When no policy is supplied, the host uses a deny-all policy. Invalid policy objects are rejected before launch.
 - This is not enforcement. The policy model does not mount/open filesystem paths, constrain networking/processes, sanitize an OS process environment, or apply resource limits. A production backend must enforce every granted and denied capability before process creation and fail closed if any required control is unavailable.
 - Global/per-plugin policy persistence and UI are not yet implemented. Manifest v1 also has no runtime entrypoint contract, so a launcher must not guess how to execute installed package contents.
-- Slice 20 implementation and design reconciliation are complete; user validation is pending. See `docs/P6_IMPLEMENTATION_SLICE_20_TEMP.md`.
+- Slice 20 implementation, design reconciliation, and user validation are complete (39 focused tests passed). See `docs/P6_IMPLEMENTATION_SLICE_20_TEMP.md`.
