@@ -206,7 +206,7 @@ def test_corrupt_member_crc_is_rejected():
     # decompressible, so zipfile must detect the mismatch when reading to EOF.
     filename = b"payload.bin"
     name_offset = raw.find(filename)
-    central = raw.rfind(b"PK\\x01\\x02", 0, name_offset)
+    central = raw.rfind(b"PK\x01\x02", 0, name_offset)
     assert central >= 0
     assert raw[central + 46:central + 46 + len(filename)] == filename
     raw[central + 16] ^= 0x01
