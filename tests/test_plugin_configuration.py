@@ -193,6 +193,7 @@ def test_delete_plugin_config_works_after_registry_removal_and_is_idempotent(tmp
 
 def test_delete_plugin_config_refuses_symlinked_directory(tmp_path: Path):
     store, registry, root = make_store(tmp_path)
+    root.mkdir(parents=True)
     outside = tmp_path / "outside"
     outside.mkdir()
     marker = outside / "keep.txt"
