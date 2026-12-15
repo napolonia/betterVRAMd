@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 12: Component Catalog and Dependency Resolution
 
-**Status:** Implemented; awaiting user validation  
+**Status:** Complete; implemented and user-validated  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 11, Plugin Process Host and Lifecycle  
 **Master design:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -56,8 +56,8 @@ Build the first application-owned component catalog from validated installed-plu
 - [x] Keep components disabled by default and reject enablement references to unknown components.
 - [x] Use iterative graph traversal for deep dependency graphs.
 - [x] Add focused synthetic tests, including a 1,200-component dependency chain.
-- [ ] User-run focused validation.
-- [ ] Reconcile after user validation.
+- [x] User-run focused validation: `tests/test_plugin_components.py` — **10 passed in 0.12s**.
+- [x] Reconcile implementation and dependency-resolution contract with the master design.
 
 ## 6. Validation
 
@@ -73,3 +73,4 @@ These tests validate catalog construction and dependency graph readiness only. T
 
 - 2026-12-15: Added deterministic component catalog and dependency readiness resolver.
 - 2026-12-15: Added cycle detection and iterative dependency-first evaluation to handle deep graphs without recursive traversal.
+- 2026-12-15: User validation passed: **10 passed in 0.12s**.
