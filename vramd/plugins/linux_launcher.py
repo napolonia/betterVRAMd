@@ -60,6 +60,7 @@ class LinuxPluginProcess:
             except OSError:
                 pass
             self.status_fd = -1
+    def close_diagnostics(self) -> None:
         if self.diagnostic_stream is not None and not self.diagnostic_stream.closed:
             self.diagnostic_stream.close()
 
