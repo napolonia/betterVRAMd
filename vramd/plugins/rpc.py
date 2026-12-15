@@ -7,6 +7,7 @@ validates and frames messages only. It does not launch or execute plugins.
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Mapping
 from typing import Any, BinaryIO
 
@@ -46,7 +47,6 @@ def _reject_constant(value: str) -> None:
 def _reject_non_finite_numbers(value: Any) -> None:
     """Reject numeric overflow such as the valid JSON token 1e999."""
     if isinstance(value, float):
-        import math
         if not math.isfinite(value):
             raise PluginRPCProtocolError("JSON-RPC message contains a non-finite number.")
     elif isinstance(value, dict):
