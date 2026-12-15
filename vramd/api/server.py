@@ -4591,8 +4591,11 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(400, "Action arguments must be valid JSON data.") from exc
                     if len(encoded_arguments) > 256 * 1024:
                         raise ApiRequestError(413, "Action arguments exceed the 256 KiB limit.")
+                    database = getattr(owner.manager, "conversation_database", None)
+                    if database is None:
+                        raise ApiRequestError(409, "Conversation storage is unavailable.", "tool_event_storage_unavailable")
                     try:
-                        owner.manager.conversation_database.get_conversation(conversation_id)
+                        database.get_conversation(conversation_id)
                         context = ActionExecutionContext(
                             "chat", conversation_id, True, True
                         )
@@ -4602,6 +4605,8 @@ class BetterVRAMdAPI:
                         )
                     except ConversationNotFoundError as exc:
                         raise ApiRequestError(404, "Conversation not found.") from exc
+                    except PluginRuntimeServiceError as exc:
+                        raise ApiRequestError(409, str(exc), exc.code) from exc
                     except ActionAuthorizationError as exc:
                         status = 404 if exc.code in {
                             "plugin_manifest_unavailable", "unknown_plugin_component", "unknown_plugin_action",
