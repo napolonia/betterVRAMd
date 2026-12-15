@@ -931,4 +931,17 @@ Tracked in `docs/P6_IMPLEMENTATION_SLICE_31_TEMP.md`. Status: implemented and us
 - Slice 33 implementation: commit `3b8450e`; focused tests: commit `5ab9ff1`.
 - User validation on 2026-12-15: `tests/test_plugin_model_tool_dispatch.py -q` — **5 passed in 0.52s**; `tests/test_plugin_invocation_events.py -q` — **5 passed in 0.81s**. Compileall was not reported.
 
-**Result:** Slice 33 is implemented and user-validated. The iterative Tool-result/follow-up inference loop, approval continuation orchestration, and UI activity/approval surfaces remain for later slices.
+**Result:** Slice 33 is implemented and user-validated. Slice 34 now implements the bounded chat Tool loop; focused validation is pending. Approval continuation orchestration and UI activity/approval surfaces remain for later slices.
+
+### Slice 34 implementation update: iterative chat Tool loop (validation pending)
+
+- Added a bounded orchestration loop to scheduler-backed persistent chat streaming. Each model Tool-call batch is dispatched using the exact scheduler request ID and its private catalog snapshot; the resulting assistant Tool-call message and ordered Tool-result messages are sent to a new inference request.
+- Each follow-up request receives a fresh Tool catalog built from current installed-plugin availability and a new private request/catalog/context snapshot registered before worker execution. Retry follow-ups are linked to the original persistent user message.
+- Streams follow-up text and reasoning through the same outer SSE response. The terminal event reports ordered Tool rounds, Tool results, Tool calls, and aggregated token usage.
+- Approval-required outcomes pause immediately and return the approval request and durable event ID. Failed Tool outcomes are returned to the model as bounded safe Tool messages. Invalid batches, disconnects, and transfer/round limits stop further inference; Tool actions are never automatically retried.
+- Bounds: 4 Tool rounds, 32 total calls, 1 MiB aggregate call-argument payload, 256 KiB per Tool outcome, and 1 MiB aggregate outcome payload. Oversized outcomes are replaced with an omission marker.
+- Added tests/test_plugin_chat_tool_loop.py for one-round completion, approval pause, fresh catalog/request IDs across multiple rounds, round limit, and oversized result handling.
+- Implementation commits: e896699, 9cf4d75, 8c8d47a, a4b653b, 5bac9db; focused tests: 58ed6e0, 1e0b2ee.
+- User validation is pending. Run tests/test_plugin_chat_tool_loop.py tests/test_plugin_model_tool_dispatch.py -q and compileall -q vramd/api/server.py.
+
+**Current result:** Slice 34 implementation is committed; user validation is the next checkpoint. Approval continuation and UI activity/approval surfaces remain separate work.
