@@ -162,3 +162,96 @@ def test_api_binding_expiry_discards_underlying_continuation():
     assert api._take_chat_continuation("approval-a", "event-a") is None
     with pytest.raises(ChatContinuationError):
         api._chat_continuations.claim(handle, "conversation-a")
+
+
+
+def test_claim_reconstructs_approved_tool_result_without_reexecution():
+    from types import SimpleNamespace
+
+    api = _api_with_bindings(lambda: 10.0)
+    conversation_id = "conversation-a"
+    event_id = "a" * 32
+    call_payloads = [
+        {
+            "id": "call-approved",
+            "type": "function",
+            "function": {"name": "sample.read", "arguments": "{\"path\":\"one.txt\"}"},
+        },
+        {
+            "id": "call-not-run",
+            "type": "function",
+            "function": {"name": "sample.write", "arguments": "{\"path\":\"two.txt\"}"},
+        },
+    ]
+    snapshot = {
+        "version": 1,
+        "conversation_id": conversation_id,
+        "tool_event_id": event_id,
+        "pending_tool_call_id": "call-approved",
+        "messages": [{"role": "user", "content": "do the work"}],
+        "tool_calls": call_payloads,
+        "tool_outcomes": [{
+            "tool_call_id": "call-approved",
+            "tool_event_id": event_id,
+            "status": "awaiting_approval",
+        }],
+        "tool_rounds": [{
+            "tool_calls": call_payloads,
+            "tool_results": [],
+        }],
+    }
+    api.manager = SimpleNamespace(conversation_database=SimpleNamespace(
+        get_tool_event=lambda _event_id: {
+            "conversation_id": conversation_id,
+            "status": "completed",
+            "result": {"contents": "approved result"},
+        }
+    ))
+    handle = api._chat_continuations.create(conversation_id, snapshot)
+
+    resumed = api.claim_chat_continuation(handle, conversation_id)
+
+    assert resumed["messages"][1]["role"] == "assistant"
+    assert resumed["messages"][1]["tool_calls"] == call_payloads
+    assert resumed["messages"][2] == {
+        "role": "tool",
+        "tool_call_id": "call-approved",
+        "content": "{\"status\":\"completed\",\"result\":{\"contents\":\"approved result\"}}",
+    }
+    assert resumed["resumed_tool_outcomes"][0]["status"] == "completed"
+    assert resumed["resumed_tool_outcomes"][1]["status"] == "not_executed"
+    with pytest.raises(ChatContinuationError):
+        api.claim_chat_continuation(handle, conversation_id)
+
+
+def test_claim_rejects_uncompleted_or_cross_conversation_tool_event():
+    from types import SimpleNamespace
+
+    api = _api_with_bindings(lambda: 10.0)
+    conversation_id = "conversation-a"
+    event_id = "b" * 32
+    snapshot = {
+        "version": 1,
+        "conversation_id": conversation_id,
+        "tool_event_id": event_id,
+        "pending_tool_call_id": "call-approved",
+        "messages": [],
+        "tool_calls": [{"id": "call-approved"}],
+        "tool_outcomes": [{
+            "tool_call_id": "call-approved",
+            "tool_event_id": event_id,
+            "status": "awaiting_approval",
+        }],
+        "tool_rounds": [{"tool_calls": [], "tool_results": []}],
+    }
+    api.manager = SimpleNamespace(conversation_database=SimpleNamespace(
+        get_tool_event=lambda _event_id: {
+            "conversation_id": "another-conversation",
+            "status": "completed",
+            "result": {"ok": True},
+        }
+    ))
+    handle = api._chat_continuations.create(conversation_id, snapshot)
+
+    with pytest.raises(ChatContinuationError):
+        api.claim_chat_continuation(handle, conversation_id)
