@@ -199,6 +199,8 @@ class InferenceScheduler:
                 )
 
             normalized_tools: tuple[dict[str, Any], ...] = ()
+            if tools and messages is None:
+                raise ValueError("Tool definitions are supported only for chat messages.")
             if tools is not None:
                 if isinstance(tools, (str, bytes)) or not isinstance(tools, Sequence) or len(tools) > 128:
                     raise ValueError("tools must be a sequence containing at most 128 definitions.")
@@ -293,7 +295,11 @@ class InferenceScheduler:
             if model_name not in self._model_turn_order:
                 self._model_turn_order.append(model_name)
 
-            return replace(request, messages=copy.deepcopy(request.messages))
+            return replace(
+                request,
+                messages=copy.deepcopy(request.messages),
+                tools=copy.deepcopy(request.tools),
+            )
 
     def next_request(
         self,
