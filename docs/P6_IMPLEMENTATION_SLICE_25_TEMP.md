@@ -99,17 +99,15 @@ Also run syntax compilation for the changed runtime modules:
 
 ## Focused validation plan
 
-Expected commands will be finalized once implementation files are selected. Keep validation focused; do not rerun the entire repository suite without a reason.
-
-- [ ] Manifest action schema validation and compatibility tests.
-- [ ] Action argument validation rejects malformed and out-of-schema inputs.
-- [ ] Host dispatch accepts only the fixed action-call protocol method.
-- [ ] Per-plugin call serialization and timeout behavior are covered.
-- [ ] Unknown plugin/component/action IDs are rejected before process dispatch.
-- [ ] Invalid, oversized, or malformed plugin results are rejected.
-- [ ] Process exit during invocation is surfaced safely and does not trigger restart.
-- [ ] Runtime remains disabled by default; no caller-controlled execution inputs are introduced.
-- [ ] User-run focused tests pass.
+- [x] Manifest action schema validation and v1 compatibility tests.
+- [x] Action argument validation rejects out-of-schema and non-JSON inputs.
+- [x] Host dispatch uses only the fixed `tools/call` protocol method.
+- [x] Calls are serialized by the host and the existing one-request RPC connection; timeout cleanup is tested.
+- [x] Unknown component/action IDs are rejected before process dispatch; plugin IDs are validated before lookup.
+- [x] Invalid, oversized, malformed, and non-JSON plugin results are rejected.
+- [x] Process exit during invocation is surfaced as failure and does not trigger restart.
+- [x] Runtime remains disabled by default; invocation accepts no command, executable, path, environment, or sandbox policy from the caller.
+- [ ] User-run focused tests and syntax compilation pass.
 
 ## Exit criteria
 
