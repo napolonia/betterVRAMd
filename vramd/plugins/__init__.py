@@ -1,5 +1,6 @@
 from .runtime import PluginLaunchSpec, PluginRuntimeError, resolve_plugin_launch_spec
 from .linux_sandbox import LinuxSandboxCapabilities, LinuxSandboxProbeError, probe_linux_sandbox
+from .landlock import LandlockError, apply_landlock_policy, query_landlock_abi
 from .sandbox_policy import (
     FilesystemAccess,
     FilesystemGrant,
@@ -123,6 +124,9 @@ __all__ = [
     "LinuxSandboxCapabilities",
     "LinuxSandboxProbeError",
     "probe_linux_sandbox",
+    "LandlockError",
+    "apply_landlock_policy",
+    "query_landlock_abi",
     "FilesystemAccess",
     "FilesystemGrant",
     "SandboxPolicy",
