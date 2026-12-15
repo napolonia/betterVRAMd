@@ -720,7 +720,7 @@ def test_tool_chat_debug_logs_rendered_prompt_and_structured_response(backend, c
     assert "Tool schemas to llama.cpp" in caplog.text
     assert "formatted prompt with <tools> and <tool_call>" in caplog.text
     assert "raw_tool_calls=" in caplog.text
-    assert '"finish_reason":' not in caplog.text
+    assert "finish_reason='tool_calls'" in caplog.text
     assert "parsed Tool calls" in caplog.text
     assert "request 91" in caplog.text
 
