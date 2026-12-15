@@ -4250,7 +4250,7 @@ class BetterVRAMdAPI:
                     if set(payload) - {"data_policy"}:
                         raise ApiRequestError(400, "Uninstall request contains unsupported fields.")
                     data_policy = payload.get("data_policy", "retain")
-                    if data_policy not in {"retain", "delete"}:
+                    if not isinstance(data_policy, str) or data_policy not in {"retain", "delete"}:
                         raise ApiRequestError(400, "'data_policy' must be 'retain' or 'delete'.")
                     if data_policy == "delete" and owner.plugin_credential_store is None:
                         try:
