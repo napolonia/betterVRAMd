@@ -174,7 +174,7 @@ def test_registry_resolver_uses_installed_manifest_and_application_interpreter(t
     resolver = LinuxPluginLaunchContextResolver(
         python_executable=sys.executable,
         application_package=app,
-        runtime_roots=(runtime,),
+        runtime_roots=tuple(dict.fromkeys((Path(sys.prefix), Path(sys.base_prefix)))),
         plugin_root=root,
         data_root=data_root,
         workspace_root=workspace_root,
@@ -184,13 +184,36 @@ def test_registry_resolver_uses_installed_manifest_and_application_interpreter(t
 
     context = resolver("sample.plugin")
 
-    assert context.launch_spec.executable == str(Path(sys.executable).resolve())
+    assert context.launch_spec.executable == str(Path(sys.executable))
     assert context.launch_spec.entrypoint == str((installed / "src" / "main.py").resolve())
     assert context.plugin_package == str(installed.resolve())
     assert context.plugin_data == str((data_root / "sample.plugin").resolve())
     assert context.plugin_workspace == str((workspace_root / "sample.plugin").resolve())
     assert Path(context.plugin_data).stat().st_mode & 0o777 == 0o700
     assert Path(context.plugin_workspace).stat().st_mode & 0o777 == 0o700
+
+
+def test_registry_resolver_rejects_interpreter_outside_runtime_roots(tmp_path):
+    root, registry, _installed = _install_runtime_plugin(tmp_path)
+    app = _directory(tmp_path / "application")
+    runtime = _directory(tmp_path / "runtime")
+    outside_interpreter = tmp_path / "python"
+    try:
+        outside_interpreter.symlink_to(Path(sys.executable).resolve())
+    except (OSError, NotImplementedError):
+        pytest.skip("Symlink creation is unavailable on this platform")
+    resolver = LinuxPluginLaunchContextResolver(
+        python_executable=outside_interpreter,
+        application_package=app,
+        runtime_roots=(runtime,),
+        plugin_root=root,
+        data_root=tmp_path / "data",
+        workspace_root=tmp_path / "workspace",
+        registry=registry,
+    )
+
+    with pytest.raises(RuntimeError, match="outside the configured runtime roots"):
+        resolver("sample.plugin")
 
 
 def test_registry_resolver_rejects_unregistered_and_broken_plugins(tmp_path):
