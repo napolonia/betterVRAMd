@@ -95,6 +95,31 @@ class WindowsCredentialBackend:
         finally:
             self._api.CredFree(pointer)
 
+    def delete_plugin(self, plugin_id: str) -> int:
+        prefix = f"{_SERVICE}/plugin/{plugin_id}/"
+        count = wintypes.DWORD()
+        credentials = ctypes.POINTER(ctypes.POINTER(_CREDENTIALW))()
+        if not self._api.CredEnumerateW(prefix + "*", 0, ctypes.byref(count), ctypes.byref(credentials)):
+            code = ctypes.get_last_error()
+            if code == _ERROR_NOT_FOUND:
+                return 0
+            raise PluginCredentialError("secure_store_operation_failed", f"Windows Credential Manager enumeration failed (error {code}).")
+        deleted = 0
+        try:
+            for index in range(count.value):
+                credential = credentials[index].contents
+                target = credential.TargetName
+                if credential.Type == _CRED_TYPE_GENERIC and isinstance(target, str) and target.startswith(prefix) and target[len(prefix):]:
+                    if self._api.CredDeleteW(target, _CRED_TYPE_GENERIC, 0):
+                        deleted += 1
+                    else:
+                        code = ctypes.get_last_error()
+                        if code != _ERROR_NOT_FOUND:
+                            raise PluginCredentialError("secure_store_operation_failed", f"Windows Credential Manager delete failed (error {code}).")
+        finally:
+            self._api.CredFree(credentials)
+        return deleted
+
     def delete(self, plugin_id: str, reference: str) -> bool:
         if self._api.CredDeleteW(self._target(plugin_id, reference), _CRED_TYPE_GENERIC, 0):
             return True
