@@ -109,14 +109,24 @@ def _grant_path_fd(raw_path: str) -> int:
         raise LandlockError("invalid_grant_path", "Landlock grant paths must be absolute.")
     flags = os.O_PATH | os.O_CLOEXEC | os.O_NOFOLLOW
     try:
-        current_fd = os.open(path.anchor, flags | os.O_DIRECTORY)
+        current_fd = os.open(path.anchor, flags)
         try:
             parts = path.parts[1:]
             for index, part in enumerate(parts):
-                component_flags = flags
-                if index < len(parts) - 1:
-                    component_flags |= os.O_DIRECTORY
-                next_fd = os.open(part, component_flags, dir_fd=current_fd)
+                next_fd = os.open(part, flags, dir_fd=current_fd)
+                component_info = os.fstat(next_fd)
+                if stat.S_ISLNK(component_info.st_mode):
+                    os.close(next_fd)
+                    raise LandlockError(
+                        "symlink_grant_path",
+                        "Landlock grant paths cannot contain symbolic links.",
+                    )
+                if index < len(parts) - 1 and not stat.S_ISDIR(component_info.st_mode):
+                    os.close(next_fd)
+                    raise LandlockError(
+                        "invalid_grant_path",
+                        "Landlock grant path parent components must be directories.",
+                    )
                 os.close(current_fd)
                 current_fd = next_fd
             info = os.fstat(current_fd)
@@ -134,8 +144,7 @@ def _grant_path_fd(raw_path: str) -> int:
     except LandlockError:
         raise
     except OSError as exc:
-        code = "symlink_grant_path" if exc.errno == getattr(os, "ELOOP", 40) else "grant_path_unavailable"
-        raise LandlockError(code, "A requested Landlock grant path is unavailable or contains a symlink.") from exc
+        raise LandlockError("grant_path_unavailable", "A requested Landlock grant path is unavailable.") from exc
 
 
 def _ensure_single_threaded() -> None:
