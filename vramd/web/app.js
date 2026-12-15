@@ -3957,7 +3957,8 @@
 
   function renderToolEventNode(event, {approvalRequest = null, onDecision = null, readOnly = true} = {}) {
     if (!event || typeof event !== "object" || typeof event.id !== "string") return null;
-    const node = addText(document.createElement("div"), "section", "", "chat-tool-event");
+    const node = document.createElement("section");
+    node.className = "chat-tool-event";
     node.dataset.toolEventId = event.id;
     node.dataset.toolEventStatus = String(event.status || "unknown");
     const header = addText(node, "div", "", "chat-tool-event-header");
