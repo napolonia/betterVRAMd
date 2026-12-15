@@ -97,6 +97,10 @@ def test_rejects_duplicate_keys_and_non_finite_json_without_reset(tmp_path: Path
         store.get_config("sample")
     assert duplicate.value.code == "config_corrupt"
     assert path.read_text(encoding="utf-8") == '{"value":1,"value":2}'
+    with pytest.raises(PluginConfigError) as overwrite:
+        store.set_config("sample", {"replacement": True})
+    assert overwrite.value.code == "config_corrupt"
+    assert path.read_text(encoding="utf-8") == '{"value":1,"value":2}'
     path.write_text('{"value":NaN}', encoding="utf-8")
     with pytest.raises(PluginConfigError) as non_finite:
         store.get_config("sample")
@@ -165,3 +169,14 @@ def test_default_config_root_uses_platform_environment(tmp_path: Path, monkeypat
     else:
         monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
         assert default_plugin_config_root() == tmp_path / "xdg" / "bettervramd" / "plugin-config"
+
+
+def test_configuration_is_retained_when_plugin_is_unregistered(tmp_path: Path):
+    store, registry, root = make_store(tmp_path)
+    store.set_config("sample", {"retain": "this"})
+    path = root / "sample" / "config.json"
+    assert registry.unregister_installation("sample") is True
+    assert path.read_text(encoding="utf-8").find("retain") >= 0
+    with pytest.raises(PluginConfigError) as error:
+        store.get_config("sample")
+    assert error.value.code == "not_registered"
