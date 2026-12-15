@@ -12,7 +12,7 @@ Define the scope, architecture, security model, user experience, and implementat
 
 ## Existing foundation
 
-The current application has a Tools / Plugins UI placeholder. The P6 plugin foundation now includes manifest validation, safe `.bvrplugin` inspection, staged local package installation, an installed-plugin registry, read-only installed-package discovery, transactional install-and-register through the API, quarantine-based safe uninstallation, and isolated per-plugin ordinary configuration storage with GET/PUT API routes. Configuration is retained separately when a package is uninstalled; secure credential storage and plugin-defined configuration schemas are not implemented. It does **not** yet provide executable tools, external connections, plugin activation, or model-initiated tool execution. The existing Tools / Plugins UI remains a placeholder and has not yet been adapted to the new installed-plugin API.
+The current application has a Tools / Plugins UI placeholder. The P6 plugin foundation now includes manifest validation, safe `.bvrplugin` inspection, staged local package installation, an installed-plugin registry, read-only installed-package discovery, transactional install-and-register through the API, quarantine-based safe uninstallation, and isolated per-plugin ordinary configuration storage with GET/PUT API routes. Configuration is retained separately when a package is uninstalled. Slice 07 now provides native secure credential storage with opaque plugin-scoped references; plugin-defined configuration schemas remain unimplemented. It does **not** yet provide executable tools, external connections, plugin activation, or model-initiated tool execution. The existing Tools / Plugins UI remains a placeholder and has not yet been adapted to the new installed-plugin API.
 
 P6 design must account for the existing foundation rather than assume a blank slate.
 
@@ -126,7 +126,7 @@ This is the working checklist for the major P6 tasks. Check items off when the w
 - [ ] Implement global sandbox defaults and per-plugin overrides.
 - [ ] Implement resource-scope enforcement independently from action permissions.
 - [ ] Implement action-level permission declarations, approval prompts, and scoped remembered approvals.
-- [ ] Implement secure cross-platform credential storage with no plaintext fallback.
+- [x] Implement secure cross-platform credential storage with no plaintext fallback. Slice 07 implements the platform-independent service, Windows Credential Manager adapter, and Linux Secret Service adapter; fake-backend validation passed 17 tests. Native-store integration remains host-dependent.
 - [ ] Implement component shutdown, operation cancellation, and Force Quit safeguards.
 
 ### Initial Tools and chat flow
@@ -477,3 +477,10 @@ Missing payloads are handled by removing stale registry records. Invalid manifes
 User-run validation on 2026-12-15: **106 passed in 4.41s** across manifest, package, installation, registry, discovery, transaction, and uninstallation tests; **4 passed, 173 deselected in 12.43s** for focused plugin API tests in `tests/test_api_server.py`.
 
 This completes package installation/registration and package removal only. Plugin configuration and credential retention choices, updates, enable/disable, process isolation and lifecycle, component discovery/dependency resolution, Integrations/MCP, permissions/sandbox enforcement, Toolbox UI, and end-to-end chat execution remain outstanding. Cross-platform validation outside the user's current environment remains outstanding. Automatic crash recovery, orphan repair/adoption, and package signing/provenance remain deferred.
+
+
+## Slice reconciliation — 2026-12-15
+
+P6 Slice 07 has been implemented and user-validated. The internal `PluginCredentialStore` provides a platform-independent interface backed by Windows Credential Manager and Linux Secret Service (including compatible GNOME Keyring and KWallet providers). It issues opaque versioned `bvr1_` references scoped to a currently registered plugin, validates ownership on every operation, and fails closed when the native store is unavailable, unsupported, or locked. Secret values are limited to 2,500 bytes and are excluded from result objects, ordinary configuration values, logs, and sanitized exceptions. Linux support is an optional `secretstorage` dependency declared in `requirements-plugins.txt`; no generic keyring or plaintext fallback is used.
+
+Credential operations remain trusted in-process service calls only. No public HTTP credential endpoints, credential UI, plugin execution, or activation were added. Uninstall continues to retain credentials; the future uninstall flow must offer an explicit retain/delete choice rather than silently deleting them. User-run validation on 2026-12-15: `tests/test_plugin_credentials.py` — **17 passed in 0.10s**. Native Windows/Linux secure-store integration still requires validation on hosts with the respective services available.
