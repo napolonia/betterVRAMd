@@ -1,7 +1,11 @@
 """Plugin catalog, manifest, package inspection, and installation contracts."""
 
 from .catalog import PluginCatalog, PluginCatalogError
-from .installation import PackageInstallationError, PackageInstallationResult
+from .installation import (
+    PackageInstallationError,
+    PackageInstallationResult,
+    default_plugin_root,
+)
 from .manifest import parse_manifest
 from .package import PackageFile, PackageInspectionError, PackageInspectionResult, inspect_package
 from .validation import (
@@ -22,6 +26,7 @@ __all__ = [
     "PackageInspectionResult",
     "PluginCatalog",
     "PluginCatalogError",
+    "default_plugin_root",
     "inspect_package",
     "parse_manifest",
     "validate_manifest",
