@@ -3514,6 +3514,78 @@ def test_plugin_api_installs_registers_lists_and_looks_up_package(api_server, tm
     assert (api.plugin_root / "sample.plugin" / "payload" / "readme.txt").read_bytes() == b"Package payload"
 
 
+def test_plugin_api_updates_installed_package_and_preserves_install_timestamp(api_server, tmp_path):
+    _, api, base = api_server
+    api.plugin_root = tmp_path / "plugins"
+    api.plugin_registry = PluginRegistry(tmp_path / "config" / "installed_plugins.json")
+
+    status, installed = _install_plugin_package(base, _plugin_package_bytes(version="1.0.0"))
+    assert status == 200
+    installed_at = installed["data"]["installed_at"]
+
+    status, updated = request_json(
+        base + "/v1/plugins/sample.plugin/package",
+        method="PUT",
+        payload={"package_base64": base64.b64encode(
+            _plugin_package_bytes(version="1.1.0")
+        ).decode("ascii")},
+    )
+
+    assert status == 200
+    assert updated["data"]["id"] == "sample.plugin"
+    assert updated["data"]["version"] == "1.1.0"
+    assert updated["data"]["installed_at"] == installed_at
+    assert updated["data"]["status"] == "updated"
+    assert updated["data"]["cleanup_pending"] is False
+    assert (api.plugin_root / "sample.plugin" / "payload" / "readme.txt").read_bytes() == b"Package payload"
+    assert api.plugin_registry.get_entry("sample.plugin").plugin_version == "1.1.0"
+
+
+def test_plugin_api_update_rejects_mismatched_and_non_newer_packages(api_server, tmp_path):
+    _, api, base = api_server
+    api.plugin_root = tmp_path / "plugins"
+    api.plugin_registry = PluginRegistry(tmp_path / "config" / "installed_plugins.json")
+    assert _install_plugin_package(base, _plugin_package_bytes(version="1.0.0"))[0] == 200
+
+    wrong_id_status, wrong_id = request_json(
+        base + "/v1/plugins/sample.plugin/package",
+        method="PUT",
+        payload={"package_base64": base64.b64encode(
+            _plugin_package_bytes(plugin_id="other.plugin", version="2.0.0")
+        ).decode("ascii")},
+    )
+    assert wrong_id_status == 400
+    assert wrong_id["error"]["code"] == "plugin_id_mismatch"
+
+    old_status, old = request_json(
+        base + "/v1/plugins/sample.plugin/package",
+        method="PUT",
+        payload={"package_base64": base64.b64encode(
+            _plugin_package_bytes(version="1.0.0")
+        ).decode("ascii")},
+    )
+    assert old_status == 409
+    assert old["error"]["code"] == "version_not_newer"
+    assert api.plugin_registry.get_entry("sample.plugin").plugin_version == "1.0.0"
+
+
+def test_plugin_api_update_rejects_unknown_request_fields(api_server, tmp_path):
+    _, api, base = api_server
+    api.plugin_root = tmp_path / "plugins"
+    api.plugin_registry = PluginRegistry(tmp_path / "config" / "installed_plugins.json")
+    assert _install_plugin_package(base, _plugin_package_bytes(version="1.0.0"))[0] == 200
+
+    status, payload = request_json(
+        base + "/v1/plugins/sample.plugin/package",
+        method="PUT",
+        payload={"package_base64": "AA==", "force": True},
+    )
+
+    assert status == 400
+    assert "package_base64" in payload["error"]["message"]
+    assert api.plugin_registry.get_entry("sample.plugin").plugin_version == "1.0.0"
+
+
 def test_plugin_api_reads_and_replaces_isolated_configuration(api_server, tmp_path):
     _, api, base = api_server
     api.plugin_root = tmp_path / "plugins"
