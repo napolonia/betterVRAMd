@@ -1,7 +1,14 @@
 """Plugin catalog, manifest, package inspection, and installation contracts."""
 
 from .catalog import PluginCatalog, PluginCatalogError
-from .discovery import (\n    DiscoveredPlugin,\n    OrphanPluginDirectory,\n    PluginDiscoveryError,\n    PluginDiscoveryResult,\n    discover_installed_plugins,\n)\nfrom .installation import (
+from .discovery import (
+    DiscoveredPlugin,
+    OrphanPluginDirectory,
+    PluginDiscoveryError,
+    PluginDiscoveryResult,
+    discover_installed_plugins,
+)
+from .installation import (
     PackageInstallationError,
     PackageInstallationResult,
     default_plugin_root,
@@ -23,7 +30,12 @@ from .validation import (
 )
 
 __all__ = [
-    "DiscoveredPlugin",\n    "OrphanPluginDirectory",\n    "PluginDiscoveryError",\n    "PluginDiscoveryResult",\n    "discover_installed_plugins",\n    "MANIFEST_VERSION",
+    "DiscoveredPlugin",
+    "OrphanPluginDirectory",
+    "PluginDiscoveryError",
+    "PluginDiscoveryResult",
+    "discover_installed_plugins",
+    "MANIFEST_VERSION",
     "ManifestIssue",
     "ManifestValidationError",
     "PackageFile",
