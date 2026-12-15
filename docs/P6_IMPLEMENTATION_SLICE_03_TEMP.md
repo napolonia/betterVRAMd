@@ -95,7 +95,7 @@ The managed root is explicit in the initial API. A production default path resol
 
 1. [x] Agree installation contract, storage layout, and source ownership rules.
 2. [x] Add immutable installation result/error types and exports.
-3. [ ] Implement managed-root and staging-directory validation/creation.
+3. [x] Implement managed-root and staging-directory validation/creation.
 4. [ ] Implement validation-plus-materialization from one open source handle.
 5. [ ] Implement atomic commit and failure cleanup.
 6. [ ] Add focused tests for successful install, source immutability, collisions, unsafe roots, traversal defense, write/CRC failures, rollback cleanup, and atomic visibility.
@@ -118,4 +118,5 @@ The managed root is explicit in the initial API. A production default path resol
 
 - 2026-12-15: Created after Slice 02 reconciliation.
 - 2026-12-15: Agreed extracted-directory installation, platform application-data root conventions, path-only source input held open across validation/copy, and filesystem-only scope with no catalog mutation.
-- 2026-12-15: Added immutable `PackageInstallationError` and `PackageInstallationResult` contracts in `vramd/plugins/installation.py`; exported both from `vramd.plugins`. No installation behavior is implemented yet.
+- 2026-12-15: Added immutable `PackageInstallationError` and `PackageInstallationResult` contracts in `vramd/plugins/installation.py`; exported both from `vramd.plugins`.
+- 2026-12-15: Added `default_plugin_root()` for Windows LocalAppData and Linux XDG data locations, plus private managed-root validation and staging-directory creation helpers. Exported the root resolver.
