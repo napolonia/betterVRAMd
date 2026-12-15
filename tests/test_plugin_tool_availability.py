@@ -1,0 +1,132 @@
+from __future__ import annotations
+
+import pytest
+
+from vramd.plugins.action_authorization import ActionAuthorizationError
+from vramd.plugins.tool_availability import ToolAvailabilityService, ToolAvailabilityStore
+
+
+def _manifest(*, dependencies=None):
+    return {
+        "plugin": {"id": "sample.plugin", "name": "Sample"},
+        "components": [{
+            "id": "sample.tool",
+            "type": "tool",
+            "name": "Sample Tool",
+            "dependencies": dependencies or [],
+        }],
+    }
+
+
+def _service(tmp_path, *, manifest=None, dependency_ready=None):
+    store = ToolAvailabilityStore(tmp_path / "availability.sqlite3")
+    current = manifest or _manifest()
+    service = ToolAvailabilityService(
+        store,
+        lambda plugin_id: current if plugin_id == "sample.plugin" else {},
+        dependency_ready=dependency_ready,
+    )
+    return service, store
+
+
+def test_tools_are_disabled_by_default(tmp_path):
+    service, _store = _service(tmp_path)
+    state = service.review("sample.plugin", "sample.tool", "chat-a")
+    assert state["global_enabled"] is False
+    assert state["chat_override"] is None
+    assert state["available"] is False
+
+
+def test_chat_cannot_enable_globally_disabled_tool(tmp_path):
+    service, _store = _service(tmp_path)
+    with pytest.raises(ActionAuthorizationError) as error:
+        service.set_chat("sample.plugin", "sample.tool", "chat-a", True)
+    assert error.value.code == "tool_globally_disabled"
+
+
+def test_chat_can_deactivate_global_tool_without_changing_global_setting(tmp_path):
+    service, store = _service(tmp_path)
+    service.set_global("sample.plugin", "sample.tool", True)
+    state = service.set_chat("sample.plugin", "sample.tool", "chat-a", False)
+    assert state["available"] is False
+    assert store.get_global("sample.plugin", "sample.tool") is True
+    assert service.review("sample.plugin", "sample.tool", "chat-b")["available"] is True
+
+
+def test_chat_override_is_isolated_and_can_be_cleared(tmp_path):
+    service, _store = _service(tmp_path)
+    service.set_global("sample.plugin", "sample.tool", True)
+    service.set_chat("sample.plugin", "sample.tool", "chat-a", False)
+    assert service.review("sample.plugin", "sample.tool", "chat-a")["available"] is False
+    assert service.review("sample.plugin", "sample.tool", "chat-b")["available"] is True
+    restored = service.set_chat("sample.plugin", "sample.tool", "chat-a", None)
+    assert restored["available"] is True
+    assert restored["chat_override"] is None
+
+
+def test_global_disable_cannot_be_overridden_by_existing_chat_override(tmp_path):
+    service, _store = _service(tmp_path)
+    service.set_global("sample.plugin", "sample.tool", True)
+    service.set_chat("sample.plugin", "sample.tool", "chat-a", True)
+    service.set_global("sample.plugin", "sample.tool", False)
+    assert service.review("sample.plugin", "sample.tool", "chat-a")["available"] is False
+
+
+def test_unknown_plugin_and_non_tool_component_fail_closed(tmp_path):
+    manifest = {
+        "plugin": {"id": "sample.plugin"},
+        "components": [{"id": "sample.integration", "type": "integration"}],
+    }
+    service, _store = _service(tmp_path, manifest=manifest)
+    with pytest.raises(ActionAuthorizationError) as error:
+        service.review("sample.plugin", "sample.integration", "chat-a")
+    assert error.value.code == "unknown_plugin_component"
+    with pytest.raises(ActionAuthorizationError) as missing:
+        service.review("missing.plugin", "sample.tool", "chat-a")
+    assert missing.value.code == "plugin_manifest_unavailable"
+
+
+def test_dependency_bearing_tool_fails_closed_until_readiness_provider_confirms(tmp_path):
+    service, _store = _service(
+        tmp_path,
+        manifest=_manifest(dependencies=[{"plugin_id": "integration.plugin", "component_id": "service"}]),
+    )
+    service.set_global("sample.plugin", "sample.tool", True)
+    state = service.review("sample.plugin", "sample.tool", "chat-a")
+    assert state["dependencies_ready"] is False
+    assert state["available"] is False
+    with pytest.raises(ActionAuthorizationError) as error:
+        service.require_available("sample.plugin", "sample.tool", "chat-a")
+    assert error.value.code == "tool_not_available"
+
+
+def test_ready_dependency_provider_allows_enabled_tool(tmp_path):
+    service, _store = _service(
+        tmp_path,
+        manifest=_manifest(dependencies=[{"plugin_id": "integration.plugin", "component_id": "service"}]),
+        dependency_ready=lambda _plugin, _component, _tool: True,
+    )
+    service.set_global("sample.plugin", "sample.tool", True)
+    assert service.require_available("sample.plugin", "sample.tool", "chat-a")["available"] is True
+
+
+@pytest.mark.parametrize("value", [1, "true", None])
+def test_global_switch_requires_boolean(tmp_path, value):
+    service, _store = _service(tmp_path)
+    with pytest.raises(ValueError):
+        service.set_global("sample.plugin", "sample.tool", value)
+
+
+def test_persistence_survives_store_recreation(tmp_path):
+    path = tmp_path / "availability.sqlite3"
+    first = ToolAvailabilityStore(path)
+    first.set_global("sample.plugin", "sample.tool", True)
+    first.set_chat_override("sample.plugin", "sample.tool", "chat-a", False)
+    second = ToolAvailabilityStore(path)
+    assert second.effective("sample.plugin", "sample.tool", "chat-a") == {
+        "plugin_id": "sample.plugin",
+        "component_id": "sample.tool",
+        "global_enabled": True,
+        "chat_override": False,
+        "available": False,
+    }
