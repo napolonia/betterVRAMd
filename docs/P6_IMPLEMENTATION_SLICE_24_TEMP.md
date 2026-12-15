@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 24: Application Plugin Runtime Integration
 
-**Status:** Initial application runtime service, configuration, and API lifecycle wiring implemented; focused user validation pending  
+**Status:** Core service/API/config validation user-passed; virtual-environment interpreter hardening and enabled-mode WSL acceptance pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 23 Linux sandbox launch path
 
@@ -122,6 +122,15 @@ Slice 24 is complete only when:
 - the existing real Bubblewrap acceptance tests remain green.
 
 
+
+## Validation checkpoint
+
+User-run validation before the interpreter-path hardening:
+- Runtime service + host lifecycle: **34 passed**.
+- Plugin runtime API selection: **15 passed**.
+- CLI configuration: **14 passed**.
+
+The virtual-environment path changes and the new real enabled-application acceptance test were added after that checkpoint. Rerun the focused command below before Slice 24 documentation reconciliation.
 
 ## Focused validation
 
