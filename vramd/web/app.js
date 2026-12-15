@@ -7681,7 +7681,11 @@
           });
         }
       }
-      if (liveApprovalRequests.size && activeConversationId === conversationId) {
+      if (
+        Array.isArray(streamedToolResults)
+        && streamedToolResults.length
+        && activeConversationId === conversationId
+      ) {
         try {
           const savedConversation = await api(
             "/v1/conversations/" + encodeURIComponent(conversationId)
@@ -7692,7 +7696,7 @@
             {
               approvalRequests: liveApprovalRequests,
               onDecision: (approval) => handleToolApprovalDecision(conversationId, approval),
-              readOnly: false,
+              readOnly: liveApprovalRequests.size === 0,
               onlyRequestId: request.requestId,
             },
           );
