@@ -23,27 +23,28 @@ If the OS secure store is unavailable, locked, unsupported, or cannot safely com
 ### Included
 
 - A platform-independent credential-service interface.
-- A native secure-store backend strategy for Windows and Linux.
-- Explicit secure-store availability/status reporting.
-- Store, replace, retrieve, and delete operations scoped to a registered plugin.
-- Opaque, versioned secret references with plugin ownership checks.
-- Strict input bounds and validation for plugin IDs, references, labels, and secret values.
-- No secret values in return objects, logs, exceptions, API responses, or persisted application files.
-- Tests using a fake backend for service behavior, ownership isolation, and failure handling.
-- Platform-specific integration tests where the host environment provides a real unlocked secure store.
+- Windows Credential Manager adapter using the native `CredWriteW`, `CredReadW`, and `CredDeleteW` APIs.
+- Linux Secret Service adapter using the optional `secretstorage` package, covering Secret Service providers such as GNOME Keyring and KWallet where they expose the Secret Service interface.
+- Explicit secure-store availability/status reporting, including locked Linux collections.
+- Store, replace, retrieve, and delete operations scoped to a currently registered plugin.
+- Opaque versioned `bvr1_` references generated independently of plugin IDs; backend item identity is scoped by application namespace, plugin ID, and reference.
+- Strict input bounds: UTF-8/bytes secret values limited to 2,500 bytes to fit the Windows generic credential limit; bounded labels and strict plugin/reference validation.
+- No secret values in return objects, logs, exception messages/chains, or persisted application files.
+- Fake-backend tests for lifecycle, ownership isolation, and failure handling.
+- Native integration remains host-dependent and must be validated on Windows and Linux secure-store sessions.
 
 ### Explicitly excluded
 
 - Plugin execution, activation, process lifecycle, or sandboxing.
 - Giving plugin processes direct access to the OS credential store.
-- Exposing secret retrieval through a public HTTP endpoint.
+- Public HTTP endpoints for storing, replacing, retrieving, or deleting secrets. The service is internal only; in particular, secret retrieval is never exposed over HTTP.
 - Toolbox credential forms/UI.
 - Integration instance configuration and credential-field schemas.
 - Automatic credential deletion during plugin uninstall.
 - Credential migration, backup/export, or cross-device synchronization.
 - Secret sharing between plugins.
 - Model access to secret values.
-- Any plaintext-file, environment-variable, or in-memory persistence fallback.
+- Any plaintext-file, environment-variable, or application-managed persistence fallback.
 
 ## 3. Ownership and reference contract
 
@@ -70,7 +71,7 @@ If the OS secure store is unavailable, locked, unsupported, or cannot safely com
 
 The platform choice is settled: use Windows Credential Manager on Windows and the Linux Secret Service interface, supporting Secret Service providers such as GNOME Keyring and KWallet where they expose that interface. Keep one platform-independent application service above these native adapters. Backend selection is explicit and fail-closed; do not delegate provider choice to a generic fallback chain.
 
-The implementation must declare any required Linux D-Bus/Secret Service package in a dedicated optional dependency file. Windows uses the operating-system API. No generic plaintext-capable keyring fallback is permitted.
+The Linux adapter's optional dependency is declared in `requirements-plugins.txt` (`secretstorage`). Windows uses the built-in operating-system API. No generic keyring dependency or plaintext-capable fallback is used.
 
 ## 5. Storage and persistence
 
@@ -84,16 +85,7 @@ The implementation must declare any required Linux D-Bus/Secret Service package 
 
 ## 6. API boundary
 
-No public secret retrieval endpoint is added.
-
-A minimal local API may be considered for credential entry and deletion only if the existing API can guarantee that request bodies and secret values are not logged or echoed:
-
-- Secure-store status endpoint returns availability/provider state only.
-- Store/replace endpoint accepts secret input and returns an opaque reference only.
-- Delete endpoint accepts an opaque reference and returns status only.
-- Secret retrieval remains internal to a future trusted Integration/runtime service.
-
-If the existing HTTP layer cannot guarantee non-logging and non-echoing of secret request bodies, defer HTTP credential entry and expose only the internal service in this slice.
+No public HTTP endpoints are added in this slice. Status, store, replace, retrieve, and delete are exposed only through the trusted in-process service. Secret retrieval is never available over HTTP. Credential-entry UI/API can be designed later when the secret-input handling and request-body logging boundary are part of that work.
 
 ## 7. Lifecycle and uninstall interaction
 
@@ -120,10 +112,10 @@ If the existing HTTP layer cannot guarantee non-logging and non-echoing of secre
 
 1. [x] Carry forward the agreed Windows Credential Manager and Linux Secret Service/KWallet architecture.
 2. [x] Define a versioned opaque reference and plugin ownership contract.
-3. [ ] Implement the platform-independent credential service and typed errors.
-4. [ ] Implement explicit Windows and Linux native secure-store adapters.
-5. [ ] Add fake-backend service tests and platform-gated integration tests.
-6. [x] Keep secret retrieval internal; do not add public HTTP credential endpoints.
+3. [x] Implement the platform-independent credential service and typed errors.
+4. [x] Implement Windows and Linux native secure-store adapters.
+5. [x] Add fake-backend service tests.
+6. [x] Keep all credential operations internal; do not add public HTTP credential endpoints.
 7. [ ] User runs focused validation on the available host platform.
 8. [ ] Reconcile the completed slice with the master design.
 
@@ -155,3 +147,4 @@ If the existing HTTP layer cannot guarantee non-logging and non-echoing of secre
 ## 12. Changelog
 
 - 2026-12-15: Corrected to preserve the previously agreed native-store architecture. Windows Credential Manager and Linux Secret Service/KWallet are fixed requirements; no generic keyring fallback or public secret-retrieval endpoint.
+- 2026-12-15: Implemented the internal credential service, opaque plugin-scoped references, Windows Credential Manager adapter, Linux Secret Service adapter, optional Linux dependency declaration, and fake-backend tests. Native-store integration and user-run test validation remain outstanding.
