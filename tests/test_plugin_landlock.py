@@ -56,7 +56,7 @@ def test_landlock_requires_single_threaded_bootstrap(monkeypatch):
         LandlockError("multithreaded_bootstrap", "must be single threaded")
     ))
     with pytest.raises(LandlockError, match="single threaded"):
-        apply_landlock_policy(SandboxPolicy(), abi=1)
+        apply_landlock_policy(SandboxPolicy())
 
 
 def _run_isolated(code: str, *args: str) -> subprocess.CompletedProcess[str]:
