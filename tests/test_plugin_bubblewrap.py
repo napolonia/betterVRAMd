@@ -187,3 +187,25 @@ def test_bubblewrap_fails_closed_for_configured_resource_limits(tmp_path):
             "/usr/bin/bwrap", launch, limited, runtime_roots=(runtime,),
             plugin_package=package, plugin_data=data, plugin_workspace=workspace,
         )
+
+def test_bubblewrap_preserves_only_explicit_credential_descriptor(tmp_path):
+    runtime, package, data, workspace, policy, launch = _fixture(tmp_path)
+    command = build_bubblewrap_command(
+        "/usr/bin/bwrap", launch, policy, runtime_roots=(runtime,),
+        plugin_package=package, plugin_data=data, plugin_workspace=workspace,
+        credential_fd=9,
+    )
+    preserve_index = command.index("--preserve-fd")
+    assert command[preserve_index + 1] == "9"
+
+
+@pytest.mark.parametrize("descriptor", [True, False, -1, 0, 1, 2, "9", 9.0])
+def test_bubblewrap_rejects_invalid_credential_descriptor(tmp_path, descriptor):
+    runtime, package, data, workspace, policy, launch = _fixture(tmp_path)
+    with pytest.raises(BubblewrapError, match="descriptor"):
+        build_bubblewrap_command(
+            "/usr/bin/bwrap", launch, policy, runtime_roots=(runtime,),
+            plugin_package=package, plugin_data=data, plugin_workspace=workspace,
+            credential_fd=descriptor,
+        )
+
