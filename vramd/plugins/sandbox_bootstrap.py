@@ -173,7 +173,7 @@ def build_sandbox_bootstrap_argv(
     try:
         runtime = tuple(_real_directory(item, label="Runtime root") for item in raw_runtime_roots)
     except SandboxBootstrapError as exc:
-        raise SandboxBootstrapError("Runtime roots must be existing absolute real directories.") from exc
+        raise SandboxBootstrapError("runtime roots must be existing absolute real directories.") from exc
     effective = _with_bootstrap_read_grants(
         policy, application_package=app_package, runtime_roots=runtime
     )
