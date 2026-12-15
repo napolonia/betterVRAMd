@@ -40,7 +40,11 @@ The continuation must be owned by the server. The browser must not be able to su
 
 - Added `vramd/plugins/chat_continuations.py`: bounded (128-entry default), 1 MiB snapshot cap, five-minute TTL, opaque SHA-256-indexed handles, scope binding, isolated JSON snapshots, explicit discard, and atomic single-use claims.
 - Added focused store tests covering mutation isolation, scope binding, expiry, concurrent claims, capacity, JSON/size validation, and discard.
-- Initialized the ephemeral store on `BetterVRAMdAPI`. It is not yet connected to approval resolution or a streaming continuation route; those remain the next implementation steps.
+- Initialized the ephemeral store on `BetterVRAMdAPI`.
+- When the Tool loop pauses for approval, it now snapshots the server-owned messages, Tool-call batch/outcomes, model/options, conversation context, usage totals, and remaining loop/byte budgets. The snapshot is associated with the exact approval-request ID and durable Tool-event ID.
+- Allow once / Remember returns the opaque continuation handle only after the matching Tool event completes successfully. Deny and failed outcomes discard the binding. Approval/event binding expires after five minutes and is single-consumption.
+- Added focused tests for exact approval/event pairing and binding expiry.
+- The streaming continuation endpoint is not yet implemented. The handle is currently returned to the caller but cannot yet be exchanged for resumed inference.
 
 ## Implementation approach
 
