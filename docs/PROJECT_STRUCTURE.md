@@ -5,6 +5,7 @@ This is a source-reviewed snapshot of the betterVRAMd repository at the document
 ~~~text
 betterVRAMd/
 ├── README.md
+├── requirements-plugins.txt     # optional Linux Secret Service credential dependency
 ├── config/
 │   └── default.toml
 ├── docs/
@@ -76,6 +77,19 @@ betterVRAMd/
     ├── monitor/
     │   ├── gpu.py
     │   └── system.py
+    ├── plugins/
+    │   ├── configuration.py       # ordinary non-secret per-plugin settings
+    │   ├── credential_linux.py    # Linux Secret Service adapter
+    │   ├── credential_windows.py # Windows Credential Manager adapter
+    │   ├── credentials.py         # plugin-scoped credential service
+    │   ├── discovery.py
+    │   ├── installation.py
+    │   ├── manifest.py
+    │   ├── package.py
+    │   ├── registry.py
+    │   ├── transaction.py
+    │   ├── uninstallation.py
+    │   └── validation.py
     ├── web/
     │   ├── app.js
     │   ├── markdown-renderer.js
