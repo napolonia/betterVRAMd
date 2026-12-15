@@ -3,6 +3,7 @@
 The tests bind only to an ephemeral loopback port and never load a model.
 """
 import base64
+from contextlib import contextmanager
 import json
 import zipfile
 import io
@@ -24,6 +25,7 @@ from vramd.inference.base import InferenceCancelledError, InferenceResult
 from vramd.core.scheduler import InferenceRequest, RequestStatus
 from vramd.db import ConversationDatabase
 from vramd.plugins import PluginConfigStore, PluginRegistry
+from vramd.plugins.runtime_service import PluginRuntimeError
 
 
 class FakeManager:
@@ -3839,8 +3841,13 @@ def test_plugin_package_mutations_are_blocked_while_runtime_is_active(api_server
     _, api, base = api_server
 
     class ActiveRuntimeStub:
-        def is_active(self, plugin_id):
-            return True
+        @contextmanager
+        def mutation_guard(self, plugin_id):
+            raise PluginRuntimeError(
+                "Stop the plugin before changing its installed package.",
+                code="plugin_active",
+            )
+            yield
 
         def stop_all(self):
             pass
