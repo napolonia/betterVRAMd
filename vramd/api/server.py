@@ -4529,12 +4529,7 @@ class BetterVRAMdAPI:
         except Exception:
             # Startup is transactional: do not leave a bound HTTP socket or
             # partially started queue-consumer group behind.
-            try:
-            self.plugin_runtime_service.close()
-        except Exception:
-            logger.exception("Plugin runtime shutdown did not complete cleanly")
-
-        self._worker_stop.set()
+            self._worker_stop.set()
             self._wake_queue_workers()
             for worker_thread in started_workers:
                 if worker_thread.is_alive():
@@ -5070,6 +5065,11 @@ class BetterVRAMdAPI:
         with self._request_condition:
             while self._active_requests:
                 self._request_condition.wait()
+
+        try:
+            self.plugin_runtime_service.close()
+        except Exception:
+            logger.exception("Plugin runtime shutdown did not complete cleanly")
 
         self._worker_stop.set()
         self._wake_queue_workers()
