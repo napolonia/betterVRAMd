@@ -80,12 +80,12 @@ def test_bootstrap_rejects_invalid_plugin_id_and_descriptor(tmp_path):
 
 def test_bootstrap_rejects_overlapping_application_policy_root(tmp_path):
     app, runtime, spec, policy = _fixture(tmp_path)
-    overlapping = SandboxPolicy(
-        filesystem=policy.filesystem + (
-            FilesystemGrant(str(app.parent), FilesystemAccess.READ_ONLY),
-        )
-    )
     with pytest.raises(ValueError, match="overlap"):
+        overlapping = SandboxPolicy(
+            filesystem=policy.filesystem + (
+                FilesystemGrant(str(app.parent), FilesystemAccess.READ_ONLY),
+            )
+        )
         build_sandbox_bootstrap_argv(
             spec, overlapping, application_package=app, runtime_roots=(runtime,),
             plugin_id="provider.plugin", credential_fd=9,
