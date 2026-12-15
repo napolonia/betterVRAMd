@@ -175,8 +175,16 @@ def test_no_instances_is_unavailable():
 
 
 def test_selection_must_be_a_declared_tool_dependency():
-    catalog, tool_ref, _ = setup_catalog()
+    declared = ComponentRef("provider.plugin", "search")
     unrelated = ComponentRef("provider.plugin", "other")
+    tool_ref = ComponentRef("consumer.plugin", "web_search")
+    catalog = resolve_components(
+        SimpleNamespace(plugins=(
+            plugin("provider.plugin", [integration("search"), integration("other")]),
+            plugin("consumer.plugin", [tool("web_search", declared)]),
+        )),
+        enabled_components=[declared, unrelated, tool_ref],
+    )
 
     with pytest.raises(IntegrationError, match="declared dependency"):
         resolve_integration_selection(
