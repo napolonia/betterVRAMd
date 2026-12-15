@@ -199,6 +199,16 @@ def test_claim_reconstructs_approved_tool_result_without_reexecution():
             "tool_calls": call_payloads,
             "tool_results": [],
         }],
+        "limits": {
+            "max_tool_rounds": 4,
+            "max_tool_calls": 32,
+            "max_tool_result_bytes": 1024 * 1024,
+            "max_single_tool_result_bytes": 256 * 1024,
+            "total_calls": 2,
+            "total_call_payload_bytes": 64,
+            "total_outcome_bytes": 10000,
+            "total_result_bytes": 0,
+        },
     }
     api.manager = SimpleNamespace(conversation_database=SimpleNamespace(
         get_tool_event=lambda _event_id: {
