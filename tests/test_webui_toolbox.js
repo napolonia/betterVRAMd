@@ -46,6 +46,7 @@ test("Toolbox removes the retired descriptor-only messaging and exposes mock fix
   assert.match(app, /renderChatTools/);
   assert.match(css, /\.toolbox-runtime-panel/);
   assert.match(css, /\.plugin-component-list/);
+  assert.match(css, /\.plugin-direct-test-form/);
 });
 
 
