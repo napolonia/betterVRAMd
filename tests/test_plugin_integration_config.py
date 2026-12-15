@@ -593,3 +593,35 @@ def test_put_instance_preserves_existing_credential_bindings(tmp_path: Path):
 
     updated = store.put_instance(catalog, ref, "web.search", config={"region": "eu"})
     assert updated.credential_bindings == (("api_token", credential_reference),)
+
+
+
+def test_resolved_credentials_hold_instance_usage_lease_until_closed(tmp_path: Path):
+    catalog, _, integration_ref = setup_catalog()
+    store = IntegrationConfigStore(tmp_path / "integrations.json")
+    ref = instance_ref(integration_ref, "primary")
+    store.put_instance(catalog, ref, "web.search")
+    credential_reference = "bvr1_" + "D" * 32
+    credentials = FakeBoundCredentialStore({("provider.plugin", credential_reference): b"secret"})
+    store.bind_credential(ref, "api_token", credential_reference, credentials)
+
+    resolved = store.resolve_credentials(catalog, ref, credentials)
+    with pytest.raises(IntegrationInUseError):
+        store.remove_instance(ref)
+    resolved.close()
+    assert store.remove_instance(ref) is True
+
+
+def test_failed_credential_resolution_releases_instance_usage_lease(tmp_path: Path):
+    catalog, _, integration_ref = setup_catalog()
+    store = IntegrationConfigStore(tmp_path / "integrations.json")
+    ref = instance_ref(integration_ref, "primary")
+    store.put_instance(catalog, ref, "web.search")
+    credential_reference = "bvr1_" + "E" * 32
+    valid = FakeBoundCredentialStore({("provider.plugin", credential_reference): b"secret"})
+    store.bind_credential(ref, "api_token", credential_reference, valid)
+
+    with pytest.raises(IntegrationConfigError) as error:
+        store.resolve_credentials(catalog, ref, FakeBoundCredentialStore({}))
+    assert error.value.code == "credential_resolution_failed"
+    assert store.remove_instance(ref) is True
