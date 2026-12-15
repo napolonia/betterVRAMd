@@ -200,6 +200,6 @@ def test_delete_plugin_config_refuses_symlinked_directory(tmp_path: Path):
     (root / "sample").symlink_to(outside, target_is_directory=True)
     registry.unregister_installation("sample")
     with pytest.raises(PluginConfigError) as error:
-        store.delete_plugin_config("sample")
+        store._delete_plugin_config_after_uninstall("sample")
     assert error.value.code == "unsafe_config_directory"
     assert marker.read_text(encoding="utf-8") == "keep"
