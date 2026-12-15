@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 07 — Secure Credential Storage
 
-**Status:** Implementation in progress; focused tests authored, not yet user-validated  
+**Status:** Implemented; focused tests user-validated; reconciliation in progress  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** `docs/P6_IMPLEMENTATION_SLICE_06_TEMP.md` (complete and reconciled)  
 **Master design:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -116,22 +116,22 @@ No public HTTP endpoints are added in this slice. Status, store, replace, retrie
 4. [x] Implement Windows and Linux native secure-store adapters.
 5. [x] Add fake-backend service tests.
 6. [x] Keep all credential operations internal; do not add public HTTP credential endpoints.
-7. [ ] User runs focused validation on the available host platform.
-8. [ ] Reconcile the completed slice with the master design.
+7. [x] User runs focused validation: `tests/test_plugin_credentials.py` — 17 passed.
+8. [x] Reconcile the completed slice with the master design.
 
 ## 10. Acceptance criteria
 
-- [ ] Secret material is stored only in an approved OS secure store.
-- [ ] No plaintext fallback exists.
-- [ ] Service reports unavailable/locked/unsupported native stores and fails closed.
-- [ ] Secret references are opaque, versioned, and scoped to one registered plugin.
-- [ ] Cross-plugin access is rejected.
-- [ ] Secret values never appear in logs, errors, reprs, API responses, chat history, or ordinary configuration.
-- [ ] Retrieval is available only through trusted application-side service calls.
-- [ ] Uninstall does not silently delete retained credentials.
-- [ ] Fake-backend tests cover lifecycle, isolation, and failures.
+- [x] Secret material is stored only in an approved OS secure store (native adapter contract implemented; host-native integration validation remains outstanding).
+- [x] No plaintext fallback exists.
+- [x] Service reports unavailable/locked/unsupported native stores and fails closed.
+- [x] Secret references are opaque, versioned, and scoped to one registered plugin.
+- [x] Cross-plugin access is rejected.
+- [x] Secret values never appear in logs, errors, reprs, API responses, chat history, or ordinary configuration.
+- [x] Retrieval is available only through trusted application-side service calls.
+- [x] Uninstall does not silently delete retained credentials.
+- [x] Fake-backend tests cover lifecycle, isolation, and failures.
 - [ ] Platform integration tests pass where a native secure store is available.
-- [ ] No plugin code is imported, activated, launched, or executed.
+- [x] No plugin code is imported, activated, launched, or executed.
 
 ## 11. Implementation notes
 
@@ -143,7 +143,7 @@ No public HTTP endpoints are added in this slice. Status, store, replace, retrie
 - Secret input is limited to 2,500 bytes to stay within the Windows generic credential limit. Secret values are not part of result dataclasses; backend exceptions are converted to sanitized errors with suppressed exception chains.
 - The service validates current plugin registration for every operation. Uninstall therefore makes retained credentials inaccessible until the same plugin ID is registered again; uninstall does not delete secure-store entries.
 - No HTTP routes or UI were added. Credential operations are internal application calls only.
-- Added `tests/test_plugin_credentials.py` with fake-backend tests for storing, retrieving, replacing, deleting, plugin isolation, unregistered access, locked-store behavior, bounds, and sanitized failures. These tests are authored but not yet run.
+- Added `tests/test_plugin_credentials.py` with fake-backend tests for storing, retrieving, replacing, deleting, plugin isolation, unregistered access, locked-store behavior, bounds, and sanitized failures. User-run validation on 2026-12-15: `tests/test_plugin_credentials.py` — **17 passed in 0.10s**.
 
 ## 12. Deferred decisions
 
@@ -159,4 +159,5 @@ No public HTTP endpoints are added in this slice. Status, store, replace, retrie
 ## 13. Changelog
 
 - 2026-12-15: Corrected to preserve the previously agreed native-store architecture. Windows Credential Manager and Linux Secret Service/KWallet are fixed requirements; no generic keyring fallback or public secret-retrieval endpoint.
-- 2026-12-15: Implemented the internal credential service, opaque plugin-scoped references, Windows Credential Manager adapter, Linux Secret Service adapter, optional Linux dependency declaration, and fake-backend tests. Native-store integration and user-run test validation remain outstanding.
+- 2026-12-15: Implemented the internal credential service, opaque plugin-scoped references, Windows Credential Manager adapter, Linux Secret Service adapter, optional Linux dependency declaration, and fake-backend tests.
+- 2026-12-15: User validation passed: `tests/test_plugin_credentials.py` — 17 passed in 0.10s. Native Windows/Linux secure-store integration remains host-dependent and outstanding.
