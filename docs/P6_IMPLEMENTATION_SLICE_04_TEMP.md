@@ -175,5 +175,7 @@ Exact names and codes will be finalized with implementation.
 
 ## 11. Changelog
 
+- 2026-12-15: Added `vramd/plugins/registry.py` with schema-v1 registry records, strict JSON parsing (duplicate keys and non-finite constants rejected), bounded reads, safe registry file checks, atomic writes, private POSIX permissions, deterministic ordering, and register/lookup/list/unregister primitives. Added focused persistence tests in `tests/test_plugin_registry.py`.
+
 - 2026-12-15: Created after Slice 03 validation and reconciliation. User agreed that installation and registration should be one user-facing operation, with rollback if registration fails.
 - 2026-12-15: Finalized registry storage and schema. The registry uses `installed_plugins.json` in the platform configuration directory, with no migration from the placeholder `plugins.json` catalog.
