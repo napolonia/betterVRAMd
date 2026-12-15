@@ -52,6 +52,28 @@ def package_error(source, code: str) -> PackageInspectionError:
     return caught.value
 
 
+def test_runtime_entrypoint_must_exist_as_non_empty_package_file():
+    payload = json.loads(valid_manifest())
+    payload["runtime"] = {"kind": "python", "entrypoint": "src/main.py"}
+    package = make_package([
+        ("manifest.json", json.dumps(payload).encode("utf-8")),
+        ("src/main.py", b"print('ready')"),
+    ])
+    result = inspect_package(io.BytesIO(package))
+    assert result.manifest["runtime"]["entrypoint"] == "src/main.py"
+
+    missing = make_package([("manifest.json", json.dumps(payload).encode("utf-8"))])
+    error = package_error(io.BytesIO(missing), "runtime_entrypoint_missing")
+    assert error.member == "src/main.py"
+
+    empty = make_package([
+        ("manifest.json", json.dumps(payload).encode("utf-8")),
+        ("src/main.py", b""),
+    ])
+    error = package_error(io.BytesIO(empty), "runtime_entrypoint_empty")
+    assert error.member == "src/main.py"
+
+
 def test_inspects_valid_package_and_returns_sorted_inventory():
     source = make_package([
         ("z-last.txt", b"last"),
