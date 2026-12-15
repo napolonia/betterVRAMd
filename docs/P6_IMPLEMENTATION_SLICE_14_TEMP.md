@@ -24,7 +24,7 @@ Make the Slice 13 Integration instance and selection model durable across applic
 - Chat-specific selection overrides, keyed by chat ID and Tool/Integration component pair.
 - Chat overrides take precedence during resolution and clearing an override reveals the global default again.
 - Removing an instance also removes global/chat selections that refer to it.
-- Removal is coordinated atomically with the Slice 13 usage tracker so a new operation cannot acquire a lease between the in-use check and the removal transaction.
+- Removal is coordinated atomically with the Slice 13 usage tracker so a new operation cannot acquire a lease between the in-use check and the removal transaction. Removed references are retired until the same instance identity is explicitly re-created.
 - Secret-like configuration keys are rejected. Credential references may be stored, but secret values remain exclusively in the native `PluginCredentialStore`.
 
 ## 3. Excluded
@@ -60,7 +60,7 @@ All stored selections are validated against the instance inventory and component
 - [x] Persist global Tool-to-Integration defaults.
 - [x] Persist chat-specific selection overrides and precedence.
 - [x] Validate persisted JSON structure, size, duplicate keys, instance identities, and selection references.
-- [x] Make instance removal atomic with respect to active-use lease acquisition.
+- [x] Make instance removal atomic with respect to active-use lease acquisition and retire removed references.
 - [x] Export the public store contracts through `vramd.plugins`.
 - [ ] User-run focused validation: `tests/test_plugin_integration_config.py`.
 - [ ] Reconcile the implementation contract with the master design.
