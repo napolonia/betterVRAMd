@@ -98,7 +98,7 @@ def test_queued_chat_submission_keeps_catalog_private_and_returns_structured_cal
 
 
 def test_retry_can_replace_old_tool_definitions_with_fresh_empty_snapshot():
-    from vramd.core.manager import VRAMDManager
+    from vramd.core.manager import VRAMdManager
 
     old_definition = {
         "type": "function",
@@ -123,7 +123,7 @@ def test_retry_can_replace_old_tool_definitions_with_fresh_empty_snapshot():
         force=False,
         tools=(old_definition,),
     )
-    manager = object.__new__(VRAMDManager)
+    manager = object.__new__(VRAMdManager)
     manager.scheduler = SimpleNamespace(get_request=lambda _request_id: original)
     manager.submit_request = lambda **kwargs: kwargs
 
