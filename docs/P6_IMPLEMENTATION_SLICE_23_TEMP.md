@@ -31,7 +31,9 @@ Establish a real runtime capability report for Linux before implementing process
   - read-only and read/write grants scoped to regular files or directories, without granting device-node creation or device ioctl access.
 - Added subprocess-based OS enforcement tests in `tests/test_plugin_landlock.py` for read-only access, write denial, unlisted-path denial, read/write scope, symlink rejection, and ABI handling.
 - Added `vramd/plugins/seccomp.py` with libseccomp-backed filter construction, explicit denial of dangerous kernel interfaces, policy-controlled network and process-creation restrictions, `no_new_privs`, and thread-synchronized filter loading. The filter defaults to allow and is a capability-denial layer, not a syscall allowlist.
-- Added subprocess tests in `tests/test_plugin_seccomp.py` for network/process denials, thread compatibility, and explicitly granted network/process capabilities. These tests are awaiting user validation.
+- Added subprocess tests in `tests/test_plugin_seccomp.py` for network/process denials, thread compatibility, and explicitly granted network/process capabilities. User-run validation: `.venv/bin/python -m pytest tests/test_plugin_seccomp.py tests/test_plugin_landlock.py tests/test_plugin_linux_sandbox.py -q` — **38 passed in 0.93s**.
+- Added `vramd/plugins/bubblewrap.py` with a fail-closed Bubblewrap argument builder: user/PID/IPC/UTS namespaces, optional isolated network namespace, minimal proc/dev/tmpfs, cleared environment, read-only runtime/package mounts, policy-scoped writable data/workspace and explicit filesystem grants. It rejects symlinked/non-directory roots, overlapping mounts, missing exact package/data/workspace grants, unmounted runtime executables, unapproved environment names, and working directories outside approved mounts. This builder does not execute Bubblewrap or launch plugin code.
+- Added `tests/test_plugin_bubblewrap.py` for mount layout and fail-closed validation; user validation is pending.
 - Corrected the Landlock syscall mapping: create-ruleset is syscall 444, add-rule is 445, and restrict-self is 446. Added a regression test for the distinct operation numbers.
 
 ## Security boundary
@@ -61,4 +63,4 @@ Run:
 
 ## Next
 
-Seccomp primitive is user-validated. Continue with Bubblewrap filesystem namespace construction and the remaining Linux enforcement layer. Keep the launcher disabled until filesystem, network, process, syscall, credential-channel, and cleanup behavior are all enforced and verified.
+Seccomp primitive is user-validated. Validate the Bubblewrap argument builder, then continue with private credential IPC, resource limits, process supervision, and integrated OS-denial/cleanup acceptance tests. Keep the launcher disabled until filesystem, network, process, syscall, credential-channel, and cleanup behavior are all enforced and verified.
