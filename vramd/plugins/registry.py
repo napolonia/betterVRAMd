@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 _PLUGIN_ID = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
-_TIMESTAMP = re.compile(r"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?\\+00:00$")
+_TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?\+00:00$")
 _REGISTRY_SCHEMA_VERSION = 1
 _MAX_REGISTRY_BYTES = 1024 * 1024
 _MAX_PLUGINS = 128
@@ -201,7 +201,7 @@ class PluginRegistry:
                 for entry in sorted(entries.values(), key=lambda item: item.plugin_id)
             ],
         }
-        encoded = (json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False) + "\\n").encode("utf-8")
+        encoded = (json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode("utf-8")
         if len(encoded) > _MAX_REGISTRY_BYTES:
             raise PluginRegistryError("registry_too_large", "Registry exceeds the 1 MiB size limit.")
 
