@@ -21,9 +21,16 @@ PENDING_TTL_SECONDS = 300.0
 
 
 class ActionAuthorizationError(RuntimeError):
-    def __init__(self, message: str, *, code: str = "action_authorization_error") -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str = "action_authorization_error",
+        approval_request: "ActionApprovalRequest | None" = None,
+    ) -> None:
         super().__init__(message)
         self.code = code
+        self.approval_request = approval_request
 
 
 @dataclass(frozen=True, slots=True)
@@ -267,18 +274,22 @@ class ActionAuthorizationService:
                action_id: str, arguments: dict[str, Any], context: ActionExecutionContext,
                *, approval_token: str | None = None, timeout: float = 30.0) -> dict[str, Any]:
         self._identity(plugin_id, component_id, action_id)
+        approval_request = None
         if approval_token is not None:
             allowed = self.consume_once(
                 approval_token, plugin_id, component_id, action_id, context
             )
         else:
-            allowed = self.request(
+            decision = self.request(
                 plugin_id, component_id, action_id, context
-            ).allowed
+            )
+            allowed = decision.allowed
+            approval_request = decision.approval_request
         if not allowed:
             raise ActionAuthorizationError(
                 "Action requires approval in this execution scope.",
                 code="action_approval_required",
+                approval_request=approval_request,
             )
         return runtime_service.invoke_action(
             plugin_id, component_id, action_id, arguments, timeout=timeout
