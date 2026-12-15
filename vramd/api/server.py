@@ -2287,8 +2287,19 @@ class BetterVRAMdAPI:
                 )
             prepared_messages.append((role, content))
 
-        # Keep any explicit system/developer instructions supplied by an API
-        # client, but source persistent user/assistant turns from the database.
+        # Tool protocol messages are transient model context, not conversation
+        # history. Restore only the server-owned tail captured with the approved
+        # continuation or generated during its resumed Tool loop.
+        protocol_messages = context.get("tool_protocol_messages", [])
+        if not isinstance(protocol_messages, list) or any(
+            not isinstance(item, dict)
+            or item.get("role") not in {"assistant", "tool"}
+            for item in protocol_messages
+        ):
+            raise RuntimeError("Saved Tool continuation context is invalid.")
+        # Keep explicit system/developer instructions supplied by an API client,
+        # source persistent user/assistant turns from the database, and append
+        # the trusted transient Tool protocol tail in its original order.
         request.messages = tuple(
             [
                 (role, content)
@@ -2296,6 +2307,10 @@ class BetterVRAMdAPI:
                 if role in {"system", "developer"}
             ]
             + prepared_messages
+            + [
+                (item["role"], item)
+                for item in protocol_messages
+            ]
         )
 
     def _run_queued_stream(
