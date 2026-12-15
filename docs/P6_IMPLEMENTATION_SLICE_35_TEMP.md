@@ -41,7 +41,7 @@ This slice completes the action-level approval gate. Resuming the model's multi-
 
 - Extended trusted `ActionExecutionContext` with an optional durable Tool event ID. The authorization service binds each pending approval and one-time token to that exact event, in addition to action identity, scope, and permission fingerprint.
 - Added atomic context-bound `approve_once_for_context`, `remember_for_context`, and `deny_for_context` operations. A mismatched event cannot consume, remember, or deny another pending approval.
-- `BetterVRamdAPI.invoke_plugin_action` now passes an event-bound context to the authorization layer after creating or validating the durable event.
+- `BetterVRAMdAPI.invoke_plugin_action` now passes an event-bound context to the authorization layer after creating or validating the durable event.
 - Added `BetterVRAMdAPI.resolve_plugin_approval` and `POST /v1/plugins/approvals/resolve`. The client supplies only request ID, event ID, and decision. The action identity and arguments are loaded from the durable event.
 - Allow once and Remember recheck current Tool availability, then continue the same event through `invoke_plugin_action`. Deny consumes the exact pending request and marks the event cancelled without runtime dispatch.
 - Added `ConversationDatabase.get_tool_event` and the `awaiting_approval` to `cancelled` lifecycle transition.
@@ -59,6 +59,22 @@ Added `tests/test_plugin_approval_resolution.py` covering:
 - malformed client payload cannot override action identity or arguments.
 - runtime failure is safely recorded and returned without exposing plugin-controlled error text.
 - existing invocation-event and action-authorization behavior remains intact.
+
+Run focused validation:
+```bash
+.venv/bin/python -m pytest \
+  tests/test_plugin_approval_resolution.py \
+  tests/test_plugin_action_authorization.py \
+  tests/test_plugin_invocation_events.py \
+  tests/test_conversation_tool_events.py -q
+.venv/bin/python -m pytest tests/test_api_server.py -k plugin -q
+.venv/bin/python -m compileall -q \
+  vramd/plugins/action_authorization.py \
+  vramd/db/database.py \
+  vramd/api/server.py
+```
+
+**Validation status:** User-run focused tests and compile check are pending.
 
 ## Explicit non-goals
 
