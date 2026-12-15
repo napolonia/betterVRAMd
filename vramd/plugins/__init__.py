@@ -9,6 +9,7 @@ from .linux_sandbox_launcher import (
 )
 from .process_connection import LinuxPluginRPCConnection
 from .runtime_service import PluginRuntimeAvailability, PluginRuntimeServiceError, PluginRuntimeService
+from .tool_availability import ToolAvailabilityStore, ToolAvailabilityService
 from .action_authorization import (
     ActionApprovalRequest,
     ActionApprovalStore,
@@ -269,4 +270,6 @@ __all__ = [
     "inspect_package",
     "parse_manifest",
     "validate_manifest",
+    "ToolAvailabilityStore",
+    "ToolAvailabilityService",
 ]
