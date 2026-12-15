@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import sys
 
 import pytest
@@ -13,16 +12,18 @@ from vramd.plugins.rpc import PluginRPCProtocolError, PluginRPCRemoteError
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux Unix credential transport required")
 def test_linux_process_connection_runs_json_rpc_lifecycle_over_dedicated_pipes():
     source = (
-        "import json, socket, sys; "
-        "endpoint=socket.socket(fileno=int(sys.argv[2])); "
-        "endpoint.sendmsg([b'BVRCH1\\x00example.plugin']); endpoint.close(); "
-        "for line in sys.stdin: "
-        " message=json.loads(line); "
-        " if 'id' in message: "
-        "  method=message['method']; "
-        "  result={'protocolVersion':'1'} if method=='initialize' else {}; "
-        "  print(json.dumps({'jsonrpc':'2.0','id':message['id'],'result':result}), flush=True); "
-        "  if method=='shutdown': break"
+        "import json, socket, sys\n"
+        "endpoint=socket.socket(fileno=int(sys.argv[2]))\n"
+        "endpoint.sendmsg([b'BVRCH1\\x00example.plugin'])\n"
+        "endpoint.close()\n"
+        "for line in sys.stdin:\n"
+        "    message=json.loads(line)\n"
+        "    if 'id' in message:\n"
+        "        method=message['method']\n"
+        "        result={'protocolVersion':'1'} if method=='initialize' else {}\n"
+        "        print(json.dumps({'jsonrpc':'2.0','id':message['id'],'result':result}), flush=True)\n"
+        "        if method=='shutdown':\n"
+        "            break"
     )
     launched = spawn_bubblewrap_plugin(
         "example.plugin",
