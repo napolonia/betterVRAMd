@@ -161,7 +161,10 @@ class LinuxPluginRPCConnection:
         self._process.terminate()
 
     def kill(self) -> None:
-        self._process.kill()
+        if self._launched.resource_scope is not None:
+            self._launched.resource_scope.kill_all()
+        else:
+            self._process.kill()
 
     def close(self) -> None:
         with self._state_lock:
