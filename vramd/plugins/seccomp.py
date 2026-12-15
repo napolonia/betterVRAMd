@@ -72,7 +72,8 @@ def _load_library() -> ctypes.CDLL:
     return library
 
 
-def _ensure_single_threaded() -> None:
+def verify_single_threaded_bootstrap() -> None:
+    """Verify thread state before filesystem confinement hides procfs task data."""
     try:
         tasks = tuple(Path("/proc/self/task").iterdir())
     except OSError as exc:
@@ -105,7 +106,9 @@ def _add_deny_rule(
         raise SeccompError("rule_addition_failed", f"Could not add seccomp rule for {syscall_name} (libseccomp error {-result}).")
 
 
-def apply_seccomp_policy(policy: SandboxPolicy) -> None:
+def apply_seccomp_policy(
+    policy: SandboxPolicy, *, thread_state_verified: bool = False
+) -> None:
     """Install capability-denial seccomp rules on the current process.
 
     The filter is default-allow because a Python runtime needs a broad and
@@ -115,9 +118,12 @@ def apply_seccomp_policy(policy: SandboxPolicy) -> None:
     """
     if not isinstance(policy, SandboxPolicy):
         raise TypeError("policy must be a SandboxPolicy.")
-    if os.name != "posix" or not Path("/proc/self/task").exists():
-        raise SeccompError("unsupported_platform", "Seccomp enforcement requires Linux procfs.")
-    _ensure_single_threaded()
+    if not isinstance(thread_state_verified, bool):
+        raise TypeError("thread_state_verified must be a bool.")
+    if not thread_state_verified:
+        if os.name != "posix" or not Path("/proc/self/task").exists():
+            raise SeccompError("unsupported_platform", "Seccomp enforcement requires Linux procfs.")
+        verify_single_threaded_bootstrap()
     library = _load_library()
     context = library.seccomp_init(_SCMP_ACT_ALLOW)
     if not context:
@@ -188,4 +194,4 @@ def apply_seccomp_policy(policy: SandboxPolicy) -> None:
         library.seccomp_release(context)
 
 
-__all__ = ["SeccompError", "apply_seccomp_policy"]
+__all__ = ["SeccompError", "apply_seccomp_policy", "verify_single_threaded_bootstrap"]
