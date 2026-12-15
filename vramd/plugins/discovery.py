@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from .installation import _is_reparse_point, _STAGE_PREFIX, _INSTALL_LOCK
+from .uninstallation import _UNINSTALL_PREFIX
 from .manifest import parse_manifest
 from .registry import PluginRegistry, PluginRegistryEntry, PluginRegistryError
 from .validation import MAX_MANIFEST_BYTES, ManifestValidationError
@@ -161,7 +162,10 @@ def discover_installed_plugins(
             child_info = child.lstat()
         except OSError:
             continue
-        if stat.S_ISDIR(child_info.st_mode) or _is_reparse_point(child_info):
+        if child.name.startswith(_UNINSTALL_PREFIX):
+            status = "unsafe_quarantine" if _is_reparse_point(child_info) else "pending_uninstall"
+            orphans.append(OrphanPluginDirectory(child.name, child, status))
+        elif stat.S_ISDIR(child_info.st_mode) or _is_reparse_point(child_info):
             status = "unsafe_orphan" if _is_reparse_point(child_info) else "orphan"
             orphans.append(OrphanPluginDirectory(child.name, child, status))
 
