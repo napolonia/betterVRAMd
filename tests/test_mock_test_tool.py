@@ -8,7 +8,7 @@ import sys
 import zipfile
 
 from vramd.plugins.manifest import parse_manifest
-from vramd.plugins.package import inspect_package
+from vramd.plugins.package import inspect_package\nfrom scripts.install_mock_test_tool import build_package
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -88,11 +88,6 @@ def test_mock_test_tool_serves_echo_and_controlled_failure_over_json_rpc():
 
 
 def test_mock_test_tool_package_passes_the_real_package_inspector():
-    package = BytesIO()
-    with zipfile.ZipFile(package, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr("manifest.json", (FIXTURE / "manifest.json").read_bytes())
-        archive.writestr("plugin.py", PLUGIN.read_bytes())
-
-    inspected = inspect_package(package)
+    inspected = inspect_package(BytesIO(build_package()))
     assert inspected.manifest["plugin"]["id"] == "mock-test-tool"
     assert {item.path for item in inspected.files} == {"manifest.json", "plugin.py"}
