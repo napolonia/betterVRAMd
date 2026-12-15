@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import sys
 
 import pytest
@@ -51,11 +52,13 @@ def test_spawn_transaction_rejects_command_without_preserved_descriptor():
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux Unix credential transport required")
 def test_spawn_places_trusted_helper_in_cgroup_before_exec_and_preserves_pid(tmp_path):
-    procs_path = tmp_path / "cgroup.procs"
+    leaf = tmp_path / "leaf"
+    leaf.mkdir()
+    procs_path = leaf / "cgroup.procs"
     procs_path.write_text("", encoding="ascii")
     scope = CgroupV2ResourceScope(
-        path=tmp_path,
-        _procs_fd=__import__("os").open(procs_path, __import__("os").O_WRONLY),
+        path=leaf,
+        _procs_fd=os.open(procs_path, os.O_WRONLY),
     )
     source = (
         "import socket, sys; "
@@ -75,8 +78,19 @@ def test_spawn_places_trusted_helper_in_cgroup_before_exec_and_preserves_pid(tmp
         assert procs_path.read_text(encoding="ascii").strip() == str(launched.pid)
         assert launched.process.wait(timeout=2) == 0
         # A regular file stands in for the kernel-managed cgroup.procs file.
-        # The kernel removes the process membership automatically on exit.
+        # Emulate cgroupfs, where virtual control files do not prevent rmdir.
         procs_path.write_text("", encoding="ascii")
-        launched.cleanup_resources()
+        original_rmdir = os.rmdir
+
+        def rmdir_as_cgroupfs(path):
+            if os.fspath(path) == os.fspath(leaf):
+                procs_path.unlink()
+            return original_rmdir(path)
+
+        os.rmdir = rmdir_as_cgroupfs
+        try:
+            launched.cleanup_resources()
+        finally:
+            os.rmdir = original_rmdir
     finally:
         launched.close_channel()
