@@ -60,6 +60,8 @@ from vramd.plugins import (
     PackageInstallationError,
     PackageInspectionError,
     PluginDiscoveryError,
+    PluginConfigError,
+    PluginConfigStore,
     PluginInstallTransactionError,
     PluginRegistry,
     PluginRegistryError,
@@ -762,6 +764,7 @@ class BetterVRAMdAPI:
         self.config = config or manager.config
         self.plugin_registry = PluginRegistry()
         self.plugin_root = default_plugin_root()
+        self.plugin_config_store = PluginConfigStore(registry=self.plugin_registry)
         self._lifecycle_lock = threading.RLock()
         self._model_load_progress_lock = threading.Lock()
         self._model_load_progress = {
@@ -2308,6 +2311,11 @@ class BetterVRAMdAPI:
                         result = self._post(path, payload)
                     elif method == "DELETE":
                         result = self._delete(path)
+                    elif method == "PUT":
+                        payload = self._body()
+                        if not isinstance(payload, dict):
+                            raise ApiRequestError(400, "Plugin configuration must be a JSON object.")
+                        result = self._put(path, payload)
                     elif method == "PATCH":
                         result = self._patch(path, self._body())
                     else:
@@ -2569,6 +2577,16 @@ class BetterVRAMdAPI:
                         lambda: owner.manager.discover_models(directory=directory),
                     )
                     return {"data": discovered}
+                if path.startswith("/v1/plugins/") and path.endswith("/config"):
+                    plugin_id = unquote(path[len("/v1/plugins/"):-len("/config")].rstrip("/"))
+                    if not plugin_id or "/" in plugin_id:
+                        raise ApiRequestError(400, "Invalid plugin id.")
+                    try:
+                        config = owner.plugin_config_store.get_config(plugin_id)
+                    except PluginConfigError as exc:
+                        status = 404 if exc.code == "not_registered" else 400 if exc.code == "invalid_plugin_id" else 409 if exc.code.startswith("unsafe_") else 500
+                        raise ApiRequestError(status, str(exc), exc.code) from exc
+                    return {"data": config}
                 if path == "/v1/plugins":
                     try:
                         result = discover_installed_plugins(owner.plugin_registry, owner.plugin_root)
@@ -4128,6 +4146,30 @@ class BetterVRAMdAPI:
             def do_GET(self) -> None:
                 self._dispatch("GET")
 
+            def _put(self, path: str, payload: dict[str, Any]) -> Any:
+                if path.startswith("/v1/plugins/") and path.endswith("/config"):
+                    plugin_id = unquote(path[len("/v1/plugins/"):-len("/config")].rstrip("/"))
+                    if not plugin_id or "/" in plugin_id:
+                        raise ApiRequestError(400, "Invalid plugin id.")
+                    try:
+                        config = owner.plugin_config_store.set_config(plugin_id, payload)
+                    except PluginConfigError as exc:
+                        if exc.code == "not_registered":
+                            status = 404
+                        elif exc.code == "invalid_plugin_id":
+                            status = 400
+                        elif exc.code == "config_too_large":
+                            status = 413
+                        elif exc.code in {"invalid_config", "config_too_deep"}:
+                            status = 400
+                        elif exc.code.startswith("unsafe_"):
+                            status = 409
+                        else:
+                            status = 500
+                        raise ApiRequestError(status, str(exc), exc.code) from exc
+                    return {"data": config}
+                raise ApiRequestError(404, "Endpoint not found.")
+
             def _patch(self, path: str, payload: dict[str, Any]) -> Any:
                 if path.startswith("/v1/conversations/"):
                     conversation_id = unquote(path[len("/v1/conversations/"):])
@@ -4287,6 +4329,9 @@ class BetterVRAMdAPI:
 
             def do_DELETE(self) -> None:
                 self._dispatch("DELETE")
+
+            def do_PUT(self) -> None:
+                self._dispatch("PUT")
 
             def do_PATCH(self) -> None:
                 self._dispatch("PATCH")
