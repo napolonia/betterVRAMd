@@ -140,7 +140,7 @@ def test_concrete_launcher_rejects_environment_not_allowed_by_policy(tmp_path):
 
 
 
-def _install_runtime_plugin(tmp_path: Path):
+def _install_runtime_plugin(tmp_path: Path, *, source: str = "raise SystemExit(0)\\n"):
     root = tmp_path / "installed"
     archive_path = tmp_path / "sample.bvrplugin"
     payload = {
@@ -433,6 +433,59 @@ time.sleep(0.25)
         assert not package_marker.exists()
     finally:
         shutil.rmtree(root, ignore_errors=True)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Requires real Linux namespaces, Landlock, and seccomp")
+def test_application_runtime_starts_plugin_with_virtualenv_interpreter(tmp_path):
+    from vramd.plugins.runtime_service import PluginRuntimeService
+
+    capabilities = probe_linux_sandbox()
+    if not capabilities.ready_for_backend:
+        pytest.skip(
+            f"Real Bubblewrap sandbox prerequisites unavailable: "
+            f"{capabilities.namespace_error or capabilities.failure_code}"
+        )
+
+    workspace_root = tmp_path / "plugin-workspaces"
+    marker = workspace_root / "sample.plugin" / "interpreter-prefix.txt"
+    source = (
+        "import json, sys\\n"
+        f"marker = {str(marker)!r}\\n"
+        "def respond(request, result):\\n"
+        "    print(json.dumps({'jsonrpc': '2.0', 'id': request['id'], 'result': result}), flush=True)\\n"
+        "for line in sys.stdin:\\n"
+        "    request = json.loads(line)\\n"
+        "    method = request.get('method')\\n"
+        "    if method == 'initialize':\\n"
+        "        with open(marker, 'w', encoding='utf-8') as stream:\\n"
+        "            stream.write(sys.prefix)\\n"
+        "        respond(request, {'protocolVersion': '1'})\\n"
+        "    elif method == 'shutdown':\\n"
+        "        respond(request, {})\\n"
+        "        break\\n"
+    )
+    root, registry, _installed = _install_runtime_plugin(tmp_path, source=source)
+    application_package = Path(__file__).resolve().parents[1] / "vramd"
+    service = PluginRuntimeService.from_application(
+        enabled=True,
+        registry=registry,
+        plugin_root=root,
+        python_executable=sys.executable,
+        application_package=application_package,
+        runtime_roots=tuple(dict.fromkeys((Path(sys.prefix), Path(sys.base_prefix)))),
+        data_root=tmp_path / "plugin-data",
+        workspace_root=workspace_root,
+    )
+
+    try:
+        assert service.availability.available is True, service.availability.reason
+        started = service.start("sample.plugin")
+        assert started["state"] == "running"
+        assert marker.read_text(encoding="utf-8") == sys.prefix
+        stopped = service.stop("sample.plugin")
+        assert stopped["state"] == "stopped"
+    finally:
+        service.close()
 
 
 def _host_descendants(root_pid: int) -> set[int]:
