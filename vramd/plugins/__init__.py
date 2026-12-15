@@ -22,6 +22,11 @@ from .registry import (
     default_plugin_registry_path,
 )
 from .package import PackageFile, PackageInspectionError, PackageInspectionResult, inspect_package
+from .transaction import (
+    PluginInstallResult,
+    PluginInstallTransactionError,
+    install_and_register,
+)
 from .validation import (
     MANIFEST_VERSION,
     ManifestIssue,
@@ -35,6 +40,9 @@ __all__ = [
     "PluginDiscoveryError",
     "PluginDiscoveryResult",
     "discover_installed_plugins",
+    "PluginInstallResult",
+    "PluginInstallTransactionError",
+    "install_and_register",
     "MANIFEST_VERSION",
     "ManifestIssue",
     "ManifestValidationError",
