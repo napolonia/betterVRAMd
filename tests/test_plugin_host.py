@@ -281,3 +281,26 @@ def test_host_rejects_unresolved_or_invalid_policy_before_launch():
         PluginProcessHost("example.plugin", launcher, sandbox_policy={"network_access": True})
 
     assert launcher.launched == []
+
+
+def test_host_dispatches_only_the_fixed_action_rpc_shape():
+    connection = FakeConnection()
+    host = PluginProcessHost("example.plugin", FakeLauncher(connection))
+    host.start()
+
+    result = host.call_action("search", "query", {"query": "hello"}, timeout=12)
+
+    assert result == {}
+    assert connection.requests[-1] == (
+        "tools/call",
+        {"componentId": "search", "actionId": "query", "arguments": {"query": "hello"}},
+        12.0,
+    )
+
+
+def test_host_rejects_action_dispatch_when_not_running():
+    connection = FakeConnection()
+    host = PluginProcessHost("example.plugin", FakeLauncher(connection))
+    with pytest.raises(RuntimeError, match="must be running"):
+        host.call_action("search", "query", {})
+    assert connection.requests == []
