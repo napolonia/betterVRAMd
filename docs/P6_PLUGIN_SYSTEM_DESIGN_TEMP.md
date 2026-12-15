@@ -501,3 +501,8 @@ User-run validation on 2026-12-15: **52 passed in 0.27s** across credential, con
 
 
 Slice 08 closes the agreed plugin-removal data-retention requirement: uninstall retains configuration and credentials by default; an explicit delete choice performs scoped post-commit cleanup and reports independent cleanup outcomes. This does not implement plugin updates, schema migrations, runtime activation, or Toolbox UI.
+
+
+## Slice 09 implementation progress — 2026-12-15
+
+Slice 09 implementation is underway on `vmm-sleep-wake`. The update service uses the shared install/uninstall lock, SemVer precedence, safe staging and quarantine, guarded rollback, and post-commit cleanup reporting. Registry updates preserve the original `installed_at` and do not change schema version 1. The API endpoint is `PUT /v1/plugins/{plugin_id}/package`. Configuration and credentials are not accessed by the update service. Focused service and API tests are authored; user validation is pending. See `docs/P6_IMPLEMENTATION_SLICE_09_TEMP.md`.
