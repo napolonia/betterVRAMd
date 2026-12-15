@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 38: Operational Plugin Toolbox
 
-**Status:** Implemented; local validation pending  
+**Status:** Implemented; initial local validation passed; Toolbox navigation correction committed, revalidation pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 37, Chat Tool Activity and Approval UI
 
@@ -40,6 +40,7 @@ Slice 37 already provides chat activity rendering, approval controls, and contin
 - Added package upload using the existing bounded `.bvrplugin` installation endpoint.
 - Updated the mock fixture README to use the WebUI as the primary manual test path, with the existing CLI helper retained as an optional fallback.
 - Added focused static contract tests in `tests/test_webui_toolbox.js`.
+- Follow-up correction: replaced stale three-view Toolbox navigation IDs with the current anchored Install / Installed plugins / Tool availability sections. Added a regression test for the submenu targets.
 
 ## Files
 
@@ -74,4 +75,4 @@ The Toolbox exposes explicit process Start / Stop controls. It does not infer th
 
 ## Status
 
-Implementation committed to `vmm-sleep-wake`; validation is pending. This slice makes the existing backend operable from the WebUI but does not claim that startup component preparation or automatic process activation has been implemented.
+Implementation committed to `vmm-sleep-wake`. The initial combined local JavaScript run passed 66/66 tests; a subsequent navigation regression fix and its new test require a focused rerun. This slice makes the existing backend operable from the WebUI but does not claim that startup component preparation or automatic process activation has been implemented.
