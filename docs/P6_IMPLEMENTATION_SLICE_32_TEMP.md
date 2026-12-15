@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 32: Chat-Turn Tool Catalog Delivery
 
-**Status:** Implemented; focused validation pending  
+**Status:** Implemented and user-validated  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 31 Trusted Model Tool Catalog
 
@@ -45,11 +45,10 @@ Connect the trusted per-chat model Tool catalog to the scheduler-backed chat inf
 
 ## Focused validation
 
-Pending user-run validation. Keep it limited to:
-- `tests/test_plugin_chat_tool_delivery.py`
-- directly affected API retry/stream tests
-- the existing structured Tool-call transport tests
-- compile checks for the changed Python modules.
+User-run focused validation on 2026-12-15:
+- `tests/test_plugin_chat_tool_delivery.py -q` — **2 passed in 0.44s**.
+- The directly affected API retry tests had already passed: **5 passed, 189 deselected**.
+- Compile checks and the broader structured Tool-call transport suite were not included in this latest validation report.
 
 ## Exit criteria
 
