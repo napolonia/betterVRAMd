@@ -17,17 +17,17 @@ from vramd.plugins.sandbox_policy import (
 def test_default_policy_is_restrictive_and_scopes_filesystem_access(tmp_path):
     package = tmp_path / "package"
     data = tmp_path / "data"
-    workspace = tmp_path / "workspace"
+    workspace = tmp_path / "plugin-workspace"
     policy = default_sandbox_policy(
         plugin_package=str(package),
         plugin_data=str(data),
-        workspace=str(workspace),
+        plugin_workspace=str(workspace),
     )
 
     assert policy.filesystem == (
         FilesystemGrant(str(package), FilesystemAccess.READ_ONLY),
         FilesystemGrant(str(data), FilesystemAccess.READ_WRITE),
-        FilesystemGrant(str(workspace), FilesystemAccess.READ_ONLY),
+        FilesystemGrant(str(workspace), FilesystemAccess.READ_WRITE),
     )
     assert policy.network_access is False
     assert policy.process_execution is False
