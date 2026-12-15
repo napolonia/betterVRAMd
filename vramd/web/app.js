@@ -1518,118 +1518,302 @@
     return node;
   }
 
-  function renderPluginCatalog(result, containerId, editable = false) {
-    const container = byId(containerId);
+  function pluginRuntimeState(runtime, pluginId) {
+    return runtime?.plugins?.[pluginId] || {state:"stopped",pid:null,exit_code:null};
+  }
+
+  function renderPluginComponents(plugin, runtime) {
+    const manifest = plugin.manifest || {};
+    const components = Array.isArray(manifest.components) ? manifest.components : [];
+    const list = document.createElement("div");
+    list.className = "plugin-component-list";
+    if (!components.length) addText(list, "p", "No components declared.", "muted compact");
+    for (const component of components) {
+      const row = document.createElement("section");
+      row.className = "plugin-component";
+      const title = document.createElement("div");
+      title.className = "plugin-component-title";
+      addText(title, "strong", component.name || component.id);
+      addText(title, "span", String(component.type || "component").toUpperCase(), "pill");
+      row.append(title);
+      if (component.description) addText(row, "p", component.description, "muted compact");
+      if (component.type === "tool") {
+        const actions = Array.isArray(component.actions) ? component.actions : [];
+        const actionList = document.createElement("ul");
+        actionList.className = "plugin-action-list";
+        for (const action of actions) {
+          const item = document.createElement("li");
+          addText(item, "strong", action.name || action.id);
+          addText(item, "span", action.description || action.id, "muted compact");
+          if (action.input_schema) {
+            const schema = document.createElement("details");
+            const summary = addText(schema, "summary", "Input schema");
+            const pre = document.createElement("pre");
+            const code = document.createElement("code");
+            code.textContent = JSON.stringify(action.input_schema, null, 2);
+            pre.append(code);
+            schema.append(pre);
+            item.append(schema);
+          }
+          actionList.append(item);
+        }
+        row.append(actionList);
+      } else if (component.type === "integration") {
+        addText(row, "p", component.integration_type || "Integration component", "muted compact");
+      }
+      list.append(row);
+    }
+    return list;
+  }
+
+  function renderInstalledPlugins(plugins, runtime) {
+    const container = byId("plugins-installed-list");
     container.replaceChildren();
-    pluginRows = Array.isArray(result.data) ? result.data : [];
+    pluginRows = Array.isArray(plugins) ? plugins : [];
     if (!pluginRows.length) {
-      addText(container, "p", editable
-        ? "No catalog entries to manage yet. Add a descriptor under Discover / Add."
-        : "No integration descriptors are registered yet. Add one under Discover / Add.", "empty");
+      addText(container, "p", "No plugins are installed yet. Install the mock test package above to exercise the runtime and chat Tool pipeline.", "empty");
       return;
     }
-    const permissionLabels = new Map(
-      (result.supported_permissions || []).map((permission) => [permission.id, permission.label])
-    );
     for (const plugin of pluginRows) {
       const card = document.createElement("article");
       card.className = "plugin-card";
       const heading = document.createElement("div");
       heading.className = "plugin-card-heading";
       const identity = document.createElement("div");
-      addText(identity, "h3", plugin.name);
-      addText(identity, "p", plugin.id, "muted compact");
+      const manifest = plugin.manifest || {};
+      const meta = manifest.plugin || {};
+      addText(identity, "h3", meta.name || plugin.id);
+      addText(identity, "p", plugin.id + " · v" + (plugin.version || meta.version || "unknown"), "muted compact");
       const state = document.createElement("span");
       state.className = "pill";
-      state.textContent = "Catalog only · not executable";
+      state.textContent = plugin.status === "installed" ? "Installed" : String(plugin.status || "Unavailable");
       heading.append(identity, state);
       card.append(heading);
-      addText(card, "p", plugin.description || "No description provided.", "muted");
-      if (editable) {
-      const enabledLabel = document.createElement("label");
-      enabledLabel.className = "plugin-enabled-toggle";
-      const enabled = document.createElement("input");
-      enabled.type = "checkbox";
-      enabled.checked = plugin.enabled === true;
-      enabled.addEventListener("change", async () => {
-        enabled.disabled = true;
-        await updatePlugin(plugin.id, {enabled: enabled.checked});
-      });
-      enabledLabel.append(enabled, document.createTextNode(" Enable catalog entry (metadata only)"));
-      card.append(enabledLabel);
-      const permissions = document.createElement("fieldset");
-      permissions.className = "plugin-grants";
-      const legend = document.createElement("legend");
-      legend.textContent = "Permission grants (dormant until execution is implemented)";
-      permissions.append(legend);
-      for (const permission of plugin.requested_permissions || []) {
-        const label = document.createElement("label");
-        const checkbox = document.createElement("input");
-        checkbox.type = "checkbox";
-        checkbox.checked = (plugin.granted_permissions || []).includes(permission);
-        checkbox.addEventListener("change", async () => {
-          checkbox.disabled = true;
-          const grants = new Set(plugin.granted_permissions || []);
-          if (checkbox.checked) grants.add(permission);
-          else grants.delete(permission);
-          await updatePlugin(plugin.id, {granted_permissions: [...grants]});
-        });
-        label.append(checkbox, document.createTextNode(" " + (permissionLabels.get(permission) || permission)));
-        permissions.append(label);
+      if (meta.description) addText(card, "p", meta.description, "muted");
+      if (plugin.status !== "installed") {
+        addText(card, "p", plugin.error || plugin.error_code || "The installed package is not healthy.", "request-error");
       }
-      card.append(permissions);
-      const actions = document.createElement("div");
-      actions.className = "actions";
-      const remove = actionButton("Remove descriptor", "remove-plugin", plugin.id, "danger");
-      remove.addEventListener("click", async () => {
-        if (!await window.betterVRAMdConfirmation.confirm("Remove the catalog descriptor for " + plugin.name + "?", {confirmLabel: "Remove", tone: "danger"})) return;
-        remove.disabled = true;
+      const process = pluginRuntimeState(runtime, plugin.id);
+      const runtimeRow = document.createElement("div");
+      runtimeRow.className = "plugin-runtime-row";
+      addText(runtimeRow, "span", "Process: " + String(process.state || "unknown").replaceAll("_", " "));
+      if (process.pid) addText(runtimeRow, "span", "PID " + process.pid);
+      if (process.exit_code !== null && process.exit_code !== undefined) addText(runtimeRow, "span", "Exit " + process.exit_code);
+      card.append(runtimeRow);
+      const controls = document.createElement("div");
+      controls.className = "actions";
+      const lifecycleButton = actionButton(
+        process.state === "running" ? "Stop process" : "Start process",
+        process.state === "running" ? "stop-plugin" : "start-plugin",
+        plugin.id,
+        process.state === "running" ? "secondary" : "primary"
+      );
+      lifecycleButton.disabled = plugin.status !== "installed"
+        || !runtime?.enabled || !runtime?.available
+        || !["running", "stopped", "failed"].includes(process.state);
+      lifecycleButton.addEventListener("click", async () => {
+        lifecycleButton.disabled = true;
         try {
-          await api("/v1/plugins/" + encodeURIComponent(plugin.id), {method: "DELETE"});
+          await api("/v1/plugins/" + encodeURIComponent(plugin.id) + (process.state === "running" ? "/stop" : "/start"), {
+            method: "POST", body: "{}",
+          });
           await refreshPlugins();
         } catch (error) {
           notice(error);
-          remove.disabled = false;
+          await refreshPlugins();
         }
       });
-      actions.append(remove);
-      card.append(actions);
-      }
+      const uninstall = actionButton("Uninstall", "uninstall-plugin", plugin.id, "danger");
+      uninstall.disabled = process.state === "running" || process.cleanup_pending === true;
+      uninstall.addEventListener("click", async () => {
+        if (!await window.betterVRAMdConfirmation.confirm(
+          "Uninstall " + (meta.name || plugin.id) + "? Plugin configuration will be retained.",
+          {confirmLabel:"Uninstall", tone:"danger"}
+        )) return;
+        uninstall.disabled = true;
+        try {
+          await api("/v1/plugins/" + encodeURIComponent(plugin.id), {
+            method:"DELETE", body:JSON.stringify({data_policy:"retain"}),
+          });
+          await refreshPlugins();
+        } catch (error) {
+          notice(error);
+          await refreshPlugins();
+        }
+      });
+      controls.append(lifecycleButton, uninstall);
+      card.append(controls, renderPluginComponents(plugin, runtime));
       container.append(card);
+    }
+  }
+
+  function renderGlobalToolAvailability(tools) {
+    const container = byId("plugins-tools-list");
+    container.replaceChildren();
+    if (!Array.isArray(tools) || !tools.length) {
+      addText(container, "p", "No installed Tool components are available. Install a plugin that declares a Tool component.", "empty");
+      return;
+    }
+    for (const tool of tools) {
+      const card = document.createElement("article");
+      card.className = "plugin-card plugin-tool-card";
+      const heading = document.createElement("div");
+      heading.className = "plugin-card-heading";
+      const identity = document.createElement("div");
+      addText(identity, "h3", tool.name || tool.component_id);
+      addText(identity, "p", (tool.plugin_name || tool.plugin_id) + " · " + tool.component_id, "muted compact");
+      const enabledLabel = document.createElement("label");
+      enabledLabel.className = "plugin-enabled-toggle";
+      const toggle = document.createElement("input");
+      toggle.type = "checkbox";
+      toggle.checked = tool.global_enabled === true;
+      toggle.disabled = tool.dependencies_ready === false;
+      toggle.addEventListener("change", async () => {
+        toggle.disabled = true;
+        try {
+          await api("/v1/plugins/tools/availability", {
+            method:"POST",
+            body:JSON.stringify({
+              plugin_id:tool.plugin_id,
+              component_id:tool.component_id,
+              enabled:toggle.checked,
+            }),
+          });
+          await refreshPlugins();
+        } catch (error) {
+          notice(error);
+          await refreshPlugins();
+        }
+      });
+      enabledLabel.append(toggle, document.createTextNode(" Globally enabled"));
+      heading.append(identity, enabledLabel);
+      card.append(heading);
+      addText(card, "p", tool.dependencies_ready === false
+        ? "Unavailable: one or more Integration dependencies are not ready."
+        : (tool.global_enabled ? "Available for activation in chats." : "Disabled globally. Chats cannot activate this Tool."),
+        "muted compact");
+      container.append(card);
+    }
+  }
+
+  function renderChatTools(tools) {
+    const container = byId("chat-tools-list");
+    if (!container) return;
+    container.replaceChildren();
+    if (!activeConversationId) {
+      addText(container, "p", "Save this conversation before activating Tools. Global availability can be managed in Toolbox.", "muted compact");
+      return;
+    }
+    if (!Array.isArray(tools) || !tools.length) {
+      addText(container, "p", "No installed Tool components are available.", "muted compact");
+      return;
+    }
+    for (const tool of tools) {
+      const card = document.createElement("article");
+      card.className = "plugin-card chat-tool-toggle-card";
+      const label = document.createElement("label");
+      label.className = "plugin-enabled-toggle";
+      const toggle = document.createElement("input");
+      toggle.type = "checkbox";
+      toggle.checked = tool.available === true;
+      toggle.disabled = tool.global_enabled !== true || tool.dependencies_ready === false;
+      toggle.addEventListener("change", async () => {
+        toggle.disabled = true;
+        try {
+          await api("/v1/plugins/tools/availability", {
+            method:"POST",
+            body:JSON.stringify({
+              plugin_id:tool.plugin_id,
+              component_id:tool.component_id,
+              conversation_id:activeConversationId,
+              active:toggle.checked,
+            }),
+          });
+          await refreshChatTools();
+        } catch (error) {
+          notice(error);
+          await refreshChatTools();
+        }
+      });
+      label.append(toggle, document.createTextNode((tool.name || tool.component_id) + " · " + (tool.plugin_name || tool.plugin_id)));
+      card.append(label);
+      addText(card, "p", tool.global_enabled !== true
+        ? "Enable this Tool globally in Toolbox first."
+        : tool.dependencies_ready === false
+          ? "Unavailable until its Integration dependencies are ready."
+          : "Action approval is still required unless a matching scoped Remember grant exists.",
+        "muted compact");
+      container.append(card);
+    }
+  }
+
+  async function refreshChatTools() {
+    const container = byId("chat-tools-list");
+    if (!container) return;
+    if (!activeConversationId) {
+      renderChatTools([]);
+      return;
+    }
+    try {
+      const result = await api("/v1/plugins/tools?conversation_id=" + encodeURIComponent(activeConversationId));
+      renderChatTools(result.data || []);
+    } catch (error) {
+      container.replaceChildren();
+      addText(container, "p", "Could not load chat Tools: " + formatError(error), "request-error");
     }
   }
 
   async function refreshPlugins() {
     const status = byId("plugins-status");
+    if (!status) return;
     const sequence = ++pluginRefreshSequence;
-    status.textContent = "Loading integration catalog…";
+    status.textContent = "Refreshing installed plugins, Tool availability and runtime state…";
     try {
-      const result = await api("/v1/plugins");
+      const [installed, runtime, tools] = await Promise.all([
+        api("/v1/plugins"),
+        api("/v1/plugins/runtime"),
+        api("/v1/plugins/tools"),
+      ]);
       if (sequence !== pluginRefreshSequence) return;
-      renderPluginCatalog(result, "plugins-registry-list", false);
-      renderPluginCatalog(result, "plugins-manage-list", true);
-      status.textContent = (result.data || []).length + " catalog descriptor(s). Execution is not available.";
+      const pluginList = installed.data || [];
+      const runtimeState = runtime.data || {};
+      renderInstalledPlugins(pluginList, runtimeState);
+      renderGlobalToolAvailability(tools.data || []);
+      const runtimeBadge = byId("plugins-runtime-state");
+      runtimeBadge.textContent = !runtimeState.enabled ? "Disabled"
+        : runtimeState.available ? "Ready" : "Unavailable";
+      runtimeBadge.className = "pill " + (runtimeState.available ? "is-ready" : "is-unavailable");
+      byId("plugins-runtime-detail").textContent = runtimeState.reason
+        || (runtimeState.available
+          ? "Sandbox runtime is available. Plugin processes are started explicitly."
+          : "Plugin runtime is not currently available.");
+      const orphanCount = Array.isArray(installed.orphans) ? installed.orphans.length : 0;
+      status.textContent = pluginList.length + " installed plugin(s), "
+        + (tools.data || []).length + " Tool component(s)"
+        + (orphanCount ? ", " + orphanCount + " orphan package(s) requiring attention." : ".");
+      if (activeConversationId) await refreshChatTools();
     } catch (error) {
       if (sequence !== pluginRefreshSequence) return;
-      status.textContent = "Could not load integration catalog: " + formatError(error);
-      byId("plugins-registry-list").replaceChildren();
-      byId("plugins-manage-list").replaceChildren();
+      status.textContent = "Toolbox refresh failed: " + formatError(error);
+      byId("plugins-installed-list").replaceChildren();
+      byId("plugins-tools-list").replaceChildren();
     }
   }
 
-  async function updatePlugin(pluginId, changes) {
-    const status = byId("plugins-status");
-    status.textContent = "Saving catalog permissions…";
-    try {
-      await api("/v1/plugins/" + encodeURIComponent(pluginId), {
-        method: "PATCH",
-        body: JSON.stringify(changes),
-      });
-      await refreshPlugins();
-    } catch (error) {
-      status.textContent = "Could not update catalog entry: " + formatError(error);
-      await refreshPlugins();
+  async function installPluginPackage(file) {
+    if (!file || file.size <= 0 || file.size > 16 * 1024 * 1024) {
+      throw new Error("Choose a non-empty plugin package no larger than 16 MiB.");
     }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let binary = "";
+    const chunkSize = 0x8000;
+    for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+      binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length)));
+    }
+    await api("/v1/plugins/install", {
+      method:"POST",
+      body:JSON.stringify({package_base64:btoa(binary)}),
+    });
   }
 
   function actionButton(label, action, name, extraClass = "secondary") {
@@ -2408,6 +2592,7 @@
     closeMonitoringDrawer({restoreFocus:false});
     closeQueueDrawer({restoreFocus:false});
     byId("chat-config-drawer").hidden = false;
+    void refreshChatTools();
     byId("chat-config-backdrop").hidden = false;
     byId("chat-config-open").setAttribute("aria-expanded","true");
     byId("chat-config-close").focus();
@@ -7987,29 +8172,30 @@
 
   byId("plugins-refresh").addEventListener("click", () => refreshPlugins());
   byId("chat-tools-open").addEventListener("click", () => {
+    openChatConfigDrawer();
+    selectChatConfigTab("tools");
+    void refreshChatTools();
+  });
+  byId("chat-tools-open-config").addEventListener("click", () => {
     activateView("tools");
+    closeChatConfigDrawer({restoreFocus:false});
     refreshPlugins();
   });
-  byId("plugin-add-form").addEventListener("submit", async (event) => {
+  byId("plugin-install-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
     const button = form.querySelector("button[type='submit']");
-    const requested = [...form.querySelectorAll("input[name='plugin-permission']:checked")]
-      .map((input) => input.value);
-    const payload = {
-      id: byId("plugin-id").value.trim(),
-      name: byId("plugin-name").value.trim(),
-      description: byId("plugin-description").value.trim(),
-      requested_permissions: requested,
-    };
+    const file = byId("plugin-package-file").files?.[0];
     button.disabled = true;
+    byId("plugins-status").textContent = "Validating and installing plugin package…";
     try {
-      await api("/v1/plugins", {method: "POST", body: JSON.stringify(payload)});
+      await installPluginPackage(file);
       form.reset();
       await refreshPlugins();
-      notice("Catalog descriptor added. No integration code was installed or enabled for execution.");
+      notice("Plugin package installed and registered.");
     } catch (error) {
       notice(error);
+      byId("plugins-status").textContent = "Plugin installation failed: " + formatError(error);
     } finally {
       button.disabled = false;
     }
