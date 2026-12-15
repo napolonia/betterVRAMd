@@ -64,7 +64,7 @@ The capability probe retains a bounded Bubblewrap stderr diagnostic so namespace
 Run the focused Slice 23 backend suite:
 
 ```bash
-.venv/bin/python -m pytest tests/test_plugin_cgroup_v2.py tests/test_plugin_linux_launcher.py tests/test_plugin_linux_sandbox_launcher.py tests/test_plugin_bubblewrap.py tests/test_plugin_sandbox_bootstrap.py tests/test_plugin_process_connection.py tests/test_plugin_host.py -q
+.venv/bin/python -m pytest tests/test_plugin_cgroup_v2.py tests/test_plugin_linux_launcher.py tests/test_plugin_linux_sandbox_launcher.py tests/test_plugin_bubblewrap.py tests/test_plugin_sandbox_bootstrap.py tests/test_plugin_unix_credential_channel.py tests/test_plugin_process_connection.py tests/test_plugin_host.py -q
 ```
 
 - [x] Capability report and readiness logic
