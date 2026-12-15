@@ -33,6 +33,7 @@ Slice 23 provides the enforcement primitives and concrete Linux launcher. Slice 
 
 - Added `vramd/plugins/runtime_service.py` with one-host-per-plugin ownership, serialized lifecycle operations, registry-backed resolver use, restrictive package/data/workspace policy construction, safe status snapshots, credential-channel access, and deterministic stop/close behavior. A per-plugin mutation guard serializes package update/uninstall against concurrent starts. If cleanup cannot confirm a failed process has exited, the service blocks restart and package mutation rather than assuming it is safe.
 - Added `PluginRuntimeService.from_application`, which constructs only the Linux Bubblewrap launcher when explicitly enabled. Unsupported platforms and initialization failures produce an unavailable service; no subprocess fallback exists.
+- Hardened application interpreter resolution for virtual environments: preserve the configured `.venv/bin/python` launch path instead of replacing it with its resolved base-interpreter target. This retains Python's `pyvenv.cfg` discovery and venv `site-packages` semantics. The resolver independently verifies that both the launch path and resolved executable target are inside configured, read-only runtime roots, so the symlink cannot escape the mounted runtime view.
 - Added disabled-by-default `[plugins]` configuration: `runtime_enabled`, private data/workspace directories, and an optional administrator-provided delegated cgroup root.
 - Wired the runtime service into `BetterVRAMdAPI`, with GET runtime overview/per-plugin status and POST start/stop routes. Route bodies cannot supply commands, paths, environment variables, or policy grants. Package update/uninstall hold the service's per-plugin mutation guard so a concurrent start cannot race a package replacement.
 - API shutdown stops all plugin hosts after request admission is closed and in-flight requests have drained. The service remains reusable if the API object is restarted.
@@ -82,7 +83,19 @@ Add focused service/API tests for:
 
 Use fake launcher/connection objects for service state-machine tests, plus existing real Bubblewrap acceptance tests as the OS enforcement evidence. Do not duplicate the broad sandbox test suite without a specific change.
 
-### 5. Documentation reconciliation
+### 5. Application interpreter and virtual-environment semantics
+
+A configured Python interpreter path must be preserved as the execution path. In a virtual environment, `.venv/bin/python` may be a symlink to the base interpreter; resolving that symlink before launch bypasses the virtual environment's `pyvenv.cfg` discovery and can cause the plugin bootstrap to lose application-installed dependencies.
+
+The runtime resolver therefore:
+- verifies the resolved target is a real executable;
+- rejects traversal and symlinked parent directories while allowing the final interpreter symlink;
+- retains the original absolute interpreter path in the launch specification;
+- requires both the preserved path and its resolved target to be contained by configured runtime roots.
+
+The Bubblewrap runtime mounts must include both the venv root and the base interpreter's runtime root when they differ. This is path-resolution hardening and unit coverage, not yet proof that the full enabled application runtime starts successfully under the user's WSL environment.
+
+### 6. Documentation reconciliation
 
 After implementation and user validation:
 - reconcile Slice 24 implementation into `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`;
@@ -126,7 +139,7 @@ Also run syntax checks:
 .venv/bin/python -m compileall -q vramd/plugins/runtime_service.py vramd/api/server.py vramd/core/config.py
 ```
 
-- [ ] Runtime service and host lifecycle tests pass.
+- [ ] Runtime service and host lifecycle tests pass.\n- [ ] Virtual-environment interpreter path and runtime-root containment tests pass.
 - [ ] Runtime API route and active-package-mutation guard tests pass.
 - [ ] Config parsing/default tests pass.
 - [ ] Existing real Bubblewrap acceptance tests remain green.
