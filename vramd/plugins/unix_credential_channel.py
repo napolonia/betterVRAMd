@@ -6,7 +6,6 @@ using kernel-supplied SCM_CREDENTIALS before exposing the host channel.
 """
 from __future__ import annotations
 
-import array
 import os
 import socket
 import struct
@@ -117,16 +116,30 @@ class UnixPluginCredentialChannel(PrivatePluginCredentialChannel):
             isinstance(expected_pid, bool) or not isinstance(expected_pid, int) or expected_pid <= 0
         ):
             raise ValueError("expected_pid must be a positive integer.")
+        received = bytearray()
+        ancillary: list[tuple[int, int, bytes]] = []
+        flags = 0
+        deadline = time.monotonic() + float(timeout)
         try:
-            self._endpoint.settimeout(float(timeout))
-            data, ancillary, flags, _ = self._endpoint.recvmsg(
-                len(self._token), socket.CMSG_SPACE(_CREDENTIALS.size)
-            )
+            while len(received) < len(self._token):
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError
+                self._endpoint.settimeout(remaining)
+                chunk, control, flags, _ = self._endpoint.recvmsg(
+                    len(self._token) - len(received),
+                    socket.CMSG_SPACE(_CREDENTIALS.size),
+                )
+                if not chunk:
+                    raise OSError("credential peer closed during handshake")
+                received.extend(chunk)
+                ancillary.extend(control)
         except (OSError, TimeoutError):
             self.close()
             raise UnixCredentialChannelError(
                 "credential_peer_authentication_failed", "Plugin credential peer did not authenticate."
             ) from None
+        data = bytes(received)
         if flags & (getattr(socket, "MSG_TRUNC", 0) | getattr(socket, "MSG_CTRUNC", 0)):
             self.close()
             raise UnixCredentialChannelError(
