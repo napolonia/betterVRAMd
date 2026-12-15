@@ -255,3 +255,19 @@ def test_application_factory_refuses_unsupported_platform_without_fallback(monke
     with pytest.raises(PluginRuntimeError) as error:
         service.start("example.plugin")
     assert error.value.code == "plugin_sandbox_unavailable"
+
+
+
+def test_active_state_tracks_host_and_clears_after_stop(launch_context):
+    launcher = FakeLauncher()
+    service = PluginRuntimeService(
+        enabled=True,
+        resolver=lambda plugin_id: launch_context,
+        launcher=launcher,
+    )
+
+    assert service.is_active("example.plugin") is False
+    service.start("example.plugin")
+    assert service.is_active("example.plugin") is True
+    service.stop("example.plugin")
+    assert service.is_active("example.plugin") is False
