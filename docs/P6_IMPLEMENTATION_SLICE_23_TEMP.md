@@ -64,7 +64,7 @@ The capability probe retains a bounded Bubblewrap stderr diagnostic so namespace
 Run the focused Slice 23 backend suite:
 
 ```bash
-.venv/bin/python -m pytest tests/test_plugin_cgroup_v2.py tests/test_plugin_linux_launcher.py tests/test_plugin_linux_sandbox_launcher.py tests/test_plugin_bubblewrap.py tests/test_plugin_process_connection.py tests/test_plugin_host.py -q
+.venv/bin/python -m pytest tests/test_plugin_cgroup_v2.py tests/test_plugin_linux_launcher.py tests/test_plugin_linux_sandbox_launcher.py tests/test_plugin_bubblewrap.py tests/test_plugin_sandbox_bootstrap.py tests/test_plugin_process_connection.py tests/test_plugin_host.py -q
 ```
 
 - [x] Capability report and readiness logic
@@ -82,13 +82,15 @@ Run the focused Slice 23 backend suite:
 - [x] Add explicit child credential descriptor preservation to Bubblewrap command construction; user-run validation: **23 passed in 0.39s**.
 - [x] Validate trusted bootstrap, Bubblewrap integration, seccomp credential socket receive, and Unix credential transport: **33 passed, 1 message-case mismatch**; after correction, bootstrap tests **4 passed**. Full focused set should be rerun before declaring the combined set green.
 - [x] Apply CPU-time and open-file RLIMITs before bootstrap; keep memory/process-count enforcement delegated to cgroup v2.
-- [ ] Validate delegated cgroup v2 scope creation, controller checks, memory.max/pids.max, cgroup.kill, and cleanup tests.
-- [ ] Validate race-free cgroup placement wrapper and launcher fail-closed behavior on the user environment.
+- [ ] Revalidate delegated cgroup v2 scope creation, controller checks, memory.max/pids.max, cgroup.kill, and bounded process-tree cleanup after the latest extension (the preceding focused suite was **68 passed in 1.72s** before cgroup.kill was added).
+- [ ] Revalidate race-free cgroup placement wrapper and launcher fail-closed behavior after the latest cgroup cleanup changes.
+- [ ] Run the real Bubblewrap acceptance tests on WSL. They cover Landlock package-write denial, seccomp network/process denial, and killing a plugin process tree when the launcher is forcibly terminated.
 - [x] Implement transactional descriptor inheritance, child-endpoint closure, and peer PID authentication in `linux_launcher.py`; user-run validation: **30 passed** in the combined launcher/credential/Bubblewrap suite.
 - [x] Implement authenticated process JSON-RPC connection and lifecycle pipe handling; user-run validation: **52 passed** in the combined process/launcher/credential/Bubblewrap/host suite.
 - [x] Assemble a concrete fail-closed `SandboxedPluginLauncher` and registry-backed launch-context resolver; user-run focused resolver/launcher validation: **54 passed in 1.15s**.
 - [x] Integrate private credential IPC into the Bubblewrap launch transaction through the trusted bootstrap and inherited descriptor
 - [x] Add real Bubblewrap acceptance tests for Landlock filesystem denial, seccomp network/process denial, and PID-namespace process-tree cleanup; user-run validation pending.
+- [x] Add cgroup v2 subtree-wide SIGKILL escalation through `cgroup.kill`, plus bounded wait for the leaf to become empty before removal; tests added, user-run validation pending.
 
 ## Next
 
