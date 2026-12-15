@@ -4,10 +4,6 @@ from __future__ import annotations
 from .credentials import CredentialStatus, PluginCredentialError
 
 _SERVICE = "org.bettervramd.plugins"
-_APP_ATTR = "application"
-_PLUGIN_ATTR = "plugin_id"
-_REFERENCE_ATTR = "credential_ref"
-
 
 class LinuxSecretServiceBackend:
     provider = "secret-service"
@@ -44,7 +40,7 @@ class LinuxSecretServiceBackend:
                     close()
         except PluginCredentialError:
             raise
-        except Exception as exc:
+        except Exception:
             raise PluginCredentialError("secure_store_unavailable", "Native Secret Service is unavailable.") from None
 
     @staticmethod
