@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass
+import json
 import logging
 import os
 from pathlib import Path
@@ -26,8 +27,15 @@ from .linux_sandbox_launcher import (
     LinuxPluginLaunchContextResolver,
 )
 from .sandbox_policy import SandboxPolicy, default_sandbox_policy
+from .config_schema import ConfigSchemaError, validate_integration_config
 
 logger = logging.getLogger(__name__)
+ACTION_TIMEOUT_SECONDS = 30.0
+MAX_ACTION_TIMEOUT_SECONDS = 120.0
+MAX_ACTION_ARGUMENT_BYTES = 256 * 1024
+MAX_ACTION_RESULT_BYTES = 1024 * 1024
+MAX_ACTION_JSON_DEPTH = 32
+_ACTION_ID = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
 _PLUGIN_ID = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
 
 
@@ -262,6 +270,164 @@ class PluginRuntimeService:
                     code="plugin_start_failed",
                 ) from exc
             return {"plugin_id": plugin_id, **self._snapshot_host(host)}
+
+    @staticmethod
+    def _bounded_json_size(value: Any, *, limit: int, label: str) -> int:
+        def check_depth(item: Any, depth: int = 0) -> None:
+            if depth > MAX_ACTION_JSON_DEPTH:
+                raise PluginRuntimeServiceError(
+                    f"{label} exceeds the maximum JSON nesting depth.",
+                    code=f"invalid_action_{label.replace(' ', '_')}",
+                )
+            if isinstance(item, dict):
+                for key, child in item.items():
+                    if not isinstance(key, str):
+                        raise PluginRuntimeServiceError(
+                            f"{label} contains a non-string object key.",
+                            code=f"invalid_action_{label.replace(' ', '_')}",
+                        )
+                    check_depth(child, depth + 1)
+            elif isinstance(item, list):
+                for child in item:
+                    check_depth(child, depth + 1)
+
+        try:
+            check_depth(value)
+            encoded = json.dumps(
+                value, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+            ).encode("utf-8")
+        except PluginRuntimeServiceError:
+            raise
+        except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
+            raise PluginRuntimeServiceError(
+                f"{label} must contain only finite JSON-compatible values.",
+                code=f"invalid_action_{label.replace(' ', '_')}",
+            ) from exc
+        if len(encoded) > limit:
+            raise PluginRuntimeServiceError(
+                f"{label} exceeds the {limit}-byte limit.",
+                code=f"action_{label.replace(' ', '_')}_too_large",
+            )
+        return len(encoded)
+
+    def invoke_action(
+        self,
+        plugin_id: str,
+        component_id: str,
+        action_id: str,
+        arguments: dict[str, Any],
+        *,
+        timeout: float = ACTION_TIMEOUT_SECONDS,
+    ) -> dict[str, Any]:
+        """Invoke a manifest-declared Tool action on an already-running plugin."""
+        self._validate_plugin_id(plugin_id)
+        if not isinstance(component_id, str) or not _ACTION_ID.fullmatch(component_id):
+            raise PluginRuntimeServiceError("Invalid component id.", code="invalid_component_id")
+        if not isinstance(action_id, str) or not _ACTION_ID.fullmatch(action_id):
+            raise PluginRuntimeServiceError("Invalid action id.", code="invalid_action_id")
+        if not isinstance(arguments, dict):
+            raise PluginRuntimeServiceError("Action arguments must be a JSON object.", code="invalid_action_arguments")
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not 0 < timeout <= MAX_ACTION_TIMEOUT_SECONDS:
+            raise PluginRuntimeServiceError(
+                f"Action timeout must be greater than zero and no more than {MAX_ACTION_TIMEOUT_SECONDS:g} seconds.",
+                code="invalid_action_timeout",
+            )
+        self._bounded_json_size(arguments, limit=MAX_ACTION_ARGUMENT_BYTES, label="action arguments")
+
+        with self._lock:
+            self._require_ready()
+            if self._closed:
+                raise PluginRuntimeServiceError("Plugin runtime is shutting down.", code="plugin_runtime_stopping")
+            host = self._hosts.get(plugin_id)
+            if host is None or host.state != PluginProcessState.RUNNING:
+                raise PluginRuntimeServiceError(
+                    "Plugin must already be running before an action can be invoked.",
+                    code="plugin_not_running",
+                )
+            try:
+                context = self._resolver(plugin_id)
+                manifest = getattr(context, "manifest", None)
+                if not isinstance(manifest, dict) or manifest.get("plugin", {}).get("id") != plugin_id:
+                    raise PluginRuntimeServiceError(
+                        "The installed plugin manifest could not be resolved.",
+                        code="plugin_manifest_unavailable",
+                    )
+                component = next(
+                    (item for item in manifest.get("components", [])
+                     if isinstance(item, dict) and item.get("id") == component_id and item.get("type") == "tool"),
+                    None,
+                )
+                if component is None:
+                    raise PluginRuntimeServiceError("Tool component is not declared by this plugin.", code="unknown_plugin_component")
+                action = next(
+                    (item for item in component.get("actions", [])
+                     if isinstance(item, dict) and item.get("id") == action_id),
+                    None,
+                )
+                if action is None:
+                    raise PluginRuntimeServiceError("Action is not declared by this Tool component.", code="unknown_plugin_action")
+                try:
+                    validate_integration_config(action.get("input_schema", {
+                        "type": "object", "properties": {}, "additionalProperties": False
+                    }), arguments)
+                except ConfigSchemaError as exc:
+                    raise PluginRuntimeServiceError(
+                        "Action arguments do not match the installed manifest schema.",
+                        code="invalid_action_arguments",
+                    ) from exc
+
+                response = host.call_action(
+                    component_id, action_id, arguments, timeout=float(timeout)
+                )
+                self._bounded_json_size(response, limit=MAX_ACTION_RESULT_BYTES, label="action result")
+                if not isinstance(response, dict) or set(response) not in (
+                    {"ok", "result"}, {"ok", "error"}
+                ) or type(response.get("ok")) is not bool:
+                    raise PluginRuntimeServiceError(
+                        "Plugin returned an invalid action response.",
+                        code="invalid_plugin_action_response",
+                    )
+                if response["ok"] is True:
+                    if set(response) != {"ok", "result"}:
+                        raise PluginRuntimeServiceError(
+                            "Plugin returned an invalid success response.",
+                            code="invalid_plugin_action_response",
+                        )
+                    return {"ok": True, "result": response["result"]}
+                error = response.get("error")
+                if (
+                    not isinstance(error, dict)
+                    or set(error) != {"code", "message"}
+                    or not isinstance(error.get("code"), str)
+                    or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", error["code"])
+                    or not isinstance(error.get("message"), str)
+                ):
+                    raise PluginRuntimeServiceError(
+                        "Plugin returned an invalid action error.",
+                        code="invalid_plugin_action_response",
+                    )
+                return {
+                    "ok": False,
+                    "error": {"code": error["code"], "message": "Plugin action failed."},
+                }
+            except PluginRuntimeServiceError:
+                raise
+            except TimeoutError as exc:
+                logger.warning("Plugin %s action %s/%s timed out", plugin_id, component_id, action_id)
+                try:
+                    host.stop()
+                except Exception:
+                    logger.exception("Plugin %s failed cleanup after action timeout", plugin_id)
+                raise PluginRuntimeServiceError(
+                    "Plugin action timed out and the process connection was discarded.",
+                    code="plugin_action_timeout",
+                ) from exc
+            except Exception as exc:
+                logger.exception("Plugin %s action %s/%s failed", plugin_id, component_id, action_id)
+                raise PluginRuntimeServiceError(
+                    "Plugin action failed because the process or RPC connection failed.",
+                    code="plugin_action_failed",
+                ) from exc
 
     def stop(self, plugin_id: str) -> dict[str, Any]:
         self._validate_plugin_id(plugin_id)
