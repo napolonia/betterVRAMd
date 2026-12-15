@@ -4,7 +4,9 @@ from pathlib import Path
 from types import SimpleNamespace
 import json
 import os
+import shutil
 import sys
+import tempfile
 import time
 import zipfile
 
@@ -297,21 +299,18 @@ def test_launcher_rejects_cgroup_limits_without_delegated_root(tmp_path, monkeyp
 
 
 
-def _real_bubblewrap_launcher(tmp_path: Path, source: str, *, process_execution: bool = False):
+def _real_bubblewrap_launcher(root: Path, source: str, capabilities, *, process_execution: bool = False):
     executable = Path(sys.executable).resolve()
     usr = Path("/usr")
     if not executable.is_relative_to(usr):
         pytest.skip("The test interpreter is not available beneath the trusted /usr runtime mount.")
-    capabilities = probe_linux_sandbox()
-    if not capabilities.ready_for_backend:
-        pytest.skip(f"Real Bubblewrap sandbox prerequisites unavailable: {capabilities.namespace_error or capabilities.failure_code}")
 
     app_package = Path(__file__).resolve().parents[1] / "vramd"
-    package = _directory(tmp_path / "plugin")
+    package = _directory(root / "plugin")
     entrypoint = package / "main.py"
     entrypoint.write_text(source, encoding="utf-8")
-    data = _directory(tmp_path / "data")
-    workspace = _directory(tmp_path / "workspace")
+    data = _directory(root / "data")
+    workspace = _directory(root / "workspace")
     spec = PluginLaunchSpec(
         executable=str(executable),
         argv=(str(executable), "-I", "-B", str(entrypoint)),
@@ -339,13 +338,17 @@ def _real_bubblewrap_launcher(tmp_path: Path, source: str, *, process_execution:
         lambda plugin_id: context,
         capabilities=capabilities,
     )
-    return launcher, policy, workspace
+    return launcher, policy, workspace, package
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Requires real Linux namespaces, Landlock, and seccomp")
-def test_real_bubblewrap_enforces_filesystem_network_and_process_denials(tmp_path):
-    package_marker = tmp_path / "plugin" / "forbidden.txt"
-    result_marker = tmp_path / "workspace" / "result.json"
+def test_real_bubblewrap_enforces_filesystem_network_and_process_denials():
+    capabilities = probe_linux_sandbox()
+    if not capabilities.ready_for_backend:
+        pytest.skip(f"Real Bubblewrap sandbox prerequisites unavailable: {capabilities.namespace_error or capabilities.failure_code}")
+    root = Path(tempfile.mkdtemp(prefix=".bettervramd-sandbox-", dir=Path.home()))
+    package_marker = root / "plugin" / "forbidden.txt"
+    result_marker = root / "workspace" / "result.json"
     source = f"""
 import json
 import os
@@ -382,20 +385,23 @@ with open({str(result_marker)!r}, "w", encoding="utf-8") as stream:
     json.dump(result, stream)
 time.sleep(0.25)
 """
-    launcher, policy, workspace = _real_bubblewrap_launcher(tmp_path, source)
-    connection = launcher.launch("sample.plugin", policy)
     try:
-        assert connection.wait(timeout=10) == 0
-    finally:
-        connection.close()
+        launcher, policy, workspace, _package = _real_bubblewrap_launcher(root, source, capabilities)
+        connection = launcher.launch("sample.plugin", policy)
+        try:
+            assert connection.wait(timeout=10) == 0
+        finally:
+            connection.close()
 
-    result = json.loads((workspace / "result.json").read_text(encoding="utf-8"))
-    assert result == {
-        "network_denied": True,
-        "process_denied": True,
-        "package_write_denied": True,
-    }
-    assert not package_marker.exists()
+        result = json.loads((workspace / "result.json").read_text(encoding="utf-8"))
+        assert result == {
+            "network_denied": True,
+            "process_denied": True,
+            "package_write_denied": True,
+        }
+        assert not package_marker.exists()
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
 
 
 def _host_descendants(root_pid: int) -> set[int]:
@@ -424,8 +430,12 @@ def _host_process_state(pid: int) -> str | None:
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Requires real Linux namespaces, Landlock, and seccomp")
-def test_real_bubblewrap_kill_reaps_plugin_process_tree(tmp_path):
-    ready_marker = tmp_path / "workspace" / "worker-ready"
+def test_real_bubblewrap_kill_reaps_plugin_process_tree():
+    capabilities = probe_linux_sandbox()
+    if not capabilities.ready_for_backend:
+        pytest.skip(f"Real Bubblewrap sandbox prerequisites unavailable: {capabilities.namespace_error or capabilities.failure_code}")
+    root = Path(tempfile.mkdtemp(prefix=".bettervramd-sandbox-", dir=Path.home()))
+    ready_marker = root / "workspace" / "worker-ready"
     worker_source = (
         "import os,signal,time; "
         "signal.signal(signal.SIGTERM, signal.SIG_IGN); "
@@ -440,13 +450,14 @@ import time
 subprocess.Popen([sys.executable, "-c", {worker_source!r}], close_fds=True)
 time.sleep(60)
 """
-    launcher, policy, _workspace = _real_bubblewrap_launcher(
-        tmp_path, source, process_execution=True
-    )
-    connection = launcher.launch("sample.plugin", policy)
+    connection = None
+    worker_pid = None
     try:
+        launcher, policy, _workspace, _package = _real_bubblewrap_launcher(
+            root, source, capabilities, process_execution=True
+        )
+        connection = launcher.launch("sample.plugin", policy)
         deadline = time.monotonic() + 5
-        worker_pid = None
         while time.monotonic() < deadline:
             if ready_marker.exists():
                 descendants = _host_descendants(connection.pid)
@@ -462,18 +473,23 @@ time.sleep(60)
         connection.kill()
         assert connection.wait(timeout=5) != 0
     finally:
-        if connection.poll() is None:
-            connection.kill()
-            try:
-                connection.wait(timeout=5)
-            except Exception:
-                pass
-        connection.close()
+        if connection is not None:
+            if connection.poll() is None:
+                connection.kill()
+                try:
+                    connection.wait(timeout=5)
+                except Exception:
+                    pass
+            connection.close()
 
-    deadline = time.monotonic() + 3
-    while time.monotonic() < deadline:
-        state = _host_process_state(worker_pid)
-        if state is None or state in {"Z", "X"}:
-            break
-        time.sleep(0.02)
-    assert _host_process_state(worker_pid) in {None, "Z", "X"}
+    try:
+        assert worker_pid is not None
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            state = _host_process_state(worker_pid)
+            if state is None or state in {"Z", "X"}:
+                break
+            time.sleep(0.02)
+        assert _host_process_state(worker_pid) in {None, "Z", "X"}
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
