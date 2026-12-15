@@ -4195,6 +4195,8 @@ class BetterVRAMdAPI:
                     except PluginUninstallError as exc:
                         if exc.code == "not_registered":
                             raise ApiRequestError(404, str(exc), exc.code) from exc
+                        if exc.code == "invalid_plugin_id":
+                            raise ApiRequestError(400, str(exc), exc.code) from exc
                         if exc.code in {
                             "plugin_manager_busy", "unsafe_managed_root", "unsafe_installation",
                             "unsafe_package_entry", "recovery_required",
