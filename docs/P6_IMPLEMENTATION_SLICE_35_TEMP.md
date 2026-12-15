@@ -45,7 +45,7 @@ This slice completes the action-level approval gate. Resuming the model's multi-
 - Added `BetterVRAMdAPI.resolve_plugin_approval` and `POST /v1/plugins/approvals/resolve`. The client supplies only request ID, event ID, and decision. The action identity and arguments are loaded from the durable event.
 - Allow once and Remember recheck current Tool availability, then continue the same event through `invoke_plugin_action`. Deny consumes the exact pending request and marks the event cancelled without runtime dispatch.
 - Added `ConversationDatabase.get_tool_event` and the `awaiting_approval` to `cancelled` lifecycle transition.
-- Outcomes omit approval tokens and internal pending state. Existing remembered approval scope and permission fingerprint behavior are retained.
+- Outcomes omit approval tokens and internal pending state. Plugin-controlled failure messages are replaced with a safe generic message while preserving a bounded error code. Existing remembered approval scope and permission fingerprint behavior are retained.
 
 ## Focused tests
 
@@ -57,7 +57,7 @@ Added `tests/test_plugin_approval_resolution.py` covering:
 - unavailable Tool fails closed, including an availability change at the final invocation gate.
 - expired, repeated, and terminal-event decisions do not execute.
 - malformed client payload cannot override action identity or arguments.
-- runtime failure is safely recorded and returned.
+- runtime failure is safely recorded and returned without exposing plugin-controlled error text.
 - existing invocation-event and action-authorization behavior remains intact.
 
 ## Explicit non-goals
