@@ -8,12 +8,16 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from enum import StrEnum
+import logging
 import re
 import threading
 from typing import Any, Protocol
 
 from .credential_channel import PrivatePluginCredentialChannel
 from .sandbox_policy import SandboxPolicy
+
+
+logger = logging.getLogger(__name__)
 
 
 _PLUGIN_ID = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
@@ -195,6 +199,18 @@ class PluginProcessHost:
                 self._state = (
                     PluginProcessState.EXITED if code == 0 else PluginProcessState.FAILED
                 )
+                if code != 0:
+                    diagnostics = self._connection_diagnostics()
+                    logger.warning(
+                        "Plugin %s exited unexpectedly with code %s; stderr tail: %r",
+                        self.plugin_id,
+                        code,
+                        diagnostics or "<empty>",
+                    )
+                    self._failure = (
+                        f"Plugin exited unexpectedly with code {code}."
+                        + (f" stderr: {diagnostics}" if diagnostics else "")
+                    )
                 self._close_connection()
         return self._state
 
@@ -365,6 +381,23 @@ class PluginProcessHost:
             self._failure = (self._failure or "startup failed") + "; process cleanup failed"
         finally:
             self._close_connection()
+
+    def _connection_diagnostics(self) -> str:
+        """Capture bounded trusted-launch/plugin stderr before transport close."""
+        connection = self._connection
+        if connection is None:
+            return ""
+        try:
+            value = getattr(connection, "diagnostics", "")
+            if callable(value):
+                value = value()
+            if not isinstance(value, str):
+                return ""
+            # Keep diagnostics bounded and prevent multiline log injection.
+            return value[-4096:].replace("\r", "\\r").replace("\n", "\\n")
+        except Exception:
+            logger.debug("Could not read diagnostics for plugin %s", self.plugin_id, exc_info=True)
+            return ""
 
     def _close_connection(self) -> None:
         connection, self._connection = self._connection, None
