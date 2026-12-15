@@ -42,7 +42,7 @@ def test_plugin_override_changes_only_explicit_fields_and_inherits_new_defaults(
     global_policy = default_sandbox_policy(
         plugin_package=str(tmp_path / "package"),
         plugin_data=str(tmp_path / "data"),
-        workspace=str(tmp_path / "workspace"),
+        plugin_workspace=str(tmp_path / "workspace"),
     )
     override = SandboxPolicyOverrides(network_access=True, environment_variables=("LANG",))
 
