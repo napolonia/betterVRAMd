@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 23: Linux Sandbox Capability Probe
 
-**Status:** Implemented; Bubblewrap probe runtime-mount correction awaiting user validation  
+**Status:** Capability probe implemented and user-validated; WSL prerequisites available  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 22 platform sandbox enforcement design
 
@@ -26,7 +26,7 @@ Establish a real runtime capability report for Linux before implementing process
 
 ## Security boundary
 
-This slice is prerequisite detection only. It does not create a plugin process, compile or apply seccomp filters, apply Landlock rules, enforce filesystem grants, set resource limits, or create credential IPC. A successful probe is not a claim that plugin execution is safe. The production launcher remains unavailable until those controls are implemented and verified. The probe now retains a bounded Bubblewrap stderr diagnostic so namespace failures can be identified instead of reported only as a generic failure. This diagnostic change needs a fresh focused test run. The user's WSL probe reported `bwrap: execvp /usr/bin/true: No such file or directory`. This points to an incomplete probe root: `/usr` was mounted, but the dynamic loader paths were not. The probe now read-only mounts `/lib` and optionally `/lib64` before executing the trusted test binary. This is a probe-environment correction, not a relaxation of isolation. The refreshed probe and focused tests are awaiting user validation; do not conclude that WSL namespace isolation is unavailable until this corrected smoke test has run.
+This slice is prerequisite detection only. It does not create a plugin process, compile or apply seccomp filters, apply Landlock rules, enforce filesystem grants, set resource limits, or create credential IPC. A successful probe is not a claim that plugin execution is safe. The production launcher remains unavailable until those controls are implemented and verified. The probe retains a bounded Bubblewrap stderr diagnostic so namespace failures can be identified instead of reported only as a generic failure. The first WSL run exposed an incomplete smoke-test root: `/usr` was mounted, but the dynamic loader paths were not. The probe now read-only mounts `/lib` and optionally `/lib64` before executing the trusted test binary. This corrected the probe without relaxing isolation. User validation now confirms that Bubblewrap namespace and mount setup succeeds in the WSL environment. This remains prerequisite detection only, not enforcement of a plugin sandbox.
 
 ## Validation
 
@@ -42,9 +42,8 @@ Run:
 - [x] libseccomp loadability probe
 - [x] cgroup v2 controller discovery
 - [x] Real namespace-probe command contract
-- [x] Earlier focused validation: `.venv/bin/python -m pytest tests/test_plugin_linux_sandbox.py -q` — **20 passed in 0.20s** (before runtime-mount correction).
-- [x] Earlier WSL capability report: Bubblewrap 0.11.1; Landlock ABI 7; libseccomp available; cgroup v2 controllers `cpu`, `cpuset`, `io`, `memory`, `pids`; initial diagnostic identified missing loader paths in the probe root.
-- [ ] User-run validation after mounting `/lib` and optional `/lib64` in the Bubblewrap probe.
+- [x] User-run focused validation after runtime-mount correction: `.venv/bin/python -m pytest tests/test_plugin_linux_sandbox.py -q` — **21 passed in 0.13s**.
+- [x] User-run WSL capability probe: Bubblewrap 0.11.1; namespace probe passed; Landlock ABI 7; libseccomp available; cgroup v2 controllers `cpu`, `cpuset`, `io`, `memory`, `pids`; `failure_code=None`, `namespace_error=None`.
 - [ ] Implement and test seccomp filter compilation/application
 - [ ] Implement and test Landlock ruleset application
 - [ ] Implement filesystem namespace construction and private credential IPC
