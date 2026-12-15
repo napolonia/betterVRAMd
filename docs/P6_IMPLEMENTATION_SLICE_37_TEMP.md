@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 37: Chat Tool Activity and Approval UI
 
-**Status:** Planned  
+**Status:** Implementation in progress; focused UI validation pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 36, Resume Chat After Tool Approval
 
@@ -22,6 +22,17 @@ This slice is the first user-facing chat surface for the backend Tool flow. It d
 8. Refresh/reload behavior must derive historical activity from durable `tool_events`. Live approval controls are shown only when the current process still has a matching pending approval; interrupted/expired approvals must never be presented as actionable.
 9. Update the active chat and History read-only preview consistently. Keep activity ordering deterministic relative to its owning assistant turn.
 10. Add focused JS tests for rendering, safe collapsed output, approval actions, single-click behavior, continuation handoff, denial, and stale/missing approval state. Add API tests only if a contract gap is discovered.
+
+## Implementation progress
+
+- Added safe conversation Tool-event rendering to the active chat and History read-only preview. Events are correlated to assistant scheduler requests and inserted in deterministic order.
+- Added compact lifecycle labels and collapsed-by-default argument/result/error payloads. Payloads are bounded for display and written through `textContent`, never interpreted as HTML.
+- Added live approval cards only when the streamed approval request matches the exact durable Tool event ID and includes a live request ID.
+- Added Allow once, Always allow in this chat, and Deny controls wired to the existing approval-resolution API.
+- Allow once and Remember use only the returned opaque continuation handle with the Slice 36 streaming endpoint. The follow-up response updates the original visible assistant message; the UI does not create a synthetic user message.
+- Deny never submits a continuation request. Ambiguous approval/continuation network outcomes are not automatically retried; the UI asks the user to refresh/check status rather than resubmitting a single-use decision.
+- Added focused static UI assertions for history rendering, collapsed/safe payloads, exact approval binding, decisions, and continuation endpoint wiring.
+- Remaining: review the generated JS/CSS in a browser, validate focused JS tests, and address any integration findings.
 
 ## Security and lifecycle constraints
 
