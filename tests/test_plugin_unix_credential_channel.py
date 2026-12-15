@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import os
-import socket
 import subprocess
 import sys
 import textwrap
@@ -83,11 +81,14 @@ def test_socketpair_rejects_wrong_expected_pid():
 
 def test_socketpair_rejects_wrong_plugin_identity():
     channel, child_endpoint = create_unix_credential_channel("provider.plugin")
-    with pytest.raises(UnixCredentialChannelError) as error:
+    try:
         announce_unix_credential_channel(child_endpoint, "different.plugin")
-    assert error.value.code == "credential_peer_authentication_failed"
-    channel.close()
-    child_endpoint.close()
+        with pytest.raises(UnixCredentialChannelError) as error:
+            channel.authenticate_peer(timeout=1)
+        assert error.value.code == "credential_peer_authentication_failed"
+    finally:
+        channel.close()
+        child_endpoint.close()
 
 
 def test_unverified_channel_cannot_send():
