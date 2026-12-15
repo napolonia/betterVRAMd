@@ -163,7 +163,7 @@ def spawn_bubblewrap_plugin(
         _stop_failed_child(process, timeout=float(cleanup_timeout))
         if resource_scope is not None:
             try:
-                resource_scope.cleanup()
+                resource_scope.cleanup_after_exit()
             except Exception:
                 pass
         if isinstance(exc, LinuxPluginLaunchError):
