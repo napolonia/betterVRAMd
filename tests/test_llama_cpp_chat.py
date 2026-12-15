@@ -691,7 +691,7 @@ def test_tool_chat_debug_logs_rendered_prompt_and_structured_response(backend, c
         "type": "function",
         "function": {
             "name": "echo",
-            "arguments": "{\\"message\\":\\"hello\\"}",
+            "arguments": '{"message":"hello"}',
         },
     }]
     backend._post_json.side_effect = [
