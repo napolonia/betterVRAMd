@@ -110,8 +110,18 @@ def spawn_bubblewrap_plugin(
                 pass
         raise LinuxPluginLaunchError("Private credential channel could not be created.") from exc
     process = None
-    status_read_fd, status_write_fd = os.pipe()
-    diagnostic_stream = tempfile.TemporaryFile(mode="w+b")
+    try:
+        status_read_fd, status_write_fd = os.pipe()
+        diagnostic_stream = tempfile.TemporaryFile(mode="w+b")
+    except Exception as exc:
+        child_endpoint.close()
+        channel.close()
+        if resource_scope is not None:
+            try:
+                resource_scope.cleanup()
+            except Exception:
+                pass
+        raise LinuxPluginLaunchError("Bubblewrap startup channels could not be created.") from exc
     try:
         child_fd = child_endpoint.fileno()
         command = tuple(command_factory(child_fd, status_write_fd))
