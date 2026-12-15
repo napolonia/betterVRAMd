@@ -79,8 +79,8 @@ class FakeLauncher:
         self.connection = connection or FakeConnection()
         self.launched = []
 
-    def launch(self, plugin_id):
-        self.launched.append(plugin_id)
+    def launch(self, plugin_id, policy):
+        self.launched.append((plugin_id, policy))
         return self.connection
 
 
@@ -103,7 +103,7 @@ def test_start_negotiates_protocol_before_reporting_running():
 
     assert host.state == PluginProcessState.RUNNING
     assert host.pid == 4242
-    assert launcher.launched == ["example.plugin"]
+    assert launcher.launched == [("example.plugin", host.sandbox_policy)]
     assert connection.requests == [
         ("initialize", {
             "protocolVersion": "1",
