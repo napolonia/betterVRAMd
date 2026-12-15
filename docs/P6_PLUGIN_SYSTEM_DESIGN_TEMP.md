@@ -959,7 +959,7 @@ Slice 35 will connect explicit user decisions to the durable `awaiting_approval`
 - Added `POST /v1/plugins/approvals/resolve`. The client provides only approval request ID, Tool event ID, and decision; action identity and arguments are resolved from the durable event.
 - Allow once and Remember recheck current Tool availability and invoke the same event through the existing trusted invocation path. Deny transitions the event from `awaiting_approval` to `cancelled` without invoking runtime.
 - Added exact Tool event lookup in the conversation database and focused tests in `tests/test_plugin_approval_resolution.py`.
-- Implementation commits: `9e6a6d5`, `06ad036`, `6416b10`, `8c76a06`, `d34b8a8`; focused tests: `e0c8bf5`, `4ebcbe4`.
+- Implementation commits: `9e6a6d5`, `06ad036`, `6416b10`, `8c76a06`, `d34b8a8`, `6569e8e`, `e84bd46`; focused tests: `e0c8bf5`, `4ebcbe4`, `2cec196`.
 - User validation is pending.
 
 **Current result:** Slice 35 implementation is committed; run focused approval-resolution, authorization, invocation-event, and database tests before marking it complete. Model-loop resumption and WebUI approval/activity rendering remain explicit non-goals of this slice.
