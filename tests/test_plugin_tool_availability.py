@@ -130,3 +130,20 @@ def test_persistence_survives_store_recreation(tmp_path):
         "chat_override": False,
         "available": False,
     }
+
+
+def test_reinstall_generation_does_not_inherit_previous_availability(tmp_path):
+    generation = ["install-one"]
+    store = ToolAvailabilityStore(tmp_path / "availability.sqlite3")
+    service = ToolAvailabilityService(
+        store,
+        lambda _plugin: _manifest(),
+        installation_identity=lambda _plugin: generation[0],
+    )
+    service.set_global("sample.plugin", "sample.tool", True)
+    assert service.review("sample.plugin", "sample.tool", "chat-a")["available"] is True
+
+    generation[0] = "install-two"
+    state = service.review("sample.plugin", "sample.tool", "chat-a")
+    assert state["global_enabled"] is False
+    assert state["available"] is False
