@@ -5074,6 +5074,17 @@ class BetterVRAMdAPI:
         database = getattr(self.manager, "conversation_database", None)
         if database is None:
             return
+        mark_tool_events_interrupted = getattr(
+            database, "mark_incomplete_tool_events_interrupted", None
+        )
+        if callable(mark_tool_events_interrupted):
+            interrupted_count = mark_tool_events_interrupted()
+            if interrupted_count:
+                logger.warning(
+                    "Marked %d unfinished Tool event(s) interrupted during API startup; none will be resumed.",
+                    interrupted_count,
+                )
+
         pending = database.list_pending_turns()
         if not pending:
             return
