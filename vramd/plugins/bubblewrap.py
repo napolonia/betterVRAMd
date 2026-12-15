@@ -71,6 +71,7 @@ def build_bubblewrap_command(
     plugin_data: str | os.PathLike[str],
     plugin_workspace: str | os.PathLike[str],
     environment: Mapping[str, str] | None = None,
+    credential_fd: int | None = None,
 ) -> tuple[str, ...]:
     """Build a minimal Bubblewrap argv for a resolved plugin launch.
 
@@ -143,6 +144,13 @@ def build_bubblewrap_command(
     if not any(_is_ancestor(root, Path(launch_spec.cwd)) for root, _ in mounts):
         raise BubblewrapError("The launch working directory must be inside an approved mount.")
 
+    if credential_fd is not None and (
+        isinstance(credential_fd, bool)
+        or not isinstance(credential_fd, int)
+        or credential_fd < 3
+    ):
+        raise BubblewrapError("Credential descriptor must be an openable descriptor number >= 3.")
+
     supplied_env = {} if environment is None else dict(environment)
     if any(not isinstance(key, str) or key not in policy.environment_variables for key in supplied_env):
         raise BubblewrapError("Environment contains a variable not allowed by the sandbox policy.")
@@ -161,6 +169,10 @@ def build_bubblewrap_command(
     ]
     if not policy.network_access:
         args.append("--unshare-net")
+    if credential_fd is not None:
+        # The launcher must pass this exact descriptor to Bubblewrap with
+        # subprocess pass_fds. Bubblewrap then preserves it into the sandbox.
+        args.extend(("--preserve-fd", str(credential_fd)))
     args.extend(("--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--clearenv"))
     created: set[str] = {"/", "/proc", "/dev", "/tmp"}
 
