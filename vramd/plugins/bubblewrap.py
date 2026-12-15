@@ -83,6 +83,11 @@ def build_bubblewrap_command(
         raise TypeError("launch_spec must be a PluginLaunchSpec.")
     if not isinstance(policy, SandboxPolicy):
         raise TypeError("policy must be a SandboxPolicy.")
+    if any((policy.system_information, policy.device_access, policy.clipboard_access, policy.desktop_automation)):
+        raise BubblewrapError("Requested system/device/clipboard/desktop capabilities are not supported by this Linux namespace builder.")
+    limits = policy.resource_limits
+    if any(value is not None for value in (limits.memory_bytes, limits.process_count, limits.open_files, limits.cpu_seconds)):
+        raise BubblewrapError("Configured resource limits are not yet enforced by this Linux namespace builder.")
     executable = Path(bubblewrap_executable)
     if not executable.is_absolute():
         raise BubblewrapError("Bubblewrap executable must be an absolute path.")
