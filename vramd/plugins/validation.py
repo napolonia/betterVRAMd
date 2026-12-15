@@ -255,7 +255,7 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
                         issues.append(ManifestIssue(f"{action_path}.permissions[{permission_index}]", "duplicate permission identifier"))
                     else:
                         normalized_permissions.append(permission)
-                input_schema = DEFAULT_ACTION_INPUT_SCHEMA
+                input_schema = {"type": "object", "properties": {}, "additionalProperties": False}
                 if "input_schema" in action:
                     try:
                         input_schema = validate_config_schema(action["input_schema"])
