@@ -725,14 +725,14 @@ User-run validation on 2026-12-15: `tests/test_plugin_integration_config.py test
 The standalone seccomp enforcement primitive is now user-validated alongside the Landlock primitive and Linux capability probe. The focused combined test command completed with **38 passed in 0.93s**. The tests exercise actual subprocess denial of network and process creation, allow explicitly granted capabilities, and confirm ordinary thread creation still works under the process-creation restriction. Seccomp remains a standalone primitive, not integrated into a production plugin launcher. Bubblewrap filesystem namespace construction, resource limits, process supervision, private credential IPC, and integrated OS-denial/cleanup acceptance tests remain outstanding.
 
 
-### Slice 23 implementation update: Bubblewrap credential descriptor preservation (awaiting validation)
+### Slice 23 implementation update: Bubblewrap credential descriptor transport (superseded)
 
 - Extended `build_bubblewrap_command` with an optional credential descriptor. It emits Bubblewrap `--preserve-fd` only when the caller explicitly supplies a valid descriptor number (integer >= 3; booleans and non-integers rejected).
 - The launch transaction must pass only the child socket endpoint using `subprocess.Popen(pass_fds=(child_fd,))`, close the parent's child-endpoint copy after successful spawn, and never pass the host endpoint. The host channel authenticates the child PID using kernel peer credentials before delivery.
 - Added command-builder tests for explicit descriptor preservation and invalid descriptor rejection. User validation is pending.
 - This remains argument construction only. It does not start Bubblewrap or bind descriptor lifecycle to process supervision.
 
-### Slice 23 implementation update: Bubblewrap credential descriptor preservation (user-validated)
+### Slice 23 implementation update: Bubblewrap credential descriptor transport (superseded)
 
 - Extended `build_bubblewrap_command` with an optional credential descriptor. It emits Bubblewrap `--preserve-fd` only when the caller explicitly supplies a valid descriptor number (integer >= 3; booleans and non-integers rejected).
 - The launch transaction must pass only the child socket endpoint using `subprocess.Popen(pass_fds=(child_fd,))`, close the parent's child-endpoint copy after successful spawn, and never pass the host endpoint. The host channel authenticates the child PID using kernel peer credentials.
@@ -742,7 +742,7 @@ The standalone seccomp enforcement primitive is now user-validated alongside the
 ### Slice 23 implementation update: Linux Unix credential socket-pair transport (awaiting validation)
 
 - Added `vramd/plugins/unix_credential_channel.py` and exported the host transport plus plugin-side handshake/receive helpers.
-- The host creates a private AF_UNIX stream socket pair. The child endpoint is intended to be inherited by the sandboxed process, not exposed through a filesystem socket path.
+- The host creates a private AF_UNIX stream socket pair. The child endpoint is inherited by the sandboxed command through subprocess.Popen(pass_fds=...), not exposed through a filesystem socket path.
 - The plugin sends a first-message identity token. The host enables `SO_PASSCRED` and checks kernel-supplied `SCM_CREDENTIALS` for the sender PID and expected UID before allowing credential delivery. A caller may additionally pin the expected PID supplied by the launcher.
 - Credential frames are length-prefixed, bounded to the existing frame maximum, serialized, sent synchronously, and temporary packet buffers are wiped. The plugin-side receiver enforces the same frame-size bound.
 - Added real subprocess tests for successful peer authentication/delivery and rejection of wrong PID or plugin identity. User validation is pending.
@@ -758,10 +758,16 @@ The standalone seccomp enforcement primitive is now user-validated alongside the
 
 - Added `vramd/plugins/sandbox_bootstrap.py` with `build_sandbox_bootstrap_argv`. The generated trusted Python `-I -B -c` bootstrap reconstructs the resolved sandbox policy, applies Landlock first and seccomp second, then announces the inherited private credential socket and executes the plugin entrypoint in-process using `runpy`. This avoids requiring a post-seccomp `execve` when process execution is denied.
 - The bootstrap adds the read-only application package directory and trusted runtime roots to the Landlock policy, validates real absolute directory roots, and bounds the serialized policy payload.
-- `build_bubblewrap_command` accepts the bootstrap argv only when its shape matches the trusted bootstrap contract, the application package is mounted read-only, the entrypoint matches the resolved launch spec, and the credential FD matches the descriptor preserved into the sandbox.
+- `build_bubblewrap_command` accepts the bootstrap argv only when its shape matches the trusted bootstrap contract, the application package is mounted read-only, the entrypoint matches the resolved launch spec, and the credential FD matches the descriptor inherited by the sandbox command.
 - Seccomp network-denial rules still deny socket creation and network connection operations, but permit `recvfrom`/`sendmsg`/`recvmsg` for the one explicitly inherited private AF_UNIX credential descriptor. The eventual launcher must pass no other sockets or unexpected descriptors.
 - Added bootstrap construction/source-compilation tests and a Bubblewrap integration test. User validation is pending.
 - This remains a command/bootstrap composition step, not a production launcher. Descriptor lifecycle, actual Bubblewrap process startup, peer PID binding to the process connection, and cleanup remain outstanding.
+
+
+
+### Slice 23 correction: Bubblewrap inherited descriptors and child PID
+
+Bubblewrap 0.11.1 does not implement a --preserve-fd option. The earlier command-builder assumption was invalid and has been removed. The launcher inherits the private credential socket via subprocess.Popen(pass_fds=...); Bubblewrap forwards inherited descriptors to the command it executes. A separate pipe passed through --json-status-fd reports the sandbox command's host PID, which is then checked against SCM_CREDENTIALS. The Bubblewrap monitor PID remains the process-supervision handle and is deliberately distinct from the authenticated plugin PID. Real Bubblewrap acceptance tests are the required validation for this corrected path.
 
 ### Slice 23 implementation update: Bubblewrap filesystem view builder (user-validated)
 
