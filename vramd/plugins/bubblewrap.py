@@ -97,7 +97,7 @@ def build_bubblewrap_command(
     # RLIMIT_NPROC is per-UID rather than per-plugin.
     if (limits.memory_bytes is not None or limits.process_count is not None) and not cgroup_enforced:
         raise BubblewrapError(
-            "Configured resource limits for memory and process-count require delegated cgroup v2 enforcement and are not yet supported."
+            "Configured memory and process-count limits require a prepared delegated cgroup v2 resource scope."
         )
     executable = Path(bubblewrap_executable)
     if not executable.is_absolute():
