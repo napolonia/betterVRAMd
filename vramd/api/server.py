@@ -4315,6 +4315,27 @@ class BetterVRAMdAPI:
                         original_context = (
                             dict(original_context) if original_context is not None else None
                         )
+                    retry_catalog = None
+                    retry_conversation_id = (
+                        original_context.get("conversation_id")
+                        if isinstance(original_context, dict)
+                        else (
+                            original_user_message.get("conversation_id")
+                            if original_user_message is not None else None
+                        )
+                    )
+                    if (
+                        owner._worker_enabled
+                        and isinstance(retry_conversation_id, str)
+                        and retry_conversation_id
+                    ):
+                        retry_catalog = owner._build_chat_tool_catalog(
+                            retry_conversation_id
+                        )
+                    retry_tools = (
+                        list(retry_catalog.definitions)
+                        if retry_catalog is not None else []
+                    )
 
                     def register_retry(submitted: Any) -> None:
                         if original_user_message is not None:
@@ -4346,6 +4367,9 @@ class BetterVRAMdAPI:
                                     owner._queued_conversation_contexts.pop(
                                         oldest_request_id, None
                                     )
+                        if retry_catalog is not None:
+                            with owner._queued_conversation_contexts_lock:
+                                owner._queued_tool_catalogs[submitted.request_id] = retry_catalog
 
                     request = self._manager_operation(
                         "request_retry_failed",
@@ -4355,8 +4379,10 @@ class BetterVRAMdAPI:
                                 register_retry
                                 if original_user_message is not None
                                 or original_context is not None
+                                or retry_catalog is not None
                                 else None
                             ),
+                            tools=retry_tools,
                         ),
                     )
                     owner._wake_queue_workers()
