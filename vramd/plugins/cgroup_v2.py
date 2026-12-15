@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import stat
 import uuid
+from collections.abc import Sequence
 
 from .sandbox_policy import SandboxResourceLimits
 
@@ -23,6 +24,45 @@ class CgroupV2Error(RuntimeError):
 
 _MOUNT_ESCAPE = re.compile(r"\\([0-7]{3})")
 
+
+
+_CGROUP_EXEC_SOURCE = r'''
+import os
+import sys
+
+fd = int(sys.argv[1])
+argv = sys.argv[3:]
+if not argv:
+    raise SystemExit("missing trusted command")
+payload = (str(os.getpid()) + "\\n").encode("ascii")
+written = os.write(fd, payload)
+os.close(fd)
+if written != len(payload):
+    raise SystemExit("short cgroup placement write")
+os.execv(argv[0], argv)
+'''
+
+
+def build_cgroup_exec_wrapper(
+    command: Sequence[str],
+    *,
+    python_executable: str | os.PathLike[str],
+    cgroup_procs_fd: int,
+) -> tuple[str, ...]:
+    """Wrap a trusted command so its PID enters cgroup before execve(command)."""
+    if not isinstance(command, (tuple, list)) or not command or any(
+        not isinstance(item, str) or not item or "\\x00" in item for item in command
+    ):
+        raise CgroupV2Error("Trusted command must be a non-empty argument sequence.")
+    interpreter = Path(python_executable)
+    if not interpreter.is_absolute():
+        raise CgroupV2Error("Cgroup placement helper interpreter must be absolute.")
+    if isinstance(cgroup_procs_fd, bool) or not isinstance(cgroup_procs_fd, int) or cgroup_procs_fd < 3:
+        raise CgroupV2Error("Cgroup placement descriptor must be an integer >= 3.")
+    return (
+        str(interpreter), "-I", "-c", _CGROUP_EXEC_SOURCE,
+        str(cgroup_procs_fd), "--", *command,
+    )
 
 def _unescape_mount_field(value: str) -> str:
     return _MOUNT_ESCAPE.sub(lambda match: chr(int(match.group(1), 8)), value)
@@ -181,4 +221,4 @@ class CgroupV2ResourceScope:
             raise CgroupV2Error("Could not remove the empty per-plugin cgroup.") from exc
 
 
-__all__ = ["CgroupV2Error", "CgroupV2ResourceScope"]
+__all__ = ["CgroupV2Error", "CgroupV2ResourceScope", "build_cgroup_exec_wrapper"]
