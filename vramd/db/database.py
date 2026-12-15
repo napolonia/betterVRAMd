@@ -2050,6 +2050,22 @@ class ConversationDatabase:
             connection.commit()
         return self._tool_event(updated)
 
+    def get_tool_event(self, event_id: str) -> dict[str, Any]:
+        """Return one globally unique Tool event by its durable identity."""
+        if (
+            not isinstance(event_id, str)
+            or len(event_id) != 32
+            or any(char not in "0123456789abcdef" for char in event_id)
+        ):
+            raise ValueError("Tool event identity is invalid.")
+        with self._connection() as connection:
+            row = connection.execute(
+                "SELECT * FROM tool_events WHERE id = ?", (event_id,)
+            ).fetchone()
+        if row is None:
+            raise ConversationNotFoundError("Tool event not found.")
+        return self._tool_event(row)
+
     def list_tool_events(
         self, conversation_id: str, *, limit: int = 200
     ) -> list[dict[str, Any]]:
