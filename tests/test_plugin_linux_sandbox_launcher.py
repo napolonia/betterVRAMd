@@ -394,7 +394,8 @@ time.sleep(0.25)
         launcher, policy, workspace, _package = _real_bubblewrap_launcher(root, source, capabilities)
         connection = launcher.launch("sample.plugin", policy)
         try:
-            assert connection.wait(timeout=10) == 0
+            exit_code = connection.wait(timeout=10)
+            assert exit_code == 0, f"plugin exited with {exit_code}; stderr: {connection.diagnostics}"
         finally:
             connection.close()
 
@@ -474,7 +475,11 @@ time.sleep(60)
                     worker_pid = leaves[-1]
                     break
             time.sleep(0.02)
-        assert worker_pid is not None, "plugin worker process did not become visible"
+        assert worker_pid is not None, (
+            "plugin worker process did not become visible; "
+            f"process state={connection.poll() if connection is not None else None}; "
+            f"stderr={connection.diagnostics if connection is not None else ''}"
+        )
         connection.kill()
         assert connection.wait(timeout=5) != 0
         assert worker_pid is not None
