@@ -267,3 +267,28 @@ def test_launcher_keeps_plugin_environment_out_of_bubblewrap_process(tmp_path, m
 
     assert launcher.launch("example.plugin", policy) is not None
     assert captured["environment"] == {}
+
+
+def test_launcher_rejects_cgroup_limits_without_delegated_root(tmp_path, monkeypatch):
+    import vramd.plugins.linux_sandbox_launcher as launcher_module
+    from vramd.plugins.sandbox_policy import SandboxPolicy, SandboxResourceLimits
+
+    bwrap = tmp_path / "bwrap"
+    bwrap.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+    bwrap.chmod(0o700)
+    context, policy = _context(tmp_path)
+    limited = SandboxPolicy(
+        filesystem=policy.filesystem,
+        resource_limits=SandboxResourceLimits(memory_bytes=1024 * 1024),
+    )
+    launcher = LinuxBubblewrapPluginLauncher(
+        lambda plugin_id: context,
+        capabilities=_capabilities(bwrap),
+    )
+    monkeypatch.setattr(
+        launcher_module, "spawn_bubblewrap_plugin",
+        lambda *args, **kwargs: pytest.fail("spawn must not occur without a delegated cgroup root"),
+    )
+
+    with pytest.raises(RuntimeError, match="delegated cgroup v2 root"):
+        launcher.launch("example.plugin", limited)
