@@ -91,8 +91,10 @@ def test_existing_unregistered_installation_is_never_removed(tmp_path: Path):
     marker.write_text("keep", encoding="utf-8")
     registry = PluginRegistry(tmp_path / "config" / "installed_plugins.json")
 
-    with pytest.raises(Exception):
+    with pytest.raises(PackageInstallationError) as caught:
         install_and_register(source, root, registry)
+
+    assert caught.value.code == "already_installed"
 
     assert marker.read_text(encoding="utf-8") == "keep"
     assert registry.list_entries() == []
