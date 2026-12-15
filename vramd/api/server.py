@@ -2584,7 +2584,16 @@ class BetterVRAMdAPI:
                     try:
                         config = owner.plugin_config_store.get_config(plugin_id)
                     except PluginConfigError as exc:
-                        status = 404 if exc.code == "not_registered" else 400 if exc.code == "invalid_plugin_id" else 409 if exc.code.startswith("unsafe_") else 500
+                        if exc.code == "not_registered":
+                            status = 404
+                        elif exc.code == "invalid_plugin_id":
+                            status = 400
+                        elif exc.code == "config_too_large":
+                            status = 413
+                        elif exc.code.startswith("unsafe_"):
+                            status = 409
+                        else:
+                            status = 500
                         raise ApiRequestError(status, str(exc), exc.code) from exc
                     return {"data": config}
                 if path == "/v1/plugins":
