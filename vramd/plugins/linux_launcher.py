@@ -8,8 +8,12 @@ the exact spawned PID before a process handle is returned.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
+import os
+import select
 import subprocess
 import tempfile
+import time
 from collections.abc import Callable, Sequence
 from typing import Any
 
@@ -30,6 +34,7 @@ class LinuxPluginProcess:
 
     process: Any
     credential_channel: UnixPluginCredentialChannel
+    plugin_pid: int
     resource_scope: CgroupV2ResourceScope | None = None
 
     def cleanup_resources(self) -> None:
@@ -65,7 +70,7 @@ def _stop_failed_child(process: Any, *, timeout: float) -> None:
 
 def spawn_bubblewrap_plugin(
     plugin_id: str,
-    command_factory: Callable[[int], Sequence[str]],
+    command_factory: Callable[[int, int], Sequence[str]],
     *,
     environment: dict[str, str] | None = None,
     cwd: str | None = None,
@@ -77,10 +82,10 @@ def spawn_bubblewrap_plugin(
 ) -> LinuxPluginProcess:
     """Create the credential socketpair, spawn Bubblewrap, and authenticate PID.
 
-    command_factory receives the child socket FD and must return the complete
-    trusted Bubblewrap argv containing --preserve-fd for that exact descriptor.
-    The host endpoint is never inherited. The child endpoint is closed in the
-    parent immediately after Popen returns, including exceptional paths.
+    command_factory receives the child socket FD and a Bubblewrap JSON-status
+    FD. The credential socket is inherited through subprocess pass_fds, and
+    Bubblewrap reports the actual sandbox child PID for kernel credential
+    verification. The host endpoint is never inherited.
     """
     if not callable(command_factory):
         raise TypeError("command_factory must be callable.")
@@ -105,21 +110,15 @@ def spawn_bubblewrap_plugin(
                 pass
         raise LinuxPluginLaunchError("Private credential channel could not be created.") from exc
     process = None
+    status_read_fd, status_write_fd = os.pipe()
     diagnostic_stream = tempfile.TemporaryFile(mode="w+b")
     try:
         child_fd = child_endpoint.fileno()
-        command = tuple(command_factory(child_fd))
+        command = tuple(command_factory(child_fd, status_write_fd))
         if not command or any(not isinstance(item, str) or "\x00" in item for item in command):
             raise LinuxPluginLaunchError("Trusted Bubblewrap command is invalid.")
-        if "--preserve-fd" not in command:
-            raise LinuxPluginLaunchError("Bubblewrap command does not preserve the credential descriptor.")
-        preserve_index = command.index("--preserve-fd")
-        if preserve_index + 1 >= len(command) or command[preserve_index + 1] != str(child_fd):
-            raise LinuxPluginLaunchError("Bubblewrap credential descriptor does not match the child endpoint.")
-        if command.count("--preserve-fd") != 1:
-            raise LinuxPluginLaunchError("Bubblewrap command contains an unexpected credential descriptor.")
         spawn_command = command
-        inherited_fds = [child_fd]
+        inherited_fds = [child_fd, status_write_fd]
         if resource_scope is not None:
             spawn_command = build_cgroup_exec_wrapper(
                 command,
@@ -143,6 +142,7 @@ def spawn_bubblewrap_plugin(
         )
     except Exception as exc:
         diagnostic_stream.close()
+        os.close(status_read_fd)
         channel.close()
         if resource_scope is not None:
             try:
@@ -154,20 +154,26 @@ def spawn_bubblewrap_plugin(
         raise LinuxPluginLaunchError("Bubblewrap process could not be created.") from exc
     finally:
         child_endpoint.close()
+        os.close(status_write_fd)
         if resource_scope is not None:
             resource_scope.close_placement_fd()
 
     try:
         if not isinstance(process.pid, int) or process.pid <= 0:
             raise LinuxPluginLaunchError("Spawned Bubblewrap process has an invalid PID.")
-        channel.authenticate_peer(timeout=float(authenticate_timeout), expected_pid=process.pid)
+        plugin_pid = _read_bubblewrap_child_pid(status_read_fd, timeout=float(authenticate_timeout))
+        os.close(status_read_fd)
+        status_read_fd = -1
+        channel.authenticate_peer(timeout=float(authenticate_timeout), expected_pid=plugin_pid)
         if process.poll() is not None:
             raise LinuxPluginLaunchError("Sandbox process exited during credential authentication.")
         diagnostic_stream.close()
-        return LinuxPluginProcess(process, channel, resource_scope)
+        return LinuxPluginProcess(process, channel, plugin_pid, resource_scope)
     except Exception as exc:
         channel.close()
         _stop_failed_child(process, timeout=float(cleanup_timeout))
+        if status_read_fd >= 0:
+            os.close(status_read_fd)
         diagnostic_stream.seek(0, 2)
         diagnostic_size = diagnostic_stream.tell()
         diagnostic_stream.seek(max(0, diagnostic_size - 4096))
@@ -179,11 +185,40 @@ def spawn_bubblewrap_plugin(
             except Exception:
                 pass
         if isinstance(exc, LinuxPluginLaunchError):
-            raise
+            detail = f" Trusted launch diagnostics: {diagnostic_text}" if diagnostic_text else ""
+            raise LinuxPluginLaunchError(str(exc) + detail) from exc
         detail = f" Trusted launch diagnostics: {diagnostic_text}" if diagnostic_text else ""
         raise LinuxPluginLaunchError(
             "Sandbox process failed credential peer authentication." + detail
         ) from exc
+
+
+def _read_bubblewrap_child_pid(fd: int, *, timeout: float) -> int:
+    """Read Bubblewrap's bounded JSON status record and return its host PID."""
+    deadline = time.monotonic() + timeout
+    payload = bytearray()
+    try:
+        while b"\\n" not in payload:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("timed out waiting for child status")
+            readable, _, _ = select.select([fd], [], [], remaining)
+            if not readable:
+                raise TimeoutError("timed out waiting for child status")
+            chunk = os.read(fd, 1024)
+            if not chunk:
+                raise OSError("Bubblewrap closed its status channel before reporting the child PID")
+            payload.extend(chunk)
+            if len(payload) > 4096:
+                raise ValueError("Bubblewrap child-status record exceeds the size limit")
+        line = bytes(payload).split(b"\\n", 1)[0]
+        record = json.loads(line.decode("utf-8"))
+        child_pid = record.get("child-pid") if isinstance(record, dict) else None
+        if isinstance(child_pid, bool) or not isinstance(child_pid, int) or child_pid <= 0:
+            raise ValueError("Bubblewrap child-status record has no valid child PID")
+        return child_pid
+    except (OSError, TimeoutError, ValueError, UnicodeError, json.JSONDecodeError) as exc:
+        raise LinuxPluginLaunchError(f"Bubblewrap did not report a valid sandbox child PID: {exc}") from None
 
 
 __all__ = [
