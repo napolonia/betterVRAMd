@@ -372,6 +372,7 @@ class IntegrationConfigStore:
                 for item in sorted(records.values(), key=lambda item: item.instance.ref)
             ]
             self._write(data)
+            self.usage_tracker.allow_instance(ref)
             return record
 
     def remove_instance(self, ref: IntegrationInstanceRef) -> bool:
