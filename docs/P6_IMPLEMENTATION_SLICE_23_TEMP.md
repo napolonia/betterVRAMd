@@ -106,3 +106,8 @@ The capability probe, Landlock primitive, seccomp primitive, Bubblewrap command 
 ### Landlock/seccomp bootstrap ordering correction
 
 Real Bubblewrap stderr showed that `ctypes.util.find_library("seccomp")` may invoke a compiler through `tempfile.NamedTemporaryFile()`. Because Landlock had already denied writes to the sandbox temporary directory, seccomp library discovery failed before plugin startup. The trusted bootstrap now verifies its single-threaded state and loads/configures libseccomp before applying Landlock, then performs the credential handshake and installs the filter using that already-loaded library. This preserves the required policy order while removing post-Landlock filesystem discovery. Bootstrap and Bubblewrap contract assertions now cover the preloading sequence. The real Bubblewrap acceptance tests should be rerun after this correction.
+
+
+### Empty-environment libseccomp resolution correction
+
+The next real Bubblewrap run showed that the bootstrap now loads libseccomp before Landlock, but Bubblewrap's deliberate `--clearenv` means `ctypes.util.find_library("seccomp")` can still fail: its discovery helpers may rely on `PATH` to invoke `ldconfig` or a compiler. The seccomp loader now tries the discovered name first and then the stable Linux SONAMEs (`libseccomp.so.2`, followed by `libseccomp.so`). This lets the dynamic loader resolve the already-mounted system library without subprocess discovery or a plugin-controlled environment. A focused regression test covers the no-discovery fallback. The real Bubblewrap acceptance tests must be rerun to verify the credential handshake and actual policy enforcement now complete.
