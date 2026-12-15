@@ -13,8 +13,8 @@ from vramd.plugins.rpc import PluginRPCProtocolError, PluginRPCRemoteError
 def test_linux_process_connection_runs_json_rpc_lifecycle_over_dedicated_pipes():
     source = (
         "import json, os, socket, sys\n"
-        "os.write(int(sys.argv[2]), json.dumps({'child-pid': os.getpid()}).encode() + b'\\n')\n"
-        "endpoint=socket.socket(fileno=int(sys.argv[1]))\n"
+        "os.write(int(sys.argv[3]), json.dumps({'child-pid': os.getpid()}).encode() + b'\\n')\n"
+        "endpoint=socket.socket(fileno=int(sys.argv[2]))\n"
         "endpoint.sendmsg([b'BVRCH1\\x00example.plugin'])\n"
         "endpoint.close()\n"
         "for line in sys.stdin:\n"
@@ -53,8 +53,8 @@ def test_linux_process_connection_runs_json_rpc_lifecycle_over_dedicated_pipes()
 def test_linux_process_connection_surfaces_remote_json_rpc_errors():
     source = (
         "import json, os, socket, sys; "
-        "os.write(int(sys.argv[2]), json.dumps({'child-pid': os.getpid()}).encode() + b'\\n'); "
-        "endpoint=socket.socket(fileno=int(sys.argv[1])); "
+        "os.write(int(sys.argv[3]), json.dumps({'child-pid': os.getpid()}).encode() + b'\\n'); "
+        "endpoint=socket.socket(fileno=int(sys.argv[2])); "
         "endpoint.sendmsg([b'BVRCH1\\x00example.plugin']); endpoint.close(); "
         "line=sys.stdin.readline(); message=json.loads(line); "
         "print(json.dumps({'jsonrpc':'2.0','id':message['id'],"
@@ -80,8 +80,8 @@ def test_linux_process_connection_surfaces_remote_json_rpc_errors():
 def test_linux_process_connection_rejects_mismatched_response_id():
     source = (
         "import json, os, socket, sys; "
-        "os.write(int(sys.argv[2]), json.dumps({'child-pid': os.getpid()}).encode() + b'\\n'); "
-        "endpoint=socket.socket(fileno=int(sys.argv[1])); "
+        "os.write(int(sys.argv[3]), json.dumps({'child-pid': os.getpid()}).encode() + b'\\n'); "
+        "endpoint=socket.socket(fileno=int(sys.argv[2])); "
         "endpoint.sendmsg([b'BVRCH1\\x00example.plugin']); endpoint.close(); "
         "line=sys.stdin.readline(); message=json.loads(line); "
         "print(json.dumps({'jsonrpc':'2.0','id':message['id']+1,'result':{}}), flush=True)"
