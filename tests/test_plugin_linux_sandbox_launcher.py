@@ -3,12 +3,14 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 import json
+import os
 import sys
+import time
 import zipfile
 
 import pytest
 
-from vramd.plugins.linux_sandbox import LinuxSandboxCapabilities
+from vramd.plugins.linux_sandbox import LinuxSandboxCapabilities, probe_linux_sandbox
 from vramd.plugins.linux_sandbox_launcher import (
     LinuxBubblewrapPluginLauncher,
     LinuxPluginLaunchContext,
@@ -292,3 +294,187 @@ def test_launcher_rejects_cgroup_limits_without_delegated_root(tmp_path, monkeyp
 
     with pytest.raises(RuntimeError, match="delegated cgroup v2 root"):
         launcher.launch("example.plugin", limited)
+
+
+
+def _real_bubblewrap_launcher(tmp_path: Path, source: str, *, process_execution: bool = False):
+    executable = Path(sys.executable).resolve()
+    usr = Path("/usr")
+    if not executable.is_relative_to(usr):
+        pytest.skip("The test interpreter is not available beneath the trusted /usr runtime mount.")
+    capabilities = probe_linux_sandbox()
+    if not capabilities.ready_for_backend:
+        pytest.skip(f"Real Bubblewrap sandbox prerequisites unavailable: {capabilities.namespace_error or capabilities.failure_code}")
+
+    app_package = Path(__file__).resolve().parents[1] / "vramd"
+    package = _directory(tmp_path / "plugin")
+    entrypoint = package / "main.py"
+    entrypoint.write_text(source, encoding="utf-8")
+    data = _directory(tmp_path / "data")
+    workspace = _directory(tmp_path / "workspace")
+    spec = PluginLaunchSpec(
+        executable=str(executable),
+        argv=(str(executable), "-I", "-B", str(entrypoint)),
+        cwd=str(package),
+        entrypoint=str(entrypoint),
+    )
+    context = LinuxPluginLaunchContext(
+        launch_spec=spec,
+        application_package=str(app_package),
+        runtime_roots=(str(usr),),
+        plugin_package=str(package),
+        plugin_data=str(data),
+        plugin_workspace=str(workspace),
+        environment={},
+    )
+    policy = default_sandbox_policy(
+        plugin_package=str(package),
+        plugin_data=str(data),
+        plugin_workspace=str(workspace),
+    )
+    if process_execution:
+        from vramd.plugins.sandbox_policy import SandboxPolicy
+        policy = SandboxPolicy(filesystem=policy.filesystem, process_execution=True)
+    launcher = LinuxBubblewrapPluginLauncher(
+        lambda plugin_id: context,
+        capabilities=capabilities,
+    )
+    return launcher, policy, workspace
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Requires real Linux namespaces, Landlock, and seccomp")
+def test_real_bubblewrap_enforces_filesystem_network_and_process_denials(tmp_path):
+    package_marker = tmp_path / "plugin" / "forbidden.txt"
+    result_marker = tmp_path / "workspace" / "result.json"
+    source = f"""
+import json
+import os
+import socket
+import time
+
+result = {{}}
+try:
+    socket.socket()
+except OSError:
+    result["network_denied"] = True
+else:
+    result["network_denied"] = False
+
+try:
+    child = os.fork()
+except OSError:
+    result["process_denied"] = True
+else:
+    if child == 0:
+        os._exit(0)
+    os.waitpid(child, 0)
+    result["process_denied"] = False
+
+try:
+    with open({str(package_marker)!r}, "w", encoding="utf-8") as stream:
+        stream.write("not allowed")
+except OSError:
+    result["package_write_denied"] = True
+else:
+    result["package_write_denied"] = False
+
+with open({str(result_marker)!r}, "w", encoding="utf-8") as stream:
+    json.dump(result, stream)
+time.sleep(0.25)
+"""
+    launcher, policy, workspace = _real_bubblewrap_launcher(tmp_path, source)
+    connection = launcher.launch("sample.plugin", policy)
+    try:
+        assert connection.wait(timeout=10) == 0
+    finally:
+        connection.close()
+
+    result = json.loads((workspace / "result.json").read_text(encoding="utf-8"))
+    assert result == {
+        "network_denied": True,
+        "process_denied": True,
+        "package_write_denied": True,
+    }
+    assert not package_marker.exists()
+
+
+def _host_descendants(root_pid: int) -> set[int]:
+    found: set[int] = set()
+    pending = [root_pid]
+    while pending:
+        parent = pending.pop()
+        children_path = Path(f"/proc/{parent}/task/{parent}/children")
+        try:
+            children = [int(value) for value in children_path.read_text(encoding="ascii").split()]
+        except (OSError, ValueError):
+            continue
+        for child in children:
+            if child not in found:
+                found.add(child)
+                pending.append(child)
+    return found
+
+
+def _host_process_state(pid: int) -> str | None:
+    try:
+        raw = Path(f"/proc/{pid}/stat").read_text(encoding="ascii")
+    except OSError:
+        return None
+    return raw.rsplit(")", 1)[1].strip().split()[0]
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Requires real Linux namespaces, Landlock, and seccomp")
+def test_real_bubblewrap_kill_reaps_plugin_process_tree(tmp_path):
+    ready_marker = tmp_path / "workspace" / "worker-ready"
+    worker_source = (
+        "import os,signal,time; "
+        "signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+        f"open({str(ready_marker)!r}, 'w').write('ready'); "
+        "time.sleep(60)"
+    )
+    source = f"""
+import subprocess
+import sys
+import time
+
+subprocess.Popen([sys.executable, "-c", {worker_source!r}], close_fds=True)
+time.sleep(60)
+"""
+    launcher, policy, _workspace = _real_bubblewrap_launcher(
+        tmp_path, source, process_execution=True
+    )
+    connection = launcher.launch("sample.plugin", policy)
+    try:
+        deadline = time.monotonic() + 5
+        worker_pid = None
+        while time.monotonic() < deadline:
+            if ready_marker.exists():
+                descendants = _host_descendants(connection.pid)
+                leaves = [
+                    pid for pid in descendants
+                    if not (set(_host_descendants(pid)) & descendants)
+                ]
+                if leaves:
+                    worker_pid = leaves[-1]
+                    break
+            time.sleep(0.02)
+        assert worker_pid is not None, "plugin worker process did not become visible"
+        connection.kill()
+        with pytest.raises(TimeoutError):
+            connection.wait(timeout=0.01)
+    finally:
+        if connection.poll() is None:
+            connection.kill()
+            try:
+                connection.wait(timeout=5)
+            except Exception:
+                pass
+        connection.close()
+
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        state = _host_process_state(worker_pid)
+        if state is None or state in {"Z", "X"}:
+            break
+        time.sleep(0.02)
+    assert _host_process_state(worker_pid) in {None, "Z", "X"}
