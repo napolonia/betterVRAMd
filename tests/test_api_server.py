@@ -4028,3 +4028,35 @@ def test_plugin_tool_availability_api_rejects_chat_enable_when_global_disabled(a
     )
     assert status == 404
     assert missing["error"]["message"] == "Conversation not found."
+
+
+def test_plugin_action_dispatch_checks_tool_availability_before_approval(api_server):
+    from vramd.plugins.action_authorization import ActionAuthorizationError, ActionExecutionContext
+
+    _manager, api, _base = api_server
+
+    class AvailabilityGate:
+        def require_available(self, *_args):
+            raise ActionAuthorizationError("Tool is disabled.", code="tool_not_available")
+
+    class AuthorizationStub:
+        called = False
+
+        def invoke(self, *_args, **_kwargs):
+            self.called = True
+            return {"ok": True}
+
+    authorization = AuthorizationStub()
+    api.plugin_tool_availability = AvailabilityGate()
+    api.plugin_action_authorization = authorization
+
+    with pytest.raises(ActionAuthorizationError) as error:
+        api.invoke_plugin_action(
+            "sample.plugin",
+            "sample_tool",
+            "run",
+            {},
+            ActionExecutionContext("chat", "chat-a", True, True),
+        )
+    assert error.value.code == "tool_not_available"
+    assert authorization.called is False
