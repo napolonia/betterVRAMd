@@ -2780,10 +2780,26 @@ class BetterVRAMdAPI:
                         and is_chat
                         and result.tool_calls
                     ):
-                        conversation_context = (
-                            original_context
-                            if (retry_request is not None or persisted_retry)
-                            else (
+                        if retry_request is not None or persisted_retry:
+                            conversation_context = (
+                                dict(original_context)
+                                if isinstance(original_context, dict)
+                                else (
+                                    {
+                                        "conversation_id": original_user_message["conversation_id"],
+                                        "current_client_message_id": original_user_message.get("client_message_id"),
+                                        "client_message_ids": (
+                                            [original_user_message["client_message_id"]]
+                                            if isinstance(original_user_message.get("client_message_id"), str)
+                                            else []
+                                        ),
+                                    }
+                                    if original_user_message is not None
+                                    else None
+                                )
+                            )
+                        else:
+                            conversation_context = (
                                 {
                                     "conversation_id": conversation_turn["user_message"]["conversation_id"],
                                     "current_client_message_id": conversation_turn["client_message_id"],
@@ -2798,7 +2814,6 @@ class BetterVRAMdAPI:
                                 and context_client_message_ids is not None
                                 else None
                             )
-                        )
 
                         def submit_tool_followup(
                             followup_messages: list[dict[str, Any]],
