@@ -2,7 +2,10 @@
 
 The tests bind only to an ephemeral loopback port and never load a model.
 """
+import base64
 import json
+import zipfile
+import io
 import logging
 import re
 import socket
@@ -20,6 +23,7 @@ from vramd.core.config import load_config
 from vramd.inference.base import InferenceCancelledError, InferenceResult
 from vramd.core.scheduler import InferenceRequest, RequestStatus
 from vramd.db import ConversationDatabase
+from vramd.plugins import PluginRegistry
 
 
 class FakeManager:
@@ -3445,3 +3449,109 @@ def test_model_startup_initialization_endpoint_requires_boolean(api_server):
 
     assert status == 400
     assert "boolean" in payload["error"]["message"]
+
+
+def _plugin_package_bytes(plugin_id="sample.plugin", version="1.0.0"):
+    manifest = {
+        "manifest_version": 1,
+        "plugin": {"id": plugin_id, "name": "Sample Plugin", "version": version},
+        "components": [{
+            "id": "search",
+            "type": "tool",
+            "name": "Search",
+            "description": "Search the web",
+            "dependencies": [],
+            "actions": [{
+                "id": "query",
+                "name": "Search query",
+                "description": "Run a search",
+                "permissions": ["network.search"],
+            }],
+        }],
+    }
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("manifest.json", json.dumps(manifest).encode("utf-8"))
+        archive.writestr("payload/readme.txt", b"Package payload")
+    return buffer.getvalue()
+
+
+def _install_plugin_package(base, package_bytes):
+    return request_json(
+        base + "/v1/plugins/install",
+        method="POST",
+        payload={"package_base64": base64.b64encode(package_bytes).decode("ascii")},
+    )
+
+
+def test_plugin_api_installs_registers_lists_and_looks_up_package(api_server, tmp_path):
+    _, api, base = api_server
+    api.plugin_root = tmp_path / "plugins"
+    api.plugin_registry = PluginRegistry(tmp_path / "config" / "installed_plugins.json")
+
+    status, empty = request_json(base + "/v1/plugins")
+    assert status == 200
+    assert empty == {"data": [], "orphans": []}
+
+    status, installed = _install_plugin_package(base, _plugin_package_bytes())
+    assert status == 200
+    assert installed["data"]["id"] == "sample.plugin"
+    assert installed["data"]["version"] == "1.0.0"
+    assert installed["data"]["status"] == "installed"
+
+    status, listing = request_json(base + "/v1/plugins")
+    assert status == 200
+    assert len(listing["data"]) == 1
+    assert listing["data"][0]["id"] == "sample.plugin"
+    assert listing["data"][0]["status"] == "installed"
+    assert listing["data"][0]["manifest"]["plugin"]["name"] == "Sample Plugin"
+    assert listing["orphans"] == []
+
+    status, detail = request_json(base + "/v1/plugins/sample.plugin")
+    assert status == 200
+    assert detail["data"]["id"] == "sample.plugin"
+    assert detail["data"]["manifest"]["plugin"]["version"] == "1.0.0"
+    assert (api.plugin_root / "sample.plugin" / "payload" / "readme.txt").read_bytes() == b"Package payload"
+
+
+def test_plugin_api_rejects_duplicate_and_invalid_package_uploads(api_server, tmp_path):
+    _, api, base = api_server
+    api.plugin_root = tmp_path / "plugins"
+    api.plugin_registry = PluginRegistry(tmp_path / "config" / "installed_plugins.json")
+
+    package = _plugin_package_bytes()
+    assert _install_plugin_package(base, package)[0] == 200
+
+    status, duplicate = _install_plugin_package(base, package)
+    assert status == 409
+    assert duplicate["error"]["code"] == "already_registered"
+
+    status, invalid = _install_plugin_package(base, b"not a zip")
+    assert status == 400
+    assert invalid["error"]["code"] == "invalid_zip"
+
+
+def test_plugin_api_has_no_placeholder_mutation_or_activation_routes(api_server, tmp_path):
+    _, api, base = api_server
+    api.plugin_root = tmp_path / "plugins"
+    api.plugin_registry = PluginRegistry(tmp_path / "config" / "installed_plugins.json")
+
+    status, old_create = request_json(
+        base + "/v1/plugins",
+        method="POST",
+        payload={"id": "sample.plugin", "name": "Sample"},
+    )
+    assert status == 404
+
+    status, patch = request_json(
+        base + "/v1/plugins/sample.plugin",
+        method="PATCH",
+        payload={"enabled": True},
+    )
+    assert status == 404
+
+    status, delete = request_json(base + "/v1/plugins/sample.plugin", method="DELETE")
+    assert status == 404
+
+    assert not api.plugin_root.exists()
+    assert api.plugin_registry.list_entries() == []
