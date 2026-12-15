@@ -158,6 +158,7 @@ def _create_staging_directory(managed_root: Path) -> Path:
 
 def _open_source(path: str | os.PathLike[str]):
     """Open one regular, non-linked source file and retain its descriptor."""
+    descriptor: int | None = None
     try:
         source_path = Path(path).expanduser()
         before = source_path.lstat()
@@ -169,17 +170,21 @@ def _open_source(path: str | os.PathLike[str]):
         descriptor = os.open(source_path, flags)
         opened = os.fstat(descriptor)
         if _is_reparse_point(opened) or not stat.S_ISREG(opened.st_mode):
-            os.close(descriptor)
             raise PackageInstallationError(
                 "unsafe_source", "plugin package source must be a regular file, not a link"
             )
-        return source_path, os.fdopen(descriptor, "rb")
+        stream = os.fdopen(descriptor, "rb")
+        descriptor = None
+        return source_path, stream
     except PackageInstallationError:
         raise
     except (OSError, TypeError, ValueError) as exc:
         raise PackageInstallationError(
             "source_unreadable", f"plugin package source could not be opened: {exc}"
         ) from exc
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
 
 
 def _safe_destination(staging: Path, relative_path: str) -> Path:
@@ -198,11 +203,10 @@ def _safe_destination(staging: Path, relative_path: str) -> Path:
     return candidate
 
 
-def _ensure_destination_parent(staging: Path, relative_path: str) -> Path:
+def _ensure_destination_parent(staging: Path, relative_path: str) -> None:
     """Create each parent directory and reject links or non-directory objects."""
-    parts = relative_path.split("/")[:-1]
     current = staging
-    for part in parts:
+    for part in relative_path.split("/")[:-1]:
         current = current / part
         try:
             current.mkdir(mode=0o700)
@@ -225,7 +229,6 @@ def _ensure_destination_parent(staging: Path, relative_path: str) -> Path:
                 "unsafe_destination", "package parent is not a real directory",
                 member=relative_path,
             )
-    return current
 
 
 def _materialize(stream, staging: Path, files: tuple[PackageFile, ...], plugin_id: str) -> None:
@@ -251,26 +254,27 @@ def _materialize(stream, staging: Path, files: tuple[PackageFile, ...], plugin_i
                 flags |= getattr(os, "O_NOFOLLOW", 0)
                 try:
                     descriptor = os.open(destination, flags, 0o600)
-                    written = 0
-                    checksum = 0
-                    with os.fdopen(descriptor, "wb") as output, archive.open(info, "r") as source:
-                        while True:
-                            chunk = source.read(_COPY_CHUNK_BYTES)
-                            if not chunk:
-                                break
-                            written += len(chunk)
-                            if written > item.size:
-                                raise PackageInstallationError(
-                                    "member_size_mismatch", "package member expanded beyond inspected size",
-                                    plugin_id=plugin_id, member=relative,
-                                )
-                            checksum = zlib.crc32(chunk, checksum)
-                            output.write(chunk)
-                        output.flush()
-                        os.fsync(output.fileno())
+                    with os.fdopen(descriptor, "wb") as output:
+                        with archive.open(info, "r") as source:
+                            written = 0
+                            checksum = 0
+                            while True:
+                                chunk = source.read(_COPY_CHUNK_BYTES)
+                                if not chunk:
+                                    break
+                                written += len(chunk)
+                                if written > item.size:
+                                    raise PackageInstallationError(
+                                        "member_size_mismatch", "package member expanded beyond inspected size",
+                                        plugin_id=plugin_id, member=relative,
+                                    )
+                                checksum = zlib.crc32(chunk, checksum)
+                                output.write(chunk)
+                            output.flush()
+                            os.fsync(output.fileno())
                 except PackageInstallationError:
                     raise
-                except (OSError, RuntimeError, EOFError, zipfile.BadZipFile, NotImplementedError) as exc:
+                except (OSError, RuntimeError, EOFError, zipfile.BadZipFile, NotImplementedError, zlib.error) as exc:
                     raise PackageInstallationError(
                         "member_write_failed", f"could not materialize package member: {exc}",
                         plugin_id=plugin_id, member=relative,
@@ -287,7 +291,7 @@ def _materialize(stream, staging: Path, files: tuple[PackageFile, ...], plugin_i
                 )
     except PackageInstallationError:
         raise
-    except (OSError, zipfile.BadZipFile, zipfile.LargeZipFile, EOFError) as exc:
+    except (OSError, zipfile.BadZipFile, zipfile.LargeZipFile, EOFError, zlib.error) as exc:
         raise PackageInstallationError(
             "archive_read_failed", f"could not read package during installation: {exc}",
             plugin_id=plugin_id,
@@ -299,7 +303,7 @@ def install_package(
     managed_root: str | os.PathLike[str],
 ) -> PackageInstallationResult:
     """Validate and atomically install a local package without executing it."""
-    source_path_obj, stream = _open_source(source_path)
+    _, stream = _open_source(source_path)
     staging: Path | None = None
     lock_path: Path | None = None
     lock_descriptor: int | None = None
@@ -317,8 +321,8 @@ def install_package(
             plugin_version = plugin["version"]
             root = _ensure_managed_root(managed_root)
 
-            # A private exclusive lock serializes cooperating installers so
-            # the final destination cannot be replaced by another installer.
+            # The root is private to the current user. This exclusive lock
+            # serializes cooperating installers during the final collision check.
             lock_path = root / _INSTALL_LOCK
             try:
                 lock_descriptor = os.open(
@@ -355,8 +359,6 @@ def install_package(
             stream.seek(0)
             _materialize(stream, staging, inspection.files, plugin_id)
 
-            # The managed root is private to the current user. The exclusive
-            # lock serializes installer transactions; rename stays on-volume.
             try:
                 destination.lstat()
             except FileNotFoundError:
@@ -390,12 +392,9 @@ def install_package(
             shutil.rmtree(staging, ignore_errors=True)
         if lock_descriptor is not None:
             os.close(lock_descriptor)
-        if lock_path is not None:
             try:
-                lock_path.unlink()
-            except FileNotFoundError:
-                pass
-            except OSError:
+                (lock_path or Path()).unlink()
+            except (FileNotFoundError, OSError):
                 pass
 
 
