@@ -10,6 +10,8 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
+from .config_schema import ConfigSchemaError, validate_config_schema
+
 MANIFEST_VERSION = 1
 MAX_MANIFEST_BYTES = 256 * 1024
 MAX_JSON_DEPTH = 32
@@ -145,7 +147,7 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
         if component_type == "tool":
             allowed = common | {"actions"}
         elif component_type == "integration":
-            allowed = common | {"integration_type"}
+            allowed = common | {"integration_type", "config_schema"}
         else:
             allowed = common
             issues.append(ManifestIssue(f"{path}.type", "must be 'tool' or 'integration'"))
@@ -244,6 +246,13 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
             if integration_type is not None and not _IDENTIFIER.fullmatch(integration_type):
                 issues.append(ManifestIssue(f"{path}.integration_type", "must be a lowercase stable identifier"))
             normalized["integration_type"] = integration_type
+            if "config_schema" in raw:
+                try:
+                    normalized["config_schema"] = validate_config_schema(raw["config_schema"])
+                except ConfigSchemaError as exc:
+                    for schema_issue in exc.issues:
+                        suffix = schema_issue.path[1:] if schema_issue.path.startswith("$") else "." + schema_issue.path
+                        issues.append(ManifestIssue(f"{path}.config_schema{suffix}", schema_issue.message))
 
         normalized_components.append(normalized)
 
