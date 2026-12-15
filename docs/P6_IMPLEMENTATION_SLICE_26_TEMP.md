@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 26: Action Authorization and Scoped Approvals
 
-**Status:** Authorization core implemented; focused user validation pending  
+**Status:** Authorization core validated; application/API integration implemented; integration validation pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 25 bounded plugin action invocation
 
@@ -77,16 +77,29 @@ Do not weaken the existing sandbox. An approval answers whether an action is aut
 - [x] Add trusted application auto-approval callback; plugins cannot self-designate auto-approved actions.
 - [x] Add an authorized invocation wrapper that rejects calls before runtime dispatch unless remembered, application-auto-approved, or carrying a matching one-time token.
 - [x] Export the authorization contracts from vramd.plugins.
-- [ ] Wire the authorization service into application-owned action dispatch and expose the required approval/review/revoke API operations.
-- [ ] User-run focused tests and syntax compilation.
+- [x] Compose a persistent approval store and authorization service in the application API, resolving manifests from the installed registry on each authorization check.
+- [x] Add a trusted application invocation entrypoint that always routes through authorization and returns a structured pending approval request without dispatching the plugin action.
+- [x] Add chat-scoped approval review, approve-once, remember, and exact-action revocation API operations. The API verifies that the chat exists; agent approval review remains unavailable until agent identity/configuration exists.
+- [x] Preserve the low-level runtime invocation as an internal primitive; no unauthenticated model-facing action-dispatch route is exposed.
+- [x] Focused authorization core tests and syntax compilation passed: 13 passed in 1.17s; compileall completed without errors.
+- [ ] User-run API integration validation.
 
 ## Focused validation plan
 
-Command:
+Core validation already completed:
 
 ```bash
 .venv/bin/python -m pytest tests/test_plugin_action_authorization.py -q
+# 13 passed in 1.17s
 .venv/bin/python -m compileall -q vramd/plugins/action_authorization.py vramd/plugins/__init__.py
+# completed without errors
+```
+
+Application/API integration validation:
+
+```bash
+.venv/bin/python -m pytest tests/test_api_server.py -k plugin -q
+.venv/bin/python -m compileall -q vramd/api/server.py vramd/plugins/action_authorization.py
 ```
 
 Coverage added for default approval, empty permission lists, approve-once binding and replay prevention, chat/agent scope isolation, persistent remembered grants, permission-fingerprint invalidation, immediate revocation, Tool availability gating, trusted auto-approval, plugin self-designation rejection, pending expiry, invalid permission declarations, and rejection before runtime dispatch.
@@ -100,4 +113,4 @@ A trusted application caller cannot dispatch a protected action without a curren
 
 ### Implementation notes and current boundary
 
-The authorization core currently lives in `vramd/plugins/action_authorization.py`. It deliberately remains a separate service rather than adding an `approved=True` parameter to the low-level runtime API. Application code must route future user/model action execution through `ActionAuthorizationService.invoke`; the lower-level `PluginRuntimeService.invoke_action` remains a trusted internal primitive and must not be exposed directly to model/chat callers. The API server currently has no action-dispatch route, so the next implementation work is application composition plus approval/review/revoke endpoints. The default automatic-action policy is empty; web search must be registered by trusted application code when that action exists. The approval store uses a dedicated SQLite file so deleting or branching a conversation does not silently erase or transfer a remembered approval.
+The authorization core lives in `vramd/plugins/action_authorization.py`. The API composes it with a dedicated SQLite store at `plugin_data_directory/action-approvals.sqlite3` and resolves manifests from the installed plugin registry. `BetterVRAMdAPI.invoke_plugin_action` is the trusted application entrypoint and always delegates through `ActionAuthorizationService.invoke`; when approval is required it returns the pending request details to its trusted caller without dispatching the action. The HTTP API exposes chat-scoped remembered-approval review at `GET /v1/plugins/approvals?scope_type=chat&scope_id=...`, approve-once and remember operations at `POST /v1/plugins/approvals/approve-once` and `POST /v1/plugins/approvals/remember`, and exact-action revocation at `POST /v1/plugins/approvals/revoke`. The chat must exist before its approvals can be reviewed. Agent review endpoints are intentionally not exposed until the application has a trusted configured-agent identity source. The low-level `PluginRuntimeService.invoke_action` remains a trusted internal primitive and no direct model-facing dispatch route is exposed. The default automatic-action policy is empty; web search must be registered by trusted application code when that action exists. The approval store uses a dedicated SQLite file so deleting or branching a conversation does not silently erase or transfer a remembered approval.
