@@ -38,6 +38,7 @@ class LinuxPluginLaunchContext:
     plugin_data: str
     plugin_workspace: str
     environment: Mapping[str, str]
+    manifest: Mapping[str, Any]
 
 
 
@@ -197,6 +198,7 @@ class LinuxPluginLaunchContextResolver:
             plugin_data=str(data),
             plugin_workspace=str(workspace),
             environment=dict(self._environment),
+            manifest=installed.manifest,
         )
 
 
