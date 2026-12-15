@@ -2,13 +2,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import os
 import shutil
 import stat
 from pathlib import Path
 
-from .installation import PackageInstallationError, PackageInstallationResult, _is_reparse_point, install_package
-from .registry import PluginRegistry, PluginRegistryError, PluginRegistryEntry
+from .installation import PackageInstallationResult, _is_reparse_point, install_package
+from .package import inspect_package\nfrom .registry import PluginRegistry, PluginRegistryEntry
 
 
 class PluginInstallTransactionError(RuntimeError):
