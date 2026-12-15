@@ -725,6 +725,15 @@ User-run validation on 2026-12-15: `tests/test_plugin_integration_config.py test
 The standalone seccomp enforcement primitive is now user-validated alongside the Landlock primitive and Linux capability probe. The focused combined test command completed with **38 passed in 0.93s**. The tests exercise actual subprocess denial of network and process creation, allow explicitly granted capabilities, and confirm ordinary thread creation still works under the process-creation restriction. Seccomp remains a standalone primitive, not integrated into a production plugin launcher. Bubblewrap filesystem namespace construction, resource limits, process supervision, private credential IPC, and integrated OS-denial/cleanup acceptance tests remain outstanding.
 
 
+### Slice 23 implementation update: Linux Unix credential socket-pair transport (awaiting validation)
+
+- Added `vramd/plugins/unix_credential_channel.py` and exported the host transport plus plugin-side handshake/receive helpers.
+- The host creates a private AF_UNIX stream socket pair. The child endpoint is intended to be inherited by the sandboxed process, not exposed through a filesystem socket path.
+- The plugin sends a first-message identity token. The host enables `SO_PASSCRED` and checks kernel-supplied `SCM_CREDENTIALS` for the sender PID and expected UID before allowing credential delivery. A caller may additionally pin the expected PID supplied by the launcher.
+- Credential frames are length-prefixed, bounded to the existing frame maximum, serialized, sent synchronously, and temporary packet buffers are wiped. The plugin-side receiver enforces the same frame-size bound.
+- Added real subprocess tests for successful peer authentication/delivery and rejection of wrong PID or plugin identity. User validation is pending.
+- This is a transport primitive only. It is not yet integrated with Bubblewrap descriptor preservation, a concrete launcher, the process host's plugin PID identity, or the complete launch transaction. No plugin code can be started through it yet.
+
 ### Slice 23 implementation update: Bubblewrap filesystem view builder (user-validated)
 
 - Added `vramd/plugins/bubblewrap.py` and exported `build_bubblewrap_command` / `BubblewrapError`.
