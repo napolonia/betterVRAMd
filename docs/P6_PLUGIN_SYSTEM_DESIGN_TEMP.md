@@ -723,3 +723,12 @@ User-run validation on 2026-12-15: `tests/test_plugin_integration_config.py test
 ### Slice 23 reconciliation: seccomp user validation
 
 The standalone seccomp enforcement primitive is now user-validated alongside the Landlock primitive and Linux capability probe. The focused combined test command completed with **38 passed in 0.93s**. The tests exercise actual subprocess denial of network and process creation, allow explicitly granted capabilities, and confirm ordinary thread creation still works under the process-creation restriction. Seccomp remains a standalone primitive, not integrated into a production plugin launcher. Bubblewrap filesystem namespace construction, resource limits, process supervision, private credential IPC, and integrated OS-denial/cleanup acceptance tests remain outstanding.
+
+
+### Slice 23 implementation update: Bubblewrap filesystem view builder (awaiting validation)
+
+- Added `vramd/plugins/bubblewrap.py` and exported `build_bubblewrap_command` / `BubblewrapError`.
+- The builder creates an argument vector for a minimal Bubblewrap view: user/PID/IPC/UTS namespaces, an isolated network namespace unless network access is explicitly granted, minimal proc/dev/tmpfs, cleared environment, read-only trusted runtime and package roots, and policy-scoped writable plugin data/workspace plus explicit approved filesystem grants.
+- It requires exact read-only package and read/write data/workspace grants; rejects symlinked or unavailable mount roots, file-level roots it cannot safely represent as directory mounts, overlapping runtime/grant roots, unmounted runtime executables, unapproved environment names, and a working directory outside mounted roots.
+- The builder does not execute Bubblewrap, construct credential IPC, apply Landlock/seccomp, enforce resource limits, or launch plugin code. The eventual launcher must validate the executable with the capability probe and apply all remaining controls transactionally before plugin code executes.
+- Added `tests/test_plugin_bubblewrap.py` for command layout and fail-closed validation. User validation is pending.
