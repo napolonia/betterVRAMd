@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 34: Iterative Chat Tool Loop
 
-**Status:** Implemented; focused validation pending  
+**Status:** Implemented and user-validated  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 33 Trusted Model Tool-call Dispatch
 
@@ -71,7 +71,7 @@ Run the focused validation:
 - Toolbox UI or Integration/MCP implementation.
 - Broad test-suite execution.
 
-**Validation status:** User-run focused tests and compile check are pending.
+**Validation status:** User-run focused validation on 2026-12-15: `tests/test_plugin_chat_tool_loop.py`, `tests/test_plugin_model_tool_dispatch.py`, `tests/test_plugin_chat_tool_delivery.py`, and `tests/test_plugin_invocation_events.py` — **19 passed in 5.15s**. The compileall command was not included in the reported result.
 
 ## Exit criteria
 
