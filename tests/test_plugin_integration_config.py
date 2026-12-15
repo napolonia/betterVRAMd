@@ -509,3 +509,22 @@ def test_explicit_migration_accepts_reviewed_replacement_for_invalid_old_config(
     assert migrated.config == {"endpoint": 42}
     assert migrated.config_valid is True
     assert IntegrationConfigStore(path).list_instances(new_catalog)[0].config_valid is True
+
+
+
+def test_migration_is_blocked_while_instance_is_in_use(tmp_path: Path):
+    old_schema = {"type": "object", "properties": {"endpoint": {"type": "string"}}}
+    new_schema = {
+        "type": "object",
+        "properties": {"endpoint": {"type": "string"}, "timeout": {"type": "integer", "default": 10}},
+    }
+    old_catalog, _, integration_ref = setup_catalog(old_schema)
+    new_catalog, _, _ = setup_catalog(new_schema)
+    store = IntegrationConfigStore(tmp_path / "integrations.json")
+    ref = instance_ref(integration_ref, "primary")
+    store.put_instance(old_catalog, ref, "web.search", config={"endpoint": "https://example.invalid"})
+    store.usage_tracker.acquire(ref)
+    with pytest.raises(IntegrationInUseError):
+        store.migrate_instance(new_catalog, ref)
+    store.usage_tracker.release(ref)
+    assert store.list_instances(new_catalog)[0].config_needs_migration is True
