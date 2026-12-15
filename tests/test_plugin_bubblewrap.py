@@ -163,3 +163,31 @@ def test_bubblewrap_requires_exact_package_data_and_workspace_grants(tmp_path):
             "/usr/bin/bwrap", launch, incomplete, runtime_roots=(runtime,),
             plugin_package=package, plugin_data=data, plugin_workspace=workspace,
         )
+
+
+def test_bubblewrap_fails_closed_for_unimplemented_policy_controls(tmp_path):
+    runtime, package, data, workspace, policy, launch = _fixture(tmp_path)
+    unsupported = SandboxPolicy(
+        filesystem=policy.filesystem,
+        device_access=True,
+    )
+    with pytest.raises(BubblewrapError, match="not supported"):
+        build_bubblewrap_command(
+            "/usr/bin/bwrap", launch, unsupported, runtime_roots=(runtime,),
+            plugin_package=package, plugin_data=data, plugin_workspace=workspace,
+        )
+
+
+def test_bubblewrap_fails_closed_for_configured_resource_limits(tmp_path):
+    from vramd.plugins.sandbox_policy import SandboxResourceLimits
+
+    runtime, package, data, workspace, policy, launch = _fixture(tmp_path)
+    limited = SandboxPolicy(
+        filesystem=policy.filesystem,
+        resource_limits=SandboxResourceLimits(memory_bytes=1024 * 1024),
+    )
+    with pytest.raises(BubblewrapError, match="resource limits"):
+        build_bubblewrap_command(
+            "/usr/bin/bwrap", launch, limited, runtime_roots=(runtime,),
+            plugin_package=package, plugin_data=data, plugin_workspace=workspace,
+        )
