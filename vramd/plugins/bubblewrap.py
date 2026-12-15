@@ -148,7 +148,11 @@ def build_bubblewrap_command(
             or "apply_landlock_policy(policy)" not in command_argv[4]
             or "apply_seccomp_policy(policy)" not in command_argv[4]
             or "runpy.run_path(entrypoint, run_name=\"__main__\")" not in command_argv[4]
+            or command_argv[5] not in {str(root) for root, access in grants.items() if access == FilesystemAccess.READ_ONLY}
+            or command_argv[7] == ""
             or command_argv[8] != launch_spec.entrypoint
+            or credential_fd is None
+            or command_argv[9] != str(credential_fd)
         ):
             raise BubblewrapError("Bootstrap arguments do not match the trusted sandbox bootstrap contract.")
     entrypoint = Path(launch_spec.entrypoint)
