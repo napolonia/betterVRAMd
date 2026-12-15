@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 36: Resume Chat After Tool Approval
 
-**Status:** In progress; continuation-store foundation implemented  
+**Status:** Implementation complete; focused validation passed; end-to-end runtime validation pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 35 Approval-Gated Tool Continuation
 
@@ -49,7 +49,7 @@ The continuation must be owned by the server. The browser must not be able to su
 - Added `POST /v1/chat/continuations/stream`. It accepts only the opaque handle, conversation ID, and `stream=true`; it restores the original model/options/priority/context, rebuilds a fresh Tool catalog, links scheduler requests to the original user message, and streams through the existing SSE path.
 - Resumed Tool loops restore prior rounds, usage totals, and bounded loop/byte counters. The approved Tool result is already in the reconstructed messages, so the action is not dispatched again.
 - Extended scheduler requests with an isolated structured-message snapshot so assistant `tool_calls` metadata and `tool` result messages survive queue normalization and reach the inference backend. Persistent conversation context is rebuilt from the database, then the trusted transient Tool-protocol tail is reattached in order; these protocol messages are not written to conversation history. The llama.cpp chat adapter now preserves those protocol fields in both text-only and multimodal formatting paths.
-- Added coverage for restored loop accounting, rejection of client-supplied messages, scheduler preservation of structured Tool protocol, and llama.cpp text-chat preservation. End-to-end continuation streaming still needs validation.
+- Added coverage for restored loop accounting, rejection of client-supplied messages, scheduler preservation of structured Tool protocol, and llama.cpp text-chat preservation. Focused validation passed on the implementation branch: continuation/approval/authorization (40 tests), scheduler/llama.cpp chat (53 tests), manager queue submission (16 tests), and API plugin/continuation routes (22 tests; 174 deselected). End-to-end continuation streaming through a live model still needs runtime validation.
 
 ## Implementation approach
 
