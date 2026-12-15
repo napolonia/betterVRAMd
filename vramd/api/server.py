@@ -1315,6 +1315,7 @@ class BetterVRAMdAPI:
         tool_rounds: list[dict[str, Any]] = []
         total_calls = 0
         total_call_payload_bytes = 0
+        total_outcome_bytes = 0
         total_result_bytes = 0
         loop_status: str | None = None
         usage_totals: dict[str, int | None] = {
@@ -1407,7 +1408,7 @@ class BetterVRAMdAPI:
                     outcome_size = max_single_tool_result_bytes + 1
                 if (
                     outcome_size > max_single_tool_result_bytes
-                    or total_result_bytes + outcome_size > max_tool_result_bytes
+                    or total_outcome_bytes + outcome_size > max_tool_result_bytes
                 ):
                     safe_outcome = {
                         "status": outcome.get("status", "failed"),
@@ -1427,7 +1428,7 @@ class BetterVRAMdAPI:
                     safe_outcomes.append(safe_outcome)
                     loop_status = "limit_reached"
                 else:
-                    total_result_bytes += outcome_size
+                    total_outcome_bytes += outcome_size
                     safe_outcomes.append(outcome)
             outcomes = safe_outcomes
             round_record = {
