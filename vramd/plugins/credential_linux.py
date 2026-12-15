@@ -83,6 +83,25 @@ class LinuxSecretServiceBackend:
             if close:
                 close()
 
+    def delete_plugin(self, plugin_id: str) -> int:
+        secretstorage, connection = self._connection()
+        try:
+            collection = secretstorage.get_default_collection(connection)
+            if collection.is_locked():
+                raise PluginCredentialError("secure_store_locked", "The Secret Service collection is locked.")
+            items = collection.search_items({"application": _SERVICE, "plugin_id": plugin_id})
+            deleted = 0
+            for item in items:
+                attributes = item.get_attributes()
+                if attributes.get("application") == _SERVICE and attributes.get("plugin_id") == plugin_id:
+                    item.delete()
+                    deleted += 1
+            return deleted
+        finally:
+            close = getattr(connection, "close", None)
+            if close:
+                close()
+
     def delete(self, plugin_id: str, reference: str) -> bool:
         secretstorage, connection = self._connection()
         try:
