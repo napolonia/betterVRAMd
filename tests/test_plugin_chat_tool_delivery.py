@@ -95,3 +95,39 @@ def test_queued_chat_submission_keeps_catalog_private_and_returns_structured_cal
     assert api._queued_conversation_contexts[submitted.request_id]["conversation_id"] == "chat-1"
     assert result.tool_calls[0].name == "tool_opaque123"
     assert dict(result.tool_calls[0].arguments) == {"key": "value"}
+
+
+def test_retry_can_replace_old_tool_definitions_with_fresh_empty_snapshot():
+    from vramd.core.manager import VRAMDManager
+
+    old_definition = {
+        "type": "function",
+        "function": {
+            "name": "tool_from_old_install",
+            "parameters": {"type": "object"},
+        },
+    }
+    original = SimpleNamespace(
+        status=SimpleNamespace(value="completed"),
+        model_name="test-model",
+        prompt=None,
+        messages=(("user", "Retry this"),),
+        priority=0,
+        max_tokens=64,
+        temperature=0.7,
+        top_p=0.95,
+        stop=None,
+        timeout=None,
+        thinking=None,
+        reasoning_budget_tokens=None,
+        force=False,
+        tools=(old_definition,),
+    )
+    manager = object.__new__(VRAMDManager)
+    manager.scheduler = SimpleNamespace(get_request=lambda _request_id: original)
+    manager.submit_request = lambda **kwargs: kwargs
+
+    retried = manager.retry_request(7, tools=[])
+
+    assert retried["tools"] == []
+    assert retried["messages"] == [{"role": "user", "content": "Retry this"}]
