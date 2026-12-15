@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 20: Sandbox Policy Model
 
-**Status:** Implemented, awaiting user validation  
+**Status:** Complete and user-validated  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 19, Private Credential Delivery Channel  
 **Master design:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -67,7 +67,7 @@ Turn the agreed sandbox defaults and per-plugin override model into an explicit,
 - [x] Pass resolved policy through the plugin host to the launcher contract.
 - [x] Reject invalid policy objects before launch.
 - [x] Add focused tests.
-- [ ] User-run focused validation.
+- [x] User-run focused validation: `.venv/bin/python -m pytest tests/test_plugin_sandbox_policy.py tests/test_plugin_host.py -q` — **39 passed in 0.25s**.
 - [x] Reconcile policy model and launcher contract with the master design.
 - [ ] Implement persistence for global defaults and per-plugin overrides.
 - [ ] Implement actual OS enforcement and a production launcher in a later slice.
