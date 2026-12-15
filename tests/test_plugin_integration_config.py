@@ -1,0 +1,306 @@
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import stat
+from types import SimpleNamespace
+
+import pytest
+
+from vramd.plugins.components import ComponentRef, resolve_components
+from vramd.plugins.integration_config import (
+    IntegrationConfigError,
+    IntegrationConfigStore,
+)
+from vramd.plugins.integrations import (
+    IntegrationInUseError,
+    IntegrationInstanceRef,
+)
+
+
+def plugin(plugin_id, components):
+    return SimpleNamespace(
+        entry=SimpleNamespace(plugin_id=plugin_id),
+        plugin_id=plugin_id,
+        status="installed",
+        manifest={
+            "plugin": {"id": plugin_id, "name": plugin_id},
+            "components": components,
+        },
+    )
+
+
+def integration(component_id="search", integration_type="web.search"):
+    return {
+        "id": component_id,
+        "type": "integration",
+        "name": component_id,
+        "description": "Integration fixture",
+        "dependencies": [],
+        "integration_type": integration_type,
+    }
+
+
+def tool(component_id="web_search", dependency=None):
+    dependency = dependency or ComponentRef("provider.plugin", "search")
+    return {
+        "id": component_id,
+        "type": "tool",
+        "name": component_id,
+        "description": "Tool fixture",
+        "dependencies": [
+            {"plugin_id": dependency.plugin_id, "component_id": dependency.component_id}
+        ],
+        "actions": [],
+    }
+
+
+def setup_catalog():
+    integration_ref = ComponentRef("provider.plugin", "search")
+    tool_ref = ComponentRef("consumer.plugin", "web_search")
+    discovery = SimpleNamespace(plugins=(
+        plugin("provider.plugin", [integration()]),
+        plugin("consumer.plugin", [tool(dependency=integration_ref)]),
+    ))
+    catalog = resolve_components(
+        discovery, enabled_components=[integration_ref, tool_ref]
+    )
+    return catalog, tool_ref, integration_ref
+
+
+def instance_ref(integration_ref, instance_id):
+    return IntegrationInstanceRef(integration_ref, instance_id)
+
+
+def test_persists_instances_and_non_secret_configuration(tmp_path: Path):
+    catalog, _, integration_ref = setup_catalog()
+    path = tmp_path / "settings" / "integrations.json"
+    store = IntegrationConfigStore(path)
+    ref = instance_ref(integration_ref, "work")
+
+    stored = store.put_instance(
+        catalog, ref, "web.search",
+        config={"endpoint": "https://example.invalid", "credential_reference": "bvr1_opaque"},
+    )
+
+    assert stored.instance.ref == ref
+    assert stored.config["endpoint"] == "https://example.invalid"
+    reopened = IntegrationConfigStore(path)
+    records = reopened.list_instances(catalog)
+    assert len(records) == 1
+    assert records[0].instance == stored.instance
+    assert records[0].config == stored.config
+
+
+def test_put_instance_replaces_configuration_and_enabled_state(tmp_path: Path):
+    catalog, _, integration_ref = setup_catalog()
+    store = IntegrationConfigStore(tmp_path / "integrations.json")
+    ref = instance_ref(integration_ref, "work")
+    store.put_instance(catalog, ref, "web.search", config={"region": "eu"})
+    store.put_instance(catalog, ref, "web.search", config={"region": "us"}, enabled=False)
+
+    records = store.list_instances(catalog)
+    assert len(records) == 1
+    assert records[0].config == {"region": "us"}
+    assert records[0].instance.enabled is False
+
+
+@pytest.mark.parametrize("config", [
+    {"api_key": "plaintext"},
+    {"nested": {"client_secret": "plaintext"}},
+    {"access-token": "plaintext"},
+    {"authorization": "Bearer value"},
+    {"credential": "plaintext"},
+])
+def test_rejects_secret_values_in_plaintext_configuration(tmp_path: Path, config):
+    catalog, _, integration_ref = setup_catalog()
+    store = IntegrationConfigStore(tmp_path / "integrations.json")
+    with pytest.raises(IntegrationConfigError) as error:
+        store.put_instance(catalog, instance_ref(integration_ref, "work"), "web.search", config=config)
+    assert error.value.code == "secret_in_plaintext_config"
+
+
+def test_rejects_invalid_json_values_and_excessive_depth(tmp_path: Path):
+    catalog, _, integration_ref = setup_catalog()
+    store = IntegrationConfigStore(tmp_path / "integrations.json")
+    with pytest.raises(IntegrationConfigError):
+        store.put_instance(catalog, instance_ref(integration_ref, "work"), "web.search", config={"bad": float("nan")})
+    nested = value = {}
+    for _ in range(40):
+        nested["next"] = {}
+        nested = nested["next"]
+    with pytest.raises(IntegrationConfigError) as error:
+        store.put_instance(catalog, instance_ref(integration_ref, "work"), "web.search", config=value)
+    assert error.value.code == "config_too_deep"
+
+
+def test_global_default_and_chat_override_are_persisted_independently(tmp_path: Path):
+    catalog, tool_ref, integration_ref = setup_catalog()
+    store = IntegrationConfigStore(tmp_path / "integrations.json")
+    personal = instance_ref(integration_ref, "personal")
+    work = instance_ref(integration_ref, "work")
+    store.put_instance(catalog, personal, "web.search")
+    store.put_instance(catalog, work, "web.search")
+
+    store.set_selection(catalog, tool=tool_ref, integration=integration_ref, instance=personal)
+    store.set_selection(
+        catalog, tool=tool_ref, integration=integration_ref, instance=work, chat_id="chat-42"
+    )
+
+    assert store.resolve_selection(
+        catalog, tool=tool_ref, integration=integration_ref
+    ).selected == personal
+    assert store.resolve_selection(
+        catalog, tool=tool_ref, integration=integration_ref, chat_id="chat-42"
+    ).selected == work
+    assert store.resolve_selection(
+        catalog, tool=tool_ref, integration=integration_ref, chat_id="another-chat"
+    ).selected == personal
+
+    reopened = IntegrationConfigStore(tmp_path / "integrations.json")
+    assert reopened.resolve_selection(
+        catalog, tool=tool_ref, integration=integration_ref, chat_id="chat-42"
+    ).selected == work
+
+
+def test_single_instance_remains_automatic_without_stored_selection(tmp_path: Path):
+    catalog, tool_ref, integration_ref = setup_catalog()
+    store = IntegrationConfigStore(tmp_path / "integrations.json")
+    only = instance_ref(integration_ref, "primary")
+    store.put_instance(catalog, only, "web.search")
+
+    result = store.resolve_selection(catalog, tool=tool_ref, integration=integration_ref)
+    assert result.status == "selected"
+    assert result.source == "automatic"
+
+
+def test_invalid_or_disabled_explicit_selection_fails_closed(tmp_path: Path):
+    catalog, tool_ref, integration_ref = setup_catalog()
+    store = IntegrationConfigStore(tmp_path / "integrations.json")
+    personal = instance_ref(integration_ref, "personal")
+    work = instance_ref(integration_ref, "work")
+    store.put_instance(catalog, personal, "web.search")
+    store.put_instance(catalog, work, "web.search", enabled=False)
+
+    with pytest.raises(IntegrationConfigError) as error:
+        store.set_selection(catalog, tool=tool_ref, integration=integration_ref, instance=work)
+    assert error.value.code == "invalid_selection"
+
+
+def test_chat_override_can_be_cleared_without_changing_global_default(tmp_path: Path):
+    catalog, tool_ref, integration_ref = setup_catalog()
+    store = IntegrationConfigStore(tmp_path / "integrations.json")
+    personal = instance_ref(integration_ref, "personal")
+    work = instance_ref(integration_ref, "work")
+    store.put_instance(catalog, personal, "web.search")
+    store.put_instance(catalog, work, "web.search")
+    store.set_selection(catalog, tool=tool_ref, integration=integration_ref, instance=personal)
+    store.set_selection(catalog, tool=tool_ref, integration=integration_ref, instance=work, chat_id="chat-1")
+
+    assert store.clear_selection(tool=tool_ref, integration=integration_ref, chat_id="chat-1")
+    assert store.resolve_selection(
+        catalog, tool=tool_ref, integration=integration_ref, chat_id="chat-1"
+    ).selected == personal
+
+
+def test_removing_instance_cleans_selection_references(tmp_path: Path):
+    catalog, tool_ref, integration_ref = setup_catalog()
+    store = IntegrationConfigStore(tmp_path / "integrations.json")
+    ref = instance_ref(integration_ref, "primary")
+    store.put_instance(catalog, ref, "web.search")
+    store.set_selection(catalog, tool=tool_ref, integration=integration_ref, instance=ref)
+    store.set_selection(catalog, tool=tool_ref, integration=integration_ref, instance=ref, chat_id="chat-1")
+
+    assert store.remove_instance(ref) is True
+    assert store.remove_instance(ref) is False
+    assert store.list_instances(catalog) == ()
+    assert store.resolve_selection(
+        catalog, tool=tool_ref, integration=integration_ref, chat_id="chat-1"
+    ).status == "unavailable"
+
+
+def test_removal_is_blocked_while_active_operations_hold_instance(tmp_path: Path):
+    catalog, _, integration_ref = setup_catalog()
+    ref = instance_ref(integration_ref, "primary")
+    store = IntegrationConfigStore(tmp_path / "integrations.json")
+    store.put_instance(catalog, ref, "web.search")
+    store.usage_tracker.acquire(ref)
+    with pytest.raises(IntegrationInUseError):
+        store.remove_instance(ref)
+    assert len(store.list_instances(catalog)) == 1
+    store.usage_tracker.release(ref)
+    assert store.remove_instance(ref) is True
+
+
+def test_refuses_to_persist_instance_not_in_enabled_catalog(tmp_path: Path):
+    _, _, integration_ref = setup_catalog()
+    disabled_catalog = resolve_components(
+        SimpleNamespace(plugins=(
+            plugin("provider.plugin", [integration()]),
+            plugin("consumer.plugin", [tool(dependency=integration_ref)]),
+        )),
+        enabled_components=[],
+    )
+    store = IntegrationConfigStore(tmp_path / "integrations.json")
+    with pytest.raises(IntegrationConfigError) as error:
+        store.put_instance(
+            disabled_catalog, instance_ref(integration_ref, "primary"), "web.search"
+        )
+    assert error.value.code == "instance_catalog_mismatch"
+
+
+def test_rejects_duplicate_keys_and_corrupt_store_without_overwriting(tmp_path: Path):
+    path = tmp_path / "integrations.json"
+    path.parent.mkdir()
+    path.write_text('{"schema_version":1,"schema_version":1}', encoding="utf-8")
+    store = IntegrationConfigStore(path)
+    with pytest.raises(IntegrationConfigError) as error:
+        store.list_instances(setup_catalog()[0])
+    assert error.value.code == "store_corrupt"
+    assert path.read_text(encoding="utf-8") == '{"schema_version":1,"schema_version":1}'
+
+
+def test_atomic_write_failure_preserves_previous_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    catalog, _, integration_ref = setup_catalog()
+    path = tmp_path / "integrations.json"
+    store = IntegrationConfigStore(path)
+    store.put_instance(catalog, instance_ref(integration_ref, "primary"), "web.search")
+    before = path.read_text(encoding="utf-8")
+
+    def fail_replace(source, destination):
+        raise OSError("simulated failure")
+
+    monkeypatch.setattr("vramd.plugins.integration_config.os.replace", fail_replace)
+    with pytest.raises(IntegrationConfigError) as error:
+        store.put_instance(catalog, instance_ref(integration_ref, "second"), "web.search")
+    assert error.value.code == "store_write_failed"
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_private_permissions_for_store(tmp_path: Path):
+    if os.name != "posix":
+        pytest.skip("POSIX permission semantics required")
+    catalog, _, integration_ref = setup_catalog()
+    path = tmp_path / "private" / "integrations.json"
+    IntegrationConfigStore(path).put_instance(
+        catalog, instance_ref(integration_ref, "primary"), "web.search"
+    )
+    assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_rejects_symlinked_store_file(tmp_path: Path):
+    path = tmp_path / "integrations.json"
+    target = tmp_path / "target.json"
+    target.write_text(json.dumps({
+        "schema_version": 1, "instances": [], "global_selections": [], "chat_overrides": []
+    }), encoding="utf-8")
+    try:
+        path.symlink_to(target)
+    except (NotImplementedError, OSError):
+        pytest.skip("Symbolic links are unavailable")
+    store = IntegrationConfigStore(path)
+    with pytest.raises(IntegrationConfigError) as error:
+        store.list_instances(setup_catalog()[0])
+    assert error.value.code == "unsafe_store_file"
