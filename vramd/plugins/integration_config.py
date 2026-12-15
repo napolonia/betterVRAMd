@@ -18,6 +18,7 @@ import threading
 from typing import Any
 
 from .components import ComponentCatalog, ComponentRef
+from .config_schema import ConfigSchemaError, ConfigSchemaIssue, apply_integration_config_defaults, validate_integration_config
 from .integrations import (
     IntegrationError,
     IntegrationInstance,
@@ -52,6 +53,8 @@ class IntegrationConfigError(ValueError):
 class StoredIntegrationInstance:
     instance: IntegrationInstance
     config: dict[str, Any]
+    config_valid: bool = True
+    config_issues: tuple[ConfigSchemaIssue, ...] = ()
 
 
 def default_integration_config_path() -> Path:
@@ -341,7 +344,20 @@ class IntegrationConfigStore:
                 validate_integration_instances(catalog, [record.instance for record in records])
             except IntegrationError as exc:
                 raise IntegrationConfigError("instance_catalog_mismatch", str(exc)) from exc
-            return tuple(sorted(records, key=lambda item: item.instance.ref))
+            checked: list[StoredIntegrationInstance] = []
+            for record in records:
+                resolution = catalog.get(record.instance.ref.component)
+                schema = resolution.component.config_schema if resolution is not None else None
+                if schema is None:
+                    checked.append(record)
+                    continue
+                try:
+                    validate_integration_config(schema, record.config)
+                except ConfigSchemaError as exc:
+                    checked.append(StoredIntegrationInstance(record.instance, record.config, False, tuple(exc.issues)))
+                else:
+                    checked.append(record)
+            return tuple(sorted(checked, key=lambda item: item.instance.ref))
 
     def put_instance(
         self,
@@ -359,6 +375,15 @@ class IntegrationConfigStore:
             validate_integration_instances(catalog, [instance])
         except IntegrationError as exc:
             raise IntegrationConfigError("instance_catalog_mismatch", str(exc)) from exc
+        resolution = catalog.get(ref.component)
+        config_schema = resolution.component.config_schema if resolution is not None else None
+        if config_schema is not None:
+            try:
+                config_value = apply_integration_config_defaults(config_schema, config_value)
+                config_value = _validate_config(config_value)
+                validate_integration_config(config_schema, config_value)
+            except ConfigSchemaError as exc:
+                raise IntegrationConfigError("config_schema_invalid", str(exc)) from exc
         with self._lock:
             data = self._read()
             records = {self._instance_record(item).instance.ref: self._instance_record(item) for item in data["instances"]}
