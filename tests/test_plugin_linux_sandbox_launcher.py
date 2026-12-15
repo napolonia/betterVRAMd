@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import pytest
@@ -78,9 +77,9 @@ def test_concrete_launcher_builds_bootstrap_and_preserves_exact_credential_fd(tm
 
     assert command[0] == str(bwrap)
     assert command[command.index("--preserve-fd") + 1] == "17"
-    assert command[-5] == "-c"
-    assert "apply_landlock_policy(policy)" in command[-4]
-    assert "apply_seccomp_policy(policy)" in command[-4]
+    assert command[-7] == "-c"
+    assert "apply_landlock_policy(policy)" in command[-6]
+    assert "apply_seccomp_policy(policy)" in command[-6]
     assert command[-1] == "17"
     assert "--unshare-net" in command
     assert "--ro-bind" in command
