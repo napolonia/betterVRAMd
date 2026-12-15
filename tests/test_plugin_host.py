@@ -245,3 +245,19 @@ def test_private_credential_channel_is_exposed_only_while_running_and_closed_wit
     assert host.state == PluginProcessState.EXITED
     assert host.credential_channel is None
     assert channel.close_calls == 1
+
+
+
+def test_private_credential_channel_closes_when_startup_handshake_fails():
+    channel = FakeChannel()
+    connection = FakeConnection(
+        initialize_result={"protocolVersion": "incompatible"},
+        credential_channel=channel,
+    )
+    host = PluginProcessHost("example.plugin", FakeLauncher(connection))
+
+    with pytest.raises(PluginStartupError):
+        host.start()
+
+    assert channel.close_calls == 1
+    assert host.credential_channel is None
