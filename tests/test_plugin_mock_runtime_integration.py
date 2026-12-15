@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import sys
+import time
 import zipfile
 
 import pytest
@@ -51,6 +52,13 @@ def test_mock_test_tool_survives_real_sandbox_and_invokes_declared_actions(tmp_p
         assert service.availability.available is True, service.availability.reason
         started = service.start("mock-test-tool")
         assert started["state"] == "running", started
+
+        # The reported WSL failure occurred shortly after a successful
+        # initialize handshake. Hold the real process before invoking anything
+        # so this test catches spontaneous post-start exits as well.
+        time.sleep(2.5)
+        status = service.status("mock-test-tool")
+        assert status["state"] == "running", f"{status}; runtime logs: {caplog.text}"
 
         echoed = service.invoke_action(
             "mock-test-tool",
