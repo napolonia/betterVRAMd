@@ -5,6 +5,7 @@ from .installation import (
     PackageInstallationError,
     PackageInstallationResult,
     default_plugin_root,
+    install_package,
 )
 from .manifest import parse_manifest
 from .package import PackageFile, PackageInspectionError, PackageInspectionResult, inspect_package
@@ -27,6 +28,7 @@ __all__ = [
     "PluginCatalog",
     "PluginCatalogError",
     "default_plugin_root",
+    "install_package",
     "inspect_package",
     "parse_manifest",
     "validate_manifest",
