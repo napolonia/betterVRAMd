@@ -3913,3 +3913,99 @@ def test_plugin_approval_api_rejects_unknown_pending_requests(api_server):
     )
     assert status == 404
     assert error["error"]["code"] == "approval_request_expired"
+
+
+def test_plugin_tool_availability_api_persists_global_and_chat_state(api_server, tmp_path):
+    from vramd.plugins.tool_availability import ToolAvailabilityService, ToolAvailabilityStore
+
+    manager, api, base = api_server
+    manager.conversation_database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation_a = manager.conversation_database.create_conversation("Tool chat A")
+    conversation_b = manager.conversation_database.create_conversation("Tool chat B")
+    manifest = {
+        "plugin": {"id": "sample.plugin", "name": "Sample"},
+        "components": [{"id": "sample_tool", "type": "tool", "name": "Sample Tool", "dependencies": []}],
+    }
+    api.plugin_tool_availability = ToolAvailabilityService(
+        ToolAvailabilityStore(tmp_path / "tool-availability.sqlite3"),
+        lambda plugin_id: manifest if plugin_id == "sample.plugin" else {},
+    )
+
+    status, initial = request_json(base + "/v1/plugins/tools")
+    assert status == 200
+    assert initial["data"] == []
+
+    status, enabled = request_json(
+        base + "/v1/plugins/tools/availability",
+        method="POST",
+        payload={"plugin_id": "sample.plugin", "component_id": "sample_tool", "enabled": True},
+    )
+    assert status == 200
+    assert enabled["data"]["global_enabled"] is True
+
+    status, deactivated = request_json(
+        base + "/v1/plugins/tools/availability",
+        method="POST",
+        payload={
+            "plugin_id": "sample.plugin",
+            "component_id": "sample_tool",
+            "conversation_id": conversation_a["id"],
+            "active": False,
+        },
+    )
+    assert status == 200
+    assert deactivated["data"]["available"] is False
+
+    status, chat_a = request_json(
+        base + f"/v1/plugins/tools?conversation_id={conversation_a['id']}"
+    )
+    assert status == 200
+    assert chat_a["data"][0]["available"] is False
+
+    status, chat_b = request_json(
+        base + f"/v1/plugins/tools?conversation_id={conversation_b['id']}"
+    )
+    assert status == 200
+    assert chat_b["data"][0]["available"] is True
+
+
+def test_plugin_tool_availability_api_rejects_chat_enable_when_global_disabled(api_server, tmp_path):
+    from vramd.plugins.tool_availability import ToolAvailabilityService, ToolAvailabilityStore
+
+    manager, api, base = api_server
+    manager.conversation_database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = manager.conversation_database.create_conversation("Disabled tool")
+    manifest = {
+        "plugin": {"id": "sample.plugin", "name": "Sample"},
+        "components": [{"id": "sample_tool", "type": "tool", "dependencies": []}],
+    }
+    api.plugin_tool_availability = ToolAvailabilityService(
+        ToolAvailabilityStore(tmp_path / "tool-availability.sqlite3"),
+        lambda plugin_id: manifest if plugin_id == "sample.plugin" else {},
+    )
+
+    status, error = request_json(
+        base + "/v1/plugins/tools/availability",
+        method="POST",
+        payload={
+            "plugin_id": "sample.plugin",
+            "component_id": "sample_tool",
+            "conversation_id": conversation["id"],
+            "active": True,
+        },
+    )
+    assert status == 409
+    assert error["error"]["code"] == "tool_globally_disabled"
+
+    status, missing = request_json(
+        base + "/v1/plugins/tools/availability",
+        method="POST",
+        payload={
+            "plugin_id": "sample.plugin",
+            "component_id": "sample_tool",
+            "conversation_id": "missing-chat",
+            "active": False,
+        },
+    )
+    assert status == 404
+    assert missing["error"]["message"] == "Conversation not found."
