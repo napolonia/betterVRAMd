@@ -151,7 +151,9 @@ class LinuxPluginRPCConnection:
 
     def wait(self, *, timeout: float) -> int:
         try:
-            return int(self._process.wait(timeout=timeout))
+            result = int(self._process.wait(timeout=timeout))
+            self._launched.cleanup_resources()
+            return result
         except subprocess.TimeoutExpired:
             raise TimeoutError("Plugin process did not exit before the deadline.") from None
 
@@ -167,6 +169,11 @@ class LinuxPluginRPCConnection:
                 return
             self._closed = True
         self._launched.close_channel()
+        if self._process.poll() is not None:
+            try:
+                self._launched.cleanup_resources()
+            except Exception:
+                pass
         for stream in (self._stdin, self._stdout):
             try:
                 stream.close()
