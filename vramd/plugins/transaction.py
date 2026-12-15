@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 import shutil
 import stat
 from pathlib import Path
 
 from .installation import PackageInstallationResult, _is_reparse_point, install_package
-from .package import inspect_package\nfrom .registry import PluginRegistry, PluginRegistryEntry
+from .package import inspect_package
+from .registry import PluginRegistry, PluginRegistryEntry
 
 
 class PluginInstallTransactionError(RuntimeError):
@@ -50,8 +52,6 @@ def _rollback_installation(path: Path, identity: tuple[int, int, int]) -> None:
     current = _directory_identity(path)
     if current != identity:
         raise OSError("installed target changed before rollback; refusing to remove it")
-    # rmtree does not follow a symlink supplied as its root. The identity check
-    # ensures this is still the directory committed by this transaction.
     shutil.rmtree(path)
 
 
@@ -61,11 +61,17 @@ def install_and_register(
     registry: PluginRegistry,
 ) -> PluginInstallResult:
     """Install a package and register it, rolling back only this install on failure."""
-    # Inspecting the package happens inside install_package. We cannot derive an
-    # identifier safely before that validation, so the registry preflight follows
-    # installation; a registered collision is still rolled back safely.
+    inspection = inspect_package(source_path)
+    plugin = inspection.manifest["plugin"]
+    plugin_id = plugin["id"]
+    if registry.get_entry(plugin_id) is not None:
+        raise PluginInstallTransactionError(
+            "already_registered",
+            "A plugin with this id is already registered.",
+            plugin_id=plugin_id,
+        )
+
     installation = install_package(source_path, managed_root)
-    plugin_id = installation.plugin_id
     try:
         identity = _directory_identity(installation.install_dir)
     except OSError as exc:
