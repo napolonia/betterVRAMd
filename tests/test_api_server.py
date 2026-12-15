@@ -3869,3 +3869,47 @@ def test_plugin_package_mutations_are_blocked_while_runtime_is_active(api_server
     )
     assert status == 409
     assert uninstall_error["error"]["code"] == "plugin_active"
+
+
+def test_plugin_approval_api_reviews_chat_scope_and_revokes_exact_action(api_server, tmp_path):
+    manager, api, base = api_server
+    manager.conversation_database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = manager.conversation_database.create_conversation("Approval scope")
+    scope_id = conversation["id"]
+
+    status, listed = request_json(
+        base + f"/v1/plugins/approvals?scope_type=chat&scope_id={scope_id}"
+    )
+    assert status == 200
+    assert listed["data"] == []
+
+    status, revoked = request_json(
+        base + "/v1/plugins/approvals/revoke",
+        method="POST",
+        payload={
+            "plugin_id": "sample.plugin",
+            "component_id": "sample_tool",
+            "action_id": "run",
+            "scope_type": "chat",
+            "scope_id": scope_id,
+        },
+    )
+    assert status == 200
+    assert revoked["data"] == {"revoked": False}
+
+    status, missing = request_json(
+        base + "/v1/plugins/approvals?scope_type=chat&scope_id=missing-chat"
+    )
+    assert status == 404
+    assert missing["error"]["message"] == "Conversation not found."
+
+
+def test_plugin_approval_api_rejects_unknown_pending_requests(api_server):
+    _, _, base = api_server
+    status, error = request_json(
+        base + "/v1/plugins/approvals/approve-once",
+        method="POST",
+        payload={"request_id": "not-a-real-request"},
+    )
+    assert status == 404
+    assert error["error"]["code"] == "approval_request_expired"
