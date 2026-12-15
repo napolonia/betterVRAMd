@@ -2,7 +2,7 @@ from threading import RLock
 from types import SimpleNamespace
 
 from vramd.api.server import BetterVRAMdAPI
-from vramd.inference.base import InferenceResult, InferenceToolCall
+from vramd.inference.base import InferenceCancelledError, InferenceResult, InferenceToolCall
 
 
 class _Catalog:
@@ -192,4 +192,73 @@ def test_oversized_tool_result_stops_before_followup():
 
     assert result[2] == "limit_reached"
     assert result[1][0]["tool_results"][0]["result"]["omitted"] is True
+    assert submissions == []
+
+
+
+def test_failed_tool_outcome_is_returned_as_a_tool_message():
+    initial = InferenceResult(text="", tool_calls=(_call(),))
+    final = InferenceResult(text="The lookup failed, so I cannot confirm it.")
+    api = _api()
+
+    result, submissions = _run_loop(
+        api,
+        initial,
+        dispatch=lambda _request_id, calls: [{
+            "tool_call_id": calls[0].id,
+            "status": "failed",
+            "error": {"code": "lookup_failed", "message": "Lookup unavailable."},
+        }],
+        followup_results=[final],
+    )
+
+    assert result[0].text.startswith("The lookup failed")
+    tool_message = submissions[0]["messages"][-1]
+    assert tool_message["role"] == "tool"
+    assert '"status":"failed"' in tool_message["content"]
+    assert '"code":"lookup_failed"' in tool_message["content"]
+
+
+def test_disconnect_after_tool_execution_prevents_followup_submission():
+    initial = InferenceResult(text="", tool_calls=(_call(),))
+    api = _api()
+    disconnected = {"value": False}
+
+    def dispatch(_request_id, calls):
+        disconnected["value"] = True
+        return [{
+            "tool_call_id": calls[0].id,
+            "status": "completed",
+            "result": {"value": 1},
+        }]
+
+    api.dispatch_model_tool_calls = dispatch
+    api._build_chat_tool_catalog = lambda _conversation_id: _Catalog("fresh_tool")
+    submissions = []
+
+    def run_queued_stream(**kwargs):
+        submissions.append(kwargs)
+        return InferenceResult(text="Should not run.")
+
+    api._run_queued_stream = run_queued_stream
+
+    import pytest
+
+    with pytest.raises(InferenceCancelledError):
+        api._run_chat_tool_loop(
+            result=initial,
+            messages=[{"role": "user", "content": "Go."}],
+            model_name="test-model",
+            options={},
+            priority=0,
+            conversation_context={"conversation_id": "chat-123"},
+            on_request_started=lambda _request_id: None,
+            get_request_id=lambda: 81,
+            on_event=lambda *_args: None,
+            on_progress=lambda *_args: None,
+            is_disconnected=lambda: disconnected["value"],
+            write_keepalive=lambda: True,
+            write_submitted=lambda _request_id: True,
+        )
+
     assert submissions == []
