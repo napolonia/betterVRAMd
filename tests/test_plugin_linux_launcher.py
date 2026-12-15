@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 import sys
 
 import pytest
@@ -51,7 +52,7 @@ def test_spawn_transaction_rejects_command_without_preserved_descriptor():
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux Unix credential transport required")
-def test_spawn_places_trusted_helper_in_cgroup_before_exec_and_preserves_pid(tmp_path):
+def test_spawn_places_trusted_helper_in_cgroup_before_exec_and_preserves_pid(tmp_path, monkeypatch):
     leaf = tmp_path / "leaf"
     leaf.mkdir()
     procs_path = leaf / "cgroup.procs"
@@ -80,17 +81,14 @@ def test_spawn_places_trusted_helper_in_cgroup_before_exec_and_preserves_pid(tmp
         # A regular file stands in for the kernel-managed cgroup.procs file.
         # Emulate cgroupfs, where virtual control files do not prevent rmdir.
         procs_path.write_text("", encoding="ascii")
-        original_rmdir = os.rmdir
+        original_rmdir = Path.rmdir
 
-        def rmdir_as_cgroupfs(path):
-            if os.fspath(path) == os.fspath(leaf):
+        def rmdir_as_cgroupfs(directory):
+            if directory == leaf and procs_path.exists():
                 procs_path.unlink()
-            return original_rmdir(path)
+            return original_rmdir(directory)
 
-        os.rmdir = rmdir_as_cgroupfs
-        try:
-            launched.cleanup_resources()
-        finally:
-            os.rmdir = original_rmdir
+        monkeypatch.setattr(Path, "rmdir", rmdir_as_cgroupfs)
+        launched.cleanup_resources()
     finally:
         launched.close_channel()
