@@ -92,7 +92,7 @@ class PluginCredentialStore:
         if isinstance(secret, str):
             try:
                 encoded = secret.encode("utf-8")
-            except UnicodeEncodeError as exc:
+            except UnicodeEncodeError:
                 raise PluginCredentialError("invalid_secret", "Credential value is not valid UTF-8 text.") from None
         elif isinstance(secret, bytes):
             encoded = secret
@@ -138,7 +138,7 @@ class PluginCredentialStore:
             self.backend.retrieve(plugin_id, reference)
         except PluginCredentialError:
             raise
-        except Exception as exc:
+        except Exception:
             raise PluginCredentialError("secure_store_operation_failed", "Credential replacement could not be verified.") from None
         self._perform(lambda: self.backend.store(plugin_id, reference, label, encoded))
         return CredentialReference(reference, label)
@@ -151,7 +151,7 @@ class PluginCredentialStore:
             value = self.backend.retrieve(plugin_id, reference)
         except PluginCredentialError:
             raise
-        except Exception as exc:
+        except Exception:
             raise PluginCredentialError("secure_store_operation_failed", "Credential retrieval failed.") from None
         if not isinstance(value, bytes) or not value or len(value) > _MAX_SECRET_BYTES:
             raise PluginCredentialError("invalid_secure_store_data", "The secure store returned an invalid credential value.")
@@ -165,7 +165,7 @@ class PluginCredentialStore:
             return bool(self.backend.delete(plugin_id, reference))
         except PluginCredentialError:
             raise
-        except Exception as exc:
+        except Exception:
             raise PluginCredentialError("secure_store_operation_failed", "Credential deletion failed.") from None
 
     def _ensure_available(self) -> None:
@@ -173,11 +173,11 @@ class PluginCredentialStore:
             status = self.backend.status()
         except PluginCredentialError:
             raise
-        except Exception as exc:
+        except Exception:
             raise PluginCredentialError("secure_store_unavailable", "The native secure credential store is unavailable.") from None
         if not status.available:
             code = "secure_store_locked" if status.state == "locked" else "secure_store_unavailable"
-            raise PluginCredentialError(code, status.message)
+            raise PluginCredentialError(code, "The native secure credential store is locked." if code == "secure_store_locked" else "The native secure credential store is unavailable.")
 
     def _perform(self, operation) -> None:
         try:
@@ -185,7 +185,7 @@ class PluginCredentialStore:
             operation()
         except PluginCredentialError:
             raise
-        except Exception as exc:
+        except Exception:
             raise PluginCredentialError("secure_store_operation_failed", "Credential storage operation failed.") from None
 
 
