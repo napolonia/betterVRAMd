@@ -543,7 +543,7 @@ class InferenceScheduler:
             request.phase_updated_at = time.time()
             request.finished_at = request.phase_updated_at
 
-            completed_request = replace(request, messages=copy.deepcopy(request.messages))
+            completed_request = replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages))
             self._prune_history()
 
             return completed_request
@@ -585,7 +585,7 @@ class InferenceScheduler:
             request.phase_updated_at = time.time()
             request.finished_at = request.phase_updated_at
 
-            failed_request = replace(request, messages=copy.deepcopy(request.messages))
+            failed_request = replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages))
             self._prune_history()
 
             return failed_request
@@ -619,7 +619,7 @@ class InferenceScheduler:
                 raise RuntimeError("Cancellation has already been requested for this request.")
             request.cancellation_requested = True
             request.phase_updated_at = time.time()
-            return replace(request, messages=copy.deepcopy(request.messages))
+            return replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages))
 
     def clear_cancel_request(self, request_id: int) -> None:
         """Roll back a cancellation request that the active backend could not accept."""
@@ -651,7 +651,7 @@ class InferenceScheduler:
             request.phase = "finished"
             request.phase_updated_at = time.time()
             request.finished_at = request.phase_updated_at
-            cancelled_request = replace(request, messages=copy.deepcopy(request.messages))
+            cancelled_request = replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages))
             self._prune_history()
             return cancelled_request
 
@@ -698,7 +698,7 @@ class InferenceScheduler:
             # Shallow copies protect internal request state from external
             # modification. Mutable fields such as result remain shared.
             return [
-                replace(request, messages=copy.deepcopy(request.messages))
+                replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages))
                 for request in self._requests.values()
             ]
 
