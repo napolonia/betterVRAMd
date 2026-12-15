@@ -4,6 +4,7 @@ from collections import deque
 
 import pytest
 
+from vramd.plugins.sandbox_policy import SandboxPolicy
 from vramd.plugins.host import (
     PluginProcessHost,
     PluginProcessState,
@@ -261,3 +262,22 @@ def test_private_credential_channel_closes_when_startup_handshake_fails():
 
     assert channel.close_calls == 1
     assert host.credential_channel is None
+
+
+
+def test_host_passes_explicit_effective_sandbox_policy_to_launcher():
+    policy = SandboxPolicy(network_access=True, environment_variables=("LANG",))
+    launcher = FakeLauncher()
+    host = PluginProcessHost("example.plugin", launcher, sandbox_policy=policy)
+
+    host.start()
+
+    assert launcher.launched == [("example.plugin", policy)]
+
+
+def test_host_rejects_unresolved_or_invalid_policy_before_launch():
+    launcher = FakeLauncher()
+    with pytest.raises(ValueError, match="resolved SandboxPolicy"):
+        PluginProcessHost("example.plugin", launcher, sandbox_policy={"network_access": True})
+
+    assert launcher.launched == []
