@@ -249,7 +249,7 @@ class ConversationDatabase:
                 if version < 11:
                     connection.execute(
                         """
-                        CREATE TABLE tool_events (
+                        CREATE TABLE IF NOT EXISTS tool_events (
                             id TEXT PRIMARY KEY,
                             conversation_id TEXT NOT NULL
                                 REFERENCES conversations(id) ON DELETE CASCADE,
@@ -271,13 +271,13 @@ class ConversationDatabase:
                     )
                     connection.execute(
                         """
-                        CREATE INDEX tool_events_conversation_order
+                        CREATE INDEX IF NOT EXISTS tool_events_conversation_order
                         ON tool_events(conversation_id, created_at, id)
                         """
                     )
                     connection.execute(
                         """
-                        CREATE INDEX tool_events_request
+                        CREATE INDEX IF NOT EXISTS tool_events_request
                         ON tool_events(request_id, conversation_id)
                         """
                     )
