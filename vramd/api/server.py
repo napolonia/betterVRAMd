@@ -2859,7 +2859,30 @@ class BetterVRAMdAPI:
                             if tool_rounds:
                                 final_choice["tool_rounds"] = tool_rounds
                                 final_choice["tool_loop_status"] = tool_loop_status
-                            if result.tool_calls:
+                                all_tool_calls = [
+                                    call
+                                    for round_item in tool_rounds
+                                    for call in round_item.get("tool_calls", [])
+                                ]
+                                if result.tool_calls:
+                                    all_tool_calls.extend([
+                                        {
+                                            "id": call.id,
+                                            "type": "function",
+                                            "function": {
+                                                "name": call.name,
+                                                "arguments": json.dumps(
+                                                    dict(call.arguments),
+                                                    ensure_ascii=False,
+                                                    allow_nan=False,
+                                                    separators=(",", ":"),
+                                                ),
+                                            },
+                                        }
+                                        for call in result.tool_calls
+                                    ])
+                                final_choice["tool_calls"] = all_tool_calls
+                            if result.tool_calls and not tool_rounds:
                                 final_choice["tool_calls"] = [
                                     {
                                         "id": call.id,
