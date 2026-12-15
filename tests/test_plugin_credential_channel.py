@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import struct
-
 import pytest
 
 from vramd.plugins.credential_channel import (
@@ -23,6 +21,7 @@ class FakePrivateChannel(PrivatePluginCredentialChannel):
         self._pid = pid
         self.error = error
         self.frames = []
+        self.frame_buffers = []
         self.close_calls = 0
 
     @property
@@ -36,7 +35,8 @@ class FakePrivateChannel(PrivatePluginCredentialChannel):
     def send_frame(self, frame, *, timeout):
         if self.error:
             raise self.error
-        self.frames.append((frame, timeout))
+        self.frames.append((bytes(frame), timeout))
+        self.frame_buffers.append(frame)
 
     def close(self):
         self.close_calls += 1
@@ -93,6 +93,7 @@ def test_delivery_sends_once_to_exact_plugin_process_then_closes_bundle_and_chan
     assert channel.close_calls == 1
     assert credentials.names == ()
     assert credentials._closed is True
+    assert channel.frame_buffers[0] == bytes(len(channel.frame_buffers[0]))
 
 
 @pytest.mark.parametrize(
