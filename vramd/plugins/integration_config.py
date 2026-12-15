@@ -449,45 +449,51 @@ class IntegrationConfigStore:
         *,
         config: dict[str, Any] | None = None,
     ) -> StoredIntegrationInstance:
-        """Explicitly migrate one instance to the catalog's current schema."""
+        """Explicitly migrate one unused instance to the catalog's current schema."""
         resolution = catalog.get(ref.component)
         if resolution is None or resolution.component.component_type != "integration":
             raise IntegrationConfigError("instance_catalog_mismatch", "Integration component is unavailable.")
         schema = resolution.component.config_schema
         try:
             from .integrations import validate_integration_instances
-            validate_integration_instances(catalog, [self._instance_record({
-                "ref": _ref_data(ref),
-                "integration_type": resolution.component.integration_type,
-                "enabled": True,
-                "config": {},
-            }).instance])
+            validate_integration_instances(
+                catalog,
+                [IntegrationInstance(ref, resolution.component.integration_type or "", True)],
+            )
         except IntegrationError as exc:
             raise IntegrationConfigError("instance_catalog_mismatch", str(exc)) from exc
-        with self._lock:
-            data = self._read()
-            raw_record = next((item for item in data["instances"] if _instance_ref(item["ref"]) == ref), None)
-            if raw_record is None:
-                raise IntegrationConfigError("instance_not_found", "Integration instance does not exist.")
-            existing = self._instance_record(raw_record)
-            candidate = _validate_config(existing.config if config is None else config)
-            if schema is not None:
-                try:
-                    candidate = apply_integration_config_defaults(schema, candidate)
-                    candidate = _validate_config(candidate)
-                    validate_integration_config(schema, candidate)
-                except ConfigSchemaError as exc:
-                    raise IntegrationConfigError("config_schema_invalid", str(exc)) from exc
-            migrated = StoredIntegrationInstance(
-                existing.instance, candidate,
-                config_schema_fingerprint=self._schema_fingerprint(schema),
-            )
-            data["instances"] = [
-                self._instance_data(migrated) if _instance_ref(item["ref"]) == ref else item
-                for item in data["instances"]
-            ]
-            self._write(data)
-            return migrated
+
+        def migrate() -> StoredIntegrationInstance:
+            with self._lock:
+                data = self._read()
+                raw_record = next(
+                    (item for item in data["instances"] if _instance_ref(item["ref"]) == ref),
+                    None,
+                )
+                if raw_record is None:
+                    raise IntegrationConfigError("instance_not_found", "Integration instance does not exist.")
+                existing = self._instance_record(raw_record)
+                candidate = _validate_config(existing.config if config is None else config)
+                if schema is not None:
+                    try:
+                        candidate = apply_integration_config_defaults(schema, candidate)
+                        candidate = _validate_config(candidate)
+                        validate_integration_config(schema, candidate)
+                    except ConfigSchemaError as exc:
+                        raise IntegrationConfigError("config_schema_invalid", str(exc)) from exc
+                migrated = StoredIntegrationInstance(
+                    existing.instance, candidate,
+                    config_schema_fingerprint=self._schema_fingerprint(schema),
+                )
+                data["instances"] = [
+                    self._instance_data(migrated) if _instance_ref(item["ref"]) == ref else item
+                    for item in data["instances"]
+                ]
+                self._write(data)
+                return migrated
+
+        # Do not replace configuration while an operation holds this instance.
+        return self.usage_tracker.run_if_unused(ref, migrate)
 
     def remove_instance(self, ref: IntegrationInstanceRef) -> bool:
         def remove() -> bool:
