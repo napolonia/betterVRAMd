@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 23: Linux Sandbox Capability Probe
 
-**Status:** Implemented, awaiting user validation  
+**Status:** Implemented and user-validated; WSL namespace prerequisite unavailable  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 22 platform sandbox enforcement design
 
@@ -26,7 +26,7 @@ Establish a real runtime capability report for Linux before implementing process
 
 ## Security boundary
 
-This slice is prerequisite detection only. It does not create a plugin process, compile or apply seccomp filters, apply Landlock rules, enforce filesystem grants, set resource limits, or create credential IPC. A successful probe is not a claim that plugin execution is safe. The production launcher remains unavailable until those controls are implemented and verified.
+This slice is prerequisite detection only. It does not create a plugin process, compile or apply seccomp filters, apply Landlock rules, enforce filesystem grants, set resource limits, or create credential IPC. A successful probe is not a claim that plugin execution is safe. The production launcher remains unavailable until those controls are implemented and verified. The user's WSL environment currently fails the Bubblewrap namespace smoke test (`required_namespaces_unavailable`), so Linux launcher work must first diagnose the specific namespace restriction. Landlock ABI 7, libseccomp, and cgroup v2 controllers are present, but these do not compensate for unavailable namespace isolation.
 
 ## Validation
 
@@ -42,7 +42,8 @@ Run:
 - [x] libseccomp loadability probe
 - [x] cgroup v2 controller discovery
 - [x] Real namespace-probe command contract
-- [ ] User-run focused validation
+- [x] User-run focused validation: `.venv/bin/python -m pytest tests/test_plugin_linux_sandbox.py -q` — **20 passed in 0.20s**.
+- [x] User-run WSL capability probe: Bubblewrap 0.11.1 found; namespace probe failed; Landlock ABI 7; libseccomp available; cgroup v2 controllers `cpu`, `cpuset`, `io`, `memory`, `pids`.
 - [ ] Implement and test seccomp filter compilation/application
 - [ ] Implement and test Landlock ruleset application
 - [ ] Implement filesystem namespace construction and private credential IPC
