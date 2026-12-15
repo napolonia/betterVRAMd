@@ -16,7 +16,6 @@ import platform
 import shutil
 import stat
 import subprocess
-from typing import Sequence
 
 
 class LinuxSandboxProbeError(RuntimeError):
