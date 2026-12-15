@@ -2807,7 +2807,10 @@ class BetterVRAMdAPI:
                         image_directory_context.cleanup()
                         image_directory_context = None
 
-                if is_chat and retry_request is not None:
+                if is_chat and continuation_snapshot is not None:
+                    messages = list(continuation_snapshot["messages"])
+                    prompt = None
+                elif is_chat and retry_request is not None:
                     messages = (
                         [
                             {"role": role, "content": content}
@@ -2950,7 +2953,7 @@ class BetterVRAMdAPI:
                 )
                 queued_context_client_message_ids = (
                     original_context.get("client_message_ids", [])
-                    if (retry_request is not None or persisted_retry)
+                    if (retry_request is not None or persisted_retry or continuation_snapshot is not None)
                     and original_context is not None
                     else context_client_message_ids
                 )
@@ -3046,10 +3049,21 @@ class BetterVRAMdAPI:
                         )
 
                 def request_started(request_id: int) -> None:
+                    previous_request_id = state["request_id"]
                     state["request_id"] = request_id
                     if conversation_turn is not None:
                         owner._link_persistent_conversation_request(
                             conversation_turn, request_id
+                        )
+                    elif (
+                        continuation_snapshot is not None
+                        and previous_request_id is None
+                        and original_user_message is not None
+                    ):
+                        database.link_message_to_request(
+                            original_user_message["conversation_id"],
+                            original_user_message["id"],
+                            request_id,
                         )
                     if state["disconnected"]:
                         cancel_started_request(request_id)
