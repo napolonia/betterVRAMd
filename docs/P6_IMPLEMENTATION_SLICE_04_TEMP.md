@@ -165,6 +165,8 @@ Current API surface:
 
 The upload currently uses Base64 JSON rather than multipart or raw binary. This keeps the API change small and fits the existing bounded JSON request-body path. A more efficient transport can be considered separately if needed.
 
+The existing Tools / Plugins WebUI is still the earlier catalog placeholder and calls the removed descriptor/permission endpoints. It is intentionally not adapted in this slice because Toolbox UI redesign is deferred; the page must be remade before it is treated as a usable installed-plugin manager. The API itself no longer supports those old actions.
+
 Focused API tests were added to `tests/test_api_server.py` for install/register/list/lookup, duplicate and invalid package handling, and rejection of the old placeholder mutation routes. The old `tests/test_plugin_catalog.py` was removed because it tested descriptor/permission semantics that no longer exist. **These new API tests have not yet been run by the user.**
 
 ## 9. Acceptance criteria
