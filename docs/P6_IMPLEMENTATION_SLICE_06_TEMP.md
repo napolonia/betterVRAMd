@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 06 — Plugin Configuration Storage
 
-**Status:** Implementation in progress; focused user validation pending  
+**Status:** Complete and user-validated  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** `docs/P6_IMPLEMENTATION_SLICE_05_TEMP.md` (complete and reconciled)  
 **Master design:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -100,8 +100,8 @@ Credentials are explicitly out of scope for this store.
 3. [x] Add strict JSON validation, atomic writes, and path/permission protections.
 4. [x] Add GET/PUT plugin configuration API routes.
 5. [x] Add focused store and API tests.
-6. [ ] User runs focused validation.
-7. [ ] Reconcile the completed slice with the master design.
+6. [x] User runs focused validation.
+7. [x] Reconcile the completed slice with the master design.
 
 ## 9. Acceptance criteria
 
@@ -113,7 +113,7 @@ Credentials are explicitly out of scope for this store.
 - [x] No credential-specific fields, operations, or plaintext credential fallback are exposed. The generic JSON contract cannot reliably classify arbitrary values as secrets, so callers must not submit credential material.
 - [x] Uninstall leaves configuration untouched.
 - [x] No plugin code is imported, activated, launched, or executed.
-- [ ] Focused user-run tests pass.
+- [x] Focused user-run tests pass.
 
 ## 10. Deferred decisions
 
@@ -137,4 +137,5 @@ Credentials are explicitly out of scope for this store.
 ## 12. Changelog
 
 - 2026-12-15: Proposed as the next narrow persistence slice after package installation and uninstallation. Scope is limited to ordinary non-secret configuration storage; credentials and runtime remain separate.
-- 2026-12-15: Implemented configuration storage and GET/PUT API routes with focused store/API tests. User validation pending.
+- 2026-12-15: Implemented configuration storage and GET/PUT API routes with focused store/API tests.
+- 2026-12-15: User validation passed: 16 configuration-store tests and 6 focused plugin API tests.
