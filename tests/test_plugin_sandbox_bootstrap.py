@@ -1,0 +1,102 @@
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from vramd.plugins.runtime import PluginLaunchSpec
+from vramd.plugins.sandbox_bootstrap import (
+    SandboxBootstrapError,
+    build_sandbox_bootstrap_argv,
+)
+from vramd.plugins.sandbox_policy import (
+    FilesystemAccess,
+    FilesystemGrant,
+    SandboxPolicy,
+)
+
+
+def _fixture(tmp_path):
+    app = tmp_path / "application" / "vramd"
+    app.mkdir(parents=True)
+    runtime = tmp_path / "runtime"
+    runtime.mkdir()
+    package = tmp_path / "plugin"
+    package.mkdir()
+    (package / "main.py").write_text("raise SystemExit(0)", encoding="utf-8")
+    data = tmp_path / "data"
+    data.mkdir()
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    spec = PluginLaunchSpec(
+        executable=str(runtime / "python"),
+        argv=(str(runtime / "python"), "-I", "-B", str(package / "main.py")),
+        cwd=str(package),
+        entrypoint=str(package / "main.py"),
+    )
+    policy = SandboxPolicy(
+        filesystem=(
+            FilesystemGrant(str(package), FilesystemAccess.READ_ONLY),
+            FilesystemGrant(str(data), FilesystemAccess.READ_WRITE),
+            FilesystemGrant(str(workspace), FilesystemAccess.READ_WRITE),
+        )
+    )
+    return app, runtime, spec, policy
+
+
+def test_bootstrap_argv_applies_landlock_and_seccomp_before_plugin(tmp_path):
+    app, runtime, spec, policy = _fixture(tmp_path)
+    argv = build_sandbox_bootstrap_argv(
+        spec, policy, application_package=app, runtime_roots=(runtime,),
+        plugin_id="provider.plugin", credential_fd=9,
+    )
+    assert argv[:4] == (spec.executable, "-I", "-B", "-c")
+    source = argv[4]
+    assert source.index("apply_landlock_policy(policy)") < source.index("apply_seccomp_policy(policy)")
+    assert source.index("apply_seccomp_policy(policy)") < source.index("runpy.run_path")
+    assert argv[5] == str(app)
+    assert argv[7:] == ("provider.plugin", spec.entrypoint, "9")
+    payload = json.loads(argv[6])
+    assert payload["network_access"] is False
+    assert payload["process_execution"] is False
+    assert {item["path"] for item in payload["filesystem"]} == {
+        grant.path for grant in policy.filesystem
+    } | {str(app), str(runtime)}
+
+
+def test_bootstrap_rejects_invalid_plugin_id_and_descriptor(tmp_path):
+    app, runtime, spec, policy = _fixture(tmp_path)
+    with pytest.raises(SandboxBootstrapError, match="identifier"):
+        build_sandbox_bootstrap_argv(
+            spec, policy, application_package=app, runtime_roots=(runtime,),
+            plugin_id="../plugin", credential_fd=9,
+        )
+    with pytest.raises(SandboxBootstrapError, match="descriptor"):
+        build_sandbox_bootstrap_argv(
+            spec, policy, application_package=app, runtime_roots=(runtime,),
+            plugin_id="provider.plugin", credential_fd=True,
+        )
+
+
+def test_bootstrap_rejects_overlapping_application_policy_root(tmp_path):
+    app, runtime, spec, policy = _fixture(tmp_path)
+    overlapping = SandboxPolicy(
+        filesystem=policy.filesystem + (
+            FilesystemGrant(str(app.parent), FilesystemAccess.READ_ONLY),
+        )
+    )
+    with pytest.raises(ValueError, match="overlap"):
+        build_sandbox_bootstrap_argv(
+            spec, overlapping, application_package=app, runtime_roots=(runtime,),
+            plugin_id="provider.plugin", credential_fd=9,
+        )
+
+
+def test_bootstrap_requires_existing_absolute_mount_roots(tmp_path):
+    app, runtime, spec, policy = _fixture(tmp_path)
+    with pytest.raises(SandboxBootstrapError, match="runtime roots"):
+        build_sandbox_bootstrap_argv(
+            spec, policy, application_package=app,
+            runtime_roots=(tmp_path / "missing",),
+            plugin_id="provider.plugin", credential_fd=9,
+        )
