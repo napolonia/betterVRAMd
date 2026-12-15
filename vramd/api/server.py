@@ -895,6 +895,14 @@ class BetterVRAMdAPI:
     ) -> dict[str, Any]:
         """Trusted application entrypoint; callers must supply server-built context."""
         try:
+            if not isinstance(context, ActionExecutionContext) or context.scope_type != "chat":
+                raise ActionAuthorizationError(
+                    "A trusted chat execution context is required for Tool invocation.",
+                    code="action_context_required",
+                )
+            self.plugin_tool_availability.require_available(
+                plugin_id, component_id, context.scope_id
+            )
             return self.plugin_action_authorization.invoke(
                 self.plugin_runtime_service,
                 plugin_id,
