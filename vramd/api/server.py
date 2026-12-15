@@ -3267,7 +3267,7 @@ class BetterVRAMdAPI:
                             tool_catalog=tool_catalog,
                             conversation_context=(
                                 original_context
-                                if (retry_request is not None or persisted_retry)
+                                if (retry_request is not None or persisted_retry or continuation_snapshot is not None)
                                 else {
                                     "conversation_id": conversation_turn["user_message"]["conversation_id"],
                                     "current_client_message_id": conversation_turn["client_message_id"],
@@ -3306,7 +3306,9 @@ class BetterVRAMdAPI:
                         and is_chat
                         and result.tool_calls
                     ):
-                        if retry_request is not None or persisted_retry:
+                        if continuation_snapshot is not None:
+                            conversation_context = dict(original_context)
+                        elif retry_request is not None or persisted_retry:
                             conversation_context = (
                                 dict(original_context)
                                 if isinstance(original_context, dict)
@@ -3388,9 +3390,10 @@ class BetterVRAMdAPI:
                             write_submitted=write_submitted,
                             submit_followup=(
                                 submit_tool_followup
-                                if (retry_request is not None or persisted_retry)
+                                if (retry_request is not None or persisted_retry or continuation_snapshot is not None)
                                 else None
                             ),
+                            continuation_state=continuation_snapshot,
                         )
                     tool_dispatch_results = [
                         item
