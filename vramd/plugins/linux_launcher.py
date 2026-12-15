@@ -95,7 +95,7 @@ def spawn_bubblewrap_plugin(
             raise LinuxPluginLaunchError("Bubblewrap command contains an unexpected credential descriptor.")
         process = popen_factory(
             command,
-            stdin=subprocess.DEVNULL,
+            stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             cwd="/" if cwd is None else cwd,
