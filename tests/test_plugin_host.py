@@ -304,3 +304,20 @@ def test_host_rejects_action_dispatch_when_not_running():
     with pytest.raises(RuntimeError, match="must be running"):
         host.call_action("search", "query", {})
     assert connection.requests == []
+
+
+def test_host_rejects_action_result_if_process_exits_during_call():
+    connection = FakeConnection()
+    host = PluginProcessHost("example.plugin", FakeLauncher(connection))
+    host.start()
+
+    def exit_during_call(method, params, *, timeout):
+        if method == "tools/call":
+            connection.exit_code = 9
+            return {"ok": True, "result": {"unsafe": "late"}}
+        return {}
+
+    connection.request = exit_during_call
+    with pytest.raises(RuntimeError, match="exited during action"):
+        host.call_action("search", "query", {"query": "hello"})
+    assert host.state == PluginProcessState.FAILED
