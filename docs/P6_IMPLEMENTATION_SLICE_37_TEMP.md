@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 37: Chat Tool Activity and Approval UI
 
-**Status:** Implementation in progress; focused UI validation pending  
+**Status:** UI implementation complete; focused tests passing; browser acceptance pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 36, Resume Chat After Tool Approval
 
@@ -31,8 +31,9 @@ This slice is the first user-facing chat surface for the backend Tool flow. It d
 - Added Allow once, Always allow in this chat, and Deny controls wired to the existing approval-resolution API.
 - Allow once and Remember use only the returned opaque continuation handle with the Slice 36 streaming endpoint. The follow-up response updates the original visible assistant message, including Thinking and request status; the UI does not create a synthetic user message.
 - Deny never submits a continuation request. Ambiguous approval/continuation network outcomes are not automatically retried; the UI asks the user to refresh/check status rather than resubmitting a single-use decision.
-- Added focused static UI assertions for history rendering, collapsed/safe payloads, exact approval binding, decisions, and continuation endpoint wiring.
-- Remaining: review the generated JS/CSS in a browser, validate focused JS tests, and address any integration findings.
+- Added focused UI assertions for history rendering, collapsed/safe payloads, exact approval binding, decisions, continuation endpoint wiring, and multiple Tool rounds.
+- Validation: `node --check vramd/web/app.js` passed; `node --test tests/test_webui_chat_interactions.js` passed (63 tests, 0 failures).
+- Remaining: review the generated JS/CSS in a browser and exercise a real approval decision followed by continuation; address any integration findings before closing the slice.
 
 ## Security and lifecycle constraints
 
