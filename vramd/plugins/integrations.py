@@ -189,8 +189,6 @@ class IntegrationUsageTracker:
         """Allow a persisted/re-created instance reference to be acquired."""
         self._validate_ref(instance)
         with self._lock:
-            if self._active[instance]:
-                raise IntegrationInUseError("Cannot re-enable an Integration instance while it is in use")
             self._retired.discard(instance)
 
     def release(self, instance: IntegrationInstanceRef) -> None:
