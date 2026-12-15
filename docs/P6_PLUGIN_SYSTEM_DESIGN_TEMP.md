@@ -950,3 +950,16 @@ Tracked in `docs/P6_IMPLEMENTATION_SLICE_31_TEMP.md`. Status: implemented and us
 ### Slice 35 plan: approval-gated Tool continuation
 
 Slice 35 will connect explicit user decisions to the durable `awaiting_approval` Tool event. The API will accept only the approval request ID, event ID, and decision; action identity and arguments must be derived from the event. It will verify request/event pairing before consuming or remembering approval, then execute Allow once or Remember through the existing trusted invocation path, or cancel the event on Deny. Availability is rechecked and decisions are single-use. The model loop remains paused after action completion; model-response resumption and WebUI approval/activity rendering are explicit later work. Plan: `docs/P6_IMPLEMENTATION_SLICE_35_TEMP.md`.
+
+
+### Slice 35 implementation update: approval-gated Tool continuation (validation pending)
+
+- Added event-bound approval identity. Pending approvals and one-time tokens now include the exact durable Tool event ID as well as action identity, chat scope, and permission fingerprint.
+- Added atomic context-bound Allow once, Remember, and Deny authorization operations. Mismatched event IDs are rejected without consuming the pending approval.
+- Added `POST /v1/plugins/approvals/resolve`. The client provides only approval request ID, Tool event ID, and decision; action identity and arguments are resolved from the durable event.
+- Allow once and Remember recheck current Tool availability and invoke the same event through the existing trusted invocation path. Deny transitions the event from `awaiting_approval` to `cancelled` without invoking runtime.
+- Added exact Tool event lookup in the conversation database and focused tests in `tests/test_plugin_approval_resolution.py`.
+- Implementation commits: `9e6a6d5`, `06ad036`, `6416b10`, `8c76a06`, `d34b8a8`; focused tests: `e0c8bf5`.
+- User validation is pending.
+
+**Current result:** Slice 35 implementation is committed; run focused approval-resolution, authorization, invocation-event, and database tests before marking it complete. Model-loop resumption and WebUI approval/activity rendering remain explicit non-goals of this slice.
