@@ -44,8 +44,9 @@ class PrivatePluginCredentialChannel(ABC):
 
     Implementations must not use plugin stdio, JSON-RPC, command-line arguments,
     environment variables, files, or logs. send_frame must write the complete
-    bounded frame or raise, and serialize concurrent frames without
-    interleaving. The endpoint remains open for the process lifetime and must
+    bounded frame synchronously before returning, must not retain the supplied
+    mutable buffer, and must serialize concurrent frames without interleaving.
+    The endpoint remains open for the process lifetime and must
     be inaccessible to other users and unrelated processes. close must be
     idempotent. This abstract contract has no OS implementation.
     """
