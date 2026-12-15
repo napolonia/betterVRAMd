@@ -44,6 +44,14 @@ def test_seccomp_rejects_non_policy_input():
         apply_seccomp_policy(object())
 
 
+def test_seccomp_loads_library_without_path_discovery(monkeypatch):
+    import vramd.plugins.seccomp as seccomp
+
+    monkeypatch.setattr(seccomp.ctypes.util, "find_library", lambda _name: None)
+    library = seccomp._load_library()
+    assert library.seccomp_init
+
+
 def test_seccomp_requires_single_threaded_bootstrap(monkeypatch):
     import vramd.plugins.seccomp as seccomp
 
