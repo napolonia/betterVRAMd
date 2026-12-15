@@ -1237,13 +1237,7 @@ class BetterVRAMdAPI:
                     tool_event_id,
                 )
             raise
-        updated_event = next(
-            (
-                item for item in database.get_conversation(conversation_id).get("tool_events", [])
-                if item.get("id") == tool_event_id
-            ),
-            None,
-        )
+        updated_event = database.get_tool_event(tool_event_id)
         safe_outcome = {
             "ok": outcome.get("ok") is True,
             "status": "completed" if outcome.get("ok") is True else (
@@ -1256,7 +1250,13 @@ class BetterVRAMdAPI:
         elif outcome.get("approval_request") is not None:
             safe_outcome["approval_request"] = outcome["approval_request"]
         elif isinstance(outcome.get("error"), dict):
-            safe_outcome["error"] = outcome["error"]
+            error_code = outcome["error"].get("code")
+            if not isinstance(error_code, str) or not error_code:
+                error_code = "tool_action_failed"
+            safe_outcome["error"] = {
+                "code": error_code[:128],
+                "message": "Tool action failed.",
+            }
         return {"status": safe_outcome["status"], "outcome": safe_outcome, "tool_event": updated_event}
 
     def dispatch_model_tool_calls(
