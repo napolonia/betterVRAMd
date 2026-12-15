@@ -41,7 +41,7 @@ def test_configuration_isolated_per_plugin_and_replace_is_complete(tmp_path: Pat
     store.set_config("sample", {"theme": "amber"})
     assert store.get_config("sample") == {"theme": "amber"}
     assert (root / "sample" / "config.json").is_file()
-    assert not (root / "other" / "config.json").read_text().find("green") >= 0
+    assert "green" not in (root / "other" / "config.json").read_text(encoding="utf-8")
 
 
 def test_clear_config_writes_empty_object(tmp_path: Path):
