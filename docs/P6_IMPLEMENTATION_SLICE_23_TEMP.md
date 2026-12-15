@@ -101,3 +101,8 @@ Run the focused Slice 23 backend suite:
 ## Next
 
 The capability probe, Landlock primitive, seccomp primitive, Bubblewrap command builder, standalone Unix credential transport, transactional spawn primitive, JSON-RPC adapter, concrete launcher, and registry-backed launch-context resolver are implemented. The resolver uses registered installation records and validated installed manifests, with application-supplied interpreter/runtime/application roots and explicit private data/workspace roots. It rejects linked path components and creates private per-plugin storage. Next, validate cgroup subtree cleanup and run the real Bubblewrap OS-denial/process-tree acceptance tests on the user's WSL environment. Application service wiring remains pending. Keep production plugin execution disabled until filesystem, network, process, syscall, credential-channel, resource, and cleanup behavior are all enforced and verified.
+
+
+### Landlock/seccomp bootstrap ordering correction
+
+Real Bubblewrap stderr showed that `ctypes.util.find_library("seccomp")` may invoke a compiler through `tempfile.NamedTemporaryFile()`. Because Landlock had already denied writes to the sandbox temporary directory, seccomp library discovery failed before plugin startup. The trusted bootstrap now verifies its single-threaded state and loads/configures libseccomp before applying Landlock, then performs the credential handshake and installs the filter using that already-loaded library. This preserves the required policy order while removing post-Landlock filesystem discovery. Bootstrap and Bubblewrap contract assertions now cover the preloading sequence. The real Bubblewrap acceptance tests should be rerun after this correction.
