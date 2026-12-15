@@ -857,3 +857,35 @@ test("per-model startup initialization loads then sleeps and exposes its prefere
   assert.match(css, /\.auto-init-toggle\.is-enabled/);
   assert.match(css, /\.auto-init-toggle\.is-disabled/);
 });
+
+
+test("saved Tool events render as collapsed, text-only activity in chat and History preview", () => {
+  assert.match(app, /function renderToolEventNode\(/);
+  assert.match(app, /function renderConversationToolEvents\(/);
+  assert.match(app, /renderConversationToolEvents\(area, conversation\.tool_events \|\| \[\]\)/);
+  assert.match(app, /addText\(details, "pre", payload\(value\), "chat-tool-event-json"\)/);
+  assert.doesNotMatch(app, /chat-tool-event-json[\s\S]{0,160}innerHTML/);
+  assert.match(css, /\.chat-tool-event-payload\s*\{[^}]*font-size: 11px;/);
+  assert.match(css, /\.chat-tool-event-json\s*\{[^}]*max-height: 220px;/);
+});
+
+test("live approval cards require the matching Tool event and request and expose scoped decisions", () => {
+  assert.match(app, /approvalRequest\.tool_event_id === event\.id/);
+  assert.match(app, /approvalRequest\.request_id/);
+  assert.match(app, /\["Allow once", "allow_once"\]/);
+  assert.match(app, /\["Always allow in this chat", "remember"\]/);
+  assert.match(app, /\["Deny", "deny"\]/);
+  assert.match(app, /\/v1\/plugins\/approvals\/resolve/);
+  assert.match(app, /tool_event_id: approval\.toolEventId/);
+  assert.match(app, /decision: approval\.decision/);
+  assert.match(app, /actions\.dataset\.busy = "true"/);
+});
+
+test("approved Tool actions resume only through the opaque continuation stream", () => {
+  assert.match(app, /typeof handle !== "string" \|\| !handle/);
+  assert.match(app, /continuation_handle: handle/);
+  assert.match(app, /\/v1\/chat\/continuations\/stream/);
+  assert.match(app, /Do not retry the approval/);
+  assert.match(app, /if \(approval\.decision === "deny"\)[\s\S]*?return;/);
+  assert.match(apiServer, /path == "\/v1\/chat\/continuations\/stream"/);
+});
