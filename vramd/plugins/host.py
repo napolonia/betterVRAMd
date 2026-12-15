@@ -256,6 +256,14 @@ class PluginProcessHost:
             self._failure = str(exc) or type(exc).__name__
             self._state = PluginProcessState.FAILED
             if connection is not None:
+                diagnostics = self._connection_diagnostics()
+                if diagnostics:
+                    logger.warning(
+                        "Plugin %s startup failed; stderr tail: %r",
+                        self.plugin_id,
+                        diagnostics,
+                    )
+                    self._failure += f" stderr: {diagnostics}"
                 self._stop_after_start_failure(connection)
             if isinstance(exc, PluginHostError):
                 raise
