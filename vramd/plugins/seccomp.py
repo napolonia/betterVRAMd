@@ -72,6 +72,11 @@ def _load_library() -> ctypes.CDLL:
     return library
 
 
+def load_seccomp_library() -> ctypes.CDLL:
+    """Load and configure libseccomp before filesystem restrictions are applied."""
+    return _load_library()
+
+
 def _ensure_single_threaded() -> None:
     """Verify thread state while procfs task metadata is still accessible."""
     try:
@@ -112,7 +117,8 @@ def _add_deny_rule(
 
 
 def apply_seccomp_policy(
-    policy: SandboxPolicy, *, thread_state_verified: bool = False
+    policy: SandboxPolicy, *, thread_state_verified: bool = False,
+    library: ctypes.CDLL | None = None,
 ) -> None:
     """Install capability-denial seccomp rules on the current process.
 
@@ -129,7 +135,10 @@ def apply_seccomp_policy(
         if os.name != "posix" or not Path("/proc/self/task").exists():
             raise SeccompError("unsupported_platform", "Seccomp enforcement requires Linux procfs.")
         _ensure_single_threaded()
-    library = _load_library()
+    if library is None:
+        library = _load_library()
+    elif not isinstance(library, ctypes.CDLL):
+        raise TypeError("library must be a preloaded ctypes.CDLL or None.")
     context = library.seccomp_init(_SCMP_ACT_ALLOW)
     if not context:
         raise SeccompError("context_creation_failed", "Could not create a seccomp filter context.")
@@ -199,4 +208,4 @@ def apply_seccomp_policy(
         library.seccomp_release(context)
 
 
-__all__ = ["SeccompError", "apply_seccomp_policy", "verify_single_threaded_bootstrap"]
+__all__ = ["SeccompError", "apply_seccomp_policy", "load_seccomp_library", "verify_single_threaded_bootstrap"]
