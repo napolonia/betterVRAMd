@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+from io import BytesIO
 import json
 from pathlib import Path
 import subprocess
 import sys
+import zipfile
 
-from io import BytesIO\nimport zipfile\n\nfrom vramd.plugins.manifest import parse_manifest\nfrom vramd.plugins.package import inspect_package
+from vramd.plugins.manifest import parse_manifest
+from vramd.plugins.package import inspect_package
 
 
 ROOT = Path(__file__).resolve().parents[1]
