@@ -1,5 +1,12 @@
 """Plugin manifest, package inspection, registry, and installation contracts."""
 
+from .credentials import (
+    CredentialReference,
+    CredentialStatus,
+    PluginCredentialError,
+    PluginCredentialStore,
+)
+
 from .configuration import (
     MAX_PLUGIN_CONFIG_BYTES,
     MAX_PLUGIN_CONFIG_DEPTH,
@@ -43,6 +50,10 @@ from .validation import (
 )
 
 __all__ = [
+    "CredentialReference",
+    "CredentialStatus",
+    "PluginCredentialError",
+    "PluginCredentialStore",
     "MAX_PLUGIN_CONFIG_BYTES",
     "MAX_PLUGIN_CONFIG_DEPTH",
     "PluginConfigError",
