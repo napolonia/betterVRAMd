@@ -72,11 +72,11 @@ The update endpoint uses `PUT /v1/plugins/{plugin_id}/package`, matching the exi
 
 ## 6. Implementation checklist
 
-1. [ ] Confirm registry timestamp/metadata policy and API route convention.
-2. [ ] Implement update transaction using the shared package-operation lock.
-3. [ ] Add guarded rollback and post-commit quarantine cleanup.
-4. [ ] Add API endpoint and bounded package request handling.
-5. [ ] Add focused service and API tests.
+1. [x] Confirm registry timestamp/metadata policy and API route convention.
+2. [x] Implement update transaction using the shared package-operation lock.
+3. [x] Add guarded rollback and post-commit quarantine cleanup.
+4. [x] Add API endpoint and bounded package request handling.
+5. [x] Add focused service and API tests.
 6. [ ] User runs focused validation.
 7. [ ] Reconcile the completed slice with the master design.
 
