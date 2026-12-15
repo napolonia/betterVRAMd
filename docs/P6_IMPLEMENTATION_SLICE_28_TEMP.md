@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 28: Persistent Tool Activity Events
 
-**Status:** Implemented, pending user validation  
+**Status:** Validated and closed  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 27 global Tool availability and chat activation
 
@@ -45,7 +45,7 @@ Add durable, first-class Tool activity records to conversation history. A Tool c
 - [x] Include Tool events in conversation history.
 - [x] Mark unfinished events interrupted during API startup recovery.
 - [x] Add focused database and API startup-recovery tests, including valid lifecycle transitions and older-schema migration recovery.
-- [ ] User-run validation.
+- [x] User-run validation completed on 2026-12-15.
 
 ## Implementation notes
 
@@ -64,6 +64,12 @@ Add durable, first-class Tool activity records to conversation history. A Tool c
 .venv/bin/python -m compileall -q vramd/db/database.py vramd/api/server.py
 ```
 
-## Exit criteria
+## Validation result
 
-Tool activity is durably attached to conversation history, lifecycle transitions are validated and bounded, and API restart recovery marks unfinished work interrupted without automatic execution.
+User-run focused validation on 2026-12-15:
+
+- `tests/test_conversation_tool_events.py tests/test_conversation_database.py -q`: **55 passed in 1.47s**.
+- `tests/test_api_server.py -k "incomplete_tool_events_interrupted" -q`: **1 passed, 193 deselected in 1.33s**.
+- `compileall` for `vramd/db/database.py` and `vramd/api/server.py` completed without errors.
+
+**Result:** Slice 28 exit criteria are met. Tool activity is durably attached to conversation history, lifecycle transitions are validated and bounded, and API restart recovery marks unfinished work interrupted without automatic execution. No model-driven invocation orchestration or WebUI event rendering is included in this slice.
