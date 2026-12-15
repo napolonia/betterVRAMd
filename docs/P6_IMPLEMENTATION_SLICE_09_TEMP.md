@@ -109,8 +109,8 @@ Implemented on `vmm-sleep-wake`; focused tests are authored but not yet user-val
 - Added a transactional update service using the shared `.bvrplugin-install.lock`, safe staging/materialization, same-root quarantine, guarded rollback, and post-commit cleanup-pending reporting.
 - Update service has no configuration or credential-store dependency and never accesses either store.
 - Added `PUT /v1/plugins/{plugin_id}/package` with strict `package_base64` payload validation, 16 MiB decoded package limit, and stable error/status mapping.
-- Added service tests for successful replacement, SemVer ordering, ID mismatch, invalid packages, lock contention, rollback, recovery preservation, cleanup failure, and symlink safety.
-- Added focused API tests for successful update, mismatch/older-version rejection, and unknown request fields.
+- Added **11 service tests** for successful replacement, SemVer ordering, ID mismatch, invalid packages, lock contention, materialization failure, rollback, recovery preservation, cleanup failure, and symlink safety.
+- Added **3 focused API tests** for successful update, mismatch/older-version rejection, and unknown request fields.
 
 Validation is pending. Suggested user-run commands:
 
