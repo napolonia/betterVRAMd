@@ -263,9 +263,9 @@ def test_uninstall_reports_independent_data_cleanup_failures(tmp_path: Path):
     root, package, registry = _registered_package(tmp_path)
 
     class FailingStores:
-        def delete_plugin_config(self, plugin_id):
+        def _delete_plugin_config_after_uninstall(self, plugin_id):
             raise RuntimeError("configuration failure")
-        def delete_plugin_credentials(self, plugin_id):
+        def _delete_plugin_credentials_after_uninstall(self, plugin_id):
             raise RuntimeError("credential failure")
 
     result = uninstall_plugin(
