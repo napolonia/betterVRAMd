@@ -70,6 +70,22 @@ def launch_context():
         plugin_package="/managed/plugins/example.plugin",
         plugin_data="/managed/data/example.plugin",
         plugin_workspace="/managed/workspaces/example.plugin",
+        manifest={
+            "plugin": {"id": "example.plugin"},
+            "components": [{
+                "id": "search",
+                "type": "tool",
+                "actions": [{
+                    "id": "query",
+                    "input_schema": {
+                        "type": "object",
+                        "properties": {"query": {"type": "string"}},
+                        "required": ["query"],
+                        "additionalProperties": False,
+                    },
+                }],
+            }],
+        },
     )
 
 
@@ -366,3 +382,110 @@ def test_stop_all_is_reusable_for_api_restart(launch_context):
     service.start("example.plugin")
     assert len(launcher.launches) == 2
     service.close()
+
+
+def test_invoke_action_validates_manifest_and_returns_bounded_result(launch_context):
+    launcher = FakeLauncher()
+    service = PluginRuntimeService(
+        enabled=True, resolver=lambda plugin_id: launch_context, launcher=launcher,
+    )
+    service.start("example.plugin")
+    connection = launcher.connections[0]
+    connection.request = lambda method, params, *, timeout: {
+        "ok": True, "result": {"items": ["one", "two"]}
+    } if method == "tools/call" else {}
+
+    result = service.invoke_action(
+        "example.plugin", "search", "query", {"query": "hello"}
+    )
+
+    assert result == {"ok": True, "result": {"items": ["one", "two"]}}
+
+
+def test_invoke_action_rejects_unknown_component_and_action_before_rpc(launch_context):
+    launcher = FakeLauncher()
+    service = PluginRuntimeService(
+        enabled=True, resolver=lambda plugin_id: launch_context, launcher=launcher,
+    )
+    service.start("example.plugin")
+    connection = launcher.connections[0]
+
+    with pytest.raises(PluginRuntimeServiceError) as component_error:
+        service.invoke_action("example.plugin", "missing", "query", {"query": "x"})
+    assert component_error.value.code == "unknown_plugin_component"
+    assert [item[0] for item in connection.requests] == ["initialize"]
+
+    with pytest.raises(PluginRuntimeServiceError) as action_error:
+        service.invoke_action("example.plugin", "search", "missing", {"query": "x"})
+    assert action_error.value.code == "unknown_plugin_action"
+    assert [item[0] for item in connection.requests] == ["initialize"]
+
+
+def test_invoke_action_rejects_arguments_outside_installed_schema(launch_context):
+    launcher = FakeLauncher()
+    service = PluginRuntimeService(
+        enabled=True, resolver=lambda plugin_id: launch_context, launcher=launcher,
+    )
+    service.start("example.plugin")
+
+    with pytest.raises(PluginRuntimeServiceError) as error:
+        service.invoke_action("example.plugin", "search", "query", {"query": 42})
+    assert error.value.code == "invalid_action_arguments"
+    assert launcher.connections[0].requests == ["initialize"]
+
+
+def test_invoke_action_requires_running_plugin_and_valid_timeout(launch_context):
+    launcher = FakeLauncher()
+    service = PluginRuntimeService(
+        enabled=True, resolver=lambda plugin_id: launch_context, launcher=launcher,
+    )
+    with pytest.raises(PluginRuntimeServiceError) as stopped:
+        service.invoke_action("example.plugin", "search", "query", {"query": "x"})
+    assert stopped.value.code == "plugin_not_running"
+
+    service.start("example.plugin")
+    with pytest.raises(PluginRuntimeServiceError) as timeout:
+        service.invoke_action("example.plugin", "search", "query", {"query": "x"}, timeout=121)
+    assert timeout.value.code == "invalid_action_timeout"
+
+
+def test_invoke_action_rejects_malformed_and_oversized_results(launch_context):
+    launcher = FakeLauncher()
+    service = PluginRuntimeService(
+        enabled=True, resolver=lambda plugin_id: launch_context, launcher=launcher,
+    )
+    service.start("example.plugin")
+    connection = launcher.connections[0]
+
+    connection.request = lambda method, params, *, timeout: [] if method == "tools/call" else {}
+    with pytest.raises(PluginRuntimeServiceError) as malformed:
+        service.invoke_action("example.plugin", "search", "query", {"query": "x"})
+    assert malformed.value.code == "invalid_plugin_action_response"
+
+    connection.request = lambda method, params, *, timeout: {
+        "ok": True, "result": "x" * (1024 * 1024 + 1)
+    } if method == "tools/call" else {}
+    with pytest.raises(PluginRuntimeServiceError) as oversized:
+        service.invoke_action("example.plugin", "search", "query", {"query": "x"})
+    assert oversized.value.code == "action_action_result_too_large"
+
+
+def test_action_timeout_discards_plugin_connection_without_retry(launch_context):
+    launcher = FakeLauncher()
+    service = PluginRuntimeService(
+        enabled=True, resolver=lambda plugin_id: launch_context, launcher=launcher,
+    )
+    service.start("example.plugin")
+    connection = launcher.connections[0]
+
+    def timeout_call(method, params, *, timeout):
+        if method == "tools/call":
+            raise TimeoutError("late response may arrive")
+        return {}
+
+    connection.request = timeout_call
+    with pytest.raises(PluginRuntimeServiceError) as error:
+        service.invoke_action("example.plugin", "search", "query", {"query": "x"})
+    assert error.value.code == "plugin_action_timeout"
+    assert connection.closed is True
+    assert len(launcher.launches) == 1
