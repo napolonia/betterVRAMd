@@ -44,15 +44,38 @@ def test_resolves_application_interpreter_and_package_entrypoint(tmp_path):
         python_executable=sys.executable,
     )
 
-    assert spec.executable == str(Path(sys.executable).resolve())
+    assert spec.executable == str(Path(sys.executable))
     assert spec.argv == (
-        str(Path(sys.executable).resolve()),
+        str(Path(sys.executable)),
         "-I",
         "-B",
         str(entrypoint.resolve()),
     )
     assert spec.cwd == str(package.resolve())
     assert spec.entrypoint == str(entrypoint.resolve())
+
+
+def test_virtualenv_interpreter_symlink_path_is_preserved(tmp_path):
+    package = tmp_path / "installed"
+    package.mkdir()
+    (package / "main.py").write_text("raise SystemExit(0)", encoding="utf-8")
+    venv_bin = tmp_path / "venv" / "bin"
+    venv_bin.mkdir(parents=True)
+    interpreter_link = venv_bin / "python"
+    try:
+        interpreter_link.symlink_to(Path(sys.executable).resolve())
+    except (OSError, NotImplementedError):
+        pytest.skip("Symlink creation is unavailable on this platform")
+
+    spec = resolve_plugin_launch_spec(
+        manifest("main.py"),
+        install_dir=package,
+        python_executable=interpreter_link,
+    )
+
+    assert spec.executable == str(interpreter_link)
+    assert spec.argv[0] == str(interpreter_link)
+    assert Path(spec.executable).resolve() == Path(sys.executable).resolve()
 
 
 def test_package_cannot_choose_interpreter_or_arguments(tmp_path):
