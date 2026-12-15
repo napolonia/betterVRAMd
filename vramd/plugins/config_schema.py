@@ -10,9 +10,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from jsonschema import Draft202012Validator
-from jsonschema.exceptions import SchemaError
-
 MAX_INTEGRATION_SCHEMA_BYTES = 64 * 1024
 MAX_INTEGRATION_SCHEMA_NODES = 10_000
 MAX_INTEGRATION_SCHEMA_DEPTH = 32
@@ -79,6 +76,11 @@ def validate_config_schema(schema: Any) -> dict[str, Any]:
     if issues:
         raise ConfigSchemaError(issues)
     try:
+        from jsonschema import Draft202012Validator
+        from jsonschema.exceptions import SchemaError
+    except ImportError as exc:
+        raise ConfigSchemaError([ConfigSchemaIssue("$", "JSON Schema support requires the 'jsonschema' package; install requirements-plugins.txt")]) from exc
+    try:
         Draft202012Validator.check_schema(copied)
     except SchemaError as exc:
         location = "$" + "".join(f"[{part!r}]" for part in exc.absolute_path)
@@ -111,6 +113,10 @@ def validate_integration_config(schema: Any, config: Any) -> None:
     """
     checked_schema = validate_config_schema(schema)
     _instance_json_check(config)
+    try:
+        from jsonschema import Draft202012Validator
+    except ImportError as exc:
+        raise ConfigSchemaError([ConfigSchemaIssue("$", "JSON Schema support requires the 'jsonschema' package; install requirements-plugins.txt")]) from exc
     validator = Draft202012Validator(checked_schema)
     errors = sorted(validator.iter_errors(config), key=lambda error: (list(map(str, error.absolute_path)), error.message))
     if errors:
