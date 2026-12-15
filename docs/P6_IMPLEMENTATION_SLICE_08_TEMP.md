@@ -130,8 +130,8 @@ Implemented on `vmm-sleep-wake` (not yet user-validated):
 - Credential and ordinary-configuration cleanup entry points are private post-uninstall methods. They deliberately bypass the now-removed registry entry only for the uninstall transaction; ordinary credential/configuration operations still require a registered plugin.
 - Configuration deletion validates the private root and target directory, rejects symlinks/reparse points and special entries, and is idempotent.
 - Uninstall defaults to `retain`; `delete` runs only after registry removal commits. Configuration and credential cleanup outcomes are reported independently. Package removal is not rolled back if data cleanup fails.
-- `DELETE /v1/plugins/{plugin_id}` accepts an optional JSON body with `data_policy`. Empty/omitted body retains data. The response exposes no secret values, references, native identifiers, or raw backend errors. `cleanup_pending` also reflects failed/pending data cleanup.
-- Added focused tests for native-backend contract fakes, config deletion safety, uninstall lifecycle and cleanup failures, and API policy validation.
+- `DELETE /v1/plugins/{plugin_id}` accepts an optional JSON body (maximum 1 KiB) with `data_policy`. Empty/omitted body retains data. The response exposes no secret values, references, native identifiers, or raw backend errors. `cleanup_pending` also reflects failed/pending data cleanup.
+- Added focused tests for native-backend contract fakes, config deletion safety, uninstall lifecycle and cleanup failures, API policy validation, and protection of user data when the registry commit rolls back.
 
 Validation still required:
 ```bash
