@@ -91,27 +91,31 @@ def encode_credential_frame(
         raise CredentialChannelError("too_many_credentials", "Credential count exceeds the delivery limit.")
 
     payload = bytearray(plugin + component + instance)
-    for name in names:
-        encoded_name = _identity_bytes(name, _CREDENTIAL_NAME, "credential name")
-        value = credentials.get(name)
-        if not value or len(value) > MAX_CREDENTIAL_VALUE_BYTES:
-            raise CredentialChannelError("invalid_credential_value", "Credential value is empty or exceeds the delivery limit.")
-        payload.extend(struct.pack("!HI", len(encoded_name), len(value)))
-        payload.extend(encoded_name)
-        payload.extend(value)
+    try:
+        for name in names:
+            encoded_name = _identity_bytes(name, _CREDENTIAL_NAME, "credential name")
+            value = credentials.get(name)
+            if not value or len(value) > MAX_CREDENTIAL_VALUE_BYTES:
+                raise CredentialChannelError("invalid_credential_value", "Credential value is empty or exceeds the delivery limit.")
+            payload.extend(struct.pack("!HI", len(encoded_name), len(value)))
+            payload.extend(encoded_name)
+            payload.extend(value)
 
-    if len(payload) + _HEADER.size > MAX_CREDENTIAL_FRAME_BYTES:
-        raise CredentialChannelError("credential_frame_too_large", "Credential delivery frame exceeds the size limit.")
-    header = _HEADER.pack(
-        _MAGIC, _VERSION, len(names), len(plugin), len(component), len(instance), len(payload)
-    )
-    frame = bytearray(header)
-    frame.extend(payload)
-    payload[:] = bytes(len(payload))
-    return frame
+        if len(payload) + _HEADER.size > MAX_CREDENTIAL_FRAME_BYTES:
+            raise CredentialChannelError("credential_frame_too_large", "Credential delivery frame exceeds the size limit.")
+        header = _HEADER.pack(
+            _MAGIC, _VERSION, len(names), len(plugin), len(component), len(instance), len(payload)
+        )
+        frame = bytearray(header)
+        frame.extend(payload)
+        return frame
+    finally:
+        payload[:] = bytes(len(payload))
 
 
-def decode_credential_frame(frame: bytes) -> tuple[str, str, str, dict[str, bytes]]:
+def decode_credential_frame(
+    frame: bytes | bytearray | memoryview, *, expected_plugin_id: str | None = None
+) -> tuple[str, str, str, dict[str, bytes]]:
     """Strict reference decoder used by transport adapters and protocol tests."""
     if not isinstance(frame, (bytes, bytearray, memoryview)) or len(frame) < _HEADER.size or len(frame) > MAX_CREDENTIAL_FRAME_BYTES:
         raise CredentialChannelError("invalid_credential_frame", "Credential frame size is invalid.")
@@ -136,6 +140,8 @@ def decode_credential_frame(frame: bytes) -> tuple[str, str, str, dict[str, byte
     plugin, component, instance = identities
     _identity_bytes(plugin, _PLUGIN_ID, "plugin id")
     _identity_bytes(component, _COMPONENT_ID, "component id")
+    if expected_plugin_id is not None and plugin != expected_plugin_id:
+        raise CredentialChannelError("credential_recipient_mismatch", "Credential frame targets a different plugin.")
     _identity_bytes(instance, _INSTANCE_ID, "instance id")
 
     values: dict[str, bytes] = {}
@@ -194,7 +200,10 @@ def deliver_integration_credentials(
             instance_id=ref.instance_id,
             credentials=credentials,
         )
-        channel.send_frame(frame, timeout=float(timeout))
+        try:
+            channel.send_frame(frame, timeout=float(timeout))
+        except Exception:
+            raise CredentialChannelError("credential_delivery_failed", "Private credential delivery failed.") from None
         delivered = True
     except CredentialChannelError:
         raise
