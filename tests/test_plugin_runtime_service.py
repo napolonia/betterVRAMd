@@ -232,3 +232,26 @@ def test_failed_plugin_handshake_is_cleaned_up_and_reported_as_failed(launch_con
     assert connection.terminate_calls == 1
     assert connection.closed is True
     assert service.status("example.plugin")["state"] == "failed"
+
+
+
+def test_application_factory_refuses_unsupported_platform_without_fallback(monkeypatch, tmp_path):
+    import vramd.plugins.runtime_service as runtime_service
+
+    monkeypatch.setattr(runtime_service.sys, "platform", "win32")
+    service = PluginRuntimeService.from_application(
+        enabled=True,
+        registry=object(),
+        plugin_root=tmp_path / "plugins",
+        python_executable=tmp_path / "python",
+        application_package=tmp_path / "vramd",
+        runtime_roots=(tmp_path,),
+        data_root=tmp_path / "data",
+        workspace_root=tmp_path / "workspace",
+    )
+
+    assert service.availability.enabled is True
+    assert service.availability.available is False
+    with pytest.raises(PluginRuntimeError) as error:
+        service.start("example.plugin")
+    assert error.value.code == "plugin_sandbox_unavailable"
