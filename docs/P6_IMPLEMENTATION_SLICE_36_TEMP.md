@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 36: Resume Chat After Tool Approval
 
-**Status:** Planned; implementation pending  
+**Status:** In progress; continuation-store foundation implemented  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 35 Approval-Gated Tool Continuation
 
@@ -35,6 +35,12 @@ The continuation must be owned by the server. The browser must not be able to su
 - If the process restarts, the continuation is unavailable. The system must report a stable expired/unavailable result rather than guessing or reconstructing model state from client data.
 - Deny never submits follow-up inference.
 - Disconnect/cancellation prevents further rounds and releases the claimed continuation safely without making it replayable after the action has already executed.
+
+## Implementation progress
+
+- Added `vramd/plugins/chat_continuations.py`: bounded (128-entry default), 1 MiB snapshot cap, five-minute TTL, opaque SHA-256-indexed handles, scope binding, isolated JSON snapshots, explicit discard, and atomic single-use claims.
+- Added focused store tests covering mutation isolation, scope binding, expiry, concurrent claims, capacity, JSON/size validation, and discard.
+- Initialized the ephemeral store on `BetterVRAMdAPI`. It is not yet connected to approval resolution or a streaming continuation route; those remain the next implementation steps.
 
 ## Implementation approach
 
