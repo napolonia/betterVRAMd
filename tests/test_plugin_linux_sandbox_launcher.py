@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 from pathlib import Path
+import json
+import sys
+import zipfile
 
 import pytest
 
@@ -11,6 +14,9 @@ from vramd.plugins.linux_sandbox_launcher import (
 )
 from vramd.plugins.runtime import PluginLaunchSpec
 from vramd.plugins.sandbox_policy import default_sandbox_policy
+from vramd.plugins.registry import PluginRegistry
+from vramd.plugins.installation import install_package
+from vramd.plugins.linux_sandbox_launcher import LinuxPluginLaunchContextResolver
 
 
 def _directory(path: Path) -> Path:
@@ -123,3 +129,102 @@ def test_concrete_launcher_rejects_environment_not_allowed_by_policy(tmp_path):
     )
     with pytest.raises(ValueError, match="Environment contains"):
         launcher._build_command("example.plugin", policy, context, 17)
+
+
+
+def _install_runtime_plugin(tmp_path: Path):
+    root = tmp_path / "installed"
+    archive_path = tmp_path / "sample.bvrplugin"
+    payload = {
+        "manifest_version": 1,
+        "plugin": {"id": "sample.plugin", "name": "Sample", "version": "1.0.0"},
+        "runtime": {"kind": "python", "entrypoint": "src/main.py"},
+        "components": [{
+            "id": "worker", "type": "tool", "name": "Worker",
+            "description": "Run a task", "dependencies": [],
+            "actions": [{
+                "id": "run", "name": "Run", "description": "Run task",
+                "permissions": [],
+            }],
+        }],
+    }
+    with zipfile.ZipFile(archive_path, "w") as archive:
+        archive.writestr("manifest.json", json.dumps(payload))
+        archive.writestr("src/main.py", "raise SystemExit(0)\n")
+    installed = install_package(archive_path, root)
+    registry = PluginRegistry(tmp_path / "config" / "registry.json")
+    registry.register_installation(installed.plugin_id, installed.plugin_version)
+    return root, registry, installed.install_dir
+
+
+def test_registry_resolver_uses_installed_manifest_and_application_interpreter(tmp_path):
+    root, registry, installed = _install_runtime_plugin(tmp_path)
+    app = _directory(tmp_path / "application")
+    runtime = _directory(tmp_path / "runtime")
+    data_root = tmp_path / "private-data"
+    workspace_root = tmp_path / "private-workspaces"
+    resolver = LinuxPluginLaunchContextResolver(
+        python_executable=sys.executable,
+        application_package=app,
+        runtime_roots=(runtime,),
+        plugin_root=root,
+        data_root=data_root,
+        workspace_root=workspace_root,
+        registry=registry,
+        environment={},
+    )
+
+    context = resolver("sample.plugin")
+
+    assert context.launch_spec.executable == str(Path(sys.executable).resolve())
+    assert context.launch_spec.entrypoint == str((installed / "src" / "main.py").resolve())
+    assert context.plugin_package == str(installed.resolve())
+    assert context.plugin_data == str((data_root / "sample.plugin").resolve())
+    assert context.plugin_workspace == str((workspace_root / "sample.plugin").resolve())
+    assert Path(context.plugin_data).stat().st_mode & 0o777 == 0o700
+    assert Path(context.plugin_workspace).stat().st_mode & 0o777 == 0o700
+
+
+def test_registry_resolver_rejects_unregistered_and_broken_plugins(tmp_path):
+    root, registry, installed = _install_runtime_plugin(tmp_path)
+    app = _directory(tmp_path / "application")
+    runtime = _directory(tmp_path / "runtime")
+    resolver = LinuxPluginLaunchContextResolver(
+        python_executable=sys.executable,
+        application_package=app,
+        runtime_roots=(runtime,),
+        plugin_root=root,
+        data_root=tmp_path / "data",
+        workspace_root=tmp_path / "workspace",
+        registry=registry,
+    )
+
+    with pytest.raises(RuntimeError, match="not a valid registered installation"):
+        resolver("unknown.plugin")
+    (installed / "manifest.json").write_text('{"manifest_version":1}', encoding="utf-8")
+    with pytest.raises(RuntimeError, match="not a valid registered installation"):
+        resolver("sample.plugin")
+
+
+def test_registry_resolver_rejects_symlinked_private_storage_root(tmp_path):
+    root, registry, _installed = _install_runtime_plugin(tmp_path)
+    app = _directory(tmp_path / "application")
+    runtime = _directory(tmp_path / "runtime")
+    actual = _directory(tmp_path / "actual-data")
+    linked = tmp_path / "linked-data"
+    try:
+        linked.symlink_to(actual, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("Symlink creation is unavailable on this platform")
+    resolver = LinuxPluginLaunchContextResolver(
+        python_executable=sys.executable,
+        application_package=app,
+        runtime_roots=(runtime,),
+        plugin_root=root,
+        data_root=linked,
+        workspace_root=tmp_path / "workspace",
+        registry=registry,
+    )
+
+    with pytest.raises(RuntimeError, match="real, non-linked directory"):
+        resolver("sample.plugin")
