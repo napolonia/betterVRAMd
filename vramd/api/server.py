@@ -5067,7 +5067,7 @@ class BetterVRAMdAPI:
                 self._request_condition.wait()
 
         try:
-            self.plugin_runtime_service.close()
+            self.plugin_runtime_service.stop_all()
         except Exception:
             logger.exception("Plugin runtime shutdown did not complete cleanly")
 
