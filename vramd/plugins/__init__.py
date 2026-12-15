@@ -10,6 +10,15 @@ from .host import (
     SandboxedPluginLauncher,
 )
 
+from .components import (
+    ComponentCatalog,
+    ComponentCatalogError,
+    ComponentRecord,
+    ComponentRef,
+    ComponentResolution,
+    resolve_components,
+)
+
 from .credentials import (
     CredentialReference,
     CredentialStatus,
@@ -61,6 +70,12 @@ from .validation import (
 )
 
 __all__ = [
+    "ComponentCatalog",
+    "ComponentCatalogError",
+    "ComponentRecord",
+    "ComponentRef",
+    "ComponentResolution",
+    "resolve_components",
     "PluginHostError",
     "PluginProcessHost",
     "PluginProcessState",
