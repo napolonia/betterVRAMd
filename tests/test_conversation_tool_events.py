@@ -19,12 +19,13 @@ def _database(tmp_path):
 
 
 def _create(database, conversation_id, **kwargs):
+    arguments = kwargs.pop("arguments", {"path": "README.md"})
     return database.create_tool_event(
         conversation_id,
         "sample.plugin",
         "sample_tool",
         "read",
-        arguments={"path": "README.md"},
+        arguments=arguments,
         **kwargs,
     )
 
