@@ -732,6 +732,13 @@ The standalone seccomp enforcement primitive is now user-validated alongside the
 - Added command-builder tests for explicit descriptor preservation and invalid descriptor rejection. User validation is pending.
 - This remains argument construction only. It does not start Bubblewrap or bind descriptor lifecycle to process supervision.
 
+### Slice 23 implementation update: Bubblewrap credential descriptor preservation (user-validated)
+
+- Extended `build_bubblewrap_command` with an optional credential descriptor. It emits Bubblewrap `--preserve-fd` only when the caller explicitly supplies a valid descriptor number (integer >= 3; booleans and non-integers rejected).
+- The launch transaction must pass only the child socket endpoint using `subprocess.Popen(pass_fds=(child_fd,))`, close the parent's child-endpoint copy after successful spawn, and never pass the host endpoint. The host channel authenticates the child PID using kernel peer credentials.
+- User-run validation on 2026-12-15: `.venv/bin/python -m pytest tests/test_plugin_bubblewrap.py tests/test_plugin_unix_credential_channel.py -q` — **23 passed in 0.39s**.
+- This remains argument construction only. It does not start Bubblewrap or bind descriptor lifecycle to process supervision.
+
 ### Slice 23 implementation update: Linux Unix credential socket-pair transport (awaiting validation)
 
 - Added `vramd/plugins/unix_credential_channel.py` and exported the host transport plus plugin-side handshake/receive helpers.
