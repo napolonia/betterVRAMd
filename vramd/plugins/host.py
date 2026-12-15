@@ -11,6 +11,8 @@ from enum import StrEnum
 import re
 from typing import Any, Protocol
 
+from .credential_channel import PrivatePluginCredentialChannel
+
 
 _PLUGIN_ID = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
 PLUGIN_PROTOCOL_VERSION = "1"
@@ -137,6 +139,18 @@ class PluginProcessHost:
     @property
     def pid(self) -> int | None:
         return self._connection.pid if self._connection is not None else None
+
+    @property
+    def credential_channel(self) -> PrivatePluginCredentialChannel | None:
+        """Private launcher-provided endpoint, available only while the host is active."""
+        if self._connection is None or self._state != PluginProcessState.RUNNING:
+            return None
+        channel = getattr(self._connection, "credential_channel", None)
+        if channel is None:
+            return None
+        if channel.plugin_id != self.plugin_id or channel.pid != self._connection.pid:
+            return None
+        return channel
 
     @property
     def exit_code(self) -> int | None:
@@ -281,6 +295,12 @@ class PluginProcessHost:
     def _close_connection(self) -> None:
         connection, self._connection = self._connection, None
         if connection is not None:
+            channel = getattr(connection, "credential_channel", None)
+            if channel is not None:
+                try:
+                    channel.close()
+                except Exception:
+                    pass
             try:
                 connection.close()
             except Exception:
