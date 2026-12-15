@@ -528,3 +528,68 @@ def test_migration_is_blocked_while_instance_is_in_use(tmp_path: Path):
         store.migrate_instance(new_catalog, ref)
     store.usage_tracker.release(ref)
     assert store.list_instances(new_catalog)[0].config_needs_migration is True
+
+
+
+class FakeBoundCredentialStore:
+    def __init__(self, values):
+        self.values = values
+
+    def retrieve_secret(self, plugin_id, reference):
+        try:
+            return self.values[(plugin_id, reference)]
+        except KeyError:
+            from vramd.plugins.credentials import PluginCredentialError
+            raise PluginCredentialError("credential_not_found", "Credential reference was not found.") from None
+
+
+def test_integration_credential_binding_persists_only_opaque_reference_and_resolves_redacted_bundle(tmp_path: Path):
+    catalog, _, integration_ref = setup_catalog()
+    store = IntegrationConfigStore(tmp_path / "integrations.json")
+    ref = instance_ref(integration_ref, "primary")
+    store.put_instance(catalog, ref, "web.search")
+    credential_reference = "bvr1_" + "A" * 32
+    secret = b"private-api-token"
+    credentials = FakeBoundCredentialStore({("provider.plugin", credential_reference): secret})
+
+    bound = store.bind_credential(ref, "api_token", credential_reference, credentials)
+    assert bound.credential_bindings == (("api_token", credential_reference),)
+    persisted = (tmp_path / "integrations.json").read_text()
+    assert credential_reference in persisted
+    assert secret.decode() not in persisted
+
+    reopened = IntegrationConfigStore(tmp_path / "integrations.json")
+    records = reopened.list_instances(catalog)
+    assert records[0].credential_bindings == (("api_token", credential_reference),)
+    with reopened.resolve_credentials(catalog, ref, credentials) as resolved:
+        assert resolved.names == ("api_token",)
+        assert bytes(resolved.get("api_token")) == secret
+        assert "private-api-token" not in repr(resolved)
+    with pytest.raises(IntegrationConfigError) as closed:
+        resolved.get("api_token")
+    assert closed.value.code == "credentials_closed"
+
+
+def test_credential_binding_rejects_reference_not_owned_by_integration_plugin(tmp_path: Path):
+    catalog, _, integration_ref = setup_catalog()
+    store = IntegrationConfigStore(tmp_path / "integrations.json")
+    ref = instance_ref(integration_ref, "primary")
+    store.put_instance(catalog, ref, "web.search")
+    credentials = FakeBoundCredentialStore({("different.plugin", "bvr1_" + "B" * 32): b"secret"})
+
+    with pytest.raises(IntegrationConfigError) as error:
+        store.bind_credential(ref, "api_token", "bvr1_" + "B" * 32, credentials)
+    assert error.value.code == "credential_reference_unavailable"
+
+
+def test_put_instance_preserves_existing_credential_bindings(tmp_path: Path):
+    catalog, _, integration_ref = setup_catalog()
+    store = IntegrationConfigStore(tmp_path / "integrations.json")
+    ref = instance_ref(integration_ref, "primary")
+    store.put_instance(catalog, ref, "web.search")
+    credential_reference = "bvr1_" + "C" * 32
+    credentials = FakeBoundCredentialStore({("provider.plugin", credential_reference): b"secret"})
+    store.bind_credential(ref, "api_token", credential_reference, credentials)
+
+    updated = store.put_instance(catalog, ref, "web.search", config={"region": "eu"})
+    assert updated.credential_bindings == (("api_token", credential_reference),)
