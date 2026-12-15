@@ -140,9 +140,12 @@ fd = int(credential_fd)
 endpoint = socket.socket(fileno=fd)
 
 apply_landlock_policy(policy)
-apply_seccomp_policy(policy)
 
+# Complete the one-time trusted-process handshake before seccomp removes
+# socket metadata and creation operations. No plugin code has run at this point.
 announce_unix_credential_channel(endpoint, plugin_id)
+
+apply_seccomp_policy(policy)
 os.environ["BVR_CREDENTIAL_FD"] = str(fd)
 sys.argv = [entrypoint]
 runpy.run_path(entrypoint, run_name="__main__")
