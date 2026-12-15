@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import subprocess
+import tempfile
 from collections.abc import Callable, Sequence
 from typing import Any
 
@@ -104,6 +105,7 @@ def spawn_bubblewrap_plugin(
                 pass
         raise LinuxPluginLaunchError("Private credential channel could not be created.") from exc
     process = None
+    diagnostic_stream = tempfile.TemporaryFile(mode="w+b")
     try:
         child_fd = child_endpoint.fileno()
         command = tuple(command_factory(child_fd))
@@ -129,7 +131,10 @@ def spawn_bubblewrap_plugin(
             spawn_command,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
+            # Keep bootstrap/Bubblewrap diagnostics without risking a full stderr
+            # pipe blocking the child. Before authentication, only trusted
+            # launcher/bootstrap code can have written to this stream.
+            stderr=diagnostic_stream,
             cwd="/" if cwd is None else cwd,
             env={} if environment is None else environment,
             close_fds=True,
@@ -137,6 +142,7 @@ def spawn_bubblewrap_plugin(
             bufsize=0,
         )
     except Exception as exc:
+        diagnostic_stream.close()
         channel.close()
         if resource_scope is not None:
             try:
@@ -157,10 +163,16 @@ def spawn_bubblewrap_plugin(
         channel.authenticate_peer(timeout=float(authenticate_timeout), expected_pid=process.pid)
         if process.poll() is not None:
             raise LinuxPluginLaunchError("Sandbox process exited during credential authentication.")
+        diagnostic_stream.close()
         return LinuxPluginProcess(process, channel, resource_scope)
     except Exception as exc:
         channel.close()
         _stop_failed_child(process, timeout=float(cleanup_timeout))
+        diagnostic_stream.seek(0, 2)
+        diagnostic_size = diagnostic_stream.tell()
+        diagnostic_stream.seek(max(0, diagnostic_size - 4096))
+        diagnostic_text = diagnostic_stream.read(4096).decode("utf-8", errors="replace").strip()
+        diagnostic_stream.close()
         if resource_scope is not None:
             try:
                 resource_scope.cleanup_after_exit()
@@ -168,7 +180,10 @@ def spawn_bubblewrap_plugin(
                 pass
         if isinstance(exc, LinuxPluginLaunchError):
             raise
-        raise LinuxPluginLaunchError("Sandbox process failed credential peer authentication.") from exc
+        detail = f" Trusted launch diagnostics: {diagnostic_text}" if diagnostic_text else ""
+        raise LinuxPluginLaunchError(
+            "Sandbox process failed credential peer authentication." + detail
+        ) from exc
 
 
 __all__ = [
