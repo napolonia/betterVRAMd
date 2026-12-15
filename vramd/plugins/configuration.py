@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import shutil
 import tempfile
 import threading
 from typing import Any
@@ -272,6 +273,48 @@ class PluginConfigStore:
                     except OSError:
                         pass
         return dict(normalized)
+
+    def delete_plugin_config(self, plugin_id: str) -> bool:
+        """Delete one plugin's ordinary config after uninstall has committed.
+
+        This internal cleanup deliberately works after registry removal. It
+        refuses linked/special entries and never follows a path outside root.
+        """
+        if not isinstance(plugin_id, str) or not _PLUGIN_ID.fullmatch(plugin_id):
+            raise PluginConfigError("invalid_plugin_id", "Invalid plugin id.")
+        with self._lock:
+            self._ensure_root(create=False)
+            directory = self.root / plugin_id
+            try:
+                info = directory.lstat()
+            except FileNotFoundError:
+                return False
+            except OSError as exc:
+                raise PluginConfigError("config_unavailable", "Plugin configuration directory could not be inspected.") from exc
+            if _is_reparse_point(info) or not stat.S_ISDIR(info.st_mode):
+                raise PluginConfigError("unsafe_config_directory", "Plugin configuration directory must be a real directory.")
+            pending = [directory]
+            while pending:
+                current = pending.pop()
+                try:
+                    with os.scandir(current) as entries:
+                        for entry in entries:
+                            child_info = entry.stat(follow_symlinks=False)
+                            if _is_reparse_point(child_info):
+                                raise PluginConfigError("unsafe_config_entry", "Plugin configuration contains a linked entry.")
+                            if stat.S_ISDIR(child_info.st_mode):
+                                pending.append(Path(entry.path))
+                            elif not stat.S_ISREG(child_info.st_mode):
+                                raise PluginConfigError("unsafe_config_entry", "Plugin configuration contains a special entry.")
+                except PluginConfigError:
+                    raise
+                except OSError as exc:
+                    raise PluginConfigError("config_unavailable", "Plugin configuration could not be inspected.") from exc
+            try:
+                shutil.rmtree(directory)
+            except OSError as exc:
+                raise PluginConfigError("config_delete_failed", "Plugin configuration could not be deleted.") from exc
+            return True
 
     def clear_config(self, plugin_id: str) -> None:
         self.set_config(plugin_id, {})
