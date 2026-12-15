@@ -43,6 +43,9 @@ def make_package(members: list[tuple[str, bytes]], *, compression=zipfile.ZIP_DE
 
 
 def package_error(source, code: str) -> PackageInspectionError:
+    # The public API accepts paths and seekable binary streams, not raw bytes.
+    if isinstance(source, (bytes, bytearray)):
+        source = io.BytesIO(source)
     with pytest.raises(PackageInspectionError) as caught:
         inspect_package(source)
     assert caught.value.code == code
@@ -122,7 +125,7 @@ def test_rejects_invalid_manifest_and_retains_structured_issues():
         "manifest_invalid",
     )
 
-    assert error.member == "payload.bin"
+    assert error.member == "manifest.json"
     assert error.manifest_issues
 
 
@@ -180,7 +183,8 @@ def test_rejects_oversized_regular_member_from_directory_metadata():
     buffer.write(make_package([("manifest.json", valid_manifest()), ("large.bin", b"x")]))
     raw = bytearray(buffer.getvalue())
     filename = b"large.bin"
-    central = raw.find(b"PK\x01\x02" + b"\x14\x00\x14\x00")
+    name_offset = raw.find(filename)
+    central = raw.rfind(b"PK\x01\x02", 0, name_offset)
     assert central >= 0
     name_length = int.from_bytes(raw[central + 28:central + 30], "little")
     assert raw[central + 46:central + 46 + name_length] == filename
@@ -198,14 +202,17 @@ def test_corrupt_member_crc_is_rejected():
         ("manifest.json", valid_manifest()),
         ("payload.bin", b"payload-data"),
     ]))
-    local_header = raw.find(b"PK\x03\x04")
-    name_length = int.from_bytes(raw[local_header + 26:local_header + 28], "little")
-    extra_length = int.from_bytes(raw[local_header + 28:local_header + 30], "little")
-    payload_start = local_header + 30 + name_length + extra_length
-    raw[payload_start] ^= 0x01
+    # Alter the central-directory CRC for payload.bin. The payload remains
+    # decompressible, so zipfile must detect the mismatch when reading to EOF.
+    filename = b"payload.bin"
+    name_offset = raw.find(filename)
+    central = raw.rfind(b"PK\\x01\\x02", 0, name_offset)
+    assert central >= 0
+    assert raw[central + 46:central + 46 + len(filename)] == filename
+    raw[central + 16] ^= 0x01
 
     error = package_error(io.BytesIO(raw), "member_read_failed")
-    assert error.member == "manifest.json"
+    assert error.member == "payload.bin"
 
 
 def test_source_archive_bytes_are_not_modified():
