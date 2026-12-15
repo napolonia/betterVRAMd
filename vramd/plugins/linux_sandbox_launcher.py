@@ -119,6 +119,8 @@ class LinuxBubblewrapPluginLauncher(SandboxedPluginLauncher):
             raise ValueError("policy must be a resolved SandboxPolicy.")
         try:
             context = self._resolver(plugin_id)
+            if not isinstance(context, LinuxPluginLaunchContext):
+                raise LinuxPluginLaunchError("Plugin launch resolver returned an invalid context.")
             environment = dict(context.environment)
             command_factory = lambda fd: self._build_command(plugin_id, policy, context, fd)
             launched = spawn_bubblewrap_plugin(
