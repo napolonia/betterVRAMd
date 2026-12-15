@@ -168,3 +168,18 @@ def test_rejects_symlinked_managed_root(tmp_path: Path):
         discover_installed_plugins(registry, linked)
 
     assert caught.value.code == "unsafe_managed_root"
+
+
+def test_reports_interrupted_uninstall_quarantine_without_deleting_it(tmp_path: Path):
+    root, registry, _installed = setup_registered(tmp_path)
+    quarantine = root / ".bvrplugin-uninstall-sample.plugin-deadbeef"
+    quarantine.mkdir()
+    marker = quarantine / "keep.txt"
+    marker.write_text("manual recovery", encoding="utf-8")
+
+    result = discover_installed_plugins(registry, root)
+
+    assert [(item.name, item.status) for item in result.orphans] == [
+        (quarantine.name, "pending_uninstall")
+    ]
+    assert marker.read_text(encoding="utf-8") == "manual recovery"
