@@ -262,14 +262,23 @@ class ActionAuthorizationService:
     def invoke(self, runtime_service: Any, plugin_id: str, component_id: str,
                action_id: str, arguments: dict[str, Any], context: ActionExecutionContext,
                *, approval_token: str | None = None, timeout: float = 30.0) -> dict[str, Any]:
-        decision = self.request(plugin_id, component_id, action_id, context)
-        if not decision.allowed and not self.consume_once(
-            approval_token or "", plugin_id, component_id, action_id, context
-        ):
-            raise ActionAuthorizationError("Action requires approval in this execution scope.",
-                                           code="action_approval_required")
-        return runtime_service.invoke_action(plugin_id, component_id, action_id,
-                                              arguments, timeout=timeout)
+        self._identity(plugin_id, component_id, action_id)
+        if approval_token is not None:
+            allowed = self.consume_once(
+                approval_token, plugin_id, component_id, action_id, context
+            )
+        else:
+            allowed = self.request(
+                plugin_id, component_id, action_id, context
+            ).allowed
+        if not allowed:
+            raise ActionAuthorizationError(
+                "Action requires approval in this execution scope.",
+                code="action_approval_required",
+            )
+        return runtime_service.invoke_action(
+            plugin_id, component_id, action_id, arguments, timeout=timeout
+        )
 
 
 __all__ = [
