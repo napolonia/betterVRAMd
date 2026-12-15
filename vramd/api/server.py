@@ -17,8 +17,8 @@ import re
 import sys
 import tempfile
 import threading
-import uuid
 import time
+import uuid
 from dataclasses import asdict, is_dataclass
 from enum import Enum
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
