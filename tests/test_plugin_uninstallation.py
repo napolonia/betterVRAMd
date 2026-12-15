@@ -206,3 +206,82 @@ def test_uninstall_never_overwrites_preexisting_quarantine_name(tmp_path: Path, 
     assert package.is_dir()
     assert marker.read_text(encoding="utf-8") == "pre-existing"
     assert registry.get_entry("sample.plugin") is not None
+
+
+def test_uninstall_delete_policy_cleans_config_and_credentials_only_after_registry_commit(tmp_path: Path):
+    root, package, registry = _registered_package(tmp_path)
+
+    class ConfigStore:
+        def __init__(self):
+            self.deleted = []
+        def delete_plugin_config(self, plugin_id):
+            assert registry.get_entry(plugin_id) is None
+            self.deleted.append(plugin_id)
+
+    class CredentialStore:
+        def __init__(self):
+            self.deleted = []
+        def delete_plugin_credentials(self, plugin_id):
+            assert registry.get_entry(plugin_id) is None
+            self.deleted.append(plugin_id)
+            return 2
+
+    config_store = ConfigStore()
+    credential_store = CredentialStore()
+    result = uninstall_plugin(
+        "sample.plugin", root, registry, data_policy="delete",
+        config_store=config_store, credential_store=credential_store,
+    )
+
+    assert result.status == "removed"
+    assert result.configuration_cleanup == "complete"
+    assert result.credentials_cleanup == "complete"
+    assert config_store.deleted == ["sample.plugin"]
+    assert credential_store.deleted == ["sample.plugin"]
+    assert registry.get_entry("sample.plugin") is None
+
+
+def test_uninstall_omitted_policy_retains_data(tmp_path: Path):
+    root, package, registry = _registered_package(tmp_path)
+
+    class MustNotRun:
+        def delete_plugin_config(self, plugin_id):
+            raise AssertionError("configuration must be retained")
+        def delete_plugin_credentials(self, plugin_id):
+            raise AssertionError("credentials must be retained")
+
+    result = uninstall_plugin(
+        "sample.plugin", root, registry,
+        config_store=MustNotRun(), credential_store=MustNotRun(),
+    )
+    assert result.data_policy == "retain"
+    assert result.configuration_cleanup == "retained"
+    assert result.credentials_cleanup == "retained"
+
+
+def test_uninstall_reports_independent_data_cleanup_failures(tmp_path: Path):
+    root, package, registry = _registered_package(tmp_path)
+
+    class FailingStores:
+        def delete_plugin_config(self, plugin_id):
+            raise RuntimeError("configuration failure")
+        def delete_plugin_credentials(self, plugin_id):
+            raise RuntimeError("credential failure")
+
+    result = uninstall_plugin(
+        "sample.plugin", root, registry, data_policy="delete",
+        config_store=FailingStores(), credential_store=FailingStores(),
+    )
+    assert result.status == "removed"
+    assert result.configuration_cleanup == "failed"
+    assert result.credentials_cleanup == "failed"
+    assert registry.get_entry("sample.plugin") is None
+
+
+def test_uninstall_rejects_unknown_data_policy_without_mutation(tmp_path: Path):
+    root, package, registry = _registered_package(tmp_path)
+    with pytest.raises(PluginUninstallError) as caught:
+        uninstall_plugin("sample.plugin", root, registry, data_policy="maybe")
+    assert caught.value.code == "invalid_data_policy"
+    assert package.is_dir()
+    assert registry.get_entry("sample.plugin") is not None
