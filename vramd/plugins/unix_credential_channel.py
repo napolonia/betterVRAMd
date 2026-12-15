@@ -19,7 +19,7 @@ from .credential_channel import (
     CredentialChannelError,
 )
 
-_HANDSHAKE_MAGIC: Final = b"BVRCH1\\x00"
+_HANDSHAKE_MAGIC: Final = b"BVRCH1\x00"
 _LENGTH: Final = struct.Struct("!I")
 _CREDENTIALS: Final = struct.Struct("3i")
 _PLUGIN_ID_CHARS: Final = frozenset("abcdefghijklmnopqrstuvwxyz0123456789._-")
