@@ -6,6 +6,7 @@ import pytest
 
 from vramd.plugins.chat_continuations import (
     ChatContinuationError,
+    ChatContinuationError,
     ChatContinuationStore,
 )
 
