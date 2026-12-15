@@ -271,3 +271,26 @@ def test_active_state_tracks_host_and_clears_after_stop(launch_context):
     assert service.is_active("example.plugin") is True
     service.stop("example.plugin")
     assert service.is_active("example.plugin") is False
+
+
+
+def test_plugin_runtime_toml_settings_are_loaded(tmp_path):
+    from pathlib import Path
+    from vramd.core.config import load_config
+
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(
+        "[plugins]\n"
+        "runtime_enabled = true\n"
+        'data_directory = "' + str(tmp_path / "private-data") + '"\n'
+        'workspace_directory = "' + str(tmp_path / "private-workspaces") + '"\n'
+        'cgroup_root = "' + str(tmp_path / "delegated-cgroup") + '"\n',
+        encoding="utf-8",
+    )
+
+    config = load_config(config_file, include_user_overrides=False)
+
+    assert config.plugin_runtime_enabled is True
+    assert config.plugin_data_directory == tmp_path / "private-data"
+    assert config.plugin_workspace_directory == tmp_path / "private-workspaces"
+    assert config.plugin_cgroup_root == tmp_path / "delegated-cgroup"
