@@ -687,4 +687,4 @@ User-run validation on 2026-12-15: `tests/test_plugin_integration_config.py test
 - `vramd.plugins.runtime.resolve_plugin_launch_spec` uses an application-supplied absolute Python interpreter, validates the installed package root and each path component without following symlinks, and returns an immutable `-I -B` launch specification. It does not create a process or execute code.
 - The future OS launcher must protect the installation tree against replacement between path resolution and process start, and independently enforce the complete Slice 20 sandbox policy. The launch spec is not proof of isolation.
 - Additional runtimes require a separately designed contract. No production process launcher or Windows/Linux sandbox backend is implemented yet.
-- Slice 21 implementation and design reconciliation are complete; user validation is pending. See `docs/P6_IMPLEMENTATION_SLICE_21_TEMP.md`.
+- Slice 21 implementation, design reconciliation, and user validation are complete (84 focused tests passed). See `docs/P6_IMPLEMENTATION_SLICE_21_TEMP.md`.
