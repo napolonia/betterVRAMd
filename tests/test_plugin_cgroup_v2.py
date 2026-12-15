@@ -85,7 +85,7 @@ def test_resource_scope_applies_limits_and_cleans_empty_leaf(tmp_path, monkeypat
     def mkdir_with_fake_cgroup_controls(path, *args, **kwargs):
         result = original_mkdir(path, *args, **kwargs)
         if path.parent == root and path.name.startswith("bettervramd-"):
-            for name in ("memory.max", "pids.max", "cgroup.procs"):
+            for name in ("memory.max", "pids.max", "cgroup.procs", "cgroup.kill"):
                 (path / name).write_text("", encoding="ascii")
         return result
 
@@ -160,8 +160,21 @@ def test_resource_scope_refuses_cleanup_while_processes_remain(tmp_path):
     leaf = tmp_path / "leaf"
     leaf.mkdir()
     (leaf / "cgroup.procs").write_text("1234\n", encoding="ascii")
+    (leaf / "cgroup.kill").write_text("", encoding="ascii")
     fd = os.open(leaf / "cgroup.procs", os.O_WRONLY)
     scope = CgroupV2ResourceScope(path=leaf, _procs_fd=fd)
 
     with pytest.raises(CgroupV2Error, match="processes remain"):
         scope.cleanup()
+
+
+def test_resource_scope_kill_all_uses_kernel_subtree_control(tmp_path):
+    leaf = tmp_path / "leaf"
+    leaf.mkdir()
+    (leaf / "cgroup.procs").write_text("1234\\n", encoding="ascii")
+    (leaf / "cgroup.kill").write_text("", encoding="ascii")
+    scope = CgroupV2ResourceScope(path=leaf, _procs_fd=-1)
+
+    scope.kill_all()
+
+    assert (leaf / "cgroup.kill").read_text(encoding="ascii") == "1"
