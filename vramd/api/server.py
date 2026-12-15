@@ -2780,7 +2780,6 @@ class BetterVRAMdAPI:
                         and is_chat
                         and result.tool_calls
                         and isinstance(state.get("request_id"), int)
-                        and tool_catalog is not None
                     ):
                         conversation_context = (
                             original_context
