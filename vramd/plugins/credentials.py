@@ -52,6 +52,7 @@ class CredentialBackend(Protocol):
     def store(self, plugin_id: str, reference: str, label: str, secret: bytes) -> None: ...
     def retrieve(self, plugin_id: str, reference: str) -> bytes: ...
     def delete(self, plugin_id: str, reference: str) -> bool: ...
+    def delete_plugin(self, plugin_id: str) -> int: ...
 
 
 class PluginCredentialStore:
@@ -167,6 +168,17 @@ class PluginCredentialStore:
             raise
         except Exception:
             raise PluginCredentialError("secure_store_operation_failed", "Credential deletion failed.") from None
+
+    def delete_plugin_credentials(self, plugin_id: str) -> int:
+        """Delete all credentials for a plugin after uninstall commits."""
+        plugin_id = self._validate_plugin_id(plugin_id)
+        self._ensure_available()
+        try:
+            return int(self.backend.delete_plugin(plugin_id))
+        except PluginCredentialError:
+            raise
+        except Exception:
+            raise PluginCredentialError("secure_store_operation_failed", "Plugin credential cleanup failed.") from None
 
     def _ensure_available(self) -> None:
         try:
