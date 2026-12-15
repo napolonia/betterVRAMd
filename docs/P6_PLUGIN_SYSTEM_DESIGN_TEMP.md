@@ -875,7 +875,7 @@ Slice 28 adds the conversation-history persistence foundation for Tool activity.
 **Result:** Slice 28 is implemented and user-validated. The future invocation orchestrator must write lifecycle events around real Tool execution, and the WebUI must render those events with raw results collapsed by default.
 
 
-### Slice 29 implementation update: Tool invocation event orchestration (awaiting validation)
+### Slice 29 reconciliation: Tool invocation event orchestration (user-validated)
 
 - `BetterVRAMdAPI.invoke_plugin_action` now creates a conversation-owned Tool event after the global/chat availability gate passes and before authorization/dispatch.
 - Approval-required actions transition to `awaiting_approval` and return the event ID with the approval request. The plugin is not invoked.
@@ -883,4 +883,7 @@ Slice 28 adds the conversation-history persistence foundation for Tool activity.
 - The event transitions to `running` immediately before the runtime call, then to `completed` with the validated result or `failed` with a safe error record. Plugin-provided failure text is not copied into event history.
 - Event creation and the transition to running are fail-closed: runtime dispatch does not occur if those writes fail. Availability rejection happens before event creation.
 - Added focused tests for approval pause/continuation, successful and failed outcomes, continuation identity/argument binding, runtime exceptions, and event-creation failure.
-- User validation is pending. This slice does not add model tool-call parsing, model-driven planning, a public dispatch route, or UI rendering.
+- User validation on 2026-12-15: `tests/test_plugin_invocation_events.py` — **5 passed in 4.33s**; `tests/test_api_server.py -k "plugin_action_dispatch"` — **1 passed, 193 deselected in 1.32s**. The requested compileall command was not included in the reported results.
+- This slice does not add model tool-call parsing, model-driven planning, a public dispatch route, or UI rendering.
+
+**Result:** Slice 29 is implemented and user-validated. Trusted action dispatch now records its approval and execution lifecycle durably; model-driven invocation/orchestration and user-facing activity/approval UI remain outstanding.
