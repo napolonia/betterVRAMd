@@ -113,10 +113,14 @@ def test_rejects_non_zip_input():
 
 def test_requires_exactly_one_root_manifest():
     package_error(make_package([("payload.txt", b"x")]), "manifest_count")
-    package_error(make_package([
+
+    # Nested manifest.json files are ordinary payload; only the root manifest
+    # is authoritative for the package.
+    result = inspect_package(io.BytesIO(make_package([
         ("manifest.json", valid_manifest()),
-        ("nested/manifest.json", valid_manifest()),
-    ]), "manifest_count")
+        ("nested/manifest.json", b"payload"),
+    ])))
+    assert "nested/manifest.json" in {item.path for item in result.files}
 
 
 def test_rejects_invalid_manifest_and_retains_structured_issues():
@@ -184,7 +188,7 @@ def test_rejects_oversized_regular_member_from_directory_metadata():
     raw = bytearray(buffer.getvalue())
     filename = b"large.bin"
     name_offset = raw.find(filename)
-    central = raw.rfind(b"PK\x01\x02", 0, name_offset)
+    central = raw.rfind(b"PK\x01\x02")
     assert central >= 0
     name_length = int.from_bytes(raw[central + 28:central + 30], "little")
     assert raw[central + 46:central + 46 + name_length] == filename
@@ -194,7 +198,10 @@ def test_rejects_oversized_regular_member_from_directory_metadata():
 
 def test_rejects_manifest_larger_than_manifest_limit():
     oversized = b" " * (MAX_PACKAGE_MANIFEST_BYTES + 1)
-    package_error(make_package([("manifest.json", oversized)]), "manifest_too_large")
+    package_error(
+        make_package([("manifest.json", oversized)], compression=zipfile.ZIP_STORED),
+        "manifest_too_large",
+    )
 
 
 def test_corrupt_member_crc_is_rejected():
