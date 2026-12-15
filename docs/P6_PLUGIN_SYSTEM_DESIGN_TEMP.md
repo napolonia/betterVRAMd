@@ -539,3 +539,15 @@ User-run validation on 2026-12-15: `tests/test_plugin_rpc.py` — **21 passed in
 
 This slice defines and tests message framing only. It does not launch or supervise plugin processes, execute installed package code, implement sandbox enforcement, or define lifecycle/discovery methods, multiplexing, cancellation, heartbeat, or action invocation. The process-boundary and lifecycle implementation remains outstanding, and sandbox enforcement remains a prerequisite to launching third-party plugin code.
 
+
+
+## Slice 11 reconciliation — 2026-12-15
+
+Slice 11 adds an application-owned plugin lifecycle host contract in `vramd.plugins.host`. A `PluginProcessHost` supervises one plugin connection, negotiates protocol version 1 using JSON-RPC `initialize`, sends `initialized`, observes child exit, and performs bounded graceful shutdown followed by terminate/kill escalation. Lifecycle states distinguish stopped, starting, running, stopping, exited, and failed. Unexpected exits do not trigger automatic restarts.
+
+The security boundary is intentionally fail-closed: startup requires an explicitly injected `SandboxedPluginLauncher`. This slice supplies only the abstract launcher contract and fake process connections for tests; it does not supply a concrete OS process launcher, resolve package entrypoints, or execute installed plugin code. A production launcher must not be added until application sandbox enforcement and the plugin runtime-entrypoint contract are designed and implemented. The process connection adapter must use Slice 10 framing, keep stdout protocol-only, separate/drain stderr, and enforce bounded transport operations.
+
+User-run validation on 2026-12-15: `tests/test_plugin_host.py` — **15 passed in 0.09s**. Validation exposed a cleanup omission on the unreaped-child path; the host now closes its local transport handles while retaining the failed state and raising `PluginShutdownError`.
+
+Slice 11 establishes lifecycle orchestration only. Process creation, sandbox enforcement, manifest runtime entrypoints, stderr capture policy, heartbeat, concurrent request routing, component discovery, and Tool invocation remain future work.
+
