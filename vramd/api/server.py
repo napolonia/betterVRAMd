@@ -1141,16 +1141,11 @@ class BetterVRAMdAPI:
             )
         # The event's conversation, action identity, and arguments are the
         # only source of execution data. The browser supplies no such fields.
-        event = None
-        conversation_id = None
-        # Event IDs are globally unique, but lookup is intentionally scoped
-        # through a bounded scan of conversations is not available here.
-        # The caller supplies only the event ID, so resolve via the dedicated
-        # database event lookup.
         try:
             event = database.get_tool_event(tool_event_id)
-        except (AttributeError, ConversationNotFoundError):
+        except ConversationNotFoundError:
             event = None
+        conversation_id = None
         if not isinstance(event, dict):
             raise ActionAuthorizationError(
                 "Pending Tool event was not found.", code="tool_event_not_found"
@@ -1210,16 +1205,38 @@ class BetterVRAMdAPI:
             self.plugin_action_authorization.remember_for_context(
                 request_id, plugin_id, component_id, action_id, context
             )
-        outcome = self.invoke_plugin_action(
-            plugin_id,
-            component_id,
-            action_id,
-            arguments,
-            context,
-            approval_token=approval_token,
-            tool_event_id=tool_event_id,
-            request_id=event.get("request_id"),
-        )
+        try:
+            outcome = self.invoke_plugin_action(
+                plugin_id,
+                component_id,
+                action_id,
+                arguments,
+                context,
+                approval_token=approval_token,
+                tool_event_id=tool_event_id,
+                request_id=event.get("request_id"),
+            )
+        except ActionAuthorizationError as exc:
+            # Availability can change between the preflight and the trusted
+            # invocation gate. Do not leave an unresolvable approval event.
+            try:
+                current_event = database.get_tool_event(tool_event_id)
+                if current_event.get("status") == "awaiting_approval":
+                    database.update_tool_event(
+                        conversation_id,
+                        tool_event_id,
+                        "failed",
+                        error={
+                            "code": exc.code[:128],
+                            "message": "Approved Tool action could not be continued.",
+                        },
+                    )
+            except Exception:
+                logger.exception(
+                    "Could not close Tool event %s after approval continuation failure.",
+                    tool_event_id,
+                )
+            raise
         updated_event = next(
             (
                 item for item in database.get_conversation(conversation_id).get("tool_events", [])
