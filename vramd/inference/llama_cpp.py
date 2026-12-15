@@ -28,6 +28,7 @@ from vramd.inference.base import (
     InferenceCancelledError,
     InferenceRequestError,
     InferenceResult,
+    InferenceToolCall,
     InferenceTimeoutError,
 )
 from vramd.worker.ipc import (
@@ -317,6 +318,7 @@ class LlamaCppBackend(InferenceBackend):
         on_event: Callable[[str, str], None] | None = None,
         request_tag: int | None = None,
         on_diagnostic: Callable[[dict], None] | None = None,
+        tools: Sequence[Mapping[str, object]] | None = None,
     ) -> InferenceResult:
         """Format structured messages and trim whole old turns to fit context."""
         if on_diagnostic is not None and not callable(on_diagnostic):
@@ -384,6 +386,7 @@ class LlamaCppBackend(InferenceBackend):
                 on_event=on_event,
                 request_tag=request_tag,
                 on_diagnostic=on_diagnostic,
+                tools=tools,
             )
 
         if on_diagnostic is not None:
@@ -484,7 +487,7 @@ class LlamaCppBackend(InferenceBackend):
                 )
 
             if len(tokens) + max_tokens <= self.config.context_size:
-                if thinking is not None or reasoning_channel:
+                if thinking is not None or reasoning_channel or tools:
                     return self._generate_chat_completion(
                         active_messages,
                         thinking=thinking,
@@ -498,6 +501,7 @@ class LlamaCppBackend(InferenceBackend):
                         on_token=on_token,
                         on_event=on_event,
                         request_tag=request_tag,
+                        tools=tools,
                     )
                 generation_options = {
                     "max_tokens": max_tokens,
@@ -527,6 +531,36 @@ class LlamaCppBackend(InferenceBackend):
                 )
             turns.pop(0)
 
+    @staticmethod
+    def _parse_tool_calls(raw_calls: object) -> tuple[InferenceToolCall, ...]:
+        if raw_calls is None:
+            return ()
+        if not isinstance(raw_calls, list) or len(raw_calls) > 16:
+            raise InferenceRequestError("llama.cpp returned an invalid Tool-call list.")
+        parsed = []
+        for raw in raw_calls:
+            if not isinstance(raw, Mapping) or raw.get("type", "function") != "function":
+                raise InferenceRequestError("llama.cpp returned an unsupported Tool-call entry.")
+            function = raw.get("function")
+            if not isinstance(function, Mapping):
+                raise InferenceRequestError("llama.cpp returned an invalid Tool-call function.")
+            call_id = raw.get("id")
+            name = function.get("name")
+            arguments_text = function.get("arguments")
+            if (
+                not isinstance(call_id, str)
+                or not isinstance(name, str)
+                or not isinstance(arguments_text, str)
+                or len(arguments_text.encode("utf-8")) > 256 * 1024
+            ):
+                raise InferenceRequestError("llama.cpp returned incomplete or oversized Tool-call data.")
+            try:
+                arguments = json.loads(arguments_text, parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value)))
+                parsed.append(InferenceToolCall(id=call_id, name=name, arguments=arguments))
+            except (json.JSONDecodeError, TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
+                raise InferenceRequestError("llama.cpp returned invalid Tool-call arguments.") from exc
+        return tuple(parsed)
+
     def _generate_chat_completion(
         self,
         messages: Sequence[Mapping[str, object]],
@@ -543,6 +577,7 @@ class LlamaCppBackend(InferenceBackend):
         on_event: Callable[[str, str], None] | None,
         request_tag: int | None = None,
         on_diagnostic: Callable[[dict], None] | None = None,
+        tools: Sequence[Mapping[str, object]] | None = None,
     ) -> InferenceResult:
         """Use llama.cpp's native chat parser for explicit or template-provided reasoning channels."""
         payload = {
@@ -561,6 +596,9 @@ class LlamaCppBackend(InferenceBackend):
         reasoning_allowed = reasoning_channel and thinking is not False
         if stop:
             payload["stop"] = list(stop)
+        if tools:
+            payload["tools"] = [dict(item) for item in tools]
+            payload["tool_choice"] = "auto"
 
         state = {
             "buffer": "",
@@ -570,6 +608,7 @@ class LlamaCppBackend(InferenceBackend):
             "prompt_tokens": None,
             "completion_tokens": None,
             "generation_tokens_per_second": None,
+            "tool_calls": {},
         }
 
         def emit(channel: str, value: str) -> None:
@@ -630,7 +669,8 @@ class LlamaCppBackend(InferenceBackend):
                         state["completion_tokens"] = completion_count
                 timings = event_data.get("timings")
                 if isinstance(timings, dict):
-                    generation_rate = timings.get("predicted_per_second")
+                    raw_tool_calls = message.get("tool_calls", [])
+            generation_rate = timings.get("predicted_per_second")
                     if (
                         isinstance(generation_rate, (int, float))
                         and not isinstance(generation_rate, bool)
@@ -652,6 +692,35 @@ class LlamaCppBackend(InferenceBackend):
                     if isinstance(content, str) and content:
                         state["text"] += content
                         emit("content", content)
+                    tool_deltas = delta.get("tool_calls")
+                    if isinstance(tool_deltas, list):
+                        for tool_delta in tool_deltas:
+                            if not isinstance(tool_delta, dict):
+                                raise InferenceRequestError("llama.cpp emitted an invalid Tool-call delta.")
+                            index = tool_delta.get("index")
+                            if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < 16:
+                                raise InferenceRequestError("llama.cpp emitted an invalid Tool-call index.")
+                            accumulated = state["tool_calls"].setdefault(
+                                index, {"id": "", "type": "function", "name": "", "arguments": ""}
+                            )
+                            call_id = tool_delta.get("id")
+                            if isinstance(call_id, str) and call_id:
+                                if accumulated["id"] and accumulated["id"] != call_id:
+                                    raise InferenceRequestError("llama.cpp changed a Tool-call ID mid-stream.")
+                                accumulated["id"] = call_id
+                            call_type = tool_delta.get("type")
+                            if call_type is not None and call_type != "function":
+                                raise InferenceRequestError("llama.cpp emitted an unsupported Tool-call type.")
+                            function_delta = tool_delta.get("function")
+                            if isinstance(function_delta, dict):
+                                name_part = function_delta.get("name")
+                                args_part = function_delta.get("arguments")
+                                if isinstance(name_part, str):
+                                    accumulated["name"] += name_part
+                                if isinstance(args_part, str):
+                                    accumulated["arguments"] += args_part
+                                    if len(accumulated["arguments"].encode("utf-8")) > 256 * 1024:
+                                        raise InferenceRequestError("Tool-call arguments exceed the 256 KiB limit.")
                 finish_reason = choice.get("finish_reason")
                 if isinstance(finish_reason, str):
                     state["finish_reason"] = finish_reason
@@ -675,6 +744,7 @@ class LlamaCppBackend(InferenceBackend):
             prompt_tokens = state["prompt_tokens"]
             completion_tokens = state["completion_tokens"]
             generation_rate = state["generation_tokens_per_second"]
+            raw_tool_calls = [state["tool_calls"][index] for index in sorted(state["tool_calls"])]
         else:
             request_options = {"request_tag": request_tag}
             if on_diagnostic is not None:
@@ -735,6 +805,9 @@ class LlamaCppBackend(InferenceBackend):
             ):
                 generation_rate = None
 
+        parsed_tool_calls = self._parse_tool_calls(raw_tool_calls)
+        if parsed_tool_calls and not tools:
+            raise InferenceRequestError("llama.cpp returned Tool calls when no Tools were supplied.")
         return InferenceResult(
             text=text,
             prompt_tokens=prompt_tokens,
@@ -742,6 +815,7 @@ class LlamaCppBackend(InferenceBackend):
             finish_reason=finish_reason,
             reasoning_text=reasoning_text,
             generation_tokens_per_second=generation_rate,
+            tool_calls=parsed_tool_calls,
         )
 
     def _generate_multimodal_messages(
@@ -760,6 +834,7 @@ class LlamaCppBackend(InferenceBackend):
         on_event: Callable[[str, str], None] | None,
         request_tag: int | None = None,
         on_diagnostic: Callable[[dict], None] | None = None,
+        tools: Sequence[Mapping[str, object]] | None = None,
     ) -> InferenceResult:
         """Submit image-bearing messages through llama.cpp's streaming chat route."""
         if not self.is_ready():
@@ -839,6 +914,7 @@ class LlamaCppBackend(InferenceBackend):
             on_event=on_event,
             request_tag=request_tag,
             on_diagnostic=on_diagnostic,
+            tools=tools,
         )
         if on_event is None and on_token is not None and result.text:
             on_token(result.text)
