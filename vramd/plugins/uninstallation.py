@@ -118,7 +118,7 @@ def uninstall_plugin(
         if data_policy == "delete":
             if config_store is not None:
                 try:
-                    config_store.delete_plugin_config(plugin_id)
+                    config_store._delete_plugin_config_after_uninstall(plugin_id)
                 except PluginConfigError:
                     config_result = "failed"
                 except Exception:
@@ -127,7 +127,7 @@ def uninstall_plugin(
                 config_result = "pending"
             if credential_store is not None:
                 try:
-                    credential_store.delete_plugin_credentials(plugin_id)
+                    credential_store._delete_plugin_credentials_after_uninstall(plugin_id)
                 except PluginCredentialError:
                     credentials_result = "failed"
                 except Exception:
