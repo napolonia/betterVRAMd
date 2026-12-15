@@ -748,6 +748,12 @@ The standalone seccomp enforcement primitive is now user-validated alongside the
 - Added real subprocess tests for successful peer authentication/delivery and rejection of wrong PID or plugin identity. User validation is pending.
 - This is a transport primitive only. It is not yet integrated with Bubblewrap descriptor preservation, a concrete launcher, the process host's plugin PID identity, or the complete launch transaction. No plugin code can be started through it yet.
 
+### Slice 23 implementation update: Linux Bubblewrap rlimits (awaiting validation)
+
+- Bubblewrap command construction now emits `--rlimit-cpu` and `--rlimit-nofile` when `SandboxResourceLimits.cpu_seconds` and `open_files` are configured. These limits are applied before the trusted bootstrap and therefore before plugin code.
+- `memory_bytes` and `process_count` remain fail-closed until delegated cgroup v2 enforcement is implemented. We intentionally do not map memory to `RLIMIT_AS` (virtual address space, not a reliable memory cap) or process count to `RLIMIT_NPROC` (per-UID rather than per-plugin).
+- Builder tests cover both supported rlimits and explicit rejection of cgroup-dependent limits. User validation is pending.
+
 ### Slice 23 implementation update: trusted Linux sandbox bootstrap (awaiting validation)
 
 - Added `vramd/plugins/sandbox_bootstrap.py` with `build_sandbox_bootstrap_argv`. The generated trusted Python `-I -B -c` bootstrap reconstructs the resolved sandbox policy, applies Landlock first and seccomp second, then announces the inherited private credential socket and executes the plugin entrypoint in-process using `runpy`. This avoids requiring a post-seccomp `execve` when process execution is denied.
