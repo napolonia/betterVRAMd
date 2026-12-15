@@ -88,8 +88,14 @@ def build_bubblewrap_command(
     if any((policy.system_information, policy.device_access, policy.clipboard_access, policy.desktop_automation)):
         raise BubblewrapError("Requested system/device/clipboard/desktop capabilities are not supported by this Linux namespace builder.")
     limits = policy.resource_limits
-    if any(value is not None for value in (limits.memory_bytes, limits.process_count, limits.open_files, limits.cpu_seconds)):
-        raise BubblewrapError("Configured resource limits are not yet enforced by this Linux namespace builder.")
+    # Bubblewrap applies these rlimits to the sandbox process before executing
+    # the trusted bootstrap. Memory and process-count caps need cgroup v2:
+    # RLIMIT_AS is virtual address space, not a reliable memory cap, and
+    # RLIMIT_NPROC is per-UID rather than per-plugin.
+    if limits.memory_bytes is not None or limits.process_count is not None:
+        raise BubblewrapError(
+            "Memory and process-count limits require delegated cgroup v2 enforcement and are not yet supported."
+        )
     executable = Path(bubblewrap_executable)
     if not executable.is_absolute():
         raise BubblewrapError("Bubblewrap executable must be an absolute path.")
@@ -188,6 +194,10 @@ def build_bubblewrap_command(
     ]
     if not policy.network_access:
         args.append("--unshare-net")
+    if limits.cpu_seconds is not None:
+        args.extend(("--rlimit-cpu", str(limits.cpu_seconds)))
+    if limits.open_files is not None:
+        args.extend(("--rlimit-nofile", str(limits.open_files)))
     if credential_fd is not None:
         # The launcher must pass this exact descriptor to Bubblewrap with
         # subprocess pass_fds. Bubblewrap then preserves it into the sandbox.
