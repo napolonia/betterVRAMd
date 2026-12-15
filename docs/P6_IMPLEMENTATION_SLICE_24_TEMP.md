@@ -93,7 +93,7 @@ The runtime resolver therefore:
 - retains the original absolute interpreter path in the launch specification;
 - requires both the preserved path and its resolved target to be contained by configured runtime roots.
 
-The Bubblewrap runtime mounts must include both the venv root and the base interpreter's runtime root when they differ. This is path-resolution hardening and unit coverage, not yet proof that the full enabled application runtime starts successfully under the user's WSL environment.
+The Bubblewrap runtime mounts must include both the venv root and the base interpreter's runtime root when they differ. Added a real Linux acceptance test that constructs `PluginRuntimeService.from_application`, starts a registry-installed plugin through Bubblewrap, verifies the plugin sees the application's `sys.prefix`, completes the JSON-RPC handshake, and stops cleanly. The test is now the enabled-mode application acceptance gate and must be run on the target WSL environment.
 
 ### 6. Documentation reconciliation
 
@@ -146,5 +146,5 @@ Also run syntax checks:
 - [ ] Runtime service and host lifecycle tests pass.\n- [ ] Virtual-environment interpreter path and runtime-root containment tests pass.
 - [ ] Runtime API route and active-package-mutation guard tests pass.
 - [ ] Config parsing/default tests pass.
-- [ ] Existing real Bubblewrap acceptance tests remain green.
+- [ ] Existing real Bubblewrap acceptance tests remain green.\n- [ ] Enabled application runtime starts, handshakes, verifies venv `sys.prefix`, and stops cleanly on WSL.
 - [ ] Review runtime startup/shutdown behavior on the target WSL environment before enabling `plugins.runtime_enabled`.
