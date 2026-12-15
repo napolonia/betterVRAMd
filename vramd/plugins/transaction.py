@@ -82,8 +82,24 @@ def install_and_register(
             registration_error=exc,
         ) from exc
 
+    if installation.plugin_id != plugin_id or installation.plugin_version != plugin["version"]:
+        try:
+            _rollback_installation(installation.install_dir, identity)
+        except Exception as rollback_error:
+            raise PluginInstallTransactionError(
+                "rollback_failed",
+                f"Package changed between inspection and installation, and rollback failed: {rollback_error}",
+                plugin_id=installation.plugin_id,
+                rollback_error=rollback_error,
+            ) from rollback_error
+        raise PluginInstallTransactionError(
+            "source_changed",
+            "Package identity or version changed between inspection and installation; the new directory was rolled back.",
+            plugin_id=installation.plugin_id,
+        )
+
     try:
-        entry = registry.register_installation(plugin_id, installation.plugin_version)
+        entry = registry.register_installation(installation.plugin_id, installation.plugin_version)
     except Exception as registration_error:
         try:
             _rollback_installation(installation.install_dir, identity)
