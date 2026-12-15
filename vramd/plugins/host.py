@@ -65,6 +65,11 @@ class PluginProcessConnection(Protocol):
         """Send one JSON-RPC notification."""
         ...
 
+    @property
+    def credential_channel(self) -> PrivatePluginCredentialChannel | None:
+        """Launcher-created process-bound channel, if the sandbox provides one."""
+        ...
+
     def poll(self) -> int | None:
         """Return the process exit code, or None while it is running."""
         ...
