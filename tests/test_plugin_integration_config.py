@@ -14,6 +14,7 @@ from vramd.plugins.integration_config import (
     IntegrationConfigStore,
 )
 from vramd.plugins.integrations import (
+    IntegrationError,
     IntegrationInUseError,
     IntegrationInstanceRef,
 )
