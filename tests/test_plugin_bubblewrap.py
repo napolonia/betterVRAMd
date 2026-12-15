@@ -209,3 +209,30 @@ def test_bubblewrap_rejects_invalid_credential_descriptor(tmp_path, descriptor):
             credential_fd=descriptor,
         )
 
+def test_bubblewrap_runs_trusted_sandbox_bootstrap_before_plugin_entrypoint(tmp_path):
+    from vramd.plugins.sandbox_bootstrap import build_sandbox_bootstrap_argv
+
+    runtime, package, data, workspace, policy, launch = _fixture(tmp_path)
+    app_package = tmp_path / "application" / "vramd"
+    app_package.mkdir(parents=True)
+    bootstrap_policy = SandboxPolicy(
+        filesystem=policy.filesystem + (
+            FilesystemGrant(str(app_package), FilesystemAccess.READ_ONLY),
+        )
+    )
+    bootstrap = build_sandbox_bootstrap_argv(
+        launch, bootstrap_policy, application_package=app_package,
+        runtime_roots=(runtime,), plugin_id="example.plugin", credential_fd=9,
+    )
+    command = build_bubblewrap_command(
+        "/usr/bin/bwrap", launch, bootstrap_policy, runtime_roots=(runtime,),
+        plugin_package=package, plugin_data=data, plugin_workspace=workspace,
+        credential_fd=9, bootstrap_argv=bootstrap,
+    )
+    separator = command.index("--")
+    assert command[separator + 1:separator + 4] == (launch.executable, "-I", "-B")
+    assert command[separator + 4] == "-c"
+    assert "apply_landlock_policy(policy)" in command[separator + 5]
+    assert "apply_seccomp_policy(policy)" in command[separator + 5]
+    assert command[separator + 8] == launch.entrypoint
+
