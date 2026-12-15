@@ -668,11 +668,10 @@
             <button class="button primary" type="submit">Install plugin</button>
           </form>
           <details class="toolbox-fixture-help">
-            <summary>Build the local mock test package</summary>
-            <p class="muted compact">From the repository root, create a package from the harmless development fixture:</p>
-            <pre><code>cd ~/projects/betterVRAMd
-.venv/bin/python -m zipfile -c /tmp/mock-test-tool.bvrplugin examples/mock_test_tool/manifest.json examples/mock_test_tool/plugin.py</code></pre>
-            <p class="muted compact">Then select <code>/tmp/mock-test-tool.bvrplugin</code> above. The fixture has no network, filesystem, credential, or model operations.</p>
+            <summary>Install the local mock test fixture</summary>
+            <p class="muted compact">With the API running, use the repository helper to build and install the harmless fixture through the same validated package endpoint:</p>
+            <pre><code>.venv/bin/python scripts/install_mock_test_tool.py</code></pre>
+            <p class="muted compact">Then refresh this page. Alternatively, upload any validated <code>.bvrplugin</code> package above. The fixture has no network, filesystem, credential, or model operations.</p>
           </details>
         </section>
 
