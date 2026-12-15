@@ -1,6 +1,6 @@
 # P6 Implementation Slice 02 — Plugin Package Container and Inspection
 
-**Status:** In progress — Steps 1–7 complete; focused package-inspection tests added, user-run validation pending  
+**Status:** Implementation and focused validation complete; ready for design reconciliation  
 **Branch:** `vmm-sleep-wake`  
 **Created:** 2026-12-14  
 **Predecessor:** `docs/P6_IMPLEMENTATION_SLICE_01_TEMP.md` (complete)
@@ -93,39 +93,36 @@ The first implementation step defines the following public contract before archi
 
 Exact internal helpers and error-code enumeration will be settled alongside the first parser implementation, without changing the public result shape unless a concrete safety issue requires it.
 
-## 6.2 Step 1 completion
+### 6.2 Step 1 completion
 
 - ZIP-based `.bvrplugin` format confirmed by the user on 2026-12-14.
 - Public inspection API and immutable result/inventory contract documented.
 - No Python implementation or tests added in this step.
 
-## 6.3 Step 2 completion
+### 6.3 Step 2 completion
 
 - Added `vramd/plugins/package.py` with `PackageInspectionError`, `PackageFile`, and `PackageInspectionResult`.
 - Exported the three public contract types from `vramd.plugins`.
 - Error instances retain a stable code, optional member name, and structured manifest issues.
 - Inventory entries and inspection result use frozen, slotted dataclasses.
 - No ZIP parsing, source handling, extraction, or execution was added.
-- Tests were not added in this contract-only step.
 
-## 6.4 Step 3 completion
+### 6.4 Step 3 completion
 
 - Added the private `_open_package_source` context manager in `vramd/plugins/package.py`.
 - Filesystem paths are opened in binary read-only mode and closed by the helper.
 - Caller-provided streams must be readable, seekable, and binary; the helper seeks to offset zero and restores the original position.
 - Caller-provided streams remain open. Errors from the consumer are not reclassified as source-open errors.
-- No ZIP parsing, extraction, manifest reading, or public `inspect_package` function has been added yet.
-- No tests were added in this small input-handling step; it is ready for focused tests alongside the public inspection function.
 
-## 6.5 Step 4 completion
+### 6.5 Step 4 completion
 
 - Centralized initial archive limits in `vramd/plugins/package.py`: 256 entries (including directory entries), 16 MiB per file, 64 MiB total uncompressed data, 256 KiB manifest (reusing `MAX_MANIFEST_BYTES` from Slice 01), and a maximum 100:1 compression ratio.
 - Limited initial compression support to ZIP_STORED and ZIP_DEFLATED.
 - Defined portable member-path limits: 1,024 characters overall and 255 characters per segment.
 - Added the pure `_normalize_member_path` helper. It rejects absolute/backslash paths, control characters, empty/dot/dot-dot segments, Windows-invalid characters and reserved device names, trailing dot/space, and overlong names. It normalizes accepted names to Unicode NFC. Directory entries may have one trailing slash; regular files may not.
-- Duplicate detection is to use the normalized path's Unicode `casefold()` form during archive inspection.
-- No ZIP archive is opened or parsed in this step. No tests were added or run.
-## 6.6 Step 5 completion
+- Duplicate detection uses the normalized path's Unicode `casefold()` form during archive inspection.
+
+### 6.6 Step 5 completion
 
 - Added `_validate_zip_directory(stream)` to open ZIP archives in read-only mode and inspect central-directory metadata without reading member payloads or extracting files.
 - Rejects invalid ZIP archives, archives over the compressed-size limit, excessive entry counts, encrypted entries, unsupported compression methods, invalid sizes, symlinks/special file types, and inconsistent directory metadata.
@@ -134,9 +131,8 @@ Exact internal helpers and error-code enumeration will be settled alongside the 
 - Requires exactly one regular file named `manifest.json` at the archive root.
 - Rejects file/directory prefix conflicts that cannot be represented consistently on common filesystems.
 - Added a separate 64 MiB compressed archive-size limit.
-- This step does not read or CRC-check payload data, parse the manifest, construct the final inventory, or expose a public `inspect_package` function. Those belong to the next step.
-- No tests were added or run in this implementation step.
-## 6.7 Step 6 completion
+
+### 6.7 Step 6 completion
 
 - Added `_read_and_validate_members()` to read every regular archive member in bounded 64 KiB chunks without extracting it.
 - Every regular member is read to EOF. Python's ZIP reader verifies the member CRC; read/decompression/CRC failures are wrapped as `PackageInspectionError` with the offending member.
@@ -147,7 +143,7 @@ Exact internal helpers and error-code enumeration will be settled alongside the 
 - Inventory includes regular files only and is sorted by normalized path. Each entry retains normalized path, uncompressed size and CRC-32.
 - Exported `inspect_package` from `vramd.plugins`.
 - Inspection remains read-only and non-extracting. It does not import, execute, install, or activate package contents.
-- No focused tests were added or run in this implementation step; test coverage is the next step.
+
 ## 7. Test plan
 
 - Valid minimal package and valid package with nested payload files.
@@ -163,11 +159,16 @@ Exact internal helpers and error-code enumeration will be settled alongside the 
 - Deterministic inventory ordering and stable structured errors.
 - Existing Slice 01 manifest and catalog tests remain green.
 
-## 7.1 Step 7 implementation
+### 7.1 Step 7 implementation and validation
 
 - Added `tests/test_plugin_package.py` with focused coverage for valid path/stream inspection, deterministic inventory, stream ownership and position restoration, invalid ZIP data, missing/root-only manifest rules, structured manifest errors, unsafe and normalized duplicate paths, file/directory conflicts, oversized members/manifests, CRC corruption, and source immutability.
-- Tests are committed but have not yet been run in the user's local environment. The oversized-member test patches central-directory metadata so the limit can be checked without constructing a large payload.
-- This step adds tests only; no production implementation changes were made.
+- Corrected test fixtures to match the package contract: only the root `manifest.json` is authoritative; nested files named `manifest.json` are payload. Metadata-corruption fixtures target the central-directory record, and the oversized-manifest fixture isolates the manifest-size limit.
+- User-run validation passed:
+  ```
+  .venv/bin/python -m pytest tests/test_plugin_package.py tests/test_plugin_manifest.py tests/test_plugin_catalog.py -q
+  68 passed in 0.30s
+  ```
+- No production implementation changes were required during fixture repair.
 
 ## 8. Completion checklist
 
@@ -177,7 +178,7 @@ Exact internal helpers and error-code enumeration will be settled alongside the 
 - [x] Implement safe package inspection without extraction.
 - [x] Reuse Slice 01 manifest parser and validator.
 - [x] Add focused package-inspection tests.
-- [ ] Run package, manifest and catalog test suites.
+- [x] Run package, manifest and catalog test suites (68 passed).
 - [ ] Review the result against the master P6 design and reconcile completed work.
 
 ## 9. Deferred decisions
@@ -194,8 +195,9 @@ Exact internal helpers and error-code enumeration will be settled alongside the 
 
 - 2026-12-14: Created after Slice 01 passed final user-run validation (44 tests). Proposed ZIP-based `.bvrplugin` container and non-extracting safe inspection as the next narrow implementation slice. No package installation or execution is included.
 - 2026-12-14: User confirmed ZIP-based `.bvrplugin`. Step 1 completed as a documentation-only contract definition for `inspect_package`, immutable result/inventory types, and structured package errors. Parser implementation is deferred to the next step.
-- 2026-12-14: Step 2 implemented the package error/result/inventory data structures in `vramd/plugins/package.py` and exported them from the package. ZIP parsing remains deferred.
-- 2026-12-14: Step 3 added read-only path opening and caller-owned binary stream validation/position preservation via a private context manager. ZIP parsing remains deferred.
-- 2026-12-14: Step 4 centralized initial ZIP safety limits and compression policy, and added pure portable path normalization/validation. Archive parsing remains deferred.
-- 2026-12-14: Step 5 added read-only ZIP central-directory inspection and metadata safety checks. Member payload reads, CRC validation and manifest parsing remain deferred.
-- 2026-12-15: Step 6 implemented bounded member reads, CRC/data-integrity verification, Slice 01 manifest parsing, deterministic inventory creation, and the public `inspect_package` API. Focused tests remained pending.\n- 2026-12-15: Step 7 added `tests/test_plugin_package.py` covering valid inspection, source ownership, malformed archives/manifests, unsafe paths, duplicates, size limits, CRC corruption, and source immutability. User-run test validation remains pending.
+- 2026-12-14: Step 2 implemented the package error/result/inventory data structures in `vramd/plugins/package.py` and exported them from the package.
+- 2026-12-14: Step 3 added read-only path opening and caller-owned binary stream validation/position preservation via a private context manager.
+- 2026-12-14: Step 4 centralized initial ZIP safety limits and compression policy, and added pure portable path normalization/validation.
+- 2026-12-14: Step 5 added read-only ZIP central-directory inspection and metadata safety checks.
+- 2026-12-15: Step 6 implemented bounded member reads, CRC/data-integrity verification, Slice 01 manifest parsing, deterministic inventory creation, and the public `inspect_package` API.
+- 2026-12-15: Step 7 added focused package-inspection tests and completed user-run validation: 68 package, manifest, and catalog tests passed.
