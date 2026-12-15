@@ -33,7 +33,6 @@ class LinuxSandboxCapabilities:
     cgroup2_controllers: tuple[str, ...]
     failure_code: str | None = None
     namespace_error: str | None = None
-    namespace_error: str | None = None
 
     @property
     def ready_for_backend(self) -> bool:
@@ -126,6 +125,12 @@ def _probe_bubblewrap(executable: Path, *, timeout: float) -> tuple[str, bool, s
         "--unshare-net",
         "--disable-userns",
         "--ro-bind", "/usr", "/usr",
+        # /usr/bin/true is dynamically linked on common distributions. Its
+        # ELF interpreter and shared libraries live under /lib and /lib64;
+        # without these mounts execve reports ENOENT even though the binary
+        # itself is present. /lib64 is optional on usr-merged systems.
+        "--ro-bind", "/lib", "/lib",
+        "--ro-bind-try", "/lib64", "/lib64",
         "--proc", "/proc",
         "--dev", "/dev",
         "--",
@@ -142,8 +147,9 @@ def _probe_bubblewrap(executable: Path, *, timeout: float) -> tuple[str, bool, s
             close_fds=True,
             check=False,
         )
-    except (OSError, subprocess.SubprocessError):
-        return version, False
+    except (OSError, subprocess.SubprocessError) as exc:
+        diagnostic = f"Bubblewrap namespace probe could not run: {type(exc).__name__}."
+        return version, False, diagnostic
     if result.returncode == 0:
         return version, True, None
     # Keep only a bounded diagnostic from the trusted Bubblewrap executable.
