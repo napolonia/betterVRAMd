@@ -15,20 +15,20 @@ class LinuxSecretServiceBackend:
     def _connection(self):
         try:
             import secretstorage
-        except ImportError as exc:
+        except ImportError:
             raise PluginCredentialError(
                 "secure_store_dependency_missing",
                 "Linux credential support requires the optional Secret Service dependency.",
-            ) from exc
+            ) from None
         try:
             connection = secretstorage.dbus_init()
             secretstorage.check_service_availability(connection)
             return secretstorage, connection
-        except Exception as exc:
+        except Exception:
             raise PluginCredentialError(
                 "secure_store_unavailable",
                 "No available Secret Service provider was found.",
-            ) from exc
+            ) from None
 
     def status(self) -> CredentialStatus:
         try:
@@ -45,7 +45,7 @@ class LinuxSecretServiceBackend:
         except PluginCredentialError:
             raise
         except Exception as exc:
-            raise PluginCredentialError("secure_store_unavailable", "Native Secret Service is unavailable.") from exc
+            raise PluginCredentialError("secure_store_unavailable", "Native Secret Service is unavailable.") from None
 
     @staticmethod
     def _attributes(plugin_id: str, reference: str) -> dict[str, str]:
