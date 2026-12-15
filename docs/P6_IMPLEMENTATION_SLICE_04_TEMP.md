@@ -1,6 +1,6 @@
 # P6 Implementation Slice 04 — Installed Plugin Registry and Transactional Installation
 
-**Status:** Contract proposal; implementation not started  
+**Status:** Contract agreed; implementation not started  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** `docs/P6_IMPLEMENTATION_SLICE_03_TEMP.md` (complete and reconciled)  
 **Master design:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -58,9 +58,15 @@ The registry must not persist plugin-provided permission grants, credentials, ru
 
 ### 3.3 Storage
 
-**Proposal:** keep the registry as an application-owned JSON file in the user's configuration directory, separate from plugin payloads and the managed plugin data directory. Reuse the existing platform configuration convention where practical, but do not preserve the old catalog schema or its dormant permission semantics merely for compatibility.
+**Accepted storage contract:** keep the registry as an application-owned JSON file in the user's configuration directory, separate from plugin payloads and the managed plugin data directory.
 
-The exact filename, schema version, and migration policy will be settled before implementation. Existing catalog data must not be silently interpreted as installed-plugin records.
+- Linux: `$XDG_CONFIG_HOME/bettervramd/installed_plugins.json`, falling back to `~/.config/bettervramd/installed_plugins.json`.
+- Windows: `%APPDATA%/betterVRAMd/installed_plugins.json`, falling back to `~/AppData/Roaming/betterVRAMd/installed_plugins.json`.
+- The current placeholder catalog uses `plugins.json`; the new registry uses `installed_plugins.json` so the old descriptor file is never mistaken for installation records.
+- No automatic migration or import of placeholder catalog entries. The old file is ignored and may be removed manually later.
+- Registry JSON schema version starts at `1`, independently of the plugin manifest version.
+
+**Registry schema:** a top-level object with integer `schema_version: 1` and a `plugins` array. Each record stores only `plugin_id`, `plugin_version`, `install_dir` (a validated relative directory name), and `installed_at` (UTC ISO-8601 timestamp). The directory name must equal the validated plugin ID for this slice. Records are unique by plugin ID and sorted deterministically when written.
 
 ## 4. Transactional install-and-register operation
 
@@ -170,3 +176,4 @@ Exact names and codes will be finalized with implementation.
 ## 11. Changelog
 
 - 2026-12-15: Created after Slice 03 validation and reconciliation. User agreed that installation and registration should be one user-facing operation, with rollback if registration fails.
+- 2026-12-15: Finalized registry storage and schema. The registry uses `installed_plugins.json` in the platform configuration directory, with no migration from the placeholder `plugins.json` catalog.
