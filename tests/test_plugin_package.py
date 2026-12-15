@@ -122,7 +122,7 @@ def test_rejects_invalid_manifest_and_retains_structured_issues():
         "manifest_invalid",
     )
 
-    assert error.member == "manifest.json"
+    assert error.member == "payload.bin"
     assert error.manifest_issues
 
 
