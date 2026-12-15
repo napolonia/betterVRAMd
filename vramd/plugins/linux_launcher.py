@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import json
+import logging
 import os
 import select
 import subprocess
@@ -25,6 +26,9 @@ from .unix_credential_channel import (
     UnixPluginCredentialChannel,
     create_unix_credential_channel,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 class LinuxPluginLaunchError(RuntimeError):
@@ -77,17 +81,27 @@ class LinuxPluginProcess:
                 pass
 
 
-def _stop_failed_child(process: Any, *, timeout: float) -> None:
+def _stop_failed_child(process: Any, *, timeout: float, plugin_id: str) -> None:
     """Reap a child after failed authentication without masking the launch error."""
     try:
         if process.poll() is not None:
             return
+        logger.warning(
+            "Plugin %s pid %s: sending SIGTERM after launch authentication failed",
+            plugin_id,
+            process.pid,
+        )
         process.terminate()
         try:
             process.wait(timeout=timeout)
             return
         except subprocess.TimeoutExpired:
             pass
+        logger.error(
+            "Plugin %s pid %s: sending SIGKILL after launch-cleanup SIGTERM timed out",
+            plugin_id,
+            process.pid,
+        )
         process.kill()
         process.wait(timeout=timeout)
     except Exception:
@@ -226,7 +240,7 @@ def spawn_bubblewrap_plugin(
         return launched
     except Exception as exc:
         channel.close()
-        _stop_failed_child(process, timeout=float(cleanup_timeout))
+        _stop_failed_child(process, timeout=float(cleanup_timeout), plugin_id=plugin_id)
         if status_read_fd >= 0:
             os.close(status_read_fd)
         diagnostic_stream.seek(0, 2)
