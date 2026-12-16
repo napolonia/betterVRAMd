@@ -12,6 +12,11 @@ import pytest
 from vramd.inference.base import InferenceRequestError, InferenceResult
 from vramd.inference.llama_cpp import LlamaCppBackend
 from vramd.inference.media import load_image
+from vramd.inference.tool_protocols import (
+    detect_tool_call_protocol,
+    parse_qwen25_coder_tool_calls,
+    prepare_qwen25_coder_messages,
+)
 
 
 @pytest.fixture
@@ -481,6 +486,7 @@ def test_backend_reads_model_agnostic_tool_capabilities_from_props(backend):
         "supports_parallel_tool_calls": False,
         "chat_template_available": True,
         "chat_template_tool_use_available": True,
+        "tool_call_protocol": None,
     }
     backend._request.assert_called_once_with("props", {})
 
@@ -499,6 +505,7 @@ def test_backend_reports_unknown_tool_capabilities_without_guessing(backend):
         "supports_parallel_tool_calls": None,
         "chat_template_available": None,
         "chat_template_tool_use_available": None,
+        "tool_call_protocol": None,
     }
 
 
@@ -514,6 +521,7 @@ def test_backend_reports_template_presence_when_capability_map_is_missing(backen
         "supports_parallel_tool_calls": None,
         "chat_template_available": True,
         "chat_template_tool_use_available": None,
+        "tool_call_protocol": None,
     }
 
 
@@ -530,7 +538,120 @@ def test_backend_preserves_explicit_null_tool_metadata_as_unknown(backend):
         "supports_parallel_tool_calls": None,
         "chat_template_available": None,
         "chat_template_tool_use_available": None,
+        "tool_call_protocol": None,
     }
+
+
+def test_backend_detects_qwen25_coder_protocol_from_worker_model_path():
+    backend = LlamaCppBackend.__new__(LlamaCppBackend)
+    backend._request = Mock(return_value={
+        "model_path": "/models/Qwen2.5-Coder-3B-Instruct-Q4_K_M.gguf",
+        "chat_template_caps": {"supports_tools": True, "supports_tool_calls": True},
+    })
+
+    capabilities = backend.get_tool_capabilities()
+
+    assert capabilities["tool_call_protocol"] == "qwen2_5_coder"
+
+
+def test_qwen25_coder_adapter_prompts_and_parses_explicit_tool_envelopes(backend):
+    tools = [{
+        "type": "function",
+        "function": {
+            "name": "tool_echo",
+            "description": "Echo a message.",
+            "parameters": {
+                "type": "object",
+                "properties": {"message": {"type": "string"}},
+                "required": ["message"],
+            },
+        },
+    }]
+    backend._request = Mock(return_value={
+        "choices": [{
+            "message": {
+                "content": 'I will use the Echo tool.\n<tools>\n{"name":"tool_echo","arguments":{"message":"hello"}}\n</tools>',
+            },
+            "finish_reason": "stop",
+        }],
+        "usage": {"prompt_tokens": 10, "completion_tokens": 8},
+    })
+
+    result = backend.generate_messages(
+        [{"role": "user", "content": "Echo hello."}],
+        tools=tools,
+        tool_call_protocol="qwen2_5_coder",
+        max_tokens=20,
+    )
+
+    assert result.text == "I will use the Echo tool."
+    assert len(result.tool_calls) == 1
+    assert result.tool_calls[0].name == "tool_echo"
+    assert result.tool_calls[0].arguments == {"message": "hello"}
+    chat_payload = backend._request.call_args.args[1]
+    assert "tools" not in chat_payload
+    prompt_messages = backend._post_json.call_args_list[0].args[1]["messages"]
+    assert "<tools>" in prompt_messages[0]["content"]
+    assert "tool_echo" in prompt_messages[0]["content"]
+    assert "Do not use <tool_call> tags" in prompt_messages[0]["content"]
+
+
+def test_qwen25_coder_adapter_does_not_execute_fenced_or_unmarked_json(backend):
+    tools = [{
+        "type": "function",
+        "function": {"name": "tool_echo", "parameters": {"type": "object"}},
+    }]
+    fence = chr(96) * 3
+    fenced = fence + 'json\n{"name":"tool_echo","arguments":{"message":"hello"}}\n' + fence
+    backend._request = Mock(return_value={
+        "choices": [{"message": {"content": fenced}, "finish_reason": "stop"}],
+    })
+
+    result = backend.generate_messages(
+        [{"role": "user", "content": "Show the JSON."}],
+        tools=tools,
+        tool_call_protocol="qwen2_5_coder",
+        max_tokens=20,
+    )
+
+    assert result.text == fenced
+    assert result.tool_calls == ()
+
+
+def test_qwen25_coder_adapter_reconstructs_prior_tool_protocol_messages():
+    tools = [{
+        "type": "function",
+        "function": {"name": "tool_echo", "parameters": {"type": "object"}},
+    }]
+    prepared = prepare_qwen25_coder_messages([
+        {"role": "user", "content": "Echo hello."},
+        {"role": "assistant", "content": None, "tool_calls": [{
+            "id": "call-1",
+            "type": "function",
+            "function": {"name": "tool_echo", "arguments": '{"message":"hello"}'},
+        }]},
+        {"role": "tool", "tool_call_id": "call-1", "content": '{"message":"hello"}'},
+    ], tools)
+
+    assert "<tools>" in prepared[1]["content"]
+    assert "<tool_response>" in prepared[2]["content"]
+
+
+def test_qwen25_coder_parser_rejects_unknown_tool_names_and_invalid_envelopes():
+    tools = [{
+        "type": "function",
+        "function": {"name": "tool_echo", "parameters": {"type": "object"}},
+    }]
+    text = '<tools>{"name":"other_tool","arguments":{}}</tools>'
+    content, calls = parse_qwen25_coder_tool_calls(text, tools)
+    assert content == text
+    assert calls == ()
+
+
+def test_tool_protocol_detection_is_explicit_and_defaults_to_native():
+    assert detect_tool_call_protocol("/models/Qwen2.5-Coder-3B.gguf") == "qwen2_5_coder"
+    assert detect_tool_call_protocol("/models/Qwen2.5-0.5B-Instruct.gguf") == "native"
+    assert detect_tool_call_protocol(None) is None
 
 
 def test_backend_reports_missing_tool_capability_metadata_as_unknown(backend):
