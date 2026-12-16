@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 38: Operational Plugin Toolbox
 
-**Status:** Direct plugin invocation verified; Toolbox UX and model-driven integration remain incomplete  
+**Status:** Draft-chat Tool activation implemented; focused browser/API validation pending; model-driven integration remains incomplete  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 37, Chat Tool Activity and Approval UI
 
@@ -64,15 +64,14 @@ Slice 37 already provides chat activity rendering, approval controls, and contin
 
 ### Remaining problems
 
-1. **Draft chat activation:** Configure → Tools currently refuses to show/activate Tools until a conversation has been saved. This is an unnecessary restriction. A new unsaved chat must be able to hold draft Tool selections, then persist them against its conversation ID when the chat is first saved. Draft selections must not change global Tool availability.
-2. **Model-facing Tool behaviour:** The model-driven path is not reliable. In the observed Qwen2.5-Coder 3B run, the model was given Tool schemas and the GGUF's embedded Qwen Tool instructions, but returned ordinary Markdown-fenced JSON in assistant text rather than a structured `tool_calls` response. The application correctly did not execute that text. In another observed response, the model exposed internal Tool function IDs to the user instead of answering naturally.
+1. **Model-facing Tool behaviour:** The model-driven path is not reliable. In the observed Qwen2.5-Coder 3B run, the model was given Tool schemas and the GGUF's embedded Qwen Tool instructions, but returned ordinary Markdown-fenced JSON in assistant text rather than a structured `tool_calls` response. The application correctly did not execute that text. In another observed response, the model exposed internal Tool function IDs to the user instead of answering naturally.
 3. **Tool-use policy and prompt integration:** The application needs a clear model-facing policy for when Tools should and should not be used. Greetings and ordinary capability questions should not trigger Tools, and internal Tool names/IDs/schemas should not be presented as user-facing content.
 4. **Structured-call compatibility:** Investigate the exact Qwen template/output contract and llama.cpp response format. Do not execute arbitrary assistant text or generic fenced JSON. Any compatibility handling must be narrowly tied to the supported native format, validate against the exact request-owned catalog and schemas, and reuse the existing authorization/approval/runtime dispatch path.
 5. **End-to-end turn completion:** After a Tool action succeeds or fails, verify that the follow-up inference produces a normal user-facing final answer and that incomplete turns are reported accurately.
 
 ### Next implementation order
 
-1. Fix draft-chat Tool selection and persistence.
+1. Validate draft-chat Tool selection and persistence with focused browser checks.
 2. Diagnose and correct model-facing Tool-use policy and structured Tool-call interoperability.
 3. Verify model → Tool → approval (when required) → Tool result → final answer as one chat turn.
 4. Keep direct action runner as the model-independent runtime diagnostic path.
@@ -105,4 +104,4 @@ The Toolbox exposes explicit process Start / Stop controls. It does not infer th
 
 ## Status
 
-Implementation committed to `vmm-sleep-wake`. The initial combined local JavaScript run passed 66/66 tests; a subsequent navigation regression fix and its new test require a focused rerun. This slice makes the existing backend operable from the WebUI but does not claim that startup component preparation or automatic process activation has been implemented.
+Implementation committed to `vmm-sleep-wake`. The initial combined local JavaScript run passed 66/66 tests. Draft-chat activation has now been implemented: unsaved chats display globally enabled Tools, selections remain browser-local draft state, and selected Tools are persisted to the newly created conversation before its first chat request. A focused regression test covers the draft/render/persist contract; local validation is pending. This slice makes the existing backend operable from the WebUI but does not claim that startup component preparation or automatic process activation has been implemented.
