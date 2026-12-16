@@ -1333,3 +1333,9 @@ Slice 42 connected the chat Tools selector to the installed Tool inventory and e
 Slice 43 replaces the Toolbox Manage placeholder with the registered-plugin inventory, validated package installation/update/uninstall flows, application-owned runtime status and Start/Stop controls. Unregistered plugin directories are reported but never adopted automatically. Focused user validation pending. Plan: \`docs/P6_IMPLEMENTATION_SLICE_43_TEMP.md\`.
 
 Toolbox Settings owns global Tool availability and plugin-level defaults, independently from per-chat selection. Mock-test remains an isolated workflow and is not conflated with ordinary chat.
+
+
+## Slice implementation reconciliation (2026-12-16)
+
+- **Slice 43 validated:** Toolbox Manage now lists registered plugin installations, runtime state and supports validated package install/update, runtime start/stop, and uninstall with explicit retain/delete data choice. User validation: `tests/test_toolbox_navigation.js` **6/6 passed**.
+- **Slice 44 implemented, validation pending:** Toolbox Settings now exposes persistent global Tool availability switches from the existing `/v1/plugins/tools` inventory and `/v1/plugins/tools/availability` API. Dependency-not-ready Tools cannot be enabled. Successful changes refresh the chat selector. Global enable only makes a Tool eligible for chat selection; it does not activate it in any chat.
