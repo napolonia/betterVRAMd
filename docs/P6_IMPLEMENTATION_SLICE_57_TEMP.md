@@ -42,6 +42,26 @@ Approval controls (Allow once, Remember, Deny) are shown only when the action is
 - This slice does not re-enable security/approval gates or durable persistence for Demo.
 - Real-model adapter compatibility is a separate later concern.
 
+## Implementation status
+
+Initial implementation is committed on `vmm-sleep-wake`:
+
+- The shared chat Tool loop emits a request-scoped `tool_activity` event before dispatch (status `running`) and a second event after dispatch (completed, failed, or awaiting approval).
+- Activity identity is stable for the originating request and Tool call. The displayed action name is taken from the trusted request-catalogue definition, not the model's arguments or free-form output.
+- The SSE encoder and browser parser forward this event independently of ordinary assistant text.
+- The chat UI creates a separate activity card, updates its status in place, and exposes completed results or safe errors in an expandable detail section. Multiple calls and rounds retain their own activity IDs and chronological placement.
+- Demo dispatch remains transient: no durable Tool-event write, saved approval, or manager/Sleep operation was added.
+- The existing durable approval-event renderer is unchanged.
+
 ## Validation
 
-Focused commands will be added after implementation. No implementation or validation has been completed for Slice 57 yet.
+Implementation and regression tests have been committed, but have **not yet been run by the user**. Focused user validation:
+
+```bash
+{
+node --test tests/test_streaming.js tests/test_toolbox_navigation.js
+.venv/bin/python -m pytest -q tests/test_plugin_chat_tool_loop.py tests/test_plugin_chat_tool_loop_integration.py -k 'demo_tool_round_trip_through_real_chat_stream_endpoint or new_chat_discovers_global_tools_before_first_message or tool_result_is_returned_to_model_before_final_answer or approval_pauses_without_followup_inference'
+} | wl-copy
+```
+
+The HTTP integration regression now asserts that the Demo endpoint emits the distinct `running` and `completed` activity events with the same activity ID, the trusted Echo action name, and the Tool result, while preserving the no-durable-event assertion. If the tests pass, verify the WebUI visually: the activity card should appear between the user prompt and the Demo Model's separate follow-up answer.
