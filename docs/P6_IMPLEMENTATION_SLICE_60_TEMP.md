@@ -21,6 +21,7 @@ Keep one logical model turn open while a Tool awaits user approval. Once the use
 - `cfe962c`: keep chat turn open while approval is pending
 - `a30f870`: require the paused assistant turn for every outcome
 - `ffaf655`: add browser-source lifecycle regression
+- `e29ca65`: handle repeated approval pauses in continuation streams
 - `b999c09`: update canonical design record
 
 ## Focused validation
