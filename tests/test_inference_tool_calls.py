@@ -206,3 +206,53 @@ def test_scheduler_rejects_tool_definitions_for_plain_completion():
             prompt="Hello",
             tools=TOOL_DEFINITIONS,
         )
+
+
+
+def test_tool_capability_requires_explicit_template_tool_support():
+    backend = LlamaCppBackend.__new__(LlamaCppBackend)
+    backend._request = lambda *_args, **_kwargs: {
+        "chat_template": "{% for message in messages %}...{% endfor %}",
+        "chat_template_caps": {
+            "supports_tools": True,
+            "supports_tool_calls": True,
+        },
+    }
+
+    capabilities = backend.get_tool_capabilities()
+
+    assert capabilities["supports_tools"] is True
+    assert capabilities["chat_template_available"] is True
+    assert capabilities["tool_call_protocol"] == "openai_chat_completions_v1"
+
+
+@pytest.mark.parametrize(
+    "props",
+    [
+        {
+            "chat_template": "{% for message in messages %}...{% endfor %}",
+            "chat_template_caps": {"supports_tools": False, "supports_tool_calls": True},
+        },
+        {
+            "chat_template": "{% for message in messages %}...{% endfor %}",
+            "chat_template_caps": {"supports_tools": None, "supports_tool_calls": True},
+        },
+        {
+            "chat_template": "{% for message in messages %}...{% endfor %}",
+            "chat_template_caps": {"supports_tools": True, "supports_tool_calls": False},
+        },
+        {
+            "chat_template_caps": {"supports_tools": True, "supports_tool_calls": True},
+        },
+        {
+            "chat_template": "{% for message in messages %}...{% endfor %}",
+        },
+    ],
+)
+def test_tool_capability_fails_closed_without_verified_template_support(props):
+    backend = LlamaCppBackend.__new__(LlamaCppBackend)
+    backend._request = lambda *_args, **_kwargs: props
+
+    capabilities = backend.get_tool_capabilities()
+
+    assert capabilities["tool_call_protocol"] is None
