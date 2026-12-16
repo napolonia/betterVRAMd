@@ -1383,7 +1383,6 @@ class BetterVRAMdAPI:
             "chat", conversation_id, True, True, tool_event_id
         )
         if decision == "deny":
-            self._discard_chat_continuation(request_id, tool_event_id)
             self.plugin_action_authorization.deny_for_context(
                 request_id, plugin_id, component_id, action_id, context
             )
@@ -1396,7 +1395,25 @@ class BetterVRAMdAPI:
                     "message": "The user denied this Tool action.",
                 },
             )
-            return {"status": "cancelled", "tool_event": updated}
+            resolved = {
+                "status": "cancelled",
+                "outcome": {
+                    "ok": False,
+                    "status": "cancelled",
+                    "tool_event_id": tool_event_id,
+                    "error": {
+                        "code": "user_denied",
+                        "message": "The user denied this Tool action.",
+                    },
+                },
+                "tool_event": updated,
+            }
+            continuation_handle = self._take_chat_continuation(
+                request_id, tool_event_id
+            )
+            if continuation_handle is not None:
+                resolved["continuation_handle"] = continuation_handle
+            return resolved
 
         # Ordinary chat approvals recheck current Tool availability. The
         # isolated Mock-test workspace intentionally bypasses chat/global
@@ -1416,6 +1433,19 @@ class BetterVRAMdAPI:
                 request_id, plugin_id, component_id, action_id, context
             )
         try:
+            if not is_mock_test:
+                self.plugin_tool_availability.require_available(
+                    plugin_id, component_id, conversation_id
+                )
+            approval_token = None
+            if decision == "allow_once":
+                approval_token = self.plugin_action_authorization.approve_once_for_context(
+                    request_id, plugin_id, component_id, action_id, context
+                )
+            else:
+                self.plugin_action_authorization.remember_for_context(
+                    request_id, plugin_id, component_id, action_id, context
+                )
             outcome = self.invoke_plugin_action(
                 plugin_id,
                 component_id,
@@ -1425,11 +1455,12 @@ class BetterVRAMdAPI:
                 approval_token=approval_token,
                 tool_event_id=tool_event_id,
                 request_id=event.get("request_id"),
-                require_availability=conversation_id != _MOCK_TEST_CONVERSATION_ID,
+                require_availability=not is_mock_test,
             )
         except ActionAuthorizationError as exc:
-            # Availability can change between the preflight and the trusted
-            # invocation gate. Do not leave an unresolvable approval event.
+            # An approval decision resolves the Tool call even if execution is
+            # no longer authorized or the Tool became unavailable. Return that
+            # failure to the paused model instead of abandoning its turn.
             try:
                 current_event = database.get_tool_event(tool_event_id)
                 if current_event.get("status") == "awaiting_approval":
@@ -1447,7 +1478,66 @@ class BetterVRAMdAPI:
                     "Could not close Tool event %s after approval continuation failure.",
                     tool_event_id,
                 )
-            raise
+            updated_event = database.get_tool_event(tool_event_id)
+            resolved = {
+                "status": "failed",
+                "outcome": {
+                    "ok": False,
+                    "status": "failed",
+                    "tool_event_id": tool_event_id,
+                    "error": {
+                        "code": exc.code[:128],
+                        "message": "Approved Tool action could not be continued.",
+                    },
+                },
+                "tool_event": updated_event,
+            }
+            continuation_handle = self._take_chat_continuation(
+                request_id, tool_event_id
+            )
+            if continuation_handle is not None:
+                resolved["continuation_handle"] = continuation_handle
+            return resolved
+        except Exception:
+            logger.exception(
+                "Approved Tool action failed for event %s", tool_event_id
+            )
+            try:
+                current_event = database.get_tool_event(tool_event_id)
+                if current_event.get("status") == "awaiting_approval":
+                    database.update_tool_event(
+                        conversation_id,
+                        tool_event_id,
+                        "failed",
+                        error={
+                            "code": "tool_invocation_failed",
+                            "message": "Approved Tool action failed during execution.",
+                        },
+                    )
+            except Exception:
+                logger.exception(
+                    "Could not persist failed approved Tool event %s", tool_event_id
+                )
+            updated_event = database.get_tool_event(tool_event_id)
+            resolved = {
+                "status": "failed",
+                "outcome": {
+                    "ok": False,
+                    "status": "failed",
+                    "tool_event_id": tool_event_id,
+                    "error": {
+                        "code": "tool_invocation_failed",
+                        "message": "Approved Tool action failed during execution.",
+                    },
+                },
+                "tool_event": updated_event,
+            }
+            continuation_handle = self._take_chat_continuation(
+                request_id, tool_event_id
+            )
+            if continuation_handle is not None:
+                resolved["continuation_handle"] = continuation_handle
+            return resolved
         updated_event = database.get_tool_event(tool_event_id)
         safe_outcome = {
             "ok": outcome.get("ok") is True,
@@ -1473,14 +1563,12 @@ class BetterVRAMdAPI:
             "outcome": safe_outcome,
             "tool_event": updated_event,
         }
-        if safe_outcome["status"] == "completed":
+        if safe_outcome["status"] != "awaiting_approval":
             continuation_handle = self._take_chat_continuation(
                 request_id, tool_event_id
             )
             if continuation_handle is not None:
                 resolved["continuation_handle"] = continuation_handle
-        else:
-            self._discard_chat_continuation(request_id, tool_event_id)
         return resolved
 
     def dispatch_model_tool_calls(
@@ -2162,12 +2250,22 @@ class BetterVRAMdAPI:
             event = database.get_tool_event(event_id)
         except (ConversationNotFoundError, ValueError):
             raise ChatContinuationError() from None
+        event_status = event.get("status")
         if (
             event.get("conversation_id") != conversation_id
-            or event.get("status") != "completed"
-            or not isinstance(event.get("result"), (dict, list, str, int, float, bool, type(None)))
+            or event_status not in {"completed", "failed", "cancelled"}
         ):
             raise ChatContinuationError()
+        if event_status == "completed" and not isinstance(
+            event.get("result"), (dict, list, str, int, float, bool, type(None))
+        ):
+            raise ChatContinuationError()
+        event_error = event.get("error")
+        if event_status != "completed" and not isinstance(event_error, dict):
+            event_error = {
+                "code": "tool_action_failed",
+                "message": "Tool action did not complete successfully.",
+            }
         calls = snapshot.get("tool_calls")
         outcomes = snapshot.get("tool_outcomes")
         messages = snapshot.get("messages")
@@ -2235,9 +2333,15 @@ class BetterVRAMdAPI:
                 outcome = {
                     "tool_call_id": call_id,
                     "tool_event_id": event_id,
-                    "status": "completed",
-                    "result": event.get("result"),
+                    "status": event_status,
                 }
+                if event_status == "completed":
+                    outcome["result"] = event.get("result")
+                else:
+                    outcome["error"] = {
+                        "code": str(event_error.get("code", "tool_action_failed"))[:128],
+                        "message": str(event_error.get("message", "Tool action failed."))[:1000],
+                    }
             elif previous is not None:
                 outcome = dict(previous)
             else:
