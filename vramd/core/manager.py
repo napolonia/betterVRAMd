@@ -2679,6 +2679,9 @@ class VRAMdManager:
                 model_info["tool_calling_status"] = (
                     "verified"
                     if model_info["tool_calling_observed"]
+                    else "adapter_available"
+                    if tool_capabilities is not None
+                    and tool_capabilities.get("tool_call_protocol") not in {None, "native"}
                     else "supported"
                     if supports_tools is True and supports_tool_calls is True
                     else "limited"
