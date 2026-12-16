@@ -223,3 +223,10 @@ Pixel-level layouts and detailed visual states are explicitly open in the main d
 - User reran the integration file after the first fixture fix: **6 passed, 1 failed**. The multi-round fake manager compared every Tool-result message in the accumulated conversation history against only the latest assistant Tool-call turn. That assumption is valid for one round but invalid once prior turns are retained.
 - Updated the fake manager to flatten all assistant Tool-call turns in conversation order and compare them with all Tool-result messages in conversation order. This preserves strict call/result correlation across rounds and batches. Production code unchanged.
 - **Validation pending:** rerun the integration file after commit `ecf231a`.
+
+
+### 2026-12-16: Multi-round final-response fixture correction
+
+- User reran the integration file after the history-correlation correction: **6 passed, 1 failed**. The multi-round fake manager correctly retained prior Tool calls/results in history, but its final-response branch treated the two accumulated outcomes as a same-round batch. The production loop correctly supplied the full history; the fake-model expectation was wrong.
+- Updated the fake manager so the multi-round scenario emits its second structured call after round one, then bases its final text answer on the latest round's outcome. The separate same-round batch scenario retains its batch summary behavior. Production code unchanged.
+- **Validation pending:** rerun the integration file after commit `6cf4116`.
