@@ -21,6 +21,10 @@ from vramd.inference.media import (
     normalize_message_content,
     validate_image_inputs,
 )
+from vramd.inference.tool_protocols import (
+    parse_qwen25_coder_tool_calls,
+    prepare_qwen25_coder_messages,
+)
 from vramd.inference.base import (
     BackendUnavailableError,
     InferenceBackend,
@@ -363,8 +367,10 @@ class LlamaCppBackend(InferenceBackend):
         request_tag: int | None = None,
         on_diagnostic: Callable[[dict], None] | None = None,
         tools: Sequence[Mapping[str, object]] | None = None,
+        tool_call_protocol: str | None = None,
     ) -> InferenceResult:
         """Format structured messages and trim whole old turns to fit context."""
+
         if on_diagnostic is not None and not callable(on_diagnostic):
             raise TypeError("on_diagnostic must be callable.")
         if on_token is not None and not callable(on_token):
@@ -491,6 +497,16 @@ class LlamaCppBackend(InferenceBackend):
                 on_diagnostic=on_diagnostic,
                 tools=tools,
             )
+
+        if tool_call_protocol not in {None, "native", "qwen2_5_coder"}:
+            raise InferenceRequestError(
+                f"Unsupported Tool-call protocol adapter: {tool_call_protocol!r}"
+            )
+        parser_tools = None
+        if tool_call_protocol == "qwen2_5_coder" and tools:
+            parser_tools = tools
+            normalized = prepare_qwen25_coder_messages(normalized, tools)
+            tools = None
 
         if on_diagnostic is not None:
             raise ValueError("Worker diagnostics are only supported for image-bearing requests.")
@@ -625,6 +641,10 @@ class LlamaCppBackend(InferenceBackend):
                         on_event=on_event,
                         request_tag=request_tag,
                         tools=tools,
+                        tool_call_protocol=(
+                            "qwen2_5_coder" if parser_tools is not None else None
+                        ),
+                        parser_tools=parser_tools,
                     )
                 generation_options = {
                     "max_tokens": max_tokens,
@@ -701,8 +721,10 @@ class LlamaCppBackend(InferenceBackend):
         request_tag: int | None = None,
         on_diagnostic: Callable[[dict], None] | None = None,
         tools: Sequence[Mapping[str, object]] | None = None,
+        tool_call_protocol: str | None = None,
+        parser_tools: Sequence[Mapping[str, object]] | None = None,
     ) -> InferenceResult:
-        """Use llama.cpp's native chat parser for explicit or template-provided reasoning channels."""
+        """Use llama.cpp's native parser or a registered model-family adapter."""
         payload = {
             "messages": list(messages),
             "max_tokens": max_tokens,
@@ -736,6 +758,10 @@ class LlamaCppBackend(InferenceBackend):
 
         def emit(channel: str, value: str) -> None:
             if not value:
+                return
+            # The Qwen2.5-Coder adapter must hold the response until explicit
+            # <tools> envelopes have been separated from ordinary text.
+            if channel == "content" and tool_call_protocol == "qwen2_5_coder":
                 return
             if channel == "content" and on_token is not None:
                 on_token(value)
@@ -940,18 +966,33 @@ class LlamaCppBackend(InferenceBackend):
             ):
                 generation_rate = None
 
-        if tools and logger.isEnabledFor(logging.DEBUG):
+        available_tools = parser_tools if parser_tools is not None else tools
+        if available_tools and logger.isEnabledFor(logging.DEBUG):
             logger.debug(
                 "Tool-enabled chat request %s llama.cpp response: "
-                "finish_reason=%r content=%r raw_tool_calls=%s",
+                "protocol=%s finish_reason=%r content=%r raw_tool_calls=%s",
                 request_tag,
+                tool_call_protocol or "native",
                 finish_reason,
                 text,
                 json.dumps(raw_tool_calls, ensure_ascii=False, default=str),
             )
 
         parsed_tool_calls = self._parse_tool_calls(raw_tool_calls)
-        if tools and logger.isEnabledFor(logging.DEBUG):
+        if tool_call_protocol == "qwen2_5_coder":
+            if parsed_tool_calls:
+                raise InferenceRequestError(
+                    "Qwen2.5-Coder adapter received unexpected native Tool-call data."
+                )
+            text, parsed_tool_calls = parse_qwen25_coder_tool_calls(
+                text,
+                parser_tools or (),
+            )
+            if text:
+                emit("content", text)
+            if parsed_tool_calls:
+                finish_reason = "tool_calls"
+        if available_tools and logger.isEnabledFor(logging.DEBUG):
             logger.debug(
                 "Tool-enabled chat request %s parsed Tool calls: %s",
                 request_tag,
@@ -968,7 +1009,7 @@ class LlamaCppBackend(InferenceBackend):
                     default=str,
                 ),
             )
-        if parsed_tool_calls and not tools:
+        if parsed_tool_calls and not available_tools:
             raise InferenceRequestError("llama.cpp returned Tool calls when no Tools were supplied.")
         return InferenceResult(
             text=text,
