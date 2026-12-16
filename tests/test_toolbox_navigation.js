@@ -173,6 +173,14 @@ test("chat Configure exposes chat-scoped remembered approval review and exact re
   assert.doesNotMatch(html + app, /Save this conversation to review remembered approvals/);
 });
 
+test("chat approval UI reads Tool outcomes from the streamed choice-level payload", () => {
+  assert.match(server, /final_choice\\["tool_results"\\] = tool_dispatch_results/);
+  assert.match(app, /const streamedToolResults = completion\\?\\.choices\\?\\.\\[0\\]\\?\\.tool_results/);
+  assert.doesNotMatch(app, /const streamedToolResults = completion\\?\\.choices\\?\\.delta\\?\\.tool_results/);
+  assert.match(app, /approvalRequests: liveApprovalRequests/);
+  assert.match(app, /readOnly: liveApprovalRequests\\.size === 0/);
+});
+
 test("chat composer Tools and Library popovers close when focus leaves or the user clicks outside", () => {
   assert.match(app, /function closeComposerPickerWhenUnfocused\(picker\)/);
   assert.match(app, /picker\.addEventListener\("focusout"/);
