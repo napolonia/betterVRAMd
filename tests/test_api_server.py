@@ -4303,8 +4303,9 @@ def test_chat_continuation_stream_resumes_original_turn_and_emits_final_answer(
         if line.startswith("data: {")
     ]
     streamed_answer = "".join(
-        event.get("choices", [{}])[0].get("delta", {}).get("content", "")
+        choice.get("delta", {}).get("content", "")
         for event in streamed_events
+        for choice in event.get("choices", [])
     )
     assert streamed_answer == "The file explains the approved operation."
     assert '"finish_reason":"stop"' in stream_body
