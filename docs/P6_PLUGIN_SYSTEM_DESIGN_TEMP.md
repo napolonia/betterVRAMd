@@ -1426,3 +1426,11 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Implementation commits: `074e50a`, `d0d38d4`, `93b6bc4`, `990266b`, with follow-up test/style/docs commits on the same branch.
 - Focused validation by the user is pending. See `docs/P6_IMPLEMENTATION_SLICE_57_TEMP.md`.
 
+
+### Slice 58 reconciliation: chat composer picker dismissal
+
+- The chat composer Tools and Library popovers now close when focus leaves their respective picker. Focus moving between controls inside a picker does not close it.
+- An outside pointer press also closes either picker, including when the clicked page area is not focusable. This prevents either panel from lingering over the message input.
+- The behavior is limited to the chat composer pickers; Tool availability, Library attachment semantics, and Toolbox workflows are unchanged.
+- Added a focused regression in `tests/test_toolbox_navigation.js`. User-run validation and visual confirmation are pending.
+- Slice record: `docs/P6_IMPLEMENTATION_SLICE_58_TEMP.md`.
