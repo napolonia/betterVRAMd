@@ -125,3 +125,13 @@ test("Mock-test is an isolated direct action runner using the trusted invocation
   assert.match(server, /if path == "\/v1\/plugins\/actions\/invoke":/);
   assert.match(server, /owner\.invoke_plugin_action\(/);
 });
+
+test("chat Configure exposes chat-scoped remembered approval review and exact revocation", () => {
+  assert.match(html, /id="chat-approval-review-status"/);
+  assert.match(html, /id="chat-approval-review-list"/);
+  assert.match(app, /\/v1\/plugins\/approvals\?scope_type=chat&scope_id=/);
+  assert.match(app, /\/v1\/plugins\/approvals\/revoke/);
+  assert.match(app, /scope_type: "chat"/);
+  assert.match(app, /scope_id: conversationId/);
+  assert.match(app, /Save this conversation to review remembered approvals/);
+});
