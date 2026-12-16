@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 36: Resume Chat After Tool Approval
 
-**Status:** Implementation complete; focused validation passed; end-to-end runtime validation pending  
+**Status:** Implementation complete; focused validation passed; source review complete; positive end-to-end continuation validation pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 35 Approval-Gated Tool Continuation
 
@@ -50,6 +50,29 @@ The continuation must be owned by the server. The browser must not be able to su
 - Resumed Tool loops restore prior rounds, usage totals, and bounded loop/byte counters. The approved Tool result is already in the reconstructed messages, so the action is not dispatched again.
 - Extended scheduler requests with an isolated structured-message snapshot so assistant `tool_calls` metadata and `tool` result messages survive queue normalization and reach the inference backend. Persistent conversation context is rebuilt from the database, then the trusted transient Tool-protocol tail is reattached in order; these protocol messages are not written to conversation history. The llama.cpp chat adapter now preserves those protocol fields in both text-only and multimodal formatting paths.
 - Added coverage for restored loop accounting, rejection of client-supplied messages, scheduler preservation of structured Tool protocol, and llama.cpp text-chat preservation. Focused validation passed on the implementation branch: continuation/approval/authorization (40 tests), scheduler/llama.cpp chat (53 tests), manager queue submission (16 tests), and API plugin/continuation routes (22 tests; 174 deselected). End-to-end continuation streaming through a live model still needs runtime validation.
+
+## Follow-up source review
+
+Reviewed the current implementation in `vramd/plugins/chat_continuations.py`, `vramd/api/server.py`, `vramd/web/app.js`, and the focused continuation/approval tests on 2026-12-16.
+
+Confirmed:
+
+- Continuation state is held in a bounded in-memory store; only a digest of the opaque handle is retained as the lookup key.
+- Approval resolution returns a handle only after the exact approved Tool event has completed successfully.
+- The continuation endpoint rejects extra client-supplied fields and claims the handle once, scoped to the requested conversation.
+- The server verifies the completed durable Tool event, reconstructs the assistant Tool-call protocol message, and obtains the approved result from the event record.
+- The resumed request restores the original model, generation options, priority, conversation context, Tool protocol tail, prior rounds, usage totals, and remaining limits.
+- Follow-up scheduler requests are linked to the original user message.
+- If a continuation snapshot could not be preserved, the WebUI explicitly reports that the action was approved but the paused response is unavailable; it does not pretend the model resumed.
+- Deny removes the approval card and does not submit continuation inference.
+
+No source-level security or state-ownership defect was confirmed during this review.
+
+### Remaining validation gap
+
+The current API-level continuation test explicitly checks rejection of client-supplied context. The focused unit tests cover store claims, reconstruction, loop accounting, approval binding, and resumed Tool-loop behaviour. However, the positive HTTP path from a resolved approval through `POST /v1/chat/continuations/stream`, scheduler submission, and terminal SSE response has not yet been demonstrated as one integrated test on the current branch.
+
+Next, add or run a deterministic positive integration test using a controlled inference/scheduler stub. It must prove that the endpoint resumes the original turn, passes the reconstructed structured Tool protocol to inference, links the follow-up request to the original user message, and emits the final streamed answer. Then perform one real-model runtime check. The real Qwen Tool-call format issue remains tracked separately in Slice 38.
 
 ## Implementation approach
 
