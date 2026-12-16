@@ -106,3 +106,15 @@ The Toolbox exposes explicit process Start / Stop controls. It does not infer th
 ## Status
 
 Implementation committed to `vmm-sleep-wake`. The initial combined local JavaScript run passed 66/66 tests. Draft-chat activation is implemented; its focused browser validation remains pending. The Qwen2.5-Coder reproduction exposed a missing llama.cpp worker launch flag: `--jinja`. The flag is now included in worker startup, and `tests/test_llama_cpp_command.py` asserts it is present exactly once. Local pytest validation and a live model retest remain pending. This slice makes the existing backend operable from the WebUI but does not claim that startup component preparation or automatic process activation has been implemented.
+
+
+## Full-suite compatibility follow-up (2026-12-16)
+
+A full local pytest run reported 1,833 passed and six failures. Investigation separated stale UI assertions from genuine compatibility regressions:
+
+- Retry code now treats `structured_messages` as optional and falls back to legacy `messages` in both `VRAMdManager.retry_request()` and streamed retry setup. This preserves compatibility with older request snapshots and lightweight callers.
+- WebUI tests now assert the current Toolbox contract: `plugin-install-form`, `plugins-installed-list`, `plugins-tools-list`, `chat-tools-open-config`, the chat Tools list, and current async package-upload handling. They no longer require retired plugin permission-checkbox markup or old empty-state copy.
+- The sandbox test now checks the actual multiline `apply_seccomp_policy(` bootstrap call rather than an obsolete single-line spelling.
+- The Node Toolbox test checks the current controlled-failure action selector rather than looking for the old description string in application code.
+
+Focused validation after these corrections is pending. The full suite should be rerun after the focused tests pass.
