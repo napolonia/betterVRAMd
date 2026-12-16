@@ -41,7 +41,7 @@ P6 design must account for the existing foundation rather than assume a blank sl
 - Global settings include whether a plugin/component is enabled for chat use and whether it is available for agent use.
 - The chat already has a **Tools** button. That is the per-chat control for activating or deactivating available tools for that conversation.
 - Global availability and chat activation are separate layers: a tool must be globally enabled/allowed before it can be activated in a chat.
-- Adding a plugin does not automatically make its capabilities active in every chat.
+- Installing or globally enabling a plugin/Tool makes its eligible Tools available for selection in every new and existing chat, but does not automatically activate them in any chat. The user explicitly ticks Tools per conversation.
 - Global settings act as defaults; users can customize/override the relevant settings for an individual chat.
 - Tool access and action authorization are separate. A tool must first be made available globally and activated for the relevant chat or agent; that does not automatically authorize every action the tool can perform.
 - Each tool defines its own actions, and permissions are assigned per action. For example, a Files tool could distinguish reading, writing, and deleting; web search would be an action of its relevant tool.
@@ -53,6 +53,22 @@ P6 design must account for the existing foundation rather than assume a blank sl
 
 **Reason / consequence:** Users configure plugins centrally, then tailor their use and permissions for each conversation without changing the global setup.
 
+
+
+### Tool availability across new and existing chats
+
+- Tool availability is not limited to the Tools that existed when a conversation was created.
+- Newly created chats may use any Tool that is currently globally enabled, ready, and otherwise available.
+- Existing chats may also use Tools that are installed or enabled after those chats were created.
+- Every chat can independently select the Tools it wants to use by ticking them in that chat's Tools control.
+- The chat's selection is an editable selection against the current set of available Tools, not a permanent snapshot of the catalogue at chat creation.
+- Global availability, dependency readiness, and security policy define the upper boundary. A chat cannot enable a globally disabled, unavailable, unresolved, or otherwise prohibited Tool.
+- Installing or globally enabling a Tool makes it eligible for selection in all chats, including existing chats; it does not silently activate that Tool in any chat.
+- Removing or globally disabling a Tool makes it unavailable to every chat. Existing chat selections must be reconciled safely and must never preserve execution authority for a Tool that is no longer available.
+- Per-chat selection changes do not modify global settings or other conversations.
+
+**Reason / consequence:** Users can start using newly installed capabilities immediately in both new and existing conversations, while retaining explicit control over which Tools each conversation may use.
+
 ### Agent behavior and access boundaries
 
 - The model's agent-like behavior is not a separate plugin or tool: the model plans and acts by using the Tools made available to it.
@@ -63,6 +79,22 @@ P6 design must account for the existing foundation rather than assume a blank sl
 - Agent-specific availability, permissions, and settings are deferred until the agent feature is designed. The current milestone focuses on chat-based Tool use.
 
 **Reason / consequence:** Agents inherit a deliberate capability boundary. They can act autonomously within the access granted by the user, but cannot exceed the parent chat's permissions.
+
+
+
+### Tool execution and model VRAM residency
+
+- Tool execution does **not** automatically put the inference model to sleep.
+- The model remains awake while a Tool runs unless that Tool's declared or requested resource requirements require a residency change.
+- Lightweight Tools that do not need the model's VRAM, such as the mock Echo Tool, execute while the model remains awake. The result is returned to the model for continuation without an unnecessary Sleep/Wake cycle.
+- A Tool that needs VRAM currently occupied by the model, such as a ComfyUI workflow, may request an application-managed residency transition. The application safely sleeps the model before allowing the Tool to acquire the required resources.
+- After the Tool releases those resources and completes, the application wakes the model when needed to continue the same inference turn.
+- Resource requirements and residency transitions are coordinated by betterVRAMd. A plugin must not receive unrestricted authority to control the model manager or bypass the application's one-model-awake and Sleep/Wake rules.
+- The Tool's resource needs must be declared or requested through a defined application-controlled contract. The application validates the request, coordinates active model use, handles failures/cancellation, and restores the required model state.
+- If a Tool does not request a residency transition, the default behavior is to leave the model's residency unchanged.
+- The system must handle resource acquisition failure, Tool failure, cancellation, and model wake failure without losing the durable Tool event or incorrectly reporting that inference continued.
+
+**Reason / consequence:** Tool execution should not impose unnecessary model reloads or sleep/wake latency. VRAM-intensive Tools can still use the GPU safely through explicit application-managed resource coordination.
 
 ### Desired capability examples
 
@@ -146,12 +178,54 @@ This is the working checklist for the major P6 tasks. Check items off when the w
 - [ ] Implement review and revocation of remembered approvals.
 - [ ] Add clear handling for unavailable dependencies, failed operations, and forced shutdown.
 
+
+
+### Model/Tool integration and residency acceptance tests
+
+Testing must distinguish the Tool implementation from the integration between inference and Tools. A passing mock Tool test does not prove that a model can call it, and a passing model-protocol test does not prove that the Tool runtime works.
+
+**A. Mock Tool tests (Tool in isolation, no model required)**
+
+- Invoke the mock Echo Tool directly through the trusted Tool invocation path and verify argument validation, execution, result shape, and event lifecycle.
+- Include deterministic success and controlled-failure actions.
+- Exercise authorization, approval, denial, timeout, cancellation, output limits, and safe error reporting as applicable.
+- Verify that the Tool can be tested independently of any inference backend.
+
+**B. Mock model + mock Tool integration tests**
+
+- Use a deterministic fake inference backend/model that receives the request and available Tool definitions and emits structured Tool calls through the same internal contract as real inference adapters.
+- Verify the full sequence: model Tool call → application validation/authorization → mock Tool execution → correctly correlated Tool result → model follow-up request → final answer.
+- Cover multiple Tool calls/rounds, malformed calls, unknown Tool names, Tool failures, approval pause and continuation, cancellation, request ownership, and loop/resource limits.
+- Verify that ordinary text or JSON-looking/fenced text is not treated as an executable structured Tool call.
+- Verify that the same application-owned orchestration is used regardless of whether the request originates in WebUI or CLI.
+
+**C. Inference protocol compatibility tests**
+
+- Test each supported inference adapter's translation between the internal structured Tool-call representation and the model/backend's actual native protocol.
+- Verify genuine structured calls, argument extraction, call IDs, Tool-result messages, continuation, and final-answer handling.
+- Verify unsupported model protocols fail clearly and safely rather than relying on improvised text parsing or injecting unsupported Tool schemas into prompts.
+
+**D. Model residency coordination tests**
+
+- **Non-VRAM mock Echo:** execute the Tool while the model is awake; assert that no Sleep or Wake operation is requested and that the model continues with the Tool result.
+- **VRAM-requiring mock Tool:** assert the sequence Sleep model → grant Tool resource access/execute → release Tool resources → Wake model → continue inference with the Tool result.
+- Verify that a Tool which does not request VRAM leaves model residency unchanged.
+- Verify failed resource acquisition does not run the Tool and does not leave the model asleep.
+- Verify Tool failure, cancellation, and shutdown release resources and leave model residency in a safe, accurately reported state.
+- Verify the application enforces the one-model-awake rule and that plugins cannot directly bypass residency coordination.
+
+These test groups must be reported separately so failures identify whether the problem is in the Tool itself, model/Tool orchestration, a model-specific inference adapter, or the resource/residency coordinator.
+
 ### Verification and closeout
 - [ ] Verify installation, update, removal, and configuration-retention flows.
 - [ ] Verify plugin isolation, sandbox boundaries, and permission enforcement.
 - [ ] Verify MCP-backed and non-MCP-backed Integrations through the same Tool interface.
 - [ ] Verify web search and read-only file access end to end in a chat.
 - [ ] Verify Tool event persistence, restart behavior, cancellation, and no unintended re-execution.
+- [ ] Test the mock Tool independently of inference, including success, controlled failure, authorization, limits, and lifecycle.
+- [ ] Test the mock model + mock Tool integration through structured call, execution, result return, and final model answer.
+- [ ] Test supported inference adapters against their native structured Tool-call protocols.
+- [ ] Verify non-VRAM Tools leave the model awake, while VRAM-requiring Tools use application-managed Sleep → execute → Wake coordination.
 - [ ] Review documentation and reconcile/remove temporary P6 design notes when the design and implementation are settled.
 
 ## Open design topics
@@ -220,7 +294,8 @@ Agreed direction:
 - The user controls whether a Tool is available in each chat through the chat's Tools controls.
 - User-directed requests to use a Tool and model-initiated decisions to use a Tool follow the same invocation path. There is no separate manual-invocation mechanism.
 - The model may decide a Tool is unnecessary when it can answer from its training or information already present in the conversation. A user's explicit request to use a Tool is still a request to use it, subject to availability and the same permission checks.
-- If a Tool is not available in that chat, the model cannot invoke or use it.
+- If a Tool is not selected and available in that chat, the model cannot invoke or use it.
+- New and existing chats both see newly installed or globally enabled Tools as candidates for per-chat selection; chat creation time does not freeze the Tool catalogue.
 - If a Tool is available, the model may invoke it when appropriate; a separate user confirmation is not required for every call unless the relevant action's security rules require approval.
 - Whether an invocation proceeds automatically or requires user approval is determined by the security and permission rules for the relevant Tool action and its Integration.
 - **Web search** runs automatically once enabled for a chat; it does not require a separate approval for each search. This is an explicit exception for web search, not a blanket rule for all Tools.
@@ -228,6 +303,7 @@ Agreed direction:
 - Always-allow approvals bypass repeated prompts only within their granted scope. They do not carry over to other chats or agents.
 - Resource scope still applies independently. For example, approving a read-only file action does not allow access outside its configured resource scope.
 - Tool availability is therefore a capability boundary, while action-level security determines what the model may do through that capability.
+- Tool execution does not automatically sleep the model. The model remains awake for Tools that do not need its VRAM. A VRAM-requiring Tool may request a resource transition through the application; betterVRAMd coordinates Sleep → Tool execution/resource release → Wake before model continuation. Plugins never control model residency directly.
 - Tool activity is visible in the conversation, including what the model is doing and whether the operation is running, completed, or failed.
 - Raw tool responses are hidden by default and can be expanded by the user within the chat when desired.
 - Tool calls and their results are first-class conversation events, not merely temporary UI decorations. They are retained as part of the conversation history so continuation and regeneration can account for them.
@@ -970,6 +1046,11 @@ Slice 35 will connect explicit user decisions to the durable `awaiting_approval`
 Slice 36 captures the exact server-owned loop state when a Tool call pauses for approval. Allow once or Remember will resolve the exact durable Tool event and return an opaque, single-use continuation handle. A dedicated streaming continuation endpoint will claim that handle, append the approved Tool result to the original assistant Tool-call protocol message, build a fresh Tool catalog/request snapshot, and resume the same bounded turn. Deny never resumes. Continuation state is bounded and expiring in memory; process restart invalidates it rather than reconstructing executable state from client input. Full plan: `docs/P6_IMPLEMENTATION_SLICE_36_TEMP.md`.
 
 
-### Inference Tool-protocol restoration (2026-12-16)
+### Inference Tool-protocol status correction (2026-12-16)
 
-The pre-Toolbox rollback retained the API's bounded Tool execution loop but removed the model-family inference adapter that allows Qwen2.5-Coder to express calls in its native `<tools>...</tools>` envelope. Restored `vramd/inference/tool_protocols.py`, worker `/props` capability discovery, manager-side runtime protocol selection, and the llama.cpp adapter path. The adapter sends model-family-specific instructions and converts only explicit, schema-matched `<tools>` envelopes into structured `InferenceToolCall` values. Ordinary JSON and Markdown-fenced JSON remain plain text and are never executed. Focused regression coverage: `tests/test_llama_cpp_tool_protocol.py`.
+A temporary Qwen-specific prompt/parser adapter was attempted and then fully removed after it caused Tool definitions to appear in ordinary model prompts and the model to narrate the available Tools instead of behaving normally. The current working baseline intentionally does not forward chat Tool definitions from the manager into inference. The user manually confirmed that this restored the previous normal chat behavior. This is a rollback to a working baseline, not completion of model-driven Tool interaction. The next design must define a backend-independent structured Tool-call contract and explicit per-backend protocol support before any inference integration is reintroduced.
+
+- 2026-12-16: Recorded that newly installed or globally enabled Tools become selectable in both new and existing chats, with explicit per-chat ticking and no automatic activation.
+- 2026-12-16: Recorded that Tool execution does not automatically sleep the model; only Tools requiring model VRAM may request application-managed Sleep/Wake coordination.
+- 2026-12-16: Added separate mock Tool, mock model + Tool integration, inference protocol, and model residency acceptance test groups.
+- 2026-12-16: Corrected the inference protocol status record to reflect removal of the temporary Qwen adapter and preservation of the user-confirmed normal-chat baseline.
