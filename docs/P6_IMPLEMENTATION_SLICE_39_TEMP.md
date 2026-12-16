@@ -152,3 +152,10 @@ Pixel-level layouts and detailed visual states are explicitly open in the main d
 - User reran `tests/test_plugin_chat_tool_delivery.py` and `tests/test_manager_parallel_inference.py`: **10 passed**. This confirms the retry compatibility fix and scheduler-to-backend Tool-definition handoff regressions.
 - Added a real mock-runtime integration scenario for denying a pending chat Tool approval. It asserts the durable event becomes cancelled with `user_denied`, the pending continuation binding is discarded, no follow-up inference is submitted, and a second attempt to allow the same event is rejected.
 - **Validation status:** the 10 manager/delivery tests are user-confirmed green. The new denial integration scenario and the broader fake-model/mock-runtime integration file still require user execution.
+
+
+### 2026-12-16: Fake-model + real mock-runtime integration validated
+
+- User ran `tests/test_plugin_chat_tool_loop_integration.py`: **4 passed**. This validates Echo success, controlled failure, approval pause/resume of the same turn, and denial/cancellation through the actual mock plugin runtime and durable event path.
+- Added a single-use continuation replay assertion to the approval-resume scenario. After the opaque handle is successfully claimed, a second claim must raise `ChatContinuationError`; durable completion of the Tool event does not make the continuation replayable.
+- **Validation pending:** rerun the integration test after this additional assertion. The preceding 4-pass result applies to the prior test revision.
