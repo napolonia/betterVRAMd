@@ -195,7 +195,7 @@ def test_manager_forwards_scheduler_owned_tool_definitions_to_chat_backend():
     completed = manager.execute_next()
 
     assert completed.request_id == request.request_id
-    assert backend.chat_options["tools"] == tools
+    assert list(backend.chat_options["tools"]) == tools
     # The backend receives a detached request snapshot, not mutable scheduler state.
     backend.chat_options["tools"][0]["function"]["description"] = "backend mutation"
     assert manager.scheduler.get_request(request.request_id).tools[0]["function"]["description"] == (
