@@ -645,15 +645,17 @@
       void refresh();
     }
     if (selected === "tools") {
-      const toolsViews = ["tools-discover", "tools-registry", "tools-manage"];
-      const selectedToolsView = toolsViews.includes(selectedAnchor) ? selectedAnchor : "tools-discover";
-      for (const id of toolsViews) byId(id).hidden = id !== selectedToolsView;
+      const toolboxViews = ["toolbox-manage", "toolbox-settings", "toolbox-mock-test"];
+      const selectedToolboxView = toolboxViews.includes(selectedAnchor) ? selectedAnchor : "toolbox-manage";
+      for (const panel of document.querySelectorAll("[data-toolbox-subview]")) {
+        panel.hidden = panel.dataset.toolboxSubview !== selectedToolboxView;
+      }
       byId("tools-page-title").textContent = ({
-        "tools-discover": "Discover / Add",
-        "tools-registry": "Registry",
-        "tools-manage": "Manage / Activate",
-      })[selectedToolsView];
-      activeViewAnchor = selectedToolsView;
+        "toolbox-manage": "Manage",
+        "toolbox-settings": "Settings",
+        "toolbox-mock-test": "Mock-test",
+      })[selectedToolboxView];
+      activeViewAnchor = selectedToolboxView;
     }
     document.querySelectorAll("[data-view-target]").forEach((button) => {
       const buttonAnchor = button.dataset.viewAnchor || null;
