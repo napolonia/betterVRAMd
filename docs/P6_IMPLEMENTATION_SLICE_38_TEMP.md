@@ -79,12 +79,15 @@ Slice 37 already provides chat activity rendering, approval controls, and contin
 - Capability values are tri-state: `true`, `false`, or `null` when the installed llama.cpp build does not publish that field. Missing metadata is never silently treated as support or lack of support.
 - This is model-family agnostic and does not change Tool schemas, dispatch, approvals, or sandboxing.
 - Focused unit coverage was added for complete metadata, partial/invalid metadata, and absent metadata.
-- This is the backend probe only. Surfacing the result in model status/Toolbox and using it to gate Tool availability remain follow-up work.
+- The manager now refreshes this probe after model load and before inference, then exposes it in `GET /v1/models` as `tool_capabilities` plus a concise `tool_calling_status` (`supported`, `unsupported`, or `unknown`).
+- These values are runtime-only and are deliberately not written into the model registry: they describe the currently loaded worker/template and can change with the llama.cpp build or worker configuration.
+- Unregistered models discard their cached runtime capability entry. Missing or malformed probe data remains unknown and never blocks ordinary inference.
+- Added focused manager tests for supported, unsupported, unknown, and non-persisted capability reporting.
 
 ### Next implementation order
 
 1. Validate the `--jinja` worker launch change and inspect runtime template/tool-use diagnostics on the first reproduction model.
-2. Define and expose model/runtime Tool-call capability without hardcoding model-family names or protocol markers in the plugin system.
+2. Surface the model/runtime capability in the Toolbox and chat Tool activation UI, keeping unknown distinct from unsupported.
 3. Validate at least one additional supported model/template family before treating compatibility as general.
 4. Verify model → Tool → approval (when required) → Tool result → final answer as one chat turn.
 5. Keep direct action runner as the model-independent runtime diagnostic path.
