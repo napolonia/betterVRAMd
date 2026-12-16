@@ -124,6 +124,114 @@ These are illustrative examples, not a first-release commitment:
 
 **Reason / consequence:** Normal lifecycle changes should not interrupt work unexpectedly. An explicit force action gives the user an override when immediate shutdown is necessary.
 
+## Cross-layer Tool integration design
+
+**Status:** Architecture layer recorded for discussion. This section connects the model/inference, shared application orchestration, WebUI, CLI, and test layers. It does not approve unspecified visual layouts or CLI interaction details, and it does not claim that model-driven Tool use is currently working end to end.
+
+### 1. Model and inference boundary
+
+**Established direction**
+
+- The model receives only the Tools selected for the current chat and currently eligible under global availability, dependency readiness, and security policy.
+- Tool definitions are supplied by betterVRAMd through a trusted, request-scoped catalogue. The client cannot submit or replace executable Tool definitions.
+- The model may request an action only through a backend's supported structured Tool-call protocol. Ordinary prose, JSON-looking text, or fenced code is never executable.
+- Each supported inference adapter translates between its backend/model-native protocol and one backend-independent internal Tool-call representation. Unsupported protocols must fail clearly; betterVRAMd must not invent prompt adapters or silently fall back to text parsing.
+- The model's Tool call is an untrusted request, not authority. Names and arguments are validated and resolved against the exact catalogue snapshot belonging to that inference request.
+
+**Proposed contract to validate**
+
+The common inference result should distinguish normal assistant text/reasoning from zero or more structured Tool calls. A Tool call carries a bounded call ID, opaque model-facing function name, and JSON-object arguments. A Tool result is correlated to that call ID and returned to the model using the adapter's native continuation format. The adapter owns protocol translation; it does not authorize or execute actions.
+
+The current working baseline intentionally does not forward Tool definitions into inference. Reintroducing model-facing Tool support is a separate task and must begin with a verified protocol for the actual model/backend combination. The temporary Qwen-specific prompt/parser adapter was removed after it regressed ordinary chat.
+
+### 2. Shared application-owned execution flow
+
+**Architecture direction**
+
+WebUI and CLI must use the same application-owned orchestration and trusted invocation path. Neither client independently parses model output, resolves plugin identities, authorizes actions, executes plugins, or implements its own Tool loop.
+
+The intended flow is:
+
+1. The client submits a normal chat turn and its conversation context. The application resolves the current per-chat Tool selection against the current global catalogue and readiness state.
+2. The application creates a request-owned Tool catalogue and passes its model-facing definitions to a supported inference adapter.
+3. The adapter returns assistant content and/or structured Tool calls. The application validates the complete call batch and resolves names only against that request's private catalogue snapshot.
+4. Each action passes current availability, dependency, permission, resource-scope, approval, and execution-limit checks through the existing trusted invocation path.
+5. The application records the Tool lifecycle as a durable conversation event. If approval is required, the turn pauses without executing the action until the user decides.
+6. On successful execution, the application correlates the result with the original call and submits the assistant Tool-call message plus Tool result to a follow-up inference request.
+7. The loop continues until the model returns a final answer or a defined bound, cancellation, failure, or approval pause stops it.
+
+The application owns request/catalogue identity, authorization, event persistence, dispatch, continuation state, limits, and error boundaries. Plugins execute only the action they were given and return a bounded result or failure. The model interprets that result and decides what to do next; the application does not add a separate reasoning layer.
+
+**VRAM/resource coordination**
+
+- A Tool that does not request model VRAM runs without automatically sleeping the model.
+- A Tool may declare/request resource requirements through an application-controlled contract. The application validates the request and coordinates any required Sleep → Tool execution/resource release → Wake sequence.
+- Plugins never control model residency directly and cannot bypass the one-model-awake rule.
+- The model is woken only when required to continue inference. Resource acquisition, execution, release, cancellation, and wake failures must be represented accurately in the durable event/turn state.
+
+**Failure and lifecycle requirements**
+
+- Invalid or unknown calls fail closed before side effects; the complete batch is validated before dispatch where batch semantics apply.
+- Approval pauses preserve the exact pending action and turn context. Allow once/Remember resumes only the matching pending action; Deny does not resume it.
+- Cancellation and Force Quit are distinct from component Force Shutdown. No operation is silently retried.
+- Restart never re-executes retained Tool events. Pending approvals require a fresh decision; operations active at shutdown become interrupted.
+- Bounds apply to Tool-call count, rounds, argument/result sizes, execution time, and concurrent work. Exact configurable values remain implementation details unless separately agreed.
+
+### 3. WebUI responsibilities and experience
+
+**Established direction**
+
+- Toolbox is the global workspace for discovering, installing, configuring, enabling, disabling, and removing plugins/components and managing Integrations.
+- The chat's existing Tools control is the per-conversation selector. It must list the current eligible Tools, not a catalogue frozen when the chat was created.
+- Newly installed or globally enabled Tools become selectable in both new and existing chats but are not silently activated.
+- Tool activity is represented as first-class conversation events. Raw arguments/results remain collapsed by default and can be inspected by the user.
+- Approval prompts identify the Tool and Action, with expandable raw arguments and Allow once, Always allow (scoped to the current chat or configured agent), and Deny choices.
+- The UI displays unavailable dependencies, running/completed/failed/interrupted states, and operation controls such as Cancel or Force Quit when supported.
+
+**Still to design before visual implementation**
+
+- Toolbox information architecture and page layout, including plugin cards/details, component-level enablement, Integration instances, configuration, credentials, sandbox settings, and update/removal flows.
+- Exact chat Tools selector behavior and presentation when a Tool becomes unavailable or is newly installed while a chat is open.
+- Conversation activity presentation for queued/running calls, multiple calls, rounds, approval pauses, results, errors, cancellation, and interrupted events.
+- How users inspect, edit, and revoke remembered approvals and resource permissions.
+- Empty, loading, broken-plugin, missing-dependency, and recovery states.
+
+No visual layout, component hierarchy, or interaction mockup is approved by this section. Those decisions must be discussed before replacing the current placeholders.
+
+### 4. CLI responsibilities and experience
+
+**Architecture direction**
+
+- CLI chat uses the same application-owned Tool catalogue, orchestration loop, authorization, approval, event persistence, continuation, and residency coordination as WebUI.
+- CLI must not have a second implementation of model Tool parsing or plugin dispatch.
+- The CLI presents Tool activity and outcomes in terminal-appropriate form while retaining the same security decisions and durable conversation events.
+- Per-chat Tool selection must be explicit and consistent with the shared chat configuration. A CLI request cannot enable a globally disabled or unavailable Tool.
+
+**Still to decide**
+
+- How users inspect and change the selected Tools for a CLI conversation.
+- How interactive approval prompts work, including Allow once, scoped Always allow, and Deny.
+- What happens when approval is required in a non-interactive invocation: fail/ pause safely without executing, with a clear way to resume interactively.
+- How progress, multiple calls, cancellation, Force Quit, raw arguments/results, and errors are rendered in terminal output.
+- Whether CLI exposes Toolbox administration commands in this milestone or only consumes already configured plugins and chat selections.
+
+The existing CLI chat is non-persistent; whether Tool-enabled CLI conversations remain non-persistent or gain explicit persistent-conversation support is an open product decision. This must not be inferred from WebUI behavior.
+
+### 5. Testing boundaries and acceptance layers
+
+Tests must identify which boundary failed. Passing one layer must never be reported as proof that the full stack works.
+
+1. **Tool implementation tests:** invoke a mock/real Tool directly through the trusted runtime contract, without inference. Verify schema validation, result/error contract, limits, timeout, cancellation, and event lifecycle.
+2. **Application orchestration tests:** use a deterministic fake model and mock Tool. Verify catalogue ownership, structured call validation, authorization, approval pause/resume, dispatch, correlated result handoff, follow-up inference, final answer, bounds, cancellation, and failure handling.
+3. **Inference adapter compatibility tests:** for each explicitly supported model/backend pair, verify genuine native structured calls, streaming/non-streaming parsing, call IDs, argument assembly, Tool-result continuation, and final-answer behavior. Include unsupported-protocol and ordinary-chat regression tests.
+4. **Client contract tests:** verify WebUI and CLI both call the same application orchestration path, preserve per-chat Tool selection, display/relay approval and lifecycle states, and cannot inject trusted Tool definitions or bypass authorization.
+5. **Resource/residency tests:** verify non-VRAM Tools run while the model remains awake; VRAM-requiring Tools use application-managed Sleep → execute/release → Wake; and all acquisition, failure, cancellation, shutdown, and wake-error paths leave safe, truthful state.
+6. **End-to-end acceptance:** with a real supported model/backend and the mock Echo Tool, select the Tool in a chat, ask the model to use it, observe a genuine structured call, execute it, return the result, and receive the model's final answer. Repeat through each supported client. A separate controlled-failure scenario must show the model receiving the failure safely and explaining it.
+
+The mock Echo Tool alone proves only the Tool/runtime layer. A fake model plus mock Tool proves application orchestration. Only the real model/backend end-to-end scenario proves that the selected model actually emits and consumes the required native Tool protocol.
+
+**Open decisions:** final supported model/backend matrix; non-interactive CLI approval/resume behavior; CLI conversation persistence; and the detailed WebUI/CLI presentation described above.
+
 ## Master task checklist
 
 This is the working checklist for the major P6 tasks. Check items off when the work is actually complete. These groups are organisational guides, not strict milestone gates; tasks may be reordered, combined, partially completed, or deferred as the project evolves. Keep individual implementation subtasks in focused plans when needed rather than turning this list into a giant ticket backlog.
@@ -134,6 +242,7 @@ This is the working checklist for the major P6 tasks. Check items off when the w
 - [x] Define action argument validation, result/error contract, and execution limits. Slice 25 establishes the manifest schema, fixed `tools/call` contract, bounded payloads, timeout behavior, and safe result/error handling.
 - [ ] Consolidate the permission and sandbox rules into an implementable policy.
 - [ ] Define acceptance scenarios for the complete user-to-Tool-to-conversation flow.
+- [ ] Consolidate and approve the cross-layer model/inference, shared orchestration, WebUI, CLI, and acceptance-test design. The working architecture is recorded in “Cross-layer Tool integration design”; detailed visual and CLI interaction decisions remain open.
 - [ ] Review and approve the overall P6 design before implementation.
 
 ### Plugin foundation
@@ -482,6 +591,8 @@ _To be agreed during discussion._
 | 2026-12-14 | Defer agent-specific Tool settings | Defer decisions about global agent-use availability and agent-specific Tool settings until the agent feature is designed. The current Toolbox milestone focuses on chat-based Tool use; agent behavior and permissions will be designed with the agent feature rather than pre-decided here. | Avoid designing settings for a feature that does not yet exist and make those decisions with the actual agent workflow in view. |
 
 ## Change history
+- 2026-12-16: Added a consolidated cross-layer Tool integration design connecting model/inference protocol, application-owned orchestration, WebUI responsibilities and open visual decisions, CLI responsibilities and open interaction decisions, and layered acceptance testing. No visual implementation was started.
+
 
 - 2026-12-14: Agreed backend MCP adapter and connection support are part of the first milestone; the full Toolbox UI for managing MCP servers may follow later.
 - 2026-12-14: Created as a temporary working document for P6 design discussions.
