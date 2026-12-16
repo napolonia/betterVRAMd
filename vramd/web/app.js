@@ -4,6 +4,7 @@
   let bearerToken = "";
   let chatHistory = [];
   let modelCapabilitiesByName = new Map();
+  let modelToolCapabilitiesByName = new Map();
   let thinkingPreferences = {};
   const activeChatRequests = new Map();
   let activeChatRequestSequence = 0;
@@ -1655,10 +1656,47 @@
     }
   }
 
+  function toolCallingStatusText(model) {
+    const status = model?.tool_calling_status;
+    if (status === "supported") return "Structured Tool calls supported";
+    if (status === "unsupported") return "Structured Tool calls unsupported";
+    return "Structured Tool-call support unknown";
+  }
+
+  function renderToolCapabilitySummary(container, models, selectedModelName = null) {
+    const rows = Array.isArray(models) ? models : [];
+    const selected = selectedModelName
+      ? rows.find((model) => model.name === selectedModelName) : null;
+    if (selectedModelName) {
+      addText(container, "p", selected
+        ? selected.name + ": " + toolCallingStatusText(selected)
+        : "Tool-call capability is not known for the selected model.", "muted compact");
+      return;
+    }
+    if (!rows.length) {
+      addText(container, "p", "Load a registered model to discover its Tool-call capabilities.", "muted compact");
+      return;
+    }
+    const summary = document.createElement("div");
+    summary.className = "tool-capability-summary";
+    addText(summary, "h4", "Model Tool-call compatibility");
+    for (const model of rows) {
+      const detail = model.tool_capabilities || {};
+      const template = detail.chat_template_tool_use_available === true
+        ? "Tool-use template present"
+        : detail.chat_template_tool_use_available === false
+          ? "No Tool-use template reported" : "Template details unknown";
+      addText(summary, "p", (model.name || "Unnamed model") + " · "
+        + toolCallingStatusText(model) + " · " + template, "muted compact");
+    }
+    container.append(summary);
+  }
+
   function renderGlobalToolAvailability(tools) {
     pluginToolAvailabilityRows = Array.isArray(tools) ? tools : [];
     const container = byId("plugins-tools-list");
     container.replaceChildren();
+    renderToolCapabilitySummary(container, Array.from(modelToolCapabilitiesByName.values()));
     if (!Array.isArray(tools) || !tools.length) {
       addText(container, "p", "No installed Tool components are available. Install a plugin that declares a Tool component.", "empty");
       return;
@@ -1867,6 +1905,20 @@
     const container = byId("chat-tools-list");
     if (!container) return;
     container.replaceChildren();
+    const selectedModelName = byId("chat-model")?.value || null;
+    const selectedCapabilities = selectedModelName
+      ? modelToolCapabilitiesByName.get(selectedModelName) : null;
+    if (selectedModelName) {
+      addText(container, "p", selectedModelName + ": "
+        + (selectedCapabilities?.tool_calling_status === "supported"
+          ? "Structured Tool calls supported by the loaded runtime."
+          : selectedCapabilities?.tool_calling_status === "unsupported"
+            ? "This model/runtime reports structured Tool calls as unsupported."
+            : "Structured Tool-call support is unknown until runtime capabilities are reported."),
+      "muted compact");
+    } else {
+      addText(container, "p", "Select a registered model to see its Tool-call compatibility. Unknown capability does not prevent activation.", "muted compact");
+    }
     if (!pluginChatToolRows.length) {
       addText(container, "p", "No installed Tool components are available.", "muted compact");
       return;
@@ -1942,15 +1994,17 @@
     const sequence = ++pluginRefreshSequence;
     status.textContent = "Refreshing installed plugins, Tool availability and runtime state…";
     try {
-      const [installed, runtime, tools] = await Promise.all([
+      const [installed, runtime, tools, models] = await Promise.all([
         api("/v1/plugins"),
         api("/v1/plugins/runtime"),
         api("/v1/plugins/tools"),
+        api("/v1/models"),
       ]);
       if (sequence !== pluginRefreshSequence) return;
       const pluginList = installed.data || [];
       const runtimeState = runtime.data || {};
       pluginRuntimeSnapshot = runtimeState;
+      modelToolCapabilitiesByName = new Map((models.data || []).map((model) => [model.name, model]));
       renderInstalledPlugins(pluginList, runtimeState);
       renderGlobalToolAvailability(tools.data || []);
       renderDirectPluginTest();
@@ -2163,6 +2217,7 @@
       model.chat_capabilities && typeof model.chat_capabilities === "object"
         ? model.chat_capabilities : null,
     ]));
+    modelToolCapabilitiesByName = new Map(models.map((model) => [model.name, model]));
     const awakeModel = getAwakeModelName(status);
     const previous = picker.value;
     picker.replaceChildren(new Option(
