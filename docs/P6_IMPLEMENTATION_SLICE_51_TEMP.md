@@ -30,4 +30,6 @@ Make the built-in Demo Model a GPU-free participant in the real application-owne
 - The shared Tool loop executes the selected Tool, persists its event, returns the result to the Demo Model, and produces a final answer.
 - A real model remains awake from initial structured Tool call through Tool execution and resumed inference; Sleep is allowed after the complete turn ends.
 
+Implementation commits: `dbd7f8f`, `2670735`, `0aab1d8`, `5354081`, `610f8af`, `20dc34a`, `00c95ec`, `22ca3a1`, `83845a5`, `5e3bff8`, `41f127d`, `8054123`, `b370770`, `37fcffe`, `384c04d`.
+
 Real-model/backend acceptance remains a separate user test after the GPU-free application path passes.
