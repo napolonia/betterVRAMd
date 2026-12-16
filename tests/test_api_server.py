@@ -3048,6 +3048,29 @@ def test_queued_conversation_context_is_refreshed_from_database_before_execution
     database.append_assistant_response(
         conversation["id"], "First answer", request_id=51
     )
+    database.update_message_tool_protocol_messages(
+        conversation["id"],
+        "client-first",
+        [
+            {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [{
+                    "id": "call-first",
+                    "type": "function",
+                    "function": {
+                        "name": "tool_lookup",
+                        "arguments": '{"query":"earlier"}',
+                    },
+                }],
+            },
+            {
+                "role": "tool",
+                "tool_call_id": "call-first",
+                "content": '{"status":"completed","result":{"value":1}}',
+            },
+        ],
+    )
 
     config = SimpleNamespace(
         api_host="127.0.0.1",
@@ -3078,6 +3101,14 @@ def test_queued_conversation_context_is_refreshed_from_database_before_execution
         ("system", "Keep answers concise"),
         ("user", "First prompt"),
         ("assistant", "First answer"),
+        (
+            "assistant",
+            None,
+        ),
+        (
+            "tool",
+            '{"status":"completed","result":{"value":1}}',
+        ),
         ("user", "Current prompt"),
     )
     assert 52 in api._queued_conversation_contexts
