@@ -995,3 +995,18 @@ Comparison of the public LM Studio SDK and vLLM implementation informs the Tool-
 - Tool parser capability, template presence, and structured-decoding support are separate facts. Missing metadata is unknown, not unsupported. Slice 40 updates llama.cpp capability reporting so template presence remains independently visible when the capability map is absent/null, and so null template values remain unknown rather than false.
 
 Implementation details and focused validation are tracked in `docs/P6_IMPLEMENTATION_SLICE_40_TEMP.md`.
+
+
+## Runtime-verified Tool-call support — 2026-12-16 (Slice 41)
+
+Static llama.cpp template metadata describes what the active template claims to support. It is not proof that the loaded model actually emitted a parseable structured call. Slice 41 adds a separate runtime observation:
+
+- A model is marked `verified` only after the backend returns one or more validated `InferenceToolCall` objects during a real Tool-enabled inference request.
+- The observation is runtime-only and is cleared when that model is unregistered. It is not persisted as a permanent model property.
+- Missing static metadata remains unknown. A successful observed call can still establish verified support without rewriting or fabricating the static template flags.
+- A request that returns ordinary text, fenced JSON, no calls, or an error does not create a positive observation.
+- The WebUI distinguishes static reported support from runtime-verified support and shows whether a structured call has actually been observed.
+
+This is evidence reporting, not a promise that every model will follow a Tool-use prompt. llama.cpp remains responsible for model/template-specific parsing. The custom `napolonia/llama.cpp` build includes native parser handling for Qwen3-Coder/Qwen3.5 formats; betterVRAMd must consume only its structured response and must not introduce a text-scraping fallback.
+
+Focused validation: `tests/test_manager_tool_capabilities.py -q`, `node --check vramd/web/app.js`, and `node --test tests/test_webui_toolbox.js`.
