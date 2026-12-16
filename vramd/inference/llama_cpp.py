@@ -551,6 +551,10 @@ class LlamaCppBackend(InferenceBackend):
             message_index = 0
             while message_index < len(normalized):
                 message = normalized[message_index]
+                if message.get("role") == "tool":
+                    raise InferenceRequestError(
+                        "Tool result history is not attached to a preceding assistant Tool-call batch."
+                    )
                 if message.get("role") != "assistant" or "tool_calls" not in message:
                     encoded_messages.append(dict(message))
                     message_index += 1
