@@ -1300,11 +1300,15 @@
         updateButton.disabled = runtime.state !== "stopped" || runtime.cleanup_pending;
         updateButton.addEventListener("click", () => updateInput.click());
         actions.append(updateButton, updateInput);
-        const removeButton = toolboxElement("button", "button danger compact-button", "Uninstall");
+        const removeButton = toolboxElement("button", "button secondary compact-button", "Uninstall (keep data)");
         removeButton.type = "button";
         removeButton.disabled = runtime.state !== "stopped" || runtime.cleanup_pending;
-        removeButton.addEventListener("click", () => void uninstallToolboxPlugin(plugin.id));
-        actions.append(removeButton);
+        removeButton.addEventListener("click", () => void uninstallToolboxPlugin(plugin.id, "retain"));
+        const removeDataButton = toolboxElement("button", "button danger compact-button", "Uninstall + delete data");
+        removeDataButton.type = "button";
+        removeDataButton.disabled = runtime.state !== "stopped" || runtime.cleanup_pending;
+        removeDataButton.addEventListener("click", () => void uninstallToolboxPlugin(plugin.id, "delete"));
+        actions.append(removeButton, removeDataButton);
         card.append(actions);
       }
       list.append(card);
@@ -1360,11 +1364,17 @@
     }
   }
 
-  async function uninstallToolboxPlugin(pluginId) {
-    if (!await window.betterVRAMdConfirmation.confirm("Uninstall " + pluginId + "? Its configuration and credentials will be retained.", {confirmLabel: "Uninstall", tone: "danger"})) return;
+  async function uninstallToolboxPlugin(pluginId, dataPolicy = "retain") {
+    const deleteData = dataPolicy === "delete";
+    const prompt = deleteData
+      ? "Uninstall " + pluginId + " and permanently delete its configuration and stored credentials?"
+      : "Uninstall " + pluginId + "? Its configuration and credentials will be retained.";
+    if (!await window.betterVRAMdConfirmation.confirm(prompt, {confirmLabel: deleteData ? "Uninstall + delete data" : "Uninstall", tone: "danger"})) return;
     try {
-      await api("/v1/plugins/" + encodeURIComponent(pluginId), {method: "DELETE", body: JSON.stringify({data_policy: "retain"})});
-      notice("Plugin uninstalled. Configuration and credentials were retained.");
+      await api("/v1/plugins/" + encodeURIComponent(pluginId), {method: "DELETE", body: JSON.stringify({data_policy: dataPolicy})});
+      notice(deleteData
+        ? "Plugin uninstalled. Configuration and credentials were scheduled for deletion."
+        : "Plugin uninstalled. Configuration and credentials were retained.");
       await refreshToolboxManage();
       await refreshChatToolSelector();
     } catch (error) {
