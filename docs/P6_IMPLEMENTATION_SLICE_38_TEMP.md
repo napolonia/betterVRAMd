@@ -72,6 +72,15 @@ Slice 37 already provides chat activity rendering, approval controls, and contin
 6. **Structured-call safety:** Never execute arbitrary assistant text, Markdown-fenced JSON, or a call name inferred from prose. Structured calls must be parsed by the selected backend protocol, validated against the exact request-owned catalog and schemas, then routed through the existing availability, authorization, approval, and event-recording path.
 7. **End-to-end turn completion:** After a Tool action succeeds or fails, verify that follow-up inference produces a normal user-facing final answer and incomplete turns are reported accurately.
 
+### Model-agnostic capability probe implementation
+
+- `LlamaCppBackend.get_tool_capabilities()` now reads the already-supported sleep-safe `props` IPC operation and reports `supports_tools`, `supports_tool_calls`, and `supports_parallel_tool_calls` independently.
+- It also reports whether the ordinary and Tool-use chat templates are present.
+- Capability values are tri-state: `true`, `false`, or `null` when the installed llama.cpp build does not publish that field. Missing metadata is never silently treated as support or lack of support.
+- This is model-family agnostic and does not change Tool schemas, dispatch, approvals, or sandboxing.
+- Focused unit coverage was added for complete metadata, partial/invalid metadata, and absent metadata.
+- This is the backend probe only. Surfacing the result in model status/Toolbox and using it to gate Tool availability remain follow-up work.
+
 ### Next implementation order
 
 1. Validate the `--jinja` worker launch change and inspect runtime template/tool-use diagnostics on the first reproduction model.
