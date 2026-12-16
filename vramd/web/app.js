@@ -5710,15 +5710,7 @@
     }
   }
 
-  async function ensureActiveConversation(firstMessage) {
-    if (activeConversationId) return activeConversationId;
-    const title = String(firstMessage || "New chat").trim().replace(/\s+/g, " ").slice(0, 64) || "New chat";
-    const result = await api("/v1/conversations", {
-      method: "POST",
-      body: JSON.stringify({title, pinned: true}),
-    });
-    activeConversationId = result.data.id;
-    activeConversationHasBackup = false;
+  async function persistDraftChatToolSelections(conversationId) {
     for (const selection of pluginChatDraftSelections) {
       const separator = selection.indexOf(":");
       const pluginId = selection.slice(0, separator);
@@ -5728,12 +5720,27 @@
         body:JSON.stringify({
           plugin_id:pluginId,
           component_id:componentId,
-          conversation_id:activeConversationId,
+          conversation_id:conversationId,
           active:true,
         }),
       });
     }
     pluginChatDraftSelections.clear();
+  }
+
+  async function ensureActiveConversation(firstMessage) {
+    if (activeConversationId) {
+      await persistDraftChatToolSelections(activeConversationId);
+      return activeConversationId;
+    }
+    const title = String(firstMessage || "New chat").trim().replace(/\s+/g, " ").slice(0, 64) || "New chat";
+    const result = await api("/v1/conversations", {
+      method: "POST",
+      body: JSON.stringify({title, pinned: true}),
+    });
+    activeConversationId = result.data.id;
+    activeConversationHasBackup = false;
+    await persistDraftChatToolSelections(activeConversationId);
     activeConversationTitle = title;
     updateChatHeader();
     replaceWebNavigationState("chat");
@@ -5890,6 +5897,7 @@
       }
       renderConversationToolEvents(area, conversation.tool_events || []);
       activeConversationId = conversationId;
+      pluginChatDraftSelections.clear();
       activeConversationTitle = String(conversation.title || "Conversation");
       updateChatHeader();
       chatComposerRevision += 1;
@@ -8286,6 +8294,7 @@
     conversationImageAttachments.clear();
     renderImageContextPicker();
     activeConversationId = null;
+    pluginChatDraftSelections.clear();
     activeConversationTitle = null;
     updateChatHeader();
     chatComposerRevision += 1;
