@@ -1383,3 +1383,9 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - The Slice 52 endpoint regression exposed this after the first structured Tool call successfully reached the shared Tool loop: the follow-up Demo request invoked the same request-start callback, which attempted to link the original user-message claim again and raised `ConversationNotFoundError`.
 - This was a turn/request association bug, not a Tool schema, Demo dispatch, or Tool-result parsing failure.
 - Slice document: `docs/P6_IMPLEMENTATION_SLICE_53_TEMP.md`. User validation pending.
+
+**Slice 54 reconciliation: Demo request ID assertion**
+
+- Corrected the Slice 52 HTTP endpoint regression to match the actual synthetic Demo request-ID format. Demo request IDs are integer IDs in a reserved high range (for example, `1000000003`), not strings prefixed with `demo-`.
+- The preceding endpoint run passed the final streamed Tool-round-trip answer and failed only this overly specific assertion. The test now verifies a submitted request event with a numeric ID in the Demo-reserved range, while also checking that the inference manager received no requests and performed no Sleep operations.
+- Slice document: `docs/P6_IMPLEMENTATION_SLICE_54_TEMP.md`. Focused validation pending.
