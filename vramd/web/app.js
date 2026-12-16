@@ -19,6 +19,9 @@
   let chatLibraryPickerAppendInProgress = false;
   let activeConversationId = null;
   let activeConversationTitle = null;
+  let chatToolRows = [];
+  let chatToolRefreshSequence = 0;
+  const pendingNewChatToolOverrides = new Map();
   let activeConversationHasBackup = false;
   let editingConversationMessage = null;
   let pendingBranchTurn = null;
@@ -1211,6 +1214,127 @@
     }
     return payload;
   }
+
+  function renderChatToolSelector() {
+    const listIds = ["chat-tools-list", "chat-config-tools-summary"];
+    const status = byId("chat-tools-status");
+    const globallyAvailable = chatToolRows.filter((tool) => tool.global_enabled && tool.dependencies_ready);
+    if (status) {
+      status.textContent = chatToolRows.length
+        ? globallyAvailable.length + " of " + chatToolRows.length + " installed Tools are globally available. Select which this chat can use."
+        : "No installed Tools are currently available.";
+    }
+    for (const id of listIds) {
+      const container = byId(id);
+      if (!container) continue;
+      container.replaceChildren();
+      if (!chatToolRows.length) {
+        addText(container, "p", "No installed Tools found.", "muted compact");
+        continue;
+      }
+      for (const tool of chatToolRows) {
+        const key = tool.plugin_id + "/" + tool.component_id;
+        const pending = !activeConversationId ? pendingNewChatToolOverrides.get(key) : undefined;
+        const checked = activeConversationId
+          ? Boolean(tool.available)
+          : (pending === false ? false : Boolean(tool.global_enabled && tool.dependencies_ready));
+        const label = document.createElement("label");
+        label.className = "chat-tool-option";
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.checked = checked;
+        input.disabled = !tool.global_enabled || !tool.dependencies_ready;
+        input.dataset.chatToolToggle = "true";
+        input.dataset.pluginId = tool.plugin_id;
+        input.dataset.componentId = tool.component_id;
+        const copy = document.createElement("span");
+        const name = document.createElement("strong");
+        name.textContent = tool.name || tool.component_id;
+        const detail = document.createElement("small");
+        detail.textContent = (tool.plugin_name || tool.plugin_id)
+          + (!tool.global_enabled ? " · disabled in Toolbox" : "")
+          + (!tool.dependencies_ready ? " · dependencies not ready" : "");
+        copy.append(name, detail);
+        label.append(input, copy);
+        container.append(label);
+      }
+    }
+  }
+
+  async function refreshChatToolSelector() {
+    const sequence = ++chatToolRefreshSequence;
+    const conversationId = activeConversationId;
+    const endpoint = "/v1/plugins/tools" + (conversationId
+      ? "?conversation_id=" + encodeURIComponent(conversationId) : "");
+    try {
+      const result = await api(endpoint);
+      if (sequence !== chatToolRefreshSequence || conversationId !== activeConversationId) return;
+      chatToolRows = Array.isArray(result.data) ? result.data : [];
+      renderChatToolSelector();
+    } catch (error) {
+      if (sequence !== chatToolRefreshSequence) return;
+      chatToolRows = [];
+      renderChatToolSelector();
+      const status = byId("chat-tools-status");
+      if (status) status.textContent = "Could not load Tools: " + formatError(error);
+    }
+  }
+
+  async function setChatToolActive(pluginId, componentId, active) {
+    const key = pluginId + "/" + componentId;
+    if (!activeConversationId) {
+      if (active) pendingNewChatToolOverrides.delete(key);
+      else pendingNewChatToolOverrides.set(key, false);
+      renderChatToolSelector();
+      return;
+    }
+    const checkbox = [...document.querySelectorAll("[data-chat-tool-toggle]")].find((item) =>
+      item.dataset.pluginId === pluginId && item.dataset.componentId === componentId
+    );
+    if (checkbox) checkbox.disabled = true;
+    try {
+      await api("/v1/plugins/tools/availability", {
+        method: "POST",
+        body: JSON.stringify({
+          plugin_id: pluginId,
+          component_id: componentId,
+          conversation_id: activeConversationId,
+          active,
+        }),
+      });
+      await refreshChatToolSelector();
+    } catch (error) {
+      if (checkbox) checkbox.checked = !active;
+      notice("Could not update this chat's Tools: " + formatError(error));
+      if (checkbox) checkbox.disabled = false;
+    }
+  }
+
+  async function applyPendingNewChatToolOverrides() {
+    if (!activeConversationId || !pendingNewChatToolOverrides.size) return;
+    for (const [key, active] of [...pendingNewChatToolOverrides]) {
+      const separator = key.indexOf("/");
+      const pluginId = key.slice(0, separator);
+      const componentId = key.slice(separator + 1);
+      await api("/v1/plugins/tools/availability", {
+        method: "POST",
+        body: JSON.stringify({
+          plugin_id: pluginId,
+          component_id: componentId,
+          conversation_id: activeConversationId,
+          active,
+        }),
+      });
+      pendingNewChatToolOverrides.delete(key);
+    }
+    await refreshChatToolSelector();
+  }
+
+  document.addEventListener("change", (event) => {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || !input.matches("[data-chat-tool-toggle]")) return;
+    void setChatToolActive(input.dataset.pluginId, input.dataset.componentId, input.checked);
+  });
 
   async function streamChatCompletion(
     payload, signal, onToken, onEvent, onSubmitted,
@@ -5228,7 +5352,10 @@
   }
 
   async function ensureActiveConversation(firstMessage) {
-    if (activeConversationId) return activeConversationId;
+    if (activeConversationId) {
+      await applyPendingNewChatToolOverrides();
+      return activeConversationId;
+    }
     const title = String(firstMessage || "New chat").trim().replace(/\s+/g, " ").slice(0, 64) || "New chat";
     const result = await api("/v1/conversations", {
       method: "POST",
@@ -5239,6 +5366,7 @@
     activeConversationTitle = title;
     updateChatHeader();
     replaceWebNavigationState("chat");
+    await applyPendingNewChatToolOverrides();
     await refreshConversationHistory();
     return activeConversationId;
   }
@@ -5392,7 +5520,9 @@
       }
       renderConversationToolEvents(area, conversation.tool_events || []);
       activeConversationId = conversationId;
+      pendingNewChatToolOverrides.clear();
       activeConversationTitle = String(conversation.title || "Conversation");
+      await refreshChatToolSelector();
       updateChatHeader();
       chatComposerRevision += 1;
       chatHistory = messages;
@@ -7789,6 +7919,9 @@
     renderImageContextPicker();
     activeConversationId = null;
     activeConversationTitle = null;
+    pendingNewChatToolOverrides.clear();
+    chatToolRows = [];
+    void refreshChatToolSelector();
     updateChatHeader();
     chatComposerRevision += 1;
     updateChatRequestActivity();
@@ -7869,6 +8002,7 @@
   window.addEventListener("bettervramd:code-copy-failed", () => notice("Could not copy this code block. Check browser clipboard permissions."));
 
   initializeNavigation();
+  void refreshChatToolSelector();
   void restoreChatDraft();
   void checkApiConnection();
   refresh();
