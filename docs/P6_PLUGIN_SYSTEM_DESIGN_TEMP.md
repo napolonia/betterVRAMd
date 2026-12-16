@@ -179,24 +179,63 @@ The application owns request/catalogue identity, authorization, event persistenc
 
 ### 3. WebUI responsibilities and experience
 
-**Established direction**
+**Agreed information architecture**
 
-- Toolbox is the global workspace for discovering, installing, configuring, enabling, disabling, and removing plugins/components and managing Integrations.
-- The chat's existing Tools control is the per-conversation selector. It must list the current eligible Tools, not a catalogue frozen when the chat was created.
-- Newly installed or globally enabled Tools become selectable in both new and existing chats but are not silently activated.
-- Tool activity is represented as first-class conversation events. Raw arguments/results remain collapsed by default and can be inspected by the user.
+- Rename the existing Tools / Plugins navigation entry to **Toolbox**.
+- Toolbox contains three subpages:
+  - **Manage:** install, inspect, and uninstall plugins; list installed packages and their provided Tools/Integrations; show installation, enablement, dependency, initialization, runtime, and readiness states. Users can install a local `.bvrplugin` ZIP by choosing a file or browsing to it. The existing package inspection, validation, and security pipeline remains authoritative; the UI must not introduce a separate or weaker installation path.
+  - **Settings:** configure global Toolbox settings and each Tool's global settings/defaults. Tools inherit these global values unless a more specific supported override is configured. Global availability remains distinct from per-chat activation.
+  - **Mock-test:** an isolated page for mock Tool/model route testing. Keep its routes and UI separate from the main Toolbox and chat pages so the test surface can later be removed without restructuring or damaging those pages. Mock tests must use the real authorization and sandbox/runtime path rather than bypassing it.
+- The Toolbox Manage page owns package installation/removal and global component management. Chat-level controls do not install or uninstall packages.
+
+**Chat Tools and Configure controls**
+
+- The chat's **Tools** button opens a selector listing all Tools currently eligible for that conversation. The list is based on the live catalogue, so newly installed or globally enabled Tools can be selected in both new and already-open chats.
+- The user explicitly ticks Tools for each chat. Global enablement makes a Tool eligible; it does not automatically activate it in any chat.
+- The chat-side **Configure** panel exposes each Tool's name and an on/off control, plus its supported per-chat settings.
+- Per-chat values override the corresponding global defaults only for that conversation. The UI should make inherited values and chat-specific overrides distinguishable, and provide a way to return an individual setting to its global default.
+- The per-chat on/off control cannot override global disablement, missing dependencies, failed readiness, or security restrictions.
+- Chat configuration must not silently change Toolbox global settings or affect other conversations.
+
+**Tool activity and approvals**
+
+- Tool activity is represented as first-class conversation events. Raw arguments and results remain collapsed by default and can be inspected by the user.
 - Approval prompts identify the Tool and Action, with expandable raw arguments and Allow once, Always allow (scoped to the current chat or configured agent), and Deny choices.
-- The UI displays unavailable dependencies, running/completed/failed/interrupted states, and operation controls such as Cancel or Force Quit when supported.
+- The UI displays unavailable dependencies, queued/running/completed/failed/interrupted states, and operation controls such as Cancel or Force Quit when supported.
+- Users can review and revoke remembered approvals. Approval scope remains explicit and must not silently become global.
 
-**Still to design before visual implementation**
+**Startup initialization and readiness**
 
-- Toolbox information architecture and page layout, including plugin cards/details, component-level enablement, Integration instances, configuration, credentials, sandbox settings, and update/removal flows.
-- Exact chat Tools selector behavior and presentation when a Tool becomes unavailable or is newly installed while a chat is open.
-- Conversation activity presentation for queued/running calls, multiple calls, rounds, approval pauses, results, errors, cancellation, and interrupted events.
-- How users inspect, edit, and revoke remembered approvals and resource permissions.
-- Empty, loading, broken-plugin, missing-dependency, and recovery states.
+- On application startup, the application performs a pre-initialization/preflight pass over every installed plugin: discover packages, validate manifests and component inventory, resolve component dependencies, and check sandbox/runtime prerequisites.
+- After preflight, initialize and start the globally enabled, dependency-ready Tools that require a runtime process. This happens during application startup, not only on first use.
+- Installed but globally disabled Tools remain installed and discoverable but are not started.
+- Startup output in the application terminal reports clear pre-initialization and initialization stages, including per-plugin/component progress and the final Toolbox readiness result.
+- Readiness is evaluated per component. A failed plugin or component is reported with a useful status/error and isolated; it must not prevent the main application from starting or make unrelated ready Tools unavailable.
+- Keep installation, global enablement, initialization, process-running state, dependency readiness, and effective availability as distinct states. A running process alone does not mean a Tool is eligible for chat use.
+- Shutdown remains application-owned and must cleanly stop managed plugin processes.
 
-No visual layout, component hierarchy, or interaction mockup is approved by this section. Those decisions must be discussed before replacing the current placeholders.
+**Popover and focus behavior**
+
+- The chat **Tools** and **Library** popovers close when the user clicks outside them, presses Escape, or moves focus to the message composer/another unrelated control.
+- Clicking or interacting within an open popover must not close it prematurely.
+- Opening one of these popovers closes the other; they must not remain stacked over the chat.
+- The popovers remain anchored to their respective buttons rather than becoming persistent overlays. The user must be able to return to typing without having to click the same button a second time to dismiss a panel.
+
+**Debug diagnostics**
+
+- When the application is launched with `--debug`, relevant llama.cpp worker/backend debug output must be forwarded to the application terminal, including the expanded diagnostics needed to inspect actual native model Tool-call behavior.
+- Debug output should make it possible to distinguish model-emitted structured Tool requests and protocol responses from betterVRAMd's trusted validation, authorization, approval, and execution steps. Include useful call/argument/protocol/error context while redacting credentials and other secrets.
+- Without `--debug`, retain the normal concise terminal output. Debug mode must not change Tool authorization or execution behavior.
+
+**Still open before visual implementation**
+
+- Exact page layouts, component hierarchy, plugin cards/details, and visual treatment of component-level enablement.
+- Detailed presentation of Integration instances, credentials, sandbox policy, updates, retained configuration/credential choices, and force-shutdown confirmation.
+- Exact chat selector and Configure panel layout, including how changes to eligibility are presented while a chat is open.
+- Detailed activity rendering for multiple calls/rounds, approval pauses, results, errors, cancellation, and interrupted events.
+- Empty, loading, broken-plugin, missing-dependency, and recovery-state visuals.
+
+The information architecture and interaction rules above are agreed. They do not approve a pixel-level layout or component mockup; those visual details remain to be designed before replacing the current placeholders.
 
 ### 4. CLI responsibilities and experience
 
@@ -242,7 +281,8 @@ This is the working checklist for the major P6 tasks. Check items off when the w
 - [x] Define action argument validation, result/error contract, and execution limits. Slice 25 establishes the manifest schema, fixed `tools/call` contract, bounded payloads, timeout behavior, and safe result/error handling.
 - [ ] Consolidate the permission and sandbox rules into an implementable policy.
 - [ ] Define acceptance scenarios for the complete user-to-Tool-to-conversation flow.
-- [ ] Consolidate and approve the cross-layer model/inference, shared orchestration, WebUI, CLI, and acceptance-test design. The working architecture is recorded in “Cross-layer Tool integration design”; detailed visual and CLI interaction decisions remain open.
+- [x] Record the WebUI Toolbox information architecture and interaction decisions. The agreed Manage, Settings, and Mock-test pages; chat Tools/Configure behavior; startup initialization/readiness; popover focus behavior; and `--debug` diagnostics are recorded in “Cross-layer Tool integration design”. Pixel-level layouts and detailed visual states remain open.
+- [ ] Consolidate and approve the complete cross-layer model/inference, shared orchestration, WebUI, CLI, and acceptance-test design. CLI interaction details and final visual layouts remain open.
 - [ ] Review and approve the overall P6 design before implementation.
 
 ### Plugin foundation
@@ -1165,3 +1205,4 @@ A temporary Qwen-specific prompt/parser adapter was attempted and then fully rem
 - 2026-12-16: Recorded that Tool execution does not automatically sleep the model; only Tools requiring model VRAM may request application-managed Sleep/Wake coordination.
 - 2026-12-16: Added separate mock Tool, mock model + Tool integration, inference protocol, and model residency acceptance test groups.
 - 2026-12-16: Corrected the inference protocol status record to reflect removal of the temporary Qwen adapter and preservation of the user-confirmed normal-chat baseline.
+- 2026-12-16: Recorded the agreed WebUI Toolbox structure (Manage, Settings, isolated Mock-test), per-chat Tools/Configure behavior, startup preflight and initialization of globally enabled ready Tools, isolated plugin startup failures, Tools/Library popover focus behavior, and expanded llama.cpp diagnostics under `--debug`. CLI interaction design remains deferred.
