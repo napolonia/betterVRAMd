@@ -7177,6 +7177,19 @@
     }
   }
 
+  function closeComposerPickerWhenUnfocused(picker) {
+    if (!picker) return;
+    picker.addEventListener("focusout", (event) => {
+      if (event.relatedTarget && picker.contains(event.relatedTarget)) return;
+      picker.open = false;
+    });
+    document.addEventListener("pointerdown", (event) => {
+      if (picker.open && !picker.contains(event.target)) picker.open = false;
+    });
+  }
+
+  closeComposerPickerWhenUnfocused(byId("chat-library-picker"));
+  closeComposerPickerWhenUnfocused(document.querySelector(".composer-tools-menu"));
   byId("chat-library-picker").addEventListener("toggle", () => {
     if (byId("chat-library-picker").open) void refreshChatLibraryPicker();
   });
