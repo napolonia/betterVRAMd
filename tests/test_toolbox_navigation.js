@@ -112,10 +112,10 @@ test("Mock-test is an isolated direct action runner using the trusted invocation
   assert.doesNotMatch(app, /tool\?\.global_enabled === true/);
   assert.doesNotMatch(app, /tool\?\.dependencies_ready === true/);
   assert.doesNotMatch(app, /tool\?\.available === true/);
-  const mockTest = app.slice(
-    app.indexOf("let toolboxMockTestPlugins"),
-    app.indexOf('byId("toolbox-settings-refresh")'),
-  );
+  const mockTestStart = app.indexOf("let toolboxMockTestPlugins");
+  const mockTestEnd = app.indexOf('byId("toolbox-mock-test-refresh")?.addEventListener', mockTestStart);
+  assert.ok(mockTestStart >= 0 && mockTestEnd > mockTestStart, "Mock-test source section is present");
+  const mockTest = app.slice(mockTestStart, mockTestEnd);
   assert.doesNotMatch(mockTest, /activeConversationId/);
   assert.doesNotMatch(mockTest, /conversation_id/);
   assert.match(mockTest, /process\?\.state === "running"/);
