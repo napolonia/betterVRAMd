@@ -19,6 +19,7 @@ import sys
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 import uuid
 from dataclasses import asdict, is_dataclass
 from enum import Enum
@@ -49,7 +50,7 @@ from vramd.db import (
     PDFExtractionUnavailableError,
     extract_pdf_text,
 )
-from vramd.inference.base import InferenceCancelledError, InferenceResult
+from vramd.inference.base import InferenceCancelledError, InferenceResult, InferenceToolCall
 from vramd.inference.media import (
     ImageInput,
     DEFAULT_MAX_IMAGE_BYTES,
@@ -101,9 +102,63 @@ _MOCK_TEST_CONVERSATION_ID = "toolbox-mock-test-workspace"
 
 # API-only chat model for exercising the WebUI without loading a real backend.
 _DEMO_MODEL_NAME = "bettervramd-demo"
+_DEMO_REQUEST_ID_LOCK = threading.Lock()
+_DEMO_REQUEST_ID = 1_000_000_000
 
 
-def _demo_inference_result(messages: list[dict[str, Any]]) -> InferenceResult:
+def _next_demo_request_id() -> int:
+    global _DEMO_REQUEST_ID
+    with _DEMO_REQUEST_ID_LOCK:
+        _DEMO_REQUEST_ID += 1
+        return _DEMO_REQUEST_ID
+
+
+def _demo_tool_arguments(function: dict[str, Any], prompt: str) -> dict[str, Any]:
+    parameters = function.get("parameters")
+    if not isinstance(parameters, dict):
+        return {}
+    properties = parameters.get("properties")
+    properties = properties if isinstance(properties, dict) else {}
+    required = parameters.get("required", [])
+    if not isinstance(required, list):
+        required = []
+    arguments: dict[str, Any] = {}
+    for key in required:
+        if not isinstance(key, str):
+            continue
+        schema = properties.get(key)
+        schema = schema if isinstance(schema, dict) else {}
+        choices = schema.get("enum")
+        if isinstance(choices, list) and choices:
+            value = choices[0]
+        else:
+            kind = schema.get("type", "string")
+            lowered = key.lower()
+            if kind == "integer":
+                value = 1
+            elif kind == "number":
+                value = 1.0
+            elif kind == "boolean":
+                value = True
+            elif kind == "array":
+                value = []
+            elif kind == "object":
+                value = {}
+            elif any(part in lowered for part in ("message", "text", "content", "query", "prompt")):
+                value = prompt.strip() or "Hello from the betterVRAMd Demo Model."
+            elif any(part in lowered for part in ("label", "tag")):
+                value = "demo"
+            else:
+                value = "demo"
+        arguments[key] = value
+    return arguments
+
+
+def _demo_inference_result(
+    messages: list[dict[str, Any]],
+    *,
+    tools: tuple[dict[str, Any], ...] | list[dict[str, Any]] = (),
+) -> InferenceResult:
     last_user = next(
         (message for message in reversed(messages) if message.get("role") == "user"),
         {},
@@ -125,13 +180,58 @@ def _demo_inference_result(messages: list[dict[str, Any]]) -> InferenceResult:
         has_image = False
     if len(prompt) > 500:
         prompt = prompt[:497] + "..."
-    answer = (
-        "Demo mode is active. No GGUF model was loaded and no GPU inference was run.\n\n"
-        + (f"You said: {prompt}\n\n" if prompt else "")
-        + ("I received an image attachment, but this demo does not analyse images.\n\n" if has_image else "")
-        + "This simulated response lets you test the betterVRAMd chat interface, "
-        "streaming output, conversation history, drafts, and message controls."
-    )
+
+    tool_messages = [message for message in messages if message.get("role") == "tool"]
+    assistant_tool_turns = [
+        message for message in messages
+        if message.get("role") == "assistant" and message.get("tool_calls")
+    ]
+    if tools and not tool_messages:
+        definitions = [
+            item.get("function")
+            for item in tools
+            if isinstance(item, dict) and isinstance(item.get("function"), dict)
+        ]
+        if definitions:
+            selected = definitions[:2] if "two tool calls" in prompt.lower() else definitions[:1]
+            calls = tuple(
+                InferenceToolCall(
+                    id=f"demo-tool-call-{len(assistant_tool_turns) + index + 1}",
+                    name=function["name"],
+                    arguments=_demo_tool_arguments(function, prompt),
+                )
+                for index, function in enumerate(selected)
+                if isinstance(function.get("name"), str)
+            )
+            if calls:
+                return InferenceResult(
+                    text="",
+                    prompt_tokens=max(1, len(prompt.split())),
+                    completion_tokens=max(1, len(calls) * 3),
+                    finish_reason="tool_calls",
+                    tool_calls=calls,
+                )
+
+    if tool_messages:
+        last_result = tool_messages[-1].get("content", "")
+        try:
+            decoded_result = json.loads(last_result) if isinstance(last_result, str) else last_result
+        except (TypeError, ValueError):
+            decoded_result = last_result
+        answer = (
+            "Demo Model completed the Tool round-trip. The Tool result was returned to "
+            "the model and this response was generated as the follow-up turn.\n\n"
+            "Tool result: "
+            + json.dumps(decoded_result, ensure_ascii=False, default=str)
+        )
+    else:
+        answer = (
+            "Demo mode is active. No GGUF model was loaded and no GPU inference was run.\n\n"
+            + (f"You said: {prompt}\n\n" if prompt else "")
+            + ("I received an image attachment, but this demo does not analyse images.\n\n" if has_image else "")
+            + "This simulated response lets you test the betterVRAMd chat interface, "
+            "streaming output, conversation history, drafts, and message controls."
+        )
     prompt_tokens = max(1, len(prompt.split()))
     completion_tokens = max(1, len(answer.split()))
     return InferenceResult(
