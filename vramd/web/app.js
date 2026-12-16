@@ -8131,7 +8131,12 @@
         markConversationCurrentAfterSubmission(conversationId);
       });
 
-      const streamedToolResults = completion?.choices?.[0]?.delta?.tool_results;
+      const finalChoice = completion?.choices?.[0];
+      // The API's terminal SSE chunk carries tool_results beside delta, not
+      // inside delta. Accept both shapes for compatibility with older streams.
+      const streamedToolResults = finalChoice?.tool_results
+        ?? finalChoice?.delta?.tool_results
+        ?? finalChoice?.message?.tool_results;
       const liveApprovalRequests = new Map();
       for (const outcome of Array.isArray(streamedToolResults) ? streamedToolResults : []) {
         const approvalRequest = outcome?.approval_request;
@@ -8179,12 +8184,17 @@
         0,
         ((window.performance?.now?.() ?? Date.now()) - answerStartedAt) / 1000,
       );
-      const incomplete = completion?.choices?.[0]?.delta?.incomplete === true
-        || completion?.choices?.[0]?.message?.incomplete === true;
+      const incomplete = finalChoice?.delta?.incomplete === true
+        || finalChoice?.message?.incomplete === true;
+      const approvalPending = incomplete
+        && (finalChoice?.delta?.incomplete_reason
+          ?? finalChoice?.message?.incomplete_reason) === "tool_approval_required";
       if (incomplete) {
-        const incompleteNotice = streamedThinking
-          ? "The model ended after Thinking without a final answer. This turn is incomplete; the conversation remains open. Send a follow-up or retry."
-          : "The model ended without a final answer. This turn is incomplete; the conversation remains open. Send a follow-up or retry.";
+        const incompleteNotice = approvalPending
+          ? "A Tool action is waiting for your approval. Approve or deny it below to continue."
+          : streamedThinking
+            ? "The model ended after Thinking without a final answer. This turn is incomplete; the conversation remains open. Send a follow-up or retry."
+            : "The model ended without a final answer. This turn is incomplete; the conversation remains open. Send a follow-up or retry.";
         if (streamedMarkdownRenderer) streamedMarkdownRenderer.flush(incompleteNotice);
         else assistantContent.textContent = incompleteNotice;
         if (thinkingContent && streamedThinking) thinkingContent.parentElement.open = true;
@@ -8207,8 +8217,13 @@
           );
         }
         if (thinkingContent && streamedThinking) thinkingContent.parentElement.open = true;
-        notice("The model ended without a final answer. You can continue in this conversation.");
-        updateChatRequestStatus(request, "incomplete", "Incomplete");
+        if (approvalPending) {
+          notice("A Tool action is waiting for your approval.");
+          updateChatRequestStatus(request, "awaiting_approval", "Awaiting approval");
+        } else {
+          notice("The model ended without a final answer. You can continue in this conversation.");
+          updateChatRequestStatus(request, "incomplete", "Incomplete");
+        }
       } else {
         if (streamedMarkdownRenderer) streamedMarkdownRenderer.flush(streamedAnswer);
         if (thinkingContent && streamedThinking) thinkingContent.parentElement.open = false;
