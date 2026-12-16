@@ -15,6 +15,7 @@ Make the built-in Demo Model a GPU-free participant in the real application-owne
 - The Demo catalogue is built for persistent chats even when queue workers are disabled. The Demo request and each follow-up are submitted through the shared stream boundary, not a Demo-only shortcut around Tool orchestration.
 - Added model-turn leases. A lease is acquired before the first queued inference can be claimed, prevents the manager's idle cleanup from sleeping the model between Tool execution and follow-up inference, and is released when the outer chat turn finishes. Normal model cleanup resumes after release.
 - Corrected the follow-up submission callback parameter name so the shared stream boundary can call custom follow-up submitters through its `on_progress` keyword.
+- Added concise logs when structured Tool-call results reach the chat handler and when a batch is dispatched, to pinpoint any remaining real-model hand-off gap.
 - No new security gates or sandbox-policy changes are introduced in this slice. Security-hardening work is deferred until the functional Tool workflow is proven.
 
 ## Focused tests
@@ -30,6 +31,6 @@ Make the built-in Demo Model a GPU-free participant in the real application-owne
 - The shared Tool loop executes the selected Tool, persists its event, returns the result to the Demo Model, and produces a final answer.
 - A real model remains awake from initial structured Tool call through Tool execution and resumed inference; Sleep is allowed after the complete turn ends.
 
-Implementation commits: `dbd7f8f`, `2670735`, `0aab1d8`, `5354081`, `610f8af`, `20dc34a`, `00c95ec`, `22ca3a1`, `83845a5`, `5e3bff8`, `41f127d`, `8054123`, `b370770`, `37fcffe`, `384c04d`.
+Implementation commits: `dbd7f8f`, `2670735`, `0aab1d8`, `5354081`, `610f8af`, `20dc34a`, `00c95ec`, `22ca3a1`, `83845a5`, `5e3bff8`, `41f127d`, `8054123`, `b370770`, `37fcffe`, `384c04d`, `3ae6801`.
 
 Real-model/backend acceptance remains a separate user test after the GPU-free application path passes.
