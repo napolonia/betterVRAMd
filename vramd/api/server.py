@@ -1803,6 +1803,34 @@ class BetterVRAMdAPI:
             if request_id is None:
                 loop_status = "rejected"
                 break
+
+            # Stream a request-scoped activity before dispatch. The display name
+            # comes from the trusted catalog snapshot, never from model arguments.
+            with self._queued_conversation_contexts_lock:
+                activity_catalog = self._queued_tool_catalogs.get(request_id)
+            definitions_by_name = {
+                item.get("function", {}).get("name"): item.get("function", {})
+                for item in getattr(activity_catalog, "definitions", ())
+                if isinstance(item, dict) and isinstance(item.get("function"), dict)
+            }
+            activity_names = {}
+            for call in calls:
+                definition = definitions_by_name.get(getattr(call, "name", None), {})
+                description = definition.get("description")
+                display_name = (
+                    description.split(":", 1)[0].strip()
+                    if isinstance(description, str) and description.strip()
+                    else "Tool"
+                )
+                activity_names[call.id] = display_name[:120]
+                on_event("tool_activity", {
+                    "activity_id": f"{request_id}:{call.id}",
+                    "tool_call_id": call.id,
+                    "request_id": str(request_id),
+                    "name": activity_names[call.id],
+                    "status": "running",
+                })
+
             try:
                 outcomes = self.dispatch_model_tool_calls(request_id, calls)
             except ActionAuthorizationError as exc:
@@ -1870,6 +1898,32 @@ class BetterVRAMdAPI:
                     total_outcome_bytes += outcome_size
                     safe_outcomes.append(outcome)
             outcomes = safe_outcomes
+            outcomes_by_call_id = {
+                item.get("tool_call_id"): item
+                for item in outcomes
+                if isinstance(item, dict) and isinstance(item.get("tool_call_id"), str)
+            }
+            for call in calls:
+                outcome = outcomes_by_call_id.get(call.id, {"status": "failed"})
+                activity = {
+                    "activity_id": f"{request_id}:{call.id}",
+                    "tool_call_id": call.id,
+                    "request_id": str(request_id),
+                    "name": activity_names.get(call.id, "Tool"),
+                    "status": (
+                        "awaiting_approval"
+                        if outcome.get("status") == "awaiting_approval"
+                        else outcome.get("status", "failed")
+                    ),
+                }
+                if outcome.get("status") == "completed":
+                    activity["result"] = outcome.get("result")
+                elif isinstance(outcome.get("error"), dict):
+                    activity["error"] = {
+                        "code": str(outcome["error"].get("code", "tool_action_failed"))[:128],
+                        "message": str(outcome["error"].get("message", "Tool action failed."))[:1000],
+                    }
+                on_event("tool_activity", activity)
             round_record = {
                 "tool_calls": call_payloads,
                 "tool_results": outcomes,
@@ -3572,8 +3626,15 @@ class BetterVRAMdAPI:
                         "message": str(message),
                     })
 
-                def emit_event(channel: str, token: str) -> None:
+                def emit_event(channel: str, token: Any) -> None:
                     if state["disconnected"]:
+                        return
+                    if channel == "tool_activity" and isinstance(token, dict):
+                        write_data({
+                            "object": "bettervramd.request",
+                            "type": "tool_activity",
+                            "activity": token,
+                        })
                         return
                     if channel == "request_started":
                         write_data({
