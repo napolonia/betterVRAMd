@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 43: Toolbox Manage Installed Plugins
 
-**Status:** Implemented; focused user validation pending  
+**Status:** Implemented and user-validated  
 **Branch:** \`vmm-sleep-wake\`  
 **Predecessor:** Slice 42, live per-chat Tool selector  
 **Design reference:** \`docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md\`
@@ -44,9 +44,8 @@ Replace the Manage page placeholder with the actual installed-plugin inventory a
 
 ## Validation
 
-User-run validation pending:
+User-run validation passed:
 
 \`\`\`bash
-node --test tests/test_toolbox_navigation.js
-node --check vramd/web/app.js
+`node --test tests/test_toolbox_navigation.js` — **6 passed**; `node --check vramd/web/app.js` — passed.
 \`\`\`
