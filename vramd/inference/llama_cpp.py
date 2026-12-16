@@ -599,18 +599,6 @@ class LlamaCppBackend(InferenceBackend):
                     request_tag,
                     prompt,
                 )
-            elif parser_tools and logger.isEnabledFor(logging.DEBUG):
-                logger.debug(
-                    "Tool-enabled chat request %s selected Qwen2.5-Coder "
-                    "protocol adapter with schemas:\n%s",
-                    request_tag,
-                    json.dumps(list(parser_tools), ensure_ascii=False, indent=2, default=str),
-                )
-                logger.debug(
-                    "Tool-enabled chat request %s rendered adapter prompt:\n%s",
-                    request_tag,
-                    prompt,
-                )
 
             token_data = self._post_json(
                 "/tokenize",
@@ -631,7 +619,7 @@ class LlamaCppBackend(InferenceBackend):
                 )
 
             if len(tokens) + max_tokens <= self.config.context_size:
-                if thinking is not None or reasoning_channel or tools or parser_tools is not None:
+                if thinking is not None or reasoning_channel or tools:
                     return self._generate_chat_completion(
                         active_messages,
                         thinking=thinking,
@@ -724,9 +712,8 @@ class LlamaCppBackend(InferenceBackend):
         on_diagnostic: Callable[[dict], None] | None = None,
         tools: Sequence[Mapping[str, object]] | None = None,
         tool_call_protocol: str | None = None,
-        parser_tools: Sequence[Mapping[str, object]] | None = None,
     ) -> InferenceResult:
-        """Use llama.cpp's native parser or a registered model-family adapter."""
+        """Use llama.cpp's native chat-completion and Tool-call parser."""
         payload = {
             "messages": list(messages),
             "max_tokens": max_tokens,
@@ -760,10 +747,6 @@ class LlamaCppBackend(InferenceBackend):
 
         def emit(channel: str, value: str) -> None:
             if not value:
-                return
-            # The Qwen2.5-Coder adapter must hold the response until explicit
-            # <tools> envelopes have been separated from ordinary text.
-            if channel == "content" and tool_call_protocol == "qwen2_5_coder":
                 return
             if channel == "content" and on_token is not None:
                 on_token(value)
