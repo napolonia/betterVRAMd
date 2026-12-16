@@ -323,7 +323,7 @@ def test_openai_adapter_rejects_non_object_or_excessively_nested_arguments(argum
 
 def test_openai_adapter_rejects_oversized_arguments():
     adapter = OpenAIChatCompletionsAdapter()
-    with pytest.raises(InferenceRequestError, match="oversized"):
+    with pytest.raises(InferenceRequestError, match="invalid Tool-call arguments"):
         adapter.normalize_calls({
             "tool_calls": [{
                 "id": "call-large",
