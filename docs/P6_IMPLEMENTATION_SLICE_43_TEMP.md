@@ -1,6 +1,6 @@
 # P6 Implementation Slice 43: Model-Family Tool Protocols and Persistent Context
 
-**Status:** Implemented; focused user validation pending  
+**Status:** Implemented; focused automated tests user-validated; live model acceptance pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 42, Live Tool Approval Pause Rendering
 
@@ -63,7 +63,7 @@ Two independent defects were identified:
 - [x] Prior Tool calls/results are restored for later turns in the same conversation.
 - [x] Approved continuation results are persisted for subsequent turns.
 - [x] Other model families retain native parser handling.
-- [ ] User validates the focused suites.
+- [x] User validates the focused suites: 55 llama.cpp tests, 6 manager capability tests, 53 conversation database tests, 1 queued-context API test, 8 plugin chat-loop tests, 84 streaming tests, and the reported Toolbox suite all passed.
 - [ ] User confirms Qwen2.5-Coder produces a live approval card and a final answer without refreshing.
 - [ ] User repeats the same test in an existing conversation.
 - [ ] Qwen3-VL native compatibility is tested separately.
