@@ -191,3 +191,5 @@ Pixel-level layouts and detailed visual states are explicitly open in the main d
 - Added an integration test that executes both through the real request-owned catalogue, authorization, dispatcher, mock runtime and durable event path, then checks assistant call order, per-call Tool-result correlation, result order/status, durable event order/status, and no Sleep/Wake.
 - Existing focused unit coverage already verifies multi-round request/catalog refresh, duplicate/unknown-name batch rejection, and the bounded four-round/call/result limits. This new scenario specifically closes the real-runtime multi-call batch gap.
 - **Validation pending:** user should run the integration file; the new batch scenario has not yet been executed.
+
+- User reran `tests/test_plugin_chat_tool_loop_integration.py` after adding the multi-call batch scenario: **6 passed**. The real mock-runtime batch now confirms ordered Echo/failure execution, exact call/result correlation, durable event order/status, and no Sleep/Wake.
