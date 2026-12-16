@@ -42,7 +42,7 @@ test("Toolbox removes the retired descriptor-only messaging and exposes mock fix
   assert.match(html, /scripts\/install_mock_test_tool\.py/);
   assert.match(app, /action\?\.id === "controlled_failure"/);
   assert.match(app, /plugin-direct-test-form/);
-  assert.match(html, /Configure → Tools/);
+  assert.match(html, /id="chat-config-title">Configure<\/h2>/);\n  assert.match(html, /id="chat-config-tab-tools"[^>]*>Tools<\/button>/);
   assert.match(app, /renderInstalledPlugins/);
   assert.match(app, /renderGlobalToolAvailability/);
   assert.match(app, /renderChatTools/);
