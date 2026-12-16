@@ -410,6 +410,82 @@ def test_fake_model_round_trip_uses_trusted_mock_tool_runtime(
     assert api.plugin_runtime_service.status("mock-test-tool")["state"] == "running"
 
 
+def test_first_turn_new_chat_tool_call_does_not_require_history_context_ids(
+    mock_tool_chat,
+):
+    api, manager, _existing_conversation = mock_tool_chat
+    conversation = manager.conversation_database.create_conversation("New Chat first turn")
+    conversation_id = conversation["id"]
+    manager.action_id = "echo"
+    _remember_mock_action(api, conversation_id, "echo")
+
+    # New Chat has no prior-message context selection. That must not remove
+    # the application-owned conversation scope needed for Tool dispatch.
+    context = api._persistent_chat_tool_context(
+        {
+            "user_message": {"conversation_id": conversation_id},
+            "client_message_id": "new-chat-first-message",
+        },
+        None,
+        None,
+    )
+    assert context == {
+        "conversation_id": conversation_id,
+        "current_client_message_id": "new-chat-first-message",
+        "client_message_ids": [],
+        "image_context_attachment_ids": None,
+    }
+
+    catalog = api._build_chat_tool_catalog(conversation_id)
+    assert len(catalog.definitions) == 2
+    messages = [{"role": "user", "content": "Use the mock Tool on my first message."}]
+    state = {"request_id": None}
+    initial = api._run_queued_stream(
+        model_name="deterministic-fake-model",
+        prompt=None,
+        messages=messages,
+        options={},
+        priority=0,
+        on_request_started=lambda request_id: state.update(request_id=request_id),
+        conversation_context=context,
+        tool_catalog=catalog,
+        on_token=lambda _token: None,
+        on_event=lambda *_args: None,
+        on_progress=lambda *_args: None,
+        is_disconnected=lambda: False,
+        write_keepalive=lambda: True,
+        write_submitted=lambda _request_id: True,
+    )
+
+    result, rounds, status, _usage, _elapsed = api._run_chat_tool_loop(
+        result=initial,
+        messages=messages,
+        model_name="deterministic-fake-model",
+        options={},
+        priority=0,
+        conversation_context=context,
+        on_request_started=lambda request_id: state.update(request_id=request_id),
+        get_request_id=lambda: state["request_id"],
+        on_event=lambda *_args: None,
+        on_progress=lambda *_args: None,
+        is_disconnected=lambda: False,
+        write_keepalive=lambda: True,
+        write_submitted=lambda _request_id: True,
+    )
+
+    assert status == "completed"
+    assert result.text == (
+        "The mock Tool returned: hello from deterministic fake model"
+    )
+    assert len(rounds) == 1
+    assert rounds[0]["tool_results"][0]["status"] == "completed"
+    assert len(manager.requests) == 2
+    saved = manager.conversation_database.get_conversation(conversation_id)
+    assert len(saved["tool_events"]) == 1
+    assert saved["tool_events"][0]["action_id"] == "echo"
+    assert saved["tool_events"][0]["status"] == "completed"
+
+
 def test_approval_pauses_then_resumes_the_same_fake_model_turn(mock_tool_chat):
     api, manager, conversation = mock_tool_chat
     conversation_id = conversation["id"]
