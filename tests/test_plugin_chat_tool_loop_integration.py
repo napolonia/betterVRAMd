@@ -1032,7 +1032,7 @@ def test_demo_tool_round_trip_through_real_chat_stream_endpoint(mock_tool_chat):
     ]
     assert [item["status"] for item in tool_activity] == ["running", "completed"]
     assert tool_activity[0]["activity_id"] == tool_activity[1]["activity_id"]
-    assert tool_activity[0]["name"] == "Echo"
+    assert tool_activity[0]["name"] == "Echo test input"
     assert tool_activity[1]["result"]["message"] == "hello"
     assert any(
         chunk.get("object") == "bettervramd.request"
