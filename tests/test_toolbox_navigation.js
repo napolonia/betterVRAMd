@@ -172,3 +172,12 @@ test("chat Configure exposes chat-scoped remembered approval review and exact re
   assert.match(app, /Tool use does not require a saved conversation\. Save this chat only to review or revoke remembered approvals/);
   assert.doesNotMatch(html + app, /Save this conversation to review remembered approvals/);
 });
+
+test("chat composer Tools and Library popovers close when focus leaves or the user clicks outside", () => {
+  assert.match(app, /function closeComposerPickerWhenUnfocused\(picker\)/);
+  assert.match(app, /picker\.addEventListener\("focusout"/);
+  assert.match(app, /picker\.contains\(event\.relatedTarget\)/);
+  assert.match(app, /document\.addEventListener\("pointerdown"/);
+  assert.match(app, /closeComposerPickerWhenUnfocused\(byId\("chat-library-picker"\)\)/);
+  assert.match(app, /closeComposerPickerWhenUnfocused\(document\.querySelector\("\.composer-tools-menu"\)\)/);
+});
