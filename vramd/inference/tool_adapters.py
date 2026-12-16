@@ -124,6 +124,17 @@ class OpenAIChatCompletionsAdapter:
             call_id = raw.get("id")
             name = function.get("name")
             arguments_text = function.get("arguments")
+            if isinstance(arguments_text, str):
+                try:
+                    argument_size = len(arguments_text.encode("utf-8"))
+                except UnicodeEncodeError as exc:
+                    raise InferenceRequestError(
+                        "Tool protocol returned invalid Tool-call argument encoding."
+                    ) from exc
+                if argument_size > 256 * 1024:
+                    raise InferenceRequestError(
+                        "Tool protocol returned oversized Tool-call arguments."
+                    )
             if (
                 not isinstance(call_id, str)
                 or not call_id
@@ -131,7 +142,6 @@ class OpenAIChatCompletionsAdapter:
                 or call_id in seen_ids
                 or not isinstance(name, str)
                 or not isinstance(arguments_text, str)
-                or len(arguments_text.encode("utf-8")) > 256 * 1024
             ):
                 raise InferenceRequestError(
                     "Tool protocol returned incomplete, duplicate, or oversized Tool-call data."
