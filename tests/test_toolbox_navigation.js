@@ -58,3 +58,19 @@ test("chat Tools selector uses the live inventory and conversation-scoped availa
   assert.match(app, /applyPendingNewChatToolOverrides/);
   assert.match(app, /refreshChatToolSelector\(\)/);
 });
+
+
+test("Toolbox Manage is connected to installed-plugin, package and runtime APIs", () => {
+  for (const id of [
+    "toolbox-plugin-refresh", "toolbox-plugin-status", "toolbox-runtime-status",
+    "toolbox-plugin-install-form", "toolbox-plugin-package", "toolbox-plugin-list",
+  ]) assert.match(html, new RegExp('id="' + id + '"'));
+  assert.match(app, /api\("\/v1\/plugins"\)/);
+  assert.match(app, /api\("\/v1\/plugins\/runtime"\)/);
+  assert.match(app, /\/v1\/plugins\/install/);
+  assert.match(app, /\/package", \{method: "PUT"/);
+  assert.match(app, /method: "DELETE", body: JSON\.stringify\(\{data_policy: "retain"\}\)/);
+  assert.match(app, /function setToolboxPluginRuntime/);
+  assert.match(app, /function readPluginPackageBase64/);
+  assert.match(app, /unregistered plugin folder/);
+});
