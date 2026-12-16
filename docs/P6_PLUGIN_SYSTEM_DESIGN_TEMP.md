@@ -1043,3 +1043,14 @@ Implementation and focused validation are tracked in `docs/P6_IMPLEMENTATION_SLI
 - The chat Tool loop now receives the original response's token emitter and forwards follow-up inference tokens into the same client stream. This keeps the tool result and final assistant answer in one streamed turn, while preserving the existing scheduler submission, authorization, approval and durable Tool protocol flow.
 - Added regression coverage for the exact Qwen2.5-Coder `parameters` payload and for forwarding follow-up tokens through the Tool-loop callback.
 - Focused validation commands are listed below. Status: implementation committed; user validation pending.
+
+
+## Ordinary new-chat Tool follow-up context — 2026-12-16 (Slice 45)
+
+- Live Qwen2.5-0.5B-Instruct testing confirmed that the native structured call was parsed and the mock Tool completed, but no second inference request was submitted.
+- Root cause: the normal queued-chat path only supplied `conversation_context` when the optional `context_client_message_ids` selection field was present. A standard new-chat turn omits that optional field, so the Tool loop could dispatch the Tool but had no conversation ID with which to build and submit the follow-up inference.
+- The normal queued-chat path now always supplies the persistent conversation scope whenever a conversation turn exists. If no explicit context selection was provided, its context message list defaults to the current user turn. Explicitly selected context and image-owner context continue to be preserved.
+- This is independent of model-family parsing and token forwarding. The expected sequence is now: structured call → authorized Tool dispatch → Tool result message → second scheduled inference → final assistant answer in the original SSE stream.
+- No Tool authorization, approval, sandbox, or parser policy changed.
+
+Implementation commit: `966d3cc`. Focused tests and live validation are pending.
