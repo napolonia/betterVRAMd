@@ -1905,7 +1905,8 @@
     const container = byId("chat-tools-list");
     if (!container) return;
     container.replaceChildren();
-    const selectedModelName = byId("chat-model")?.value || null;
+    const selectedModelName = byId("chat-model")?.value
+      || latestStatus.active_model || latestStatus.default_model || null;
     const selectedCapabilities = selectedModelName
       ? modelToolCapabilitiesByName.get(selectedModelName) : null;
     if (selectedModelName) {
@@ -7703,7 +7704,11 @@
     else if (!byId("queue-drawer").hidden) closeQueueDrawer();
   });
 
-  byId("chat-model").addEventListener("change", updateThinkingControl);
+  byId("chat-model").addEventListener("change", () => {
+    updateThinkingControl();
+    if (!byId("chat-config-drawer").hidden
+      && !byId("chat-config-panel-tools").hidden) void refreshChatTools();
+  });
   ["chat-max-tokens", "chat-temperature", "chat-top-p", "chat-priority"].forEach((id) => {
     byId(id).addEventListener("input", markChatGenerationOverride);
     byId(id).addEventListener("change", markChatGenerationOverride);
