@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 38: Model-Agnostic Inference Tool-Protocol Contract
 
-**Status:** In progress; capability gate and generic adapter registry fixtures user-validated  
+**Status:** In progress; capability gate, adapter fixtures, production adapter selection, and first adapter validation user-validated; continuation hardening tests pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessors:** Slices 30–37 and the approved P6 inference-protocol architecture baseline  
 **Design reference:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`, especially “Reference implementation review — 2026-12-16”
@@ -89,7 +89,7 @@ The slice must preserve and contract-test the existing boundaries:
 
 ## Explicit non-goals
 
-- Do not yet wire a newly selected adapter into the live chat Tool loop. That is the next separate slice, after this contract is verified.
+- Do not connect this inference adapter to the scheduler-backed application Tool-dispatch loop in this slice. The selected adapter is now wired only inside the llama.cpp inference boundary; application dispatch remains a separate next slice after this contract is verified.
 - Do not change Toolbox UI, chat Tool selection UI, approval UI, or Tool event rendering.
 - Do not redesign plugin packages, runtime sandboxing, action authorization, approval scope, or durable event lifecycle.
 - Do not add a text/JSON prompt-parsing fallback.
@@ -122,7 +122,7 @@ Committed after the focused capability-gate tests passed:
 
 These are fixture adapters proving the registry contract, not production support for Anthropic or another backend. The new registry is not yet connected to the live llama.cpp path, as required by the slice non-goal. The dormant `tool_protocols.py` Qwen helper remains scheduled for removal/replacement after its references are audited.
 
-**User validation — 2026-12-16:** `tests/test_tool_protocol_adapters.py` — **6 passed in 0.12s**; `tests/test_inference_tool_calls.py` — **15 passed in 0.43s**; `tests/test_llama_cpp_chat.py` — **41 passed in 0.56s**. Total: **62 passed** across the three focused suites.
+**User validation — 2026-12-16:** `tests/test_tool_protocol_adapters.py` — initial generic-registry suite **6 passed**, then production-adapter suite **13 passed** after two assertion/diagnostic corrections; `tests/test_inference_tool_calls.py` — **15 passed**; `tests/test_llama_cpp_chat.py` — **41 passed**. The production-adapter result is the latest user validation. Further continuation-hardening and adversarial-payload tests added after that result are awaiting user execution.
 
 ## Initial source-audit findings — 2026-12-16
 
@@ -143,6 +143,13 @@ These findings are an audit baseline, not a claim that the current branch has ve
 - Prose or JSON-looking content without a structured `tool_calls` field is now explicitly tested as producing zero calls. It is ignored rather than treated as malformed Tool-call data; no text parsing fallback is introduced.
 - Continuation validation now distinguishes missing results from duplicate results, while still rejecting uncorrelated/unsolicited result IDs. This gives precise fail-closed diagnostics.
 - Corrective commits: `89aaea6` and `ed46744`. Re-run focused adapter tests before marking this increment validated.
+
+### Continuation-history and adversarial-payload hardening — implementation committed, validation pending
+
+- The live llama.cpp history path now rejects orphan `role=tool` messages instead of forwarding uncorrelated Tool results as ordinary conversation history.
+- Added llama.cpp regression tests for orphan Tool results and assistant Tool-call batches missing their required result messages. Both assert that inference is not invoked after invalid history is detected.
+- Added adapter cases for non-object JSON arguments, excessive nesting, oversized argument payloads, and fenced-JSON/prose content. The oversized-payload assertion was aligned with the adapter's public bounded-JSON error.
+- Commits: `fec1028`, `3e3ffc5`, `ae8a12d`, `bacb78f`. These latest tests and the orphan-history guard are awaiting user execution.
 
 ### Production OpenAI protocol adapter increment — implementation committed, validation pending
 
