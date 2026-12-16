@@ -1864,7 +1864,8 @@ class BetterVRAMdAPI:
         if loop_status is None and tool_rounds:
             loop_status = "completed"
         if loop_status == "completed" and tool_rounds and isinstance(conversation_context, dict):
-            database = getattr(self.manager, "conversation_database", None)
+            manager = getattr(self, "manager", None)
+            database = getattr(manager, "conversation_database", None)
             client_message_id = conversation_context.get("current_client_message_id")
             base_message_count = conversation_context.get("base_message_count")
             if (
