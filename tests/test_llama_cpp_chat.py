@@ -655,7 +655,7 @@ def test_qwen25_coder_parser_does_not_execute_markers_inside_code_fences():
         "function": {"name": "tool_echo", "parameters": {"type": "object"}},
     }]
     fence = chr(96) * 3
-    text = fence + 'json\\n<tools>{"name":"tool_echo","arguments":{}}</tools>\\n' + fence
+    text = fence + 'json\n<tools>{"name":"tool_echo","arguments":{}}</tools>\n' + fence
 
     content, calls = parse_qwen25_coder_tool_calls(text, tools)
 
@@ -671,8 +671,10 @@ def test_qwen25_coder_stream_holds_protocol_text_until_it_can_filter_it(backend)
     events = []
 
     def request(command, payload, timeout=None, *, on_event=None, request_tag=None):
-        on_event('data: {"choices":[{"delta":{"content":"<tools>\\n{\\"name\\":\\"tool_echo\\",\\"arguments\\":{}}\\n</tools>"}}]}\\n\\n')
-        on_event('data: {"choices":[{"delta":{"content":"Done."},"finish_reason":"stop"}]}\\n\\n')
+        first = {"choices": [{"delta": {"content": '<tools>\n{"name":"tool_echo","arguments":{}}\n</tools>'}}]}
+        final = {"choices": [{"delta": {"content": "Done."}, "finish_reason": "stop"}]}
+        on_event("data: " + json.dumps(first) + "\n\n")
+        on_event("data: " + json.dumps(final) + "\n\n")
         return {"streamed": True}
 
     backend._request = request
