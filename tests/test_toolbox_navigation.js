@@ -77,3 +77,18 @@ test("Toolbox Manage is connected to installed-plugin, package and runtime APIs"
   assert.match(app, /if \(selectedToolboxView === "toolbox-manage"\) void refreshToolboxManage\(\)/);
   assert.match(app, /unregistered plugin folder/);
 });
+
+
+test("Toolbox Settings exposes global availability independently from per-chat selection", () => {
+  assert.match(html, /id="toolbox-global-tool-list"/);
+  assert.match(html, /id="toolbox-settings-status"/);
+  assert.match(app, /function renderToolboxSettings/);
+  assert.match(app, /function refreshToolboxSettings/);
+  assert.match(app, /api\("\/v1\/plugins\/tools"\)/);
+  assert.match(app, /data-toolbox-global-tool-toggle/);
+  assert.match(app, /setToolboxGlobalTool\(input\.dataset\.pluginId, input\.dataset\.componentId, input\.checked, input\)/);
+  assert.match(app, /JSON\.stringify\(\{plugin_id: pluginId, component_id: componentId, enabled\}\)/);
+  assert.match(app, /refreshToolboxSettings\(\), refreshChatToolSelector\(\)/);
+  assert.match(app, /selectedToolboxView === "toolbox-settings"\) void refreshToolboxSettings\(\)/);
+  assert.match(html, /They do not automatically activate a Tool in a conversation/);
+});
