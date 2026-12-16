@@ -1321,3 +1321,9 @@ See “Reference implementation review — 2026-12-16” below for the original 
 - **Next:** Toolbox WebUI design and implementation (Manage, Settings, Mock-test, new/existing chat Tool selection/configuration, activity and approval UX). CLI integration remains deferred until the WebUI workflow is implemented and user-validated. Real-model/backend compatibility remains separately outstanding.
 
 **Result:** Slice 39's application orchestration objective is complete and user-validated within the stated non-VRAM scope. Proceed to the Toolbox WebUI layer without implying real-model compatibility or VRAM-resource coordination is complete.
+
+## Slice 40 reconciliation — 2026-12-16
+
+Slice 40 replaces the visible Tools / Plugins sidebar label with **Toolbox** and exposes exactly three destinations: **Manage**, **Settings**, and **Mock-test**. It retains the existing top-level `tools` view and browser-history mechanism, while `activateView` now selects the three new subsection anchors and defaults to Manage. Three distinct page shells are present. The old catalog form/list DOM IDs and plugin refresh/render handlers remain in a hidden compatibility container; the legacy descriptor UI is not presented as installed-plugin management. The chat Configure shortcut now says Open Toolbox. No backend or chat Tool behavior changed.
+
+Focused static frontend coverage is in `tests/test_toolbox_navigation.js`. User validation is pending. Slice 41 should implement the actual installed-plugin Manage experience, using the existing package/registry/runtime APIs rather than reviving the legacy descriptor catalog.
