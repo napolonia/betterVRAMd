@@ -1668,8 +1668,12 @@ class VRAMdManager:
                 "stop": request.stop,
                 "timeout": request.timeout,
             }
-            # Tool definitions are intentionally not forwarded to inference.
-            # The pre-integration chat path has no model-facing tool protocol.
+            # The scheduler owns the validated request-scoped Tool snapshot.
+            # Forward a detached copy only for chat requests that explicitly
+            # carry Tools; each backend must enforce its own protocol capability
+            # and fail closed when structured Tool calling is unsupported.
+            if request.tools:
+                generation_options["tools"] = copy.deepcopy(request.tools)
             if isinstance(backend, LlamaCppBackend):
                 generation_options["request_tag"] = request.request_id
 
