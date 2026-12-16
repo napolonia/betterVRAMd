@@ -97,6 +97,7 @@ from vramd.plugins.model_tool_catalog import (
 logger = logging.getLogger(__name__)
 _MAX_BODY_BYTES = 24 * 1024 * 1024
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+_MOCK_TEST_CONVERSATION_ID = "toolbox-mock-test-workspace"
 
 # API-only chat model for exercising the WebUI without loading a real backend.
 _DEMO_MODEL_NAME = "bettervramd-demo"
