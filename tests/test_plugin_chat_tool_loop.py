@@ -20,7 +20,7 @@ def _call(call_id="call-1", name="tool_lookup"):
     return InferenceToolCall(id=call_id, name=name, arguments={"query": "hello"})
 
 
-def _run_loop(api, initial, *, dispatch, followup_results, conversation_context=None):
+def _run_loop(api, initial, *, dispatch, followup_results, conversation_context=None, on_token=None):
     active = {"request_id": 81}
     submissions = []
     catalogs = iter(_Catalog(f"tool_round_{index}") for index in range(1, 8))
@@ -43,6 +43,7 @@ def _run_loop(api, initial, *, dispatch, followup_results, conversation_context=
         conversation_context=conversation_context or {"conversation_id": "chat-123"},
         on_request_started=lambda request_id: active.update(request_id=request_id),
         get_request_id=lambda: active["request_id"],
+        on_token=on_token or (lambda _token: None),
         on_event=lambda *_args: None,
         on_progress=lambda *_args: None,
         is_disconnected=lambda: False,
@@ -299,3 +300,27 @@ def test_disconnect_after_tool_execution_prevents_followup_submission():
         )
 
     assert submissions == []
+
+
+def test_followup_inference_tokens_are_forwarded_to_original_chat_stream():
+    initial = InferenceResult(text="", tool_calls=(_call(),))
+    final = InferenceResult(text="The tool returned a random message.")
+    streamed = []
+    api = _api()
+
+    result, submissions = _run_loop(
+        api,
+        initial,
+        dispatch=lambda _request_id, calls: [{
+            "tool_call_id": calls[0].id,
+            "status": "completed",
+            "result": {"message": "random"},
+        }],
+        followup_results=[final],
+        on_token=streamed.append,
+    )
+
+    assert result[0] is final
+    assert len(submissions) == 1
+    submissions[0]["on_token"]("The tool returned a random message.")
+    assert streamed == ["The tool returned a random message."]
