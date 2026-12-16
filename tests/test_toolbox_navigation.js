@@ -10,28 +10,26 @@ const html = fs.readFileSync(path.join(root, "vramd/web/index.html"), "utf8");
 const app = fs.readFileSync(path.join(root, "vramd/web/app.js"), "utf8");
 
 test("Toolbox navigation exposes only Manage, Settings, and Mock-test", () => {
-  const nav = html.match(/<div class="sidebar-nav-submenu" id="tools-submenu" hidden>([\s\S]*?)<\/div>/);
+  const nav = html.match(/<div class="sidebar-nav-submenu" id="tools-submenu" hidden>([\\s\\S]*?)<\\/div>/);
   assert.ok(nav, "Toolbox submenu exists");
-  assert.match(nav[1], /data-view-anchor="toolbox-manage">Manage<\/button>/);
-  assert.match(nav[1], /data-view-anchor="toolbox-settings">Settings<\/button>/);
-  assert.match(nav[1], /data-view-anchor="toolbox-mock-test">Mock-test<\/button>/);
+  assert.match(nav[1], /data-view-anchor="toolbox-manage">Manage<\\/button>/);
+  assert.match(nav[1], /data-view-anchor="toolbox-settings">Settings<\\/button>/);
+  assert.match(nav[1], /data-view-anchor="toolbox-mock-test">Mock-test<\\/button>/);
   assert.doesNotMatch(nav[1], /tools-discover|tools-registry|tools-manage/);
-  assert.match(html, /<span>Toolbox<\/span>/);
+  assert.match(html, /<span>Toolbox<\\/span>/);
 });
 
 test("Toolbox has three distinct page shells and defaults to Manage", () => {
   assert.match(html, /<section id="toolbox-manage"[^>]*data-toolbox-subview="toolbox-manage">/);
   assert.match(html, /<section id="toolbox-settings"[^>]*data-toolbox-subview="toolbox-settings" hidden>/);
   assert.match(html, /<section id="toolbox-mock-test"[^>]*data-toolbox-subview="toolbox-mock-test" hidden>/);
-  assert.match(html, /<h2 id="tools-page-title">Manage<\/h2>/);
-  assert.match(app, /const selectedToolboxView = toolboxViews\.includes\(selectedAnchor\) \? selectedAnchor : "toolbox-manage"/);
+  assert.match(html, /<h2 id="tools-page-title">Manage<\\/h2>/);
+  assert.match(app, /const selectedToolboxView = toolboxViews\\.includes\\(selectedAnchor\\) \\? selectedAnchor : "toolbox-manage"/);
 });
 
-test("legacy catalog handlers retain their required DOM identities inside a hidden wrapper", () => {
-  const legacyStart = html.indexOf('<div id="toolbox-legacy-catalog" hidden aria-hidden="true">');
-  const legacyEnd = html.indexOf('<section id="view-terminal"', legacyStart);
-  assert.ok(legacyStart >= 0 && legacyEnd > legacyStart, "legacy catalog wrapper is bounded");
+test("obsolete descriptor-catalog placeholder markup and handlers are removed", () => {
   for (const id of [
+    "toolbox-legacy-catalog",
     "tools-discover",
     "tools-registry",
     "tools-manage",
@@ -41,17 +39,20 @@ test("legacy catalog handlers retain their required DOM identities inside a hidd
     "plugins-status",
     "plugins-refresh",
   ]) {
-    const position = html.indexOf('id="' + id + '"');
-    assert.ok(position > legacyStart && position < legacyEnd, "#" + id + " remains inside the hidden legacy wrapper");
+    assert.doesNotMatch(html, new RegExp('id="' + id + '"'));
   }
+  assert.doesNotMatch(app, /refreshPlugins|renderPluginCatalog|updatePlugin|plugin-add-form|plugins-refresh/);
+  assert.doesNotMatch(html, /No executable tools are available yet|Plugin catalog entries are descriptive metadata only/);
+  assert.match(html, /id="chat-tools-list"/);
+  assert.match(html, /Tools enabled for this conversation will appear here/);
 });
 
 test("Toolbox route activation updates its visible shell, title, active state, and browser history", () => {
-  assert.match(app, /const toolboxViews = \["toolbox-manage", "toolbox-settings", "toolbox-mock-test"\]/);
-  assert.match(app, /panel\.hidden = panel\.dataset\.toolboxSubview !== selectedToolboxView/);
+  assert.match(app, /const toolboxViews = ["toolbox-manage", "toolbox-settings", "toolbox-mock-test"]/);
+  assert.match(app, /panel\\.hidden = panel\\.dataset\\.toolboxSubview !== selectedToolboxView/);
   assert.match(app, /"toolbox-manage": "Manage"/);
   assert.match(app, /"toolbox-settings": "Settings"/);
   assert.match(app, /"toolbox-mock-test": "Mock-test"/);
-  assert.match(app, /window\.addEventListener\("popstate"/);
-  assert.match(app, /button\.setAttribute\("aria-current", "page"\)/);
+  assert.match(app, /window\\.addEventListener\\("popstate"/);
+  assert.match(app, /button\\.setAttribute\\("aria-current", "page"\\)/);
 });
