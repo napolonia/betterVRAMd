@@ -7180,7 +7180,7 @@
   function closeComposerPickerWhenUnfocused(picker) {
     if (!picker) return;
     picker.addEventListener("focusout", (event) => {
-      if (event.relatedTarget && picker.contains(event.relatedTarget)) return;
+      if (!event.relatedTarget || picker.contains(event.relatedTarget)) return;
       picker.open = false;
     });
     document.addEventListener("pointerdown", (event) => {
