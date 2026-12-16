@@ -115,7 +115,7 @@ class VRAMdManager:
         self._startup_initialization_status: dict[str, dict[str, str]] = {}
         # Runtime-only template capabilities. These describe the active llama.cpp
         # worker/template, so they must not be persisted in the model registry.
-        self._tool_capabilities: dict[str, dict[str, bool | None]] = {}
+        self._tool_capabilities: dict[str, dict[str, bool | None | str]] = {}
         # Runtime evidence is stronger than static metadata: a parsed structured
         # call proves this worker/template combination works.
         self._tool_call_observed_models: set[str] = set()
@@ -882,6 +882,7 @@ class VRAMdManager:
                     "supports_parallel_tool_calls": None,
                     "chat_template_available": None,
                     "chat_template_tool_use_available": None,
+                    "tool_call_protocol": None,
                 }
                 return
             if not isinstance(capabilities, dict):
@@ -889,14 +890,20 @@ class VRAMdManager:
             allowed = {
                 "supports_tools", "supports_tool_calls",
                 "supports_parallel_tool_calls", "chat_template_available",
-                "chat_template_tool_use_available",
+                "chat_template_tool_use_available", "tool_call_protocol",
             }
             normalized = {
                 key: capabilities.get(key)
                 for key in allowed
             }
-            if any(value is not None and type(value) is not bool for value in normalized.values()):
+            bool_keys = allowed - {"tool_call_protocol"}
+            if any(
+                normalized[key] is not None and type(normalized[key]) is not bool
+                for key in bool_keys
+            ):
                 raise ValueError("tool capability values must be boolean or None")
+            if normalized["tool_call_protocol"] not in {None, "native", "qwen2_5_coder"}:
+                raise ValueError("unsupported Tool-call protocol adapter")
             self._tool_capabilities[model_name] = normalized
         except Exception:
             logger.exception(
@@ -908,6 +915,7 @@ class VRAMdManager:
                 "supports_parallel_tool_calls": None,
                 "chat_template_available": None,
                 "chat_template_tool_use_available": None,
+                "tool_call_protocol": None,
             }
 
     def load_model(
@@ -1659,6 +1667,15 @@ class VRAMdManager:
             }
             if request.tools:
                 generation_options["tools"] = request.tools
+                tool_capabilities = getattr(self, "_tool_capabilities", {}).get(
+                    request.model_name, {}
+                )
+                protocol = (
+                    tool_capabilities.get("tool_call_protocol")
+                    if isinstance(tool_capabilities, dict) else None
+                )
+                if protocol is not None:
+                    generation_options["tool_call_protocol"] = protocol
             if isinstance(backend, LlamaCppBackend):
                 generation_options["request_tag"] = request.request_id
 
