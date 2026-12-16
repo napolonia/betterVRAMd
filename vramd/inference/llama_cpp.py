@@ -110,6 +110,7 @@ class LlamaCppBackend(InferenceBackend):
             str(self.config.worker_max_parallel_requests),
             "--sleep-idle-seconds",
             "-1",
+            "--jinja",
             "--no-webui",
         ]
 
