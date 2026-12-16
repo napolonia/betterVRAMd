@@ -1376,3 +1376,10 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Slice document: `docs/P6_IMPLEMENTATION_SLICE_52_TEMP.md`. Focused validation pending.
 
 - Slice 52 endpoint-test follow-up: the first real HTTP Demo Tool round-trip exposed an `UnboundLocalError` because `priority` was initialized only in the queued-worker branch but referenced by the Demo Tool-loop callback. Priority is now initialized and validated before the Demo/queued execution split; the endpoint regression supplies a non-default priority (`2`). Focused validation remains pending.
+
+**Slice 53 reconciliation: persistent turn request linking across Tool rounds**
+
+- Fixed the HTTP stream handler so a persistent user-message claim is linked to the first inference request only. Tool follow-up inference requests remain part of the same application-owned turn and no longer attempt to consume the already-linked claim a second time.
+- The Slice 52 endpoint regression exposed this after the first structured Tool call successfully reached the shared Tool loop: the follow-up Demo request invoked the same request-start callback, which attempted to link the original user-message claim again and raised `ConversationNotFoundError`.
+- This was a turn/request association bug, not a Tool schema, Demo dispatch, or Tool-result parsing failure.
+- Slice document: `docs/P6_IMPLEMENTATION_SLICE_53_TEMP.md`. User validation pending.
