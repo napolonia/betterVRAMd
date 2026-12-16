@@ -846,7 +846,7 @@ def test_retry_inputs_survive_database_reopen(tmp_path):
     reopened = ConversationDatabase(database_path)
     restored = reopened.get_conversation(conversation["id"])["messages"][0]
 
-    assert reopened.SCHEMA_VERSION == 11
+    assert reopened.SCHEMA_VERSION == 12
     assert saved["retry_context"] == context
     assert restored["retry_context"] == context
     assert restored["generation_options"] == options
