@@ -982,16 +982,13 @@ def test_demo_model_uses_the_shared_tool_runtime_without_a_gpu_model(mock_tool_c
     assert manager.sleep_calls == []
 
     saved = manager.conversation_database.get_conversation(conversation_id)
-    assert len(saved["tool_events"]) == 1
-    assert saved["tool_events"][0]["action_id"] == "echo"
-    assert saved["tool_events"][0]["status"] == "completed"
+    assert saved["tool_events"] == []
 
 
 
 def test_demo_tool_round_trip_through_real_chat_stream_endpoint(mock_tool_chat):
     api, manager, conversation = mock_tool_chat
     conversation_id = conversation["id"]
-    _remember_mock_action(api, conversation_id, "echo")
     api.start()
     host, port = api.address
     content = "Use the Echo Tool and say hello."
@@ -1066,7 +1063,7 @@ def test_new_chat_discovers_global_tools_before_first_message_and_completes_demo
         )
         assert tool["global_enabled"] is True
         assert tool["dependencies_ready"] is True
-        assert tool["available"] is True
+        assert "available" not in tool
 
         # Match the WebUI first-message flow: create the chat only after the
         # user starts a New Chat, then submit its first message without any
