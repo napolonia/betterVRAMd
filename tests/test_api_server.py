@@ -4191,7 +4191,7 @@ def test_chat_continuation_stream_resumes_original_turn_and_emits_final_answer(
         "base_message_count": 1,
         "tool_calls": [call_payload],
         "tool_outcomes": [pending_outcome],
-        "model_name": "demo",
+        "model_name": "continuation-test-model",
         "options": {
             "max_tokens": 64,
             "temperature": 0.2,
@@ -4239,7 +4239,7 @@ def test_chat_continuation_stream_resumes_original_turn_and_emits_final_answer(
     )
     completed_request = SimpleNamespace(
         request_id=901,
-        model_name="demo",
+        model_name="continuation-test-model",
         status="completed",
         result=final_result,
         started_at=1.0,
@@ -4250,7 +4250,7 @@ def test_chat_continuation_stream_resumes_original_turn_and_emits_final_answer(
 
     def submit_request(**kwargs):
         submitted.update(kwargs)
-        request = SimpleNamespace(request_id=901, model_name="demo")
+        request = SimpleNamespace(request_id=901, model_name="continuation-test-model")
         kwargs["on_submitted"](request)
         api._publish_stream_event(901, {"type": "started"})
         api._publish_stream_event(901, {
@@ -4286,7 +4286,7 @@ def test_chat_continuation_stream_resumes_original_turn_and_emits_final_answer(
         assert response.headers["Content-Type"].startswith("text/event-stream")
         stream_body = response.read().decode("utf-8")
 
-    assert submitted["model_name"] == "demo"
+    assert submitted["model_name"] == "continuation-test-model"
     assert submitted["priority"] == 3
     assert submitted["messages"] == [
         {"role": "user", "content": "Read the requested file and summarize it."},
