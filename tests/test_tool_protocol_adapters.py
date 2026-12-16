@@ -187,8 +187,10 @@ def test_openai_adapter_rejects_duplicate_and_malformed_structured_calls():
                 "function": {"name": "lookup_weather", "arguments": "not-json"},
             }]
         })
-    with pytest.raises(InferenceRequestError):
-        adapter.normalize_calls({"content": "ordinary prose with JSON-looking text"})
+    # Prose and JSON-looking content are ignored, never promoted to calls.
+    assert adapter.normalize_calls({
+        "content": "ordinary prose with JSON-looking text"
+    }) == ()
 
 
 def test_openai_stream_fragments_normalize_identically_to_non_streaming_calls():
@@ -278,7 +280,7 @@ def test_openai_adapter_rejects_missing_duplicate_or_unsolicited_results():
         adapter.encode_continuation(calls, [
             {"tool_call_id": "other", "content": "{}"},
         ])
-    with pytest.raises(InferenceRequestError, match="uncorrelated"):
+    with pytest.raises(InferenceRequestError, match="duplicate"):
         adapter.encode_continuation(calls, [
             {"tool_call_id": "call-1", "content": "{}"},
             {"tool_call_id": "call-1", "content": "{}"},
