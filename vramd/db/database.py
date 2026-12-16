@@ -1469,8 +1469,8 @@ class ConversationDatabase:
                         id, conversation_id, position, role, content_json,
                         created_at, request_id, client_message_id,
                         generation_options_json, generation_metadata_json,
-                        retry_context_json
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        retry_context_json, tool_protocol_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         uuid.uuid4().hex,
@@ -1488,6 +1488,13 @@ class ConversationDatabase:
                         self._serialize_generation_metadata(message.get("generation_metadata"))
                         if message["role"] == "assistant" else None,
                         None,  # Branch copies receive newly selected retry context.
+                        (
+                            self._serialize_tool_protocol_messages(
+                                message.get("tool_protocol_messages", [])
+                            )
+                            if message["role"] == "user" and not is_target
+                            and message.get("tool_protocol_messages") else None
+                        ),
                     ),
                 )
             connection.execute(
@@ -1611,7 +1618,7 @@ class ConversationDatabase:
                 connection.execute(
                     """UPDATE messages SET content_json = ?, request_id = NULL,
                            client_message_id = ?, generation_options_json = ?,
-                           generation_metadata_json = NULL
+                           generation_metadata_json = NULL, tool_protocol_json = NULL
                        WHERE id = ? AND conversation_id = ? AND is_backup = 0""",
                     (
                         content_json, new_client_message_id,
