@@ -112,9 +112,13 @@ test("Mock-test is an isolated direct action runner using the trusted invocation
   assert.doesNotMatch(app, /tool\?\.global_enabled === true/);
   assert.doesNotMatch(app, /tool\?\.dependencies_ready === true/);
   assert.doesNotMatch(app, /tool\?\.available === true/);
-  assert.doesNotMatch(app, /activeConversationId/);
-  assert.doesNotMatch(app, /conversation_id:\s*activeConversationId/);
-  assert.match(app, /process\?\.state === "running"/);
+  const mockTest = app.slice(
+    app.indexOf("let toolboxMockTestPlugins"),
+    app.indexOf('byId("toolbox-settings-refresh")'),
+  );
+  assert.doesNotMatch(mockTest, /activeConversationId/);
+  assert.doesNotMatch(mockTest, /conversation_id/);
+  assert.match(mockTest, /process\?\.state === "running"/);
   assert.match(server, /require_availability=False/);
   assert.match(server, /_MOCK_TEST_CONVERSATION_ID/);
   assert.match(app, /selectedToolboxView === "toolbox-mock-test"\) void refreshToolboxMockTest\(\)/);
