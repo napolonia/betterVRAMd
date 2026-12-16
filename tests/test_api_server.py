@@ -4297,7 +4297,16 @@ def test_chat_continuation_stream_resumes_original_turn_and_emits_final_answer(
             "content": '{"status":"completed","result":{"contents":"approved file contents"}}',
         },
     ]
-    assert "The file explains the approved operation." in stream_body
+    streamed_events = [
+        json.loads(line[6:])
+        for line in stream_body.splitlines()
+        if line.startswith("data: {")
+    ]
+    streamed_answer = "".join(
+        event.get("choices", [{}])[0].get("delta", {}).get("content", "")
+        for event in streamed_events
+    )
+    assert streamed_answer == "The file explains the approved operation."
     assert '"finish_reason":"stop"' in stream_body
     assert "data: [DONE]" in stream_body
 
