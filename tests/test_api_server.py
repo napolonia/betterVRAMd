@@ -4088,8 +4088,8 @@ def test_direct_plugin_action_endpoint_uses_trusted_chat_dispatch(tmp_path):
     api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
     calls = []
 
-    def invoke(plugin_id, component_id, action_id, arguments, context):
-        calls.append((plugin_id, component_id, action_id, arguments, context))
+    def invoke(plugin_id, component_id, action_id, arguments, context, **kwargs):
+        calls.append((plugin_id, component_id, action_id, arguments, context, kwargs))
         return {
             "ok": True,
             "result": {"message": arguments["message"]},
@@ -4115,7 +4115,7 @@ def test_direct_plugin_action_endpoint_uses_trusted_chat_dispatch(tmp_path):
         assert payload["data"]["ok"] is True
         assert payload["data"]["result"] == {"message": "direct invocation"}
         assert len(calls) == 1
-        plugin_id, component_id, action_id, arguments, context = calls[0]
+        plugin_id, component_id, action_id, arguments, context, options = calls[0]
         assert (plugin_id, component_id, action_id) == (
             "mock-test-tool", "test_tool", "echo"
         )
@@ -4124,6 +4124,7 @@ def test_direct_plugin_action_endpoint_uses_trusted_chat_dispatch(tmp_path):
         assert context.scope_id == conversation["id"]
         assert context.tools_enabled is True
         assert context.tool_active is True
+        assert options == {"require_availability": False}
 
         invalid_status, invalid = request_json(
             f"http://{host}:{port}/v1/plugins/actions/invoke",
