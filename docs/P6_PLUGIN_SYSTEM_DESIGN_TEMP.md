@@ -311,9 +311,11 @@ Observed design:
 
 Implications for betterVRAMd:
 - Treat inference protocol adapters as a distinct layer from installable user plugins.
-- Select an adapter from verified backend/model/template capability information, not an unverified filename guess or a generic “native” assumption.
+- Tool calling must not be restricted to Qwen or any other named model family. Qwen2.5-Coder is a test model, not an architectural dependency or special case.
+- Select an adapter from verified backend/protocol/template capability information. Do not hardcode support to model names, rely on an unverified filename guess, or assume a generic “native” protocol.
+- Design adapters around protocol formats and backend capabilities so that multiple model families can use the same adapter when they share a compatible protocol. Allow model/template-specific configuration where genuinely required.
 - Each adapter must own both directions: model-native call extraction and model-native formatting of assistant Tool-call history plus Tool results for continuation.
-- A backend/model combination without a verified adapter must fail clearly or run without Tools. Never execute ordinary assistant prose, fenced JSON, or arbitrary JSON-looking content.
+- A backend/model/template combination without a verified adapter must fail clearly or run without Tools. Never execute ordinary assistant prose, fenced JSON, or arbitrary JSON-looking content.
 - Add an adapter registration/capability contract so another inference backend can provide its own parser without changing the application-owned authorization and dispatch flow.
 
 ### llama.cpp: chat-template-driven Tool protocol at the actual backend boundary
@@ -342,18 +344,25 @@ The design is now explicitly divided into four independent responsibilities:
 3. **Application orchestration layer:** creates the request-owned Tool catalogue, validates returned calls, enforces availability/permissions/approval/resource policy, records events, dispatches actions, and manages bounded continuation.
 4. **Client layer:** selects Tools for the chat and presents activity/approval state. It never parses model output or executes Tools.
 
-The common inference contract remains backend-independent, but protocol support is explicitly backend/model/template-specific. A protocol adapter must prove:
+**Model support is intentionally model-agnostic.** Tool calling is not a Qwen feature or a feature reserved for one model family. Qwen2.5-Coder was only the model used during our initial testing. Any model that has been trained or otherwise configured to use Tools should be able to use the Tools made available to it, provided its inference backend exposes a compatible structured Tool-call protocol and the relevant model/template configuration supports that protocol.
+
+The common inference contract remains backend-independent. Protocol adapters are selected by the actual protocol and backend/template capabilities, not hardcoded to a particular model family. A single protocol adapter may support multiple models, and one model family may require different adapters for different templates or backends. Model identity may help identify likely compatibility, but must never be the sole proof of support.
+
+A protocol adapter must prove:
 - Tool definitions are delivered to the model through the backend's supported mechanism.
 - Model-generated calls arrive as structured, bounded call records, not assistant text heuristics.
 - Call names resolve only against the exact request-owned catalogue.
 - Assistant Tool-call history and Tool results are re-encoded in the model's required format on follow-up requests.
 - Streaming and non-streaming paths produce equivalent structured results.
+- The model/backend/template combination can use the protocol, with capability discovery or explicit verified configuration rather than assumptions based on model name.
 - Unsupported templates, missing protocol metadata, malformed calls, and protocol mismatches fail closed.
+
+A model may use only the Tools that are installed, globally available/enabled, dependency-ready, and explicitly selected/enabled for its current chat or agent context. Model capability does not grant Tool access, and Tool availability does not imply that a model/backend can speak the required protocol. Both conditions must be satisfied.
 
 ### Slice-plan impact
 
 - **Do not continue the old Slice 38 or Slice 39 drafts as written.** Re-audit their scope against the current branch and this reference review first.
-- The first replacement slice should be a focused inference-protocol capability audit and contract test for the actual llama.cpp worker, including model/template capability discovery and both request/response/continuation directions.
+- The first replacement slice should be a focused inference-protocol capability audit and contract test for the actual llama.cpp worker, including backend/template capability discovery and both request/response/continuation directions. The audit must validate the adapter design as model-agnostic; Qwen is only the initial test fixture, and additional model families should be covered by protocol-level fixtures where practical.
 - Only after that contract is verified should a separate slice wire the chosen adapter into the existing chat Tool loop. Keep the existing trusted catalogue, authorization, event, approval, and continuation layers intact unless the audit proves a specific contract defect.
 - Reassess the proposed model-state refresh/debug slice independently against current code. Do not assume its previous implementation scope or dependencies still exist.
 - The old Qwen helper module must either be deliberately integrated under a verified adapter contract or removed with its stale capability plumbing and tests. It must not remain as a misleading half-supported protocol.
@@ -673,6 +682,7 @@ _To be agreed during discussion._
 ## Decision record
 
 | Date | Topic | Decision | Reason / consequence |
+| 2026-12-16 | Model-agnostic Tool calling | Tool calling is not tied to Qwen or a particular model family. Any model trained/configured for Tool use may use eligible Tools when its backend/template supports a verified protocol adapter and the Tools are installed, globally available, dependency-ready, and explicitly enabled for that chat/agent. | Keep model capability separate from Tool availability and authorization; use protocol adapters to bridge formats rather than hardcoding model-family support. |
 |---|---|---|---|
 | 2026-12-14 | First milestone MCP support | Include backend MCP support in the first milestone: the native adapter and connection infrastructure can connect to MCP servers and map their capabilities into betterVRAMd's Integration/Tool model. The full Toolbox UI for adding, configuring, and managing MCP servers may follow later. | Establish MCP interoperability in the foundation without making the first UI milestone depend on a complete server-management experience. |
 | 2026-12-14 | Component model | A plugin may provide Tools, Integrations, or both. Dependencies may exist between the two component types in either direction. | Keep components distinct and independently manageable without imposing a one-way dependency hierarchy. |
@@ -1293,3 +1303,6 @@ A source audit of the published `vmm-sleep-wake` branch found that `vramd/infere
 The published branch currently contains Slice 36 and Slice 37 plans, but no Slice 38 or Slice 39 implementation-plan documents. Any Slice 38/39 drafts based on the reverted inference experiment or other superseded code must be re-audited and rewritten before implementation.
 
 See “Reference implementation review — 2026-12-16” below for the comparison and revised design implications.
+
+
+- 2026-12-16: Clarified that Tool calling is model-agnostic: Qwen2.5-Coder was only the initial test model; any model with compatible Tool-use training/configuration can use Tools when its backend protocol is supported and the Tools are installed, globally available, dependency-ready, and explicitly enabled for the chat/agent context.
