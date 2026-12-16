@@ -277,3 +277,11 @@ class OpenAIChatToolCallStreamAssembler:
 
     def normalize(self, adapter: OpenAIChatCompletionsAdapter) -> tuple[InferenceToolCall, ...]:
         return adapter.normalize_calls({"tool_calls": self.to_payload()})
+
+
+
+def create_default_tool_protocol_registry() -> ToolProtocolAdapterRegistry:
+    """Build the production registry of implemented protocol adapters."""
+    registry = ToolProtocolAdapterRegistry()
+    registry.register(OpenAIChatCompletionsAdapter())
+    return registry
