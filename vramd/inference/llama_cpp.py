@@ -609,6 +609,18 @@ class LlamaCppBackend(InferenceBackend):
                     request_tag,
                     prompt,
                 )
+            elif parser_tools and logger.isEnabledFor(logging.DEBUG):
+                logger.debug(
+                    "Tool-enabled chat request %s selected Qwen2.5-Coder "
+                    "protocol adapter with schemas:\n%s",
+                    request_tag,
+                    json.dumps(list(parser_tools), ensure_ascii=False, indent=2, default=str),
+                )
+                logger.debug(
+                    "Tool-enabled chat request %s rendered adapter prompt:\n%s",
+                    request_tag,
+                    prompt,
+                )
 
             token_data = self._post_json(
                 "/tokenize",
