@@ -1852,7 +1852,8 @@ class BetterVRAMdAPI:
                 on_request_started=on_request_started,
                 conversation_context=context_snapshot,
                 tool_catalog=next_catalog,
-                on_token=lambda _token: None,
+                # Forward follow-up text into the original streamed turn.
+                on_token=on_token,
                 on_event=on_event,
                 on_progress=on_progress,
                 submit_operation=next_submit_operation,
