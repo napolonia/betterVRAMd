@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 38: Model-Agnostic Inference Tool-Protocol Contract
 
-**Status:** Inference contract and focused regression suites user-validated; dormant-helper retirement audit and real-model acceptance remain outstanding  
+**Status:** Inference contract and focused regression suites user-validated; real-model/backend acceptance remains outstanding  
 **Branch:** `vmm-sleep-wake`  
 **Predecessors:** Slices 30–37 and the approved P6 inference-protocol architecture baseline  
 **Design reference:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`, especially “Reference implementation review — 2026-12-16”
@@ -37,7 +37,7 @@ Inspect the current branch implementation, not old slice drafts or assumptions. 
 - Which code paths are actually invoked versus dormant/orphaned helpers.
 - Whether ordinary text-only chat remains unchanged when no verified Tool protocol is selected.
 
-Record concrete file/function evidence in the implementation notes. In particular, determine the fate of the dormant Qwen helper module and stale `tool_call_protocol` plumbing. They must either be removed or integrated only through the generic adapter contract established here; they must not remain misleadingly active-looking.
+Record concrete file/function evidence in the implementation notes. The dormant Qwen-specific `tool_protocols.py` helper was removed after the repository-wide source-reference audit found no consumers outside documentation. Do not restore or reactivate its filename-based detection or text-envelope parser. Generic `tool_call_protocol` metadata plumbing is distinct and remains subject to the verified capability contract.
 
 ### 2. Define a backend-independent adapter contract
 
@@ -120,7 +120,7 @@ Committed after the focused capability-gate tests passed:
 - `2e766df9`: adds `vramd/inference/tool_adapters.py` with a backend-independent `ToolProtocolAdapter` contract, explicit verified `ToolProtocolCapability`, and deterministic registry keyed by protocol identifier. The contract is bidirectional: structured response normalization and continuation encoding are both required. It contains no model-family selector and has no authorization or execution responsibilities.
 - `25fe82fd`: adds deterministic contract tests for two protocol formats (OpenAI Chat Completions and Anthropic-style `tool_use` blocks), same-protocol selection across different template identities, common `InferenceToolCall` equivalence, backend/protocol mismatch, duplicate registration, and incomplete capability identity.
 
-These are fixture adapters proving the registry contract, not production support for Anthropic or another backend. The new registry is not yet connected to the live llama.cpp path, as required by the slice non-goal. The dormant `tool_protocols.py` Qwen helper remains scheduled for removal/replacement after its references are audited.
+These are fixture adapters proving the registry contract, not production support for Anthropic or another backend. The new registry is not yet connected to the live llama.cpp path, as required by the slice non-goal. The dormant `tool_protocols.py` Qwen helper was removed after its repository-wide references were audited.
 
 **User validation — 2026-12-16:** `tests/test_tool_protocol_adapters.py` — initial generic-registry suite **6 passed**, then production-adapter suite **13 passed** after two assertion/diagnostic corrections; `tests/test_inference_tool_calls.py` — **15 passed**; `tests/test_llama_cpp_chat.py` — **41 passed**. The production adapter, continuation-history checks, and adversarial-payload regression cases are now user-validated. Latest focused results: adapter contract **19/19**, llama.cpp chat **43/43**, common inference Tool calls **15/15**.
 
@@ -198,3 +198,8 @@ These findings are an audit baseline, not a claim that the current branch has ve
 ## Handoff to Slice 39
 
 Only after Slice 38's contract and tests are accepted should Slice 39 reconnect the selected verified adapter to the existing scheduler-backed chat Tool loop. Slice 39 must reuse the existing request-owned catalogue, trusted dispatch, authorization, durable events, approval pause/resume, and bounded continuation. It must not reimplement those layers or introduce a Qwen-only path.
+
+
+### Dormant legacy helper retirement — 2026-12-16
+
+The user ran a repository-wide `rg` search excluding the helper file itself. The only matches were historical documentation references in this Slice 38 record and the main P6 design document; there were no source or test consumers. Accordingly, `vramd/inference/tool_protocols.py` was deleted. The live llama.cpp path continues to use the verified, model-family-independent adapter contract. This cleanup does not claim real-model acceptance, which remains outstanding.
