@@ -306,33 +306,43 @@ class LlamaCppBackend(InferenceBackend):
     def get_tool_capabilities(self) -> dict[str, bool | None] | None:
         """Read model-template Tool capabilities without waking a sleeping worker.
 
-        Capability values are tri-state: True/False when the loaded llama.cpp
-        build reports them, and None when that property is absent (older builds
-        or templates that do not publish the capability). Template availability
-        is reported separately from the capability flags.
+        Capability and template-presence values are tri-state. True/False is
+        returned only when the worker provides a meaningful value; absent or
+        null metadata remains None rather than being misreported as unsupported.
+        Template presence is independent of the capability map, because some
+        server builds may expose one without the other.
         """
         props = self._request("props", {})
-        capabilities = props.get("chat_template_caps")
-        if not isinstance(capabilities, Mapping):
+        metadata_keys = {
+            "chat_template_caps",
+            "chat_template",
+            "chat_template_tool_use",
+        }
+        if not any(key in props for key in metadata_keys):
             return None
 
+        capabilities = props.get("chat_template_caps")
+
         def read_flag(name: str) -> bool | None:
-            value = capabilities.get(name)
+            value = capabilities.get(name) if isinstance(capabilities, Mapping) else None
             return value if type(value) is bool else None
 
-        template = props.get("chat_template")
-        tool_template = props.get("chat_template_tool_use")
+        def read_template_presence(value: object) -> bool | None:
+            if not isinstance(value, str):
+                return None
+            return bool(value.strip())
+
         return {
             "supports_tools": read_flag("supports_tools"),
             "supports_tool_calls": read_flag("supports_tool_calls"),
             "supports_parallel_tool_calls": read_flag(
                 "supports_parallel_tool_calls"
             ),
-            "chat_template_available": (
-                isinstance(template, str) and bool(template.strip())
+            "chat_template_available": read_template_presence(
+                props.get("chat_template")
             ),
-            "chat_template_tool_use_available": (
-                isinstance(tool_template, str) and bool(tool_template.strip())
+            "chat_template_tool_use_available": read_template_presence(
+                props.get("chat_template_tool_use")
             ),
         }
 
