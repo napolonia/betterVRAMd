@@ -24,3 +24,10 @@ This is a development/test-mode bypass, not a production security design. The De
 ```
 
 User-run validation pending.
+
+## Validation reconciliation
+
+The existing HTTP endpoint regression originally asserted that Demo dispatch wrote a durable Tool event. That assertion belongs to the pre-Slice-55 persistent-chat path and contradicted the explicitly deferred persistence requirement. It now asserts that the Demo functional path leaves the conversation's durable Tool-event list empty, while retaining the meaningful checks: structured Tool execution, returned result in the final answer, submitted Demo request event, and no VRAMDManager requests or Sleep calls.
+
+- Test correction commit: `0e88ece`.
+- Focused validation pending after this assertion correction.
