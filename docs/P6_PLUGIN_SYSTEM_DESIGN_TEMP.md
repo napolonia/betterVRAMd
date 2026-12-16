@@ -1070,3 +1070,5 @@ The user clarified the required model-residency semantics for P6 Tool calling:
 This decision is distinct from the earlier Slice 45 follow-up-context fix. It does not weaken Tool authorization, approval, sandboxing, or parser validation. It also does not change ordinary non-Tool inference sleep behavior.
 
 Implementation and regression coverage are tracked in `docs/P6_IMPLEMENTATION_SLICE_46_TEMP.md`.
+
+**Implementation progress (2026-12-16):** Added manager-owned model awake holds with a bounded 300-second expiry. Both post-request cleanup and idle-drain scheduling respect a hold, retain the active model identity, and prevent a different model from taking over while the Tool turn is paused. The chat API acquires the hold before the first Tool-enabled inference request, stores its ID only in the trusted continuation snapshot, transfers it across approval pauses, and releases it after terminal completion or denial. Releasing a hold wakes the queue workers so normal sleep can proceed promptly. Focused manager, Tool-loop, and continuation regression tests have been added; user execution/validation is pending.
