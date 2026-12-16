@@ -2175,3 +2175,26 @@ footer { max-width: 1160px; margin: 0 auto; }
   .chat-tool-event { margin-left: 12px; }
   .chat-tool-approval-actions { flex-direction: column; align-items: stretch; }
 }
+
+
+/* Toolbox installed-plugin management */
+.tools-subview-intro { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.toolbox-runtime-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 14px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-muted, #111923); font-size: 11px; }
+.toolbox-runtime-banner [data-state="ready"] { color: var(--success, #75c99a); }
+.toolbox-runtime-banner [data-state="unavailable"] { color: var(--muted); }
+.toolbox-install-form { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; margin: 14px 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.toolbox-install-form label { flex-basis: 100%; color: var(--muted); font-size: 11px; font-weight: 650; }
+.toolbox-install-form input[type="file"] { flex: 1 1 240px; min-width: 0; color: var(--muted); font-size: 11px; }
+.toolbox-plugin-list { display: grid; gap: 10px; margin-top: 12px; }
+.toolbox-plugin-card { display: grid; gap: 9px; padding: 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface, #111923); }
+.toolbox-plugin-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.toolbox-plugin-identity { display: grid; gap: 3px; min-width: 0; }
+.toolbox-plugin-identity strong { font-size: 13px; overflow-wrap: anywhere; }
+.toolbox-plugin-identity small, .toolbox-plugin-components, .toolbox-plugin-runtime { color: var(--muted); font-size: 10px; overflow-wrap: anywhere; }
+.toolbox-plugin-state { padding: 3px 7px; border: 1px solid var(--line); border-radius: 999px; font-size: 10px; }
+.toolbox-plugin-state.is-ready { color: var(--success, #75c99a); }
+.toolbox-plugin-state.is-error, .toolbox-plugin-error { color: var(--danger, #e58b8b); }
+.toolbox-plugin-error { margin: 0; font-size: 11px; }
+.toolbox-plugin-components, .toolbox-plugin-runtime { margin: 0; }
+.toolbox-plugin-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+@media (max-width: 620px) { .tools-subview-intro { align-items: stretch; flex-direction: column; } .toolbox-install-form { align-items: stretch; flex-direction: column; } }
