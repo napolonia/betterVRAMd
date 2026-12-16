@@ -1673,7 +1673,7 @@ class BetterVRAMdAPI:
                 approval = pending_outcome.get("approval_request")
                 event_id = pending_outcome.get("tool_event_id")
                 approval_id = (
-                    approval.get("request_id", approval.get("id"))
+                    approval.get("request_id") or approval.get("id")
                     if isinstance(approval, dict) else None
                 )
                 context_snapshot = conversation_context
