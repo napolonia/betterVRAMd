@@ -1342,13 +1342,16 @@ class VRAMdManager:
 
     def _expire_model_awake_holds_locked(self) -> None:
         now = time.monotonic()
+        holds = getattr(self, "_model_awake_holds", None)
+        if not isinstance(holds, dict):
+            return
         expired = [
             hold_id for hold_id, (_model, expires_at)
-            in self._model_awake_holds.items()
+            in holds.items()
             if expires_at <= now
         ]
         for hold_id in expired:
-            self._model_awake_holds.pop(hold_id, None)
+            holds.pop(hold_id, None)
 
     def _model_has_awake_hold_locked(self, model_name: str | None) -> bool:
         if model_name is None:
