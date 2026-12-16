@@ -40,7 +40,7 @@ test("Toolbox removes the retired descriptor-only messaging and exposes mock fix
   assert.doesNotMatch(html, /Tool execution unavailable|catalog descriptor|metadata only/i);
   assert.match(html, /Install the local mock test fixture/);
   assert.match(html, /scripts\/install_mock_test_tool\.py/);
-  assert.match(app, /Return a controlled test failure/);
+  assert.match(app, /action\?\.id === "controlled_failure"/);
   assert.match(app, /plugin-direct-test-form/);
   assert.match(html, /Configure → Tools/);
   assert.match(app, /renderInstalledPlugins/);
