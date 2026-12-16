@@ -116,6 +116,9 @@ class VRAMdManager:
         # Runtime-only template capabilities. These describe the active llama.cpp
         # worker/template, so they must not be persisted in the model registry.
         self._tool_capabilities: dict[str, dict[str, bool | None]] = {}
+        # Runtime evidence is stronger than static metadata: a parsed structured
+        # call proves this worker/template combination works.
+        self._tool_call_observed_models: set[str] = set()
 
         # Model management.
         self.model_registry = ModelRegistry(
@@ -1703,6 +1706,9 @@ class VRAMdManager:
                     **generation_options,
                 )
 
+            if isinstance(result, InferenceResult) and result.tool_calls:
+                self._tool_call_observed_models.add(request.model_name)
+
             if (
                 isinstance(result, InferenceResult)
                 and (on_token is not None or on_event is not None)
@@ -2448,6 +2454,7 @@ class VRAMdManager:
             else:
                 getattr(self, "_startup_initialization_status", {}).pop(name, None)
             getattr(self, "_tool_capabilities", {}).pop(name, None)
+            getattr(self, "_tool_call_observed_models", set()).discard(name)
             return {
                 "name": name,
                 "startup_initialize": model.startup_initialize,
@@ -2650,8 +2657,13 @@ class VRAMdManager:
                     tool_capabilities.get("supports_tool_calls")
                     if tool_capabilities is not None else None
                 )
+                model_info["tool_calling_observed"] = (
+                    model_name in getattr(self, "_tool_call_observed_models", set())
+                )
                 model_info["tool_calling_status"] = (
-                    "supported"
+                    "verified"
+                    if model_info["tool_calling_observed"]
+                    else "supported"
                     if supports_tools is True and supports_tool_calls is True
                     else "limited"
                     if supports_tools is False and supports_tool_calls is True
