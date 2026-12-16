@@ -55,7 +55,7 @@ Initial implementation is committed on `vmm-sleep-wake`:
 
 ## Validation
 
-Implementation and regression tests have been committed, but have **not yet been run by the user**. Focused user validation:
+Implementation and regression tests have been committed. Focused user validation:
 
 ```bash
 {
@@ -64,11 +64,13 @@ node --test tests/test_streaming.js tests/test_toolbox_navigation.js
 } | wl-copy
 ```
 
-The HTTP integration regression now asserts that the Demo endpoint emits the distinct `running` and `completed` activity events with the same activity ID, the trusted Echo action name, and the Tool result, while preserving the no-durable-event assertion. If the tests pass, verify the WebUI visually: the activity card should appear between the user prompt and the Demo Model's separate follow-up answer.
+The HTTP integration regression asserts that the Demo endpoint emits distinct `running` and `completed` activity events with the same activity ID, the trusted Echo action name, and the Tool result, while preserving the no-durable-event assertion.
 
-## Validation reconciliation
+## Validation reconciliation and completion
 
-- The first user run passed all 24 focused JavaScript tests. The Demo HTTP integration test reached the completed Tool activity and correctly echoed the full prompt, but its final assertion expected semantic extraction of only `hello`.
-- This was a stale test expectation, not a dispatch or SSE regression. The deterministic Demo Model intentionally fills free-form string arguments with the full prompt; `tests/test_demo_model_tools.py` already locks in that behavior. Only a real model is expected to infer that `say hello` means the argument `hello`.
-- Updated the endpoint regression to assert the full prompt is echoed. No Demo runtime behavior or real-model behavior was changed.
-- Focused validation rerun pending.
+- The initial 24-test JavaScript run passed. The first Python run exposed only a stale assertion expecting semantic extraction of `hello`; the deterministic Demo Model correctly supplies the full prompt to free-form string arguments.
+- Corrected the endpoint regression to assert the full prompt. No Demo runtime or real-model behavior was changed.
+- User reran the focused JavaScript suite: **24 passed, 0 failed**.
+- User reran the selected Python integration tests: **4 passed, 15 deselected**.
+- User visually confirmed in the WebUI that the Tool activity appears in the conversation as intended: trusted action name, completed status, expandable JSON result, and a separate model follow-up response. Regenerate also produced a fresh Tool invocation with the new prompt.
+- Slice 57 acceptance criteria are met. **Slice complete.**
