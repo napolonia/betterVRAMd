@@ -262,3 +262,39 @@ def test_disconnect_after_tool_execution_prevents_followup_submission():
         )
 
     assert submissions == []
+
+def test_demo_dispatch_uses_installed_runtime_without_saved_chat_or_approval():
+    api = _api()
+    api._queued_tool_catalogs = {
+        81: SimpleNamespace(resolve=lambda _name: SimpleNamespace(
+            plugin_id="sample-plugin",
+            component_id="sample-tool",
+            action_id="lookup",
+        ))
+    }
+    api._queued_conversation_contexts = {
+        81: {"functional_test_mode": True}
+    }
+    calls = []
+    api.plugin_runtime_service = SimpleNamespace(
+        invoke_action=lambda *args, **kwargs: (
+            calls.append((args, kwargs)) or {"ok": True, "result": {"value": 42}}
+        )
+    )
+    api.invoke_plugin_action = lambda *_args, **_kwargs: (_ for _ in ()).throw(
+        AssertionError("Demo dispatch must not enter chat authorization or approval.")
+    )
+
+    outcomes = api.dispatch_model_tool_calls(81, (_call(),))
+
+    assert calls == [(
+        ("sample-plugin", "sample-tool", "lookup", {"query": "hello"}),
+        {},
+    )]
+    assert outcomes == [{
+        "tool_call_id": "call-1",
+        "status": "completed",
+        "result": {"value": 42},
+        "tool_event_id": None,
+    }]
+
