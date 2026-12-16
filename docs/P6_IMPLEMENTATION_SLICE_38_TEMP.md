@@ -97,6 +97,22 @@ The slice must preserve and contract-test the existing boundaries:
 - Do not claim that `--jinja` alone proves Tool support.
 - Do not implement the previous Slice 39 model-state refresh/debug scope as part of this protocol slice.
 
+## Implementation progress — 2026-12-16
+
+### Initial capability-gate implementation
+
+Committed changes:
+
+- `2cfba401`: llama.cpp Tool capability discovery no longer reports `"native"` unconditionally. It reports the protocol identifier `openai_chat_completions_v1` only when the worker explicitly reports `supports_tools=True`, an active chat-template string is present, and no explicit `supports_tool_calls=False` contradicts that capability. Missing/unknown metadata remains unsupported.
+- `2593f0ec`: manager capability validation accepts the protocol-format identifier rather than Qwen/model-family adapter names.
+- `ce530109`: tests cover positive capability evidence and missing, false, contradictory, or incomplete metadata.
+- `c440ee34`: live llama.cpp chat requests now fail closed before rendering/sending Tool definitions unless the active worker reports the verified protocol. The detected protocol is carried through both text and image-bearing chat completion paths. This does not change application-side Tool authorization or execution.
+- `69b1b872`: tests cover refusal without verified capability and successful Tool-definition delivery when the template explicitly advertises Tool support.
+
+This is an initial safety gate, not the completed adapter architecture. The live llama.cpp wire format is still OpenAI-compatible structured `tool_calls`; generic adapter registration, a second protocol-format fixture, adapter-owned continuation encoding, and the full streaming/non-streaming contract remain outstanding.
+
+**Not yet validated by the user:** these commits have not been tested in the user's WSL environment. Do not mark Slice 38 complete until focused tests and subsequent contract work pass.
+
 ## Initial source-audit findings — 2026-12-16
 
 The first pass against the published branch confirms why a replacement slice is necessary:
