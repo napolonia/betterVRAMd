@@ -17,7 +17,7 @@ from typing import Any
 from vramd.inference.base import InferenceToolCall
 
 
-_QWEN25_CODER_BLOCK = re.compile(r"<tools>\\s*(.*?)\\s*</tools>", re.DOTALL)
+_QWEN25_CODER_BLOCK = re.compile(r"<tools>\s*(.*?)\s*</tools>", re.DOTALL)
 
 
 def detect_tool_call_protocol(model_path: object) -> str | None:
@@ -50,17 +50,17 @@ def prepare_qwen25_coder_messages(
         definitions.append(dict(tool))
 
     instruction = (
-        "Available tools:\\n"
+        "Available tools:\n"
         + json.dumps(definitions, ensure_ascii=False, separators=(",", ":"))
-        + "\\n\\nWhen a tool is needed, emit its call inside a <tools>...</tools> "
+        + "\n\nWhen a tool is needed, emit its call inside a <tools>...</tools> "
         "block. Inside the block, output one JSON object with exactly the tool "
         "name and an arguments object. Use one block per call. Do not use "
         "<tool_call> tags, Markdown code fences, or plain JSON for a tool call. "
         "Text outside <tools> blocks is a normal assistant response. "
-        "Only call a tool when it helps answer the user's request.\\n"
-        "Format example (illustrative only):\\n"
-        "<tools>\\n"
-        "{\\"name\\":\\"example_tool\\",\\"arguments\\":{\\"query\\":\\"example\\"}}\\n"
+        "Only call a tool when it helps answer the user's request.\n"
+        "Format example (illustrative only):\n"
+        "<tools>\n"
+        "{\"name\":\"example_tool\",\"arguments\":{\"query\":\"example\"}}\n"
         "</tools>"
     )
 
@@ -70,7 +70,7 @@ def prepare_qwen25_coder_messages(
          if item.get("role") in {"system", "developer"}),
         None,
     )
-    for index, message in enumerate(messages):
+    for message in messages:
         role = message.get("role")
         if role == "assistant" and isinstance(message.get("tool_calls"), Sequence):
             calls = []
@@ -86,17 +86,17 @@ def prepare_qwen25_coder_messages(
                 if not isinstance(parsed_arguments, Mapping):
                     raise ValueError("Assistant Tool history arguments must be objects.")
                 calls.append(
-                    "<tools>\\n"
+                    "<tools>\n"
                     + json.dumps(
                         {"name": function.get("name"), "arguments": dict(parsed_arguments)},
                         ensure_ascii=False,
                         separators=(",", ":"),
                     )
-                    + "\\n</tools>"
+                    + "\n</tools>"
                 )
             prefix = message.get("content")
-            content = (str(prefix).strip() + "\\n" if isinstance(prefix, str) and prefix.strip() else "")
-            content += "\\n".join(calls)
+            content = (str(prefix).strip() + "\n" if isinstance(prefix, str) and prefix.strip() else "")
+            content += "\n".join(calls)
             result.append({"role": "assistant", "content": content})
             continue
         if role == "tool":
@@ -106,7 +106,7 @@ def prepare_qwen25_coder_messages(
             result.append({
                 "role": "tool",
                 "tool_call_id": message.get("tool_call_id"),
-                "content": "<tool_response>\\n" + content + "\\n</tool_response>",
+                "content": "<tool_response>\n" + content + "\n</tool_response>",
             })
             continue
         result.append(dict(message))
@@ -119,7 +119,7 @@ def prepare_qwen25_coder_messages(
             raise ValueError("System instructions must be text for the Qwen2.5-Coder adapter.")
         result[system_index] = {
             **result[system_index],
-            "content": current.rstrip() + "\\n\\n" + instruction,
+            "content": current.rstrip() + "\n\n" + instruction,
         }
     return result
 
