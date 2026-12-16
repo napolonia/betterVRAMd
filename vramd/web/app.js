@@ -4677,6 +4677,9 @@
       node.append(header, outputDetails);
       const requestId = activity.request_id == null ? "" : String(activity.request_id);
       if (requestId) node.dataset.requestId = requestId;
+      if (typeof activity.tool_event_id === "string") {
+        node.dataset.toolEventId = activity.tool_event_id;
+      }
       if (anchorNode?.isConnected && anchorNode.parentElement === area) {
         const previous = anchorNode.previousElementSibling;
         if (previous?.classList.contains("chat-tool-activity")) previous.after(node);
@@ -8379,6 +8382,9 @@
               onlyEventIds: liveToolEventIds,
             },
           );
+          byId("chat-messages").querySelectorAll(".chat-tool-activity[data-tool-event-id]").forEach((activityNode) => {
+            if (liveToolEventIds.has(activityNode.dataset.toolEventId)) activityNode.remove();
+          });
         } catch (activityError) {
           notice("The response is waiting for Tool approval, but its activity card could not be loaded: " + formatError(activityError));
         }
