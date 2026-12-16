@@ -50,7 +50,7 @@ test("Toolbox route activation updates its visible shell, title, active state, a
 test("chat Tools selector uses the live inventory and conversation-scoped availability API", () => {
   assert.match(html, /id="chat-tools-list"/);
   assert.match(html, /id="chat-tools-status"/);
-  assert.match(app, /api\("\/v1\/plugins\/tools"/);
+  assert.match(app, /const endpoint = "\/v1\/plugins\/tools"/);
   assert.match(app, /conversation_id="\s*\+/);
   assert.match(app, /\/v1\/plugins\/tools\/availability/);
   assert.match(app, /data-chat-tool-toggle/);
