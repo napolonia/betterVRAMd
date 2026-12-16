@@ -158,17 +158,25 @@ def parse_qwen25_coder_tool_calls(
             for entry in entries:
                 if (
                     not isinstance(entry, Mapping)
-                    or set(entry) != {"name", "arguments"}
+                    or set(entry) not in (
+                        {"name", "arguments"},
+                        {"name", "parameters"},
+                    )
                     or not isinstance(entry.get("name"), str)
                     or entry["name"] not in allowed_names
-                    or not isinstance(entry.get("arguments"), Mapping)
                 ):
+                    return text, ()
+                # Qwen2.5-Coder checkpoints commonly emit "parameters"
+                # in this envelope, while the documented example uses
+                # "arguments". Normalize both at this model-family boundary.
+                arguments = entry.get("arguments", entry.get("parameters"))
+                if not isinstance(arguments, Mapping):
                     return text, ()
                 calls.append(
                     InferenceToolCall(
                         id="qwen25-" + uuid.uuid4().hex,
                         name=entry["name"],
-                        arguments=dict(entry["arguments"]),
+                        arguments=dict(arguments),
                     )
                 )
             previous_end = match.end()
