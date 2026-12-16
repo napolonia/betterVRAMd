@@ -65,12 +65,12 @@ This is deliberately a navigation and page-shell slice only. It must not attempt
 - Preserved the legacy catalog form/list DOM IDs and existing plugin refresh/render handlers in a hidden compatibility container. The new Manage shell does not expose the legacy descriptor-management UI as if it were installed-package management.
 - Updated `activateView` to select the three Toolbox shells and update the page title/active navigation state. The existing top-level `tools` view and browser-history mechanism remain unchanged.
 - Updated the chat Configure shortcut label to Open Toolbox.
-- Added `tests/test_toolbox_navigation.js` to cover the visible destinations, page shells/default, legacy DOM compatibility, and route selection.
+- Added `tests/test_toolbox_navigation.js` to cover the visible destinations, page shells/default, hidden legacy DOM compatibility, route selection, active state, and the existing browser-history hook.
 - No backend behavior or chat Tool selection behavior changed.
 
 ### Validation
 
-Implementation committed. Static source review confirms the three navigation anchors, default Manage route, distinct page shells, hidden legacy DOM compatibility wrapper, and existing `popstate` handler integration. User-run focused validation pending:
+Implementation commits: `2116563` (HTML navigation/page shells), `a111f4f` (subview routing), `1cc7b6f` (legacy catalog isolation), `8342174` (hide legacy catalog controls), and `5bdf309` (focused navigation tests). Documentation commits: `2d01348` (slice specification), `a53cda5` (implementation record), and `51214c6` (main design reconciliation). Static source review confirms the three navigation anchors, default Manage route, distinct page shells, hidden legacy DOM compatibility wrapper, and existing `popstate` handler integration. User-run focused validation pending:
 
 ```bash
 node --test tests/test_toolbox_navigation.js
