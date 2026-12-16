@@ -1374,3 +1374,5 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - The regression checks Demo request admission, structured Tool dispatch, Tool-result handoff, final streamed answer, durable completed Tool event, and absence of inference-manager/GPU lifecycle requests.
 - This closes the gap between direct orchestration-method tests and the actual HTTP request handler. Real Qwen/backend structured-call behavior remains unvalidated until a real-model test.
 - Slice document: `docs/P6_IMPLEMENTATION_SLICE_52_TEMP.md`. Focused validation pending.
+
+- Slice 52 endpoint-test follow-up: the first real HTTP Demo Tool round-trip exposed an `UnboundLocalError` because `priority` was initialized only in the queued-worker branch but referenced by the Demo Tool-loop callback. Priority is now initialized and validated before the Demo/queued execution split; the endpoint regression supplies a non-default priority (`2`). Focused validation remains pending.
