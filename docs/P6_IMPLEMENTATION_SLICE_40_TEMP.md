@@ -1,0 +1,67 @@
+# betterVRAMd P6 Implementation Slice 40: Toolbox Navigation and Page-Shell Scaffolding
+
+**Status:** Planned, documentation created before implementation  
+**Branch:** `vmm-sleep-wake`  
+**Predecessor:** Slice 39, application-owned chat Tool orchestration  
+**Design reference:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`, especially the Toolbox information architecture, global management/per-chat activation, and WebUI handoff sections.
+
+## Goal
+
+Convert the existing Tools / Plugins navigation into the agreed Toolbox entry point and establish the three agreed page destinations: **Manage**, **Settings**, and **Mock-test**.
+
+This is deliberately a navigation and page-shell slice only. It must not attempt package-management redesign, global settings behavior, mock execution UX, chat Tool selection, approvals, or activity rendering.
+
+## Existing implementation discovered before changes
+
+- `vramd/web/index.html` already contains a Tools / Plugins sidebar group with Discover / Add, Registry, and Manage / Activate destinations.
+- The existing `#view-tools` panel is a single view with three legacy subviews: `#tools-discover`, `#tools-registry`, and `#tools-manage`.
+- `vramd/web/app.js` validates the top-level `tools` view and switches those legacy subviews through `activateView(viewName, anchor)`.
+- The legacy catalog form/list DOM is referenced by existing frontend behavior. Slice 40 must preserve required DOM IDs and avoid breaking those existing handlers while establishing the new navigation shell.
+- The chat Configure drawer already has a Tools tab placeholder and an Open Tools / Plugins action. Its behavior is not changed in this slice.
+
+## Scope
+
+1. Rename the sidebar group from **Tools / Plugins** to **Toolbox**.
+2. Replace the visible submenu destinations with:
+   - **Manage** (`toolbox-manage`)
+   - **Settings** (`toolbox-settings`)
+   - **Mock-test** (`toolbox-mock-test`)
+3. Keep the existing top-level view identity (`tools`) unless source inspection demonstrates a compelling reason to change it. This avoids unnecessary navigation/history compatibility changes.
+4. Add three distinct page-shell regions with clear headings and concise descriptions.
+5. Keep existing legacy catalog DOM and handlers intact during this transition. Any legacy controls not yet incorporated into the new shells must remain non-destructive and must not be presented as the final Toolbox experience.
+6. Ensure direct sidebar navigation, browser back/forward navigation, active-state styling, and default Toolbox landing behavior work consistently.
+7. Update only navigation/page-shell frontend tests or static checks needed to prove this slice.
+
+## Non-goals
+
+- Rebuilding package installation, inspection, update, or uninstall.
+- Implementing Manage inventory, component lifecycle, readiness, or configuration.
+- Implementing global Settings persistence or policy behavior.
+- Implementing the Mock-test workflow or runtime controls.
+- Implementing chat Tools selection or chat-specific overrides.
+- Implementing Tool activity, approvals, cancellation, or Force Quit.
+- Changing backend APIs, plugin manifests, runtime, authorization, or scheduler behavior.
+- CLI integration.
+
+## Acceptance criteria
+
+- Sidebar visibly says **Toolbox** and exposes exactly Manage, Settings, and Mock-test.
+- Each destination opens its own distinct page-shell region with the correct title and anchor.
+- The default Toolbox destination is Manage.
+- Browser back/forward restores the selected Toolbox destination.
+- Active navigation state and `aria-current` are correct for each destination.
+- Existing legacy plugin/catalog DOM IDs and event handlers remain present and do not cause runtime errors.
+- Existing navigation behavior for Chat, Models, Monitoring, History, Library, Terminal, and Logs remains unchanged.
+- Focused frontend tests and static syntax checks pass.
+
+## Implementation record
+
+### Pre-implementation source audit
+
+- Confirmed the existing sidebar and `#view-tools` structure described above.
+- Confirmed `activateView` currently recognizes `tools-discover`, `tools-registry`, and `tools-manage`; these are legacy subviews and will need a compatibility-preserving transition.
+- No source changes have been made as part of this audit.
+
+### Validation
+
+Pending implementation and user-run focused tests.
