@@ -1010,3 +1010,14 @@ Static llama.cpp template metadata describes what the active template claims to 
 This is evidence reporting, not a promise that every model will follow a Tool-use prompt. llama.cpp remains responsible for model/template-specific parsing. The custom `napolonia/llama.cpp` build includes native parser handling for Qwen3-Coder/Qwen3.5 formats; betterVRAMd must consume only its structured response and must not introduce a text-scraping fallback.
 
 Focused validation: `tests/test_manager_tool_capabilities.py -q`, `node --check vramd/web/app.js`, and `node --test tests/test_webui_toolbox.js`.
+
+
+## Live approval-pause UI correction - 2026-12-16 (Slice 42)
+
+- The chat API places terminal tool_results beside the terminal choice's delta; the WebUI previously looked only inside delta.tool_results. As a result, a durable awaiting_approval event could be saved correctly but the live response did not receive the matching event ID and approval request. Refreshing the conversation then made the durable event visible.
+- The WebUI now reads the terminal choice's top-level tool_results, retaining compatibility with nested and message-shaped response variants.
+- A terminal incomplete_reason of tool_approval_required is now presented as an expected approval pause, not as a generic model failure/no-final-answer notice. The request activity status is labelled "Awaiting approval".
+- No inference parsing or authorization rules changed. Fenced JSON and ordinary assistant text remain non-executable; only backend-validated structured calls enter the existing dispatch and approval pipeline.
+- Focused static UI regression coverage was added to tests/test_webui_chat_interactions.js.
+
+Implementation and focused validation are tracked in docs/P6_IMPLEMENTATION_SLICE_42_TEMP.md. Status: implementation committed; user validation pending.
