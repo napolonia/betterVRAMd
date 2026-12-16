@@ -715,3 +715,63 @@ def test_generate_messages_preserves_assistant_tool_calls_and_tool_results(backe
     assert result.text == "The file says hello."
     assert backend._generate_chat_completion.call_args.args[0] == messages
     assert backend._generate_chat_completion.call_args.kwargs["tools"] == tool_definitions
+
+
+
+def test_generate_messages_rejects_orphan_tool_result_history(backend):
+    from unittest.mock import Mock
+    from vramd.inference.base import InferenceRequestError
+
+    backend._request = Mock(return_value={
+        "chat_template": "{{ messages }}",
+        "chat_template_caps": {"supports_tools": True},
+    })
+    backend._generate_chat_completion = Mock()
+
+    with pytest.raises(InferenceRequestError, match="not attached"):
+        backend.generate_messages(
+            [
+                {"role": "user", "content": "Continue."},
+                {
+                    "role": "tool",
+                    "tool_call_id": "call-orphan",
+                    "content": "untrusted result",
+                },
+            ],
+            max_tokens=20,
+        )
+
+    backend._generate_chat_completion.assert_not_called()
+
+
+def test_generate_messages_rejects_missing_tool_result_in_history(backend):
+    from unittest.mock import Mock
+    from vramd.inference.base import InferenceRequestError
+
+    backend._request = Mock(return_value={
+        "chat_template": "{{ messages }}",
+        "chat_template_caps": {"supports_tools": True},
+    })
+    backend._generate_chat_completion = Mock()
+
+    with pytest.raises(InferenceRequestError, match="missing correlated"):
+        backend.generate_messages(
+            [
+                {"role": "user", "content": "Read notes."},
+                {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [{
+                        "id": "call-read-1",
+                        "type": "function",
+                        "function": {
+                            "name": "tool_files_read",
+                            "arguments": '{"path":"notes.txt"}',
+                        },
+                    }],
+                },
+            ],
+            max_tokens=20,
+        )
+
+    backend._generate_chat_completion.assert_not_called()
