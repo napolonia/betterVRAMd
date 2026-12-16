@@ -89,3 +89,22 @@ def test_model_list_keeps_tool_calling_unknown_without_a_probe(tmp_path):
     model = manager.list_models()[0]
     assert model["tool_calling_status"] == "unknown"
     assert model["tool_capabilities"] is None
+
+
+def test_model_list_reports_verified_tool_calls_after_a_real_structured_result(tmp_path):
+    manager = make_manager(tmp_path)
+    manager._refresh_tool_capabilities("demo", SimpleNamespace(
+        get_tool_capabilities=lambda: {
+            "supports_tools": None,
+            "supports_tool_calls": None,
+            "supports_parallel_tool_calls": None,
+            "chat_template_available": None,
+            "chat_template_tool_use_available": None,
+        }
+    ))
+    manager._tool_call_observed_models.add("demo")
+
+    model = manager.list_models()[0]
+    assert model["tool_calling_status"] == "verified"
+    assert model["tool_calling_observed"] is True
+    assert model["tool_capabilities"]["supports_tool_calls"] is None
