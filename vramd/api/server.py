@@ -2629,6 +2629,40 @@ class BetterVRAMdAPI:
             # Keep the bounded conversation-selection snapshot after completion
             # so the queue panel can retry this request in its original context.
 
+    def _submit_demo_request(
+        self,
+        messages: list[dict[str, Any]],
+        tools: Any,
+        on_submitted: Any,
+    ) -> Any:
+        """Submit a GPU-free Demo response through the shared stream boundary."""
+        request_id = _next_demo_request_id()
+        request = SimpleNamespace(request_id=request_id)
+        on_submitted(request)
+        result = _demo_inference_result(
+            messages,
+            tools=tuple(tools) if isinstance(tools, (list, tuple)) else (),
+        )
+        for offset in range(0, len(result.text), 48):
+            self._publish_stream_event(
+                request_id,
+                {
+                    "type": "delta",
+                    "channel": "content",
+                    "token": result.text[offset:offset + 48],
+                },
+            )
+        self._publish_stream_event(
+            request_id,
+            {
+                "type": "completed",
+                "request": SimpleNamespace(
+                    status="completed", result=result, error=None
+                ),
+            },
+        )
+        return request
+
     def _begin_model_load(self, model: str | None) -> bool:
         """Start a pollable load operation without taking the manager lifecycle lock."""
         with self._model_load_progress_lock:
@@ -3288,7 +3322,7 @@ class BetterVRAMdAPI:
                 # scope. Build a fresh catalog at admission; retries get a new
                 # snapshot rather than inheriting stale installation/availability.
                 tool_catalog = None
-                if is_chat and owner._worker_enabled:
+                if is_chat and (owner._worker_enabled or response_model == _DEMO_MODEL_NAME):
                     catalog_conversation_id = (
                         original_context.get("conversation_id")
                         if isinstance(original_context, dict)
@@ -3334,9 +3368,23 @@ class BetterVRAMdAPI:
                             exc_info=True,
                         )
 
+                turn_lease = {"acquired": False}
+
                 def request_started(request_id: int) -> None:
                     previous_request_id = state["request_id"]
                     state["request_id"] = request_id
+                    if (
+                        not turn_lease["acquired"]
+                        and response_model != _DEMO_MODEL_NAME
+                        and tool_catalog is not None
+                        and tool_catalog.definitions
+                    ):
+                        acquire_lease = getattr(
+                            owner.manager, "acquire_model_turn_lease", None
+                        )
+                        if callable(acquire_lease):
+                            acquire_lease(response_model)
+                            turn_lease["acquired"] = True
                     if conversation_turn is not None:
                         owner._link_persistent_conversation_request(
                             conversation_turn, request_id
@@ -3524,21 +3572,32 @@ class BetterVRAMdAPI:
                             raise ApiRequestError(
                                 400, "The built-in demo model supports chat completions only."
                             )
-                        # The demo bypasses the scheduler, but it still needs to
-                        # acknowledge admission so the WebUI clears the submitted
-                        # composer draft just as it does for a real queued request.
-                        if not write_submitted(f"demo-{time.time_ns()}"):
-                            raise InferenceCancelledError(
-                                "The demo response was cancelled before streaming."
-                            )
-                        result = _demo_inference_result(messages)
-                        for offset in range(0, len(result.text), 18):
-                            if state["disconnected"]:
-                                raise InferenceCancelledError(
-                                    "The demo response was cancelled."
-                                )
-                            emit_event("content", result.text[offset:offset + 18])
-                            time.sleep(0.025)
+                        demo_context = owner._persistent_chat_tool_context(
+                            conversation_turn,
+                            queued_context_client_message_ids,
+                            image_context_attachment_ids,
+                        )
+                        result = owner._run_queued_stream(
+                            model_name=response_model,
+                            prompt=None,
+                            messages=messages,
+                            options=options,
+                            priority=0,
+                            on_request_started=request_started,
+                            conversation_context=demo_context,
+                            tool_catalog=tool_catalog,
+                            on_token=emit_token,
+                            on_event=emit_event,
+                            on_progress=emit_progress,
+                            submit_operation=lambda on_submitted, _on_progress: owner._submit_demo_request(
+                                messages,
+                                tool_catalog.definitions if tool_catalog is not None else (),
+                                on_submitted,
+                            ),
+                            is_disconnected=lambda: state["disconnected"],
+                            write_keepalive=write_keepalive,
+                            write_submitted=write_submitted,
+                        )
                     elif queued_execution:
                         priority = (
                             continuation_snapshot.get("priority", 0)
@@ -3584,7 +3643,7 @@ class BetterVRAMdAPI:
                     }
                     tool_loop_elapsed = 0.0
                     if (
-                        queued_execution
+                        (queued_execution or response_model == _DEMO_MODEL_NAME)
                         and (result.tool_calls or continuation_snapshot is not None)
                     ):
                         if continuation_snapshot is not None:
@@ -3662,9 +3721,20 @@ class BetterVRAMdAPI:
                             write_keepalive=write_keepalive,
                             write_submitted=write_submitted,
                             submit_followup=(
-                                submit_tool_followup
-                                if (retry_request is not None or persisted_retry or continuation_snapshot is not None)
-                                else None
+                                (
+                                    lambda followup_messages, followup_options, on_submitted, _on_progress:
+                                    owner._submit_demo_request(
+                                        followup_messages,
+                                        followup_options.get("tools", ()),
+                                        on_submitted,
+                                    )
+                                )
+                                if response_model == _DEMO_MODEL_NAME
+                                else (
+                                    submit_tool_followup
+                                    if (retry_request is not None or persisted_retry or continuation_snapshot is not None)
+                                    else None
+                                )
                             ),
                             continuation_state=continuation_snapshot,
                         )
@@ -3862,6 +3932,18 @@ class BetterVRAMdAPI:
                         }})
                         write_done()
                 finally:
+                    if turn_lease["acquired"]:
+                        release_lease = getattr(
+                            owner.manager, "release_model_turn_lease", None
+                        )
+                        if callable(release_lease):
+                            try:
+                                release_lease(response_model)
+                            except Exception:
+                                logger.exception(
+                                    "Could not release model-turn lease for %s",
+                                    response_model,
+                                )
                     if not state["disconnected"]:
                         try:
                             self.wfile.write(b"0\r\n\r\n")
