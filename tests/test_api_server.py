@@ -4121,3 +4121,184 @@ def test_chat_continuation_stream_rejects_client_supplied_context(api_server):
 
     assert status == 400
     assert "requires only" in error["error"]["message"]
+
+
+
+def test_chat_continuation_stream_resumes_original_turn_and_emits_final_answer(
+    api_server, tmp_path, monkeypatch
+):
+    """Exercise the positive continuation HTTP/SSE path without loading a model."""
+    manager, api, base = api_server
+    database = ConversationDatabase(tmp_path / "continuation.sqlite3")
+    manager.conversation_database = database
+    conversation = database.create_conversation("Approved Tool continuation")
+    conversation_id = conversation["id"]
+    client_message_id = "client-turn-continuation-001"
+    user_message = database.append_message(
+        conversation_id,
+        "user",
+        "Read the requested file and summarize it.",
+        client_message_id=client_message_id,
+    )
+
+    tool_event = database.create_tool_event(
+        conversation_id,
+        "sample.plugin",
+        "sample_tool",
+        "read",
+        request_id=700,
+        arguments={"path": "README.md"},
+        status="awaiting_approval",
+    )
+    database.update_tool_event(
+        conversation_id,
+        tool_event["id"],
+        "completed",
+        result={"contents": "approved file contents"},
+    )
+
+    call_payload = {
+        "id": "call-approved-continuation",
+        "type": "function",
+        "function": {
+            "name": "sample_tool.read",
+            "arguments": '{"path":"README.md"}',
+        },
+    }
+    pending_outcome = {
+        "tool_call_id": call_payload["id"],
+        "tool_event_id": tool_event["id"],
+        "status": "awaiting_approval",
+    }
+    encoded_outcome_size = len(
+        json.dumps(
+            pending_outcome, ensure_ascii=False, allow_nan=False,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    )
+    snapshot = {
+        "version": 1,
+        "conversation_id": conversation_id,
+        "approval_request_id": "approval-continuation-001",
+        "tool_event_id": tool_event["id"],
+        "pending_tool_call_id": call_payload["id"],
+        "messages": [{"role": "user", "content": "Read the requested file and summarize it."}],
+        "base_message_count": 1,
+        "tool_calls": [call_payload],
+        "tool_outcomes": [pending_outcome],
+        "model_name": "demo",
+        "options": {
+            "max_tokens": 64,
+            "temperature": 0.2,
+            "top_p": 0.9,
+        },
+        "priority": 3,
+        "conversation_context": {
+            "conversation_id": conversation_id,
+            "current_client_message_id": client_message_id,
+            "client_message_ids": [client_message_id],
+            "base_message_count": 1,
+        },
+        "tool_rounds": [{
+            "tool_calls": [call_payload],
+            "tool_results": [],
+        }],
+        "usage_totals": {"prompt_tokens": 12, "completion_tokens": 5},
+        "limits": {
+            "max_tool_rounds": 4,
+            "max_tool_calls": 32,
+            "max_tool_result_bytes": 1024 * 1024,
+            "max_single_tool_result_bytes": 256 * 1024,
+            "total_calls": 1,
+            "total_call_payload_bytes": 64,
+            "total_outcome_bytes": encoded_outcome_size,
+            "total_result_bytes": 0,
+        },
+    }
+    handle = api._chat_continuations.create(conversation_id, snapshot)
+
+    # Enable the scheduler-backed route while keeping execution deterministic.
+    # The fake submitter publishes the same events consumed by _run_queued_stream.
+    api._worker_enabled = True
+    monkeypatch.setattr(
+        api,
+        "_build_chat_tool_catalog",
+        lambda _conversation_id: SimpleNamespace(definitions=[]),
+    )
+    final_result = InferenceResult(
+        text="The file explains the approved operation.",
+        prompt_tokens=18,
+        completion_tokens=9,
+        finish_reason="stop",
+        generation_tokens_per_second=20.0,
+    )
+    completed_request = SimpleNamespace(
+        request_id=901,
+        model_name="demo",
+        status="completed",
+        result=final_result,
+        started_at=1.0,
+        finished_at=2.0,
+    )
+    manager.requests = [completed_request]
+    submitted = {}
+
+    def submit_request(**kwargs):
+        submitted.update(kwargs)
+        request = SimpleNamespace(request_id=901, model_name="demo")
+        kwargs["on_submitted"](request)
+        api._publish_stream_event(901, {"type": "started"})
+        api._publish_stream_event(901, {
+            "type": "delta",
+            "channel": "content",
+            "token": "The file explains ",
+        })
+        api._publish_stream_event(901, {
+            "type": "delta",
+            "channel": "content",
+            "token": "the approved operation.",
+        })
+        api._publish_stream_event(901, {
+            "type": "completed",
+            "request": completed_request,
+        })
+        return request
+
+    manager.submit_request = submit_request
+
+    request = urllib.request.Request(
+        base + "/v1/chat/continuations/stream",
+        data=json.dumps({
+            "continuation_handle": handle,
+            "conversation_id": conversation_id,
+            "stream": True,
+        }).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=3) as response:
+        assert response.status == 200
+        assert response.headers["Content-Type"].startswith("text/event-stream")
+        stream_body = response.read().decode("utf-8")
+
+    assert submitted["model_name"] == "demo"
+    assert submitted["priority"] == 3
+    assert submitted["messages"] == [
+        {"role": "user", "content": "Read the requested file and summarize it."},
+        {"role": "assistant", "content": None, "tool_calls": [call_payload]},
+        {
+            "role": "tool",
+            "tool_call_id": call_payload["id"],
+            "content": '{"status":"completed","result":{"contents":"approved file contents"}}',
+        },
+    ]
+    assert "The file explains the approved operation." in stream_body
+    assert '"finish_reason":"stop"' in stream_body
+    assert "data: [DONE]" in stream_body
+
+    linked_message = database.get_message_by_request(901)
+    assert linked_message["id"] == user_message["id"]
+    assert linked_message["conversation_id"] == conversation_id
+
+    with pytest.raises(Exception):
+        api.claim_chat_continuation(handle, conversation_id)
