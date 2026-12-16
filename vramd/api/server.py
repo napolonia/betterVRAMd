@@ -3457,7 +3457,11 @@ class BetterVRAMdAPI:
                                 else {
                                     "conversation_id": conversation_turn["user_message"]["conversation_id"],
                                     "current_client_message_id": conversation_turn["client_message_id"],
-                                    "client_message_ids": queued_context_client_message_ids,
+                                    "client_message_ids": (
+                                        queued_context_client_message_ids
+                                        if isinstance(queued_context_client_message_ids, list)
+                                        else [conversation_turn["client_message_id"]]
+                                    ),
                                     "image_context_attachment_ids": (
                                         list(image_context_attachment_ids)
                                         if image_context_attachment_ids is not None
@@ -3465,7 +3469,6 @@ class BetterVRAMdAPI:
                                     ),
                                 }
                                 if conversation_turn is not None
-                                and context_client_message_ids is not None
                                 else None
                             ),
                             on_token=emit_token,
