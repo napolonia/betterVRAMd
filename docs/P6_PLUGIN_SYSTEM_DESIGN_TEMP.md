@@ -1021,3 +1021,15 @@ Focused validation: `tests/test_manager_tool_capabilities.py -q`, `node --check 
 - Focused static UI regression coverage was added to tests/test_webui_chat_interactions.js.
 
 Implementation and focused validation are tracked in docs/P6_IMPLEMENTATION_SLICE_42_TEMP.md. Status: implementation committed; user validation pending.
+
+
+## Model-family Tool protocols and persistent Tool conversation context - 2026-12-16 (Slice 43)
+
+- Slice 42 corrected live approval-pause presentation, but it did not solve model-format compatibility or missing Tool history in later turns. Slice 43 addresses those underlying paths.
+- The Qwen2.5-Coder model was receiving the generic Qwen2.5 `<tool_call>` prompt but responding with fenced JSON. That output is ordinary assistant text and remains non-executable. Qwen2.5-Coder uses a different `<tools>...</tools>` envelope in the model-family adapter path.
+- Added a registered `qwen2_5_coder` adapter selected from the worker-reported model artifact path. It injects the Qwen2.5-Coder few-shot `<tools>` format, serializes previous Tool calls/results in that format, and parses only explicit, well-formed `<tools>` envelopes whose function names belong to the active Tool catalog. Fenced or unmarked JSON is never executed. Content streaming is withheld until the adapter has separated Tool envelopes from normal assistant text.
+- Other models continue using llama.cpp's native chat-template parser. This is an adapter registry, not a global plain-JSON fallback.
+- Completed Tool protocol messages are now stored per user turn in the new `messages.tool_protocol_json` column (database schema v12). Later turns restore them immediately after their corresponding assistant message, preserving conversation order. Branches retain earlier Tool context; editing the source user turn clears its stale protocol tail.
+- The live approval flow remains server-authorized. The approved continuation persists its protocol tail when it completes, so subsequent messages and retries can reconstruct the same Tool context.
+
+Implementation and focused validation are tracked in `docs/P6_IMPLEMENTATION_SLICE_43_TEMP.md`. Status: implementation committed; user validation pending. Qwen3-VL and other non-Qwen2.5-Coder models remain on their native parser path and still require runtime compatibility tests.
