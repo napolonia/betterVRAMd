@@ -868,8 +868,9 @@ class LlamaCppBackend(InferenceBackend):
             prompt_tokens = state["prompt_tokens"]
             completion_tokens = state["completion_tokens"]
             generation_rate = state["generation_tokens_per_second"]
-            parsed_stream_tool_calls = state["tool_calls"].normalize(
-                OpenAIChatCompletionsAdapter()
+            raw_tool_calls = state["tool_calls"].to_payload()
+            parsed_stream_tool_calls = OpenAIChatCompletionsAdapter().normalize_calls(
+                {"tool_calls": raw_tool_calls}
             )
         else:
             request_options = {"request_tag": request_tag}
