@@ -1,0 +1,76 @@
+"""Tests for runtime-only model Tool-call capability reporting."""
+
+from types import SimpleNamespace
+
+from vramd.core.config import VRAMdConfig
+from vramd.core.manager import VRAMdManager
+
+
+def make_manager(tmp_path):
+    config = VRAMdConfig(
+        gpu_enabled=False,
+        model_directory=tmp_path / "models",
+        registry_file=tmp_path / "registry.json",
+        cache_directory=tmp_path / "cache",
+        log_directory=tmp_path / "logs",
+    )
+    manager = VRAMdManager(config)
+    config.model_directory.mkdir(parents=True)
+    model_path = config.model_directory / "demo.gguf"
+    model_path.write_bytes(b"GGUF")
+    manager.model_registry.register(model_path)
+    manager.model_registry.set_default("demo")
+    return manager
+
+
+def test_model_list_reports_runtime_tool_call_capabilities_without_persisting(tmp_path):
+    manager = make_manager(tmp_path)
+    manager._refresh_tool_capabilities("demo", SimpleNamespace(
+        get_tool_capabilities=lambda: {
+            "supports_tools": True,
+            "supports_tool_calls": True,
+            "supports_parallel_tool_calls": False,
+            "chat_template_available": True,
+            "chat_template_tool_use_available": True,
+        }
+    ))
+
+    model = manager.list_models()[0]
+    assert model["tool_calling_status"] == "supported"
+    assert model["tool_capabilities"] == {
+        "supports_tools": True,
+        "supports_tool_calls": True,
+        "supports_parallel_tool_calls": False,
+        "chat_template_available": True,
+        "chat_template_tool_use_available": True,
+    }
+    assert not hasattr(manager.model_registry.get("demo"), "tool_capabilities")
+
+
+def test_model_list_distinguishes_unsupported_and_unknown_tool_calling(tmp_path):
+    manager = make_manager(tmp_path)
+    manager._refresh_tool_capabilities("demo", SimpleNamespace(
+        get_tool_capabilities=lambda: {
+            "supports_tools": True,
+            "supports_tool_calls": False,
+            "supports_parallel_tool_calls": None,
+            "chat_template_available": True,
+            "chat_template_tool_use_available": False,
+        }
+    ))
+    model = manager.list_models()[0]
+    assert model["tool_calling_status"] == "unsupported"
+
+    manager._refresh_tool_capabilities("demo", SimpleNamespace(
+        get_tool_capabilities=lambda: None
+    ))
+    model = manager.list_models()[0]
+    assert model["tool_calling_status"] == "unknown"
+    assert model["tool_capabilities"]["supports_tool_calls"] is None
+
+
+def test_model_list_keeps_tool_calling_unknown_without_a_probe(tmp_path):
+    manager = make_manager(tmp_path)
+    model = manager.list_models()[0]
+    assert model["tool_calling_status"] == "unknown"
+    assert model["tool_capabilities"] is None
