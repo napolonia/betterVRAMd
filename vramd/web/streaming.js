@@ -148,6 +148,15 @@
         }
         return;
       }
+      if (
+        payload?.object === "bettervramd.request"
+        && payload?.type === "tool_activity"
+      ) {
+        if (typeof onEvent === "function" && payload.activity && typeof payload.activity === "object") {
+          onEvent("tool_activity", payload.activity);
+        }
+        return;
+      }
       lastPayload = payload;
       if (Array.isArray(payload?.choices) && payload.choices.length > 0) {
         lastChoicePayload = payload;
