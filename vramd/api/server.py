@@ -2088,7 +2088,7 @@ class BetterVRAMdAPI:
         return snapshot
 
     def _release_model_awake_hold(self, hold_id: str | None) -> None:
-        release = getattr(self.manager, "release_model_awake_hold", None)
+        release = getattr(getattr(self, "manager", None), "release_model_awake_hold", None)
         if isinstance(hold_id, str) and hold_id and callable(release):
             try:
                 release(hold_id)
@@ -3360,6 +3360,7 @@ class BetterVRAMdAPI:
                         error="The client disconnected before inference started.",
                     )
                     cleanup_image_directory()
+                    owner._release_model_awake_hold(awake_hold_id)
                     return
 
                 def emit_token(token: str) -> None:
