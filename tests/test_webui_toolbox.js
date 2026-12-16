@@ -104,6 +104,8 @@ test("Toolbox and chat show model-reported structured Tool-call compatibility", 
   assert.match(app, /Template describes Tools:/);
   assert.match(app, /structured-call parser:/);
   assert.match(app, /dedicated Tool-use template:/);
+  assert.match(app, /Tool-call adapter:/);
+  assert.match(app, /Qwen2.5-Coder <tools>/);
   assert.match(app, /Unknown capability does not prevent activation/);
   assert.match(app, /if \(!byId\("chat-config-drawer"\)\.hidden/);
   assert.match(app, /api\("\/v1\/models"\)/);
