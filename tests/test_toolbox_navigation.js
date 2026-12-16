@@ -74,7 +74,7 @@ test("New Chat can select Tools without a saved conversation", () => {
   const refreshEnd = app.indexOf("async function setChatToolActive", refreshStart);
   const refresh = app.slice(refreshStart, refreshEnd);
   assert.match(refresh, /const endpoint = "\/v1\/plugins\/tools" \+ \(conversationId/);
-  assert.match(refresh, /conversationId \? "\?conversation_id="/);
+  assert.match(refresh, /\? "\?conversation_id=" \+ encodeURIComponent\(conversationId\) : ""/);
 
   const toggleStart = app.indexOf("async function setChatToolActive");
   const toggleEnd = app.indexOf("async function applyPendingNewChatToolOverrides", toggleStart);
