@@ -2642,13 +2642,21 @@ class VRAMdManager:
                 model_info["tool_capabilities"] = (
                     dict(tool_capabilities) if tool_capabilities is not None else None
                 )
+                supports_tools = (
+                    tool_capabilities.get("supports_tools")
+                    if tool_capabilities is not None else None
+                )
+                supports_tool_calls = (
+                    tool_capabilities.get("supports_tool_calls")
+                    if tool_capabilities is not None else None
+                )
                 model_info["tool_calling_status"] = (
                     "supported"
-                    if tool_capabilities is not None
-                    and tool_capabilities.get("supports_tool_calls") is True
+                    if supports_tools is True and supports_tool_calls is True
+                    else "limited"
+                    if supports_tools is False and supports_tool_calls is True
                     else "unsupported"
-                    if tool_capabilities is not None
-                    and tool_capabilities.get("supports_tool_calls") is False
+                    if supports_tool_calls is False
                     else "unknown"
                 )
             return models
