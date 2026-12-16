@@ -4131,6 +4131,12 @@ def test_direct_plugin_action_endpoint_uses_standalone_mock_test_scope(tmp_path)
             exclude_ids=("toolbox-mock-test-workspace",)
         )
         assert all(item["id"] != context.scope_id for item in listing["data"])
+        list_status, list_payload = request_json(f"http://{host}:{port}/v1/conversations")
+        assert list_status == 200
+        assert all(
+            item["id"] != context.scope_id for item in list_payload["data"]
+        )
+        assert any(item["id"] == ordinary["id"] for item in list_payload["data"])
 
         invalid_status, invalid = request_json(
             f"http://{host}:{port}/v1/plugins/actions/invoke",
