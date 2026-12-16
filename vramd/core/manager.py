@@ -113,6 +113,9 @@ class VRAMdManager:
         self._startup_discovered_models: list[dict[str, Any]] = []
         self._startup_model_compatibility: dict[str, dict[str, Any]] = {}
         self._startup_initialization_status: dict[str, dict[str, str]] = {}
+        # Runtime-only worker/template Tool protocol metadata.
+        self._tool_capabilities: dict[str, dict[str, bool | None | str]] = {}
+        self._tool_call_observed_models: set[str] = set()
 
         # Model management.
         self.model_registry = ModelRegistry(
@@ -861,6 +864,60 @@ class VRAMdManager:
                 model_name,
             )
 
+    def _refresh_tool_capabilities(self, model_name: str, backend) -> None:
+        """Cache model/template Tool support reported by the awake worker."""
+        # Lightweight integrations may construct the manager via __new__.
+        if not isinstance(getattr(self, "_tool_capabilities", None), dict):
+            self._tool_capabilities = {}
+        getter = getattr(backend, "get_tool_capabilities", None)
+        if not callable(getter):
+            self._tool_capabilities.pop(model_name, None)
+            return
+        try:
+            capabilities = getter()
+            if capabilities is None:
+                self._tool_capabilities[model_name] = {
+                    "supports_tools": None,
+                    "supports_tool_calls": None,
+                    "supports_parallel_tool_calls": None,
+                    "chat_template_available": None,
+                    "chat_template_tool_use_available": None,
+                    "tool_call_protocol": None,
+                }
+                return
+            if not isinstance(capabilities, dict):
+                raise TypeError("tool capabilities must be an object or None")
+            allowed = {
+                "supports_tools", "supports_tool_calls",
+                "supports_parallel_tool_calls", "chat_template_available",
+                "chat_template_tool_use_available", "tool_call_protocol",
+            }
+            normalized = {
+                key: capabilities.get(key)
+                for key in allowed
+            }
+            bool_keys = allowed - {"tool_call_protocol"}
+            if any(
+                normalized[key] is not None and type(normalized[key]) is not bool
+                for key in bool_keys
+            ):
+                raise ValueError("tool capability values must be boolean or None")
+            if normalized["tool_call_protocol"] not in {None, "native", "qwen2_5_coder"}:
+                raise ValueError("unsupported Tool-call protocol adapter")
+            self._tool_capabilities[model_name] = normalized
+        except Exception:
+            logger.exception(
+                "Could not refresh Tool-call capabilities for model %s", model_name
+            )
+            self._tool_capabilities[model_name] = {
+                "supports_tools": None,
+                "supports_tool_calls": None,
+                "supports_parallel_tool_calls": None,
+                "chat_template_available": None,
+                "chat_template_tool_use_available": None,
+                "tool_call_protocol": None,
+            }
+
     def load_model(
         self,
         model: str | None = None,
@@ -928,6 +985,7 @@ class VRAMdManager:
                 load_options["progress_callback"] = progress_callback
             backend = self.lifecycle.load_model(**load_options)
             self._refresh_chat_capabilities(model_name, backend)
+            self._refresh_tool_capabilities(model_name, backend)
             report("ready", "The model worker is ready.")
             return model_name
 
@@ -1545,6 +1603,7 @@ class VRAMdManager:
 
                 safe_to_sleep_after_error = True
                 self._refresh_chat_capabilities(request.model_name, backend)
+                self._refresh_tool_capabilities(request.model_name, backend)
                 model_info = self.model_registry.get(request.model_name)
                 capabilities = getattr(model_info, "chat_capabilities", None)
                 if request.thinking is not None and (
@@ -1654,6 +1713,9 @@ class VRAMdManager:
                     request.prompt,
                     **generation_options,
                 )
+
+            if isinstance(result, InferenceResult) and result.tool_calls:
+                self._tool_call_observed_models.add(request.model_name)
 
             if (
                 isinstance(result, InferenceResult)
