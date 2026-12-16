@@ -99,6 +99,7 @@ test("Toolbox and chat show model-reported structured Tool-call compatibility", 
   assert.match(app, /Structured Tool calls unsupported/);
   assert.match(app, /Structured Tool-call support unknown/);
   assert.match(app, /Structured Tool calls verified in this runtime/);
+  assert.match(app, /Model-specific Tool-call adapter available; runtime not yet verified/);
   assert.match(app, /observed structured call:/);
   assert.match(app, /successfully returned a structured Tool call in this runtime/);
   assert.match(app, /Template describes Tools:/);
