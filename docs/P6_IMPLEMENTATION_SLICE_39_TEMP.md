@@ -1,0 +1,121 @@
+# betterVRAMd P6 Implementation Slice 39: Connect Verified Model Tool Calls to the Application Toolbox Loop
+
+**Status:** Planned  
+**Branch:** `vmm-sleep-wake`  
+**Predecessors:** Slices 30–37 and Slice 38's user-validated inference Tool-protocol contract  
+**Design reference:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`, especially “Shared application-owned execution flow”, “Testing boundaries and acceptance layers”, “Model/Tool integration and residency acceptance tests”, and “Cross-layer Tool integration design”.
+
+## Goal
+
+Reconnect structured Tool calls returned by the verified inference adapter to the existing scheduler-backed, application-owned chat Tool loop. Prove the complete model-call → trusted Tool execution → correlated result → follow-up model response sequence using a deterministic fake model and the existing mock Tools.
+
+This slice is about application orchestration integration, not the Toolbox visual implementation and not proving that a particular real model emits the protocol correctly. The deterministic mock model must emit structured calls through the same common inference result contract used by real adapters. Do not simulate calls by parsing assistant prose, fenced JSON, or arbitrary JSON-looking text.
+
+## Non-negotiable boundaries
+
+- Preserve the model-family-independent adapter contract from Slice 38. Do not add a Qwen-only path or infer compatibility from model names.
+- The inference adapter translates protocol data only. It does not resolve plugin identities, authorize, approve, execute, persist events, or own conversation state.
+- The application remains the sole owner of the request-scoped Tool catalogue, opaque function-name mapping, availability/readiness checks, authorization, approval, durable events, dispatch, continuation state, bounds, and cancellation.
+- Resolve every returned function name only against the exact request-owned catalogue snapshot that was supplied for that inference request. Never accept plugin/component/action identity from model output or client input.
+- Reuse the existing trusted invocation, approval resolution, durable event, scheduler, and continuation implementations. Fix demonstrated integration defects; do not reimplement those layers.
+- Keep the existing bounded loop and all argument/result/round/call limits. Validate the complete call batch before dispatch according to existing semantics.
+- Lightweight/non-VRAM Tools execute while the model remains awake. Only an explicitly declared and validated VRAM/resource requirement may trigger application-managed Sleep → execute/release → Wake coordination. Plugins never control model residency directly.
+- New and existing chats use the same live eligibility/catalogue path. A newly installed or newly globally enabled Tool must become selectable in an already-open chat; per-chat activation remains explicit.
+- The mock-test UI/routes remain isolated from the main Toolbox and chat surfaces. Mock tests must traverse the real authorization and sandbox/runtime path.
+
+## Scope
+
+### 1. Connect the verified inference result to scheduler-backed orchestration
+
+- Trace the current scheduler-backed chat streaming path and Slice 38's selected adapter output.
+- Ensure structured Tool calls reach the existing orchestration loop without lossy conversion or accidental treatment as ordinary assistant text.
+- Preserve the original assistant Tool-call message and correlated Tool-result messages on every follow-up request through the selected adapter.
+- Keep ordinary no-Tool chat unchanged and avoid unnecessary capability discovery when no Tools are selected.
+- Ensure streaming and non-streaming completion paths expose equivalent structured call semantics where both are supported.
+
+### 2. Deterministic fake model and mock Tool integration
+
+- Use a deterministic fake inference backend/model that receives the request and its available Tool definitions and emits structured calls using the common inference contract. It must not depend on downloaded model weights or a live llama.cpp worker.
+- Use the existing mock Echo Tool and controlled-failure mock action, or add the smallest missing mock fixture if the current fixture cannot express a required case.
+- The mock model must be able to return a Tool call, receive the correlated Tool result on the follow-up request, and then return a deterministic final answer.
+- Exercise the real request-owned catalogue, trusted dispatcher, authorization, approval, event persistence, runtime/sandbox path, and continuation. Do not create a mock-only bypass.
+- Keep direct mock Tool tests distinct from fake-model-plus-mock-Tool orchestration tests.
+
+### 3. Failure, approval, and lifecycle integration
+
+Cover at least:
+- successful single Tool call and final model answer;
+- multiple calls and multiple bounded rounds, preserving order and call/result correlation;
+- controlled Tool failure returned safely to the model, followed by a final answer;
+- approval-required action pauses without executing, then Allow once/Remember resumes the exact pending action and same turn;
+- Deny cancels the pending action and never resumes execution;
+- malformed, duplicate, unknown, unsolicited, or foreign-catalogue calls fail closed before side effects;
+- unavailable/disabled Tool or missing dependency is rejected by the current availability gate;
+- disconnect/cancellation, request expiry, continuation replay, and round/call/payload limits;
+- durable event states and restart behavior remain truthful, with no automatic re-execution;
+- ordinary prose, fenced JSON, and arbitrary JSON-looking content never become executable calls.
+
+### 4. Residency/resource behavior
+
+- Verify the mock Echo Tool executes while the model remains awake and causes no Sleep/Wake operation.
+- Verify a resource-requiring mock action, if supported by the existing resource contract, follows application-managed Sleep → execute/release → Wake before model continuation.
+- Verify resource-acquisition failure prevents Tool execution and leaves model residency safe.
+- Verify Tool failure, cancellation, and shutdown release acquired resources and do not leave stale residency state.
+- Do not expand this slice into a redesign of model management or resource policy.
+
+## Explicit non-goals
+
+- Do not implement or redesign the Toolbox Manage, Settings, or Mock-test visual pages in this slice.
+- Do not change the agreed Toolbox information architecture or chat Tools/Configure interaction rules.
+- Do not implement CLI integration in this slice.
+- Do not add a second client-specific Tool loop or client-side model-output parser.
+- Do not make real-model/backend acceptance a prerequisite for deterministic application-orchestration tests. Slice 38's real-model/backend acceptance remains a separately tracked compatibility task.
+- Do not broaden model-family support claims based only on fake-model fixtures.
+- Do not alter plugin package formats, sandbox policy, approval scope, durable event schema, or adapter protocol semantics unless a concrete defect blocks this integration.
+
+## Required tests
+
+1. Fake model receives only the definitions from the current request-owned catalogue.
+2. Structured calls resolve only against that exact catalogue snapshot; stale, foreign, unknown, or client-injected identities are rejected.
+3. Full fake-model → mock Echo → correlated Tool result → fake-model follow-up → final answer succeeds.
+4. Controlled mock Tool failure is safely returned to the fake model and the turn completes without leaking unsafe runtime details.
+5. Multiple calls/rounds preserve call IDs, ordering, results, and bounded continuation semantics.
+6. Approval pauses before execution; Allow once/Remember resumes the exact event and turn; Deny never executes or resumes.
+7. Malformed, duplicate, unsolicited, oversized, and non-structured text payloads fail closed.
+8. Availability, dependency readiness, authorization, and approval are rechecked through existing trusted paths.
+9. Cancellation, disconnect, expiry, replay, restart, and limits leave durable events and runtime state correct.
+10. Non-VRAM mock Tool execution does not Sleep/Wake the model; resource-requiring mock behavior uses the existing application-owned coordinator if present.
+11. Ordinary no-Tool chat remains unchanged.
+12. The WebUI-facing chat request path and any existing client transport consume the same server-owned orchestration contract; no CLI work is included.
+13. Existing focused tests for the affected scheduler, chat Tool loop, dispatch, approval, event, adapter, and llama.cpp paths remain green.
+
+## Exit criteria
+
+- The verified Slice 38 structured inference result is connected to the existing scheduler-backed application Tool loop.
+- The full deterministic fake-model + mock-Tool round trip is covered and passes.
+- Approval, durable event, authorization, availability, cancellation, bounds, and continuation behavior reuse existing trusted implementations and are regression-tested.
+- Lightweight Tool execution preserves model residency; resource coordination remains application-owned.
+- Ordinary no-Tool chat behavior remains unchanged.
+- Test results distinguish application orchestration from real inference adapter compatibility.
+- The implementation record documents any remaining real-model/backend acceptance gap without treating it as proof of failure or universal support.
+
+## Handoff after Slice 39: Toolbox WebUI design and implementation
+
+**The next implementation milestone after Slice 39 is the Toolbox WebUI, before any CLI integration.** The architecture and interaction baseline is already agreed in the main P6 design document; this is not a request to reopen those decisions.
+
+The next slice should turn that agreed baseline into a detailed visual/interaction specification and then implement it:
+
+1. Rename the existing Tools/Plugins navigation entry to **Toolbox**.
+2. Implement the three isolated Toolbox subpages:
+   - **Manage:** package install/inspect/uninstall; installed plugin and component inventory; enablement, dependency, initialization, runtime, readiness and failure states; configuration entry points.
+   - **Settings:** global Toolbox settings and global Tool defaults/configuration, with global availability kept distinct from per-chat activation.
+   - **Mock-test:** isolated mock model/Tool test surface that exercises the real trusted authorization and sandbox/runtime path and can later be removed without disturbing Manage, Settings, or chat.
+3. Implement the chat **Tools** selector and **Configure** panel. Both new and existing chats must see the current eligible Tool catalogue; users explicitly tick Tools per chat; chat overrides remain separate from global settings.
+4. Render durable Tool activity and approval prompts in conversations, including multiple calls/rounds, collapsed raw arguments/results, Allow once, scoped Always allow, Deny, progress/status, errors, cancellation, Force Quit, and interrupted states where supported.
+5. Implement the agreed startup preflight/initialization/readiness reporting and component-level failure isolation in the UI. Do not conflate installed, globally enabled, initialized, process-running, dependency-ready, and chat-eligible states.
+6. Preserve the agreed popover focus/dismissal behavior and `--debug` diagnostic boundary.
+7. Validate the complete Toolbox workflow through the WebUI, including new and existing chats, install/availability changes, mock tests, approvals, failures, and durable activity.
+
+Pixel-level layouts and detailed visual states are explicitly open in the main design document. Resolve those as part of the next WebUI slice, without changing the agreed information architecture or interaction rules.
+
+**CLI is deliberately deferred until after the Toolbox WebUI is implemented and validated.** Only then should a later slice connect CLI to the same already-validated application-owned orchestration path, with its own terminal interaction/approval decisions. Real-model/backend acceptance for each supported inference adapter remains a separate compatibility acceptance task and must not be confused with the fake-model orchestration or WebUI validation gates.
