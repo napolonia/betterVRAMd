@@ -189,3 +189,20 @@ test("chat composer Tools and Library popovers close when focus leaves or the us
   assert.match(app, /closeComposerPickerWhenUnfocused\(byId\("chat-library-picker"\)\)/);
   assert.match(app, /closeComposerPickerWhenUnfocused\(document\.querySelector\("\.composer-tools-menu"\)\)/);
 });
+
+
+test("chat approval pauses the model turn and resumes it with every terminal Tool outcome", () => {
+  assert.match(server, /paused_for_approval = tool_loop_status == "awaiting_approval"/);
+  assert.match(server, /"paused": True/);
+  assert.match(server, /event_status not in \{"completed", "failed", "cancelled"\}/);
+  assert.match(server, /if event_status == "completed":\s+outcome\["result"\] = event\.get\("result"\)\s+else:\s+outcome\["error"\] =/);
+  assert.match(server, /if safe_outcome\["status"\] != "awaiting_approval":\s+continuation_handle = self\._take_chat_continuation/);
+  assert.match(app, /const paused = completion\?\.choices\?\.\[0\]\?\.delta\?\.paused === true/);
+  assert.match(app, /updateChatRequestStatus\(request, "waiting", "Waiting for Tool approval"\)/);
+  const approvalStart = app.indexOf("async function handleToolApprovalDecision");
+  const approvalEnd = app.indexOf("\n  function appendMessage", approvalStart);
+  const approvalHandler = app.slice(approvalStart, approvalEnd);
+  assert.ok(approvalStart >= 0 && approvalEnd > approvalStart);
+  assert.doesNotMatch(approvalHandler, /approval\.decision === "deny"\)\s*\{[\s\S]*?return;/);
+  assert.match(approvalHandler, /const handle = resolved\.continuation_handle/);
+});
