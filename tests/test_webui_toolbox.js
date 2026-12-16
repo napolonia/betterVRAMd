@@ -95,8 +95,12 @@ test("Toolbox and chat show model-reported structured Tool-call compatibility", 
   assert.match(app, /function renderToolCapabilitySummary\(container, models/);
   assert.match(app, /modelToolCapabilitiesByName = new Map\(\(models\.data \|\| \[\]\)\.map/);
   assert.match(app, /Structured Tool calls supported/);
+  assert.match(app, /Tool-call parser available; template lacks native Tool descriptions/);
   assert.match(app, /Structured Tool calls unsupported/);
   assert.match(app, /Structured Tool-call support unknown/);
+  assert.match(app, /Template describes Tools:/);
+  assert.match(app, /structured-call parser:/);
+  assert.match(app, /dedicated Tool-use template:/);
   assert.match(app, /Unknown capability does not prevent activation/);
   assert.match(app, /if \(!byId\("chat-config-drawer"\)\.hidden/);
   assert.match(app, /api\("\/v1\/models"\)/);
