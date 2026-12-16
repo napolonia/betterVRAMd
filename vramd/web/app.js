@@ -1593,9 +1593,6 @@
     const running = process?.state === "running";
     const ready = Boolean(activeConversationId)
       && plugin?.status === "installed"
-      && tool?.global_enabled === true
-      && tool?.dependencies_ready === true
-      && tool?.available === true
       && running
       && toolboxMockTestRuntime.available === true;
     button.disabled = !ready;
@@ -1604,18 +1601,12 @@
       context.textContent = "Open a saved chat before running a direct test. The Tool event and any approval will be recorded in that chat.";
     } else if (!plugin || !component) {
       context.textContent = "Select an installed Tool component.";
-    } else if (!tool || tool.global_enabled !== true) {
-      context.textContent = "Enable this Tool globally in Toolbox Settings first.";
-    } else if (tool.dependencies_ready !== true) {
-      context.textContent = "Unavailable: required dependencies are not ready.";
-    } else if (tool.available !== true) {
-      context.textContent = "Activate this Tool in the current chat using Chat → Tools first.";
     } else if (!running) {
       context.textContent = "Start the plugin process in Toolbox → Manage first.";
     } else if (toolboxMockTestRuntime.available !== true) {
       context.textContent = toolboxMockTestRuntime.reason || "The plugin sandbox/runtime is unavailable.";
     } else {
-      context.textContent = "Ready. This action runs directly, without model inference, and uses the current chat's normal approval scope.";
+      context.textContent = "Ready. Mock-test runs the installed action directly without requiring global Tool enablement, chat activation, or declared Tool dependencies. Authorization, approval, and sandbox execution still apply.";
     }
   }
 
