@@ -3589,7 +3589,7 @@ class BetterVRAMdAPI:
                             on_token=emit_token,
                             on_event=emit_event,
                             on_progress=emit_progress,
-                            submit_operation=lambda on_submitted, _on_progress: owner._submit_demo_request(
+                            submit_operation=lambda on_submitted, on_progress: owner._submit_demo_request(
                                 messages,
                                 tool_catalog.definitions if tool_catalog is not None else (),
                                 on_submitted,
