@@ -97,6 +97,19 @@ The slice must preserve and contract-test the existing boundaries:
 - Do not claim that `--jinja` alone proves Tool support.
 - Do not implement the previous Slice 39 model-state refresh/debug scope as part of this protocol slice.
 
+## Initial source-audit findings — 2026-12-16
+
+The first pass against the published branch confirms why a replacement slice is necessary:
+
+- `vramd/inference/llama_cpp.py` starts the owned worker with `--jinja`, but that is only template/Jinja enablement, not proof that the active model template supports structured Tool calls.
+- `LlamaCppBackend.get_tool_capabilities()` reads optional Tool-related flags from `props.chat_template_caps`, but it currently labels the protocol `"native"` unconditionally whenever any of its metadata keys are present. It does not identify a verified protocol format or prove that the returned flags are sufficient for structured Tool calling.
+- The backend's `generate_messages()` accepts only `None` or `"native"` as the protocol selector. When Tools are supplied, it passes `"native"` into the chat-completion path, sends OpenAI-compatible `tools`/`tool_choice: auto` fields, and parses OpenAI-compatible structured `tool_calls`. This is a fixed wire format, not a model-family-aware adapter registry.
+- The existing structured call parser and streaming-fragment assembler are useful common-boundary building blocks, but the live path does not yet demonstrate that the active template emits that format. It also needs an explicit capability gate before sending definitions.
+- `vramd/inference/tool_protocols.py` is dormant in the inspected `llama_cpp.py` path. Its `detect_tool_call_protocol()` guesses from the model filename, maps most models to `"native"`, and includes a Qwen2.5-Coder text-envelope prompt/parser. That is precisely the family-name/text-parsing design this slice must not reactivate.
+- The common `InferenceToolCall` contract in `vramd/inference/base.py` already provides a useful bounded, backend-independent call representation. The current llama.cpp message normalization also accepts assistant Tool-call history and correlated Tool-result messages, but this needs contract tests for the active adapter and continuation path.
+
+These findings are an audit baseline, not a claim that the current branch has verified Tool support for any particular model/template. The implementation must now replace the unconditional `native` label with truthful capability/protocol selection and cover the request, response, and continuation directions with protocol fixtures.
+
 ## Required tests
 
 1. Adapter registration/selection is based on verified protocol and backend/template capability, not model-family identity.
