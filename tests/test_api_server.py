@@ -4081,10 +4081,10 @@ def test_plugin_action_dispatch_checks_tool_availability_before_approval(api_ser
     assert authorization.called is False
 
 
-def test_direct_plugin_action_endpoint_uses_trusted_chat_dispatch(tmp_path):
+def test_direct_plugin_action_endpoint_uses_standalone_mock_test_scope(tmp_path):
     manager = FakeManager()
     manager.conversation_database = ConversationDatabase(tmp_path / "conversations.sqlite3")
-    conversation = manager.conversation_database.create_conversation("Mock-test")
+    ordinary = manager.conversation_database.create_conversation("Ordinary chat")
     api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
     calls = []
 
@@ -4104,7 +4104,6 @@ def test_direct_plugin_action_endpoint_uses_trusted_chat_dispatch(tmp_path):
             f"http://{host}:{port}/v1/plugins/actions/invoke",
             method="POST",
             payload={
-                "conversation_id": conversation["id"],
                 "plugin_id": "mock-test-tool",
                 "component_id": "test_tool",
                 "action_id": "echo",
@@ -4121,16 +4120,22 @@ def test_direct_plugin_action_endpoint_uses_trusted_chat_dispatch(tmp_path):
         )
         assert arguments == {"message": "direct invocation"}
         assert context.scope_type == "chat"
-        assert context.scope_id == conversation["id"]
+        assert context.scope_id == "toolbox-mock-test-workspace"
+        assert context.scope_id != ordinary["id"]
         assert context.tools_enabled is True
         assert context.tool_active is True
         assert options == {"require_availability": False}
+        workspace = manager.conversation_database.get_conversation(context.scope_id)
+        assert workspace["title"] == "Toolbox Mock-test"
+        listing = manager.conversation_database.list_conversations(
+            exclude_ids=("toolbox-mock-test-workspace",)
+        )
+        assert all(item["id"] != context.scope_id for item in listing["data"])
 
         invalid_status, invalid = request_json(
             f"http://{host}:{port}/v1/plugins/actions/invoke",
             method="POST",
             payload={
-                "conversation_id": conversation["id"],
                 "plugin_id": "mock-test-tool",
                 "component_id": "test_tool",
                 "action_id": "echo",
