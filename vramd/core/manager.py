@@ -6,6 +6,7 @@ import logging
 import os
 import tempfile
 import threading
+import time
 from contextlib import contextmanager
 from dataclasses import replace
 from collections.abc import Callable
@@ -95,6 +96,9 @@ class VRAMdManager:
         self._inference_condition = threading.Condition(threading.RLock())
         self._active_inference_model: str | None = None
         self._active_inference_count = 0
+        # Independent residency leases keep a model awake while a chat turn is
+        # paused outside an active scheduler request (for example, approval).
+        self._model_awake_holds: dict[str, tuple[str, float]] = {}
         self._inference_transition = False
         self._synchronous_execution = False
         self._synchronous_request_id: int | None = None
@@ -1297,6 +1301,64 @@ class VRAMdManager:
                 self._synchronous_request_id = None
                 self._inference_condition.notify_all()
 
+    def acquire_model_awake_hold(
+        self,
+        model_name: str,
+        hold_id: str,
+        *,
+        ttl_seconds: float = 300.0,
+    ) -> str:
+        """Keep one model resident across scheduler gaps in a larger operation."""
+        if not isinstance(model_name, str) or not model_name.strip():
+            raise ValueError("A model name is required for an awake hold.")
+        if not isinstance(hold_id, str) or not hold_id or len(hold_id) > 128:
+            raise ValueError("A valid awake-hold ID is required.")
+        if (
+            isinstance(ttl_seconds, bool)
+            or not isinstance(ttl_seconds, (int, float))
+            or ttl_seconds <= 0
+        ):
+            raise ValueError("Awake-hold TTL must be positive.")
+        with self._inference_condition:
+            self._expire_model_awake_holds_locked()
+            existing = self._model_awake_holds.get(hold_id)
+            if existing is not None and existing[0] != model_name:
+                raise ValueError("An awake-hold ID cannot be reused for another model.")
+            self._model_awake_holds[hold_id] = (
+                model_name, time.monotonic() + float(ttl_seconds)
+            )
+            self._inference_condition.notify_all()
+        return hold_id
+
+    def release_model_awake_hold(self, hold_id: str) -> bool:
+        """Release a residency lease and allow normal scheduler sleep policy."""
+        if not isinstance(hold_id, str) or not hold_id:
+            return False
+        with self._inference_condition:
+            released = self._model_awake_holds.pop(hold_id, None) is not None
+            if released:
+                self._inference_condition.notify_all()
+        return released
+
+    def _expire_model_awake_holds_locked(self) -> None:
+        now = time.monotonic()
+        expired = [
+            hold_id for hold_id, (_model, expires_at)
+            in self._model_awake_holds.items()
+            if expires_at <= now
+        ]
+        for hold_id in expired:
+            self._model_awake_holds.pop(hold_id, None)
+
+    def _model_has_awake_hold_locked(self, model_name: str | None) -> bool:
+        if model_name is None:
+            return False
+        self._expire_model_awake_holds_locked()
+        return any(
+            held_model == model_name
+            for held_model, _expires_at in self._model_awake_holds.values()
+        )
+
     def _admit_generation(self) -> None:
         """Atomically reject generation after a sibling request fails."""
         with self._inference_condition:
@@ -1386,6 +1448,8 @@ class VRAMdManager:
                 if request is not None and on_progress is None:
                     on_progress = self._request_progress_callbacks.get(request.request_id)
                 if request is None and active_model is not None and self._active_inference_count == 0:
+                    if self._model_has_awake_hold_locked(active_model):
+                        return None
                     policy = getattr(
                         self.config,
                         "scheduler_model_selection_policy",
@@ -1841,6 +1905,7 @@ class VRAMdManager:
             abort_reason = None
             is_last_request = False
             retain_model_for_queued_work = False
+            retain_model_for_awake_hold = False
             with self._inference_condition:
                 self._active_inference_count -= 1
                 if self._active_inference_count < 0:
@@ -1850,6 +1915,9 @@ class VRAMdManager:
                     is_last_request = True
                     cleanup_model = self._active_inference_model
                     abort_reason = self._active_model_abort_reason
+                    retain_model_for_awake_hold = self._model_has_awake_hold_locked(
+                        cleanup_model
+                    )
                     with self._submission_lock:
                         policy = getattr(
                             self.config,
@@ -1926,6 +1994,7 @@ class VRAMdManager:
                                 self.lifecycle.abort_model(cleanup_model, abort_reason)
                             elif (
                                 not retain_model_for_queued_work
+                                and not retain_model_for_awake_hold
                                 and model_ready
                                 and self.lifecycle.backend is not None
                             ):
@@ -2007,7 +2076,7 @@ class VRAMdManager:
                     )
             if is_last_request:
                 with self._inference_condition:
-                    if not retain_model_for_queued_work:
+                    if not retain_model_for_queued_work and not retain_model_for_awake_hold:
                         self._active_inference_model = None
                     self._active_inference_count = 0
                     self._active_model_abort_reason = None
