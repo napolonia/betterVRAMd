@@ -29,22 +29,12 @@ test("Toolbox has three distinct page shells and defaults to Manage", () => {
 
 test("obsolete descriptor-catalog placeholder markup and handlers are removed", () => {
   for (const id of [
-    "toolbox-legacy-catalog",
-    "tools-discover",
-    "tools-registry",
-    "tools-manage",
-    "plugin-add-form",
-    "plugins-registry-list",
-    "plugins-manage-list",
-    "plugins-status",
-    "plugins-refresh",
-  ]) {
-    assert.doesNotMatch(html, new RegExp('id="' + id + '"'));
-  }
+    "toolbox-legacy-catalog", "tools-discover", "tools-registry", "tools-manage",
+    "plugin-add-form", "plugins-registry-list", "plugins-manage-list", "plugins-status", "plugins-refresh",
+  ]) assert.doesNotMatch(html, new RegExp('id="' + id + '"'));
   assert.doesNotMatch(app, /refreshPlugins|renderPluginCatalog|updatePlugin|plugin-add-form|plugins-refresh/);
   assert.doesNotMatch(html, /No executable tools are available yet|Plugin catalog entries are descriptive metadata only/);
   assert.match(html, /id="chat-tools-list"/);
-  assert.match(html, /Tools enabled for this conversation will appear here/);
 });
 
 test("Toolbox route activation updates its visible shell, title, active state, and browser history", () => {
@@ -55,4 +45,16 @@ test("Toolbox route activation updates its visible shell, title, active state, a
   assert.match(app, /"toolbox-mock-test": "Mock-test"/);
   assert.match(app, /window\.addEventListener\("popstate"/);
   assert.match(app, /button\.setAttribute\("aria-current", "page"\)/);
+});
+
+test("chat Tools selector uses the live inventory and conversation-scoped availability API", () => {
+  assert.match(html, /id="chat-tools-list"/);
+  assert.match(html, /id="chat-tools-status"/);
+  assert.match(app, /api\("\/v1\/plugins\/tools"/);
+  assert.match(app, /conversation_id="\s*\+/);
+  assert.match(app, /\/v1\/plugins\/tools\/availability/);
+  assert.match(app, /data-chat-tool-toggle/);
+  assert.match(app, /pendingNewChatToolOverrides/);
+  assert.match(app, /applyPendingNewChatToolOverrides/);
+  assert.match(app, /refreshChatToolSelector\(\)/);
 });
