@@ -873,6 +873,9 @@ class VRAMdManager:
 
     def _refresh_tool_capabilities(self, model_name: str, backend) -> None:
         """Cache model/template Tool support reported by the awake worker."""
+        # Lightweight integrations may construct the manager via __new__.
+        if not isinstance(getattr(self, "_tool_capabilities", None), dict):
+            self._tool_capabilities = {}
         getter = getattr(backend, "get_tool_capabilities", None)
         if not callable(getter):
             self._tool_capabilities.pop(model_name, None)
