@@ -282,13 +282,20 @@ class ConversationDatabase:
                         """
                     )
                 if version < 12:
-                    # Schema 12 added optional Tool protocol metadata. This
-                    # older application does not consume it, but retaining the
-                    # nullable column lets it safely open databases created by
-                    # the newer application without discarding conversation data.
-                    connection.execute(
-                        "ALTER TABLE messages ADD COLUMN tool_protocol_json TEXT"
-                    )
+                    # Schema 12 added optional Tool protocol metadata. Some
+                    # migration fixtures and development databases can have
+                    # the column already present while user_version is older.
+                    # Make the additive migration safe to re-run in that case.
+                    message_columns = {
+                        row["name"]
+                        for row in connection.execute(
+                            "PRAGMA table_info(messages)"
+                        ).fetchall()
+                    }
+                    if "tool_protocol_json" not in message_columns:
+                        connection.execute(
+                            "ALTER TABLE messages ADD COLUMN tool_protocol_json TEXT"
+                        )
                 connection.execute(f"PRAGMA user_version = {self.SCHEMA_VERSION}")
                 connection.commit()
             except Exception:
