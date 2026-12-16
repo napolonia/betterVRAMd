@@ -166,3 +166,10 @@ Pixel-level layouts and detailed visual states are explicitly open in the main d
 - User reran `tests/test_plugin_chat_tool_loop_integration.py` after the replay assertion was added: **4 passed**.
 - The approval-resume integration now confirms the continuation handle can be claimed once and a second claim raises `ChatContinuationError`, while the underlying Tool event remains durably completed.
 - **Validation status:** the current integration test revision is user-confirmed green.
+
+
+### 2026-12-16: Ordinary no-Tool integration regression added
+
+- Extended the deterministic fake manager to return an ordinary final answer when the request contains no Tool definitions.
+- Added an integrated no-selected-Tools scenario through `_run_queued_stream` and `_run_chat_tool_loop`. It asserts one model request, no Tool rounds/events, no Tool definitions, no Sleep/Wake, and no mock runtime invocation.
+- **Validation pending:** user should run the focused integration file; this test has not yet been executed.
