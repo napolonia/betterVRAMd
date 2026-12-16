@@ -1354,9 +1354,10 @@ class VRAMdManager:
         if model_name is None:
             return False
         self._expire_model_awake_holds_locked()
+        holds = getattr(self, "_model_awake_holds", {})
         return any(
             held_model == model_name
-            for held_model, _expires_at in self._model_awake_holds.values()
+            for held_model, _expires_at in holds.values()
         )
 
     def _admit_generation(self) -> None:
