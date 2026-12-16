@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 38: Model-Agnostic Inference Tool-Protocol Contract
 
-**Status:** In progress; initial capability gate committed, user validation pending  
+**Status:** In progress; capability gate user-validated, generic adapter contract committed  
 **Branch:** `vmm-sleep-wake`  
 **Predecessors:** Slices 30–37 and the approved P6 inference-protocol architecture baseline  
 **Design reference:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`, especially “Reference implementation review — 2026-12-16”
@@ -112,6 +112,17 @@ Committed changes:
 This is an initial safety gate, not the completed adapter architecture. The live llama.cpp wire format is still OpenAI-compatible structured `tool_calls`; generic adapter registration, a second protocol-format fixture, adapter-owned continuation encoding, and the full streaming/non-streaming contract remain outstanding.
 
 **User validation update — 2026-12-16:** `tests/test_inference_tool_calls.py` passed (15 tests). `tests/test_llama_cpp_chat.py` initially had 40 passes and one failure: the assistant Tool-call continuation test used a backend fixture with no IPC client, so the new capability check attempted a real `props` request. The test fixture now mocks worker properties with an explicit active template and `supports_tools=True` (`aa3fa6c7`). This preserves the production fail-closed gate while making the test exercise continuation-message preservation. The focused llama.cpp suite must be rerun before this increment is accepted. Do not mark Slice 38 complete until focused tests and subsequent contract work pass.
+
+### Generic adapter contract increment
+
+Committed after the focused capability-gate tests passed:
+
+- `2e766df9`: adds `vramd/inference/tool_adapters.py` with a backend-independent `ToolProtocolAdapter` contract, explicit verified `ToolProtocolCapability`, and deterministic registry keyed by protocol identifier. The contract is bidirectional: structured response normalization and continuation encoding are both required. It contains no model-family selector and has no authorization or execution responsibilities.
+- `25fe82fd`: adds deterministic contract tests for two protocol formats (OpenAI Chat Completions and Anthropic-style `tool_use` blocks), same-protocol selection across different template identities, common `InferenceToolCall` equivalence, backend/protocol mismatch, duplicate registration, and incomplete capability identity.
+
+These are fixture adapters proving the registry contract, not production support for Anthropic or another backend. The new registry is not yet connected to the live llama.cpp path, as required by the slice non-goal. The dormant `tool_protocols.py` Qwen helper remains scheduled for removal/replacement after its references are audited.
+
+**User validation:** `tests/test_inference_tool_calls.py` passed (15 tests), and after the continuation fixture correction `tests/test_llama_cpp_chat.py` passed (41 tests). The generic adapter contract tests have not yet been run by the user.
 
 ## Initial source-audit findings — 2026-12-16
 
