@@ -99,6 +99,7 @@ class VRAMdManager:
         self._synchronous_execution = False
         self._synchronous_request_id: int | None = None
         self._active_model_abort_reason: str | None = None
+        self._model_turn_leases: dict[str, int] = {}
         self._calibration_session: CalibrationSession | None = None
         self._conversation_database: ConversationDatabase | None = None
         self._conversation_database_lock = threading.Lock()
@@ -1321,6 +1322,66 @@ class VRAMdManager:
                 request_id,
             )
 
+    def acquire_model_turn_lease(self, model_name: str) -> None:
+        """Keep a model awake while an application-owned chat turn uses Tools."""
+        if not isinstance(model_name, str) or not model_name.strip():
+            raise ValueError("model_name must be a non-empty string.")
+        with self._inference_condition:
+            if self.state != ManagerState.RUNNING:
+                raise RuntimeError("VRAMDManager must be running to lease a model turn.")
+            self._model_turn_leases[model_name] = (
+                self._model_turn_leases.get(model_name, 0) + 1
+            )
+            self._inference_condition.notify_all()
+
+    def release_model_turn_lease(self, model_name: str) -> None:
+        """Release a Tool-turn lease and sleep only after the whole turn has ended."""
+        if not isinstance(model_name, str) or not model_name.strip():
+            raise ValueError("model_name must be a non-empty string.")
+        should_sleep = False
+        with self._inference_condition:
+            count = self._model_turn_leases.get(model_name, 0)
+            if count <= 1:
+                self._model_turn_leases.pop(model_name, None)
+            else:
+                self._model_turn_leases[model_name] = count - 1
+            if (
+                count > 0
+                and self._model_turn_leases.get(model_name, 0) == 0
+                and self._active_inference_count == 0
+                and self._active_inference_model == model_name
+                and not self._inference_transition
+            ):
+                with self._submission_lock:
+                    should_sleep = not self.scheduler.has_queued_for_model(model_name)
+                if should_sleep:
+                    self._inference_transition = True
+        if not should_sleep:
+            with self._inference_condition:
+                self._inference_condition.notify_all()
+            return
+        try:
+            with self._operation_lock:
+                if (
+                    self.lifecycle.active_model == model_name
+                    and self.lifecycle.backend is not None
+                ):
+                    slept = self.lifecycle.sleep_model(model_name)
+                    if not slept:
+                        logger.warning(
+                            "Could not sleep model %s after its Tool turn lease ended",
+                            model_name,
+                        )
+        finally:
+            with self._inference_condition:
+                if (
+                    self._active_inference_count == 0
+                    and self._active_inference_model == model_name
+                ):
+                    self._active_inference_model = None
+                self._inference_transition = False
+                self._inference_condition.notify_all()
+
     def execute_next(
         self,
         *,
@@ -1388,7 +1449,12 @@ class VRAMdManager:
                     calibration_session = active_calibration
                 if request is not None and on_progress is None:
                     on_progress = self._request_progress_callbacks.get(request.request_id)
-                if request is None and active_model is not None and self._active_inference_count == 0:
+                if (
+                    request is None
+                    and active_model is not None
+                    and self._active_inference_count == 0
+                    and self._model_turn_leases.get(active_model, 0) == 0
+                ):
                     policy = getattr(
                         self.config,
                         "scheduler_model_selection_policy",
@@ -1857,10 +1923,15 @@ class VRAMdManager:
                         retain_model_for_queued_work = (
                             not calibration_request
                             and cleanup_model is not None
-                            and self.scheduler.has_queued_for_model(cleanup_model)
-                            and not (
-                                policy == "fair"
-                                and self.scheduler.has_queued_for_other_models(cleanup_model)
+                            and (
+                                self._model_turn_leases.get(cleanup_model, 0) > 0
+                                or (
+                                    self.scheduler.has_queued_for_model(cleanup_model)
+                                    and not (
+                                        policy == "fair"
+                                        and self.scheduler.has_queued_for_other_models(cleanup_model)
+                                    )
+                                )
                             )
                         )
                     self._inference_transition = True
