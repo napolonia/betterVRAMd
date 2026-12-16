@@ -2295,6 +2295,8 @@ class BetterVRAMdAPI:
         image_state = {"count": 0, "total_bytes": 0}
         document_state = {"count": 0, "total_bytes": 0}
         prepared_messages: list[tuple[str, Any]] = []
+        prepared_structured_messages: list[dict[str, Any]] = []
+        has_protocol_messages = False
         pending_turn_protocol: list[dict[str, Any]] = []
         for message in messages:
             role = message["role"]
@@ -2317,11 +2319,14 @@ class BetterVRAMdAPI:
                     saved_protocol if isinstance(saved_protocol, list) else []
                 )
             prepared_messages.append((role, content))
+            prepared_structured_messages.append({"role": role, "content": content})
             if role == "assistant" and pending_turn_protocol:
                 prepared_messages.extend(
                     (item["role"], item.get("content"))
                     for item in pending_turn_protocol
                 )
+                prepared_structured_messages.extend(pending_turn_protocol)
+                has_protocol_messages = True
                 pending_turn_protocol = []
 
         # The current turn's continuation tail is also server-owned. Earlier
@@ -2350,15 +2355,14 @@ class BetterVRAMdAPI:
                 for item in protocol_messages
             ]
         )
+        has_protocol_messages = has_protocol_messages or bool(protocol_messages)
         request.structured_messages = (
             tuple(
-                [
-                    {"role": role, "content": content}
-                    for role, content in system_messages + prepared_messages
-                ]
+                [{"role": role, "content": content} for role, content in system_messages]
+                + prepared_structured_messages
                 + protocol_messages
             )
-            if protocol_messages else None
+            if has_protocol_messages else None
         )
 
     def _run_queued_stream(
