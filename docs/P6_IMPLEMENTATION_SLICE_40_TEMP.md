@@ -1,6 +1,6 @@
 # P6 Implementation Slice 40: Model-Agnostic Tool-Call Protocol Boundary
 
-**Status:** In progress  
+**Status:** Code implemented; focused user validation pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 38, Operational Plugin Toolbox  
 **Related:** Slice 30 structured model Tool-call transport; Slices 31–33 trusted catalog and dispatch; Slices 35–37 approval, continuation and activity UI.
@@ -78,4 +78,11 @@ LM Studio's lifecycle pattern is already reflected in betterVRAMd's normalized `
 
 ## Completion record
 
-Implementation and user validation will be recorded here. The runtime's all-null llama.cpp `/props` report remains a separate diagnostic finding: this slice preserves the distinction between unavailable metadata and an explicitly unsupported Tool-call protocol, but does not claim to repair missing metadata in the custom llama.cpp worker.
+- `LlamaCppBackend.get_tool_capabilities()` now evaluates capability flags independently from template-presence fields.
+- Capability flags and template-presence values are tri-state. Missing or explicit-null values remain `None`; empty template strings are `False`; non-empty template strings are `True`.
+- Partial `/props` responses can still report template presence when `chat_template_caps` is absent or null.
+- A response with none of the relevant metadata keys still returns `None`, preserving compatibility with older server builds.
+- Regression coverage now includes partial metadata, explicit nulls, invalid capability values, and entirely absent metadata.
+- This does not repair the custom worker's all-null `/props` response. It prevents the application from collapsing unknown into false.
+
+Code is committed; user-run focused validation is pending. The all-null custom llama.cpp `/props` report remains a separate diagnostic finding.
