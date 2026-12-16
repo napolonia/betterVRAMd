@@ -634,8 +634,8 @@ def test_qwen25_coder_adapter_reconstructs_prior_tool_protocol_messages():
         {"role": "tool", "tool_call_id": "call-1", "content": '{"message":"hello"}'},
     ], tools)
 
-    assert "<tools>" in prepared[1]["content"]
-    assert "<tool_response>" in prepared[2]["content"]
+    assert "<tools>" in prepared[2]["content"]
+    assert "<tool_response>" in prepared[3]["content"]
 
 
 def test_qwen25_coder_parser_rejects_unknown_tool_names_and_invalid_envelopes():
