@@ -31,7 +31,7 @@ class ConversationOperationConflictError(ConversationDatabaseError):
 class ConversationDatabase:
     """Persist conversations independently of volatile scheduler history."""
 
-    SCHEMA_VERSION = 12
+    SCHEMA_VERSION = 11
     MESSAGE_ROLES = frozenset({"system", "developer", "user", "assistant"})
 
     def __init__(self, database_file: Path | str):
@@ -281,10 +281,6 @@ class ConversationDatabase:
                         ON tool_events(request_id, conversation_id)
                         """
                     )
-                if version < 12:
-                    connection.execute(
-                        "ALTER TABLE messages ADD COLUMN tool_protocol_json TEXT"
-                    )
                 connection.execute(f"PRAGMA user_version = {self.SCHEMA_VERSION}")
                 connection.commit()
             except Exception:
@@ -460,78 +456,6 @@ class ConversationDatabase:
         )
 
     @staticmethod
-    def _serialize_tool_protocol_messages(messages: list[dict[str, Any]]) -> str:
-        """Validate server-generated assistant Tool calls and their matching results."""
-        if not isinstance(messages, list) or len(messages) > 128:
-            raise ValueError("Tool protocol context must be a list of at most 128 messages.")
-        normalized: list[dict[str, Any]] = []
-        for message in messages:
-            if not isinstance(message, dict):
-                raise ValueError("Tool protocol messages must be objects.")
-            role = message.get("role")
-            if role == "assistant":
-                if set(message) != {"role", "content", "tool_calls"} or message.get("content") not in (None, ""):
-                    raise ValueError("Assistant Tool protocol messages have an invalid shape.")
-                calls = message.get("tool_calls")
-                if not isinstance(calls, list) or not calls or len(calls) > 16:
-                    raise ValueError("Assistant Tool protocol messages require 1 to 16 calls.")
-                normalized_calls = []
-                for call in calls:
-                    if not isinstance(call, dict) or set(call) != {"id", "type", "function"}:
-                        raise ValueError("Tool protocol call has an invalid shape.")
-                    function = call.get("function")
-                    if (
-                        not isinstance(call.get("id"), str) or not call["id"] or len(call["id"]) > 128
-                        or call.get("type") != "function"
-                        or not isinstance(function, dict)
-                        or set(function) != {"name", "arguments"}
-                        or not isinstance(function.get("name"), str)
-                        or not function["name"] or len(function["name"]) > 128
-                        or not isinstance(function.get("arguments"), str)
-                        or len(function["arguments"].encode("utf-8")) > 256 * 1024
-                    ):
-                        raise ValueError("Tool protocol call fields are invalid.")
-                    try:
-                        arguments = json.loads(function["arguments"])
-                    except (json.JSONDecodeError, TypeError, RecursionError):
-                        raise ValueError("Tool protocol arguments must be valid JSON.") from None
-                    if not isinstance(arguments, dict):
-                        raise ValueError("Tool protocol arguments must be a JSON object.")
-                    normalized_calls.append({
-                        "id": call["id"],
-                        "type": "function",
-                        "function": {
-                            "name": function["name"],
-                            "arguments": function["arguments"],
-                        },
-                    })
-                normalized.append({
-                    "role": "assistant",
-                    "content": None,
-                    "tool_calls": normalized_calls,
-                })
-            elif role == "tool":
-                if (
-                    set(message) != {"role", "tool_call_id", "content"}
-                    or not isinstance(message.get("tool_call_id"), str)
-                    or not message["tool_call_id"] or len(message["tool_call_id"]) > 128
-                    or not isinstance(message.get("content"), str)
-                    or len(message["content"].encode("utf-8")) > 256 * 1024
-                ):
-                    raise ValueError("Tool result protocol message has an invalid shape.")
-                normalized.append({
-                    "role": "tool",
-                    "tool_call_id": message["tool_call_id"],
-                    "content": message["content"],
-                })
-            else:
-                raise ValueError("Tool protocol messages may contain only assistant and tool roles.")
-        encoded = json.dumps(normalized, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-        if len(encoded.encode("utf-8")) > 1024 * 1024:
-            raise ValueError("Tool protocol context exceeds the 1 MiB persistence limit.")
-        return encoded
-
-    @staticmethod
     def _serialize_generation_metadata(metadata: dict[str, Any] | None) -> str | None:
         """Validate and serialize versioned metrics for a completed assistant response."""
         if metadata is None:
@@ -640,7 +564,7 @@ class ConversationDatabase:
 
     @staticmethod
     def _message(row: sqlite3.Row) -> dict[str, Any]:
-        message = {
+        return {
             "id": row["id"],
             "conversation_id": row["conversation_id"],
             "position": row["position"],
@@ -665,15 +589,6 @@ class ConversationDatabase:
                 else None
             ),
         }
-        protocol_json = (
-            row["tool_protocol_json"]
-            if "tool_protocol_json" in row.keys() else None
-        )
-        if protocol_json is not None:
-            protocol_messages = json.loads(protocol_json)
-            if protocol_messages:
-                message["tool_protocol_messages"] = protocol_messages
-        return message
 
     def create_conversation(
         self,
@@ -1473,8 +1388,8 @@ class ConversationDatabase:
                         id, conversation_id, position, role, content_json,
                         created_at, request_id, client_message_id,
                         generation_options_json, generation_metadata_json,
-                        retry_context_json, tool_protocol_json
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        retry_context_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         uuid.uuid4().hex,
@@ -1492,13 +1407,6 @@ class ConversationDatabase:
                         self._serialize_generation_metadata(message.get("generation_metadata"))
                         if message["role"] == "assistant" else None,
                         None,  # Branch copies receive newly selected retry context.
-                        (
-                            self._serialize_tool_protocol_messages(
-                                message.get("tool_protocol_messages", [])
-                            )
-                            if message["role"] == "user" and not is_target
-                            and message.get("tool_protocol_messages") else None
-                        ),
                     ),
                 )
             connection.execute(
@@ -1622,7 +1530,7 @@ class ConversationDatabase:
                 connection.execute(
                     """UPDATE messages SET content_json = ?, request_id = NULL,
                            client_message_id = ?, generation_options_json = ?,
-                           generation_metadata_json = NULL, tool_protocol_json = NULL
+                           generation_metadata_json = NULL
                        WHERE id = ? AND conversation_id = ? AND is_backup = 0""",
                     (
                         content_json, new_client_message_id,
@@ -1872,37 +1780,6 @@ class ConversationDatabase:
             )
             connection.commit()
         return self._message(row)
-
-    def update_message_tool_protocol_messages(
-        self,
-        conversation_id: str,
-        client_message_id: str,
-        messages: list[dict[str, Any]],
-    ) -> dict[str, Any]:
-        """Persist the validated Tool protocol tail belonging to one user turn."""
-        serialized = self._serialize_tool_protocol_messages(messages)
-        with self._connection() as connection:
-            connection.execute("BEGIN IMMEDIATE")
-            row = connection.execute(
-                """
-                SELECT * FROM messages
-                WHERE conversation_id = ? AND role = 'user'
-                    AND client_message_id = ? AND is_backup = 0
-                """,
-                (conversation_id, client_message_id),
-            ).fetchone()
-            if row is None:
-                connection.rollback()
-                raise ConversationNotFoundError("Conversation turn not found.")
-            connection.execute(
-                "UPDATE messages SET tool_protocol_json = ? WHERE id = ?",
-                (serialized, row["id"]),
-            )
-            updated = connection.execute(
-                "SELECT * FROM messages WHERE id = ?", (row["id"],)
-            ).fetchone()
-            connection.commit()
-        return self._message(updated)
 
     def update_pending_message_generation_options(
         self,

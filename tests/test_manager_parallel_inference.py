@@ -108,7 +108,6 @@ def _manager_for_parallel_test():
     manager._inference_condition = threading.Condition(threading.RLock())
     manager._active_inference_model = None
     manager._active_inference_count = 0
-    manager._model_awake_holds = {}
     manager._inference_transition = False
     manager._synchronous_execution = False
     manager._synchronous_request_id = None
@@ -285,39 +284,3 @@ def test_keyboard_interrupt_terminalizes_request_after_worker_cleanup():
     assert manager._active_inference_model is None
     assert manager._inference_transition is False
 
-
-
-
-def test_model_awake_hold_prevents_sleep_and_model_switch_until_released():
-    manager, lifecycle, _backend = _manager_for_parallel_test()
-    hold_id = manager.acquire_model_awake_hold("alpha", "tool-turn-1")
-    manager.submit_request(model_name="alpha", prompt="tool-enabled inference")
-    beta = manager.submit_request(model_name="beta", prompt="queued other model")
-    # This fixture normally waits for two concurrent generations.
-    # The awake-hold case deliberately runs only one before the pause.
-    _backend.release_generation.set()
-
-    first = manager.execute_next()
-
-    assert first.status == RequestStatus.COMPLETED
-    assert lifecycle.active_model == "alpha"
-    assert lifecycle.sleep_calls == 0
-
-    # No active inference request remains, but the Tool turn still owns the
-    # model. The queued beta request cannot replace it during approval wait.
-    assert manager.execute_next() is None
-    assert lifecycle.active_model == "alpha"
-    assert lifecycle.sleep_calls == 0
-
-    assert manager.release_model_awake_hold(hold_id) is True
-    assert manager.release_model_awake_hold(hold_id) is False
-
-    # Releasing the hold restores the ordinary drain/sleep/switch sequence.
-    assert manager.execute_next() is None
-    assert lifecycle.sleep_calls == 1
-    assert lifecycle.active_model is None
-
-    second = manager.execute_next()
-    assert second.request_id == beta.request_id
-    assert lifecycle.active_model == "beta"
-    assert lifecycle.sleep_calls == 2

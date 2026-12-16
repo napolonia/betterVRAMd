@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 37: Chat Tool Activity and Approval UI
 
-**Status:** UI implementation and mock fixture implemented; backend runtime diagnostics and real-sandbox integration validated on WSL; browser-level chat acceptance pending  
+**Status:** UI implementation and mock fixture implemented; backend runtime diagnostics and real-sandbox integration test added; WSL runtime validation pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 36, Resume Chat After Tool Approval
 
@@ -34,7 +34,7 @@ This slice is the first user-facing chat surface for the backend Tool flow. It d
 - Added focused UI assertions for history rendering, collapsed/safe payloads, exact approval binding, decisions, continuation endpoint wiring, and multiple Tool rounds.
 - Validation: `node --check vramd/web/app.js` passed; `node --test tests/test_webui_chat_interactions.js` passed (63 tests, 0 failures).
 - Fixture validation: `.venv/bin/python -m pytest tests/test_mock_test_tool.py -q` passed (3 tests). The tests cover manifest/package inspection, the standalone JSON-RPC lifecycle and action results, and package construction.
-- Remaining: exercise approval, continuation, failure rendering, and historical read-only behavior in the browser using the now-validated WSL runtime. Do not weaken sandbox requirements.
+- Remaining: install/start the mock plugin on the user's WSL environment, activate it for a test conversation, and exercise approval, continuation, failure rendering, and historical read-only behavior in the browser. Do not weaken sandbox requirements if runtime startup is unavailable.
 
 ## Backend runtime validation follow-up
 
@@ -44,7 +44,7 @@ The first WSL activation exposed a process-lifecycle failure: the API reported t
 - Unexpected non-zero exits now produce a warning containing the exit code and escaped stderr tail. The host retains the diagnostic text in its internal failure state; public runtime status continues to expose only a safe generic failure.
 - Added `tests/test_plugin_mock_runtime_integration.py`, an opt-in real-sandbox test that installs the repository fixture, starts it through `PluginRuntimeService.from_application`, invokes both `echo` and `controlled_failure` through JSON-RPC, verifies the process remains alive, and shuts it down cleanly.
 - The integration test skips when the real Linux namespace, Landlock, seccomp, or Bubblewrap prerequisites are unavailable. It does not weaken sandbox policy or substitute a fake launcher.
-- WSL validation completed on 2026-12-16: `tests/test_plugin_host.py -q` — **24 passed in 0.20s**; `tests/test_plugin_mock_runtime_integration.py -q -rs` — **1 passed in 3.23s**. The real Bubblewrap process survived the post-start wait, both JSON-RPC actions (successful echo and controlled failure) completed with expected results, the process remained running after the action failure, and graceful shutdown reached `stopped`. The integration test did not skip, so the real sandbox path was exercised.
+- Next validation on the target WSL environment: run the host diagnostic tests and the real-sandbox integration test. If the fixture exits, the preserved stderr tail should now identify the failing bootstrap/runtime operation.
 
 ## Harmless test fixture
 
@@ -89,4 +89,4 @@ The installer builds a ZIP archive with the `.bvrplugin` package contents in mem
 
 ## Exit criteria
 
-A chat displays durable Tool activity in the correct turn, with safe collapsed details. An awaiting-approval event exposes only valid, matching live decisions. Allow once and Remember resume the original assistant turn through the Slice 36 stream; Deny never resumes. Reloaded history remains informative but cannot replay or re-authorize old actions. Automated UI checks and WSL real-sandbox runtime checks pass; browser-level approval/continuation and history acceptance remains outstanding.
+A chat displays durable Tool activity in the correct turn, with safe collapsed details. An awaiting-approval event exposes only valid, matching live decisions. Allow once and Remember resume the original assistant turn through the Slice 36 stream; Deny never resumes. Reloaded history remains informative but cannot replay or re-authorize old actions.

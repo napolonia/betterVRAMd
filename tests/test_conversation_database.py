@@ -23,7 +23,7 @@ def test_database_creates_parent_directory_and_versioned_schema(tmp_path: Path):
     assert database.database_file == database_file
     assert database_file.is_file()
     with sqlite3.connect(database_file) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 12
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 11
         tables = {
             row[0]
             for row in connection.execute(
@@ -66,67 +66,6 @@ def test_conversation_and_messages_survive_database_reopen(tmp_path: Path):
     }
     assert restored["messages"][1]["request_id"] == "42"
     assert restored["messages"][1]["generation_metadata"] is None
-
-
-def test_tool_protocol_context_round_trips_and_is_validated(tmp_path: Path):
-    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
-    conversation = database.create_conversation("Tool context")
-    user = database.append_message(
-        conversation["id"],
-        "user",
-        "Look this up",
-        client_message_id="tool-context-turn",
-    )
-    protocol = [
-        {
-            "role": "assistant",
-            "content": None,
-            "tool_calls": [{
-                "id": "call-1",
-                "type": "function",
-                "function": {
-                    "name": "tool_lookup",
-                    "arguments": '{"query":"hello"}',
-                },
-            }],
-        },
-        {
-            "role": "tool",
-            "tool_call_id": "call-1",
-            "content": '{"status":"completed","result":{"value":42}}',
-        },
-    ]
-
-    saved = database.update_message_tool_protocol_messages(
-        conversation["id"], "tool-context-turn", protocol
-    )
-    restored = ConversationDatabase(database.database_file).get_conversation(
-        conversation["id"]
-    )["messages"][0]
-
-    assert saved["id"] == user["id"]
-    assert restored["tool_protocol_messages"] == protocol
-
-
-@pytest.mark.parametrize("protocol", [
-    [{"role": "assistant", "content": "not empty", "tool_calls": []}],
-    [{"role": "tool", "tool_call_id": "call-1", "content": "x", "extra": True}],
-    [{"role": "system", "content": "untrusted"}],
-    [{"role": "assistant", "content": None, "tool_calls": [{
-        "id": "call-1", "type": "function",
-        "function": {"name": "tool_lookup", "arguments": "[]"},
-    }]}],
-])
-def test_tool_protocol_context_rejects_invalid_shapes(tmp_path: Path, protocol):
-    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
-    conversation = database.create_conversation()
-    database.append_message(
-        conversation["id"], "user", "Prompt", client_message_id="tool-context-invalid"
-    )
-    with pytest.raises(ValueError):
-        database.update_message_tool_protocol_messages(
-            conversation["id"], "tool-context-invalid", protocol
-        )
 
 
 def test_assistant_generation_metadata_round_trips_and_is_validated(tmp_path: Path):
@@ -566,7 +505,6 @@ def test_existing_schema_migrates_to_unpinned_conversations_and_request_links(tm
         connection.execute("DROP TABLE conversation_backups")
         connection.execute("ALTER TABLE messages DROP COLUMN is_backup")
         connection.execute("ALTER TABLE messages DROP COLUMN retry_context_json")
-        connection.execute("ALTER TABLE messages DROP COLUMN tool_protocol_json")
         connection.execute("PRAGMA user_version = 4")
 
     migrated = ConversationDatabase(database_file)
@@ -576,31 +514,7 @@ def test_existing_schema_migrates_to_unpinned_conversations_and_request_links(tm
     assert migrated.get_message_by_request(17)["id"] == user["id"]
     assert restored["messages"][0]["generation_metadata"] is None
     with sqlite3.connect(database_file) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 12
-
-
-def test_schema_v11_migration_adds_tool_protocol_context_without_recreating_tool_events(tmp_path: Path):
-    database_file = tmp_path / "schema-v11.sqlite3"
-    database = ConversationDatabase(database_file)
-    conversation = database.create_conversation("Existing v11")
-    with sqlite3.connect(database_file) as connection:
-        connection.execute("ALTER TABLE messages DROP COLUMN tool_protocol_json")
-        connection.execute("PRAGMA user_version = 11")
-
-    migrated = ConversationDatabase(database_file)
-    with sqlite3.connect(database_file) as connection:
-        version = connection.execute("PRAGMA user_version").fetchone()[0]
-        columns = {
-            row[1] for row in connection.execute("PRAGMA table_info(messages)")
-        }
-        tool_event_tables = connection.execute(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='tool_events'"
-        ).fetchone()[0]
-
-    assert version == 12
-    assert "tool_protocol_json" in columns
-    assert tool_event_tables == 1
-    assert migrated.get_conversation(conversation["id"])["messages"] == []
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 11
 
 
 def test_schema_v11_migration_preserves_existing_conversation_backups(tmp_path: Path):
@@ -617,9 +531,8 @@ def test_schema_v11_migration_preserves_existing_conversation_backups(tmp_path: 
             """,
             (conversation["id"], "marker-message", 2, 3, 123.0),
         )
-        # Schema 9 already has backups; schema 10 adds retry context and schema 11 adds Tool events and schema 12 adds per-turn Tool protocol context.
+        # Schema 9 already has backups; schema 10 adds retry context and schema 11 adds Tool events.
         connection.execute("ALTER TABLE messages DROP COLUMN retry_context_json")
-        connection.execute("ALTER TABLE messages DROP COLUMN tool_protocol_json")
         connection.execute("PRAGMA user_version = 9")
 
     migrated = ConversationDatabase(database_file)
@@ -631,7 +544,7 @@ def test_schema_v11_migration_preserves_existing_conversation_backups(tmp_path: 
         version = connection.execute("PRAGMA user_version").fetchone()[0]
 
     assert backup == (conversation["id"], "marker-message", 2, 3, 123.0)
-    assert version == 12
+    assert version == 11
     assert migrated.get_conversation(conversation["id"])["title"] == "Existing backup"
 
 
@@ -933,7 +846,7 @@ def test_retry_inputs_survive_database_reopen(tmp_path):
     reopened = ConversationDatabase(database_path)
     restored = reopened.get_conversation(conversation["id"])["messages"][0]
 
-    assert reopened.SCHEMA_VERSION == 12
+    assert reopened.SCHEMA_VERSION == 11
     assert saved["retry_context"] == context
     assert restored["retry_context"] == context
     assert restored["generation_options"] == options

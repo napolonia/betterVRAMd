@@ -106,7 +106,7 @@ This is the working checklist for the major P6 tasks. Check items off when the w
 
 ### Plugin foundation
 - [x] Define and implement the plugin package format, manifest validation, safe inspection, and local installation. Manifest v1, non-extracting `.bvrplugin` inspection, and staged installation into the managed plugin directory are complete in Slices 01–03.
-- [x] Implement the installed-plugin registry and transactional install-and-register operation. Slice 04 adds strict atomic registry persistence, registered/broken/orphan discovery, rollback-safe installation plus registration, and minimal API listing/lookup/install endpoints. User validation: 94 core tests passed and 3 focused API tests passed. The old descriptor catalog was removed. Slice 38 replaces the obsolete descriptor-only screen with installed-plugin discovery, package install/uninstall, explicit runtime controls, global Tool availability, and per-chat activation UI; online catalogue and full Integration management remain deferred.
+- [x] Implement the installed-plugin registry and transactional install-and-register operation. Slice 04 adds strict atomic registry persistence, registered/broken/orphan discovery, rollback-safe installation plus registration, and minimal API listing/lookup/install endpoints. User validation: 94 core tests passed and 3 focused API tests passed. The old descriptor catalog was removed; Toolbox UI remains deferred.
 - [x] Implement safe package uninstallation. Slice 05 adds a quarantine-based uninstall transaction, shared install/uninstall lock, safe rollback on registry failure, explicit cleanup-pending/recovery states, quarantine discovery, and `DELETE /v1/plugins/{plugin_id}`. User validation: 106 focused foundation/service tests and 4 focused plugin API tests passed.
 - [x] Implement ordinary per-plugin configuration storage. Slice 06 adds isolated JSON files outside the package/registry, strict bounded JSON validation, atomic writes, private permissions, safe path checks, and `GET`/`PUT /v1/plugins/{plugin_id}/config`. Configuration is retained when a plugin is uninstalled; this is ordinary non-secret configuration only, not credential storage. User validation: 16 configuration-store tests and 6 focused plugin API tests passed.
 - [x] Implement plugin configuration storage, safe package removal, and explicit retained-data choices. Slices 05, 06, and 08 cover package uninstall, ordinary configuration persistence, and post-uninstall retain/delete behavior respectively. Plugin package updates are complete in Slice 09 and preserve configuration/credentials; configuration schema/migration remains outstanding.
@@ -133,14 +133,14 @@ This is the working checklist for the major P6 tasks. Check items off when the w
 ### Initial Tools and chat flow
 - [ ] Implement the initial web-search Tool and its Integration.
 - [ ] Implement workspace-restricted read-only file access.
-- [x] Implement global Tool availability and per-chat activation through the chat Tools controls. Slice 27 supplies the persisted enforcement; Slice 38 exposes the separate global and chat controls in the WebUI.
+- [ ] Implement global Tool availability and per-chat activation through the chat Tools controls.
 - [ ] Implement model-driven Tool invocation through the shared invocation path. Slice 30 implements structured model Tool-call transport; subsequent orchestration must route calls through the existing trusted dispatch path.
-- [x] Implement approval handling and enforcement before protected actions execute. Slices 26 and 35 provide authorization and approval resolution; Slice 37 renders approval controls and resumes the paused chat through Slice 36.
-- [x] Display Tool activity and expandable raw results as first-class conversation events. Slice 37 renders durable events and safe collapsed payloads in chat/history.
+- [ ] Implement approval handling and enforcement before protected actions execute.
+- [ ] Display Tool activity and expandable raw results as first-class conversation events.
 - [x] Persist Tool events and handle restart/interruption without automatic re-execution. Slice 28 adds bounded lifecycle persistence and startup interruption recovery; Slice 29 wires event creation and lifecycle updates around trusted action dispatch; model-driven orchestration remains outstanding.
 
 ### Toolbox and user experience
-- [x] Implement installed-plugin discovery, package installation/uninstallation, and runtime management in Toolbox. Slice 38 connects the WebUI to the installed-plugin APIs; an online catalogue remains deferred.
+- [ ] Implement plugin discovery, installation, and management in Toolbox.
 - [ ] Implement global Tool and Integration configuration.
 - [ ] Make component dependencies, readiness, and effective permissions understandable.
 - [ ] Implement review and revocation of remembered approvals.
@@ -967,108 +967,3 @@ Slice 35 will connect explicit user decisions to the durable `awaiting_approval`
 ### Slice 36 plan: resume chat after Tool approval
 
 Slice 36 captures the exact server-owned loop state when a Tool call pauses for approval. Allow once or Remember will resolve the exact durable Tool event and return an opaque, single-use continuation handle. A dedicated streaming continuation endpoint will claim that handle, append the approved Tool result to the original assistant Tool-call protocol message, build a fresh Tool catalog/request snapshot, and resume the same bounded turn. Deny never resumes. Continuation state is bounded and expiring in memory; process restart invalidates it rather than reconstructing executable state from client input. Full plan: `docs/P6_IMPLEMENTATION_SLICE_36_TEMP.md`.
-
-
-### Slice 38 reconciliation: operational Plugin Toolbox
-
-- Replaced the retired descriptor-only Tools / Plugins placeholder with a real installed-plugin Toolbox.
-- Toolbox now displays installed package identity/status, declared components and actions, plugin process state, and runtime readiness.
-- Added validated package upload, explicit process Start / Stop, and safe Uninstall controls using the existing API contracts.
-- Added global Tool availability controls separately from per-chat activation in Configure → Tools. These controls do not grant action approval.
-- Updated the mock fixture README and Toolbox instructions so the primary manual test path uses the WebUI and the normal chat pipeline. The existing CLI activation helper remains an optional fallback.
-- Added focused static contract coverage in `tests/test_webui_toolbox.js`.
-- Implementation commits: `34faa31`, `5bec498`, `c0f1780`, `ef71b77`, `7d3e2e0`, `879ea31`.
-- Local validation and browser/WSL end-to-end testing remain pending.
-- This slice does not introduce automatic plugin process startup/restart, bypass action approval, or close the remaining Integration readiness/configuration work.
-
-**Result:** The existing plugin backend can now be operated through the WebUI, and the mock fixture has a documented end-to-end chat test path. Slice 38 is implemented but not yet user-validated.
-
-
-## Model-agnostic Tool-call protocol decision — 2026-12-16 (Slice 40)
-
-Comparison of the public LM Studio SDK and vLLM implementation informs the Tool-call boundary:
-
-- LM Studio separates backend-generated Tool-call lifecycle events from normalized request validation, guards, execution, result insertion, and follow-up generation.
-- vLLM uses explicit model-family Tool parsers, supports both streaming and complete-response extraction, and treats structured decoding as a separate optional capability. Correct parser/template pairing matters; prompt-visible schemas alone do not prove parser support.
-- betterVRAMd's current llama.cpp backend uses llama.cpp's own Jinja/chat-template parser and consumes its OpenAI-compatible structured `tool_calls`. It must not import vLLM parser flags or add a second API-layer parser. A future backend may use its own parser registry/configuration, but must emit the common `InferenceToolCall` contract.
-- Plain assistant text, fenced JSON, and guessed marker formats are never executable Tool calls. Every structured call continues through the exact scheduler-request-owned catalog, availability, authorization, approval, durable event and sandbox invocation gates.
-- Tool parser capability, template presence, and structured-decoding support are separate facts. Missing metadata is unknown, not unsupported. Slice 40 updates llama.cpp capability reporting so template presence remains independently visible when the capability map is absent/null, and so null template values remain unknown rather than false.
-
-Implementation details and focused validation are tracked in `docs/P6_IMPLEMENTATION_SLICE_40_TEMP.md`.
-
-
-## Runtime-verified Tool-call support — 2026-12-16 (Slice 41)
-
-Static llama.cpp template metadata describes what the active template claims to support. It is not proof that the loaded model actually emitted a parseable structured call. Slice 41 adds a separate runtime observation:
-
-- A model is marked `verified` only after the backend returns one or more validated `InferenceToolCall` objects during a real Tool-enabled inference request.
-- The observation is runtime-only and is cleared when that model is unregistered. It is not persisted as a permanent model property.
-- Missing static metadata remains unknown. A successful observed call can still establish verified support without rewriting or fabricating the static template flags.
-- A request that returns ordinary text, fenced JSON, no calls, or an error does not create a positive observation.
-- The WebUI distinguishes static reported support from runtime-verified support and shows whether a structured call has actually been observed.
-
-This is evidence reporting, not a promise that every model will follow a Tool-use prompt. llama.cpp remains responsible for model/template-specific parsing. The custom `napolonia/llama.cpp` build includes native parser handling for Qwen3-Coder/Qwen3.5 formats; betterVRAMd must consume only its structured response and must not introduce a text-scraping fallback.
-
-Focused validation: `tests/test_manager_tool_capabilities.py -q`, `node --check vramd/web/app.js`, and `node --test tests/test_webui_toolbox.js`.
-
-
-## Live approval-pause UI correction - 2026-12-16 (Slice 42)
-
-- The chat API places terminal tool_results beside the terminal choice's delta; the WebUI previously looked only inside delta.tool_results. As a result, a durable awaiting_approval event could be saved correctly but the live response did not receive the matching event ID and approval request. Refreshing the conversation then made the durable event visible.
-- The WebUI now reads the terminal choice's top-level tool_results, retaining compatibility with nested and message-shaped response variants.
-- A terminal incomplete_reason of tool_approval_required is now presented as an expected approval pause, not as a generic model failure/no-final-answer notice. The request activity status is labelled "Awaiting approval".
-- No inference parsing or authorization rules changed. Fenced JSON and ordinary assistant text remain non-executable; only backend-validated structured calls enter the existing dispatch and approval pipeline.
-- Focused static UI regression coverage was added to tests/test_webui_chat_interactions.js.
-
-Implementation and focused validation are tracked in docs/P6_IMPLEMENTATION_SLICE_42_TEMP.md. Status: implementation committed; user validation pending.
-
-
-## Model-family Tool protocols and persistent Tool conversation context - 2026-12-16 (Slice 43)
-
-- Slice 42 corrected live approval-pause presentation, but it did not solve model-format compatibility or missing Tool history in later turns. Slice 43 addresses those underlying paths.
-- The Qwen2.5-Coder model was receiving the generic Qwen2.5 `<tool_call>` prompt but responding with fenced JSON. That output is ordinary assistant text and remains non-executable. Qwen2.5-Coder uses a different `<tools>...</tools>` envelope in the model-family adapter path.
-- Added a registered `qwen2_5_coder` adapter selected from the worker-reported model artifact path. It injects the Qwen2.5-Coder few-shot `<tools>` format, serializes previous Tool calls/results in that format, and parses only explicit, well-formed `<tools>` envelopes whose function names belong to the active Tool catalog. Fenced or unmarked JSON is never executed. Content streaming is withheld until the adapter has separated Tool envelopes from normal assistant text.
-- Other models continue using llama.cpp's native chat-template parser. This is an adapter registry, not a global plain-JSON fallback.
-- The SSE consumer now accumulates choice-level Tool results, Tool rounds, loop status, and incomplete markers across chunks instead of replacing them with the last choice chunk. This fixes live approval cards disappearing when the finish chunk follows the chunk carrying Tool metadata.
-- Completed Tool protocol messages are now stored per user turn in the new `messages.tool_protocol_json` column (database schema v12). Later turns restore them immediately after the originating user message and before the final assistant response, preserving conversation order. Branches retain earlier Tool context; editing the source user turn clears its stale protocol tail.
-- The live approval flow remains server-authorized. The approved continuation persists its protocol tail when it completes, so subsequent messages and retries can reconstruct the same Tool context.
-
-Implementation and focused validation are tracked in `docs/P6_IMPLEMENTATION_SLICE_43_TEMP.md`. Status: implementation committed; focused automated tests user-validated on 2026-12-16 (55 llama.cpp, 6 manager capability, 53 conversation database, 1 queued-context API, 8 plugin chat-loop, 84 streaming tests, plus the reported Toolbox suite all passed). Live Qwen2.5-Coder approval-card/final-answer behavior and same-conversation follow-up validation remain pending. Qwen3-VL and other non-Qwen2.5-Coder models remain on their native parser path and still require runtime compatibility tests.
-
-
-## Tool-call interoperability and streamed final-answer delivery — 2026-12-16 (Slice 44)
-
-- Live Qwen2.5-Coder output demonstrated a valid model-family `<tools>` envelope whose function payload used `parameters` rather than `arguments`. The adapter now accepts either exact two-field shape and normalizes both to the shared `InferenceToolCall.arguments` contract. Mixed/ambiguous payloads containing both aliases remain rejected.
-- Live Qwen2.5-0.5B-Instruct output demonstrated that native structured tool calls were parsed and the mock tool completed, but the client received no final assistant answer. The normal chat endpoint's follow-up inference passed a no-op token callback, silently discarding the model's post-tool answer chunks.
-- The chat Tool loop now receives the original response's token emitter and forwards follow-up inference tokens into the same client stream. This keeps the tool result and final assistant answer in one streamed turn, while preserving the existing scheduler submission, authorization, approval and durable Tool protocol flow.
-- Added regression coverage for the exact Qwen2.5-Coder `parameters` payload and for forwarding follow-up tokens through the Tool-loop callback.
-- Focused validation commands are listed below. Status: implementation committed; user validation pending.
-
-
-## Ordinary new-chat Tool follow-up context — 2026-12-16 (Slice 45)
-
-- Live Qwen2.5-0.5B-Instruct testing confirmed that the native structured call was parsed and the mock Tool completed, but no second inference request was submitted.
-- Root cause: the normal queued-chat path only supplied `conversation_context` when the optional `context_client_message_ids` selection field was present. A standard new-chat turn omits that optional field, so the Tool loop could dispatch the Tool but had no conversation ID with which to build and submit the follow-up inference.
-- The normal queued-chat path now always supplies the persistent conversation scope whenever a conversation turn exists. If no explicit context selection was provided, its context message list defaults to the current user turn. Explicitly selected context and image-owner context continue to be preserved.
-- This is independent of model-family parsing and token forwarding. The expected sequence is now: structured call → authorized Tool dispatch → Tool result message → second scheduled inference → final assistant answer in the original SSE stream.
-- No Tool authorization, approval, sandbox, or parser policy changed.
-
-Implementation commit: `966d3cc`. Focused tests and live validation are pending.
-
-## Tool-turn model residency decision — 2026-12-16 (Slice 46)
-
-The user clarified the required model-residency semantics for P6 Tool calling:
-
-- A Tool call is part of the same inference turn, not a separate workload. The model must remain **Awake** across the initial inference, Tool dispatch, any user-approval wait, Tool execution, every follow-up inference, and the final assistant answer.
-- An ordinary Tool (including the mock echo Tool) must not cause betterVRAMd to sleep the model. In particular, completion of an individual inference request is not the end of the chat turn when a Tool continuation is pending.
-- betterVRAMd must not automatically unload KV cache, computation graphs, or other inference state as a side effect of approval waiting or ordinary Tool execution.
-- Approval waits must use an explicit model-residency hold/lease, separate from the active-inference request count. Do not fake a still-running inference request merely to suppress idle sleep.
-- The hold begins before the first Tool-enabled inference request can complete and remains associated with the trusted continuation while approval is pending. It is released when the Tool turn reaches a terminal outcome (final answer, denial/cancellation, invalidation, or expiry), allowing the existing normal sleep policy to run.
-- A future Tool that genuinely requires the model to sleep must handle that as a Tool-specific requirement. Generic Tool dispatch and the mock Tool do not request or trigger sleep, and P6 must not infer that requirement from approval or execution.
-- The scheduler must respect the hold in both post-request cleanup and idle-drain/model-selection paths, without allowing an unrelated model to replace the held model.
-
-This decision is distinct from the earlier Slice 45 follow-up-context fix. It does not weaken Tool authorization, approval, sandboxing, or parser validation. It also does not change ordinary non-Tool inference sleep behavior.
-
-Implementation and regression coverage are tracked in `docs/P6_IMPLEMENTATION_SLICE_46_TEMP.md`.
-
-**Implementation progress (2026-12-16):** Added manager-owned model awake holds with a bounded 300-second expiry. Both post-request cleanup and idle-drain scheduling respect a hold, retain the active model identity, and prevent a different model from taking over while the Tool turn is paused. The chat API acquires the hold before the first Tool-enabled inference request, stores its ID only in the trusted continuation snapshot, transfers it across approval pauses, and releases it after terminal completion or denial. Releasing a hold wakes the queue workers so normal sleep can proceed promptly. Focused manager, Tool-loop, and continuation regression tests have been added; user execution/validation is pending.

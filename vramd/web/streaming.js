@@ -103,17 +103,6 @@
     let lastPayload = null;
     let lastChoicePayload = null;
     let usagePayload = null;
-    const accumulatedChoiceMetadata = {};
-    const accumulatedDeltaMetadata = {};
-    const accumulatedMessageMetadata = {};
-    const choiceMetadataKeys = [
-      "tool_results", "tool_rounds", "tool_loop_status",
-      "incomplete", "incomplete_reason", "finish_reason",
-    ];
-    const nestedMetadataKeys = [
-      "tool_results", "tool_rounds", "tool_loop_status",
-      "incomplete", "incomplete_reason",
-    ];
 
     function dispatch(eventText) {
       const data = eventText.split(/\r?\n/)
@@ -162,20 +151,6 @@
       lastPayload = payload;
       if (Array.isArray(payload?.choices) && payload.choices.length > 0) {
         lastChoicePayload = payload;
-        const choice = payload.choices[0];
-        for (const key of choiceMetadataKeys) {
-          if (Object.prototype.hasOwnProperty.call(choice, key)) {
-            accumulatedChoiceMetadata[key] = choice[key];
-          }
-        }
-        for (const key of nestedMetadataKeys) {
-          if (Object.prototype.hasOwnProperty.call(choice?.delta || {}, key)) {
-            accumulatedDeltaMetadata[key] = choice.delta[key];
-          }
-          if (Object.prototype.hasOwnProperty.call(choice?.message || {}, key)) {
-            accumulatedMessageMetadata[key] = choice.message[key];
-          }
-        }
       }
       if (payload?.usage && typeof payload.usage === "object") {
         usagePayload = payload;
@@ -230,30 +205,12 @@
     if (!completed) {
       throw makeError("stream_interrupted");
     }
-    if (lastChoicePayload) {
-      const latestChoice = lastChoicePayload.choices[0];
-      const mergedChoice = {
-        ...latestChoice,
-        ...accumulatedChoiceMetadata,
-      };
-      if (Object.keys(accumulatedDeltaMetadata).length > 0) {
-        mergedChoice.delta = {
-          ...(latestChoice.delta || {}),
-          ...accumulatedDeltaMetadata,
-        };
-      }
-      if (Object.keys(accumulatedMessageMetadata).length > 0) {
-        mergedChoice.message = {
-          ...(latestChoice.message || {}),
-          ...accumulatedMessageMetadata,
-        };
-      }
+    if (lastChoicePayload && usagePayload) {
       return {
         ...lastChoicePayload,
-        choices: [mergedChoice, ...lastChoicePayload.choices.slice(1)],
-        ...(usagePayload ? {usage: usagePayload.usage} : {}),
-        ...(usagePayload?.timings ? {timings: usagePayload.timings} : {}),
-        ...(typeof usagePayload?.elapsed_seconds === "number"
+        usage: usagePayload.usage,
+        ...(usagePayload.timings ? {timings: usagePayload.timings} : {}),
+        ...(typeof usagePayload.elapsed_seconds === "number"
           && Number.isFinite(usagePayload.elapsed_seconds)
           && usagePayload.elapsed_seconds >= 0
           ? {elapsed_seconds: usagePayload.elapsed_seconds} : {}),

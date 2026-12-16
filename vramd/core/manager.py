@@ -6,7 +6,6 @@ import logging
 import os
 import tempfile
 import threading
-import time
 from contextlib import contextmanager
 from dataclasses import replace
 from collections.abc import Callable
@@ -96,9 +95,6 @@ class VRAMdManager:
         self._inference_condition = threading.Condition(threading.RLock())
         self._active_inference_model: str | None = None
         self._active_inference_count = 0
-        # Independent residency leases keep a model awake while a chat turn is
-        # paused outside an active scheduler request (for example, approval).
-        self._model_awake_holds: dict[str, tuple[str, float]] = {}
         self._inference_transition = False
         self._synchronous_execution = False
         self._synchronous_request_id: int | None = None
@@ -117,12 +113,6 @@ class VRAMdManager:
         self._startup_discovered_models: list[dict[str, Any]] = []
         self._startup_model_compatibility: dict[str, dict[str, Any]] = {}
         self._startup_initialization_status: dict[str, dict[str, str]] = {}
-        # Runtime-only template capabilities. These describe the active llama.cpp
-        # worker/template, so they must not be persisted in the model registry.
-        self._tool_capabilities: dict[str, dict[str, bool | None | str]] = {}
-        # Runtime evidence is stronger than static metadata: a parsed structured
-        # call proves this worker/template combination works.
-        self._tool_call_observed_models: set[str] = set()
 
         # Model management.
         self.model_registry = ModelRegistry(
@@ -871,60 +861,6 @@ class VRAMdManager:
                 model_name,
             )
 
-    def _refresh_tool_capabilities(self, model_name: str, backend) -> None:
-        """Cache model/template Tool support reported by the awake worker."""
-        # Lightweight integrations may construct the manager via __new__.
-        if not isinstance(getattr(self, "_tool_capabilities", None), dict):
-            self._tool_capabilities = {}
-        getter = getattr(backend, "get_tool_capabilities", None)
-        if not callable(getter):
-            self._tool_capabilities.pop(model_name, None)
-            return
-        try:
-            capabilities = getter()
-            if capabilities is None:
-                self._tool_capabilities[model_name] = {
-                    "supports_tools": None,
-                    "supports_tool_calls": None,
-                    "supports_parallel_tool_calls": None,
-                    "chat_template_available": None,
-                    "chat_template_tool_use_available": None,
-                    "tool_call_protocol": None,
-                }
-                return
-            if not isinstance(capabilities, dict):
-                raise TypeError("tool capabilities must be an object or None")
-            allowed = {
-                "supports_tools", "supports_tool_calls",
-                "supports_parallel_tool_calls", "chat_template_available",
-                "chat_template_tool_use_available", "tool_call_protocol",
-            }
-            normalized = {
-                key: capabilities.get(key)
-                for key in allowed
-            }
-            bool_keys = allowed - {"tool_call_protocol"}
-            if any(
-                normalized[key] is not None and type(normalized[key]) is not bool
-                for key in bool_keys
-            ):
-                raise ValueError("tool capability values must be boolean or None")
-            if normalized["tool_call_protocol"] not in {None, "native", "qwen2_5_coder"}:
-                raise ValueError("unsupported Tool-call protocol adapter")
-            self._tool_capabilities[model_name] = normalized
-        except Exception:
-            logger.exception(
-                "Could not refresh Tool-call capabilities for model %s", model_name
-            )
-            self._tool_capabilities[model_name] = {
-                "supports_tools": None,
-                "supports_tool_calls": None,
-                "supports_parallel_tool_calls": None,
-                "chat_template_available": None,
-                "chat_template_tool_use_available": None,
-                "tool_call_protocol": None,
-            }
-
     def load_model(
         self,
         model: str | None = None,
@@ -992,7 +928,6 @@ class VRAMdManager:
                 load_options["progress_callback"] = progress_callback
             backend = self.lifecycle.load_model(**load_options)
             self._refresh_chat_capabilities(model_name, backend)
-            self._refresh_tool_capabilities(model_name, backend)
             report("ready", "The model worker is ready.")
             return model_name
 
@@ -1304,68 +1239,6 @@ class VRAMdManager:
                 self._synchronous_request_id = None
                 self._inference_condition.notify_all()
 
-    def acquire_model_awake_hold(
-        self,
-        model_name: str,
-        hold_id: str,
-        *,
-        ttl_seconds: float = 300.0,
-    ) -> str:
-        """Keep one model resident across scheduler gaps in a larger operation."""
-        if not isinstance(model_name, str) or not model_name.strip():
-            raise ValueError("A model name is required for an awake hold.")
-        if not isinstance(hold_id, str) or not hold_id or len(hold_id) > 128:
-            raise ValueError("A valid awake-hold ID is required.")
-        if (
-            isinstance(ttl_seconds, bool)
-            or not isinstance(ttl_seconds, (int, float))
-            or ttl_seconds <= 0
-        ):
-            raise ValueError("Awake-hold TTL must be positive.")
-        with self._inference_condition:
-            self._expire_model_awake_holds_locked()
-            existing = self._model_awake_holds.get(hold_id)
-            if existing is not None and existing[0] != model_name:
-                raise ValueError("An awake-hold ID cannot be reused for another model.")
-            self._model_awake_holds[hold_id] = (
-                model_name, time.monotonic() + float(ttl_seconds)
-            )
-            self._inference_condition.notify_all()
-        return hold_id
-
-    def release_model_awake_hold(self, hold_id: str) -> bool:
-        """Release a residency lease and allow normal scheduler sleep policy."""
-        if not isinstance(hold_id, str) or not hold_id:
-            return False
-        with self._inference_condition:
-            released = self._model_awake_holds.pop(hold_id, None) is not None
-            if released:
-                self._inference_condition.notify_all()
-        return released
-
-    def _expire_model_awake_holds_locked(self) -> None:
-        now = time.monotonic()
-        holds = getattr(self, "_model_awake_holds", None)
-        if not isinstance(holds, dict):
-            return
-        expired = [
-            hold_id for hold_id, (_model, expires_at)
-            in holds.items()
-            if expires_at <= now
-        ]
-        for hold_id in expired:
-            holds.pop(hold_id, None)
-
-    def _model_has_awake_hold_locked(self, model_name: str | None) -> bool:
-        if model_name is None:
-            return False
-        self._expire_model_awake_holds_locked()
-        holds = getattr(self, "_model_awake_holds", {})
-        return any(
-            held_model == model_name
-            for held_model, _expires_at in holds.values()
-        )
-
     def _admit_generation(self) -> None:
         """Atomically reject generation after a sibling request fails."""
         with self._inference_condition:
@@ -1455,8 +1328,6 @@ class VRAMdManager:
                 if request is not None and on_progress is None:
                     on_progress = self._request_progress_callbacks.get(request.request_id)
                 if request is None and active_model is not None and self._active_inference_count == 0:
-                    if self._model_has_awake_hold_locked(active_model):
-                        return None
                     policy = getattr(
                         self.config,
                         "scheduler_model_selection_policy",
@@ -1674,7 +1545,6 @@ class VRAMdManager:
 
                 safe_to_sleep_after_error = True
                 self._refresh_chat_capabilities(request.model_name, backend)
-                self._refresh_tool_capabilities(request.model_name, backend)
                 model_info = self.model_registry.get(request.model_name)
                 capabilities = getattr(model_info, "chat_capabilities", None)
                 if request.thinking is not None and (
@@ -1738,15 +1608,6 @@ class VRAMdManager:
             }
             if request.tools:
                 generation_options["tools"] = request.tools
-                tool_capabilities = getattr(self, "_tool_capabilities", {}).get(
-                    request.model_name, {}
-                )
-                protocol = (
-                    tool_capabilities.get("tool_call_protocol")
-                    if isinstance(tool_capabilities, dict) else None
-                )
-                if protocol is not None and isinstance(backend, LlamaCppBackend):
-                    generation_options["tool_call_protocol"] = protocol
             if isinstance(backend, LlamaCppBackend):
                 generation_options["request_tag"] = request.request_id
 
@@ -1793,9 +1654,6 @@ class VRAMdManager:
                     request.prompt,
                     **generation_options,
                 )
-
-            if isinstance(result, InferenceResult) and result.tool_calls:
-                self._tool_call_observed_models.add(request.model_name)
 
             if (
                 isinstance(result, InferenceResult)
@@ -1912,7 +1770,6 @@ class VRAMdManager:
             abort_reason = None
             is_last_request = False
             retain_model_for_queued_work = False
-            retain_model_for_awake_hold = False
             with self._inference_condition:
                 self._active_inference_count -= 1
                 if self._active_inference_count < 0:
@@ -1922,9 +1779,6 @@ class VRAMdManager:
                     is_last_request = True
                     cleanup_model = self._active_inference_model
                     abort_reason = self._active_model_abort_reason
-                    retain_model_for_awake_hold = self._model_has_awake_hold_locked(
-                        cleanup_model
-                    )
                     with self._submission_lock:
                         policy = getattr(
                             self.config,
@@ -2001,7 +1855,6 @@ class VRAMdManager:
                                 self.lifecycle.abort_model(cleanup_model, abort_reason)
                             elif (
                                 not retain_model_for_queued_work
-                                and not retain_model_for_awake_hold
                                 and model_ready
                                 and self.lifecycle.backend is not None
                             ):
@@ -2083,7 +1936,7 @@ class VRAMdManager:
                     )
             if is_last_request:
                 with self._inference_condition:
-                    if not retain_model_for_queued_work and not retain_model_for_awake_hold:
+                    if not retain_model_for_queued_work:
                         self._active_inference_model = None
                     self._active_inference_count = 0
                     self._active_model_abort_reason = None
@@ -2546,7 +2399,6 @@ class VRAMdManager:
                 }
             else:
                 getattr(self, "_startup_initialization_status", {}).pop(name, None)
-            getattr(self, "_tool_capabilities", {}).pop(name, None)
             return {
                 "name": name,
                 "startup_initialize": model.startup_initialize,
@@ -2737,35 +2589,6 @@ class VRAMdManager:
                         "mmproj_compatibility_reasons": [],
                     }
                 model_info.update(prepared)
-                tool_capabilities = getattr(self, "_tool_capabilities", {}).get(model_name)
-                model_info["tool_capabilities"] = (
-                    dict(tool_capabilities) if tool_capabilities is not None else None
-                )
-                supports_tools = (
-                    tool_capabilities.get("supports_tools")
-                    if tool_capabilities is not None else None
-                )
-                supports_tool_calls = (
-                    tool_capabilities.get("supports_tool_calls")
-                    if tool_capabilities is not None else None
-                )
-                model_info["tool_calling_observed"] = (
-                    model_name in getattr(self, "_tool_call_observed_models", set())
-                )
-                model_info["tool_calling_status"] = (
-                    "verified"
-                    if model_info["tool_calling_observed"]
-                    else "adapter_available"
-                    if tool_capabilities is not None
-                    and tool_capabilities.get("tool_call_protocol") not in {None, "native"}
-                    else "supported"
-                    if supports_tools is True and supports_tool_calls is True
-                    else "limited"
-                    if supports_tools is False and supports_tool_calls is True
-                    else "unsupported"
-                    if supports_tool_calls is False
-                    else "unknown"
-                )
             return models
 
     def get_model_info(self, name: str) -> dict:
@@ -2801,8 +2624,6 @@ class VRAMdManager:
             self.lifecycle.unregister_model(name)
             getattr(self, "_startup_model_compatibility", {}).pop(name, None)
             getattr(self, "_startup_initialization_status", {}).pop(name, None)
-            getattr(self, "_tool_capabilities", {}).pop(name, None)
-            getattr(self, "_tool_call_observed_models", set()).discard(name)
             for candidate in getattr(self, "_startup_discovered_models", []):
                 if candidate.get("path") == resolved_path:
                     candidate["registered"] = False
@@ -3084,14 +2905,12 @@ class VRAMdManager:
                 "Only completed, failed, or cancelled requests can be retried."
             )
 
-        structured_messages = getattr(request, "structured_messages", None)
-        legacy_messages = getattr(request, "messages", None)
         messages = (
-            copy.deepcopy(structured_messages)
-            if structured_messages is not None
+            copy.deepcopy(request.structured_messages)
+            if request.structured_messages is not None
             else (
-                [{"role": role, "content": content} for role, content in legacy_messages]
-                if legacy_messages is not None else None
+                [{"role": role, "content": content} for role, content in request.messages]
+                if request.messages is not None else None
             )
         )
         submit_options = {

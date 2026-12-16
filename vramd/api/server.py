@@ -824,7 +824,7 @@ class BetterVRAMdAPI:
         # Executable continuation state is intentionally ephemeral and never
         # persisted alongside conversation or approval records.
         self._chat_continuations = ChatContinuationStore()
-        self._chat_continuation_bindings: dict[tuple[str, str], tuple[float, str, str | None]] = {}
+        self._chat_continuation_bindings: dict[tuple[str, str], tuple[float, str]] = {}
         self._chat_continuation_bindings_lock = threading.RLock()
         self._lifecycle_lock = threading.RLock()
         self._model_load_progress_lock = threading.Lock()
@@ -1473,7 +1473,6 @@ class BetterVRAMdAPI:
         conversation_context: dict[str, Any] | None,
         on_request_started: Any,
         get_request_id: Any,
-        on_token: Any = None,
         on_event: Any,
         on_progress: Any,
         is_disconnected: Any,
@@ -1481,8 +1480,6 @@ class BetterVRAMdAPI:
         write_submitted: Any,
         submit_followup: Any = None,
         continuation_state: dict[str, Any] | None = None,
-        awake_hold_id: str | None = None,
-        awake_hold_state: dict[str, bool] | None = None,
     ) -> tuple[Any, list[dict[str, Any]], str | None, dict[str, int | None], float]:
         """Run bounded model/Tool rounds inside one streamed chat response."""
         limits = (
@@ -1673,7 +1670,7 @@ class BetterVRAMdAPI:
                 approval = pending_outcome.get("approval_request")
                 event_id = pending_outcome.get("tool_event_id")
                 approval_id = (
-                    approval.get("request_id") or approval.get("id")
+                    approval.get("request_id")
                     if isinstance(approval, dict) else None
                 )
                 context_snapshot = conversation_context
@@ -1689,7 +1686,6 @@ class BetterVRAMdAPI:
                     continuation_snapshot = {
                         "version": 1,
                         "conversation_id": conversation_id,
-                        "awake_hold_id": awake_hold_id,
                         "approval_request_id": approval_id,
                         "tool_event_id": event_id,
                         "pending_tool_call_id": pending_outcome.get("tool_call_id"),
@@ -1726,10 +1722,8 @@ class BetterVRAMdAPI:
                         )
                         try:
                             self._bind_chat_continuation(
-                                approval_id, event_id, handle, awake_hold_id=awake_hold_id
+                                approval_id, event_id, handle
                             )
-                            if awake_hold_state is not None and awake_hold_id is not None:
-                                awake_hold_state["transferred"] = True
                         except Exception:
                             self._chat_continuations.discard(handle)
                             raise
@@ -1857,8 +1851,7 @@ class BetterVRAMdAPI:
                 on_request_started=on_request_started,
                 conversation_context=context_snapshot,
                 tool_catalog=next_catalog,
-                # Forward follow-up text into the original streamed turn.
-                on_token=on_token,
+                on_token=lambda _token: None,
                 on_event=on_event,
                 on_progress=on_progress,
                 submit_operation=next_submit_operation,
@@ -1867,45 +1860,9 @@ class BetterVRAMdAPI:
                 write_submitted=write_submitted,
             )
             add_usage(result)
-            logger.debug(
-                "Tool follow-up inference completed for model %s: text_chars=%d "
-                "finish_reason=%r tool_calls=%d prompt_tokens=%r completion_tokens=%r",
-                model_name,
-                len(getattr(result, "text", "") or ""),
-                getattr(result, "finish_reason", None),
-                len(getattr(result, "tool_calls", ()) or ()),
-                getattr(result, "prompt_tokens", None),
-                getattr(result, "completion_tokens", None),
-            )
 
         if loop_status is None and tool_rounds:
             loop_status = "completed"
-        if loop_status == "completed" and tool_rounds and isinstance(conversation_context, dict):
-            manager = getattr(self, "manager", None)
-            database = getattr(manager, "conversation_database", None)
-            client_message_id = conversation_context.get("current_client_message_id")
-            base_message_count = conversation_context.get("base_message_count")
-            if (
-                database is not None
-                and isinstance(client_message_id, str)
-                and client_message_id
-                and isinstance(base_message_count, int)
-                and not isinstance(base_message_count, bool)
-                and 0 <= base_message_count <= len(working_messages)
-            ):
-                protocol_tail = working_messages[base_message_count:]
-                if protocol_tail:
-                    try:
-                        database.update_message_tool_protocol_messages(
-                            conversation_context["conversation_id"],
-                            client_message_id,
-                            protocol_tail,
-                        )
-                    except Exception:
-                        logger.exception(
-                            "Could not persist Tool protocol context for conversation turn %s",
-                            client_message_id,
-                        )
         elapsed = max(0.0, time.monotonic() - started_at)
         return result, tool_rounds, loop_status, usage_totals, elapsed
 
@@ -2097,49 +2054,30 @@ class BetterVRAMdAPI:
         snapshot["resumed_tool_outcomes"] = resumed_outcomes
         return snapshot
 
-    def _release_model_awake_hold(self, hold_id: str | None) -> None:
-        release = getattr(getattr(self, "manager", None), "release_model_awake_hold", None)
-        if isinstance(hold_id, str) and hold_id and callable(release):
-            try:
-                released = release(hold_id)
-                if released:
-                    wake_workers = getattr(self, "_wake_queue_workers", None)
-                    if callable(wake_workers):
-                        wake_workers()
-            except Exception:
-                logger.exception("Could not release chat Tool model awake hold")
-
     def _bind_chat_continuation(
-        self,
-        request_id: str,
-        tool_event_id: str,
-        handle: str,
-        *,
-        awake_hold_id: str | None = None,
+        self, request_id: str, tool_event_id: str, handle: str
     ) -> None:
-        """Bind an opaque continuation and its residency lease to one approval/event pair."""
+        """Bind an opaque continuation to one exact approval/event pair."""
         if not request_id or not tool_event_id or not handle:
             raise ValueError("A complete approval continuation identity is required.")
         now = self._chat_continuations._clock()
         with self._chat_continuation_bindings_lock:
             expired = [
-                key for key, (expires_at, _handle, _hold_id)
+                key for key, (expires_at, _handle)
                 in self._chat_continuation_bindings.items()
                 if expires_at <= now
             ]
             for key in expired:
-                _expires_at, stale_handle, stale_hold_id = self._chat_continuation_bindings.pop(key)
+                _expires_at, stale_handle = self._chat_continuation_bindings.pop(key)
                 self._chat_continuations.discard(stale_handle)
-                self._release_model_awake_hold(stale_hold_id)
             key = (request_id, tool_event_id)
             previous = self._chat_continuation_bindings.pop(key, None)
             if previous is not None:
                 self._chat_continuations.discard(previous[1])
-                self._release_model_awake_hold(previous[2])
             if len(self._chat_continuation_bindings) >= 128:
                 raise RuntimeError("Too many pending approval continuations.")
             self._chat_continuation_bindings[key] = (
-                now + 300.0, handle, awake_hold_id
+                now + 300.0, handle
             )
 
     def _take_chat_continuation(
@@ -2149,14 +2087,13 @@ class BetterVRAMdAPI:
         now = self._chat_continuations._clock()
         with self._chat_continuation_bindings_lock:
             expired = [
-                key for key, (expires_at, _handle, _hold_id)
+                key for key, (expires_at, _handle)
                 in self._chat_continuation_bindings.items()
                 if expires_at <= now
             ]
             for key in expired:
-                _expires_at, stale_handle, stale_hold_id = self._chat_continuation_bindings.pop(key)
+                _expires_at, stale_handle = self._chat_continuation_bindings.pop(key)
                 self._chat_continuations.discard(stale_handle)
-                self._release_model_awake_hold(stale_hold_id)
             entry = self._chat_continuation_bindings.pop(
                 (request_id, tool_event_id), None
             )
@@ -2171,7 +2108,6 @@ class BetterVRAMdAPI:
             )
         if entry is not None:
             self._chat_continuations.discard(entry[1])
-            self._release_model_awake_hold(entry[2])
 
     def _read_api_token(self) -> str | None:
         if not self.config.api_authentication:
@@ -2334,9 +2270,6 @@ class BetterVRAMdAPI:
         image_state = {"count": 0, "total_bytes": 0}
         document_state = {"count": 0, "total_bytes": 0}
         prepared_messages: list[tuple[str, Any]] = []
-        prepared_structured_messages: list[dict[str, Any]] = []
-        has_protocol_messages = False
-        pending_turn_protocol: list[dict[str, Any]] = []
         for message in messages:
             role = message["role"]
             content = message["content"]
@@ -2353,24 +2286,11 @@ class BetterVRAMdAPI:
                     document_state=document_state,
                     allow_library_snapshots=True,
                 )
-                saved_protocol = message.get("tool_protocol_messages", [])
-                pending_turn_protocol = (
-                    saved_protocol if isinstance(saved_protocol, list) else []
-                )
             prepared_messages.append((role, content))
-            prepared_structured_messages.append({"role": role, "content": content})
-            if role == "user" and pending_turn_protocol:
-                prepared_messages.extend(
-                    (item["role"], item.get("content"))
-                    for item in pending_turn_protocol
-                )
-                prepared_structured_messages.extend(pending_turn_protocol)
-                has_protocol_messages = True
-                pending_turn_protocol = []
 
-        # The current turn's continuation tail is also server-owned. Earlier
-        # completed turns were restored immediately after their originating
-        # user message and before the final assistant response.
+        # Tool protocol messages are transient model context, not conversation
+        # history. Restore only the server-owned tail captured with the approved
+        # continuation or generated during its resumed Tool loop.
         protocol_messages = context.get("tool_protocol_messages", [])
         if not isinstance(protocol_messages, list) or any(
             not isinstance(item, dict)
@@ -2394,14 +2314,15 @@ class BetterVRAMdAPI:
                 for item in protocol_messages
             ]
         )
-        has_protocol_messages = has_protocol_messages or bool(protocol_messages)
         request.structured_messages = (
             tuple(
-                [{"role": role, "content": content} for role, content in system_messages]
-                + prepared_structured_messages
+                [
+                    {"role": role, "content": content}
+                    for role, content in system_messages + prepared_messages
+                ]
                 + protocol_messages
             )
-            if has_protocol_messages else None
+            if protocol_messages else None
         )
 
     def _run_queued_stream(
@@ -2808,8 +2729,6 @@ class BetterVRAMdAPI:
                 continuation_snapshot = None
                 original_user_message = None
                 original_context = None
-                awake_hold_id = None
-                awake_hold_transferred = False
                 if continuation_handle is not None:
                     if (
                         path != "/v1/chat/completions"
@@ -2823,9 +2742,6 @@ class BetterVRAMdAPI:
                         continuation_snapshot = owner.claim_chat_continuation(
                             continuation_handle, continuation_conversation_id
                         )
-                        awake_hold_id = continuation_snapshot.get("awake_hold_id")
-                        if not isinstance(awake_hold_id, str) or not awake_hold_id:
-                            awake_hold_id = None
                     except ChatContinuationError as exc:
                         raise ApiRequestError(
                             409, "This chat continuation is invalid, expired, or already used.",
@@ -2875,21 +2791,6 @@ class BetterVRAMdAPI:
                             409, "The original conversation turn is no longer available.",
                             "chat_continuation_unavailable",
                         )
-                    # Renew the same server-owned lease before resumed inference.
-                    # Its manager TTL can expire just before the continuation TTL.
-                    refresh_hold = getattr(
-                        owner.manager, "acquire_model_awake_hold", None
-                    )
-                    if awake_hold_id is not None and callable(refresh_hold):
-                        try:
-                            refresh_hold(saved_model, awake_hold_id, ttl_seconds=300.0)
-                        except Exception as exc:
-                            owner._release_model_awake_hold(awake_hold_id)
-                            awake_hold_id = None
-                            raise ApiRequestError(
-                                409, "The model residency hold for this continuation is unavailable.",
-                                "chat_continuation_unavailable",
-                            ) from exc
                 stream = payload.get("stream", False)
                 if not isinstance(stream, bool):
                     raise ApiRequestError(400, "'stream' must be a boolean.")
@@ -3043,17 +2944,15 @@ class BetterVRAMdAPI:
                     messages = list(continuation_snapshot["messages"])
                     prompt = None
                 elif is_chat and retry_request is not None:
-                    structured_messages = getattr(retry_request, "structured_messages", None)
-                    legacy_messages = getattr(retry_request, "messages", None)
                     messages = (
-                        copy.deepcopy(structured_messages)
-                        if structured_messages is not None
+                        copy.deepcopy(retry_request.structured_messages)
+                        if retry_request.structured_messages is not None
                         else (
                             [
                                 {"role": role, "content": content}
-                                for role, content in legacy_messages
+                                for role, content in retry_request.messages
                             ]
-                            if legacy_messages is not None else None
+                            if retry_request.messages is not None else None
                         )
                     )
                     prompt = None
@@ -3259,17 +3158,6 @@ class BetterVRAMdAPI:
                         )
                         if tool_catalog.definitions:
                             options["tools"] = list(tool_catalog.definitions)
-                if (
-                    awake_hold_id is None
-                    and tool_catalog is not None
-                    and tool_catalog.definitions
-                ):
-                    acquire_hold = getattr(owner.manager, "acquire_model_awake_hold", None)
-                    if callable(acquire_hold):
-                        awake_hold_id = acquire_hold(
-                            response_model, f"chat-tool-{uuid.uuid4().hex}",
-                            ttl_seconds=300.0,
-                        )
                 self.send_response(200)
                 self.send_header("X-Request-ID", self._request_id)
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -3363,7 +3251,6 @@ class BetterVRAMdAPI:
                         "request_id": str(request_id),
                     })
 
-                awake_hold_state = {"transferred": False}
                 if is_chat:
                     first_choice = {
                         "index": 0,
@@ -3389,7 +3276,6 @@ class BetterVRAMdAPI:
                         error="The client disconnected before inference started.",
                     )
                     cleanup_image_directory()
-                    owner._release_model_awake_hold(awake_hold_id)
                     return
 
                 def emit_token(token: str) -> None:
@@ -3526,11 +3412,7 @@ class BetterVRAMdAPI:
                                 else {
                                     "conversation_id": conversation_turn["user_message"]["conversation_id"],
                                     "current_client_message_id": conversation_turn["client_message_id"],
-                                    "client_message_ids": (
-                                        queued_context_client_message_ids
-                                        if isinstance(queued_context_client_message_ids, list)
-                                        else [conversation_turn["client_message_id"]]
-                                    ),
+                                    "client_message_ids": queued_context_client_message_ids,
                                     "image_context_attachment_ids": (
                                         list(image_context_attachment_ids)
                                         if image_context_attachment_ids is not None
@@ -3538,6 +3420,7 @@ class BetterVRAMdAPI:
                                     ),
                                 }
                                 if conversation_turn is not None
+                                and context_client_message_ids is not None
                                 else None
                             ),
                             on_token=emit_token,
@@ -3640,7 +3523,6 @@ class BetterVRAMdAPI:
                             conversation_context=conversation_context,
                             on_request_started=request_started,
                             get_request_id=lambda: state.get("request_id"),
-                            on_token=emit_token,
                             on_event=emit_event,
                             on_progress=emit_progress,
                             is_disconnected=lambda: state["disconnected"],
@@ -3652,10 +3534,7 @@ class BetterVRAMdAPI:
                                 else None
                             ),
                             continuation_state=continuation_snapshot,
-                            awake_hold_id=awake_hold_id,
-                            awake_hold_state=awake_hold_state,
                         )
-                        awake_hold_transferred = awake_hold_state.get("transferred") is True
                     tool_dispatch_results = [
                         item
                         for round_item in tool_rounds
@@ -3857,8 +3736,6 @@ class BetterVRAMdAPI:
                         except OSError:
                             disconnect()
                     cleanup_image_directory()
-                    if not awake_hold_transferred:
-                        owner._release_model_awake_hold(awake_hold_id)
 
             def _serve_attachment(self, path: str) -> None:
                 parts = path.split("/")
@@ -4686,57 +4563,6 @@ class BetterVRAMdAPI:
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _post(self, path: str, payload: dict[str, Any]) -> Any:
-                if path == "/v1/plugins/actions/invoke":
-                    required = {"conversation_id", "plugin_id", "component_id", "action_id", "arguments"}
-                    if set(payload) != required:
-                        raise ApiRequestError(
-                            400,
-                            "Direct plugin invocation requires conversation_id, plugin_id, component_id, action_id, and arguments.",
-                        )
-                    conversation_id = payload.get("conversation_id")
-                    identities = (
-                        payload.get("plugin_id"),
-                        payload.get("component_id"),
-                        payload.get("action_id"),
-                    )
-                    arguments = payload.get("arguments")
-                    if (
-                        not isinstance(conversation_id, str) or not conversation_id.strip()
-                        or any(not isinstance(value, str) or not value for value in identities)
-                        or not isinstance(arguments, dict)
-                    ):
-                        raise ApiRequestError(400, "Direct plugin invocation contains invalid fields.")
-                    try:
-                        encoded_arguments = json.dumps(
-                            arguments, ensure_ascii=False, allow_nan=False, separators=(",", ":")
-                        ).encode("utf-8")
-                    except (TypeError, ValueError, UnicodeError) as exc:
-                        raise ApiRequestError(400, "Action arguments must be valid JSON data.") from exc
-                    if len(encoded_arguments) > 256 * 1024:
-                        raise ApiRequestError(413, "Action arguments exceed the 256 KiB limit.")
-                    database = getattr(owner.manager, "conversation_database", None)
-                    if database is None:
-                        raise ApiRequestError(409, "Conversation storage is unavailable.", "tool_event_storage_unavailable")
-                    try:
-                        database.get_conversation(conversation_id)
-                        context = ActionExecutionContext(
-                            "chat", conversation_id, True, True
-                        )
-                        outcome = owner.invoke_plugin_action(
-                            identities[0], identities[1], identities[2],
-                            arguments, context,
-                        )
-                    except ConversationNotFoundError as exc:
-                        raise ApiRequestError(404, "Conversation not found.") from exc
-                    except PluginRuntimeServiceError as exc:
-                        raise ApiRequestError(409, str(exc), exc.code) from exc
-                    except ActionAuthorizationError as exc:
-                        status = 404 if exc.code in {
-                            "plugin_manifest_unavailable", "unknown_plugin_component", "unknown_plugin_action",
-                            "action_context_not_found",
-                        } else 409
-                        raise ApiRequestError(status, str(exc), exc.code) from exc
-                    return {"data": outcome}
                 if path == "/v1/plugins/tools/availability":
                     allowed = {"plugin_id", "component_id", "enabled", "conversation_id", "active"}
                     if set(payload) - allowed or not {"plugin_id", "component_id"}.issubset(payload):

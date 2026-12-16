@@ -869,15 +869,6 @@ test("saved Tool events render as collapsed, text-only activity in chat and Hist
   assert.match(css, /\.chat-tool-event-json\s*\{[^}]*max-height: 220px;/);
 });
 
-test("live Tool approval reads terminal tool results and avoids the generic incomplete notice", () => {
-  assert.match(app, /const finalChoice = completion\?\.choices\?\.\[0\]/);
-  assert.match(app, /const streamedToolResults = finalChoice\?\.tool_results\s*\?\? finalChoice\?\.delta\?\.tool_results/);
-  assert.match(app, /incomplete_reason[\s\S]{0,100}tool_approval_required/);
-  assert.match(app, /A Tool action is waiting for your approval/);
-  assert.match(app, /updateChatRequestStatus\(request, "awaiting_approval", "Awaiting approval"\)/);
-  assert.match(app, /onlyEventIds: liveToolEventIds/);
-});
-
 test("live approval cards require the matching Tool event and request and expose scoped decisions", () => {
   assert.match(app, /approvalRequest\.tool_event_id === event\.id/);
   assert.match(app, /approvalRequest\.request_id/);

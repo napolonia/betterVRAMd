@@ -317,7 +317,7 @@ def test_dashboard_composer_settings_rows_and_model_discovery_controls():
     assert 'id="chat-thinking-wrap"' in html
     assert html.index('id="chat-thinking-wrap"') > html.index('id="chat-form"')
     assert 'class="composer-tools-menu"' in html
-    assert 'id="chat-tools-list"' in html
+    assert "No executable tools are available yet" in html
     assert 'class="config-list"' in html
     assert html.count('class="setting-row"') >= 10
     for setting_id in (
@@ -557,7 +557,7 @@ def test_plugin_add_form_keeps_form_reference_across_async_submission():
 
     assert 'const form = event.currentTarget;' in app
     assert 'const button = form.querySelector("button[type=\'submit\']");' in app
-    assert 'const file = byId("plugin-package-file").files?.[0];' in app
+    assert 'form.querySelectorAll("input[name=\'plugin-permission\']:checked")' in app
     assert '      form.reset();' in app
     assert '      event.currentTarget.reset();' not in app
 

@@ -133,11 +133,6 @@ def _api_with_bindings(clock):
     api = object.__new__(BetterVRAMdAPI)
     api._chat_continuations = ChatContinuationStore(clock=clock)
     api._chat_continuation_bindings = {}
-    api._released_awake_holds = []
-    from types import SimpleNamespace
-    api.manager = SimpleNamespace(
-        release_model_awake_hold=api._released_awake_holds.append
-    )
     import threading
     api._chat_continuation_bindings_lock = threading.RLock()
     return api
@@ -161,40 +156,12 @@ def test_api_binding_expiry_discards_underlying_continuation():
     handle = api._chat_continuations.create(
         "conversation-a", {"messages": []}
     )
-    api._bind_chat_continuation(
-        "approval-a", "event-a", handle, awake_hold_id="tool-hold-expired"
-    )
+    api._bind_chat_continuation("approval-a", "event-a", handle)
     now[0] = 310.0
 
     assert api._take_chat_continuation("approval-a", "event-a") is None
     with pytest.raises(ChatContinuationError):
         api._chat_continuations.claim(handle, "conversation-a")
-    assert api._released_awake_holds == ["tool-hold-expired"]
-
-
-def test_denied_approval_discards_continuation_and_releases_model_hold():
-    api = _api_with_bindings(lambda: 10.0)
-    handle = api._chat_continuations.create("conversation-a", {"messages": []})
-    api._bind_chat_continuation(
-        "approval-a", "event-a", handle, awake_hold_id="tool-hold-denied"
-    )
-
-    api._discard_chat_continuation("approval-a", "event-a")
-
-    assert api._released_awake_holds == ["tool-hold-denied"]
-    with pytest.raises(ChatContinuationError):
-        api._chat_continuations.claim(handle, "conversation-a")
-
-
-def test_claiming_approval_continuation_keeps_model_hold_for_resumed_turn():
-    api = _api_with_bindings(lambda: 10.0)
-    handle = api._chat_continuations.create("conversation-a", {"messages": []})
-    api._bind_chat_continuation(
-        "approval-a", "event-a", handle, awake_hold_id="tool-hold-resume"
-    )
-
-    assert api._take_chat_continuation("approval-a", "event-a") == handle
-    assert api._released_awake_holds == []
 
 
 
