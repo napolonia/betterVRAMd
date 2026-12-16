@@ -8,7 +8,7 @@
 
 ## Purpose
 
-Define the scope, architecture, security model, user experience, and implementation boundaries for the P6 Toolbox before implementation begins.
+Define and maintain the scope, architecture, security model, user experience, and implementation boundaries for the P6 Toolbox as implementation proceeds.
 
 ## Existing foundation
 
