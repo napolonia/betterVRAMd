@@ -38,6 +38,17 @@ Implement the direct-action testing path within the isolated Toolbox Mock-test w
 - Added focused navigation/client-contract tests and a direct-invocation API contract test.
 - Updated the main P6 design reconciliation. The main design remains authoritative; this file records only Slice 45 implementation details.
 
+## Commits
+
+- API direct invocation route: `9a2496a`
+- Mock-test page markup: `135f2a0`
+- Direct action runner and approval UI: `f5924cd`
+- Mock-test styling: `bbab704`
+- Frontend contract tests: `c292b61`
+- API route contract test: `6bbbb78`
+- Main design reconciliation: `727b4de`, `0f393c2`
+- Slice record: `0e96af4`, `899a15e`
+
 ## Acceptance criteria
 
 - Mock-test is reachable as its own Toolbox subpage and does not alter Manage/Settings.
