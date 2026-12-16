@@ -640,7 +640,7 @@ class ConversationDatabase:
 
     @staticmethod
     def _message(row: sqlite3.Row) -> dict[str, Any]:
-        return {
+        message = {
             "id": row["id"],
             "conversation_id": row["conversation_id"],
             "position": row["position"],
@@ -664,12 +664,16 @@ class ConversationDatabase:
                 if "retry_context_json" in row.keys() and row["retry_context_json"] is not None
                 else None
             ),
-            "tool_protocol_messages": (
-                json.loads(row["tool_protocol_json"])
-                if "tool_protocol_json" in row.keys() and row["tool_protocol_json"] is not None
-                else []
-            ),
         }
+        protocol_json = (
+            row["tool_protocol_json"]
+            if "tool_protocol_json" in row.keys() else None
+        )
+        if protocol_json is not None:
+            protocol_messages = json.loads(protocol_json)
+            if protocol_messages:
+                message["tool_protocol_messages"] = protocol_messages
+        return message
 
     def create_conversation(
         self,
