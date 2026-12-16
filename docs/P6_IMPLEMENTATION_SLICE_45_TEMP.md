@@ -7,7 +7,7 @@
 
 ## Goal
 
-Implement the isolated Toolbox Mock-test workspace described by the approved P6 design. It must test a plugin Tool action directly, without model inference, while using the same application-owned authorization, durable event, and sandbox/runtime path as ordinary Tool calls.
+Implement the direct-action testing path within the isolated Toolbox Mock-test workspace described by the approved P6 design. It tests a plugin Tool action without model inference while using the same application-owned authorization, durable event, and sandbox/runtime path as ordinary Tool calls. Mock-model route UI is not part of this slice and remains a follow-up; this slice does not invent an additional model-testing contract.
 
 ## Behavior
 
@@ -18,7 +18,7 @@ Implement the isolated Toolbox Mock-test workspace described by the approved P6 
 - Direct invocation uses the current saved conversation as the durable event and approval scope. The direct test does not invoke a model.
 - Approval prompts offer Allow once, Remember for this chat, and Deny through the existing approval-resolution API.
 - The result panel reports the Tool event status and keeps raw event/result detail collapsed by default.
-- The Mock-test page is isolated from Manage, Settings, and ordinary chat page markup/handlers. It is refreshed when entered.
+- The direct-action test UI is isolated from Manage, Settings, and ordinary chat page markup/handlers. It is refreshed when entered. The broader mock-model route testing portion of the approved Mock-test workspace remains outstanding.
 - The direct test API validates the exact request shape, JSON-object arguments, bounded argument size, and conversation identity, then delegates to `BetterVRAMdAPI.invoke_plugin_action`.
 
 ## Security and lifecycle boundaries
