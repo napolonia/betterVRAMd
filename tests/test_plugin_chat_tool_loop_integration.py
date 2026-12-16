@@ -1003,6 +1003,7 @@ def test_demo_tool_round_trip_through_real_chat_stream_endpoint(mock_tool_chat):
             "conversation_id": conversation_id,
             "client_message_id": "slice-52-demo-endpoint",
             "conversation_content": content,
+            "priority": 2,
             "stream": True,
         }).encode("utf-8"),
         method="POST",
