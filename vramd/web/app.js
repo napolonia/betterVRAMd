@@ -801,6 +801,7 @@
   let pluginRows = [];
   let pluginToolAvailabilityRows = [];
   let pluginChatToolRows = [];
+  const pluginChatDraftSelections = new Set();
   let pluginRuntimeSnapshot = {};
   let pluginRefreshSequence = 0;
 
@@ -1855,20 +1856,25 @@
   }
 
   function renderChatTools(tools) {
-    pluginChatToolRows = Array.isArray(tools) ? tools : [];
+    const sourceRows = Array.isArray(tools) ? tools : [];
+    pluginChatToolRows = activeConversationId
+      ? sourceRows
+      : sourceRows.map((tool) => ({
+        ...tool,
+        available: pluginChatDraftSelections.has(tool.plugin_id + ":" + tool.component_id),
+      }));
     renderDirectPluginTest();
     const container = byId("chat-tools-list");
     if (!container) return;
     container.replaceChildren();
-    if (!activeConversationId) {
-      addText(container, "p", "Save this conversation before activating Tools. Global availability can be managed in Toolbox.", "muted compact");
-      return;
-    }
-    if (!Array.isArray(tools) || !tools.length) {
+    if (!pluginChatToolRows.length) {
       addText(container, "p", "No installed Tool components are available.", "muted compact");
       return;
     }
-    for (const tool of tools) {
+    if (!activeConversationId) {
+      addText(container, "p", "Selections are kept as a draft and saved to this conversation when it is first created. Global availability is unchanged.", "muted compact");
+    }
+    for (const tool of pluginChatToolRows) {
       const card = document.createElement("article");
       card.className = "plugin-card chat-tool-toggle-card";
       const label = document.createElement("label");
@@ -1879,6 +1885,13 @@
       toggle.disabled = tool.global_enabled !== true || tool.dependencies_ready === false;
       toggle.addEventListener("change", async () => {
         toggle.disabled = true;
+        const draftKey = tool.plugin_id + ":" + tool.component_id;
+        if (!activeConversationId) {
+          if (toggle.checked) pluginChatDraftSelections.add(draftKey);
+          else pluginChatDraftSelections.delete(draftKey);
+          renderChatTools(pluginToolAvailabilityRows);
+          return;
+        }
         try {
           await api("/v1/plugins/tools/availability", {
             method:"POST",
@@ -1911,7 +1924,7 @@
     const container = byId("chat-tools-list");
     if (!container) return;
     if (!activeConversationId) {
-      renderChatTools([]);
+      renderChatTools(pluginToolAvailabilityRows);
       return;
     }
     try {
@@ -1953,7 +1966,7 @@
       status.textContent = pluginList.length + " installed plugin(s), "
         + (tools.data || []).length + " Tool component(s)"
         + (orphanCount ? ", " + orphanCount + " orphan package(s) requiring attention." : ".");
-      if (activeConversationId) await refreshChatTools();
+      await refreshChatTools();
     } catch (error) {
       if (sequence !== pluginRefreshSequence) return;
       status.textContent = "Toolbox refresh failed: " + formatError(error);
@@ -4228,6 +4241,7 @@
     conversationImageAttachments.clear();
     renderImageContextPicker();
     activeConversationId = null;
+    pluginChatDraftSelections.clear();
     activeConversationTitle = null;
     activeConversationHasBackup = false;
     updateChatHeader();
@@ -5705,6 +5719,21 @@
     });
     activeConversationId = result.data.id;
     activeConversationHasBackup = false;
+    for (const selection of pluginChatDraftSelections) {
+      const separator = selection.indexOf(":");
+      const pluginId = selection.slice(0, separator);
+      const componentId = selection.slice(separator + 1);
+      await api("/v1/plugins/tools/availability", {
+        method:"POST",
+        body:JSON.stringify({
+          plugin_id:pluginId,
+          component_id:componentId,
+          conversation_id:activeConversationId,
+          active:true,
+        }),
+      });
+    }
+    pluginChatDraftSelections.clear();
     activeConversationTitle = title;
     updateChatHeader();
     replaceWebNavigationState("chat");
