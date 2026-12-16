@@ -4563,6 +4563,54 @@ class BetterVRAMdAPI:
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _post(self, path: str, payload: dict[str, Any]) -> Any:
+                if path == "/v1/plugins/actions/invoke":
+                    required = {"conversation_id", "plugin_id", "component_id", "action_id", "arguments"}
+                    if set(payload) != required:
+                        raise ApiRequestError(
+                            400,
+                            "Direct plugin invocation requires conversation_id, plugin_id, component_id, action_id, and arguments.",
+                        )
+                    conversation_id = payload.get("conversation_id")
+                    identities = (
+                        payload.get("plugin_id"),
+                        payload.get("component_id"),
+                        payload.get("action_id"),
+                    )
+                    arguments = payload.get("arguments")
+                    if (
+                        not isinstance(conversation_id, str) or not conversation_id.strip()
+                        or any(not isinstance(value, str) or not value for value in identities)
+                        or not isinstance(arguments, dict)
+                    ):
+                        raise ApiRequestError(400, "Direct plugin invocation contains invalid fields.")
+                    try:
+                        encoded_arguments = json.dumps(
+                            arguments, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+                        ).encode("utf-8")
+                    except (TypeError, ValueError, UnicodeError) as exc:
+                        raise ApiRequestError(400, "Action arguments must be valid JSON data.") from exc
+                    if len(encoded_arguments) > 256 * 1024:
+                        raise ApiRequestError(413, "Action arguments exceed the 256 KiB limit.")
+                    database = getattr(owner.manager, "conversation_database", None)
+                    if database is None:
+                        raise ApiRequestError(409, "Conversation storage is unavailable.", "tool_event_storage_unavailable")
+                    try:
+                        database.get_conversation(conversation_id)
+                        context = ActionExecutionContext("chat", conversation_id, True, True)
+                        outcome = owner.invoke_plugin_action(
+                            identities[0], identities[1], identities[2], arguments, context,
+                        )
+                    except ConversationNotFoundError as exc:
+                        raise ApiRequestError(404, "Conversation not found.") from exc
+                    except PluginRuntimeServiceError as exc:
+                        raise ApiRequestError(409, str(exc), exc.code) from exc
+                    except ActionAuthorizationError as exc:
+                        status = 404 if exc.code in {
+                            "plugin_manifest_unavailable", "unknown_plugin_component", "unknown_plugin_action",
+                            "action_context_not_found",
+                        } else 409
+                        raise ApiRequestError(status, str(exc), exc.code) from exc
+                    return {"data": outcome}
                 if path == "/v1/plugins/tools/availability":
                     allowed = {"plugin_id", "component_id", "enabled", "conversation_id", "active"}
                     if set(payload) - allowed or not {"plugin_id", "component_id"}.issubset(payload):
