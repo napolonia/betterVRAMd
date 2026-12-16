@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 38: Model-Agnostic Inference Tool-Protocol Contract
 
-**Status:** In progress; capability gate, adapter fixtures, production adapter selection, and first adapter validation user-validated; continuation hardening tests pending  
+**Status:** Inference contract implementation and focused regression suites user-validated; final source-reference audit, ordinary-chat regression confirmation, and real-model acceptance remain outstanding  
 **Branch:** `vmm-sleep-wake`  
 **Predecessors:** Slices 30–37 and the approved P6 inference-protocol architecture baseline  
 **Design reference:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`, especially “Reference implementation review — 2026-12-16”
@@ -122,7 +122,7 @@ Committed after the focused capability-gate tests passed:
 
 These are fixture adapters proving the registry contract, not production support for Anthropic or another backend. The new registry is not yet connected to the live llama.cpp path, as required by the slice non-goal. The dormant `tool_protocols.py` Qwen helper remains scheduled for removal/replacement after its references are audited.
 
-**User validation — 2026-12-16:** `tests/test_tool_protocol_adapters.py` — initial generic-registry suite **6 passed**, then production-adapter suite **13 passed** after two assertion/diagnostic corrections; `tests/test_inference_tool_calls.py` — **15 passed**; `tests/test_llama_cpp_chat.py` — **41 passed**. The production-adapter result is the latest user validation. Further continuation-hardening and adversarial-payload tests added after that result are awaiting user execution.
+**User validation — 2026-12-16:** `tests/test_tool_protocol_adapters.py` — initial generic-registry suite **6 passed**, then production-adapter suite **13 passed** after two assertion/diagnostic corrections; `tests/test_inference_tool_calls.py` — **15 passed**; `tests/test_llama_cpp_chat.py` — **41 passed**. The production adapter, continuation-history checks, and adversarial-payload regression cases are now user-validated. Latest focused results: adapter contract **19/19**, llama.cpp chat **43/43**, common inference Tool calls **15/15**.
 
 ## Initial source-audit findings — 2026-12-16
 
@@ -144,14 +144,15 @@ These findings are an audit baseline, not a claim that the current branch has ve
 - Continuation validation now distinguishes missing results from duplicate results, while still rejecting uncorrelated/unsolicited result IDs. This gives precise fail-closed diagnostics.
 - Corrective commits: `89aaea6` and `ed46744`. Re-run focused adapter tests before marking this increment validated.
 
-### Continuation-history and adversarial-payload hardening — implementation committed, validation pending
+### Continuation-history and adversarial-payload hardening — user-validated
 
 - Follow-up user validation exposed two defects in the newly added hardening tests: the history gate only activated for assistant Tool-call messages (so orphan `role=tool` entries bypassed it), and oversized arguments were rejected by a generic incomplete/oversized diagnostic before reaching the bounded-JSON parser.
 - Fixed the history detector to activate for either assistant Tool-call batches or Tool-result messages, ensuring orphan results are rejected by the existing ordered-history validator before inference.
 - Split oversized argument-size validation from the generic field validation and now report the specific oversized-arguments diagnostic.
-- Updated the corresponding regression expectations. Commits: `b7cf0f0`, `5dfb22c`, `288745c`. Awaiting user rerun of the two previously failing suites.
+- Updated the corresponding regression expectations. Commits: `b7cf0f0`, `5dfb22c`, `288745c`.
+- User validation on 2026-12-16: `tests/test_tool_protocol_adapters.py` **19 passed in 0.05s**; `tests/test_llama_cpp_chat.py` **43 passed in 0.18s**. `tests/test_inference_tool_calls.py` had already passed **15/15** in the preceding validation round.
 
-### Production OpenAI protocol adapter increment — implementation committed, validation pending
+### Production OpenAI protocol adapter increment — implementation committed and user-validated
 
 - Added `OpenAIChatCompletionsAdapter` for the verified `openai_chat_completions_v1` format on the `llama.cpp` backend. It normalizes only structured `tool_calls` fields into `InferenceToolCall`; prose and JSON-looking content are not parsed.
 - Added a production default registry containing only implemented adapters. The live llama.cpp path now constructs a verified capability record from backend identity, protocol identifier, and a SHA-256 identity of the active chat-template text, then selects the adapter through the registry. Model-family identity is not consulted.
