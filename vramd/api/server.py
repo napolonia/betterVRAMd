@@ -3381,18 +3381,6 @@ class BetterVRAMdAPI:
                 def request_started(request_id: int) -> None:
                     previous_request_id = state["request_id"]
                     state["request_id"] = request_id
-                    if (
-                        not turn_lease["acquired"]
-                        and response_model != _DEMO_MODEL_NAME
-                        and tool_catalog is not None
-                        and tool_catalog.definitions
-                    ):
-                        acquire_lease = getattr(
-                            owner.manager, "acquire_model_turn_lease", None
-                        )
-                        if callable(acquire_lease):
-                            acquire_lease(response_model)
-                            turn_lease["acquired"] = True
                     if conversation_turn is not None:
                         owner._link_persistent_conversation_request(
                             conversation_turn, request_id
@@ -3549,6 +3537,18 @@ class BetterVRAMdAPI:
                         run_options["on_token"] = emit_token
                         run_options["prompt"] = prompt
                     run_options["on_request_started"] = request_started
+                    if (
+                        queued_execution
+                        and response_model != _DEMO_MODEL_NAME
+                        and tool_catalog is not None
+                        and tool_catalog.definitions
+                    ):
+                        acquire_lease = getattr(
+                            owner.manager, "acquire_model_turn_lease", None
+                        )
+                        if callable(acquire_lease):
+                            acquire_lease(response_model)
+                            turn_lease["acquired"] = True
 
                     def submit_retry(on_submitted: Any, on_progress: Any) -> Any:
                         def register_retry(submitted: Any) -> None:
