@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 36: Resume Chat After Tool Approval
 
-**Status:** Implementation complete; focused validation passed; source review complete; positive end-to-end continuation validation pending  
+**Status:** Implementation complete; focused validation passed; source review complete; deterministic HTTP/SSE continuation validation passed  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 35 Approval-Gated Tool Continuation
 
@@ -68,11 +68,13 @@ Confirmed:
 
 No source-level security or state-ownership defect was confirmed during this review.
 
-### Remaining validation gap
+### Validation closeout
 
-The API test suite now includes a deterministic positive HTTP/SSE continuation test. It creates a persisted user turn and completed approved Tool event, claims a server-owned continuation, submits the reconstructed messages through the scheduler-backed stream path, verifies the final SSE answer, confirms the new request is linked to the original user message, and checks that the continuation handle cannot be replayed. The test uses a controlled scheduler event publisher and does not load a model. Local execution of this new test is still pending.
+The deterministic positive HTTP/SSE continuation test was run locally and passed (**1 passed, 196 deselected**). It creates a persisted user turn and completed approved Tool event, claims a server-owned continuation, submits the reconstructed messages through the scheduler-backed stream path, verifies the final SSE answer, confirms the new request is linked to the original user message, and checks that the continuation handle cannot be replayed. The test uses a controlled scheduler event publisher and does not load a model.
 
-Next, run the focused positive integration test locally and correct any test or implementation defects it exposes. Then perform one real-model runtime check when the model-driven Tool-call path is ready. The real Qwen Tool-call format issue remains tracked separately in Slice 38.
+The test parser was corrected to ignore SSE metadata events without choices and collect streamed content from all available choices. This was a test assertion/parsing correction; no production streaming behavior was changed by that follow-up.
+
+Slice 36's deterministic continuation acceptance gap is closed. A live-model approval → resume → streamed-answer check remains a separate runtime acceptance item for the model-driven Tool path. The real Qwen Tool-call format issue remains tracked separately in Slice 38.
 
 ## Implementation approach
 
