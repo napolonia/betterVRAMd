@@ -1659,6 +1659,7 @@
   function toolCallingStatusText(model) {
     const status = model?.tool_calling_status;
     if (status === "verified") return "Structured Tool calls verified in this runtime";
+    if (status === "adapter_available") return "Model-specific Tool-call adapter available; runtime not yet verified";
     if (status === "supported") return "Structured Tool calls supported";
     if (status === "limited") return "Tool-call parser available; template lacks native Tool descriptions";
     if (status === "unsupported") return "Structured Tool calls unsupported";
