@@ -673,7 +673,12 @@
             <h3>Toolbox settings</h3>
             <p class="muted compact">Global availability and defaults are managed here, separately from the Tools selected in each chat.</p>
           </div>
-          <p class="muted compact">Settings controls are not implemented in this navigation slice.</p>
+          <div class="toolbox-settings-toolbar">
+            <p id="toolbox-settings-status" class="muted compact" role="status">Loading global Tool availability…</p>
+            <button id="toolbox-settings-refresh" class="button secondary compact-button" type="button">Refresh</button>
+          </div>
+          <p class="muted compact">These switches control whether each installed Tool can be selected in any chat. They do not automatically activate a Tool in a conversation.</p>
+          <div id="toolbox-global-tool-list" class="toolbox-plugin-list" aria-live="polite"></div>
         </section>
         <section id="toolbox-mock-test" class="tools-subview" data-toolbox-subview="toolbox-mock-test" hidden>
           <div class="tools-subview-intro">
