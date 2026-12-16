@@ -230,3 +230,9 @@ Pixel-level layouts and detailed visual states are explicitly open in the main d
 - User reran the integration file after the history-correlation correction: **6 passed, 1 failed**. The multi-round fake manager correctly retained prior Tool calls/results in history, but its final-response branch treated the two accumulated outcomes as a same-round batch. The production loop correctly supplied the full history; the fake-model expectation was wrong.
 - Updated the fake manager so the multi-round scenario emits its second structured call after round one, then bases its final text answer on the latest round's outcome. The separate same-round batch scenario retains its batch summary behavior. Production code unchanged.
 - **Validation pending:** rerun the integration file after commit `6cf4116`.
+
+
+### 2026-12-16: User validation of multi-round mock-runtime integration
+
+- User reran `tests/test_plugin_chat_tool_loop_integration.py` after commit `6cf4116`: **7 passed in 20.39s**.
+- This validates the assembled fake-model application Tool loop across separate rounds: first-round Echo execution, second-round controlled failure, retained/correlated ordered history, fresh dispatch requests, durable event ordering, and the final response. This remains deterministic fake-model + actual mock plugin runtime coverage, not real-model/backend compatibility evidence.
