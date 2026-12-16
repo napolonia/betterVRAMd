@@ -2070,6 +2070,29 @@ footer { max-width: 1160px; margin: 0 auto; }
 }
 
 
+.chat-approval-review {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border, rgba(148, 163, 184, .22));
+}
+.chat-approval-review h4 { margin: 0 0 6px; font-size: 12px; }
+.chat-approval-review-list { display: grid; gap: 7px; margin-top: 8px; }
+.chat-approval-review-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px;
+  border: 1px solid var(--border, rgba(148, 163, 184, .22));
+  border-radius: 8px;
+}
+.chat-approval-review-identity { display: grid; gap: 2px; min-width: 0; }
+.chat-approval-review-identity strong { font-size: 11px; overflow-wrap: anywhere; }
+.chat-approval-review-identity small,
+.chat-approval-review-scope { color: var(--muted, #94a3b8); font-size: 10px; overflow-wrap: anywhere; }
+.chat-approval-review-scope { grid-column: 1; }
+.chat-approval-review-item button { grid-column: 2; grid-row: 1 / span 2; }
+
 /* Conversation Tool activity and approval cards */
 .chat-tool-event {
   margin: 8px 0 14px 28px;
