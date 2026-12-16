@@ -112,8 +112,11 @@ test("Mock-test is an isolated direct action runner using the trusted invocation
   assert.doesNotMatch(app, /tool\?\.global_enabled === true/);
   assert.doesNotMatch(app, /tool\?\.dependencies_ready === true/);
   assert.doesNotMatch(app, /tool\?\.available === true/);
+  assert.doesNotMatch(app, /activeConversationId/);
+  assert.doesNotMatch(app, /conversation_id:\s*activeConversationId/);
   assert.match(app, /process\?\.state === "running"/);
   assert.match(server, /require_availability=False/);
+  assert.match(server, /_MOCK_TEST_CONVERSATION_ID/);
   assert.match(app, /selectedToolboxView === "toolbox-mock-test"\) void refreshToolboxMockTest\(\)/);
   assert.match(server, /if path == "\/v1\/plugins\/actions\/invoke":/);
   assert.match(server, /owner\.invoke_plugin_action\(/);
