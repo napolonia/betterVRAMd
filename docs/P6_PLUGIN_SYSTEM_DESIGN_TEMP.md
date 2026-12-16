@@ -356,6 +356,17 @@ Implications for betterVRAMd:
 - Preserve the application-owned loop: llama.cpp returns structured calls; betterVRAMd validates the exact request catalogue, authorizes and executes through the trusted plugin path, then sends the correlated assistant call and Tool result back through the same backend/template.
 - Do not move plugin execution or approval decisions into the inference worker.
 
+### 2026-12-16 real-model acceptance audit
+
+- The final chat-stream API places `tool_results` directly on `choices[0]`. The WebUI previously read `choices[0].delta.tool_results`, so it failed to associate approval request IDs with durable `awaiting_approval` events and rendered those events read-only. Slice 59 corrects the client lookup and adds a source-contract regression. No authorization or approval policy changed.
+- The llama.cpp adapter previously accepted `supports_tools=true` when `supports_tool_calls` was unknown. The protocol gate now requires both flags to be explicitly true and a non-empty active chat template. This aligns the implementation with the fail-closed capability contract.
+- The current backend sends OpenAI-style `tools` and `tool_choice: auto` to llama.cpp's chat-completions endpoint. It also renders the same definitions through `/apply-template` for token accounting and DEBUG prompt inspection. DEBUG response records distinguish ordinary `content` from the backend's structured `tool_calls` and the adapter's normalized calls.
+- LM Studio and vLLM both demonstrate that the model's output format and the server's parser must agree. LM Studio returns unparseable generated calls as ordinary `message.content`; vLLM requires a matching parser and, where needed, a compatible template. llama.cpp similarly uses native or Generic chat-format handlers and can leave generated Tool syntax in content when chat parsing is disabled or not recognized.
+- JSON arguments are normal within a structured Tool call. JSON appearing only as ordinary assistant content is not a Tool invocation. betterVRAMd must not execute it through a generic text/JSON heuristic.
+- Still unverified: the exact active GGUF template and llama.cpp chat-format handler used by the user's real model, and whether the model's generated Tool syntax is returned as structured `tool_calls` or ordinary content. Slice 59 records the required DEBUG evidence and real-model acceptance steps. Do not mark real-model compatibility complete until structured call parsing and approval/resumption are validated end-to-end.
+
+Slice 59 implementation record: `docs/P6_IMPLEMENTATION_SLICE_59_TEMP.md`.
+
 ### Revised betterVRAMd boundary
 
 The design is now explicitly divided into four independent responsibilities:
