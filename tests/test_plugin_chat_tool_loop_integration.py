@@ -63,19 +63,18 @@ class DeterministicFakeModelManager:
         messages = kwargs["messages"]
         tool_messages = [item for item in messages if item.get("role") == "tool"]
         if tool_messages:
-            assistant_call = next(
-                item for item in reversed(messages)
-                if item.get("role") == "assistant" and item.get("tool_calls")
-            )
-            calls = assistant_call["tool_calls"]
-            assert [item["tool_call_id"] for item in tool_messages] == [
-                item["id"] for item in calls
-            ]
-            outcomes = [json.loads(item["content"]) for item in tool_messages]
             assistant_turns = [
                 item for item in messages
                 if item.get("role") == "assistant" and item.get("tool_calls")
             ]
+            calls = [
+                call for assistant_turn in assistant_turns
+                for call in assistant_turn["tool_calls"]
+            ]
+            assert [item["tool_call_id"] for item in tool_messages] == [
+                item["id"] for item in calls
+            ]
+            outcomes = [json.loads(item["content"]) for item in tool_messages]
             if self.action_id == "multi_round" and len(assistant_turns) == 1:
                 failure = next(
                     item for item in kwargs.get("tools") or ()
