@@ -49,6 +49,7 @@ class DeterministicFakeModelManager:
         self.requests = []
         self._request_id = 100
         self.sleep_calls = []
+        self.action_id = "echo"
 
     def submit_request(self, **kwargs):
         self._request_id += 1
@@ -89,10 +90,19 @@ class DeterministicFakeModelManager:
             selected = next(
                 item for item in definitions
                 if item["function"]["description"].startswith(
-                    "Echo test input:"
+                    "Echo test input:" if self.action_id == "echo"
+                    else "Return a controlled test failure:"
                 )
             )
             function = selected["function"]
+            arguments = (
+                {
+                    "message": "hello from deterministic fake model",
+                    "label": "slice-39",
+                }
+                if self.action_id == "echo"
+                else {"reason": "exercise controlled failure"}
+            )
             result = InferenceResult(
                 text="",
                 prompt_tokens=5,
@@ -102,10 +112,7 @@ class DeterministicFakeModelManager:
                     InferenceToolCall(
                         id="fake-call-1",
                         name=function["name"],
-                        arguments={
-                            "message": "hello from deterministic fake model",
-                            "label": "slice-39",
-                        },
+                        arguments=arguments,
                     ),
                 ),
             )
@@ -232,6 +239,7 @@ def test_fake_model_round_trip_uses_trusted_mock_tool_runtime(
 ):
     api, manager, conversation = mock_tool_chat
     conversation_id = conversation["id"]
+    manager.action_id = action_id
     _remember_mock_action(api, conversation_id, action_id)
 
     initial_catalog = api._build_chat_tool_catalog(conversation_id)
