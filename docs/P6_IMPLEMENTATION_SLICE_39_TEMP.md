@@ -159,3 +159,10 @@ Pixel-level layouts and detailed visual states are explicitly open in the main d
 - User ran `tests/test_plugin_chat_tool_loop_integration.py`: **4 passed**. This validates Echo success, controlled failure, approval pause/resume of the same turn, and denial/cancellation through the actual mock plugin runtime and durable event path.
 - Added a single-use continuation replay assertion to the approval-resume scenario. After the opaque handle is successfully claimed, a second claim must raise `ChatContinuationError`; durable completion of the Tool event does not make the continuation replayable.
 - **Validation pending:** rerun the integration test after this additional assertion. The preceding 4-pass result applies to the prior test revision.
+
+
+### 2026-12-16: Single-use continuation replay check validated
+
+- User reran `tests/test_plugin_chat_tool_loop_integration.py` after the replay assertion was added: **4 passed**.
+- The approval-resume integration now confirms the continuation handle can be claimed once and a second claim raises `ChatContinuationError`, while the underlying Tool event remains durably completed.
+- **Validation status:** the current integration test revision is user-confirmed green.
