@@ -1,54 +1,66 @@
 # betterVRAMd P6 Implementation Slice 48: Chat Approval Review and Revocation
 
-**Status:** Planned; implementation not started  
+**Status:** Implemented; focused user validation pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessors:** Slices 26–29 (authorization and durable Tool events), 35–36 (approval resolution and chat continuation), 42 (chat Tools selector), 46 (standalone Mock-test scope)  
 **Design authority:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
 
 ## Objective
 
-Complete the user-facing management of remembered action approvals for a conversation. The backend already exposes chat-scoped approval listing and exact-scope revocation. The chat UI currently renders Tool event cards and Allow once / Always allow in this chat / Deny decisions, but does not expose a way to review and revoke remembered approvals.
+Complete the user-facing management of remembered action approvals for a conversation. The backend already exposes chat-scoped approval listing and exact-scope revocation. The chat UI already renders Tool event cards and pending approval decisions, but did not expose a way to review and revoke remembered approvals.
 
-This slice closes that gap without redesigning the existing Tool event renderer or changing authorization semantics.
+## Implementation
 
-## Existing behavior to preserve
+- Added a remembered-approval section to Chat Configure → Tools.
+- Saved chats load approvals from `GET /v1/plugins/approvals?scope_type=chat&scope_id=<conversation_id>`.
+- Each entry displays the action, plugin/component identity, and an explicit chat-only scope label.
+- Revoke submits the exact plugin/component/action identity with `scope_type=chat` and the active conversation ID to the existing revoke API.
+- The list refreshes after revocation and handles loading, empty, and error states.
+- Unsaved New Chat displays an explanation and does not create a conversation just to hold approvals.
+- The UI is tied to the active conversation. A response for a chat that is no longer selected is discarded.
+- No backend authorization semantics or approval-store behavior changed. The standalone Mock-test scope is not included in this chat-scoped listing.
 
-- Tool events are rendered in conversation order and remain first-class conversation activity.
-- Arguments, results, and errors stay collapsed by default.
-- Approval cards identify the action and expose Allow once, Always allow in this chat, and Deny.
-- Allow once and Remember resolve the exact pending request/event pair; approved chat turns resume through the existing single-use continuation endpoint.
-- Deny cancels the exact event and does not resume model inference.
-- Remembered approvals are scoped to the current chat. They are never global.
-- The standalone Mock-test workspace keeps its separate approval scope and must not appear in chat approval review.
-- Revocation removes only the exact plugin/component/action approval for the selected chat.
+## Files changed
 
-## Scope
+- `vramd/web/index.html`: remembered approval review surface in Chat Configure → Tools.
+- `vramd/web/app.js`: chat-scoped approval loading, rendering, and exact-scope revocation.
+- `vramd/web/style.css`: compact approval review list styling.
+- `tests/test_toolbox_navigation.js`: focused source-contract coverage for the review surface, chat scope, revoke endpoint, and unsaved-chat state.
 
-1. Add an approval-review surface reachable from the existing chat Tools control or its Configure area, using the existing chat context.
-2. Load remembered approvals from `GET /v1/plugins/approvals?scope_type=chat&scope_id=<conversation_id>`.
-3. Display each approval with plugin, component, action, and chat-only scope.
-4. Add a revoke action that submits the exact identity to `POST /v1/plugins/approvals/revoke`.
-5. Refresh the list after revocation and handle empty, loading, and API-error states.
-6. Keep the surface unavailable for unsaved New Chat until a conversation exists; do not create a conversation just to hold approvals.
-7. Add focused frontend/API tests for listing, exact-scope revocation, empty state, and isolation between two chats.
+## Implementation commits
 
-## Explicit non-goals
-
-- No changes to the authorization store, permission fingerprinting, or remembered-approval semantics unless a test reveals a concrete defect.
-- No global approvals or Toolbox-wide approval settings.
-- No agent approval UI.
-- No change to Tool event rendering, action dispatch, model continuation, or Mock-test behavior.
-- No new permission prompt types and no broad visual redesign.
-
-## Acceptance
-
-- [ ] A saved chat can list its remembered approvals.
-- [ ] Revoking one entry removes only that exact action approval in that chat.
-- [ ] Another chat's approval remains unaffected.
-- [ ] The standalone Mock-test approval scope is not listed.
-- [ ] Empty and error states are understandable.
-- [ ] Existing Tool event and approval continuation tests remain green.
+- HTML: `7983486bdd6307130c7090bbe39c289638744a4c`
+- JS: `8d017a3fd2d0cb49fc983c202bbcf62848f8936e`
+- CSS: `152d6c3fdaf0a62808b4293d4427f80f8f0a4f4f`
+- Frontend test: `b3a44645deb5df5a03c9af096ffc26de44667ab0`
 
 ## Validation
 
-Focused commands will be recorded after implementation. User validation remains separate from automated implementation tests.
+Automated and interactive user validation pending.
+
+Focused commands:
+
+```bash
+{
+  git pull
+  node --test tests/test_toolbox_navigation.js
+  node --check vramd/web/app.js
+} | wl-copy
+```
+
+Interactive acceptance:
+1. In a saved chat, open Configure → Tools.
+2. Confirm remembered approvals for that chat are listed with a chat-only scope label.
+3. Revoke one approval and confirm it disappears.
+4. Switch to another chat and confirm its approvals are unchanged.
+5. In a chat with no remembered approvals, confirm the empty state.
+6. In New Chat, confirm the review section explains that a saved conversation is required.
+7. Confirm Mock-test approvals do not appear in chat approval review.
+8. Confirm Tool event cards and Allow once / Always allow in this chat / Deny continuation behavior remain unchanged.
+
+## Explicit non-goals
+
+- No global approvals or Toolbox-wide approval settings.
+- No agent approval UI.
+- No changes to permission fingerprints, authorization semantics, Tool dispatch, model continuation, or Mock-test behavior.
+- No broad visual redesign.
