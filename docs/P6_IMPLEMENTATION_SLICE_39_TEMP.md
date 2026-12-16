@@ -122,6 +122,12 @@ Pixel-level layouts and detailed visual states are explicitly open in the main d
 
 ## Implementation record
 
+### 2026-12-16: Retry compatibility regression found by focused validation
+
+- User validation of the current Slice 39 test batch reported 96 passed and one failure: a legacy `SimpleNamespace` retry fixture did not define the newer optional `structured_messages` attribute.
+- Fixed `VRAMdManager.retry_request` to treat `structured_messages` as optional via `getattr`, retaining the existing fallback to legacy `messages`. This is a compatibility correction, not a change to Tool snapshot replacement semantics.
+- **Validation status:** fix committed; targeted rerun pending.
+
 ### 2026-12-16: Repair the live scheduler-to-backend Tool-definition handoff
 
 - Source audit found a concrete blocker in `VRAMdManager.execute_next`: the scheduler persisted validated `request.tools`, but the manager explicitly omitted them from backend `generate_messages` options. This meant a real scheduled chat could never deliver the application-owned Tool definitions to the Slice 38 adapter.
