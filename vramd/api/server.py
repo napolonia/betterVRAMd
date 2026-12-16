@@ -113,6 +113,62 @@ def _next_demo_request_id() -> int:
         return _DEMO_REQUEST_ID
 
 
+def _demo_schema_value(schema: dict[str, Any], prompt: str, key: str = "") -> Any:
+    choices = schema.get("enum")
+    if isinstance(choices, list) and choices:
+        return choices[0]
+    if "const" in schema:
+        return schema["const"]
+    kind = schema.get("type", "string")
+    if isinstance(kind, list):
+        kind = next((item for item in kind if item != "null"), "string")
+    lowered = key.lower()
+    if kind == "object":
+        properties = schema.get("properties")
+        properties = properties if isinstance(properties, dict) else {}
+        required = schema.get("required", [])
+        if not isinstance(required, list):
+            required = []
+        return {
+            name: _demo_schema_value(
+                properties.get(name, {}) if isinstance(properties.get(name, {}), dict) else {},
+                prompt,
+                str(name),
+            )
+            for name in required
+            if isinstance(name, str)
+        }
+    if kind == "array":
+        items = schema.get("items")
+        item_schema = items if isinstance(items, dict) else {"type": "string"}
+        minimum = schema.get("minItems", 0)
+        count = minimum if isinstance(minimum, int) and not isinstance(minimum, bool) else 0
+        return [
+            _demo_schema_value(item_schema, prompt, key)
+            for _ in range(min(3, max(0, count)))
+        ]
+    if kind == "integer":
+        minimum = schema.get("minimum", 1)
+        return minimum if isinstance(minimum, int) and not isinstance(minimum, bool) else 1
+    if kind == "number":
+        minimum = schema.get("minimum", 1)
+        return minimum if isinstance(minimum, (int, float)) and not isinstance(minimum, bool) else 1.0
+    if kind == "boolean":
+        return True
+    if any(part in lowered for part in ("message", "text", "content", "query", "prompt")):
+        value = prompt.strip() or "Hello from the betterVRAMd Demo Model."
+    elif any(part in lowered for part in ("label", "tag")):
+        value = "demo"
+    elif "reason" in lowered:
+        value = "Demo Model requested a controlled test failure."
+    else:
+        value = "demo"
+    minimum = schema.get("minLength", 0)
+    if isinstance(minimum, int) and not isinstance(minimum, bool) and minimum > len(value):
+        value += "x" * min(128, minimum - len(value))
+    return value
+
+
 def _demo_tool_arguments(function: dict[str, Any], prompt: str) -> dict[str, Any]:
     parameters = function.get("parameters")
     if not isinstance(parameters, dict):
@@ -122,39 +178,15 @@ def _demo_tool_arguments(function: dict[str, Any], prompt: str) -> dict[str, Any
     required = parameters.get("required", [])
     if not isinstance(required, list):
         required = []
-    arguments: dict[str, Any] = {}
-    for key in required:
-        if not isinstance(key, str):
-            continue
-        schema = properties.get(key)
-        schema = schema if isinstance(schema, dict) else {}
-        choices = schema.get("enum")
-        if isinstance(choices, list) and choices:
-            value = choices[0]
-        else:
-            kind = schema.get("type", "string")
-            lowered = key.lower()
-            if kind == "integer":
-                value = 1
-            elif kind == "number":
-                value = 1.0
-            elif kind == "boolean":
-                value = True
-            elif kind == "array":
-                value = []
-            elif kind == "object":
-                value = {}
-            elif any(part in lowered for part in ("message", "text", "content", "query", "prompt")):
-                value = prompt.strip() or "Hello from the betterVRAMd Demo Model."
-            elif any(part in lowered for part in ("label", "tag")):
-                value = "demo"
-            elif "reason" in lowered:
-                value = "Demo Model requested a controlled test failure."
-            else:
-                value = "demo"
-        arguments[key] = value
-    return arguments
-
+    return {
+        key: _demo_schema_value(
+            properties.get(key, {}) if isinstance(properties.get(key, {}), dict) else {},
+            prompt,
+            key,
+        )
+        for key in required
+        if isinstance(key, str)
+    }
 
 def _demo_inference_result(
     messages: list[dict[str, Any]],
