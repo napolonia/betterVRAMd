@@ -27,7 +27,10 @@ test("Toolbox has three distinct page shells and defaults to Manage", () => {
   assert.match(app, /const selectedToolboxView = toolboxViews\.includes\(selectedAnchor\) \? selectedAnchor : "toolbox-manage"/);
 });
 
-test("legacy catalog handlers retain their required DOM identities", () => {
+test("legacy catalog handlers retain their required DOM identities inside a hidden wrapper", () => {
+  const legacyStart = html.indexOf('<div id="toolbox-legacy-catalog" hidden aria-hidden="true">');
+  const legacyEnd = html.indexOf('<section id="view-terminal"', legacyStart);
+  assert.ok(legacyStart >= 0 && legacyEnd > legacyStart, "legacy catalog wrapper is bounded");
   for (const id of [
     "tools-discover",
     "tools-registry",
@@ -38,17 +41,17 @@ test("legacy catalog handlers retain their required DOM identities", () => {
     "plugins-status",
     "plugins-refresh",
   ]) {
-    assert.match(html, new RegExp(`id="${id}"`), `missing legacy element #${id}`);
+    const position = html.indexOf('id="' + id + '"');
+    assert.ok(position > legacyStart && position < legacyEnd, "#" + id + " remains inside the hidden legacy wrapper");
   }
-  assert.match(html, /id="toolbox-legacy-catalog" hidden/);
 });
 
-test("Toolbox route activation updates its visible shell and title", () => {
+test("Toolbox route activation updates its visible shell, title, active state, and browser history", () => {
   assert.match(app, /const toolboxViews = \["toolbox-manage", "toolbox-settings", "toolbox-mock-test"\]/);
   assert.match(app, /panel\.hidden = panel\.dataset\.toolboxSubview !== selectedToolboxView/);
   assert.match(app, /"toolbox-manage": "Manage"/);
   assert.match(app, /"toolbox-settings": "Settings"/);
   assert.match(app, /"toolbox-mock-test": "Mock-test"/);
-  assert.match(app, /window\\.addEventListener\\("popstate"/);
-  assert.match(app, /button\\.setAttribute\\("aria-current", "page"\\)/);
+  assert.match(app, /window\.addEventListener\("popstate"/);
+  assert.match(app, /button\.setAttribute\("aria-current", "page"\)/);
 });
