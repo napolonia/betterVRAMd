@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 38: Operational Plugin Toolbox
 
-**Status:** Draft-chat Tool activation implemented; llama.cpp Jinja/native Tool parsing enabled; focused runtime validation pending  
+**Status:** Draft-chat Tool activation implemented; `--jinja` enabled; live model Tool-call validation still failing  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 37, Chat Tool Activity and Approval UI
 
@@ -65,9 +65,9 @@ Slice 37 already provides chat activity rendering, approval controls, and contin
 ### Remaining problems
 
 1. **Model-facing Tool behaviour:** The first reproduction used Qwen2.5-Coder 3B. It received Tool schemas and rendered a Qwen-style `<tool_call>` instruction, but returned Markdown-fenced JSON in ordinary assistant content and no structured `tool_calls`. The application correctly did not execute it. Qwen is a diagnostic sample, not a supported-model restriction or a model-specific design target.
-2. **Worker launch configuration:** Root cause found: `LlamaCppBackend.build_command()` did not pass llama.cpp's `--jinja` flag. llama.cpp documents server-side native/generic function-calling support as requiring `--jinja`. The worker now starts with `--jinja`, enabling llama.cpp's template-aware Tool-call handling. This is a general backend setting, not a Qwen-specific workaround.
+2. **Worker launch configuration:** Root cause found: `LlamaCppBackend.build_command()` did not pass llama.cpp's `--jinja` flag. llama.cpp documents server-side native/generic function-calling support as requiring `--jinja`. The worker now starts with `--jinja`, enabling llama.cpp's template-aware Tool-call handling, but this flag alone does not make an incompatible or weak model/template emit structured calls. This is a general backend setting, not a Qwen-specific workaround.
 3. **Model-agnostic compatibility:** Keep the plugin catalog, JSON Schema contract, authorization, approval, event history, sandbox dispatch, and Tool-result loop model-independent. Let the inference backend use the selected model's chat template and supported structured Tool-call format. Do not hardcode Qwen markers or assume every model family uses the same token/string protocol. Where llama.cpp supports a native handler, use it; where it provides a generic handler, use that only with a compatible template. Where neither is available, report structured Tool calling as unsupported for that model/runtime rather than pretending ordinary text is a call.
-4. **Capability and diagnostics:** Inspect the running worker's actual `/props` data: `chat_template`, `chat_template_tool_use`, and `chat_template_caps`. In current llama.cpp, the capability map distinguishes `supports_tools` (the template can describe supplied Tools) from `supports_tool_calls` (the template/parser supports structured calls); `supports_parallel_tool_calls` is a separate capability. The existing betterVRAMd capability reader currently extracts reasoning fields only, so Tool capability reporting is not yet wired. Expose a clear capability state and enough diagnostic detail to distinguish missing Jinja/template support from a model that simply failed to emit a structured call. Do not infer capability solely from the model name or from the fact that schemas appeared in the rendered prompt.
+4. **Capability and diagnostics:** Inspect the running worker's actual `/props` data: `chat_template`, `chat_template_tool_use`, and `chat_template_caps`. In current llama.cpp, the capability map distinguishes `supports_tools` (the template can describe supplied Tools) from `supports_tool_calls` (the template/parser supports structured calls); `supports_parallel_tool_calls` is a separate capability. The betterVRAMd capability reader exposes `supports_tools`, `supports_tool_calls`, `supports_parallel_tool_calls`, and template-presence flags. Expose a clear capability state and enough diagnostic detail to distinguish missing Jinja/template support from a model that simply failed to emit a structured call. Do not infer capability solely from the model name or from the fact that schemas appeared in the rendered prompt.
 5. **Tool-use policy and prompt integration:** Verify that greetings and ordinary capability questions do not trigger Tools, and that internal Tool names/IDs/schemas are not presented as user-facing content.
 6. **Structured-call safety:** Never execute arbitrary assistant text, Markdown-fenced JSON, or a call name inferred from prose. Structured calls must be parsed by the selected backend protocol, validated against the exact request-owned catalog and schemas, then routed through the existing availability, authorization, approval, and event-recording path.
 7. **End-to-end turn completion:** After a Tool action succeeds or fails, verify that follow-up inference produces a normal user-facing final answer and incomplete turns are reported accurately.
@@ -140,3 +140,16 @@ Focused validation after these corrections is pending. The full suite should be 
 - The chat Configure → Tools panel displays the selected model's capability status and refreshes it when the model selection changes.
 - Unknown is explicitly informational and does not disable Tool activation. Global availability, per-chat activation, and per-action approval remain independent controls.
 - Added a focused Node regression test for the compatibility summary and refresh wiring.
+
+
+### Live model retest (2026-12-16)
+
+The user retested `qwen2.5-coder-3b-instruct-q4_k_m` after restarting with `--jinja`. The worker received the active Tool schemas and `/apply-template` rendered a generic XML instruction asking for a `<tool_call>` block. The model instead returned Markdown-fenced JSON in assistant `content`, with `finish_reason='stop'`, `raw_tool_calls=[]`, and no parsed Tool calls. On a subsequent turn it repeated a stale Tool name from the prior fenced-JSON assistant message. No plugin action ran, which is the correct fail-closed behaviour.
+
+The current capability summary was too optimistic: it treated `supports_tool_calls=true` as sufficient even when the template did not advertise native Tool descriptions. Status now distinguishes:
+- `supported`: both `supports_tools` and `supports_tool_calls` are true;
+- `limited`: the parser supports calls but the template does not natively describe supplied Tools, so llama.cpp fallback formatting is in use;
+- `unsupported`: the structured-call parser explicitly reports false;
+- `unknown`: required capability metadata is missing or incomplete.
+
+The UI now displays both flags and the ordinary/dedicated Tool-use template-presence values. This is diagnostic only; it does not execute text or weaken action validation. The next step is to inspect the actual template/format selected by the user's llama.cpp build and validate another model/template combination. Do not claim the live chat Tool loop works until a structured call reaches the existing authorization path and a final answer completes.
