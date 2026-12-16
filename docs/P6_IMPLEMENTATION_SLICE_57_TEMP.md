@@ -65,3 +65,10 @@ node --test tests/test_streaming.js tests/test_toolbox_navigation.js
 ```
 
 The HTTP integration regression now asserts that the Demo endpoint emits the distinct `running` and `completed` activity events with the same activity ID, the trusted Echo action name, and the Tool result, while preserving the no-durable-event assertion. If the tests pass, verify the WebUI visually: the activity card should appear between the user prompt and the Demo Model's separate follow-up answer.
+
+## Validation reconciliation
+
+- The first user run passed all 24 focused JavaScript tests. The Demo HTTP integration test reached the completed Tool activity and correctly echoed the full prompt, but its final assertion expected semantic extraction of only `hello`.
+- This was a stale test expectation, not a dispatch or SSE regression. The deterministic Demo Model intentionally fills free-form string arguments with the full prompt; `tests/test_demo_model_tools.py` already locks in that behavior. Only a real model is expected to infer that `say hello` means the argument `hello`.
+- Updated the endpoint regression to assert the full prompt is echoed. No Demo runtime behavior or real-model behavior was changed.
+- Focused validation rerun pending.
