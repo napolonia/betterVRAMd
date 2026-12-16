@@ -2108,6 +2108,18 @@ footer { max-width: 1160px; margin: 0 auto; }
   flex-wrap: wrap;
   gap: 8px;
 }
+.chat-tool-activity-output {
+  margin: 8px 0 0;
+  padding: 8px;
+  max-height: 220px;
+  overflow: auto;
+  border-radius: 7px;
+  background: rgba(0, 0, 0, .18);
+  color: var(--muted, #94a3b8);
+  font: 10px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .chat-tool-event-title {
   font-size: 12px;
   font-weight: 650;
