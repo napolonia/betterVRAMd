@@ -1674,7 +1674,7 @@ class VRAMdManager:
                     tool_capabilities.get("tool_call_protocol")
                     if isinstance(tool_capabilities, dict) else None
                 )
-                if protocol is not None:
+                if protocol is not None and isinstance(backend, LlamaCppBackend):
                     generation_options["tool_call_protocol"] = protocol
             if isinstance(backend, LlamaCppBackend):
                 generation_options["request_tag"] = request.request_id
