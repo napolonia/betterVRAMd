@@ -5,6 +5,7 @@ backend sends inference and lifecycle commands over its inherited local IPC
 channel; it does not connect to an HTTP server or create subprocesses.
 """
 
+import hashlib
 import json
 import logging
 import math
@@ -24,6 +25,8 @@ from vramd.inference.media import (
 from vramd.inference.tool_adapters import (
     OpenAIChatCompletionsAdapter,
     OpenAIChatToolCallStreamAssembler,
+    ToolProtocolCapability,
+    create_default_tool_protocol_registry,
 )
 from vramd.inference.base import (
     BackendUnavailableError,
@@ -355,7 +358,15 @@ class LlamaCppBackend(InferenceBackend):
             )
             else None
         )
+        template = props.get("chat_template")
+        template_id = (
+            hashlib.sha256(template.encode("utf-8")).hexdigest()
+            if isinstance(template, str) and template.strip()
+            else None
+        )
         return {
+            "backend_id": "llama.cpp",
+            "template_id": template_id,
             "supports_tools": supports_tools,
             "supports_tool_calls": supports_tool_calls,
             "supports_parallel_tool_calls": read_flag(
@@ -495,6 +506,7 @@ class LlamaCppBackend(InferenceBackend):
                 raise ValueError("Multimodal content parts are supported only in user messages.")
             normalized.append({"role": role, "content": normalized_content})
 
+        tool_protocol_adapter = None
         if tools:
             capabilities = self.get_tool_capabilities()
             discovered_protocol = (
@@ -510,6 +522,20 @@ class LlamaCppBackend(InferenceBackend):
                 raise InferenceRequestError(
                     "The requested Tool-call protocol does not match the active model/template."
                 )
+            backend_id = capabilities.get("backend_id")
+            template_id = capabilities.get("template_id")
+            try:
+                tool_protocol_adapter = create_default_tool_protocol_registry().select(
+                    ToolProtocolCapability(
+                        backend_id=backend_id,
+                        protocol_id=discovered_protocol,
+                        template_id=template_id,
+                    )
+                )
+            except (TypeError, ValueError, LookupError) as exc:
+                raise InferenceRequestError(
+                    "No adapter supports the verified active Tool-call protocol."
+                ) from exc
             tool_call_protocol = discovered_protocol
         elif tool_call_protocol not in {None, "openai_chat_completions_v1"}:
             raise InferenceRequestError(
@@ -536,6 +562,7 @@ class LlamaCppBackend(InferenceBackend):
                 on_diagnostic=on_diagnostic,
                 tools=tools,
                 tool_call_protocol=tool_call_protocol,
+                tool_protocol_adapter=tool_protocol_adapter,
             )
 
         if on_diagnostic is not None:
@@ -672,6 +699,7 @@ class LlamaCppBackend(InferenceBackend):
                         request_tag=request_tag,
                         tools=tools,
                         tool_call_protocol=tool_call_protocol,
+                        tool_protocol_adapter=tool_protocol_adapter,
                     )
                 generation_options = {
                     "max_tokens": max_tokens,
@@ -702,11 +730,13 @@ class LlamaCppBackend(InferenceBackend):
             turns.pop(0)
 
     @staticmethod
-    def _parse_tool_calls(raw_calls: object) -> tuple[InferenceToolCall, ...]:
-        """Compatibility wrapper around the protocol-owned structured parser."""
-        return OpenAIChatCompletionsAdapter().normalize_calls(
-            {"tool_calls": raw_calls}
-        )
+    def _parse_tool_calls(
+        raw_calls: object,
+        adapter: OpenAIChatCompletionsAdapter | None = None,
+    ) -> tuple[InferenceToolCall, ...]:
+        """Normalize structured calls through the selected protocol adapter."""
+        selected = adapter or OpenAIChatCompletionsAdapter()
+        return selected.normalize_calls({"tool_calls": raw_calls})
 
     def _generate_chat_completion(
         self,
@@ -726,8 +756,9 @@ class LlamaCppBackend(InferenceBackend):
         on_diagnostic: Callable[[dict], None] | None = None,
         tools: Sequence[Mapping[str, object]] | None = None,
         tool_call_protocol: str | None = None,
+        tool_protocol_adapter: OpenAIChatCompletionsAdapter | None = None,
     ) -> InferenceResult:
-        """Use llama.cpp's native chat-completion and Tool-call parser."""
+        """Use llama.cpp's native chat-completion and selected Tool protocol adapter."""
         payload = {
             "messages": list(messages),
             "max_tokens": max_tokens,
@@ -869,7 +900,8 @@ class LlamaCppBackend(InferenceBackend):
             completion_tokens = state["completion_tokens"]
             generation_rate = state["generation_tokens_per_second"]
             raw_tool_calls = state["tool_calls"].to_payload()
-            parsed_stream_tool_calls = OpenAIChatCompletionsAdapter().normalize_calls(
+            selected_adapter = tool_protocol_adapter or OpenAIChatCompletionsAdapter()
+            parsed_stream_tool_calls = selected_adapter.normalize_calls(
                 {"tool_calls": raw_tool_calls}
             )
         else:
@@ -950,7 +982,7 @@ class LlamaCppBackend(InferenceBackend):
         parsed_tool_calls = (
             parsed_stream_tool_calls
             if payload["stream"]
-            else self._parse_tool_calls(raw_tool_calls)
+            else self._parse_tool_calls(raw_tool_calls, tool_protocol_adapter)
         )
         if available_tools and logger.isEnabledFor(logging.DEBUG):
             logger.debug(
@@ -999,6 +1031,7 @@ class LlamaCppBackend(InferenceBackend):
         on_diagnostic: Callable[[dict], None] | None = None,
         tools: Sequence[Mapping[str, object]] | None = None,
         tool_call_protocol: str | None = None,
+        tool_protocol_adapter: OpenAIChatCompletionsAdapter | None = None,
     ) -> InferenceResult:
         """Submit image-bearing messages through llama.cpp's streaming chat route."""
         if not self.is_ready():
@@ -1083,6 +1116,7 @@ class LlamaCppBackend(InferenceBackend):
             on_diagnostic=on_diagnostic,
             tools=tools,
             tool_call_protocol=tool_call_protocol,
+            tool_protocol_adapter=tool_protocol_adapter,
         )
         if on_event is None and on_token is not None and result.text:
             on_token(result.text)
