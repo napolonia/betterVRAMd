@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 40: Toolbox Navigation and Page-Shell Scaffolding
 
-**Status:** Implemented; focused user validation pending  
+**Status:** Implemented and user-validated  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 39, application-owned chat Tool orchestration  
 **Design reference:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`, especially the Toolbox information architecture, global management/per-chat activation, and WebUI handoff sections.
@@ -70,9 +70,11 @@ This is deliberately a navigation and page-shell slice only. It must not attempt
 
 ### Validation
 
-Implementation commits: `2116563` (HTML navigation/page shells), `a111f4f` (subview routing), `1cc7b6f` (legacy catalog isolation), `8342174` (hide legacy catalog controls), and `5bdf309` (focused navigation tests). Documentation commits: `2d01348` (slice specification), `a53cda5` (implementation record), and `51214c6` (main design reconciliation). Static source review confirms the three navigation anchors, default Manage route, distinct page shells, hidden legacy DOM compatibility wrapper, and existing `popstate` handler integration. User-run focused validation pending:
+Implementation commits: `2116563` (HTML navigation/page shells), `a111f4f` (subview routing), `1cc7b6f` (legacy catalog isolation), `8342174` (hide legacy catalog controls), and `5bdf309` (focused navigation tests). Documentation commits: `2d01348` (slice specification), `a53cda5` (implementation record), and `51214c6` (main design reconciliation). Static source review confirms the three navigation anchors, default Manage route, distinct page shells, hidden legacy DOM compatibility wrapper, and existing `popstate` handler integration. User-run focused validation completed:
 
-```bash
-node --test tests/test_toolbox_navigation.js
-node --check vramd/web/app.js
+```text
+node --test tests/test_toolbox_navigation.js: 4 passed, 0 failed
+node --check vramd/web/app.js: user validation reported clean
 ```
+
+The hidden legacy catalog wrapper described above was temporary transition scaffolding. Slice 41 removes it and the associated metadata-only UI/handlers after the user clarified that no legacy placeholder functionality needs to be preserved.
