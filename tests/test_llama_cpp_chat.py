@@ -176,6 +176,33 @@ def test_backend_hides_incomplete_or_invalid_chat_capabilities(capabilities):
 
 
 
+@pytest.mark.parametrize(
+    ("supports_tools", "supports_tool_calls", "expected_protocol"),
+    [
+        (True, True, "openai_chat_completions_v1"),
+        (True, False, None),
+        (True, None, None),
+        (False, True, None),
+        (None, True, None),
+    ],
+)
+def test_tool_protocol_requires_both_explicit_template_capabilities(
+    supports_tools, supports_tool_calls, expected_protocol
+):
+    backend = LlamaCppBackend.__new__(LlamaCppBackend)
+    backend._request = Mock(return_value={
+        "chat_template": "{{ messages }}",
+        "chat_template_caps": {
+            "supports_tools": supports_tools,
+            "supports_tool_calls": supports_tool_calls,
+        },
+    })
+
+    capabilities = backend.get_tool_capabilities()
+
+    assert capabilities["tool_call_protocol"] == expected_protocol
+
+
 def test_explicit_thinking_stream_preserves_reasoning_and_answer_channels(backend):
     events = []
 
@@ -706,7 +733,7 @@ def test_generate_messages_preserves_assistant_tool_calls_and_tool_results(backe
     }]
     backend._request = Mock(return_value={
         "chat_template": "{{ messages }}",
-        "chat_template_caps": {"supports_tools": True},
+        "chat_template_caps": {"supports_tools": True, "supports_tool_calls": True},
     })
     backend._generate_chat_completion = Mock(
         return_value=InferenceResult(text="The file says hello.")
@@ -728,7 +755,7 @@ def test_generate_messages_rejects_orphan_tool_result_history(backend):
 
     backend._request = Mock(return_value={
         "chat_template": "{{ messages }}",
-        "chat_template_caps": {"supports_tools": True},
+        "chat_template_caps": {"supports_tools": True, "supports_tool_calls": True},
     })
     backend._generate_chat_completion = Mock()
 
@@ -754,7 +781,7 @@ def test_generate_messages_rejects_missing_tool_result_in_history(backend):
 
     backend._request = Mock(return_value={
         "chat_template": "{{ messages }}",
-        "chat_template_caps": {"supports_tools": True},
+        "chat_template_caps": {"supports_tools": True, "supports_tool_calls": True},
     })
     backend._generate_chat_completion = Mock()
 
