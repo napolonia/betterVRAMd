@@ -67,19 +67,32 @@ class DeterministicFakeModelManager:
                 item for item in reversed(messages)
                 if item.get("role") == "assistant" and item.get("tool_calls")
             )
-            tool_message = tool_messages[-1]
-            assert tool_message["tool_call_id"] == assistant_call["tool_calls"][0]["id"]
-            outcome = json.loads(tool_message["content"])
-            if outcome["status"] == "completed":
-                text = (
-                    "The mock Tool returned: "
-                    + outcome["result"]["message"]
-                )
+            calls = assistant_call["tool_calls"]
+            assert [item["tool_call_id"] for item in tool_messages] == [
+                item["id"] for item in calls
+            ]
+            outcomes = [json.loads(item["content"]) for item in tool_messages]
+            if len(outcomes) == 1:
+                outcome = outcomes[0]
+                if outcome["status"] == "completed":
+                    text = (
+                        "The mock Tool returned: "
+                        + outcome["result"]["message"]
+                    )
+                else:
+                    text = (
+                        "The mock Tool failed safely with code "
+                        + outcome["error"]["code"]
+                        + "."
+                    )
             else:
-                text = (
-                    "The mock Tool failed safely with code "
-                    + outcome["error"]["code"]
-                    + "."
+                text = "Batch results: " + "; ".join(
+                    (
+                        f"{outcome['status']}:{outcome['result']['message']}"
+                        if outcome["status"] == "completed"
+                        else f"{outcome['status']}:{outcome['error']['code']}"
+                    )
+                    for outcome in outcomes
                 )
             result = InferenceResult(
                 text=text,
@@ -98,34 +111,62 @@ class DeterministicFakeModelManager:
                 )
             else:
                 assert len(definitions) == 2
-                selected = next(
-                    item for item in definitions
-                    if item["function"]["description"].startswith(
-                        "Echo test input:" if self.action_id == "echo"
-                        else "Return a controlled test failure:"
+                if self.action_id == "both":
+                    echo = next(
+                        item for item in definitions
+                        if item["function"]["description"].startswith("Echo test input:")
+                    )["function"]
+                    failure = next(
+                        item for item in definitions
+                        if item["function"]["description"].startswith(
+                            "Return a controlled test failure:"
+                        )
+                    )["function"]
+                    calls = (
+                        InferenceToolCall(
+                            id="fake-call-echo",
+                            name=echo["name"],
+                            arguments={
+                                "message": "first batch result",
+                                "label": "slice-39-batch",
+                            },
+                        ),
+                        InferenceToolCall(
+                            id="fake-call-failure",
+                            name=failure["name"],
+                            arguments={"reason": "second batch result"},
+                        ),
                     )
-                )
-                function = selected["function"]
-                arguments = (
-                    {
-                        "message": "hello from deterministic fake model",
-                        "label": "slice-39",
-                    }
-                    if self.action_id == "echo"
-                    else {"reason": "exercise controlled failure"}
-                )
-                result = InferenceResult(
-                    text="",
-                    prompt_tokens=5,
-                    completion_tokens=2,
-                    finish_reason="tool_calls",
-                    tool_calls=(
+                else:
+                    selected = next(
+                        item for item in definitions
+                        if item["function"]["description"].startswith(
+                            "Echo test input:" if self.action_id == "echo"
+                            else "Return a controlled test failure:"
+                        )
+                    )
+                    function = selected["function"]
+                    arguments = (
+                        {
+                            "message": "hello from deterministic fake model",
+                            "label": "slice-39",
+                        }
+                        if self.action_id == "echo"
+                        else {"reason": "exercise controlled failure"}
+                    )
+                    calls = (
                         InferenceToolCall(
                             id="fake-call-1",
                             name=function["name"],
                             arguments=arguments,
                         ),
-                    ),
+                    )
+                result = InferenceResult(
+                    text="",
+                    prompt_tokens=5,
+                    completion_tokens=2,
+                    finish_reason="tool_calls",
+                    tool_calls=calls,
                 )
 
         self.api._publish_stream_event(
@@ -569,3 +610,94 @@ def test_ordinary_chat_without_selected_tools_skips_tool_loop(mock_tool_chat):
     assert manager.sleep_calls == []
     assert manager.conversation_database.get_conversation(conversation_id)["tool_events"] == []
     assert api.plugin_runtime_service.status("mock-test-tool")["state"] == "running"
+
+
+
+def test_fake_model_multi_call_batch_preserves_order_and_result_correlation(
+    mock_tool_chat,
+):
+    api, manager, conversation = mock_tool_chat
+    conversation_id = conversation["id"]
+    manager.action_id = "both"
+    _remember_mock_action(api, conversation_id, "echo")
+    _remember_mock_action(api, conversation_id, "controlled_failure")
+    catalog = api._build_chat_tool_catalog(conversation_id)
+    messages = [{"role": "user", "content": "Run both mock Tools."}]
+    context = {
+        "conversation_id": conversation_id,
+        "current_client_message_id": "slice39-multi-call-message",
+        "client_message_ids": ["slice39-multi-call-message"],
+    }
+    state = {"request_id": None}
+
+    initial = api._run_queued_stream(
+        model_name="deterministic-fake-model",
+        prompt=None,
+        messages=messages,
+        options={},
+        priority=0,
+        on_request_started=lambda request_id: state.update(request_id=request_id),
+        conversation_context=context,
+        tool_catalog=catalog,
+        on_token=lambda _token: None,
+        on_event=lambda *_args: None,
+        on_progress=lambda *_args: None,
+        is_disconnected=lambda: False,
+        write_keepalive=lambda: True,
+        write_submitted=lambda _request_id: True,
+    )
+    result, rounds, status, _usage, _elapsed = api._run_chat_tool_loop(
+        result=initial,
+        messages=messages,
+        model_name="deterministic-fake-model",
+        options={},
+        priority=0,
+        conversation_context=context,
+        on_request_started=lambda request_id: state.update(request_id=request_id),
+        get_request_id=lambda: state["request_id"],
+        on_event=lambda *_args: None,
+        on_progress=lambda *_args: None,
+        is_disconnected=lambda: False,
+        write_keepalive=lambda: True,
+        write_submitted=lambda _request_id: True,
+    )
+
+    assert result.text == (
+        "Batch results: completed:first batch result;"
+        " failed:mock_test_failure"
+    )
+    assert status == "completed"
+    assert len(rounds) == 1
+    assert [call["id"] for call in rounds[0]["tool_calls"]] == [
+        "fake-call-echo", "fake-call-failure"
+    ]
+    assert [outcome["status"] for outcome in rounds[0]["tool_results"]] == [
+        "completed", "failed"
+    ]
+    assert len(manager.requests) == 2
+    followup = manager.requests[1]["messages"]
+    assistant_call = next(
+        item for item in reversed(followup)
+        if item.get("role") == "assistant" and item.get("tool_calls")
+    )
+    tool_messages = [item for item in followup if item.get("role") == "tool"]
+    assert [item["id"] for item in assistant_call["tool_calls"]] == [
+        "fake-call-echo", "fake-call-failure"
+    ]
+    assert [item["tool_call_id"] for item in tool_messages] == [
+        "fake-call-echo", "fake-call-failure"
+    ]
+    assert json.loads(tool_messages[0]["content"])["result"]["message"] == (
+        "first batch result"
+    )
+    assert json.loads(tool_messages[1]["content"])["error"]["code"] == (
+        "mock_test_failure"
+    )
+    saved = manager.conversation_database.get_conversation(conversation_id)
+    assert [event["action_id"] for event in saved["tool_events"]] == [
+        "echo", "controlled_failure"
+    ]
+    assert [event["status"] for event in saved["tool_events"]] == [
+        "completed", "failed"
+    ]
+    assert manager.sleep_calls == []
