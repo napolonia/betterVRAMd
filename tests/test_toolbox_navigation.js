@@ -133,5 +133,7 @@ test("chat Configure exposes chat-scoped remembered approval review and exact re
   assert.match(app, /\/v1\/plugins\/approvals\/revoke/);
   assert.match(app, /scope_type: "chat"/);
   assert.match(app, /scope_id: conversationId/);
-  assert.match(app, /Save this conversation to review remembered approvals/);
+  assert.match(html, /Tool use does not require a saved conversation\. Save this chat only to review or revoke remembered approvals/);
+  assert.match(app, /Tool use does not require a saved conversation\. Save this chat only to review or revoke remembered approvals/);
+  assert.doesNotMatch(html + app, /Save this conversation to review remembered approvals/);
 });
