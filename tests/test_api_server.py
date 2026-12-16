@@ -1614,9 +1614,9 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'id="manager-error"' in html
         assert 'id="view-tools"' in html
         assert 'id="plugin-install-form"' in html
-        assert 'id="plugins-registry-list"' in html
-        assert 'id="plugins-manage-list"' in html
-        assert 'id="chat-tools-open"' in html
+        assert 'id="plugins-installed-list"' in html
+        assert 'id="plugins-tools-list"' in html
+        assert 'id="chat-tools-open-config"' in html
         assert 'id="load-older-requests"' in html
         assert 'src="/assets/vendor/markdown-it.min.js" defer' in html
         assert 'src="/assets/vendor/purify.min.js" defer' in html
