@@ -1807,7 +1807,7 @@ class BetterVRAMdAPI:
             # Stream a request-scoped activity before dispatch. The display name
             # comes from the trusted catalog snapshot, never from model arguments.
             with self._queued_conversation_contexts_lock:
-                activity_catalog = self._queued_tool_catalogs.get(request_id)
+                activity_catalog = getattr(self, "_queued_tool_catalogs", {}).get(request_id)
             definitions_by_name = {
                 item.get("function", {}).get("name"): item.get("function", {})
                 for item in getattr(activity_catalog, "definitions", ())
