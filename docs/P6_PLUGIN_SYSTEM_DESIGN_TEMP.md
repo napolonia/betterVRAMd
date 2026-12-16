@@ -1354,7 +1354,7 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 
 ### Slice 51 reconciliation: shared Tool orchestration and GPU-free Demo Model (implementation validation pending)
 
-- The built-in Demo Model now emits genuine `InferenceToolCall` objects from the request's actual Tool catalogue. It derives required argument values from the function schema, supports deterministic multi-call requests, and generates its follow-up response from the returned Tool-result message.
+- The built-in Demo Model now emits genuine `InferenceToolCall` objects from the request's actual Tool catalogue. It derives required argument values from the function schema, supports deterministic same-round multi-call, multi-round, and controlled-failure scenarios, and generates its follow-up response from returned Tool-result messages.
 - Demo requests use synthetic request IDs and the same stream registration, private catalogue/context snapshots, model Tool dispatcher, durable Tool-event lifecycle, and iterative chat Tool loop as real queued requests. The Demo path never submits inference to VRAMDManager and never loads, wakes, or sleeps a registered model.
 - The Demo Tool catalogue is built for persistent chats even when queue workers are disabled. Demo initial and follow-up requests use the shared stream boundary rather than bypassing orchestration.
 - Added manager model-turn leases. A lease is acquired before the first queued inference can be claimed, keeps the active model awake while the application executes Tools and submits follow-up inference, and is released when the outer streamed turn ends. Normal idle Sleep resumes after release.
