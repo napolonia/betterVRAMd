@@ -4300,5 +4300,7 @@ def test_chat_continuation_stream_resumes_original_turn_and_emits_final_answer(
     assert linked_message["id"] == user_message["id"]
     assert linked_message["conversation_id"] == conversation_id
 
-    with pytest.raises(Exception):
+    from vramd.plugins.chat_continuations import ChatContinuationError
+
+    with pytest.raises(ChatContinuationError):
         api.claim_chat_continuation(handle, conversation_id)
