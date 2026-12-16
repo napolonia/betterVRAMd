@@ -1030,7 +1030,8 @@ def test_demo_tool_round_trip_through_real_chat_stream_endpoint(mock_tool_chat):
     assert any(
         chunk.get("object") == "bettervramd.request"
         and chunk.get("type") == "submitted"
-        and str(chunk.get("request_id", "")).startswith("demo-")
+        and str(chunk.get("request_id", "")).isdigit()
+        and int(chunk["request_id"]) >= 1_000_000_000
         for chunk in chunks
     )
     assert manager.requests == []
