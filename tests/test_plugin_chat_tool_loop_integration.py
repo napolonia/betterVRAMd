@@ -7,12 +7,14 @@ from pathlib import Path
 import sys
 import time
 from types import SimpleNamespace
+import urllib.request
 
 import pytest
 
 from scripts.install_mock_test_tool import build_package
 from vramd.api.server import BetterVRAMdAPI
 from vramd.db import ConversationDatabase
+from vramd.db.attachments import AttachmentStore
 from vramd.inference.base import InferenceResult, InferenceToolCall
 from vramd.plugins.chat_continuations import ChatContinuationError
 from vramd.plugins.action_authorization import (
@@ -47,6 +49,9 @@ class DeterministicFakeModelManager:
         self.scheduler = SimpleNamespace(history_limit=16)
         self.conversation_database = ConversationDatabase(
             tmp_path / "conversations.sqlite3"
+        )
+        self.attachment_store = AttachmentStore(
+            tmp_path / "attachments", self.conversation_database
         )
         self.api = None
         self.requests = []
@@ -973,6 +978,60 @@ def test_demo_model_uses_the_shared_tool_runtime_without_a_gpu_model(mock_tool_c
     assert status == "completed"
     assert len(rounds) == 1
     assert "completed the Tool round-trip" in result.text
+    assert manager.requests == []
+    assert manager.sleep_calls == []
+
+    saved = manager.conversation_database.get_conversation(conversation_id)
+    assert len(saved["tool_events"]) == 1
+    assert saved["tool_events"][0]["action_id"] == "echo"
+    assert saved["tool_events"][0]["status"] == "completed"
+
+
+
+def test_demo_tool_round_trip_through_real_chat_stream_endpoint(mock_tool_chat):
+    api, manager, conversation = mock_tool_chat
+    conversation_id = conversation["id"]
+    _remember_mock_action(api, conversation_id, "echo")
+    api.start()
+    host, port = api.address
+    content = "Use the Echo Tool and say hello."
+    request = urllib.request.Request(
+        f"http://{host}:{port}/v1/chat/completions",
+        data=json.dumps({
+            "model": "bettervramd-demo",
+            "messages": [{"role": "user", "content": content}],
+            "conversation_id": conversation_id,
+            "client_message_id": "slice-52-demo-endpoint",
+            "conversation_content": content,
+            "stream": True,
+        }).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            body = response.read().decode("utf-8")
+    finally:
+        api.stop()
+
+    chunks = [
+        json.loads(line[6:])
+        for line in body.splitlines()
+        if line.startswith("data: {")
+    ]
+    content_text = "".join(
+        choice.get("delta", {}).get("content", "")
+        for chunk in chunks
+        for choice in chunk.get("choices", [])
+    )
+    assert "completed the Tool round-trip" in content_text
+    assert "hello" in content_text
+    assert any(
+        chunk.get("object") == "bettervramd.request"
+        and chunk.get("type") == "submitted"
+        and str(chunk.get("request_id", "")).startswith("demo-")
+        for chunk in chunks
+    )
     assert manager.requests == []
     assert manager.sleep_calls == []
 
