@@ -89,36 +89,44 @@ class DeterministicFakeModelManager:
             )
         else:
             definitions = kwargs.get("tools") or ()
-            assert len(definitions) == 2
-            selected = next(
-                item for item in definitions
-                if item["function"]["description"].startswith(
-                    "Echo test input:" if self.action_id == "echo"
-                    else "Return a controlled test failure:"
+            if not definitions:
+                result = InferenceResult(
+                    text="Ordinary chat completed without Tools.",
+                    prompt_tokens=5,
+                    completion_tokens=4,
+                    finish_reason="stop",
                 )
-            )
-            function = selected["function"]
-            arguments = (
-                {
-                    "message": "hello from deterministic fake model",
-                    "label": "slice-39",
-                }
-                if self.action_id == "echo"
-                else {"reason": "exercise controlled failure"}
-            )
-            result = InferenceResult(
-                text="",
-                prompt_tokens=5,
-                completion_tokens=2,
-                finish_reason="tool_calls",
-                tool_calls=(
-                    InferenceToolCall(
-                        id="fake-call-1",
-                        name=function["name"],
-                        arguments=arguments,
+            else:
+                assert len(definitions) == 2
+                selected = next(
+                    item for item in definitions
+                    if item["function"]["description"].startswith(
+                        "Echo test input:" if self.action_id == "echo"
+                        else "Return a controlled test failure:"
+                    )
+                )
+                function = selected["function"]
+                arguments = (
+                    {
+                        "message": "hello from deterministic fake model",
+                        "label": "slice-39",
+                    }
+                    if self.action_id == "echo"
+                    else {"reason": "exercise controlled failure"}
+                )
+                result = InferenceResult(
+                    text="",
+                    prompt_tokens=5,
+                    completion_tokens=2,
+                    finish_reason="tool_calls",
+                    tool_calls=(
+                        InferenceToolCall(
+                            id="fake-call-1",
+                            name=function["name"],
+                            arguments=arguments,
+                        ),
                     ),
-                ),
-            )
+                )
 
         self.api._publish_stream_event(
             request.request_id,
@@ -505,3 +513,57 @@ def test_denied_approval_cancels_event_and_discards_continuation(mock_tool_chat)
     with pytest.raises(ActionAuthorizationError):
         api.resolve_plugin_approval(approval_id, event_id, "allow_once")
     assert len(manager.requests) == 1
+
+
+
+def test_ordinary_chat_without_selected_tools_skips_tool_loop(mock_tool_chat):
+    api, manager, conversation = mock_tool_chat
+    conversation_id = conversation["id"]
+    messages = [{"role": "user", "content": "Just answer normally."}]
+    context = {
+        "conversation_id": conversation_id,
+        "current_client_message_id": "slice39-no-tools-message",
+        "client_message_ids": ["slice39-no-tools-message"],
+    }
+    state = {"request_id": None}
+
+    initial = api._run_queued_stream(
+        model_name="deterministic-fake-model",
+        prompt=None,
+        messages=messages,
+        options={},
+        priority=0,
+        on_request_started=lambda request_id: state.update(request_id=request_id),
+        conversation_context=context,
+        tool_catalog=None,
+        on_token=lambda _token: None,
+        on_event=lambda *_args: None,
+        on_progress=lambda *_args: None,
+        is_disconnected=lambda: False,
+        write_keepalive=lambda: True,
+        write_submitted=lambda _request_id: True,
+    )
+    result, rounds, status, _usage, _elapsed = api._run_chat_tool_loop(
+        result=initial,
+        messages=messages,
+        model_name="deterministic-fake-model",
+        options={},
+        priority=0,
+        conversation_context=context,
+        on_request_started=lambda request_id: state.update(request_id=request_id),
+        get_request_id=lambda: state["request_id"],
+        on_event=lambda *_args: None,
+        on_progress=lambda *_args: None,
+        is_disconnected=lambda: False,
+        write_keepalive=lambda: True,
+        write_submitted=lambda _request_id: True,
+    )
+
+    assert result.text == "Ordinary chat completed without Tools."
+    assert status == "completed"
+    assert rounds == []
+    assert len(manager.requests) == 1
+    assert not manager.requests[0].get("tools")
+    assert manager.sleep_calls == []
+    assert manager.conversation_database.get_conversation(conversation_id)["tool_events"] == []
+    assert api.plugin_runtime_service.status("mock-test-tool")["state"] == "running"
