@@ -183,3 +183,11 @@ Pixel-level layouts and detailed visual states are explicitly open in the main d
 - **Validation pending:** rerun the integration file after commit `6a29a0a`.
 
 - User reran `tests/test_plugin_chat_tool_loop_integration.py` after the expectation correction: **5 passed**. The ordinary no-Tool integration path is now user-validated; it confirms no Tool rounds/events/definitions and no Sleep/Wake.
+
+
+### 2026-12-16: Multi-call real mock-runtime integration added
+
+- Extended the deterministic fake model to emit a two-call structured batch: Echo followed by the controlled-failure action.
+- Added an integration test that executes both through the real request-owned catalogue, authorization, dispatcher, mock runtime and durable event path, then checks assistant call order, per-call Tool-result correlation, result order/status, durable event order/status, and no Sleep/Wake.
+- Existing focused unit coverage already verifies multi-round request/catalog refresh, duplicate/unknown-name batch rejection, and the bounded four-round/call/result limits. This new scenario specifically closes the real-runtime multi-call batch gap.
+- **Validation pending:** user should run the integration file; the new batch scenario has not yet been executed.
