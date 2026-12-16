@@ -93,6 +93,32 @@ test("consumeSSE reports scheduler admission before generation starts", async ()
   assert.deepEqual(tokens, ["answer"]);
 });
 
+test("consumeSSE forwards live Tool activity lifecycle events", async () => {
+  const activity = {
+    activity_id: "104:call-1",
+    tool_call_id: "call-1",
+    request_id: "104",
+    name: "Echo",
+    status: "running",
+  };
+  const completed = {...activity, status: "completed", result: {message: "hello"}};
+  const response = responseFromChunks([
+    'data: ' + JSON.stringify({
+      object: "bettervramd.request", type: "tool_activity", activity,
+    }) + "\\n\\n",
+    'data: ' + JSON.stringify({
+      object: "bettervramd.request", type: "tool_activity", activity: completed,
+    }) + "\\n\\n",
+    "data: [DONE]\\n\\n",
+  ]);
+  const events = [];
+  await consumeSSE(response, () => {}, (name, value) => events.push([name, value]));
+  assert.deepEqual(events, [
+    ["tool_activity", activity],
+    ["tool_activity", completed],
+  ]);
+});
+
 test("consumeSSE forwards request lifecycle progress events", async () => {
   const response = responseFromChunks([
     'data: {"object":"bettervramd.request","type":"submitted","request_id":"92"}\n\n',
