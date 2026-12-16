@@ -105,11 +105,11 @@ test("consumeSSE forwards live Tool activity lifecycle events", async () => {
   const response = responseFromChunks([
     'data: ' + JSON.stringify({
       object: "bettervramd.request", type: "tool_activity", activity,
-    }) + "\\n\\n",
+    }) + "\n\n",
     'data: ' + JSON.stringify({
       object: "bettervramd.request", type: "tool_activity", activity: completed,
-    }) + "\\n\\n",
-    "data: [DONE]\\n\\n",
+    }) + "\n\n",
+    "data: [DONE]\n\n",
   ]);
   const events = [];
   await consumeSSE(response, () => {}, (name, value) => events.push([name, value]));
