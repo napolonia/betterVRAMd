@@ -1239,6 +1239,7 @@ class BetterVRAMdAPI:
                 approval_token=approval_token,
                 tool_event_id=tool_event_id,
                 request_id=event.get("request_id"),
+                require_availability=conversation_id != _MOCK_TEST_CONVERSATION_ID,
             )
         except ActionAuthorizationError as exc:
             # Availability can change between the preflight and the trusted
