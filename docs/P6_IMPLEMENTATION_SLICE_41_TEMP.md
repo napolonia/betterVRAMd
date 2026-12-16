@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 41: Remove Legacy Catalog Placeholders
 
-**Status:** Implemented; focused user validation pending  
+**Status:** Implemented and user-validated  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 40, Toolbox navigation and page-shell scaffolding  
 **Design reference:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -47,9 +47,9 @@ The chat selector is not implemented by this cleanup slice. Its UI container is 
 
 ### Validation
 
-User-run validation pending:
+User-run validation completed:
 
-```bash
-node --test tests/test_toolbox_navigation.js
-node --check vramd/web/app.js
+```text
+node --test tests/test_toolbox_navigation.js: 4 passed, 0 failed
+node --check vramd/web/app.js: clean
 ```
