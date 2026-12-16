@@ -1485,7 +1485,6 @@
 
 
   let toolboxMockTestPlugins = [];
-  let toolboxMockTestTools = [];
   let toolboxMockTestRuntime = {enabled: false, available: false, plugins: {}};
   let toolboxMockTestSequence = 0;
 
@@ -1586,20 +1585,14 @@
     const context = byId("toolbox-mock-test-context");
     if (!button) return;
     const {plugin, component} = toolboxMockTestSelected();
-    const tool = toolboxMockTestTools.find((item) =>
-      item.plugin_id === plugin?.id && item.component_id === component?.id
-    );
     const process = plugin ? toolboxMockTestRuntime.plugins?.[plugin.id] : null;
     const running = process?.state === "running";
-    const ready = Boolean(activeConversationId)
-      && plugin?.status === "installed"
+    const ready = plugin?.status === "installed"
       && running
       && toolboxMockTestRuntime.available === true;
     button.disabled = !ready;
     if (!context) return;
-    if (!activeConversationId) {
-      context.textContent = "Open a saved chat before running a direct test. The Tool event and any approval will be recorded in that chat.";
-    } else if (!plugin || !component) {
+    if (!plugin || !component) {
       context.textContent = "Select an installed Tool component.";
     } else if (!running) {
       context.textContent = "Start the plugin process in Toolbox → Manage first.";
@@ -1617,17 +1610,13 @@
     if (context) context.textContent = "Refreshing installed Tools and runtime state…";
     if (refresh) refresh.disabled = true;
     try {
-      const toolsUrl = "/v1/plugins/tools" + (activeConversationId
-        ? "?conversation_id=" + encodeURIComponent(activeConversationId) : "");
-      const [plugins, runtime, tools] = await Promise.all([
+      const [plugins, runtime] = await Promise.all([
         api("/v1/plugins"),
         api("/v1/plugins/runtime"),
-        api(toolsUrl),
       ]);
       if (sequence !== toolboxMockTestSequence) return;
       toolboxMockTestPlugins = Array.isArray(plugins.data) ? plugins.data : [];
       toolboxMockTestRuntime = runtime.data || toolboxMockTestRuntime;
-      toolboxMockTestTools = Array.isArray(tools.data) ? tools.data : [];
       renderToolboxMockTest();
       updateToolboxMockTestEligibility();
     } catch (error) {
@@ -1650,7 +1639,7 @@
       actions.className = "toolbox-plugin-actions";
       for (const [label, decision, style] of [
         ["Allow once", "allow_once", "primary"],
-        ["Remember for this chat", "remember", "secondary"],
+        ["Remember for Mock-test", "remember", "secondary"],
         ["Deny", "deny", "danger"],
       ]) {
         const button = toolboxElement("button", "button " + style + " compact-button", label);
@@ -1708,7 +1697,7 @@
   byId("toolbox-mock-test-form")?.addEventListener("submit", async (event) => {
     event.preventDefault();
     const {plugin, component, action} = toolboxMockTestSelected();
-    if (!activeConversationId || !plugin || !component || !action) return;
+    if (!plugin || !component || !action) return;
     let argumentsValue;
     try {
       argumentsValue = JSON.parse(byId("toolbox-mock-test-arguments").value || "{}");
@@ -1728,7 +1717,6 @@
       const result = await api("/v1/plugins/actions/invoke", {
         method: "POST",
         body: JSON.stringify({
-          conversation_id: activeConversationId,
           plugin_id: plugin.id,
           component_id: component.id,
           action_id: action.id,
