@@ -935,19 +935,27 @@ class BetterVRAMdAPI:
         tool_event_id: str | None = None,
         request_id: str | int | None = None,
         timeout: float = 30.0,
+        require_availability: bool = True,
     ) -> dict[str, Any]:
-        """Trusted chat entrypoint with durable Tool-event lifecycle recording."""
+        """Trusted action entrypoint with durable Tool-event lifecycle recording.
+
+        Normal model-driven calls enforce global and chat Tool availability.
+        The explicit Toolbox Mock-test endpoint may skip that eligibility gate,
+        while retaining manifest validation, authorization, approval, and sandbox dispatch.
+        """
         if not isinstance(context, ActionExecutionContext) or context.scope_type != "chat":
             raise ActionAuthorizationError(
                 "A trusted chat execution context is required for Tool invocation.",
                 code="action_context_required",
             )
 
-        # Availability is the first gate. Rejected/disabled Tools do not create
-        # activity records or reach the authorization service.
-        self.plugin_tool_availability.require_available(
-            plugin_id, component_id, context.scope_id
-        )
+        # Normal chat calls must be enabled globally and in this conversation.
+        # Direct Mock-test calls are an explicit diagnostic path and may test an
+        # installed action before it is enabled for normal model-driven use.
+        if require_availability:
+            self.plugin_tool_availability.require_available(
+                plugin_id, component_id, context.scope_id
+            )
 
         database = getattr(self.manager, "conversation_database", None)
         if database is None:
@@ -4599,6 +4607,7 @@ class BetterVRAMdAPI:
                         context = ActionExecutionContext("chat", conversation_id, True, True)
                         outcome = owner.invoke_plugin_action(
                             identities[0], identities[1], identities[2], arguments, context,
+                            require_availability=False,
                         )
                     except ConversationNotFoundError as exc:
                         raise ApiRequestError(404, "Conversation not found.") from exc
