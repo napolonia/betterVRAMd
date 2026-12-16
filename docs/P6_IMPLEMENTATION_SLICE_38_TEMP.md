@@ -132,7 +132,7 @@ The initial pass against the published branch confirmed why a replacement slice 
 - Before `2cfba401`, `LlamaCppBackend.get_tool_capabilities()` labelled the protocol `"native"` whenever metadata keys were present, without identifying a verified protocol format or proving sufficient support. This has since been replaced by the explicit capability gate described above.
 - Before `c440ee34`, the backend accepted only `None` or `"native"` as the protocol selector and sent OpenAI-compatible structured Tool fields without first verifying active-template support. This has since been replaced by the fail-closed gate described above.
 - The existing structured call parser and streaming-fragment assembler are useful common-boundary building blocks, but the live path does not yet demonstrate that the active template emits that format. It also needs an explicit capability gate before sending definitions.
-- `vramd/inference/tool_protocols.py` is dormant in the inspected `llama_cpp.py` path. Its `detect_tool_call_protocol()` guesses from the model filename, maps most models to `"native"`, and includes a Qwen2.5-Coder text-envelope prompt/parser. That is precisely the family-name/text-parsing design this slice must not reactivate.
+- Historical audit finding, now resolved: `vramd/inference/tool_protocols.py` used filename-based protocol detection and a Qwen2.5-Coder text-envelope parser. The module was removed after the repository-wide `rg` audit found no source or test consumers.
 - The common `InferenceToolCall` contract in `vramd/inference/base.py` already provides a useful bounded, backend-independent call representation. The current llama.cpp message normalization also accepts assistant Tool-call history and correlated Tool-result messages, but this needs contract tests for the active adapter and continuation path.
 
 These findings are an audit baseline, not a claim that the current branch has verified Tool support for any particular model/template. The implementation must now replace the unconditional `native` label with truthful capability/protocol selection and cover the request, response, and continuation directions with protocol fixtures.
@@ -186,7 +186,7 @@ These findings are an audit baseline, not a claim that the current branch has ve
 
 ## Exit criteria
 
-- The live llama.cpp inference path has been audited and the dormant helper is confirmed absent from the live backend import path. A complete repository-wide reference audit is still required before deleting the helper.
+- The live llama.cpp inference path uses the verified adapter contract. The legacy Qwen helper was deleted after the repository-wide reference audit found no source or test consumers.
 - A backend-independent adapter contract exists and is covered by deterministic protocol fixtures.
 - Adapter selection is model-family agnostic and capability-driven.
 - Both call extraction and continuation-history/result encoding are covered.
