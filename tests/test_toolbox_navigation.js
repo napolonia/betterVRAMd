@@ -178,7 +178,7 @@ test("chat approval UI reads Tool outcomes from the streamed choice-level payloa
   assert.ok(app.includes("const streamedToolResults = completion?.choices?.[0]?.tool_results;"));
   assert.ok(!app.includes("const streamedToolResults = completion?.choices?.[0]?.delta?.tool_results;"));
   assert.match(app, /approvalRequests: liveApprovalRequests/);
-  assert.match(app, /readOnly: liveApprovalRequests\\.size === 0/);
+  assert.ok(app.includes("readOnly: liveApprovalRequests.size === 0"));
 });
 
 test("chat composer Tools and Library popovers close when focus leaves or the user clicks outside", () => {
