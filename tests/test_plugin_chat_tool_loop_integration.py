@@ -310,3 +310,98 @@ def test_fake_model_round_trip_uses_trusted_mock_tool_runtime(
     assert event["action_id"] == action_id
     assert event["status"] == expected_status
     assert api.plugin_runtime_service.status("mock-test-tool")["state"] == "running"
+
+
+def test_approval_pauses_then_resumes_the_same_fake_model_turn(mock_tool_chat):
+    api, manager, conversation = mock_tool_chat
+    conversation_id = conversation["id"]
+    manager.action_id = "echo"
+    catalog = api._build_chat_tool_catalog(conversation_id)
+    state = {"request_id": None}
+    messages = [{"role": "user", "content": "Use the mock Tool after approval."}]
+    context = {
+        "conversation_id": conversation_id,
+        "current_client_message_id": "slice39-approval-message",
+        "client_message_ids": ["slice39-approval-message"],
+    }
+
+    initial = api._run_queued_stream(
+        model_name="deterministic-fake-model",
+        prompt=None,
+        messages=messages,
+        options={},
+        priority=0,
+        on_request_started=lambda request_id: state.update(request_id=request_id),
+        conversation_context=context,
+        tool_catalog=catalog,
+        on_token=lambda _token: None,
+        on_event=lambda *_args: None,
+        on_progress=lambda *_args: None,
+        is_disconnected=lambda: False,
+        write_keepalive=lambda: True,
+        write_submitted=lambda _request_id: True,
+    )
+    paused, rounds, status, _usage, _elapsed = api._run_chat_tool_loop(
+        result=initial,
+        messages=messages,
+        model_name="deterministic-fake-model",
+        options={},
+        priority=0,
+        conversation_context=context,
+        on_request_started=lambda request_id: state.update(request_id=request_id),
+        get_request_id=lambda: state["request_id"],
+        on_event=lambda *_args: None,
+        on_progress=lambda *_args: None,
+        is_disconnected=lambda: False,
+        write_keepalive=lambda: True,
+        write_submitted=lambda _request_id: True,
+    )
+
+    assert status == "awaiting_approval"
+    assert paused.tool_calls == ()
+    assert len(manager.requests) == 1
+    pending = rounds[0]["tool_results"][0]
+    assert pending["status"] == "awaiting_approval"
+    event_id = pending["tool_event_id"]
+    approval_id = pending["approval_request"]["request_id"]
+    saved = manager.conversation_database.get_conversation(conversation_id)
+    assert saved["tool_events"][0]["status"] == "awaiting_approval"
+
+    approval = api.resolve_plugin_approval(
+        approval_id, event_id, "allow_once"
+    )
+    assert approval["status"] == "completed"
+    assert approval["tool_event"]["status"] == "completed"
+    continuation = api.claim_chat_continuation(
+        approval["continuation_handle"], conversation_id
+    )
+    assert continuation["resumed_tool_outcomes"][0]["status"] == "completed"
+
+    resumed_context = dict(continuation["conversation_context"])
+    resumed_context["base_message_count"] = continuation["base_message_count"]
+    resumed_context["tool_protocol_messages"] = continuation["tool_protocol_messages"]
+    resumed_catalog = api._build_chat_tool_catalog(conversation_id)
+    final = api._run_queued_stream(
+        model_name=continuation["model_name"],
+        prompt=None,
+        messages=continuation["messages"],
+        options=continuation["options"],
+        priority=continuation["priority"],
+        on_request_started=lambda request_id: state.update(request_id=request_id),
+        conversation_context=resumed_context,
+        tool_catalog=resumed_catalog,
+        on_token=lambda _token: None,
+        on_event=lambda *_args: None,
+        on_progress=lambda *_args: None,
+        is_disconnected=lambda: False,
+        write_keepalive=lambda: True,
+        write_submitted=lambda _request_id: True,
+    )
+
+    assert final.text == (
+        "The mock Tool returned: hello from deterministic fake model"
+    )
+    assert len(manager.requests) == 2
+    assert manager.requests[1]["messages"][-1]["tool_call_id"] == "fake-call-1"
+    saved = manager.conversation_database.get_conversation(conversation_id)
+    assert saved["tool_events"][0]["status"] == "completed"
