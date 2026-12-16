@@ -296,6 +296,24 @@ Implications for betterVRAMd:
 - Keep MCP as an adapter/integration boundary, not the plugin execution or authorization authority. The application still maps remote capabilities to trusted betterVRAMd Tool actions.
 - Per-request/ephemeral integrations are a useful future pattern, but must be opt-in and must not bypass package validation, credentials handling, sandbox policy, or the user's chat-level Tool selection.
 
+### LM Studio: model-template formatting plus output parsing
+
+Official reference:
+- https://lmstudio.ai/docs/developer/openai-compat/tools
+
+Observed design:
+- The client sends ordinary OpenAI-style `tools` function definitions to `/v1/chat/completions`.
+- For native Tool-use support, LM Studio uses the model's Tool-capable chat template to inject the definitions and instruct the model in that model's expected call format. Its Qwen2.5 example renders function signatures in a `<tools>` block and expects the model's `<tool_call>` envelope.
+- LM Studio parses the generated native-format output into `choices[0].message.tool_calls`. If it cannot parse a valid call, it leaves the generated output in `message.content`; it does not treat arbitrary JSON-looking assistant text as an executed call.
+- LM Studio distinguishes Native support (compatible model template plus a parser for that output format) from Default support. Default mode supplies its own generic prompt/format and adapts tool history for templates without native tool-role support; quality varies by model.
+- The model may instead return an ordinary text response. Supplying Tools does not mean every response should be JSON or must invoke a Tool.
+
+Implications for betterVRAMd:
+- Preserve the OpenAI-compatible request boundary, but verify that the active model template and backend parser agree on the native output format.
+- A JSON object used as Tool arguments is expected inside a structured Tool call. JSON emitted in ordinary assistant `content` is not a Tool call and must not be heuristically executed.
+- A malformed or unrecognized call should remain ordinary content or fail clearly; it must not bypass the trusted request catalogue and authorization path.
+- A generic fallback format is a separate, explicit compatibility mode, not a reason to add a universal parser for arbitrary JSON text.
+
 ### vLLM: model-specific tool parsers are separate from engine plugins
 
 Official references:
@@ -306,8 +324,9 @@ Observed design:
 - vLLM's engine plugin system uses Python entry points and distinct groups for model registration, platform support, I/O processors, logging, and API endpoints.
 - Endpoint plugins are deliberately not loaded by default; they require explicit naming through `VLLM_PLUGINS`, because they add network-facing API routes.
 - Tool-call parser plugins are a separate extension point. `--enable-auto-tool-choice` enables automatic calls, `--tool-call-parser` selects a parser, and `--tool-parser-plugin` can register a custom parser.
-- The selected parser is model-format-specific. vLLM documents supported model families, required parser names, and when a compatible chat template must also be supplied.
+- Automatic function calling requires `--enable-auto-tool-choice` and an explicitly selected `--tool-call-parser`. The parser is model-output-format-specific; a compatible chat template may also be required to format tool definitions and prior tool-call/result history.
 - The parser translates the model's native output format into structured API Tool calls. Tool-call history/results must be represented in the corresponding chat-template format for continuation.
+- For Qwen2.5, vLLM documents the Hermes-style parser with the model's existing tool-capable tokenizer template. This is a concrete compatibility mapping, not a rule that all Qwen generations use the same format.
 - vLLM's engine plugin mechanism is not an end-user Toolbox with per-chat action authorization. It extends the inference server; it does not replace betterVRAMd's trusted Tool lifecycle.
 
 Implications for betterVRAMd:
@@ -326,8 +345,9 @@ Official reference:
 
 Observed design:
 - llama.cpp exposes Tool definitions through its chat API and relies on the selected Jinja chat template to render them into the model prompt.
-- Its server documentation states that Tool definitions require Jinja template support. Parallel Tool calls are supported only when the selected template supports them.
-- The server parses the generated response into structured Tool-call fields when the model template supports that protocol.
+- OpenAI-style function calling is enabled through `--jinja`; a custom `--chat-template-file` may be required when the model's metadata template is not Tool-use-compatible.
+- llama.cpp documents both native model-format handlers and a Generic handler for otherwise-unrecognized templates. The server logs the selected chat format (for example, `Chat format: Generic`); Generic mode may consume more tokens and is less efficient than a native format.
+- The server parses the generated response into structured Tool-call fields. Its `--skip-chat-parsing` option explicitly disables that extraction and leaves reasoning/tool output in the content field.
 - The client remains responsible for executing the returned calls, sending correlated Tool results, and requesting the next model response.
 
 Implications for betterVRAMd:
