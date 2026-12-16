@@ -132,7 +132,7 @@ def parse_qwen25_coder_tool_calls(
     matches = [
         match
         for match in _QWEN25_CODER_BLOCK.finditer(text)
-        if len(re.findall(r"(?m)^[ \\t]*(?:`{3,}|~{3,})", text[:match.start()])) % 2 == 0
+        if len(re.findall(r"(?m)^ *(?:`{3,}|~{3,})", text[:match.start()])) % 2 == 0
     ]
     if not matches:
         return text, ()
