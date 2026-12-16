@@ -1034,3 +1034,12 @@ Implementation and focused validation are tracked in docs/P6_IMPLEMENTATION_SLIC
 - The live approval flow remains server-authorized. The approved continuation persists its protocol tail when it completes, so subsequent messages and retries can reconstruct the same Tool context.
 
 Implementation and focused validation are tracked in `docs/P6_IMPLEMENTATION_SLICE_43_TEMP.md`. Status: implementation committed; focused automated tests user-validated on 2026-12-16 (55 llama.cpp, 6 manager capability, 53 conversation database, 1 queued-context API, 8 plugin chat-loop, 84 streaming tests, plus the reported Toolbox suite all passed). Live Qwen2.5-Coder approval-card/final-answer behavior and same-conversation follow-up validation remain pending. Qwen3-VL and other non-Qwen2.5-Coder models remain on their native parser path and still require runtime compatibility tests.
+
+
+## Tool-call interoperability and streamed final-answer delivery — 2026-12-16 (Slice 44)
+
+- Live Qwen2.5-Coder output demonstrated a valid model-family `<tools>` envelope whose function payload used `parameters` rather than `arguments`. The adapter now accepts either exact two-field shape and normalizes both to the shared `InferenceToolCall.arguments` contract. Mixed/ambiguous payloads containing both aliases remain rejected.
+- Live Qwen2.5-0.5B-Instruct output demonstrated that native structured tool calls were parsed and the mock tool completed, but the client received no final assistant answer. The normal chat endpoint's follow-up inference passed a no-op token callback, silently discarding the model's post-tool answer chunks.
+- The chat Tool loop now receives the original response's token emitter and forwards follow-up inference tokens into the same client stream. This keeps the tool result and final assistant answer in one streamed turn, while preserving the existing scheduler submission, authorization, approval and durable Tool protocol flow.
+- Added regression coverage for the exact Qwen2.5-Coder `parameters` payload and for forwarding follow-up tokens through the Tool-loop callback.
+- Focused validation commands are listed below. Status: implementation committed; user validation pending.
