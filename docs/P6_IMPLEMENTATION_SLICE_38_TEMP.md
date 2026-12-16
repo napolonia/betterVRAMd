@@ -137,6 +137,14 @@ The initial pass against the published branch confirmed why a replacement slice 
 
 These findings are an audit baseline, not a claim that the current branch has verified Tool support for any particular model/template. The implementation must now replace the unconditional `native` label with truthful capability/protocol selection and cover the request, response, and continuation directions with protocol fixtures.
 
+### Production OpenAI protocol adapter increment — implementation committed, validation pending
+
+- Added `OpenAIChatCompletionsAdapter` for the verified `openai_chat_completions_v1` format on the `llama.cpp` backend. It normalizes only structured `tool_calls` fields into `InferenceToolCall`; prose and JSON-looking content are not parsed.
+- Added protocol-owned streaming fragment assembly with bounded indices and argument payloads. The llama.cpp SSE path now delegates fragment assembly and final structured-call normalization to this adapter rather than maintaining a second parser.
+- Added bidirectional continuation encoding: the adapter emits one assistant Tool-call message and correctly correlated Tool-result messages, preserving original call order even when result records arrive in a different order. Missing, duplicate, or unsolicited results fail closed.
+- The adapter remains a protocol translation component only. It has no plugin identity resolution, authorization, approval, execution, or conversation-state access. The generic registry remains separate; live application orchestration is not changed by this increment.
+- Added tests for native response normalization, malformed/duplicate calls, streaming/non-streaming equivalence, fragment rejection, and continuation correlation. These new tests and the affected llama.cpp suite are awaiting user execution.
+
 ## Required tests
 
 1. Adapter registration/selection is based on verified protocol and backend/template capability, not model-family identity.
