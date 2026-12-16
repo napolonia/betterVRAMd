@@ -129,7 +129,11 @@ def parse_qwen25_coder_tool_calls(
     tools: Sequence[Mapping[str, Any]],
 ) -> tuple[str, tuple[InferenceToolCall, ...]]:
     """Parse only explicit <tools> envelopes; leave all unmarked text untouched."""
-    matches = list(_QWEN25_CODER_BLOCK.finditer(text))
+    matches = [
+        match
+        for match in _QWEN25_CODER_BLOCK.finditer(text)
+        if len(re.findall(r"(?m)^[ \\t]*(?:`{3,}|~{3,})", text[:match.start()])) % 2 == 0
+    ]
     if not matches:
         return text, ()
 
