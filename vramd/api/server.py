@@ -3430,7 +3430,10 @@ class BetterVRAMdAPI:
                 def request_started(request_id: int) -> None:
                     previous_request_id = state["request_id"]
                     state["request_id"] = request_id
-                    if conversation_turn is not None:
+                    if conversation_turn is not None and previous_request_id is None:
+                        # A persistent user-message claim is linked to the first
+                        # inference request only. Tool follow-up requests belong to
+                        # the same turn, but must not try to consume that claim again.
                         owner._link_persistent_conversation_request(
                             conversation_turn, request_id
                         )
