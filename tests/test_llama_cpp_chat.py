@@ -700,6 +700,10 @@ def test_generate_messages_preserves_assistant_tool_calls_and_tool_results(backe
         "type": "function",
         "function": {"name": "files.read", "parameters": {"type": "object"}},
     }]
+    backend._request = Mock(return_value={
+        "chat_template": "{{ messages }}",
+        "chat_template_caps": {"supports_tools": True},
+    })
     backend._generate_chat_completion = Mock(
         return_value=InferenceResult(text="The file says hello.")
     )
