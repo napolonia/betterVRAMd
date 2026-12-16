@@ -1215,6 +1215,184 @@
     return payload;
   }
 
+  let toolboxPluginRows = [];
+  let toolboxRuntime = {enabled: false, available: false, reason: "Loading plugin runtime status."};
+  let toolboxRefreshSequence = 0;
+
+  async function readPluginPackageBase64(file) {
+    if (!(file instanceof File) || !file.size || file.size > 16 * 1024 * 1024) {
+      throw new Error("Choose a plugin package between 1 byte and 16 MiB.");
+    }
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Could not read the plugin package."));
+      reader.onerror = () => reject(new Error("Could not read " + file.name + "."));
+      reader.readAsDataURL(file);
+    });
+    const separator = dataUrl.indexOf(",");
+    if (separator < 0) throw new Error("The selected plugin package could not be encoded.");
+    return dataUrl.slice(separator + 1);
+  }
+
+  function toolboxElement(tag, className, value) {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (value !== undefined) element.textContent = String(value);
+    return element;
+  }
+
+  function renderToolboxManage() {
+    const list = byId("toolbox-plugin-list");
+    const status = byId("toolbox-plugin-status");
+    const runtimeStatus = byId("toolbox-runtime-status");
+    const refresh = byId("toolbox-plugin-refresh");
+    if (!list) return;
+    if (status) status.textContent = toolboxPluginRows.length
+      ? toolboxPluginRows.length + " installed plugin" + (toolboxPluginRows.length === 1 ? "" : "s")
+      : "No plugins installed.";
+    if (runtimeStatus) {
+      runtimeStatus.textContent = toolboxRuntime.available ? "Plugin runtime ready"
+        : (toolboxRuntime.reason || (toolboxRuntime.enabled ? "Plugin runtime unavailable." : "Plugin runtime disabled."));
+      runtimeStatus.dataset.state = toolboxRuntime.available ? "ready" : "unavailable";
+    }
+    if (refresh) refresh.disabled = false;
+    list.replaceChildren();
+    if (!toolboxPluginRows.length) {
+      list.append(toolboxElement("p", "muted compact", "No installed plugins. Add a validated .bvrplugin package to get started."));
+      return;
+    }
+    for (const plugin of toolboxPluginRows) {
+      const manifest = plugin.manifest || {};
+      const metadata = manifest.plugin || {};
+      const card = toolboxElement("article", "toolbox-plugin-card");
+      const heading = toolboxElement("div", "toolbox-plugin-heading");
+      const identity = toolboxElement("div", "toolbox-plugin-identity");
+      identity.append(
+        toolboxElement("strong", "", metadata.name || plugin.id),
+        toolboxElement("small", "", plugin.id + " · v" + (plugin.version || metadata.version || "unknown"))
+      );
+      heading.append(identity, toolboxElement("span", "toolbox-plugin-state " + (plugin.status === "installed" ? "is-ready" : "is-error"), plugin.status));
+      card.append(heading);
+      if (plugin.error) card.append(toolboxElement("p", "toolbox-plugin-error", plugin.error));
+      if (plugin.status === "installed") {
+        if (metadata.description) card.append(toolboxElement("p", "muted compact", metadata.description));
+        const components = Array.isArray(manifest.components) ? manifest.components : [];
+        const summary = components.map((item) => (item.name || item.id) + " (" + item.type + ")").join(" · ");
+        card.append(toolboxElement("p", "toolbox-plugin-components", summary || "No components declared."));
+        const runtime = toolboxRuntime.plugins?.[plugin.id] || {state: "stopped"};
+        card.append(toolboxElement("p", "toolbox-plugin-runtime", "Runtime: " + runtime.state + (runtime.pid ? " · PID " + runtime.pid : "")));
+        if (runtime.failure || runtime.cleanup_pending) card.append(toolboxElement("p", "toolbox-plugin-error", runtime.failure || "Process cleanup is pending."));
+        const actions = toolboxElement("div", "toolbox-plugin-actions");
+        const running = ["running", "starting", "stopping"].includes(runtime.state);
+        const runtimeButton = toolboxElement("button", "button secondary compact-button", running ? "Stop" : "Start");
+        runtimeButton.type = "button";
+        runtimeButton.disabled = !toolboxRuntime.available || runtime.cleanup_pending || ["starting", "stopping"].includes(runtime.state);
+        runtimeButton.addEventListener("click", () => void setToolboxPluginRuntime(plugin.id, !running));
+        actions.append(runtimeButton);
+        const updateInput = toolboxElement("input", "toolbox-plugin-file");
+        updateInput.type = "file";
+        updateInput.accept = ".bvrplugin,application/octet-stream";
+        updateInput.hidden = true;
+        updateInput.addEventListener("change", () => void updateToolboxPlugin(plugin.id, updateInput));
+        const updateButton = toolboxElement("button", "button secondary compact-button", "Update package");
+        updateButton.type = "button";
+        updateButton.disabled = runtime.state !== "stopped" || runtime.cleanup_pending;
+        updateButton.addEventListener("click", () => updateInput.click());
+        actions.append(updateButton, updateInput);
+        const removeButton = toolboxElement("button", "button danger compact-button", "Uninstall");
+        removeButton.type = "button";
+        removeButton.disabled = runtime.state !== "stopped" || runtime.cleanup_pending;
+        removeButton.addEventListener("click", () => void uninstallToolboxPlugin(plugin.id));
+        actions.append(removeButton);
+        card.append(actions);
+      }
+      list.append(card);
+    }
+  }
+
+  async function refreshToolboxManage() {
+    const sequence = ++toolboxRefreshSequence;
+    const status = byId("toolbox-plugin-status");
+    const refresh = byId("toolbox-plugin-refresh");
+    if (status) status.textContent = "Refreshing installed plugins…";
+    if (refresh) refresh.disabled = true;
+    try {
+      const [plugins, runtime] = await Promise.all([api("/v1/plugins"), api("/v1/plugins/runtime")]);
+      if (sequence !== toolboxRefreshSequence) return;
+      toolboxPluginRows = Array.isArray(plugins.data) ? plugins.data : [];
+      toolboxRuntime = runtime.data || toolboxRuntime;
+      renderToolboxManage();
+      const warning = byId("toolbox-orphan-status");
+      const count = Array.isArray(plugins.orphans) ? plugins.orphans.length : 0;
+      if (warning) warning.textContent = count ? count + " unregistered plugin folder(s) found. They are not adopted or executed automatically." : "";
+    } catch (error) {
+      if (sequence !== toolboxRefreshSequence) return;
+      if (status) status.textContent = "Could not load installed plugins: " + formatError(error);
+      if (refresh) refresh.disabled = false;
+    }
+  }
+
+  async function setToolboxPluginRuntime(pluginId, start) {
+    try {
+      await api("/v1/plugins/" + encodeURIComponent(pluginId) + (start ? "/start" : "/stop"), {method: "POST", body: "{}"});
+      await refreshToolboxManage();
+    } catch (error) {
+      notice("Plugin runtime action failed: " + formatError(error));
+      await refreshToolboxManage();
+    }
+  }
+
+  async function updateToolboxPlugin(pluginId, input) {
+    const file = input.files?.[0];
+    if (!file) return;
+    input.disabled = true;
+    try {
+      const package_base64 = await readPluginPackageBase64(file);
+      await api("/v1/plugins/" + encodeURIComponent(pluginId) + "/package", {method: "PUT", body: JSON.stringify({package_base64})});
+      notice("Plugin package updated.");
+      await refreshToolboxManage();
+    } catch (error) {
+      notice("Plugin update failed: " + formatError(error));
+    } finally {
+      input.value = "";
+      input.disabled = false;
+    }
+  }
+
+  async function uninstallToolboxPlugin(pluginId) {
+    if (!await window.betterVRAMdConfirmation.confirm("Uninstall " + pluginId + "? Its configuration and credentials will be retained.", {confirmLabel: "Uninstall", tone: "danger"})) return;
+    try {
+      await api("/v1/plugins/" + encodeURIComponent(pluginId), {method: "DELETE", body: JSON.stringify({data_policy: "retain"})});
+      notice("Plugin uninstalled. Configuration and credentials were retained.");
+      await refreshToolboxManage();
+      await refreshChatToolSelector();
+    } catch (error) {
+      notice("Plugin uninstall failed: " + formatError(error));
+    }
+  }
+
+  byId("toolbox-plugin-refresh")?.addEventListener("click", () => void refreshToolboxManage());
+  byId("toolbox-plugin-install-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const input = byId("toolbox-plugin-package");
+    const button = byId("toolbox-plugin-install");
+    const file = input?.files?.[0];
+    if (!file) { notice("Choose a .bvrplugin package first."); return; }
+    button.disabled = true;
+    try {
+      const package_base64 = await readPluginPackageBase64(file);
+      await api("/v1/plugins/install", {method: "POST", body: JSON.stringify({package_base64})});
+      input.value = "";
+      notice("Plugin installed and registered.");
+      await refreshToolboxManage();
+      await refreshChatToolSelector();
+    } catch (error) {
+      notice("Plugin installation failed: " + formatError(error));
+    } finally {
+      button.disabled = false;
+    }
+  });
+
   function renderChatToolSelector() {
     const listIds = ["chat-tools-list", "chat-config-tools-summary"];
     const status = byId("chat-tools-status");
@@ -8001,6 +8179,7 @@
 
   initializeNavigation();
   void refreshChatToolSelector();
+  void refreshToolboxManage();
   void restoreChatDraft();
   void checkApiConnection();
   refresh();
