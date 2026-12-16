@@ -2944,15 +2944,17 @@ class BetterVRAMdAPI:
                     messages = list(continuation_snapshot["messages"])
                     prompt = None
                 elif is_chat and retry_request is not None:
+                    structured_messages = getattr(retry_request, "structured_messages", None)
+                    legacy_messages = getattr(retry_request, "messages", None)
                     messages = (
-                        copy.deepcopy(retry_request.structured_messages)
-                        if retry_request.structured_messages is not None
+                        copy.deepcopy(structured_messages)
+                        if structured_messages is not None
                         else (
                             [
                                 {"role": role, "content": content}
-                                for role, content in retry_request.messages
+                                for role, content in legacy_messages
                             ]
-                            if retry_request.messages is not None else None
+                            if legacy_messages is not None else None
                         )
                     )
                     prompt = None
