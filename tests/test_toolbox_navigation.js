@@ -174,9 +174,9 @@ test("chat Configure exposes chat-scoped remembered approval review and exact re
 });
 
 test("chat approval UI reads Tool outcomes from the streamed choice-level payload", () => {
-  assert.match(server, /final_choice\\["tool_results"\\] = tool_dispatch_results/);
-  assert.match(app, /const streamedToolResults = completion\\?\\.choices\\?\\.\\[0\\]\\?\\.tool_results/);
-  assert.doesNotMatch(app, /const streamedToolResults = completion\\?\\.choices\\?\\.delta\\?\\.tool_results/);
+  assert.ok(server.includes('final_choice["tool_results"] = tool_dispatch_results'));
+  assert.ok(app.includes("const streamedToolResults = completion?.choices?.[0]?.tool_results;"));
+  assert.ok(!app.includes("const streamedToolResults = completion?.choices?.[0]?.delta?.tool_results;"));
   assert.match(app, /approvalRequests: liveApprovalRequests/);
   assert.match(app, /readOnly: liveApprovalRequests\\.size === 0/);
 });
