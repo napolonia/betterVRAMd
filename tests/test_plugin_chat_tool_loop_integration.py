@@ -358,7 +358,7 @@ def test_approval_pauses_then_resumes_the_same_fake_model_turn(mock_tool_chat):
     )
 
     assert status == "awaiting_approval"
-    assert paused.tool_calls == ()
+    assert paused.tool_calls[0].id == "fake-call-1"
     assert len(manager.requests) == 1
     pending = rounds[0]["tool_results"][0]
     assert pending["status"] == "awaiting_approval"
