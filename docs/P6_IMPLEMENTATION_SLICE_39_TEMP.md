@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 39: Connect Verified Model Tool Calls to the Application Toolbox Loop
 
-**Status:** Implementation in progress  
+**Status:** Closed; application orchestration user-validated (2026-12-16)  
 **Branch:** `vmm-sleep-wake`  
 **Predecessors:** Slices 30–37 and Slice 38's user-validated inference Tool-protocol contract  
 **Design reference:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`, especially “Shared application-owned execution flow”, “Testing boundaries and acceptance layers”, “Model/Tool integration and residency acceptance tests”, and “Cross-layer Tool integration design”.
@@ -144,7 +144,7 @@ Pixel-level layouts and detailed visual states are explicitly open in the main d
 - The test is Linux-only and skips when the real sandbox prerequisites are unavailable. The fake manager simulates deterministic inference at the manager submission boundary; this is application-orchestration coverage, not a test of the actual scheduler worker or a real model/backend protocol.
 - **Validation status:** implementation committed; user-run test result pending.
 
-**Still outstanding in Slice 39:** add adversarial/request-snapshot integration coverage where existing focused unit tests do not already prove the boundary; verify cancellation, replay, limits, and no-Tool regression across the integrated path; inspect the full affected test set and update this record with user-reported results. The integration scenarios are committed but have not yet been run by the user. Do not mark Slice 39 complete from these scenarios alone.
+**Slice 39 closeout (2026-12-16):** the user validated the final integration file at **7 passed in 20.39s**, and the manager/delivery regression tests at **10 passed**. The final integration coverage includes success, controlled failure, approval resume, denial, single-use continuation replay rejection, ordinary no-Tool behavior, same-round multi-call execution, and separate multi-round execution. The remaining VRAM/resource-coordinator gap is explicitly outside the validated non-VRAM scope and remains a prerequisite before supporting VRAM-requiring Tools.
 
 
 ### 2026-12-16: Manager handoff regression confirmed; approval denial coverage added
