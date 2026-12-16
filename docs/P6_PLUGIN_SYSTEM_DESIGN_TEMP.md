@@ -1361,6 +1361,6 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Corrected the follow-up submission callback parameter name so the shared stream boundary can invoke custom follow-up submitters using its documented `on_progress` keyword.
 - Added `tests/test_demo_model_tools.py`, a manager residency-lease regression, and an integration regression that drives the Demo Model through the installed mock Tool runtime and checks the durable event without submitting any GPU model request.
 - No new security gates or sandbox-policy changes are introduced in this slice. Security-hardening work is deferred until the functional Tool workflow is proven.
-- Implementation commits: `dbd7f8f`, `2670735`, `0aab1d8`, `5354081`, `610f8af`, `20dc34a`, `00c95ec`, `22ca3a1`, `83845a5`, `5e3bff8`, `41f127d`. Focused user validation pending.
+- Implementation commits: `dbd7f8f`, `2670735`, `0aab1d8`, `5354081`, `610f8af`, `20dc34a`, `00c95ec`, `22ca3a1`, `83845a5`, `5e3bff8`, `41f127d`, `8054123`, `b370770`, `37fcffe`, `384c04d`. Focused user validation pending.
 
 **Result:** Slice 51 implementation is committed. The Demo Model is intended to provide a GPU-free application-level Tool test path; user test results are still required before marking it validated. Real-model/backend acceptance remains separate.
