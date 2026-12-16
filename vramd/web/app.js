@@ -4678,12 +4678,9 @@
       const requestId = activity.request_id == null ? "" : String(activity.request_id);
       if (requestId) node.dataset.requestId = requestId;
       if (anchorNode?.isConnected && anchorNode.parentElement === area) {
-        let anchor = anchorNode;
-        for (let sibling = anchor.nextElementSibling; sibling?.classList.contains("chat-tool-activity");
-          sibling = anchor.nextElementSibling) {
-          anchor = sibling;
-        }
-        anchor.after(node);
+        const previous = anchorNode.previousElementSibling;
+        if (previous?.classList.contains("chat-tool-activity")) previous.after(node);
+        else anchorNode.before(node);
       } else {
         area.appendChild(node);
       }
