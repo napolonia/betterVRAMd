@@ -333,7 +333,10 @@ def test_keyboard_interrupt_terminalizes_request_after_worker_cleanup():
 
 
 def test_model_turn_lease_keeps_worker_awake_between_tool_rounds():
-    manager, lifecycle, _backend = _manager_for_parallel_test()
+    manager, lifecycle, backend = _manager_for_parallel_test()
+    # This is a single-request lifecycle test, not the parallel barrier test.
+    backend.barrier = threading.Barrier(1)
+    backend.release_generation.set()
     manager.acquire_model_turn_lease("alpha")
     request = manager.submit_request(model_name="alpha", prompt="initial Tool call")
 
