@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 38: Model-Agnostic Inference Tool-Protocol Contract
 
-**Status:** Inference contract implementation and focused regression suites user-validated; final source-reference audit, ordinary-chat regression confirmation, and real-model acceptance remain outstanding  
+**Status:** Inference contract and focused regression suites user-validated; dormant-helper retirement audit and real-model acceptance remain outstanding  
 **Branch:** `vmm-sleep-wake`  
 **Predecessors:** Slices 30–37 and the approved P6 inference-protocol architecture baseline  
 **Design reference:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`, especially “Reference implementation review — 2026-12-16”
@@ -161,11 +161,11 @@ These findings are an audit baseline, not a claim that the current branch has ve
 - The adapter remains a protocol translation component only. It has no plugin identity resolution, authorization, approval, execution, or conversation-state access. The trusted application Tool loop is not changed by this increment.
 - Added tests for native response normalization, malformed/duplicate calls, streaming/non-streaming equivalence, fragment rejection, continuation correlation, and production registry selection. These new tests and the affected llama.cpp suite are awaiting user execution.
 
-### Ordinary no-Tool chat regression guard — added, awaiting user validation
+### Ordinary no-Tool chat regression guard — user-validated
 
 - Strengthened `test_generate_messages_uses_native_template_and_counts_special_tokens` to assert that a normal chat request with no Tool definitions does not call worker capability discovery (`/props`) at all.
 - The existing assertions continue to verify that the original messages are sent unchanged to `/apply-template` and that ordinary generation uses the same token-counting and generation path.
-- Implementation commit: `f7d098d`. Focused `tests/test_llama_cpp_chat.py` rerun is pending.
+- Implementation commit: `f7d098d`. User validation: `tests/test_llama_cpp_chat.py` **43 passed in 0.19s**, including the new assertion.
 
 ## Required tests
 
@@ -186,7 +186,7 @@ These findings are an audit baseline, not a claim that the current branch has ve
 
 ## Exit criteria
 
-- The live llama.cpp inference path and dormant helper code have been audited and documented against the actual branch.
+- The live llama.cpp inference path has been audited and the dormant helper is confirmed absent from the live backend import path. A complete repository-wide reference audit is still required before deleting the helper.
 - A backend-independent adapter contract exists and is covered by deterministic protocol fixtures.
 - Adapter selection is model-family agnostic and capability-driven.
 - Both call extraction and continuation-history/result encoding are covered.
