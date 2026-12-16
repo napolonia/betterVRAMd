@@ -968,3 +968,8 @@ Slice 35 will connect explicit user decisions to the durable `awaiting_approval`
 ### Slice 36 plan: resume chat after Tool approval
 
 Slice 36 captures the exact server-owned loop state when a Tool call pauses for approval. Allow once or Remember will resolve the exact durable Tool event and return an opaque, single-use continuation handle. A dedicated streaming continuation endpoint will claim that handle, append the approved Tool result to the original assistant Tool-call protocol message, build a fresh Tool catalog/request snapshot, and resume the same bounded turn. Deny never resumes. Continuation state is bounded and expiring in memory; process restart invalidates it rather than reconstructing executable state from client input. Full plan: `docs/P6_IMPLEMENTATION_SLICE_36_TEMP.md`.
+
+
+### Inference Tool-protocol restoration (2026-12-16)
+
+The pre-Toolbox rollback retained the API's bounded Tool execution loop but removed the model-family inference adapter that allows Qwen2.5-Coder to express calls in its native `<tools>...</tools>` envelope. Restored `vramd/inference/tool_protocols.py`, worker `/props` capability discovery, manager-side runtime protocol selection, and the llama.cpp adapter path. The adapter sends model-family-specific instructions and converts only explicit, schema-matched `<tools>` envelopes into structured `InferenceToolCall` values. Ordinary JSON and Markdown-fenced JSON remain plain text and are never executed. Focused regression coverage: `tests/test_llama_cpp_tool_protocol.py`.
