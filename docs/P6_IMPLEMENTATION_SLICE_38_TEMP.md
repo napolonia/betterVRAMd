@@ -1,0 +1,130 @@
+# betterVRAMd P6 Implementation Slice 38: Model-Agnostic Inference Tool-Protocol Contract
+
+**Status:** Planned; implementation not started  
+**Branch:** `vmm-sleep-wake`  
+**Predecessors:** Slices 30–37 and the approved P6 inference-protocol architecture baseline  
+**Design reference:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`, especially “Reference implementation review — 2026-12-16”
+
+## Goal
+
+Establish and test a truthful, model-agnostic contract between betterVRAMd's common inference interface and the actual llama.cpp worker before reconnecting model-driven Tool calling to the chat loop.
+
+This slice is a protocol/capability audit and contract foundation. It must not repeat the reverted Qwen-only prompt/parser experiment, and it must not change the trusted Toolbox execution, authorization, approval, event, or continuation architecture unless a specific contract defect is demonstrated by the audit.
+
+## Non-negotiable model-agnostic requirement
+
+- Tool calling is not specific to Qwen, Qwen2.5-Coder, or any other model family.
+- Qwen2.5-Coder is only the initial real-model test fixture because it was used during earlier testing.
+- Any model trained or configured to use Tools should be eligible to use the chat's selected Tools when its backend exposes a compatible structured Tool-call protocol and the selected model/template configuration supports that protocol.
+- Do not use a model-family name as the adapter-selection mechanism or as proof of compatibility.
+- Select adapters by verified protocol format and backend/template capability. One adapter may support multiple model families; one model family may need different adapters for different templates or backends.
+- Model identity may be retained as diagnostic or compatibility-hint metadata, but never as the sole basis for enabling Tool calls.
+- Model capability and Tool access are independent gates. The model must have a verified protocol path, and each Tool must separately be installed, globally available/enabled, dependency-ready, and explicitly selected for the current chat/agent context.
+- This is not a promise that every model/template works automatically. Unsupported or unverified combinations must clearly run without Tools or fail closed; they must never fall back to interpreting prose, fenced JSON, or arbitrary JSON-looking text as calls.
+
+## Scope
+
+### 1. Audit the live inference path
+
+Inspect the current branch implementation, not old slice drafts or assumptions. Trace:
+
+- How the owned llama.cpp worker is configured and launched, including Jinja/template-related arguments.
+- Which model/template metadata is available to the application and where it originates.
+- How chat capabilities are currently discovered/reported.
+- How Tool definitions enter the backend request.
+- How non-streaming and streaming structured Tool calls are returned and normalized.
+- How assistant Tool-call messages and correlated Tool results are represented on follow-up requests.
+- Which code paths are actually invoked versus dormant/orphaned helpers.
+- Whether ordinary text-only chat remains unchanged when no verified Tool protocol is selected.
+
+Record concrete file/function evidence in the implementation notes. In particular, determine the fate of the dormant Qwen helper module and stale `tool_call_protocol` plumbing. They must either be removed or integrated only through the generic adapter contract established here; they must not remain misleadingly active-looking.
+
+### 2. Define a backend-independent adapter contract
+
+The common inference layer must not depend on Qwen or llama.cpp-specific payload structures.
+
+The adapter contract must express, at minimum:
+
+- A stable protocol/adapter identifier based on protocol format, not model family.
+- Verified capability information for the active backend/model/template combination.
+- How trusted Tool definitions are supplied to inference.
+- How structured Tool calls are extracted and normalized into the existing bounded common `InferenceToolCall` representation.
+- How assistant Tool-call history and Tool results are encoded for continuation.
+- Equivalent semantics for streaming and non-streaming responses.
+- Explicit unsupported, malformed, incomplete, or mismatched protocol outcomes.
+
+The adapter may be backend-specific where required, but application orchestration must consume only the common inference contract. Adapters must not authorize, resolve plugin identities, execute Tools, approve actions, or own conversation state.
+
+### 3. Capability discovery and fail-closed behavior
+
+- Distinguish “Jinja is enabled” from “the active template supports this Tool-call protocol.”
+- Capability must be based on backend/template evidence or an explicit verified configuration tied to the active model/template; a guessed model name or filename is insufficient.
+- Do not advertise Tool capability when the active combination is unknown or unsupported.
+- A supported adapter must be selected deterministically from verified protocol capability, not a hardcoded model-family branch.
+- If capability cannot be established, the request receives no model-facing Tool definitions and ordinary chat continues safely, or the request returns a clear unsupported-capability error where Tools were explicitly required.
+- Malformed, incomplete, unsolicited, unknown, or protocol-mismatched structured calls fail closed.
+- Never parse assistant prose, Markdown fences, or arbitrary JSON-looking text as a Tool call.
+
+### 4. Protocol fixtures and model-family independence
+
+Add contract fixtures that exercise the same common adapter interface with at least two distinct protocol-format fixtures, representing different model-native Tool-call encodings. Where practical, include multiple model-family labels using the same protocol fixture to prove that family identity does not control adapter selection.
+
+- Qwen2.5-Coder may remain the first real-model fixture, not the only fixture and not a special-case implementation.
+- Additional fixture(s) must prove that a different model family can use the same adapter when it emits the same protocol format.
+- A distinct protocol fixture must prove that another adapter can normalize a different native format without changing the common inference contract.
+- Fixtures must be deterministic and must not require downloading large model weights.
+- Real-model/backend acceptance is recorded separately from protocol-fixture tests. Do not claim universal real-model support based only on fixtures.
+
+### 5. Preserve the existing application-owned Tool flow
+
+The slice must preserve and contract-test the existing boundaries:
+
+- The request-owned Tool catalogue remains the only source of model-facing Tool definitions and opaque action-name mappings.
+- The model's returned call is untrusted data.
+- The exact request-owned catalogue is still required to resolve calls.
+- Availability, dependency readiness, authorization, approval, event recording, bounded execution, and continuation remain application-owned.
+- The adapter only translates protocol data.
+- No plugin execution or authorization moves into llama.cpp or the adapter.
+- The model remains awake during ordinary lightweight Tool execution; no automatic Sleep/Wake behavior is introduced by this slice.
+
+## Explicit non-goals
+
+- Do not yet wire a newly selected adapter into the live chat Tool loop. That is the next separate slice, after this contract is verified.
+- Do not change Toolbox UI, chat Tool selection UI, approval UI, or Tool event rendering.
+- Do not redesign plugin packages, runtime sandboxing, action authorization, approval scope, or durable event lifecycle.
+- Do not add a text/JSON prompt-parsing fallback.
+- Do not make Qwen the default, mandatory, or only supported model family.
+- Do not claim that `--jinja` alone proves Tool support.
+- Do not implement the previous Slice 39 model-state refresh/debug scope as part of this protocol slice.
+
+## Required tests
+
+1. Adapter registration/selection is based on verified protocol and backend/template capability, not model-family identity.
+2. Two model-family identities using the same protocol select the same adapter and produce equivalent common calls.
+3. A different protocol fixture selects a different adapter while preserving the same common inference contract.
+4. Tool definitions are passed only when the active combination is verified as compatible.
+5. Jinja enabled without verified Tool-template support does not advertise Tool capability.
+6. Unsupported or missing template/protocol metadata fails closed.
+7. Structured non-streaming Tool calls normalize correctly.
+8. Structured streaming fragments normalize to the same result as non-streaming output.
+9. Assistant Tool-call history and correlated Tool results are encoded correctly for follow-up inference.
+10. Malformed, incomplete, oversized, duplicate, unsolicited, or protocol-mismatched calls are rejected.
+11. Ordinary assistant prose, fenced JSON, and arbitrary JSON-looking text never become Tool calls.
+12. No-Tool ordinary chat behavior remains unchanged.
+13. Adapter code cannot dispatch actions, authorize calls, or bypass the request-owned catalogue.
+14. Existing common inference and llama.cpp command tests remain green.
+
+## Exit criteria
+
+- The live llama.cpp inference path and dormant helper code have been audited and documented against the actual branch.
+- A backend-independent adapter contract exists and is covered by deterministic protocol fixtures.
+- Adapter selection is model-family agnostic and capability-driven.
+- Both call extraction and continuation-history/result encoding are covered.
+- Streaming and non-streaming paths have equivalent structured semantics.
+- Unsupported combinations fail closed without text parsing or false capability claims.
+- The ordinary no-Tool chat path remains intact.
+- Focused tests pass and implementation notes identify any remaining real-model acceptance gap.
+
+## Handoff to Slice 39
+
+Only after Slice 38's contract and tests are accepted should Slice 39 reconnect the selected verified adapter to the existing scheduler-backed chat Tool loop. Slice 39 must reuse the existing request-owned catalogue, trusted dispatch, authorization, durable events, approval pause/resume, and bounded continuation. It must not reimplement those layers or introduce a Qwen-only path.
