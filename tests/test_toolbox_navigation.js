@@ -72,5 +72,6 @@ test("Toolbox Manage is connected to installed-plugin, package and runtime APIs"
   assert.match(app, /method: "DELETE", body: JSON\.stringify\(\{data_policy: "retain"\}\)/);
   assert.match(app, /function setToolboxPluginRuntime/);
   assert.match(app, /function readPluginPackageBase64/);
+  assert.match(app, /if \(selectedToolboxView === "toolbox-manage"\) void refreshToolboxManage\(\)/);
   assert.match(app, /unregistered plugin folder/);
 });
