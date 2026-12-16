@@ -2454,7 +2454,6 @@ class VRAMdManager:
             else:
                 getattr(self, "_startup_initialization_status", {}).pop(name, None)
             getattr(self, "_tool_capabilities", {}).pop(name, None)
-            getattr(self, "_tool_call_observed_models", set()).discard(name)
             return {
                 "name": name,
                 "startup_initialize": model.startup_initialize,
@@ -2706,6 +2705,8 @@ class VRAMdManager:
             self.lifecycle.unregister_model(name)
             getattr(self, "_startup_model_compatibility", {}).pop(name, None)
             getattr(self, "_startup_initialization_status", {}).pop(name, None)
+            getattr(self, "_tool_capabilities", {}).pop(name, None)
+            getattr(self, "_tool_call_observed_models", set()).discard(name)
             for candidate in getattr(self, "_startup_discovered_models", []):
                 if candidate.get("path") == resolved_path:
                     candidate["registered"] = False
