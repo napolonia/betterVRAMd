@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import sys
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -192,6 +193,10 @@ def mock_tool_chat(tmp_path):
     api.plugin_runtime_service = runtime
     started = runtime.start("mock-test-tool")
     assert started["state"] == "running", started
+    # Match the real-runtime stability check: a successful initialize handshake
+    # alone must not hide a process that exits immediately afterwards.
+    time.sleep(2.5)
+    assert runtime.status("mock-test-tool")["state"] == "running"
 
     conversation = manager.conversation_database.create_conversation(
         "Slice 39 mock-model integration"
