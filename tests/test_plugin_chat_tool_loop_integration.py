@@ -909,3 +909,74 @@ def test_fake_model_multi_round_uses_fresh_runtime_dispatch_and_correlated_histo
         "completed", "failed"
     ]
     assert manager.sleep_calls == []
+
+
+
+def test_demo_model_uses_the_shared_tool_runtime_without_a_gpu_model(mock_tool_chat):
+    api, manager, conversation = mock_tool_chat
+    conversation_id = conversation["id"]
+    _remember_mock_action(api, conversation_id, "echo")
+
+    catalog = api._build_chat_tool_catalog(conversation_id)
+    assert len(catalog.definitions) == 2
+    messages = [{"role": "user", "content": "Use the available Tool and say hello."}]
+    context = {
+        "conversation_id": conversation_id,
+        "current_client_message_id": "demo-tool-user-message",
+        "client_message_ids": [],
+    }
+    state = {"request_id": None}
+
+    initial = api._run_queued_stream(
+        model_name="bettervramd-demo",
+        prompt=None,
+        messages=messages,
+        options={},
+        priority=0,
+        on_request_started=lambda request_id: state.update(request_id=request_id),
+        conversation_context=context,
+        tool_catalog=catalog,
+        on_token=lambda _token: None,
+        on_event=lambda *_args: None,
+        on_progress=lambda *_args: None,
+        submit_operation=lambda on_submitted, on_progress: api._submit_demo_request(
+            messages, catalog.definitions, on_submitted
+        ),
+        is_disconnected=lambda: False,
+        write_keepalive=lambda: True,
+        write_submitted=lambda _request_id: True,
+    )
+
+    result, rounds, status, _usage, _elapsed = api._run_chat_tool_loop(
+        result=initial,
+        messages=messages,
+        model_name="bettervramd-demo",
+        options={},
+        priority=0,
+        conversation_context=context,
+        on_request_started=lambda request_id: state.update(request_id=request_id),
+        get_request_id=lambda: state["request_id"],
+        on_event=lambda *_args: None,
+        on_progress=lambda *_args: None,
+        is_disconnected=lambda: False,
+        write_keepalive=lambda: True,
+        write_submitted=lambda _request_id: True,
+        submit_followup=lambda followup_messages, followup_options, on_submitted, _on_progress: (
+            api._submit_demo_request(
+                followup_messages,
+                followup_options.get("tools", ()),
+                on_submitted,
+            )
+        ),
+    )
+
+    assert status == "completed"
+    assert len(rounds) == 1
+    assert "completed the Tool round-trip" in result.text
+    assert manager.requests == []
+    assert manager.sleep_calls == []
+
+    saved = manager.conversation_database.get_conversation(conversation_id)
+    assert len(saved["tool_events"]) == 1
+    assert saved["tool_events"][0]["action_id"] == "echo"
+    assert saved["tool_events"][0]["status"] == "completed"
