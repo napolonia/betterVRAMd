@@ -40,6 +40,10 @@ Although technically intended only for the remembered-approval review panel, thi
 - No weakening of global availability, dependency, action authorization, or approval requirements.
 - No change to how remembered approvals are scoped or revoked.
 
+## Follow-up regression-test correction
+
+The first user run exposed an incorrect regular expression in the new test: it expected the query-string ternary to have a different source layout than the actual implementation. The application code was correct; the assertion now matches the actual `? "?conversation_id=" + encodeURIComponent(conversationId) : ""` expression. Commit: `e262c42eb06f2f3549cea553887a222d8b73cafc`.
+
 ## Focused validation
 
 Run after pulling:
