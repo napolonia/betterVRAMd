@@ -1389,3 +1389,13 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Corrected the Slice 52 HTTP endpoint regression to match the actual synthetic Demo request-ID format. Demo request IDs are integer IDs in a reserved high range (for example, `1000000003`), not strings prefixed with `demo-`.
 - The preceding endpoint run passed the final streamed Tool-round-trip answer and failed only this overly specific assertion. The test now verifies a submitted request event with a numeric ID in the Demo-reserved range, while also checking that the inference manager received no requests and performed no Sleep operations.
 - Slice document: `docs/P6_IMPLEMENTATION_SLICE_54_TEMP.md`. Focused validation pending.
+
+**Slice 55: Demo functional dispatch without chat security gates**
+
+- The user reported that the real WebUI Demo chat emitted a structured Tool call but ended with no final answer. The handler logs showed the Tool batch reached application dispatch, while the UI did not complete the round-trip.
+- Demo requests now receive a private `functional_test_mode` request-context marker, including when there is no persisted conversation context. This prevents the Demo functional path from depending on saved-chat state merely to dispatch a Tool.
+- Demo dispatch retains request/catalogue identity checks and full call/argument structural validation, then invokes the already-running installed Tool through the application plugin runtime directly. It bypasses chat availability rechecks, approval policy, saved-conversation lookup, and durable Tool-event storage during this functional test pass.
+- The normal model-driven chat path is unchanged and continues to use the existing authorization/approval/durable-event path. Security work is deferred rather than removed from the product design.
+- Demo still exercises structured interception, runtime execution, Tool-result handoff, follow-up inference, and final answer streaming. It remains GPU-free and does not change model residency. The plugin itself must already be running.
+- Added a focused dispatch regression proving that Demo can invoke the runtime without a saved conversation or approval flow. Slice document: `docs/P6_IMPLEMENTATION_SLICE_55_TEMP.md`.
+- Commits: `a1e8a10` (Demo dispatch path), `57e9cc2` and `b496e1a` (dispatch regression), `034dd02` (Slice 55 documentation). Focused test validation pending.
