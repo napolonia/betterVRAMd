@@ -145,3 +145,10 @@ Pixel-level layouts and detailed visual states are explicitly open in the main d
 - **Validation status:** implementation committed; user-run test result pending.
 
 **Still outstanding in Slice 39:** add adversarial/request-snapshot integration coverage where existing focused unit tests do not already prove the boundary; verify cancellation, replay, limits, and no-Tool regression across the integrated path; inspect the full affected test set and update this record with user-reported results. The integration scenarios are committed but have not yet been run by the user. Do not mark Slice 39 complete from these scenarios alone.
+
+
+### 2026-12-16: Manager handoff regression confirmed; approval denial coverage added
+
+- User reran `tests/test_plugin_chat_tool_delivery.py` and `tests/test_manager_parallel_inference.py`: **10 passed**. This confirms the retry compatibility fix and scheduler-to-backend Tool-definition handoff regressions.
+- Added a real mock-runtime integration scenario for denying a pending chat Tool approval. It asserts the durable event becomes cancelled with `user_denied`, the pending continuation binding is discarded, no follow-up inference is submitted, and a second attempt to allow the same event is rejected.
+- **Validation status:** the 10 manager/delivery tests are user-confirmed green. The new denial integration scenario and the broader fake-model/mock-runtime integration file still require user execution.
