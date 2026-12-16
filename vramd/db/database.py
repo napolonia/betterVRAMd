@@ -31,7 +31,7 @@ class ConversationOperationConflictError(ConversationDatabaseError):
 class ConversationDatabase:
     """Persist conversations independently of volatile scheduler history."""
 
-    SCHEMA_VERSION = 11
+    SCHEMA_VERSION = 12
     MESSAGE_ROLES = frozenset({"system", "developer", "user", "assistant"})
 
     def __init__(self, database_file: Path | str):
@@ -280,6 +280,14 @@ class ConversationDatabase:
                         CREATE INDEX IF NOT EXISTS tool_events_request
                         ON tool_events(request_id, conversation_id)
                         """
+                    )
+                if version < 12:
+                    # Schema 12 added optional Tool protocol metadata. This
+                    # older application does not consume it, but retaining the
+                    # nullable column lets it safely open databases created by
+                    # the newer application without discarding conversation data.
+                    connection.execute(
+                        "ALTER TABLE messages ADD COLUMN tool_protocol_json TEXT"
                     )
                 connection.execute(f"PRAGMA user_version = {self.SCHEMA_VERSION}")
                 connection.commit()
