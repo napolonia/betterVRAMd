@@ -44,7 +44,7 @@ def test_model_list_reports_runtime_tool_call_capabilities_without_persisting(tm
         "supports_parallel_tool_calls": False,
         "chat_template_available": True,
         "chat_template_tool_use_available": True,
-            "tool_call_protocol": None,
+        "tool_call_protocol": None,
     }
     assert not hasattr(manager.model_registry.get("demo"), "tool_capabilities")
 
