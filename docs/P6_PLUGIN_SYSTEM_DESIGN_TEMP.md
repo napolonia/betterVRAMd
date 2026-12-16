@@ -1359,8 +1359,9 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - The Demo Tool catalogue is built for persistent chats even when queue workers are disabled. Demo initial and follow-up requests use the shared stream boundary rather than bypassing orchestration.
 - Added manager model-turn leases. A lease is acquired before the first queued inference can be claimed, keeps the active model awake while the application executes Tools and submits follow-up inference, and is released when the outer streamed turn ends. Normal idle Sleep resumes after release.
 - Corrected the follow-up submission callback parameter name so the shared stream boundary can invoke custom follow-up submitters using its documented `on_progress` keyword.
+- Added concise application-boundary logs for structured Tool-call results and dispatch, so the real-model path can be located precisely if backend parsing succeeds but application orchestration still does not.
 - Added `tests/test_demo_model_tools.py`, a manager residency-lease regression, and an integration regression that drives the Demo Model through the installed mock Tool runtime and checks the durable event without submitting any GPU model request.
 - No new security gates or sandbox-policy changes are introduced in this slice. Security-hardening work is deferred until the functional Tool workflow is proven.
-- Implementation commits: `dbd7f8f`, `2670735`, `0aab1d8`, `5354081`, `610f8af`, `20dc34a`, `00c95ec`, `22ca3a1`, `83845a5`, `5e3bff8`, `41f127d`, `8054123`, `b370770`, `37fcffe`, `384c04d`. Focused user validation pending.
+- Implementation commits: `dbd7f8f`, `2670735`, `0aab1d8`, `5354081`, `610f8af`, `20dc34a`, `00c95ec`, `22ca3a1`, `83845a5`, `5e3bff8`, `41f127d`, `8054123`, `b370770`, `37fcffe`, `384c04d`, `3ae6801`. Focused user validation pending.
 
 **Result:** Slice 51 implementation is committed. The Demo Model is intended to provide a GPU-free application-level Tool test path; user test results are still required before marking it validated. Real-model/backend acceptance remains separate.
