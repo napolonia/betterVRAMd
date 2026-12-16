@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 45: Isolated Mock-test Action Runner
 
-**Status:** Implemented, awaiting user validation  
+**Status:** Focused automated validation passed; interactive UI validation pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 44, Toolbox Global Settings  
 **Design authority:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -62,7 +62,13 @@ Implement the direct-action testing path within the isolated Toolbox Mock-test w
 
 ## Validation
 
-Awaiting user-run focused validation:
+User-run focused validation passed on 2026-12-16:
+
+- `node --test tests/test_toolbox_navigation.js`: **8/8 passed**.
+- `.venv/bin/python -m pytest -q tests/test_api_server.py -k direct_plugin_action_endpoint`: **1 passed, 196 deselected**.
+- `node --check vramd/web/app.js`: no error was reported in the submitted run.
+
+Interactive validation in the running WebUI remains pending: select an installed Tool in an active chat, run Echo, exercise approval if the action requires it, and inspect the persisted event/result.
 
 ```bash
 {
