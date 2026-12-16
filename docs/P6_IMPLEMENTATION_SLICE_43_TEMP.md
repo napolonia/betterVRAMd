@@ -23,6 +23,12 @@ Two independent defects were identified:
 - Holds content streaming until the protocol envelope has been separated from ordinary assistant text. Reasoning events remain independently streamable.
 - Normalized calls still enter the existing shared `InferenceToolCall` pipeline, then normal schema validation, authorization, approval, execution, and continuation.
 
+### SSE Tool metadata preservation
+
+- The streaming client previously replaced its saved choice with each new choice chunk. A later finish chunk could therefore discard earlier choice-level `tool_results`, `tool_rounds`, `tool_loop_status`, and incomplete markers before the chat UI processed them.
+- The SSE consumer now accumulates those metadata fields while retaining the latest content/finish fields.
+- Added a regression test where the approval metadata arrives before a later finish chunk.
+
 ### Saved conversation Tool context
 
 - Added schema v12 column `messages.tool_protocol_json`.
@@ -47,6 +53,7 @@ Two independent defects were identified:
 - `.venv/bin/python -m pytest tests/test_api_server.py -k queued_conversation_context -q`
 - `.venv/bin/python -m pytest tests/test_plugin_chat_tool_loop.py -q`
 - `node --check vramd/web/app.js`
+- `node --test tests/test_streaming.js`
 - `node --test tests/test_webui_toolbox.js`
 
 ## Acceptance
