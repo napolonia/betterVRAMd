@@ -901,6 +901,41 @@ class BetterVRAMdAPI:
             )
         return installed.manifest
 
+    @staticmethod
+    def _persistent_chat_tool_context(
+        conversation_turn: dict[str, Any] | None,
+        client_message_ids: list[str] | None,
+        image_context_attachment_ids: list[str] | None,
+    ) -> dict[str, Any] | None:
+        """Build the trusted chat scope for Tool execution on the first turn.
+
+        A newly-created conversation already has a persistent identity when its
+        first message is admitted. Explicit history-context selection is optional
+        and must not gate Tool dispatch or durable event recording.
+        """
+        if not isinstance(conversation_turn, dict):
+            return None
+        user_message = conversation_turn.get("user_message")
+        if not isinstance(user_message, dict):
+            return None
+        conversation_id = user_message.get("conversation_id")
+        client_message_id = conversation_turn.get("client_message_id")
+        if (
+            not isinstance(conversation_id, str) or not conversation_id
+            or not isinstance(client_message_id, str) or not client_message_id
+        ):
+            return None
+        return {
+            "conversation_id": conversation_id,
+            "current_client_message_id": client_message_id,
+            "client_message_ids": list(client_message_ids or []),
+            "image_context_attachment_ids": (
+                list(image_context_attachment_ids)
+                if image_context_attachment_ids is not None
+                else None
+            ),
+        }
+
     def _build_chat_tool_catalog(self, conversation_id: str) -> ModelToolCatalog:
         """Build a fresh catalog from authoritative installed state for one chat."""
         try:
@@ -3423,19 +3458,11 @@ class BetterVRAMdAPI:
                             conversation_context=(
                                 original_context
                                 if (retry_request is not None or persisted_retry or continuation_snapshot is not None)
-                                else {
-                                    "conversation_id": conversation_turn["user_message"]["conversation_id"],
-                                    "current_client_message_id": conversation_turn["client_message_id"],
-                                    "client_message_ids": queued_context_client_message_ids,
-                                    "image_context_attachment_ids": (
-                                        list(image_context_attachment_ids)
-                                        if image_context_attachment_ids is not None
-                                        else None
-                                    ),
-                                }
-                                if conversation_turn is not None
-                                and context_client_message_ids is not None
-                                else None
+                                else owner._persistent_chat_tool_context(
+                                    conversation_turn,
+                                    queued_context_client_message_ids,
+                                    image_context_attachment_ids,
+                                )
                             ),
                             on_token=emit_token,
                             on_event=emit_event,
@@ -3482,19 +3509,11 @@ class BetterVRAMdAPI:
                             )
                         else:
                             conversation_context = (
-                                {
-                                    "conversation_id": conversation_turn["user_message"]["conversation_id"],
-                                    "current_client_message_id": conversation_turn["client_message_id"],
-                                    "client_message_ids": queued_context_client_message_ids,
-                                    "image_context_attachment_ids": (
-                                        list(image_context_attachment_ids)
-                                        if image_context_attachment_ids is not None
-                                        else None
-                                    ),
-                                }
-                                if conversation_turn is not None
-                                and context_client_message_ids is not None
-                                else None
+                                owner._persistent_chat_tool_context(
+                                    conversation_turn,
+                                    queued_context_client_message_ids,
+                                    image_context_attachment_ids,
+                                )
                             )
 
                         def submit_tool_followup(
