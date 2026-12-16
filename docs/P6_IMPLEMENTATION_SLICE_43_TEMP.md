@@ -27,7 +27,7 @@ Two independent defects were identified:
 
 - Added schema v12 column `messages.tool_protocol_json`.
 - Persist validated assistant Tool-call and matching Tool-result messages against the originating user turn.
-- Restore protocol messages immediately after their matching assistant response when preparing later turns.
+- Restore protocol messages immediately after their originating user message and before the final assistant response when preparing later turns.
 - Preserve earlier Tool context when branching conversations; clear the edited turn's stale Tool context.
 - Persist the protocol tail after a completed Tool loop, including after an approved continuation.
 
