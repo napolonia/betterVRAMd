@@ -651,9 +651,9 @@
       <section class="panel tools-panel">
         <div class="section-heading tools-page-heading">
           <div><p class="eyebrow">TOOLBOX</p><h2 id="tools-page-title">Manage</h2></div>
-          <button id="plugins-refresh" class="button secondary" type="button">Refresh catalog</button>
+
         </div>
-        <p id="plugins-status" class="muted compact" role="status" aria-live="polite">Loading catalog…</p>
+
         <section id="toolbox-manage" class="tools-subview" data-toolbox-subview="toolbox-manage">
           <div class="tools-subview-intro">
             <h3>Manage installed plugins</h3>
@@ -676,6 +676,8 @@
           <p class="muted compact">The isolated test workflow is not implemented in this navigation slice.</p>
         </section>
         <div id="toolbox-legacy-catalog" hidden aria-hidden="true">
+                  <button id="plugins-refresh" class="button secondary" type="button">Refresh catalog</button>
+                <p id="plugins-status" class="muted compact" role="status" aria-live="polite">Loading catalog…</p>
         <section id="tools-manage" class="tools-subview">
           <div class="tools-subview-intro">
             <h3>Manage catalog entries</h3>
