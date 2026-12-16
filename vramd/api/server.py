@@ -4012,13 +4012,18 @@ class BetterVRAMdAPI:
                         )
                     if not state["disconnected"]:
                         if is_chat:
+                            paused_for_approval = tool_loop_status == "awaiting_approval"
                             incomplete = _is_incomplete_chat_result(result) or tool_loop_status in {
-                                "awaiting_approval", "rejected", "limit_reached"
+                                "rejected", "limit_reached"
                             }
                             final_choice = {
                                 "index": 0,
                                 "delta": (
                                     {
+                                        "paused": True,
+                                    }
+                                    if paused_for_approval else (
+                                        {
                                         "incomplete": True,
                                         "incomplete_reason": (
                                             "tool_approval_required"
@@ -4033,6 +4038,7 @@ class BetterVRAMdAPI:
                                         ),
                                     }
                                     if incomplete else {}
+                                    )
                                 ),
                                 "finish_reason": (
                                     "tool_calls"
