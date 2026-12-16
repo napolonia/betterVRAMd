@@ -8360,7 +8360,7 @@
         markConversationCurrentAfterSubmission(conversationId);
       });
 
-      const streamedToolResults = completion?.choices?.[0]?.delta?.tool_results;
+      const streamedToolResults = completion?.choices?.[0]?.tool_results;
       const liveApprovalRequests = new Map();
       for (const outcome of Array.isArray(streamedToolResults) ? streamedToolResults : []) {
         const approvalRequest = outcome?.approval_request;
