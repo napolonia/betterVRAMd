@@ -3100,21 +3100,17 @@ def test_queued_conversation_context_is_refreshed_from_database_before_execution
     assert request.messages == (
         ("system", "Keep answers concise"),
         ("user", "First prompt"),
-        ("assistant", "First answer"),
-        (
-            "assistant",
-            None,
-        ),
+        ("assistant", None),
         (
             "tool",
             '{"status":"completed","result":{"value":1}}',
         ),
+        ("assistant", "First answer"),
         ("user", "Current prompt"),
     )
     assert request.structured_messages == (
         {"role": "system", "content": "Keep answers concise"},
         {"role": "user", "content": "First prompt"},
-        {"role": "assistant", "content": "First answer"},
         {
             "role": "assistant",
             "content": None,
@@ -3132,6 +3128,7 @@ def test_queued_conversation_context_is_refreshed_from_database_before_execution
             "tool_call_id": "call-first",
             "content": '{"status":"completed","result":{"value":1}}',
         },
+        {"role": "assistant", "content": "First answer"},
         {"role": "user", "content": "Current prompt"},
     )
     assert 52 in api._queued_conversation_contexts
