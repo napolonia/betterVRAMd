@@ -4666,10 +4666,15 @@
       const status = document.createElement("span");
       status.className = "chat-tool-event-status";
       header.append(title, status);
+      const outputDetails = document.createElement("details");
+      outputDetails.className = "chat-tool-activity-details";
+      outputDetails.hidden = true;
+      const outputSummary = document.createElement("summary");
+      outputSummary.textContent = "View result";
       const output = document.createElement("pre");
       output.className = "chat-tool-activity-output";
-      output.hidden = true;
-      node.append(header, output);
+      outputDetails.append(outputSummary, output);
+      node.append(header, outputDetails);
       const requestId = activity.request_id == null ? "" : String(activity.request_id);
       if (requestId) node.dataset.requestId = requestId;
       if (anchorNode?.isConnected && anchorNode.parentElement === area) {
@@ -4684,6 +4689,7 @@
       }
     }
     const status = node.querySelector(".chat-tool-event-status");
+    const outputDetails = node.querySelector(".chat-tool-activity-details");
     const output = node.querySelector(".chat-tool-activity-output");
     const state = typeof activity.status === "string" ? activity.status : "running";
     node.dataset.toolEventStatus = state;
@@ -4693,10 +4699,10 @@
       : "Failed";
     if (state === "completed" && Object.prototype.hasOwnProperty.call(activity, "result")) {
       output.textContent = JSON.stringify(activity.result, null, 2);
-      output.hidden = false;
+      outputDetails.hidden = false;
     } else if (activity.error && typeof activity.error === "object") {
       output.textContent = String(activity.error.message || activity.error.code || "Tool failed.");
-      output.hidden = false;
+      outputDetails.hidden = false;
     }
   }
 
