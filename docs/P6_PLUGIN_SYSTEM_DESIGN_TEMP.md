@@ -361,11 +361,11 @@ A model may use only the Tools that are installed, globally available/enabled, d
 
 ### Slice-plan impact
 
-- **Do not continue the old Slice 38 or Slice 39 drafts as written.** Re-audit their scope against the current branch and this reference review first.
-- The first replacement slice should be a focused inference-protocol capability audit and contract test for the actual llama.cpp worker, including backend/template capability discovery and both request/response/continuation directions. The audit must validate the adapter design as model-agnostic; Qwen is only the initial test fixture, and additional model families should be covered by protocol-level fixtures where practical. The replacement plan is now tracked in `docs/P6_IMPLEMENTATION_SLICE_38_TEMP.md`; it is planned and not yet implemented.
-- Only after that contract is verified should a separate slice wire the chosen adapter into the existing chat Tool loop. Keep the existing trusted catalogue, authorization, event, approval, and continuation layers intact unless the audit proves a specific contract defect.
+- **Slice 38 is in implementation and validation.** Its replacement plan and running implementation record are maintained in `docs/P6_IMPLEMENTATION_SLICE_38_TEMP.md`.
+- Slice 38 has replaced the unconditional `native` capability label with an active-template evidence gate, introduced a model-family-independent adapter contract/registry, added a production OpenAI Chat Completions adapter for the verified llama.cpp path, and connected that adapter to structured extraction, streaming assembly, and continuation-history encoding. Initial focused suites have passed; latest continuation-hardening tests remain pending user validation.
+- The adapter is connected only inside the inference boundary. A separate later slice must connect verified model calls to the existing scheduler-backed chat Tool loop, preserving the request-owned catalogue, authorization, events, approval, and bounded continuation.
 - Reassess the proposed model-state refresh/debug slice independently against current code. Do not assume its previous implementation scope or dependencies still exist.
-- The old Qwen helper module must either be deliberately integrated under a verified adapter contract or removed with its stale capability plumbing and tests. It must not remain as a misleading half-supported protocol.
+- The dormant Qwen helper module remains explicitly unsupported and must be removed after a complete reference audit, or otherwise retired without reactivating its model-family/text-envelope approach.
 
 ## Master task checklist
 
@@ -1296,13 +1296,15 @@ Slice 36 captures the exact server-owned loop state when a Tool call pauses for 
 
 ### Inference Tool-protocol status correction (2026-12-16)
 
-The temporary Qwen-specific adapter was rolled back from the active inference path after it caused normal chat regressions. The current branch does not yet have a verified model/backend-specific Tool-call adapter wired end to end. This is a rollback to a working normal-chat baseline, not completion of model-driven Tool interaction.
+The earlier temporary Qwen-specific prompt/parser adapter was rolled back after it caused normal-chat regressions. That rollback was not completion of model-driven Tool interaction. Slice 38 now establishes a separate model-family-independent inference adapter contract and a capability-gated production adapter for the llama.cpp OpenAI-compatible structured Tool-call path. This remains an inference-protocol increment, not yet the complete application Tool loop.
 
-A source audit of the published `vmm-sleep-wake` branch found that `vramd/inference/tool_protocols.py` still contains Qwen2.5-Coder prompt/parser helpers, but they are not called by `LlamaCppBackend`. The backend accepts a `tool_call_protocol` argument but uses it only in diagnostic logging; it does not select or invoke the helper adapter. `get_chat_capabilities()` reports the protocol as `native` rather than selecting a model-specific adapter. The helper module is therefore dormant/orphaned code and must not be treated as a supported protocol implementation. The earlier wording that the adapter was “fully removed” was inaccurate.
+The original source audit found that `vramd/inference/tool_protocols.py` contained dormant Qwen2.5-Coder prompt/parser helpers. Slice 38 does not call or reactivate those helpers. The current implementation instead selects `OpenAIChatCompletionsAdapter` from an explicit backend/protocol/active-template capability record. The dormant helper file still needs a complete reference audit and retirement.
 
-The published branch currently contains Slice 36 and Slice 37 plans, but no Slice 38 or Slice 39 implementation-plan documents. Any Slice 38/39 drafts based on the reverted inference experiment or other superseded code must be re-audited and rewritten before implementation.
+The Slice 38 implementation and validation record is maintained in `docs/P6_IMPLEMENTATION_SLICE_38_TEMP.md`. The later application-loop connection remains a separate slice.
 
-See “Reference implementation review — 2026-12-16” below for the comparison and revised design implications.
+See “Reference implementation review — 2026-12-16” below for the original comparison and revised design implications.
 
 
 - 2026-12-16: Clarified that Tool calling is model-agnostic: Qwen2.5-Coder was only the initial test model; any model with compatible Tool-use training/configuration can use Tools when its backend protocol is supported and the Tools are installed, globally available, dependency-ready, and explicitly enabled for the chat/agent context.
+
+- 2026-12-16: Slice 38 progress: capability gate and production model-family-independent adapter added; llama.cpp now selects the adapter from verified backend/protocol/template evidence and uses it for structured response normalization, streaming fragments, and continuation history. Initial adapter validation passed (13 tests), with follow-up orphan-history and adversarial-payload tests pending. See the Slice 38 implementation record for commit-level detail.
