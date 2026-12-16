@@ -34,6 +34,7 @@ def test_generate_messages_uses_native_template_and_counts_special_tokens(backen
         {"role": "system", "content": "Be concise."},
         {"role": "user", "content": "Hello"},
     ]
+    backend._request = Mock()
 
     result = backend.generate_messages(messages, max_tokens=20)
 
@@ -65,6 +66,9 @@ def test_generate_messages_uses_native_template_and_counts_special_tokens(backen
         timeout=None,
         request_tag=None,
     )
+    # Ordinary chat must not perform Tool-capability discovery or send a
+    # Tool-protocol request when the caller supplied no Tool definitions.
+    backend._request.assert_not_called()
 
 
 def test_generate_messages_trims_oldest_complete_exchange(backend):
