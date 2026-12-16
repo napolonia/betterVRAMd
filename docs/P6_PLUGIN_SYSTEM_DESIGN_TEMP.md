@@ -1324,8 +1324,12 @@ See “Reference implementation review — 2026-12-16” below for the original 
 
 **Result:** Slice 39's application orchestration objective is complete and user-validated within the stated non-VRAM scope. Proceed to the Toolbox WebUI layer without implying real-model compatibility or VRAM-resource coordination is complete.
 
-## Slice 40 reconciliation — 2026-12-16
+## Toolbox WebUI implementation reconciliation — 2026-12-16
 
-Slice 40 replaces the visible Tools / Plugins sidebar label with **Toolbox** and exposes exactly three destinations: **Manage**, **Settings**, and **Mock-test**. It retains the existing top-level `tools` view and browser-history mechanism, while `activateView` now selects the three new subsection anchors and defaults to Manage. Three distinct page shells are present. The old catalog form/list DOM IDs and plugin refresh/render handlers remain in a hidden compatibility container; the legacy descriptor UI is not presented as installed-plugin management. The chat Configure shortcut now says Open Toolbox. No backend or chat Tool behavior changed.
+Slice 40 established the Toolbox navigation shell with Manage, Settings and Mock-test destinations. Slice 41 removed the obsolete metadata-only descriptor catalog and all associated compatibility markup/handlers; no old catalog implementation is retained. The user validated Slice 41 navigation/cleanup tests: **4/4 passed**.
 
-Focused static frontend coverage is in `tests/test_toolbox_navigation.js`. User validation is pending. Slice 41 should implement the actual installed-plugin Manage experience, using the existing package/registry/runtime APIs rather than reviving the legacy descriptor catalog.
+Slice 42 connected the chat Tools selector to the installed Tool inventory and existing conversation-scoped availability API. It supports unsaved New Chat deactivation overrides and saved-chat selection. User validation: \`tests/test_toolbox_navigation.js\` **5/5 passed**. The user observed the installed Test Tool in the selector; this is expected because the selector reflects the real installed inventory, not a hardcoded sample.
+
+Slice 43 replaces the Toolbox Manage placeholder with the registered-plugin inventory, validated package installation/update/uninstall flows, application-owned runtime status and Start/Stop controls. Unregistered plugin directories are reported but never adopted automatically. Focused user validation pending. Plan: \`docs/P6_IMPLEMENTATION_SLICE_43_TEMP.md\`.
+
+Toolbox Settings owns global Tool availability and plugin-level defaults, independently from per-chat selection. Mock-test remains an isolated workflow and is not conflated with ordinary chat.
