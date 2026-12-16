@@ -566,6 +566,7 @@ def test_existing_schema_migrates_to_unpinned_conversations_and_request_links(tm
         connection.execute("DROP TABLE conversation_backups")
         connection.execute("ALTER TABLE messages DROP COLUMN is_backup")
         connection.execute("ALTER TABLE messages DROP COLUMN retry_context_json")
+        connection.execute("ALTER TABLE messages DROP COLUMN tool_protocol_json")
         connection.execute("PRAGMA user_version = 4")
 
     migrated = ConversationDatabase(database_file)
@@ -576,6 +577,29 @@ def test_existing_schema_migrates_to_unpinned_conversations_and_request_links(tm
     assert restored["messages"][0]["generation_metadata"] is None
     with sqlite3.connect(database_file) as connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 12
+
+
+def test_schema_v11_migration_adds_tool_protocol_context_without_recreating_tool_events(tmp_path: Path):
+    database_file = tmp_path / "schema-v11.sqlite3"
+    database = ConversationDatabase(database_file)
+    conversation = database.create_conversation("Existing v11")
+    with sqlite3.connect(database_file) as connection:
+        connection.execute("PRAGMA user_version = 11")
+
+    migrated = ConversationDatabase(database_file)
+    with sqlite3.connect(database_file) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(messages)")
+        }
+        tool_event_tables = connection.execute(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='tool_events'"
+        ).fetchone()[0]
+
+    assert version == 12
+    assert "tool_protocol_json" in columns
+    assert tool_event_tables == 1
+    assert migrated.get_conversation(conversation["id"])["messages"] == []
 
 
 def test_schema_v11_migration_preserves_existing_conversation_backups(tmp_path: Path):
@@ -594,6 +618,7 @@ def test_schema_v11_migration_preserves_existing_conversation_backups(tmp_path: 
         )
         # Schema 9 already has backups; schema 10 adds retry context and schema 11 adds Tool events and schema 12 adds per-turn Tool protocol context.
         connection.execute("ALTER TABLE messages DROP COLUMN retry_context_json")
+        connection.execute("ALTER TABLE messages DROP COLUMN tool_protocol_json")
         connection.execute("PRAGMA user_version = 9")
 
     migrated = ConversationDatabase(database_file)
