@@ -4762,7 +4762,7 @@
         .find((message) => message.dataset.requestId === requestId)
       : null;
     const markdownNode = assistantNode?.querySelector(".chat-markdown");
-    if (approval.decision !== "deny" && !markdownNode) {
+    if (!markdownNode) {
       throw new Error("The original assistant turn is no longer available.");
     }
     const response = await api("/v1/plugins/approvals/resolve", {
