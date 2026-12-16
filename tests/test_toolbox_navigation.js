@@ -49,4 +49,6 @@ test("Toolbox route activation updates its visible shell and title", () => {
   assert.match(app, /"toolbox-manage": "Manage"/);
   assert.match(app, /"toolbox-settings": "Settings"/);
   assert.match(app, /"toolbox-mock-test": "Mock-test"/);
+  assert.match(app, /window\\.addEventListener\\("popstate"/);
+  assert.match(app, /button\\.setAttribute\\("aria-current", "page"\\)/);
 });
