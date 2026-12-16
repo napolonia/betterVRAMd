@@ -122,6 +122,13 @@ Pixel-level layouts and detailed visual states are explicitly open in the main d
 
 ## Implementation record
 
+### 2026-12-16: Repair the live scheduler-to-backend Tool-definition handoff
+
+- Source audit found a concrete blocker in `VRAMdManager.execute_next`: the scheduler persisted validated `request.tools`, but the manager explicitly omitted them from backend `generate_messages` options. This meant a real scheduled chat could never deliver the application-owned Tool definitions to the Slice 38 adapter.
+- Fixed the manager to pass a detached copy of the scheduler-owned Tool snapshot to `generate_messages` when the request contains Tools. Backend protocol capability remains authoritative: llama.cpp performs its verified template/protocol gate, while the base backend rejects structured Tool calls when unsupported. No model-family-specific routing was added.
+- Added manager regressions proving Tool definitions reach the chat backend unchanged, backend mutation cannot alter the scheduler-owned request snapshot, and ordinary no-Tool chat receives no additional `tools` option.
+- **Validation status:** code and tests committed; user-run validation pending.
+
 ### 2026-12-16: First fake-model + real mock-runtime integration fixture
 
 - Added `tests/test_plugin_chat_tool_loop_integration.py`.
