@@ -256,3 +256,71 @@ def test_tool_capability_fails_closed_without_verified_template_support(props):
     capabilities = backend.get_tool_capabilities()
 
     assert capabilities["tool_call_protocol"] is None
+
+
+
+def test_generate_messages_refuses_tools_without_verified_template_capability():
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    backend = LlamaCppBackend.__new__(LlamaCppBackend)
+    backend.config = SimpleNamespace(context_size=128)
+    backend.is_ready = Mock(return_value=True)
+    backend._request = Mock(return_value={
+        "chat_template": "{% for message in messages %}...{% endfor %}",
+        "chat_template_caps": {},
+    })
+    backend._post_json = Mock()
+
+    with pytest.raises(InferenceRequestError, match="no verified structured Tool-call protocol"):
+        backend.generate_messages(
+            [{"role": "user", "content": "Use a tool"}],
+            tools=TOOL_DEFINITIONS,
+            max_tokens=32,
+        )
+
+    backend._post_json.assert_not_called()
+
+
+def test_generate_messages_passes_tools_only_after_template_capability_is_verified():
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    backend = LlamaCppBackend.__new__(LlamaCppBackend)
+    backend.config = SimpleNamespace(context_size=128)
+    backend.is_ready = Mock(return_value=True)
+    props = {
+        "chat_template": "{% for message in messages %}...{% endfor %}",
+        "chat_template_caps": {"supports_tools": True},
+    }
+    chat_payloads = []
+
+    def request(command, payload, timeout=None, **kwargs):
+        if command == "props":
+            return props
+        if command == "chat_completion":
+            chat_payloads.append(payload)
+            return {
+                "choices": [{
+                    "message": {"content": "Done", "tool_calls": []},
+                    "finish_reason": "stop",
+                }],
+                "usage": {},
+            }
+        raise AssertionError(f"Unexpected worker command: {command}")
+
+    backend._request = request
+    backend._post_json = Mock(side_effect=[
+        {"prompt": "formatted prompt"},
+        {"tokens": [1, 2, 3]},
+    ])
+
+    result = backend.generate_messages(
+        [{"role": "user", "content": "Use a tool"}],
+        tools=TOOL_DEFINITIONS,
+        max_tokens=32,
+    )
+
+    assert result.text == "Done"
+    assert chat_payloads[0]["tools"] == TOOL_DEFINITIONS
+    assert chat_payloads[0]["tool_choice"] == "auto"
