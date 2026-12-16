@@ -119,3 +119,16 @@ The next slice should turn that agreed baseline into a detailed visual/interacti
 Pixel-level layouts and detailed visual states are explicitly open in the main design document. Resolve those as part of the next WebUI slice, without changing the agreed information architecture or interaction rules.
 
 **CLI is deliberately deferred until after the Toolbox WebUI is implemented and validated.** Only then should a later slice connect CLI to the same already-validated application-owned orchestration path, with its own terminal interaction/approval decisions. Real-model/backend acceptance for each supported inference adapter remains a separate compatibility acceptance task and must not be confused with the fake-model orchestration or WebUI validation gates.
+
+## Implementation record
+
+### 2026-12-16: First fake-model + real mock-runtime integration fixture
+
+- Added `tests/test_plugin_chat_tool_loop_integration.py`.
+- The deterministic fake model submits structured `InferenceResult.tool_calls` through the API's queued-stream submission boundary, then inspects the assistant Tool-call and correlated Tool-result messages on follow-up and returns a deterministic final answer. It does not parse assistant text or JSON-looking prose.
+- The test builds the request-owned model Tool catalogue from the installed `mock-test-tool` package and exercises the existing `_run_queued_stream`, `_run_chat_tool_loop`, `dispatch_model_tool_calls`, `invoke_plugin_action`, durable conversation Tool-event recording, availability service, action authorization, and real `PluginRuntimeService` sandbox/JSON-RPC host.
+- Parameterized scenarios cover the mock Echo success path and controlled-failure path. The fixture establishes a remembered approval scoped to the test conversation so these scenarios can focus on execution/result round trips; approval pause/decision/continuation remains a separate required scenario.
+- The test is Linux-only and skips when the real sandbox prerequisites are unavailable. The fake manager simulates deterministic inference at the manager submission boundary; this is application-orchestration coverage, not a test of the actual scheduler worker or a real model/backend protocol.
+- **Validation status:** implementation committed; user-run test result pending.
+
+**Still outstanding in Slice 39:** exercise approval pause and exact continuation through the real durable event/approval path; add adversarial and request-snapshot integration coverage where existing focused unit tests do not already prove the boundary; verify cancellation/replay/limits and no-Tool regression; inspect the full affected test set and update this record with user-reported results. Do not mark Slice 39 complete from the initial two scenarios alone.
