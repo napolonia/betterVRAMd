@@ -65,8 +65,9 @@ Implement the direct-action testing path within the isolated Toolbox Mock-test w
 User-run focused validation passed on 2026-12-16:
 
 - `node --test tests/test_toolbox_navigation.js`: **8/8 passed**.
-- `.venv/bin/python -m pytest -q tests/test_api_server.py -k direct_plugin_action_endpoint`: **1 passed, 196 deselected**.
+- `.venv/bin/python -m pytest -q tests/test_api_server.py -k 'direct_plugin_action_endpoint or plugin_action_dispatch_checks_tool_availability'`: **2 passed, 195 deselected**.
 - `node --check vramd/web/app.js`: no error was reported in the submitted run.
+- The API regression selection explicitly covers both the diagnostic bypass and the unchanged normal-chat availability gate.
 
 Interactive validation in the running WebUI remains pending: select an installed Tool in an active chat, run Echo, exercise approval if the action requires it, and inspect the persisted event/result.
 
