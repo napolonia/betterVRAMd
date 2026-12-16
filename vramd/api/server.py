@@ -1863,6 +1863,31 @@ class BetterVRAMdAPI:
 
         if loop_status is None and tool_rounds:
             loop_status = "completed"
+        if loop_status == "completed" and tool_rounds and isinstance(conversation_context, dict):
+            database = getattr(self.manager, "conversation_database", None)
+            client_message_id = conversation_context.get("current_client_message_id")
+            base_message_count = conversation_context.get("base_message_count")
+            if (
+                database is not None
+                and isinstance(client_message_id, str)
+                and client_message_id
+                and isinstance(base_message_count, int)
+                and not isinstance(base_message_count, bool)
+                and 0 <= base_message_count <= len(working_messages)
+            ):
+                protocol_tail = working_messages[base_message_count:]
+                if protocol_tail:
+                    try:
+                        database.update_message_tool_protocol_messages(
+                            conversation_context["conversation_id"],
+                            client_message_id,
+                            protocol_tail,
+                        )
+                    except Exception:
+                        logger.exception(
+                            "Could not persist Tool protocol context for conversation turn %s",
+                            client_message_id,
+                        )
         elapsed = max(0.0, time.monotonic() - started_at)
         return result, tool_rounds, loop_status, usage_totals, elapsed
 
@@ -2270,6 +2295,7 @@ class BetterVRAMdAPI:
         image_state = {"count": 0, "total_bytes": 0}
         document_state = {"count": 0, "total_bytes": 0}
         prepared_messages: list[tuple[str, Any]] = []
+        pending_turn_protocol: list[dict[str, Any]] = []
         for message in messages:
             role = message["role"]
             content = message["content"]
@@ -2286,11 +2312,21 @@ class BetterVRAMdAPI:
                     document_state=document_state,
                     allow_library_snapshots=True,
                 )
+                saved_protocol = message.get("tool_protocol_messages", [])
+                pending_turn_protocol = (
+                    saved_protocol if isinstance(saved_protocol, list) else []
+                )
             prepared_messages.append((role, content))
+            if role == "assistant" and pending_turn_protocol:
+                prepared_messages.extend(
+                    (item["role"], item.get("content"))
+                    for item in pending_turn_protocol
+                )
+                pending_turn_protocol = []
 
-        # Tool protocol messages are transient model context, not conversation
-        # history. Restore only the server-owned tail captured with the approved
-        # continuation or generated during its resumed Tool loop.
+        # The current turn's continuation tail is also server-owned. Earlier
+        # completed turns were restored immediately after their assistant
+        # messages above, preserving the original conversation order.
         protocol_messages = context.get("tool_protocol_messages", [])
         if not isinstance(protocol_messages, list) or any(
             not isinstance(item, dict)
