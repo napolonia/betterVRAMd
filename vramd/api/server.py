@@ -1975,7 +1975,7 @@ class BetterVRAMdAPI:
             if callable(submit_followup):
                 def next_submit_operation(
                     on_submitted: Any,
-                    on_submit_progress: Any,
+                    on_progress: Any,
                     *,
                     _messages: list[dict[str, Any]] = list(working_messages),
                     _options: dict[str, Any] = dict(next_options),
@@ -1988,7 +1988,7 @@ class BetterVRAMdAPI:
                         _messages,
                         submission_options,
                         on_submitted,
-                        on_submit_progress,
+                        on_progress,
                     )
 
             result = self._run_queued_stream(
