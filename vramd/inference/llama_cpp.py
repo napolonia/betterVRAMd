@@ -22,6 +22,7 @@ from vramd.inference.media import (
     validate_image_inputs,
 )
 from vramd.inference.tool_protocols import (
+    detect_tool_call_protocol,
     parse_qwen25_coder_tool_calls,
     prepare_qwen25_coder_messages,
 )
@@ -307,7 +308,7 @@ class LlamaCppBackend(InferenceBackend):
             "supports_reasoning_budget": budget,
         }
 
-    def get_tool_capabilities(self) -> dict[str, bool | None] | None:
+    def get_tool_capabilities(self) -> dict[str, bool | None | str] | None:
         """Read model-template Tool capabilities without waking a sleeping worker.
 
         Capability and template-presence values are tri-state. True/False is
@@ -321,6 +322,7 @@ class LlamaCppBackend(InferenceBackend):
             "chat_template_caps",
             "chat_template",
             "chat_template_tool_use",
+            "model_path",
         }
         if not any(key in props for key in metadata_keys):
             return None
@@ -348,6 +350,7 @@ class LlamaCppBackend(InferenceBackend):
             "chat_template_tool_use_available": read_template_presence(
                 props.get("chat_template_tool_use")
             ),
+            "tool_call_protocol": detect_tool_call_protocol(props.get("model_path")),
         }
 
     def generate_messages(
