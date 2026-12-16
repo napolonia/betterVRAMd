@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 40: Toolbox Navigation and Page-Shell Scaffolding
 
-**Status:** Planned, documentation created before implementation  
+**Status:** Implemented; focused user validation pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 39, application-owned chat Tool orchestration  
 **Design reference:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`, especially the Toolbox information architecture, global management/per-chat activation, and WebUI handoff sections.
@@ -60,8 +60,19 @@ This is deliberately a navigation and page-shell slice only. It must not attempt
 
 - Confirmed the existing sidebar and `#view-tools` structure described above.
 - Confirmed `activateView` currently recognizes `tools-discover`, `tools-registry`, and `tools-manage`; these are legacy subviews and will need a compatibility-preserving transition.
-- No source changes have been made as part of this audit.
+- Renamed the sidebar group to Toolbox and replaced its visible destinations with Manage, Settings, and Mock-test.
+- Added distinct Manage, Settings, and Mock-test page shells. Manage is the default landing destination.
+- Preserved the legacy catalog form/list DOM IDs and existing plugin refresh/render handlers in a hidden compatibility container; the legacy Manage list remains visible inside the transitional Manage shell.
+- Updated `activateView` to select the three Toolbox shells and update the page title/active navigation state. The existing top-level `tools` view and browser-history mechanism remain unchanged.
+- Updated the chat Configure shortcut label to Open Toolbox.
+- Added `tests/test_toolbox_navigation.js` to cover the visible destinations, page shells/default, legacy DOM compatibility, and route selection.
+- No backend behavior or chat Tool selection behavior changed.
 
 ### Validation
 
-Pending implementation and user-run focused tests.
+Implementation committed. User-run focused validation pending:
+
+```bash
+node --test tests/test_toolbox_navigation.js
+node --check vramd/web/app.js
+```
