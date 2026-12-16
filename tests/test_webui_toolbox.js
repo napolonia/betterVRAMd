@@ -88,3 +88,15 @@ test("unsaved chats can draft Tool activation and persist it on first save", () 
   assert.match(app, /await refreshChatTools\(\);/);
   assert.doesNotMatch(app, /Save this conversation before activating Tools/);
 });
+
+test("Toolbox and chat show model-reported structured Tool-call compatibility", () => {
+  assert.match(app, /function toolCallingStatusText\(model\)/);
+  assert.match(app, /function renderToolCapabilitySummary\(container, models/);
+  assert.match(app, /modelToolCapabilitiesByName = new Map\(\(models\.data \|\| \[\]\)\.map/);
+  assert.match(app, /Structured Tool calls supported/);
+  assert.match(app, /Structured Tool calls unsupported/);
+  assert.match(app, /Structured Tool-call support unknown/);
+  assert.match(app, /Unknown capability does not prevent activation/);
+  assert.match(app, /if \(!byId\("chat-config-drawer"\)\.hidden/);
+  assert.match(app, /api\("\/v1\/models"\)/);
+});
