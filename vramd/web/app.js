@@ -3200,6 +3200,12 @@
           }
         },
         (channel, token) => {
+          if (channel === "tool_activity") {
+            if (activeConversationId === conversationId) {
+              renderLiveToolActivity(byId("chat-messages"), token, assistantNodes.node);
+            }
+            return;
+          }
           if (channel === "request_started") {
             request.requestId = String(token);
             request.started = true;
@@ -4638,6 +4644,60 @@
       }
     }
     return node;
+  }
+
+  function renderLiveToolActivity(area, activity, anchorNode = null) {
+    if (
+      !area || !activity || typeof activity !== "object"
+      || typeof activity.activity_id !== "string"
+      || typeof activity.name !== "string"
+    ) return;
+    let node = [...area.querySelectorAll(".chat-tool-activity")]
+      .find((item) => item.dataset.toolActivityId === activity.activity_id);
+    if (!node) {
+      node = document.createElement("section");
+      node.className = "chat-tool-event chat-tool-activity";
+      node.dataset.toolActivityId = activity.activity_id;
+      const header = document.createElement("div");
+      header.className = "chat-tool-event-header";
+      const title = document.createElement("strong");
+      title.className = "chat-tool-event-title";
+      title.textContent = "Using Tool: " + activity.name;
+      const status = document.createElement("span");
+      status.className = "chat-tool-event-status";
+      header.append(title, status);
+      const output = document.createElement("pre");
+      output.className = "chat-tool-activity-output";
+      output.hidden = true;
+      node.append(header, output);
+      const requestId = activity.request_id == null ? "" : String(activity.request_id);
+      if (requestId) node.dataset.requestId = requestId;
+      if (anchorNode?.isConnected && anchorNode.parentElement === area) {
+        let anchor = anchorNode;
+        for (let sibling = anchor.nextElementSibling; sibling?.classList.contains("chat-tool-activity")
+          && sibling.dataset.requestId === requestId; sibling = anchor.nextElementSibling) {
+          anchor = sibling;
+        }
+        anchor.after(node);
+      } else {
+        area.appendChild(node);
+      }
+    }
+    const status = node.querySelector(".chat-tool-event-status");
+    const output = node.querySelector(".chat-tool-activity-output");
+    const state = typeof activity.status === "string" ? activity.status : "running";
+    node.dataset.toolEventStatus = state;
+    status.textContent = state === "running" ? "Running"
+      : state === "completed" ? "Completed"
+      : state === "awaiting_approval" ? "Awaiting approval"
+      : "Failed";
+    if (state === "completed" && Object.prototype.hasOwnProperty.call(activity, "result")) {
+      output.textContent = JSON.stringify(activity.result, null, 2);
+      output.hidden = false;
+    } else if (activity.error && typeof activity.error === "object") {
+      output.textContent = String(activity.error.message || activity.error.code || "Tool failed.");
+      output.hidden = false;
+    }
   }
 
   function renderConversationToolEvents(area, events, {
@@ -8236,6 +8296,12 @@
           area.scrollTop = area.scrollHeight;
         }
       }, (channel, token) => {
+        if (channel === "tool_activity") {
+          if (activeConversationId === conversationId) {
+            renderLiveToolActivity(byId("chat-messages"), token, assistantNodes.node);
+          }
+          return;
+        }
         if (channel === "request_started") {
           request.requestId = String(token);
           request.started = true;
