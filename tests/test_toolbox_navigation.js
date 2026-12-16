@@ -9,6 +9,7 @@ const root = path.resolve(__dirname, "..");
 const html = fs.readFileSync(path.join(root, "vramd/web/index.html"), "utf8");
 const app = fs.readFileSync(path.join(root, "vramd/web/app.js"), "utf8");
 const server = fs.readFileSync(path.join(root, "vramd/api/server.py"), "utf8");
+const streaming = fs.readFileSync(path.join(root, "vramd/web/streaming.js"), "utf8");
 
 test("Toolbox navigation exposes only Manage, Settings, and Mock-test", () => {
   const nav = html.match(/<div class="sidebar-nav-submenu" id="tools-submenu" hidden>([\s\S]*?)<\/div>/);
