@@ -1672,10 +1672,14 @@
       ? "present" : detail.chat_template_available === false ? "missing" : "unknown";
     const toolTemplate = detail.chat_template_tool_use_available === true
       ? "present" : detail.chat_template_tool_use_available === false ? "not reported" : "unknown";
+    const protocol = detail.tool_call_protocol === "qwen2_5_coder"
+      ? "Qwen2.5-Coder <tools>"
+      : detail.tool_call_protocol === "native" ? "native template parser" : "unknown";
     return "Template describes Tools: " + flag(detail.supports_tools)
       + " · structured-call parser: " + flag(detail.supports_tool_calls)
       + " · active chat template: " + template
       + " · dedicated Tool-use template: " + toolTemplate
+      + " · Tool-call adapter: " + protocol
       + " · observed structured call: " + (model?.tool_calling_observed === true ? "yes" : "not yet");
   }
 
