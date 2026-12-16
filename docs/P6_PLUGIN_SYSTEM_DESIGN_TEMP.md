@@ -1434,3 +1434,10 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - The behavior is limited to the chat composer pickers; Tool availability, Library attachment semantics, and Toolbox workflows are unchanged.
 - Added a focused regression in `tests/test_toolbox_navigation.js`. User-run validation and visual confirmation are pending.
 - Slice record: `docs/P6_IMPLEMENTATION_SLICE_58_TEMP.md`.
+
+
+### Slice 58 follow-up: preserve picker during internal selection
+
+- Browser validation found that activating a checkbox inside a composer picker can produce a `focusout` event with a null `relatedTarget`. Treating null as outside focus prematurely closed the panel.
+- The focus handler now closes only when focus is explicitly transferred to an element outside the picker. Null related targets are ignored; the outside-pointer handler remains responsible for pointer dismissal.
+- This preserves checkbox and other internal selection interactions while retaining dismissal on genuine focus departure.
