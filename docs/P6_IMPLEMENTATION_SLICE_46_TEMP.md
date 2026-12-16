@@ -32,7 +32,7 @@ A future Tool that genuinely needs Sleep owns that Tool-specific requirement. Th
 
 Implementation is committed directly to the existing `vmm-sleep-wake` branch; see the branch history for the individual commits.
 
-Focused tests are added but have not yet been run in the user's WSL environment. Suggested command:
+Focused tests have not yet been rerun after the validation corrections below. Suggested command:
 
 ```bash
 {
@@ -44,3 +44,15 @@ Focused tests are added but have not yet been run in the user's WSL environment.
 ## Scope guard
 
 No changes to P4 calibration or inference behavior, model-family Tool parsing, authorization policy, approval scope, or plugin sandbox boundaries.
+
+
+## Slice 46 validation corrections — 2026-12-16
+
+The first focused run reported 9 failures / 26 passes in the combined manager, Tool-loop, and continuation tests. The API-focused selection passed 9 tests. The failures exposed three compatibility defects and one lease-expiry edge case:
+
+- Lightweight manager test fixtures can omit runtime-only Tool capability storage. `_refresh_tool_capabilities` now initializes the map lazily before use; production managers continue to initialize it normally.
+- Serialized approval requests may expose their identifier as either `request_id` or `id`. Continuation binding now accepts either server-generated field while preserving exact approval/event pairing.
+- `_run_chat_tool_loop` now treats the token callback as optional for existing internal callers. The regular streaming chat path still supplies it, preserving follow-up token delivery.
+- When an approval continuation is claimed, the API renews the same server-owned awake-hold ID for the saved model before resuming inference. If renewal fails, the continuation is rejected rather than resuming without residency protection.
+
+These fixes are committed; validation remains pending until the focused suites are rerun in the user's WSL environment.
