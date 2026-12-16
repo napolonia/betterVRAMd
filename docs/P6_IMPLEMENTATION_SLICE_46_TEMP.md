@@ -30,7 +30,7 @@ A future Tool that genuinely needs Sleep owns that Tool-specific requirement. Th
 
 ## Validation
 
-Implementation commits: `647d22a`, `03c4486`, `8e9d2bb`, `d39365a`, `51d092f`, `7db7b80`, `1aee1f6`, `9cd9c29`, `7870ccd`, `06ff5db`.
+Implementation is committed directly to the existing `vmm-sleep-wake` branch; see the branch history for the individual commits.
 
 Focused tests are added but have not yet been run in the user's WSL environment. Suggested command:
 
