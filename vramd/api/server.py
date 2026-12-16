@@ -1916,6 +1916,8 @@ class BetterVRAMdAPI:
                         else outcome.get("status", "failed")
                     ),
                 }
+                if isinstance(outcome.get("tool_event_id"), str):
+                    activity["tool_event_id"] = outcome["tool_event_id"]
                 if outcome.get("status") == "completed":
                     activity["result"] = outcome.get("result")
                 elif isinstance(outcome.get("error"), dict):
