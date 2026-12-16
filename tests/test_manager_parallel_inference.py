@@ -293,6 +293,9 @@ def test_model_awake_hold_prevents_sleep_and_model_switch_until_released():
     hold_id = manager.acquire_model_awake_hold("alpha", "tool-turn-1")
     manager.submit_request(model_name="alpha", prompt="tool-enabled inference")
     beta = manager.submit_request(model_name="beta", prompt="queued other model")
+    # This fixture normally waits for two concurrent generations.
+    # The awake-hold case deliberately runs only one before the pause.
+    _backend.release_generation.set()
 
     first = manager.execute_next()
 
