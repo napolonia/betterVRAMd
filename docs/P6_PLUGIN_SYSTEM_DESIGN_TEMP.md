@@ -1484,5 +1484,5 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Approval preflight failures and invocation exceptions are converted into safe failed Tool outcomes and resume the model instead of leaving the turn stranded. Denial no longer discards the continuation.
 - The WebUI no longer exits early on Deny. It resumes the same model turn after every approval decision and can return to waiting if the resumed model requests another approval.
 - Added a focused browser-source regression for paused status, terminal outcome handoff, and denial continuation.
-- Implementation commits: `5977fb9`, `7980571`, `bddca44`, `cfe962c`, `a30f870`, `ffaf655`.
+- Implementation commits: `5977fb9`, `7980571`, `bddca44`, `cfe962c`, `a30f870`, `ffaf655`, `e29ca65`.
 - Focused automated validation and real-model acceptance are pending. The next acceptance must cover Allow once, Deny, Always, Tool failure, and a model follow-up after each outcome.
