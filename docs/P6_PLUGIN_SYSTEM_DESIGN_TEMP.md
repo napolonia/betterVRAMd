@@ -1,10 +1,10 @@
 # P6 — Toolbox Design (Temporary)
 
-**Status:** Discussion in progress  
+**Status:** Architecture baseline approved for sliced implementation; model/backend Tool-protocol integration remains a pre-implementation gate.  
 **Branch:** `vmm-sleep-wake`  
 **Created:** 2026-12-14
 
-> This is a working decision log, not an approved specification. Record a decision only after it has been discussed and explicitly agreed. Keep unresolved questions open; do not silently turn suggestions into requirements.
+> This is the approved architecture baseline and evolving decision record for sliced implementation. Keep unresolved implementation details and acceptance gates explicit; do not silently turn suggestions into requirements.
 
 ## Purpose
 
@@ -126,7 +126,7 @@ These are illustrative examples, not a first-release commitment:
 
 ## Cross-layer Tool integration design
 
-**Status:** Architecture layer recorded for discussion. This section connects the model/inference, shared application orchestration, WebUI, CLI, and test layers. It does not approve unspecified visual layouts or CLI interaction details, and it does not claim that model-driven Tool use is currently working end to end.
+**Status:** Approved architecture baseline for sliced implementation. This section connects the model/inference, shared application orchestration, WebUI, CLI, and test layers. It does not approve unspecified visual layouts or CLI interaction details, and it does not claim that model-driven Tool use is currently working end to end.
 
 ### 1. Model and inference boundary
 
@@ -271,6 +271,93 @@ The mock Echo Tool alone proves only the Tool/runtime layer. A fake model plus m
 
 **Open decisions:** final supported model/backend matrix; non-interactive CLI approval/resume behavior; CLI conversation persistence; and the detailed WebUI/CLI presentation described above.
 
+## Reference implementation review — 2026-12-16
+
+This review compares the public LM Studio, vLLM, and llama.cpp implementations with betterVRAMd's current architecture. These are references for distinct layers, not interchangeable plugin systems.
+
+### LM Studio: application-hosted MCP integrations and request-scoped selection
+
+Official references:
+- `lmstudio-ai/docs/0_app/2_mcp/index.mdx`
+- `lmstudio-ai/docs/1_developer/0_core/mcp.mdx`
+
+Observed design:
+- LM Studio acts as an MCP host and supports local and remote MCP servers.
+- Servers may be preconfigured in `mcp.json`, or supplied ephemerally for one request.
+- A chat request explicitly lists the integrations it may use. A preconfigured server is selected by ID; an ephemeral server supplies its URL and label in the request.
+- `allowed_tools` can narrow a server to a subset of its tools. If omitted, all tools exposed by that server are eligible.
+- The API returns explicit typed `tool_call` output records, including tool name, arguments, result, and provider metadata. The model then continues with the result in its context.
+- LM Studio gates preconfigured and ephemeral server use with separate user settings and warns that MCP servers may execute arbitrary code or access local resources/network.
+
+Implications for betterVRAMd:
+- Keep global installation/configuration separate from per-chat activation. A request must receive only the Tools selected for that chat and currently eligible under global availability and dependency readiness.
+- Preserve the ability to expose a narrow subset of a plugin or MCP server's operations; do not require enabling every action provided by a component.
+- Keep MCP as an adapter/integration boundary, not the plugin execution or authorization authority. The application still maps remote capabilities to trusted betterVRAMd Tool actions.
+- Per-request/ephemeral integrations are a useful future pattern, but must be opt-in and must not bypass package validation, credentials handling, sandbox policy, or the user's chat-level Tool selection.
+
+### vLLM: model-specific tool parsers are separate from engine plugins
+
+Official references:
+- `vllm-project/vllm/docs/features/tool_calling.md`
+- `docs.vllm.ai/en/latest/design/plugin_system/`
+
+Observed design:
+- vLLM's engine plugin system uses Python entry points and distinct groups for model registration, platform support, I/O processors, logging, and API endpoints.
+- Endpoint plugins are deliberately not loaded by default; they require explicit naming through `VLLM_PLUGINS`, because they add network-facing API routes.
+- Tool-call parser plugins are a separate extension point. `--enable-auto-tool-choice` enables automatic calls, `--tool-call-parser` selects a parser, and `--tool-parser-plugin` can register a custom parser.
+- The selected parser is model-format-specific. vLLM documents supported model families, required parser names, and when a compatible chat template must also be supplied.
+- The parser translates the model's native output format into structured API Tool calls. Tool-call history/results must be represented in the corresponding chat-template format for continuation.
+- vLLM's engine plugin mechanism is not an end-user Toolbox with per-chat action authorization. It extends the inference server; it does not replace betterVRAMd's trusted Tool lifecycle.
+
+Implications for betterVRAMd:
+- Treat inference protocol adapters as a distinct layer from installable user plugins.
+- Select an adapter from verified backend/model/template capability information, not an unverified filename guess or a generic “native” assumption.
+- Each adapter must own both directions: model-native call extraction and model-native formatting of assistant Tool-call history plus Tool results for continuation.
+- A backend/model combination without a verified adapter must fail clearly or run without Tools. Never execute ordinary assistant prose, fenced JSON, or arbitrary JSON-looking content.
+- Add an adapter registration/capability contract so another inference backend can provide its own parser without changing the application-owned authorization and dispatch flow.
+
+### llama.cpp: chat-template-driven Tool protocol at the actual backend boundary
+
+Official reference:
+- `ggml-org/llama.cpp/tools/server/README.md`
+
+Observed design:
+- llama.cpp exposes Tool definitions through its chat API and relies on the selected Jinja chat template to render them into the model prompt.
+- Its server documentation states that Tool definitions require Jinja template support. Parallel Tool calls are supported only when the selected template supports them.
+- The server parses the generated response into structured Tool-call fields when the model template supports that protocol.
+- The client remains responsible for executing the returned calls, sending correlated Tool results, and requesting the next model response.
+
+Implications for betterVRAMd:
+- Our current runtime is the owned llama.cpp worker, so its actual template metadata and structured response are the primary compatibility boundary for the first implementation.
+- `--jinja` alone is not proof that a particular model/template supports structured Tool calls. Capability detection must distinguish template availability from Tool-use support and verify the actual returned structured fields.
+- Preserve the application-owned loop: llama.cpp returns structured calls; betterVRAMd validates the exact request catalogue, authorizes and executes through the trusted plugin path, then sends the correlated assistant call and Tool result back through the same backend/template.
+- Do not move plugin execution or approval decisions into the inference worker.
+
+### Revised betterVRAMd boundary
+
+The design is now explicitly divided into four independent responsibilities:
+
+1. **Toolbox/plugin layer:** installs and manages packages, components, Integrations, credentials, lifecycle, and global availability.
+2. **Inference protocol layer:** adapts a specific backend/model/template's native Tool-call format to and from the common structured inference contract. It never authorizes or executes.
+3. **Application orchestration layer:** creates the request-owned Tool catalogue, validates returned calls, enforces availability/permissions/approval/resource policy, records events, dispatches actions, and manages bounded continuation.
+4. **Client layer:** selects Tools for the chat and presents activity/approval state. It never parses model output or executes Tools.
+
+The common inference contract remains backend-independent, but protocol support is explicitly backend/model/template-specific. A protocol adapter must prove:
+- Tool definitions are delivered to the model through the backend's supported mechanism.
+- Model-generated calls arrive as structured, bounded call records, not assistant text heuristics.
+- Call names resolve only against the exact request-owned catalogue.
+- Assistant Tool-call history and Tool results are re-encoded in the model's required format on follow-up requests.
+- Streaming and non-streaming paths produce equivalent structured results.
+- Unsupported templates, missing protocol metadata, malformed calls, and protocol mismatches fail closed.
+
+### Slice-plan impact
+
+- **Do not continue the old Slice 38 or Slice 39 drafts as written.** Re-audit their scope against the current branch and this reference review first.
+- The first replacement slice should be a focused inference-protocol capability audit and contract test for the actual llama.cpp worker, including model/template capability discovery and both request/response/continuation directions.
+- Only after that contract is verified should a separate slice wire the chosen adapter into the existing chat Tool loop. Keep the existing trusted catalogue, authorization, event, approval, and continuation layers intact unless the audit proves a specific contract defect.
+- Reassess the proposed model-state refresh/debug slice independently against current code. Do not assume its previous implementation scope or dependencies still exist.
+- The old Qwen helper module must either be deliberately integrated under a verified adapter contract or removed with its stale capability plumbing and tests. It must not remain as a misleading half-supported protocol.
+
 ## Master task checklist
 
 This is the working checklist for the major P6 tasks. Check items off when the work is actually complete. These groups are organisational guides, not strict milestone gates; tasks may be reordered, combined, partially completed, or deferred as the project evolves. Keep individual implementation subtasks in focused plans when needed rather than turning this list into a giant ticket backlog.
@@ -282,8 +369,8 @@ This is the working checklist for the major P6 tasks. Check items off when the w
 - [ ] Consolidate the permission and sandbox rules into an implementable policy.
 - [ ] Define acceptance scenarios for the complete user-to-Tool-to-conversation flow.
 - [x] Record the WebUI Toolbox information architecture and interaction decisions. The agreed Manage, Settings, and Mock-test pages; chat Tools/Configure behavior; startup initialization/readiness; popover focus behavior; and `--debug` diagnostics are recorded in “Cross-layer Tool integration design”. Pixel-level layouts and detailed visual states remain open.
-- [ ] Consolidate and approve the complete cross-layer model/inference, shared orchestration, WebUI, CLI, and acceptance-test design. CLI interaction details and final visual layouts remain open.
-- [ ] Review and approve the overall P6 design before implementation.
+- [x] Approve the current cross-layer model/inference, shared orchestration, WebUI, CLI, and acceptance-test architecture baseline for sliced implementation. CLI interaction details and final visual layouts are explicitly deferred; backend/model protocol validation remains a gate for the relevant inference slice.
+- [x] Approve the current P6 architecture baseline for sliced implementation. Remaining permission/sandbox consolidation, acceptance coverage, backend protocol validation, CLI details, and visual layouts remain explicit work items rather than reasons to restart the overall design.
 
 ### Plugin foundation
 - [x] Define and implement the plugin package format, manifest validation, safe inspection, and local installation. Manifest v1, non-extracting `.bvrplugin` inspection, and staged installation into the managed plugin directory are complete in Slices 01–03.
@@ -1199,10 +1286,10 @@ Slice 36 captures the exact server-owned loop state when a Tool call pauses for 
 
 ### Inference Tool-protocol status correction (2026-12-16)
 
-A temporary Qwen-specific prompt/parser adapter was attempted and then fully removed after it caused Tool definitions to appear in ordinary model prompts and the model to narrate the available Tools instead of behaving normally. The current working baseline intentionally does not forward chat Tool definitions from the manager into inference. The user manually confirmed that this restored the previous normal chat behavior. This is a rollback to a working baseline, not completion of model-driven Tool interaction. The next design must define a backend-independent structured Tool-call contract and explicit per-backend protocol support before any inference integration is reintroduced.
+The temporary Qwen-specific adapter was rolled back from the active inference path after it caused normal chat regressions. The current branch does not yet have a verified model/backend-specific Tool-call adapter wired end to end. This is a rollback to a working normal-chat baseline, not completion of model-driven Tool interaction.
 
-- 2026-12-16: Recorded that newly installed or globally enabled Tools become selectable in both new and existing chats, with explicit per-chat ticking and no automatic activation.
-- 2026-12-16: Recorded that Tool execution does not automatically sleep the model; only Tools requiring model VRAM may request application-managed Sleep/Wake coordination.
-- 2026-12-16: Added separate mock Tool, mock model + Tool integration, inference protocol, and model residency acceptance test groups.
-- 2026-12-16: Corrected the inference protocol status record to reflect removal of the temporary Qwen adapter and preservation of the user-confirmed normal-chat baseline.
-- 2026-12-16: Recorded the agreed WebUI Toolbox structure (Manage, Settings, isolated Mock-test), per-chat Tools/Configure behavior, startup preflight and initialization of globally enabled ready Tools, isolated plugin startup failures, Tools/Library popover focus behavior, and expanded llama.cpp diagnostics under `--debug`. CLI interaction design remains deferred.
+A source audit of the published `vmm-sleep-wake` branch found that `vramd/inference/tool_protocols.py` still contains Qwen2.5-Coder prompt/parser helpers, but they are not called by `LlamaCppBackend`. The backend accepts a `tool_call_protocol` argument but uses it only in diagnostic logging; it does not select or invoke the helper adapter. `get_chat_capabilities()` reports the protocol as `native` rather than selecting a model-specific adapter. The helper module is therefore dormant/orphaned code and must not be treated as a supported protocol implementation. The earlier wording that the adapter was “fully removed” was inaccurate.
+
+The published branch currently contains Slice 36 and Slice 37 plans, but no Slice 38 or Slice 39 implementation-plan documents. Any Slice 38/39 drafts based on the reverted inference experiment or other superseded code must be re-audited and rewritten before implementation.
+
+See “Reference implementation review — 2026-12-16” below for the comparison and revised design implications.
