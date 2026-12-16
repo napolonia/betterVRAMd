@@ -1350,3 +1350,17 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 **Slice 50 implemented:** Fixed the first-turn dispatch boundary exposed by real-model acceptance. The initial streamed request and Tool-loop context now retain the automatically created conversation scope even when the user has not selected any prior-message/history context. Explicit history-context selection is optional and cannot gate model Tool dispatch or durable event recording. Added a deterministic fake-model + real mock-runtime round-trip regression for a brand-new conversation with no history-context IDs. See `docs/P6_IMPLEMENTATION_SLICE_50_TEMP.md`. Real Qwen acceptance is still pending user retest.
 
 **Next:** Validate Slice 50's first-turn regression and repeat the real-model New Chat test. The Slice 46 interactive no-chat/global-disabled acceptance, Mock-test model-route UI, and real model/backend compatibility remain separate outstanding gates. Neither direct Mock-test execution nor normal model-driven Tool use may acquire a saved-chat prerequisite.
+
+
+### Slice 51 reconciliation: shared Tool orchestration and GPU-free Demo Model (implementation validation pending)
+
+- The built-in Demo Model now emits genuine `InferenceToolCall` objects from the request's actual Tool catalogue. It derives required argument values from the function schema, supports deterministic multi-call requests, and generates its follow-up response from the returned Tool-result message.
+- Demo requests use synthetic request IDs and the same stream registration, private catalogue/context snapshots, model Tool dispatcher, durable Tool-event lifecycle, and iterative chat Tool loop as real queued requests. The Demo path never submits inference to VRAMDManager and never loads, wakes, or sleeps a registered model.
+- The Demo Tool catalogue is built for persistent chats even when queue workers are disabled. Demo initial and follow-up requests use the shared stream boundary rather than bypassing orchestration.
+- Added manager model-turn leases. A lease is acquired before the first queued inference can be claimed, keeps the active model awake while the application executes Tools and submits follow-up inference, and is released when the outer streamed turn ends. Normal idle Sleep resumes after release.
+- Corrected the follow-up submission callback parameter name so the shared stream boundary can invoke custom follow-up submitters using its documented `on_progress` keyword.
+- Added `tests/test_demo_model_tools.py`, a manager residency-lease regression, and an integration regression that drives the Demo Model through the installed mock Tool runtime and checks the durable event without submitting any GPU model request.
+- No new security gates or sandbox-policy changes are introduced in this slice. Security-hardening work is deferred until the functional Tool workflow is proven.
+- Implementation commits: `dbd7f8f`, `2670735`, `0aab1d8`, `5354081`, `610f8af`, `20dc34a`, `00c95ec`, `22ca3a1`, `83845a5`, `5e3bff8`, `41f127d`. Focused user validation pending.
+
+**Result:** Slice 51 implementation is committed. The Demo Model is intended to provide a GPU-free application-level Tool test path; user test results are still required before marking it validated. Real-model/backend acceptance remains separate.
