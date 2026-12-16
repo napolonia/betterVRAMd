@@ -152,7 +152,7 @@ def parse_qwen25_coder_tool_calls(
             pieces.append(text[previous_end:match.start()])
             payload = json.loads(match.group(1).strip())
             entries = payload if isinstance(payload, list) else [payload]
-            if not entries or len(entries) > 16:
+            if not entries or len(entries) > 16 or len(calls) + len(entries) > 16:
                 return text, ()
             for entry in entries:
                 if (
