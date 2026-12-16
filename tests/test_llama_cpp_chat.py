@@ -463,6 +463,51 @@ def test_backend_reads_reasoning_capabilities_from_sleep_safe_props(backend):
     backend._request.assert_called_once_with("props", {})
 
 
+def test_backend_reads_model_agnostic_tool_capabilities_from_props(backend):
+    backend._request = Mock(return_value={
+        "is_sleeping": True,
+        "chat_template": "{% for message in messages %}...{% endfor %}",
+        "chat_template_tool_use": "{% if tools %}...{% endif %}",
+        "chat_template_caps": {
+            "supports_tools": True,
+            "supports_tool_calls": True,
+            "supports_parallel_tool_calls": False,
+        },
+    })
+
+    assert backend.get_tool_capabilities() == {
+        "supports_tools": True,
+        "supports_tool_calls": True,
+        "supports_parallel_tool_calls": False,
+        "chat_template_available": True,
+        "chat_template_tool_use_available": True,
+    }
+    backend._request.assert_called_once_with("props", {})
+
+
+def test_backend_reports_unknown_tool_capabilities_without_guessing(backend):
+    backend._request = Mock(return_value={
+        "chat_template_caps": {
+            "supports_tools": True,
+            "supports_tool_calls": "yes",
+        },
+    })
+
+    assert backend.get_tool_capabilities() == {
+        "supports_tools": True,
+        "supports_tool_calls": None,
+        "supports_parallel_tool_calls": None,
+        "chat_template_available": False,
+        "chat_template_tool_use_available": False,
+    }
+
+
+def test_backend_reports_missing_tool_capability_metadata_as_unknown(backend):
+    backend._request = Mock(return_value={"is_sleeping": True})
+
+    assert backend.get_tool_capabilities() is None
+
+
 def test_backend_ignores_incomplete_chat_capability_metadata(backend):
     backend._request = Mock(return_value={
         "chat_template_caps": {
