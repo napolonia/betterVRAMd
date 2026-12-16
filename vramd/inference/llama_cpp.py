@@ -491,6 +491,27 @@ class LlamaCppBackend(InferenceBackend):
                 raise ValueError("Multimodal content parts are supported only in user messages.")
             normalized.append({"role": role, "content": normalized_content})
 
+        if tools:
+            capabilities = self.get_tool_capabilities()
+            discovered_protocol = (
+                capabilities.get("tool_call_protocol")
+                if isinstance(capabilities, Mapping)
+                else None
+            )
+            if discovered_protocol != "openai_chat_completions_v1":
+                raise InferenceRequestError(
+                    "The active llama.cpp model/template has no verified structured Tool-call protocol."
+                )
+            if tool_call_protocol not in {None, discovered_protocol}:
+                raise InferenceRequestError(
+                    "The requested Tool-call protocol does not match the active model/template."
+                )
+            tool_call_protocol = discovered_protocol
+        elif tool_call_protocol not in {None, "openai_chat_completions_v1"}:
+            raise InferenceRequestError(
+                f"Unsupported Tool-call protocol: {tool_call_protocol!r}"
+            )
+
         if any(
             item["content"] is not None and message_contains_images(item["content"])
             for item in normalized
@@ -510,11 +531,7 @@ class LlamaCppBackend(InferenceBackend):
                 request_tag=request_tag,
                 on_diagnostic=on_diagnostic,
                 tools=tools,
-            )
-
-        if tool_call_protocol not in {None, "native"}:
-            raise InferenceRequestError(
-                f"Unsupported Tool-call protocol: {tool_call_protocol!r}"
+                tool_call_protocol=tool_call_protocol,
             )
 
         if on_diagnostic is not None:
@@ -650,7 +667,7 @@ class LlamaCppBackend(InferenceBackend):
                         on_event=on_event,
                         request_tag=request_tag,
                         tools=tools,
-                        tool_call_protocol="native",
+                        tool_call_protocol=tool_call_protocol,
                     )
                 generation_options = {
                     "max_tokens": max_tokens,
@@ -1026,6 +1043,7 @@ class LlamaCppBackend(InferenceBackend):
         request_tag: int | None = None,
         on_diagnostic: Callable[[dict], None] | None = None,
         tools: Sequence[Mapping[str, object]] | None = None,
+        tool_call_protocol: str | None = None,
     ) -> InferenceResult:
         """Submit image-bearing messages through llama.cpp's streaming chat route."""
         if not self.is_ready():
@@ -1109,6 +1127,7 @@ class LlamaCppBackend(InferenceBackend):
             request_tag=request_tag,
             on_diagnostic=on_diagnostic,
             tools=tools,
+            tool_call_protocol=tool_call_protocol,
         )
         if on_event is None and on_token is not None and result.text:
             on_token(result.text)
