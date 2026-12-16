@@ -659,6 +659,7 @@
         "toolbox-mock-test": "Mock-test",
       })[selectedToolboxView];
       activeViewAnchor = selectedToolboxView;
+      if (selectedToolboxView === "toolbox-manage") void refreshToolboxManage();
     }
     document.querySelectorAll("[data-view-target]").forEach((button) => {
       const buttonAnchor = button.dataset.viewAnchor || null;
