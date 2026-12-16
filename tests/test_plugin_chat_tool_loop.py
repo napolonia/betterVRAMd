@@ -20,7 +20,7 @@ def _call(call_id="call-1", name="tool_lookup"):
     return InferenceToolCall(id=call_id, name=name, arguments={"query": "hello"})
 
 
-def _run_loop(api, initial, *, dispatch, followup_results, conversation_context=None, on_token=None):
+def _run_loop(api, initial, *, dispatch, followup_results, conversation_context=None, on_token=None, awake_hold_id=None, awake_hold_state=None):
     active = {"request_id": 81}
     submissions = []
     catalogs = iter(_Catalog(f"tool_round_{index}") for index in range(1, 8))
@@ -49,6 +49,8 @@ def _run_loop(api, initial, *, dispatch, followup_results, conversation_context=
         is_disconnected=lambda: False,
         write_keepalive=lambda: True,
         write_submitted=lambda _request_id: True,
+        awake_hold_id=awake_hold_id,
+        awake_hold_state=awake_hold_state,
     )
     return result, submissions
 
@@ -325,3 +327,49 @@ def test_followup_inference_tokens_are_forwarded_to_original_chat_stream():
     assert len(submissions) == 1
     submissions[0]["on_token"]("The tool returned a random message.")
     assert streamed == ["The tool returned a random message."]
+
+
+
+def test_approval_pause_transfers_model_awake_hold_into_continuation():
+    from threading import RLock
+    from types import SimpleNamespace
+
+    from vramd.plugins.chat_continuations import ChatContinuationStore
+
+    api = _api()
+    api._chat_continuations = ChatContinuationStore()
+    api._chat_continuation_bindings = {}
+    api._chat_continuation_bindings_lock = RLock()
+    api.manager = SimpleNamespace(release_model_awake_hold=lambda _hold_id: None)
+    awake_state = {"transferred": False}
+    initial = InferenceResult(text="", tool_calls=(_call(),))
+
+    result, submissions = _run_loop(
+        api,
+        initial,
+        dispatch=lambda _request_id, calls: [{
+            "tool_call_id": calls[0].id,
+            "status": "awaiting_approval",
+            "approval_request": {"id": "approval-1"},
+            "tool_event_id": "event-1",
+        }],
+        followup_results=[],
+        conversation_context={
+            "conversation_id": "chat-123",
+            "current_client_message_id": "turn-1",
+            "base_message_count": 1,
+        },
+        awake_hold_id="tool-turn-hold",
+        awake_hold_state=awake_state,
+    )
+
+    assert result[2] == "awaiting_approval"
+    assert submissions == []
+    assert awake_state["transferred"] is True
+    assert len(api._chat_continuation_bindings) == 1
+    (_approval_id, _event_id), (_expires_at, handle, hold_id) = next(
+        iter(api._chat_continuation_bindings.items())
+    )
+    assert hold_id == "tool-turn-hold"
+    snapshot = api._chat_continuations.claim(handle, "chat-123")
+    assert snapshot["awake_hold_id"] == "tool-turn-hold"
