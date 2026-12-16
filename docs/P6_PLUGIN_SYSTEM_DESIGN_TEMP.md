@@ -982,3 +982,16 @@ Slice 36 captures the exact server-owned loop state when a Tool call pauses for 
 - This slice does not introduce automatic plugin process startup/restart, bypass action approval, or close the remaining Integration readiness/configuration work.
 
 **Result:** The existing plugin backend can now be operated through the WebUI, and the mock fixture has a documented end-to-end chat test path. Slice 38 is implemented but not yet user-validated.
+
+
+## Model-agnostic Tool-call protocol decision — 2026-12-16 (Slice 40)
+
+Comparison of the public LM Studio SDK and vLLM implementation informs the Tool-call boundary:
+
+- LM Studio separates backend-generated Tool-call lifecycle events from normalized request validation, guards, execution, result insertion, and follow-up generation.
+- vLLM uses explicit model-family Tool parsers, supports both streaming and complete-response extraction, and treats structured decoding as a separate optional capability. Correct parser/template pairing matters; prompt-visible schemas alone do not prove parser support.
+- betterVRAMd's current llama.cpp backend uses llama.cpp's own Jinja/chat-template parser and consumes its OpenAI-compatible structured `tool_calls`. It must not import vLLM parser flags or add a second API-layer parser. A future backend may use its own parser registry/configuration, but must emit the common `InferenceToolCall` contract.
+- Plain assistant text, fenced JSON, and guessed marker formats are never executable Tool calls. Every structured call continues through the exact scheduler-request-owned catalog, availability, authorization, approval, durable event and sandbox invocation gates.
+- Tool parser capability, template presence, and structured-decoding support are separate facts. Missing metadata is unknown, not unsupported. Slice 40 updates llama.cpp capability reporting so template presence remains independently visible when the capability map is absent/null, and so null template values remain unknown rather than false.
+
+Implementation details and focused validation are tracked in `docs/P6_IMPLEMENTATION_SLICE_40_TEMP.md`.
