@@ -4573,13 +4573,12 @@ class BetterVRAMdAPI:
 
             def _post(self, path: str, payload: dict[str, Any]) -> Any:
                 if path == "/v1/plugins/actions/invoke":
-                    required = {"conversation_id", "plugin_id", "component_id", "action_id", "arguments"}
+                    required = {"plugin_id", "component_id", "action_id", "arguments"}
                     if set(payload) != required:
                         raise ApiRequestError(
                             400,
-                            "Direct plugin invocation requires conversation_id, plugin_id, component_id, action_id, and arguments.",
+                            "Direct plugin invocation requires plugin_id, component_id, action_id, and arguments.",
                         )
-                    conversation_id = payload.get("conversation_id")
                     identities = (
                         payload.get("plugin_id"),
                         payload.get("component_id"),
@@ -4587,8 +4586,7 @@ class BetterVRAMdAPI:
                     )
                     arguments = payload.get("arguments")
                     if (
-                        not isinstance(conversation_id, str) or not conversation_id.strip()
-                        or any(not isinstance(value, str) or not value for value in identities)
+                        any(not isinstance(value, str) or not value for value in identities)
                         or not isinstance(arguments, dict)
                     ):
                         raise ApiRequestError(400, "Direct plugin invocation contains invalid fields.")
@@ -4602,16 +4600,26 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(413, "Action arguments exceed the 256 KiB limit.")
                     database = getattr(owner.manager, "conversation_database", None)
                     if database is None:
-                        raise ApiRequestError(409, "Conversation storage is unavailable.", "tool_event_storage_unavailable")
+                        raise ApiRequestError(409, "Tool event storage is unavailable.", "tool_event_storage_unavailable")
                     try:
-                        database.get_conversation(conversation_id)
-                        context = ActionExecutionContext("chat", conversation_id, True, True)
+                        try:
+                            database.get_conversation(_MOCK_TEST_CONVERSATION_ID)
+                        except ConversationNotFoundError:
+                            try:
+                                database.create_conversation(
+                                    "Toolbox Mock-test",
+                                    conversation_id=_MOCK_TEST_CONVERSATION_ID,
+                                )
+                            except ValueError:
+                                # Another simultaneous Mock-test request created it.
+                                database.get_conversation(_MOCK_TEST_CONVERSATION_ID)
+                        context = ActionExecutionContext(
+                            "chat", _MOCK_TEST_CONVERSATION_ID, True, True
+                        )
                         outcome = owner.invoke_plugin_action(
                             identities[0], identities[1], identities[2], arguments, context,
                             require_availability=False,
                         )
-                    except ConversationNotFoundError as exc:
-                        raise ApiRequestError(404, "Conversation not found.") from exc
                     except PluginRuntimeServiceError as exc:
                         raise ApiRequestError(409, str(exc), exc.code) from exc
                     except ActionAuthorizationError as exc:
