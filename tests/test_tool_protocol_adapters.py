@@ -2,8 +2,10 @@ from dataclasses import dataclass
 
 import pytest
 
-from vramd.inference.base import InferenceToolCall
+from vramd.inference.base import InferenceRequestError, InferenceToolCall
 from vramd.inference.tool_adapters import (
+    OpenAIChatCompletionsAdapter,
+    OpenAIChatToolCallStreamAssembler,
     ToolProtocolAdapterRegistry,
     ToolProtocolCapability,
 )
@@ -142,3 +144,141 @@ def test_registry_rejects_duplicate_protocol_registration():
 def test_capability_requires_backend_protocol_and_template_identity():
     with pytest.raises(ValueError, match="protocol_id"):
         ToolProtocolCapability("llama.cpp", "", "template-a")
+
+
+
+def test_openai_adapter_normalizes_native_structured_calls():
+    adapter = OpenAIChatCompletionsAdapter()
+    calls = adapter.normalize_calls({
+        "tool_calls": [{
+            "id": "call-1",
+            "type": "function",
+            "function": {
+                "name": "lookup_weather",
+                "arguments": '{"city":"Lisbon"}',
+            },
+        }]
+    })
+    assert calls == (
+        InferenceToolCall(
+            id="call-1",
+            name="lookup_weather",
+            arguments={"city": "Lisbon"},
+        ),
+    )
+    assert adapter.supports_backend("llama.cpp")
+    assert not adapter.supports_backend("other-backend")
+
+
+def test_openai_adapter_rejects_duplicate_and_malformed_structured_calls():
+    adapter = OpenAIChatCompletionsAdapter()
+    call = {
+        "id": "call-1",
+        "type": "function",
+        "function": {"name": "lookup_weather", "arguments": "{}"},
+    }
+    with pytest.raises(InferenceRequestError, match="duplicate"):
+        adapter.normalize_calls({"tool_calls": [call, call]})
+    with pytest.raises(InferenceRequestError, match="invalid Tool-call arguments"):
+        adapter.normalize_calls({
+            "tool_calls": [{
+                **call,
+                "function": {"name": "lookup_weather", "arguments": "not-json"},
+            }]
+        })
+    with pytest.raises(InferenceRequestError):
+        adapter.normalize_calls({"content": "ordinary prose with JSON-looking text"})
+
+
+def test_openai_stream_fragments_normalize_identically_to_non_streaming_calls():
+    adapter = OpenAIChatCompletionsAdapter()
+    streamed = OpenAIChatToolCallStreamAssembler()
+    streamed.add_delta({
+        "index": 0,
+        "id": "call-1",
+        "type": "function",
+        "function": {"name": "lookup_", "arguments": '{"city":'},
+    })
+    streamed.add_delta({
+        "index": 0,
+        "function": {"name": "weather", "arguments": '"Lisbon"}'},
+    })
+    streamed_calls = adapter.normalize_calls({"tool_calls": streamed.to_payload()})
+    complete_calls = adapter.normalize_calls({
+        "tool_calls": [{
+            "id": "call-1",
+            "type": "function",
+            "function": {
+                "name": "lookup_weather",
+                "arguments": '{"city":"Lisbon"}',
+            },
+        }]
+    })
+    assert streamed_calls == complete_calls
+
+
+def test_openai_stream_assembler_rejects_changed_ids_and_oversized_fragments():
+    assembler = OpenAIChatToolCallStreamAssembler()
+    assembler.add_delta({
+        "index": 0,
+        "id": "call-1",
+        "function": {"name": "lookup", "arguments": ""},
+    })
+    with pytest.raises(InferenceRequestError, match="changed"):
+        assembler.add_delta({"index": 0, "id": "call-2"})
+    with pytest.raises(InferenceRequestError, match="index"):
+        assembler.add_delta({"index": 16, "function": {"arguments": "{}"}})
+
+
+def test_openai_adapter_encodes_correlated_assistant_calls_and_tool_results():
+    adapter = OpenAIChatCompletionsAdapter()
+    calls = (
+        InferenceToolCall("call-1", "lookup_weather", {"city": "Lisbon"}),
+        InferenceToolCall("call-2", "lookup_time", {"city": "Porto"}),
+    )
+    messages = adapter.encode_continuation(calls, [
+        {"tool_call_id": "call-2", "content": '{"time":"12:00"}'},
+        {"tool_call_id": "call-1", "content": '{"temperature":18}'},
+    ])
+    assert messages[0] == {
+        "role": "assistant",
+        "content": None,
+        "tool_calls": [
+            {
+                "id": "call-1",
+                "type": "function",
+                "function": {
+                    "name": "lookup_weather",
+                    "arguments": '{"city":"Lisbon"}',
+                },
+            },
+            {
+                "id": "call-2",
+                "type": "function",
+                "function": {
+                    "name": "lookup_time",
+                    "arguments": '{"city":"Porto"}',
+                },
+            },
+        ],
+    }
+    assert messages[1:] == [
+        {"role": "tool", "tool_call_id": "call-1", "content": '{"temperature":18}'},
+        {"role": "tool", "tool_call_id": "call-2", "content": '{"time":"12:00"}'},
+    ]
+
+
+def test_openai_adapter_rejects_missing_duplicate_or_unsolicited_results():
+    adapter = OpenAIChatCompletionsAdapter()
+    calls = (InferenceToolCall("call-1", "lookup_weather", {}),)
+    with pytest.raises(InferenceRequestError, match="missing"):
+        adapter.encode_continuation(calls, [])
+    with pytest.raises(InferenceRequestError, match="uncorrelated"):
+        adapter.encode_continuation(calls, [
+            {"tool_call_id": "other", "content": "{}"},
+        ])
+    with pytest.raises(InferenceRequestError, match="uncorrelated"):
+        adapter.encode_continuation(calls, [
+            {"tool_call_id": "call-1", "content": "{}"},
+            {"tool_call_id": "call-1", "content": "{}"},
+        ])
