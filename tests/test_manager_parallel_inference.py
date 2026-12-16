@@ -171,6 +171,51 @@ def test_manager_runs_same_model_requests_concurrently_and_sleeps_after_last():
 
 
 
+def test_manager_forwards_scheduler_owned_tool_definitions_to_chat_backend():
+    manager, _lifecycle, backend = _manager_for_parallel_test()
+    tools = [{
+        "type": "function",
+        "function": {
+            "name": "tool_opaque123",
+            "description": "A request-scoped test Tool.",
+            "parameters": {
+                "type": "object",
+                "properties": {"value": {"type": "string"}},
+                "required": ["value"],
+                "additionalProperties": False,
+            },
+        },
+    }]
+    request = manager.submit_request(
+        model_name="alpha",
+        messages=[{"role": "user", "content": "Use the available Tool."}],
+        tools=tools,
+    )
+
+    completed = manager.execute_next()
+
+    assert completed.request_id == request.request_id
+    assert backend.chat_options["tools"] == tools
+    # The backend receives a detached request snapshot, not mutable scheduler state.
+    backend.chat_options["tools"][0]["function"]["description"] = "backend mutation"
+    assert manager.scheduler.get_request(request.request_id).tools[0]["function"]["description"] == (
+        "A request-scoped test Tool."
+    )
+
+
+def test_manager_does_not_add_tool_options_to_ordinary_chat():
+    manager, _lifecycle, backend = _manager_for_parallel_test()
+    request = manager.submit_request(
+        model_name="alpha",
+        messages=[{"role": "user", "content": "Ordinary chat."}],
+    )
+
+    completed = manager.execute_next()
+
+    assert completed.request_id == request.request_id
+    assert "tools" not in backend.chat_options
+
+
 @pytest.mark.parametrize("budget_supported", [True, False])
 def test_manager_only_forwards_reasoning_budget_when_template_supports_it(budget_supported):
     manager, _lifecycle, backend = _manager_for_parallel_test()
