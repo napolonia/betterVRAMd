@@ -113,6 +113,9 @@ class VRAMdManager:
         self._startup_discovered_models: list[dict[str, Any]] = []
         self._startup_model_compatibility: dict[str, dict[str, Any]] = {}
         self._startup_initialization_status: dict[str, dict[str, str]] = {}
+        # Runtime-only template capabilities. These describe the active llama.cpp
+        # worker/template, so they must not be persisted in the model registry.
+        self._tool_capabilities: dict[str, dict[str, bool | None]] = {}
 
         # Model management.
         self.model_registry = ModelRegistry(
@@ -861,6 +864,49 @@ class VRAMdManager:
                 model_name,
             )
 
+    def _refresh_tool_capabilities(self, model_name: str, backend) -> None:
+        """Cache model/template Tool support reported by the awake worker."""
+        getter = getattr(backend, "get_tool_capabilities", None)
+        if not callable(getter):
+            self._tool_capabilities.pop(model_name, None)
+            return
+        try:
+            capabilities = getter()
+            if capabilities is None:
+                self._tool_capabilities[model_name] = {
+                    "supports_tools": None,
+                    "supports_tool_calls": None,
+                    "supports_parallel_tool_calls": None,
+                    "chat_template_available": None,
+                    "chat_template_tool_use_available": None,
+                }
+                return
+            if not isinstance(capabilities, dict):
+                raise TypeError("tool capabilities must be an object or None")
+            allowed = {
+                "supports_tools", "supports_tool_calls",
+                "supports_parallel_tool_calls", "chat_template_available",
+                "chat_template_tool_use_available",
+            }
+            normalized = {
+                key: capabilities.get(key)
+                for key in allowed
+            }
+            if any(value is not None and type(value) is not bool for value in normalized.values()):
+                raise ValueError("tool capability values must be boolean or None")
+            self._tool_capabilities[model_name] = normalized
+        except Exception:
+            logger.exception(
+                "Could not refresh Tool-call capabilities for model %s", model_name
+            )
+            self._tool_capabilities[model_name] = {
+                "supports_tools": None,
+                "supports_tool_calls": None,
+                "supports_parallel_tool_calls": None,
+                "chat_template_available": None,
+                "chat_template_tool_use_available": None,
+            }
+
     def load_model(
         self,
         model: str | None = None,
@@ -928,6 +974,7 @@ class VRAMdManager:
                 load_options["progress_callback"] = progress_callback
             backend = self.lifecycle.load_model(**load_options)
             self._refresh_chat_capabilities(model_name, backend)
+            self._refresh_tool_capabilities(model_name, backend)
             report("ready", "The model worker is ready.")
             return model_name
 
@@ -1545,6 +1592,7 @@ class VRAMdManager:
 
                 safe_to_sleep_after_error = True
                 self._refresh_chat_capabilities(request.model_name, backend)
+                self._refresh_tool_capabilities(request.model_name, backend)
                 model_info = self.model_registry.get(request.model_name)
                 capabilities = getattr(model_info, "chat_capabilities", None)
                 if request.thinking is not None and (
@@ -2399,6 +2447,7 @@ class VRAMdManager:
                 }
             else:
                 getattr(self, "_startup_initialization_status", {}).pop(name, None)
+            getattr(self, "_tool_capabilities", {}).pop(name, None)
             return {
                 "name": name,
                 "startup_initialize": model.startup_initialize,
@@ -2589,6 +2638,19 @@ class VRAMdManager:
                         "mmproj_compatibility_reasons": [],
                     }
                 model_info.update(prepared)
+                tool_capabilities = getattr(self, "_tool_capabilities", {}).get(model_name)
+                model_info["tool_capabilities"] = (
+                    dict(tool_capabilities) if tool_capabilities is not None else None
+                )
+                model_info["tool_calling_status"] = (
+                    "supported"
+                    if tool_capabilities is not None
+                    and tool_capabilities.get("supports_tool_calls") is True
+                    else "unsupported"
+                    if tool_capabilities is not None
+                    and tool_capabilities.get("supports_tool_calls") is False
+                    else "unknown"
+                )
             return models
 
     def get_model_info(self, name: str) -> dict:
