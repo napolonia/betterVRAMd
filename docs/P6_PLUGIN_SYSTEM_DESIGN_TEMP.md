@@ -1421,7 +1421,7 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - The displayed action name is taken from the trusted request-catalogue definition. Model-provided arguments and assistant prose are not used to invent the activity identity.
 - The SSE parser forwards activity separately from token content. The WebUI inserts a separate activity card, updates it in place, and provides expandable result/error details. The assistant follow-up remains its own message.
 - Demo functional mode remains transient and GPU-free. This presentation does not add durable Demo Tool events, saved approval state, manager inference requests, or Sleep operations.
-- Existing durable Tool-event and approval UI paths remain unchanged; the live card is a separate transient view.
+- When a normal-model activity has a durable Tool-event ID, the live card is replaced by the existing durable card after the response, preserving approval controls without duplicates. Demo has no durable ID, so its transient activity card remains.
 - Regression coverage now checks the SSE parser, static WebUI wiring, and Demo HTTP endpoint event ordering/result payload.
 - Implementation commits: `074e50a`, `d0d38d4`, `93b6bc4`, `990266b`, with follow-up test/style/docs commits on the same branch.
 - Focused validation by the user is pending. See `docs/P6_IMPLEMENTATION_SLICE_57_TEMP.md`.
