@@ -236,3 +236,31 @@ Pixel-level layouts and detailed visual states are explicitly open in the main d
 
 - User reran `tests/test_plugin_chat_tool_loop_integration.py` after commit `6cf4116`: **7 passed in 20.39s**.
 - This validates the assembled fake-model application Tool loop across separate rounds: first-round Echo execution, second-round controlled failure, retained/correlated ordered history, fresh dispatch requests, durable event ordering, and the final response. This remains deterministic fake-model + actual mock plugin runtime coverage, not real-model/backend compatibility evidence.
+
+## Slice 39 closeout and handoff (2026-12-16)
+
+### User-validated result
+
+- `tests/test_plugin_chat_tool_loop_integration.py`: **7 passed in 20.39s**, user-reported after commit `6cf4116`.
+- `tests/test_plugin_chat_tool_delivery.py` and `tests/test_manager_parallel_inference.py`: **10 passed**, user-reported earlier in this slice.
+- Integrated coverage uses deterministic structured fake-model outputs and the installed `mock-test-tool` through the actual Linux Bubblewrap sandbox, JSON-RPC runtime host, request-owned catalogue, trusted dispatcher, authorization/approval, durable Tool events, and continuation path. It covers Echo success, controlled failure, approval Allow once/resume, Deny, single-use continuation replay rejection, ordinary no-Tool chat, same-round multi-call execution, and separate multi-round execution.
+- Non-VRAM Tool paths leave model residency unchanged and do not call Sleep/Wake.
+
+### Boundary audit
+
+The remaining focused test suites already cover important adversarial and recovery boundaries, so Slice 39 did not duplicate them:
+
+- `tests/test_plugin_model_tool_dispatch.py`: exact request-owned name resolution, whole-batch rejection for unknown names and duplicate call IDs, approval stopping later calls, and missing request snapshot fail-closed behavior.
+- `tests/test_plugin_model_tool_catalog.py`: opaque names, exact bindings, invalid/duplicate manifest entries, unavailable tools, and definition limits.
+- `tests/test_plugin_chat_tool_loop.py`: fresh request IDs/catalogues per round, bounded four-round execution, oversized results, failed outcomes, approval pause, and disconnect preventing follow-up submission.
+- `tests/test_plugin_chat_continuations.py`: single-use, scope isolation, expiry, concurrency, capacity/size bounds, event binding, no re-execution on claim, and resumed-loop budgets/history.
+- `tests/test_conversation_tool_events.py`: durable lifecycle, terminal replay rejection, failure/cancellation, restart recovery marking pending/running events interrupted, payload bounds, identity/transition validation, and cleanup.
+- `tests/test_plugin_action_authorization.py`: exact action/scope approvals, remembered approval isolation, revocation, availability-before-approval, expiry, and fail-closed permission validation.
+
+### Explicit limitation
+
+The design's application-owned VRAM/resource acquisition and release contract is **not implemented** in the current plugin invocation/chat orchestration path. Slice 39 validates that non-VRAM Tools do not disturb model residency; it does not claim support for VRAM-intensive Tools. Plugins must not call model Sleep/Wake directly. A validated application-owned resource coordinator remains a prerequisite before any VRAM-requiring Tool can be supported safely.
+
+### Handoff
+
+Slice 39's fake-model application orchestration and real mock-runtime acceptance objective is complete. Next: define and implement the Toolbox WebUI interaction layer (Manage, Settings, Mock-test), chat Tools selection/configuration for both new and existing chats, and durable activity/approval UX. Keep CLI integration deferred until the Toolbox WebUI workflow is implemented and user-validated. Real-model/backend acceptance remains a separate compatibility task; this slice's deterministic fake-model tests do not establish it.
