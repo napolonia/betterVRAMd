@@ -612,6 +612,13 @@ footer { max-width: 1160px; margin: 0 auto; }
 .composer-tools-popover p { margin: 7px 0 0; color: var(--muted); font-size: 10px; line-height: 1.55; }
 .chat-tools-list { display: grid; gap: 8px; margin-top: 10px; }
 .chat-tools-list:empty { display: none; }
+.chat-tool-option { display: flex; align-items: flex-start; gap: 9px; padding: 8px; border: 1px solid var(--line); border-radius: 9px; cursor: pointer; }
+.chat-tool-option input { width: auto; margin: 2px 0 0; accent-color: var(--accent); }
+.chat-tool-option span { display: grid; gap: 3px; min-width: 0; }
+.chat-tool-option strong { font-size: 11px; }
+.chat-tool-option small { color: var(--muted); font-size: 10px; line-height: 1.4; }
+.chat-tool-option input:disabled { cursor: not-allowed; }
+.chat-tool-option:has(input:disabled) { cursor: not-allowed; opacity: .65; }
 
 /* Explanatory settings rows */
 .config-list { display: grid; gap: 22px; }
