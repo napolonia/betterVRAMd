@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 38: Model-Agnostic Inference Tool-Protocol Contract
 
-**Status:** In progress; capability gate user-validated, generic adapter contract committed  
+**Status:** In progress; capability gate and generic adapter registry fixtures user-validated  
 **Branch:** `vmm-sleep-wake`  
 **Predecessors:** Slices 30–37 and the approved P6 inference-protocol architecture baseline  
 **Design reference:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`, especially “Reference implementation review — 2026-12-16”
@@ -122,7 +122,7 @@ Committed after the focused capability-gate tests passed:
 
 These are fixture adapters proving the registry contract, not production support for Anthropic or another backend. The new registry is not yet connected to the live llama.cpp path, as required by the slice non-goal. The dormant `tool_protocols.py` Qwen helper remains scheduled for removal/replacement after its references are audited.
 
-**User validation:** `tests/test_inference_tool_calls.py` passed (15 tests), and after the continuation fixture correction `tests/test_llama_cpp_chat.py` passed (41 tests). The generic adapter contract tests have not yet been run by the user.
+**User validation — 2026-12-16:** `tests/test_tool_protocol_adapters.py` — **6 passed in 0.12s**; `tests/test_inference_tool_calls.py` — **15 passed in 0.43s**; `tests/test_llama_cpp_chat.py` — **41 passed in 0.56s**. Total: **62 passed** across the three focused suites.
 
 ## Initial source-audit findings — 2026-12-16
 
