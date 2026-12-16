@@ -1599,7 +1599,7 @@
     } else if (toolboxMockTestRuntime.available !== true) {
       context.textContent = toolboxMockTestRuntime.reason || "The plugin sandbox/runtime is unavailable.";
     } else {
-      context.textContent = "Ready. Mock-test runs the installed action directly without requiring global Tool enablement, chat activation, or declared Tool dependencies. Authorization, approval, and sandbox execution still apply.";
+      context.textContent = "Ready. Mock-test is independent of chat selection and runs installed actions directly. Global Tool enablement, chat activation, and declared Tool dependencies do not apply. Authorization, approval, and sandbox execution still apply.";
     }
   }
 
