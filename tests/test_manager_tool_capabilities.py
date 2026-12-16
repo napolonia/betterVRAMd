@@ -88,6 +88,24 @@ def test_model_list_marks_parser_only_tool_support_as_limited(tmp_path):
     assert model["tool_calling_status"] == "limited"
 
 
+def test_model_list_exposes_the_selected_model_family_adapter(tmp_path):
+    manager = make_manager(tmp_path)
+    manager._refresh_tool_capabilities("demo", SimpleNamespace(
+        get_tool_capabilities=lambda: {
+            "supports_tools": True,
+            "supports_tool_calls": True,
+            "supports_parallel_tool_calls": False,
+            "chat_template_available": True,
+            "chat_template_tool_use_available": False,
+            "tool_call_protocol": "qwen2_5_coder",
+        }
+    ))
+
+    model = manager.list_models()[0]
+
+    assert model["tool_capabilities"]["tool_call_protocol"] == "qwen2_5_coder"
+
+
 def test_model_list_keeps_tool_calling_unknown_without_a_probe(tmp_path):
     manager = make_manager(tmp_path)
     model = manager.list_models()[0]
