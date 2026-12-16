@@ -1754,6 +1754,12 @@ class BetterVRAMdAPI:
         add_usage(result)
         while getattr(result, "tool_calls", ()):
             calls = tuple(result.tool_calls)
+            logger.info(
+                "Dispatching structured Tool batch: model=%s request_id=%s calls=%d",
+                model_name,
+                get_request_id() if callable(get_request_id) else None,
+                len(calls),
+            )
             if len(tool_rounds) >= max_tool_rounds:
                 loop_status = "limit_reached"
                 break
@@ -3686,6 +3692,18 @@ class BetterVRAMdAPI:
                         )
                     else:
                         result = owner.manager.run(**run_options)
+                    if (
+                        getattr(result, "tool_calls", ())
+                        or getattr(result, "finish_reason", None) == "tool_calls"
+                    ):
+                        logger.info(
+                            "Structured Tool-call result reached chat handler: "
+                            "model=%s request_id=%s finish_reason=%s parsed_calls=%d",
+                            response_model,
+                            state["request_id"],
+                            getattr(result, "finish_reason", None),
+                            len(getattr(result, "tool_calls", ()) or ()),
+                        )
                     tool_rounds = []
                     tool_loop_status = None
                     tool_usage_totals = {
