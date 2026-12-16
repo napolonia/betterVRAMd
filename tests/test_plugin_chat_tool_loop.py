@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 from vramd.api.server import BetterVRAMdAPI
 from vramd.inference.base import InferenceCancelledError, InferenceResult, InferenceToolCall
+from vramd.plugins.model_tool_catalog import ModelToolBinding, ModelToolCatalog
 
 
 class _Catalog:
@@ -266,11 +267,14 @@ def test_disconnect_after_tool_execution_prevents_followup_submission():
 def test_demo_dispatch_uses_installed_runtime_without_saved_chat_or_approval():
     api = _api()
     api._queued_tool_catalogs = {
-        81: SimpleNamespace(resolve=lambda _name: SimpleNamespace(
-            plugin_id="sample-plugin",
-            component_id="sample-tool",
-            action_id="lookup",
-        ))
+        81: ModelToolCatalog(
+            definitions=(),
+            _bindings={"tool_lookup": ModelToolBinding(
+                plugin_id="sample-plugin",
+                component_id="sample-tool",
+                action_id="lookup",
+            )},
+        )
     }
     api._queued_conversation_contexts = {
         81: {"functional_test_mode": True}
