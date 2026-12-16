@@ -21,7 +21,12 @@ from vramd.inference.media import (
     normalize_message_content,
     validate_image_inputs,
 )
-from vramd.inference.tool_protocols import (\n    detect_tool_call_protocol,\n    parse_qwen25_coder_tool_calls,\n    prepare_qwen25_coder_messages,\n)\nfrom vramd.inference.base import (
+from vramd.inference.tool_protocols import (
+    detect_tool_call_protocol,
+    parse_qwen25_coder_tool_calls,
+    prepare_qwen25_coder_messages,
+)
+from vramd.inference.base import (
     BackendUnavailableError,
     InferenceBackend,
     InferenceBackendError,
