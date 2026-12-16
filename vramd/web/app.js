@@ -1658,6 +1658,7 @@
 
   function toolCallingStatusText(model) {
     const status = model?.tool_calling_status;
+    if (status === "verified") return "Structured Tool calls verified in this runtime";
     if (status === "supported") return "Structured Tool calls supported";
     if (status === "limited") return "Tool-call parser available; template lacks native Tool descriptions";
     if (status === "unsupported") return "Structured Tool calls unsupported";
@@ -1674,7 +1675,8 @@
     return "Template describes Tools: " + flag(detail.supports_tools)
       + " · structured-call parser: " + flag(detail.supports_tool_calls)
       + " · active chat template: " + template
-      + " · dedicated Tool-use template: " + toolTemplate;
+      + " · dedicated Tool-use template: " + toolTemplate
+      + " · observed structured call: " + (model?.tool_calling_observed === true ? "yes" : "not yet");
   }
 
   function renderToolCapabilitySummary(container, models, selectedModelName = null) {
@@ -1924,9 +1926,11 @@
       ? modelToolCapabilitiesByName.get(selectedModelName) : null;
     if (selectedModelName) {
       addText(container, "p", selectedModelName + ": "
-        + (selectedCapabilities?.tool_calling_status === "supported"
-          ? "Structured Tool calls supported by the loaded runtime."
-          : selectedCapabilities?.tool_calling_status === "unsupported"
+        + (selectedCapabilities?.tool_calling_status === "verified"
+          ? "This model has successfully returned a structured Tool call in this runtime."
+          : selectedCapabilities?.tool_calling_status === "supported"
+            ? "Structured Tool calls supported by the loaded runtime."
+            : selectedCapabilities?.tool_calling_status === "unsupported"
             ? "This model/runtime reports structured Tool calls as unsupported."
             : "Structured Tool-call support is unknown until runtime capabilities are reported."),
       "muted compact");
