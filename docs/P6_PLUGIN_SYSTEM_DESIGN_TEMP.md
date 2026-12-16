@@ -1414,13 +1414,15 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 
 **Slice 56 validation:** User reported the new-chat integration test passed, while the existing Demo endpoint test still failed on its old durable-event assertion. Inspection found that stale assertion remained at the endpoint test's final lines despite the earlier attempted replacement. Commit b31db08 corrects the exact assertion to expect no durable Demo Tool events. The new-chat integration test passed; browser navigation tests passed. Focused rerun of the corrected endpoint test is pending.
 
-**Slice 57: Live chat Tool activity presentation (planned next)**
+**Slice 57: Live chat Tool activity presentation (initial implementation committed)**
 
-- A structured model Tool call must be visible in the conversation as its own activity, independently of whether approval is required.
-- The intended lifecycle is a live activity card: **Using Tool** (plugin/component/action identity and safe call details), **Running**, then **Completed** or **Failed** with an expandable result/error. The assistant's follow-up answer remains a separate assistant message.
-- Allow/Deny/Remember controls are conditional approval affordances, not the Tool activity itself. Demo functional mode bypasses approval but must still show the same activity lifecycle.
-- Demo's current direct runtime path intentionally does not create durable Tool events. Do not reintroduce durable persistence or approval as a prerequisite merely to render activity.
-- Add request-scoped SSE activity events emitted by the shared model/Tool orchestration loop and rendered immediately by the WebUI. Ensure repeated calls and multiple rounds each receive a distinct stable activity identity.
-- Existing durable Tool events and approval controls remain supported for the normal authorization path. The live activity UI should reconcile with persisted events when present, without duplicating cards.
-- Required tests: event ordering and payload safety at the API layer; WebUI rendering for running/completed/failed; approval controls appear only for awaiting-approval outcomes; multiple Tool calls; Demo GPU-free round-trip visibly emits activity; no durable Demo event requirement.
-- This is the next implementation slice. No code change for the live activity presentation has been made yet.
+- The shared model/Tool orchestration loop now emits transient request-scoped SSE activity events for each structured Tool call: `running` before dispatch, followed by `completed`, `failed`, or `awaiting_approval`.
+- Activity IDs combine the originating request ID and Tool-call ID, keeping repeated calls and multiple rounds distinct.
+- The displayed action name is taken from the trusted request-catalogue definition. Model-provided arguments and assistant prose are not used to invent the activity identity.
+- The SSE parser forwards activity separately from token content. The WebUI inserts a separate activity card, updates it in place, and provides expandable result/error details. The assistant follow-up remains its own message.
+- Demo functional mode remains transient and GPU-free. This presentation does not add durable Demo Tool events, saved approval state, manager inference requests, or Sleep operations.
+- Existing durable Tool-event and approval UI paths remain unchanged; the live card is a separate transient view.
+- Regression coverage now checks the SSE parser, static WebUI wiring, and Demo HTTP endpoint event ordering/result payload.
+- Implementation commits: `074e50a`, `d0d38d4`, `93b6bc4`, `990266b`, with follow-up test/style/docs commits on the same branch.
+- Focused validation by the user is pending. See `docs/P6_IMPLEMENTATION_SLICE_57_TEMP.md`.
+
