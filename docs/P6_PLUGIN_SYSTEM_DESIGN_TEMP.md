@@ -1432,7 +1432,7 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - The chat composer Tools and Library popovers now close when focus leaves their respective picker. Focus moving between controls inside a picker does not close it.
 - An outside pointer press also closes either picker, including when the clicked page area is not focusable. This prevents either panel from lingering over the message input.
 - The behavior is limited to the chat composer pickers; Tool availability, Library attachment semantics, and Toolbox workflows are unchanged.
-- Added a focused regression in `tests/test_toolbox_navigation.js`. User-run validation and visual confirmation are pending.
+- Added a focused regression in `tests/test_toolbox_navigation.js`. User validation: **12/12 passed**; the user confirmed the corrected interaction works, including retaining the picker during internal checkbox selection. Slice 58 is complete.
 - Slice record: `docs/P6_IMPLEMENTATION_SLICE_58_TEMP.md`.
 
 
@@ -1441,3 +1441,4 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Browser validation found that activating a checkbox inside a composer picker can produce a `focusout` event with a null `relatedTarget`. Treating null as outside focus prematurely closed the panel.
 - The focus handler now closes only when focus is explicitly transferred to an element outside the picker. Null related targets are ignored; the outside-pointer handler remains responsible for pointer dismissal.
 - This preserves checkbox and other internal selection interactions while retaining dismissal on genuine focus departure.
+- User validation complete: `node --test tests/test_toolbox_navigation.js` **12/12 passed**, with visual confirmation that internal checkbox selection keeps the picker open and outside interaction dismisses it.
