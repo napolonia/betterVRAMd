@@ -140,10 +140,11 @@ These findings are an audit baseline, not a claim that the current branch has ve
 ### Production OpenAI protocol adapter increment — implementation committed, validation pending
 
 - Added `OpenAIChatCompletionsAdapter` for the verified `openai_chat_completions_v1` format on the `llama.cpp` backend. It normalizes only structured `tool_calls` fields into `InferenceToolCall`; prose and JSON-looking content are not parsed.
-- Added protocol-owned streaming fragment assembly with bounded indices and argument payloads. The llama.cpp SSE path now delegates fragment assembly and final structured-call normalization to this adapter rather than maintaining a second parser.
-- Added bidirectional continuation encoding: the adapter emits one assistant Tool-call message and correctly correlated Tool-result messages, preserving original call order even when result records arrive in a different order. Missing, duplicate, or unsolicited results fail closed.
-- The adapter remains a protocol translation component only. It has no plugin identity resolution, authorization, approval, execution, or conversation-state access. The generic registry remains separate; live application orchestration is not changed by this increment.
-- Added tests for native response normalization, malformed/duplicate calls, streaming/non-streaming equivalence, fragment rejection, and continuation correlation. These new tests and the affected llama.cpp suite are awaiting user execution.
+- Added a production default registry containing only implemented adapters. The live llama.cpp path now constructs a verified capability record from backend identity, protocol identifier, and a SHA-256 identity of the active chat-template text, then selects the adapter through the registry. Model-family identity is not consulted.
+- Added protocol-owned streaming fragment assembly with bounded indices and argument payloads. The llama.cpp SSE path delegates fragment assembly and final structured-call normalization to the selected adapter.
+- Added bidirectional continuation encoding. Existing assistant Tool-call history and following correlated Tool-result messages are validated, normalized, and re-encoded by the selected adapter before being sent to the worker. Result messages are ordered by original call order; missing, duplicate, unsolicited, or mismatched results fail closed.
+- The adapter remains a protocol translation component only. It has no plugin identity resolution, authorization, approval, execution, or conversation-state access. The trusted application Tool loop is not changed by this increment.
+- Added tests for native response normalization, malformed/duplicate calls, streaming/non-streaming equivalence, fragment rejection, continuation correlation, and production registry selection. These new tests and the affected llama.cpp suite are awaiting user execution.
 
 ## Required tests
 
