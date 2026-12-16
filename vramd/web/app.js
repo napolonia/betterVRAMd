@@ -1793,7 +1793,7 @@
     const conversationId = activeConversationId;
     list.replaceChildren();
     if (!conversationId) {
-      status.textContent = "Save this conversation to review remembered approvals.";
+      status.textContent = "Tool use does not require a saved conversation. Save this chat only to review or revoke remembered approvals.";
       return;
     }
     status.textContent = "Loading remembered approvals…";
