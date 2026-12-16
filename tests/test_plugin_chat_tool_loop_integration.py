@@ -398,9 +398,30 @@ def test_approval_pauses_then_resumes_the_same_fake_model_turn(mock_tool_chat):
         write_submitted=lambda _request_id: True,
     )
 
-    assert final.text == (
+    resumed_result, resumed_rounds, resumed_status, _usage, _elapsed = (
+        api._run_chat_tool_loop(
+            result=final,
+            messages=continuation["messages"],
+            model_name=continuation["model_name"],
+            options=continuation["options"],
+            priority=continuation["priority"],
+            conversation_context=resumed_context,
+            on_request_started=lambda request_id: state.update(request_id=request_id),
+            get_request_id=lambda: state["request_id"],
+            on_event=lambda *_args: None,
+            on_progress=lambda *_args: None,
+            is_disconnected=lambda: False,
+            write_keepalive=lambda: True,
+            write_submitted=lambda _request_id: True,
+            continuation_state=continuation,
+        )
+    )
+
+    assert resumed_result.text == (
         "The mock Tool returned: hello from deterministic fake model"
     )
+    assert resumed_status == "completed"
+    assert resumed_rounds[0]["tool_results"][0]["status"] == "completed"
     assert len(manager.requests) == 2
     assert manager.requests[1]["messages"][-1]["tool_call_id"] == "fake-call-1"
     saved = manager.conversation_database.get_conversation(conversation_id)
