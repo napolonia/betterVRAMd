@@ -123,12 +123,12 @@
 
         <section class="sidebar-nav-group">
           <button class="sidebar-nav-group-toggle" type="button" data-nav-group-toggle aria-expanded="false" aria-controls="tools-submenu">
-            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v4m6-4v4M7 8h10v3a5 5 0 0 1-10 0zM12 16v4m-4 0h8"/></svg><span>Tools / Plugins</span><span class="nav-chevron" aria-hidden="true">⌄</span>
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v4m6-4v4M7 8h10v3a5 5 0 0 1-10 0zM12 16v4m-4 0h8"/></svg><span>Toolbox</span><span class="nav-chevron" aria-hidden="true">⌄</span>
           </button>
           <div class="sidebar-nav-submenu" id="tools-submenu" hidden>
-            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="tools-discover">Discover / Add</button>
-            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="tools-registry">Registry</button>
-            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="tools-manage">Manage / Activate</button>
+            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="toolbox-manage">Manage</button>
+            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="toolbox-settings">Settings</button>
+            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="toolbox-mock-test">Mock-test</button>
           </div>
         </section>
         <section class="sidebar-nav-group">
@@ -206,7 +206,7 @@
           <section id="chat-config-panel-tools" class="chat-config-panel" role="tabpanel" aria-labelledby="chat-config-tab-tools" data-chat-config-panel="tools" hidden>
             <h3>Tools for this chat</h3>
             <div class="chat-config-unavailable"><strong>Tool execution unavailable</strong><span>No executable tools are connected. Plugin catalog entries and permission grants remain descriptive metadata and cannot be invoked by a model.</span></div>
-            <button id="chat-tools-open-config" class="button secondary compact-button" type="button">Open Tools / Plugins</button>
+            <button id="chat-tools-open-config" class="button secondary compact-button" type="button">Open Toolbox</button>
           </section>
           <section id="chat-config-panel-advanced" class="chat-config-panel" role="tabpanel" aria-labelledby="chat-config-tab-advanced" data-chat-config-panel="advanced" hidden>
             <h3>Advanced inference</h3>
@@ -343,7 +343,7 @@
                 <div class="composer-tools-popover">
                   <strong>Tools</strong>
                   <p>No executable tools are available yet. Plugin catalog entries are descriptive metadata only.</p>
-                  <button id="chat-tools-open" class="button secondary compact-button" type="button">Open Tools / Plugins</button>
+                  <button id="chat-tools-open" class="button secondary compact-button" type="button">Open Toolbox</button>
                 </div>
               </details>
             </div>
@@ -650,11 +650,39 @@
     <section id="view-tools" class="view-panel" data-view-panel="tools" hidden>
       <section class="panel tools-panel">
         <div class="section-heading tools-page-heading">
-          <div><p class="eyebrow">TOOLS / PLUGINS</p><h2 id="tools-page-title">Discover / Add</h2></div>
+          <div><p class="eyebrow">TOOLBOX</p><h2 id="tools-page-title">Manage</h2></div>
           <button id="plugins-refresh" class="button secondary" type="button">Refresh catalog</button>
         </div>
         <p id="plugins-status" class="muted compact" role="status" aria-live="polite">Loading catalog…</p>
-        <section id="tools-discover" class="tools-subview">
+        <section id="toolbox-manage" class="tools-subview" data-toolbox-subview="toolbox-manage">
+          <div class="tools-subview-intro">
+            <h3>Manage installed plugins</h3>
+            <p class="muted compact">Inspect installed packages and their components. Package installation, component lifecycle, and readiness controls will be introduced in the Manage implementation slice.</p>
+          </div>
+<section id="tools-manage" class="tools-subview" hidden>
+          <div class="tools-subview-intro">
+            <h3>Manage catalog entries</h3>
+            <p class="muted compact">You can enable a descriptor and review permission grants here. These are configuration flags only: they do not activate execution, connect services, or allow a model to invoke tools.</p>
+          </div>
+          <div id="plugins-manage-list" class="plugins-list" aria-live="polite"></div>
+        </section>
+        </section>
+        <section id="toolbox-settings" class="tools-subview" data-toolbox-subview="toolbox-settings" hidden>
+          <div class="tools-subview-intro">
+            <h3>Toolbox settings</h3>
+            <p class="muted compact">Global availability and defaults are managed here, separately from the Tools selected in each chat.</p>
+          </div>
+          <p class="muted compact">Settings controls are not implemented in this navigation slice.</p>
+        </section>
+        <section id="toolbox-mock-test" class="tools-subview" data-toolbox-subview="toolbox-mock-test" hidden>
+          <div class="tools-subview-intro">
+            <h3>Mock-test</h3>
+            <p class="muted compact">Run isolated mock model and Tool checks through the trusted authorization and sandbox/runtime path. This workspace remains separate from normal chat and Toolbox management.</p>
+          </div>
+          <p class="muted compact">The isolated test workflow is not implemented in this navigation slice.</p>
+        </section>
+        <div id="toolbox-legacy-catalog" hidden aria-hidden="true">
+<section id="tools-discover" class="tools-subview">
           <div class="tools-subview-intro">
             <h3>Add a catalog descriptor</h3>
             <p class="muted compact">This local catalog currently records integration metadata only. There is no external discovery service, installation, service connection, or executable plugin runtime.</p>
@@ -674,20 +702,14 @@
             <div class="actions"><button class="button primary" type="submit">Add descriptor</button></div>
           </form>
         </section>
-        <section id="tools-registry" class="tools-subview" hidden>
+<section id="tools-registry" class="tools-subview" hidden>
           <div class="tools-subview-intro">
             <h3>Registered descriptors</h3>
             <p class="muted compact">A read-only view of the integration identities and permission requests stored in the local catalog.</p>
           </div>
           <div id="plugins-registry-list" class="plugins-list" aria-live="polite"></div>
         </section>
-        <section id="tools-manage" class="tools-subview" hidden>
-          <div class="tools-subview-intro">
-            <h3>Manage catalog entries</h3>
-            <p class="muted compact">You can enable a descriptor and review permission grants here. These are configuration flags only: they do not activate execution, connect services, or allow a model to invoke tools.</p>
-          </div>
-          <div id="plugins-manage-list" class="plugins-list" aria-live="polite"></div>
-        </section>
+        </div>
       </section>
     </section>
 
