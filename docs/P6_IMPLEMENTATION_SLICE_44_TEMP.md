@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 44: Toolbox Global Settings
 
-**Status:** Implemented; focused user validation pending  
+**Status:** Implemented and user-validated  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 43, Toolbox Manage installed plugins  
 **Design reference:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -43,9 +43,8 @@ Expose persistent global Tool availability in Toolbox Settings, using the existi
 
 ## Validation
 
-User-run validation pending:
+User-run validation passed:
 
 ```bash
-node --test tests/test_toolbox_navigation.js
-node --check vramd/web/app.js
+`node --test tests/test_toolbox_navigation.js` — **7 passed**; `node --check vramd/web/app.js` — passed.
 ```
