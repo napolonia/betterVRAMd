@@ -161,6 +161,12 @@ These findings are an audit baseline, not a claim that the current branch has ve
 - The adapter remains a protocol translation component only. It has no plugin identity resolution, authorization, approval, execution, or conversation-state access. The trusted application Tool loop is not changed by this increment.
 - Added tests for native response normalization, malformed/duplicate calls, streaming/non-streaming equivalence, fragment rejection, continuation correlation, and production registry selection. These new tests and the affected llama.cpp suite are awaiting user execution.
 
+### Ordinary no-Tool chat regression guard — added, awaiting user validation
+
+- Strengthened `test_generate_messages_uses_native_template_and_counts_special_tokens` to assert that a normal chat request with no Tool definitions does not call worker capability discovery (`/props`) at all.
+- The existing assertions continue to verify that the original messages are sent unchanged to `/apply-template` and that ordinary generation uses the same token-counting and generation path.
+- Implementation commit: `f7d098d`. Focused `tests/test_llama_cpp_chat.py` rerun is pending.
+
 ## Required tests
 
 1. Adapter registration/selection is based on verified protocol and backend/template capability, not model-family identity.
