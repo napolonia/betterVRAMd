@@ -508,7 +508,8 @@ class LlamaCppBackend(InferenceBackend):
 
         tool_protocol_adapter = None
         has_tool_history = any(
-            item.get("role") == "assistant" and "tool_calls" in item
+            item.get("role") == "tool"
+            or (item.get("role") == "assistant" and "tool_calls" in item)
             for item in normalized
         )
         if tools or has_tool_history:
