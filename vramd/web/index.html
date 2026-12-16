@@ -683,9 +683,20 @@
         <section id="toolbox-mock-test" class="tools-subview" data-toolbox-subview="toolbox-mock-test" hidden>
           <div class="tools-subview-intro">
             <h3>Mock-test</h3>
-            <p class="muted compact">Run isolated mock model and Tool checks through the trusted authorization and sandbox/runtime path. This workspace remains separate from normal chat and Toolbox management.</p>
+            <p class="muted compact">Call an installed Tool action directly, without model inference. This isolated workspace uses the current chat's Tool availability, normal action approval, and trusted sandbox/runtime dispatch.</p>
           </div>
-          <p class="muted compact">The isolated test workflow is not implemented in this navigation slice.</p>
+          <div class="toolbox-mock-test-toolbar">
+            <p id="toolbox-mock-test-context" class="muted compact" role="status">Loading current chat and installed Tools…</p>
+            <button id="toolbox-mock-test-refresh" class="button secondary compact-button" type="button">Refresh</button>
+          </div>
+          <form id="toolbox-mock-test-form" class="toolbox-mock-test-form">
+            <label>Plugin<select id="toolbox-mock-test-plugin" required></select></label>
+            <label>Tool component<select id="toolbox-mock-test-component" required></select></label>
+            <label>Action<select id="toolbox-mock-test-action" required></select></label>
+            <label>Arguments (JSON)<textarea id="toolbox-mock-test-arguments" rows="6" spellcheck="false">{}</textarea></label>
+            <button id="toolbox-mock-test-run" class="button primary" type="submit" disabled>Run action</button>
+          </form>
+          <div id="toolbox-mock-test-result" class="toolbox-mock-test-result" role="status" aria-live="polite" hidden></div>
         </section>
 
       </section>
