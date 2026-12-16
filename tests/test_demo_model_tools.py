@@ -75,3 +75,44 @@ def test_demo_model_without_tools_keeps_ordinary_demo_behavior():
     assert result.finish_reason == "stop"
     assert "No GGUF model was loaded" in result.text
     assert not result.tool_calls
+
+
+
+def test_demo_model_can_request_a_controlled_failure():
+    failure_tool = _tool("tool_failure")
+    failure_tool["function"]["description"] = "Return a controlled test failure."
+    failure_tool["function"]["parameters"]["properties"] = {
+        "reason": {"type": "string"}
+    }
+    failure_tool["function"]["parameters"]["required"] = ["reason"]
+
+    result = _demo_inference_result(
+        [{"role": "user", "content": "Please exercise the failure Tool."}],
+        tools=[_tool(), failure_tool],
+    )
+
+    assert result.tool_calls[0].name == "tool_failure"
+    assert result.tool_calls[0].arguments == {
+        "reason": "Demo Model requested a controlled test failure."
+    }
+
+
+def test_demo_model_can_request_a_second_tool_round():
+    tools = [_tool()]
+    first = _demo_inference_result(
+        [{"role": "user", "content": "Use the Echo Tool in a multi-round test."}],
+        tools=tools,
+    )
+    second = _demo_inference_result([
+        {"role": "user", "content": "Use the Echo Tool in a multi-round test."},
+        {"role": "assistant", "tool_calls": [{"id": first.tool_calls[0].id}]},
+        {
+            "role": "tool",
+            "tool_call_id": first.tool_calls[0].id,
+            "content": json.dumps({"status": "completed", "result": {"message": "round one"}}),
+        },
+    ], tools=tools)
+
+    assert first.tool_calls[0].id == "demo-tool-call-1"
+    assert second.finish_reason == "tool_calls"
+    assert second.tool_calls[0].id == "demo-tool-call-2"
