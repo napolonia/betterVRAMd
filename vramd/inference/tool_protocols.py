@@ -52,15 +52,17 @@ def prepare_qwen25_coder_messages(
     instruction = (
         "Available tools:\n"
         + json.dumps(definitions, ensure_ascii=False, separators=(",", ":"))
-        + "\n\nWhen a tool is needed, emit its call inside a <tools>...</tools> "
-        "block. Inside the block, output one JSON object with exactly the tool "
-        "name and an arguments object. Use one block per call. Do not use "
-        "<tool_call> tags, Markdown code fences, or plain JSON for a tool call. "
-        "Text outside <tools> blocks is a normal assistant response. "
-        "Only call a tool when it helps answer the user's request.\n"
-        "Format example (illustrative only):\n"
+        + "\n\nWhen you need to call a tool, use <tools> tags like these examples:\n\n"
+        "User: What's the weather in Tokyo?\n"
+        "Assistant: <tools>\n"
+        "{\"name\":\"example_tool\",\"arguments\":{\"city\":\"Tokyo\"}}\n"
+        "</tools>\n\n"
+        "User: How about in Paris and Berlin?\n"
+        "Assistant: <tools>\n"
+        "{\"name\":\"example_tool\",\"arguments\":{\"city\":\"Paris\"}}\n"
+        "</tools>\n"
         "<tools>\n"
-        "{\"name\":\"example_tool\",\"arguments\":{\"query\":\"example\"}}\n"
+        "{\"name\":\"example_tool\",\"arguments\":{\"city\":\"Berlin\"}}\n"
         "</tools>"
     )
 
