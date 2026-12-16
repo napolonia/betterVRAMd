@@ -1035,9 +1035,8 @@ def test_demo_tool_round_trip_through_real_chat_stream_endpoint(mock_tool_chat):
     assert manager.sleep_calls == []
 
     saved = manager.conversation_database.get_conversation(conversation_id)
-    assert len(saved["tool_events"]) == 1
-    assert saved["tool_events"][0]["action_id"] == "echo"
-    assert saved["tool_events"][0]["status"] == "completed"
+    # Demo functional-test dispatch deliberately bypasses durable chat Tool events.
+    assert saved["tool_events"] == []
 
 
 def test_new_chat_discovers_global_tools_before_first_message_and_completes_demo_round_trip(
