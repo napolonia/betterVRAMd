@@ -3568,6 +3568,7 @@ class BetterVRAMdAPI:
                             conversation_context=conversation_context,
                             on_request_started=request_started,
                             get_request_id=lambda: state.get("request_id"),
+                            on_token=emit_token,
                             on_event=emit_event,
                             on_progress=emit_progress,
                             is_disconnected=lambda: state["disconnected"],
