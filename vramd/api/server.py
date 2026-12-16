@@ -2091,7 +2091,11 @@ class BetterVRAMdAPI:
         release = getattr(getattr(self, "manager", None), "release_model_awake_hold", None)
         if isinstance(hold_id, str) and hold_id and callable(release):
             try:
-                release(hold_id)
+                released = release(hold_id)
+                if released:
+                    wake_workers = getattr(self, "_wake_queue_workers", None)
+                    if callable(wake_workers):
+                        wake_workers()
             except Exception:
                 logger.exception("Could not release chat Tool model awake hold")
 
