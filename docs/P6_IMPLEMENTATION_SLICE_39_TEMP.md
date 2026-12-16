@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 39: Connect Verified Model Tool Calls to the Application Toolbox Loop
 
-**Status:** Planned  
+**Status:** Implementation in progress  
 **Branch:** `vmm-sleep-wake`  
 **Predecessors:** Slices 30–37 and Slice 38's user-validated inference Tool-protocol contract  
 **Design reference:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`, especially “Shared application-owned execution flow”, “Testing boundaries and acceptance layers”, “Model/Tool integration and residency acceptance tests”, and “Cross-layer Tool integration design”.
@@ -193,3 +193,11 @@ Pixel-level layouts and detailed visual states are explicitly open in the main d
 - **Validation pending:** user should run the integration file; the new batch scenario has not yet been executed.
 
 - User reran `tests/test_plugin_chat_tool_loop_integration.py` after adding the multi-call batch scenario: **6 passed**. The real mock-runtime batch now confirms ordered Echo/failure execution, exact call/result correlation, durable event order/status, and no Sleep/Wake.
+
+
+### 2026-12-16: Multi-call integration validated and remaining-boundary audit
+
+- User reran `tests/test_plugin_chat_tool_loop_integration.py` after adding the multi-call batch scenario: **6 passed**. The real mock-runtime batch confirms ordered Echo/failure execution, exact call/result correlation, durable event order/status, and no Sleep/Wake.
+- Audited the existing focused tests before adding further cases. Existing coverage includes: exact request-owned catalogue resolution and fail-closed unknown/foreign names; complete-batch rejection for duplicate/unknown calls; availability and dependency readiness; authorization and approval expiry/revocation; continuation single-use, expiry, scope isolation and concurrent claims; durable Tool-event restart recovery without re-execution; disconnect/cancellation and bounded Tool rounds/results.
+- Resource-residency audit: the main design describes an application-owned VRAM/resource request and acquisition/release contract, but the current plugin manifest/invocation path and chat orchestration do not expose such a contract or coordinator. The non-VRAM path is validated to leave model residency unchanged. Do not fabricate a VRAM Tool test or allow plugins to call model Sleep/Wake directly. Track implementation of the validated application-owned resource contract as a remaining prerequisite before claiming the VRAM-requiring Tool residency acceptance tests complete.
+- **Remaining Slice 39 work:** complete the integration-boundary audit for multi-round continuation and malformed/foreign request snapshots where existing unit tests do not fully prove the live boundary; inspect cancellation/restart behavior in the assembled path; then record a precise closeout and hand off to Toolbox WebUI. Resource coordinator implementation may need to be scoped as a separate prerequisite if it cannot be added without expanding this slice.
