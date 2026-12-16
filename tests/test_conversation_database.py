@@ -584,6 +584,7 @@ def test_schema_v11_migration_adds_tool_protocol_context_without_recreating_tool
     database = ConversationDatabase(database_file)
     conversation = database.create_conversation("Existing v11")
     with sqlite3.connect(database_file) as connection:
+        connection.execute("ALTER TABLE messages DROP COLUMN tool_protocol_json")
         connection.execute("PRAGMA user_version = 11")
 
     migrated = ConversationDatabase(database_file)
