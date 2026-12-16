@@ -4139,7 +4139,9 @@ class BetterVRAMdAPI:
                     limit = _query_integer(query, "limit", 50, 1, 200)
                     offset = _query_integer(query, "offset", 0, 0)
                     return owner.manager.conversation_database.list_conversations(
-                        limit=limit, offset=offset
+                        limit=limit,
+                        offset=offset,
+                        exclude_ids=(_MOCK_TEST_CONVERSATION_ID,),
                     )
                 if path == "/v1/conversations/activity":
                     database = getattr(owner.manager, "conversation_database", None)
