@@ -303,6 +303,39 @@ class LlamaCppBackend(InferenceBackend):
             "supports_reasoning_budget": budget,
         }
 
+    def get_tool_capabilities(self) -> dict[str, bool | None] | None:
+        """Read model-template Tool capabilities without waking a sleeping worker.
+
+        Capability values are tri-state: True/False when the loaded llama.cpp
+        build reports them, and None when that property is absent (older builds
+        or templates that do not publish the capability). Template availability
+        is reported separately from the capability flags.
+        """
+        props = self._request("props", {})
+        capabilities = props.get("chat_template_caps")
+        if not isinstance(capabilities, Mapping):
+            return None
+
+        def read_flag(name: str) -> bool | None:
+            value = capabilities.get(name)
+            return value if type(value) is bool else None
+
+        template = props.get("chat_template")
+        tool_template = props.get("chat_template_tool_use")
+        return {
+            "supports_tools": read_flag("supports_tools"),
+            "supports_tool_calls": read_flag("supports_tool_calls"),
+            "supports_parallel_tool_calls": read_flag(
+                "supports_parallel_tool_calls"
+            ),
+            "chat_template_available": (
+                isinstance(template, str) and bool(template.strip())
+            ),
+            "chat_template_tool_use_available": (
+                isinstance(tool_template, str) and bool(tool_template.strip())
+            ),
+        }
+
     def generate_messages(
         self,
         messages: Sequence[Mapping[str, object]],
