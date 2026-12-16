@@ -22,7 +22,7 @@ Make the chat composer Tools and Library popovers dismiss naturally when they lo
 
 ## Validation
 
-The initial static regression passed, but browser testing exposed that some checkbox activations report a null `relatedTarget`. The handler now ignores that ambiguous focusout rather than closing the picker. Outside pointer presses still dismiss it. Focused rerun and browser confirmation are pending.
+The initial static regression passed, but browser testing exposed that some checkbox activations report a null `relatedTarget`. The handler now ignores that ambiguous focusout rather than closing the picker. Outside pointer presses still dismiss it. User reran `node --test tests/test_toolbox_navigation.js`: **12/12 passed**, and confirmed the corrected interaction works. Slice 58 is user-validated.
 
 ## Acceptance
 
