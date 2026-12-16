@@ -641,14 +641,27 @@ class ConversationDatabase:
             "pinned": pinned,
         }
 
-    def list_conversations(self, *, limit: int = 50, offset: int = 0) -> dict[str, Any]:
+    def list_conversations(
+        self, *, limit: int = 50, offset: int = 0,
+        exclude_ids: tuple[str, ...] = (),
+    ) -> dict[str, Any]:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200:
             raise ValueError("Conversation limit must be between 1 and 200.")
         if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
             raise ValueError("Conversation offset must be a non-negative integer.")
+        if not isinstance(exclude_ids, tuple) or any(
+            not isinstance(value, str) or not value for value in exclude_ids
+        ):
+            raise ValueError("Excluded conversation IDs must be a tuple of non-empty strings.")
+        exclusion = ""
+        parameters: tuple[Any, ...] = ()
+        if exclude_ids:
+            exclusion = " WHERE id NOT IN (" + ",".join("?" for _ in exclude_ids) + ")"
+            parameters = tuple(exclude_ids)
         with self._connection() as connection:
             total = connection.execute(
-                "SELECT COUNT(*) FROM conversations"
+                "SELECT COUNT(*) FROM conversations" + exclusion,
+                parameters,
             ).fetchone()[0]
             rows = connection.execute(
                 """
@@ -657,10 +670,13 @@ class ConversationDatabase:
                     WHERE m.conversation_id = c.id AND m.is_backup = 0
                 ) AS message_count
                 FROM conversations c
+                """
+                + exclusion.replace("id NOT IN", "c.id NOT IN")
+                + """
                 ORDER BY c.pinned DESC, c.updated_at DESC, c.id
                 LIMIT ? OFFSET ?
                 """,
-                (limit, offset),
+                (*parameters, limit, offset),
             ).fetchall()
         return {
             "data": [self._conversation(row) for row in rows],
