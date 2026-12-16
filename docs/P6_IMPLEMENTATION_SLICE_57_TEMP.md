@@ -51,7 +51,7 @@ Initial implementation is committed on `vmm-sleep-wake`:
 - The SSE encoder and browser parser forward this event independently of ordinary assistant text.
 - The chat UI creates a separate activity card, updates its status in place, and exposes completed results or safe errors in an expandable detail section. Multiple calls and rounds retain their own activity IDs and chronological placement.
 - Demo dispatch remains transient: no durable Tool-event write, saved approval, or manager/Sleep operation was added.
-- The existing durable approval-event renderer is unchanged.
+- When the normal path produces a durable Tool event, the live card carries that event ID and is replaced by the existing durable card after the response, preserving approval controls without duplicate activity. Demo has no durable event ID, so its transient card remains in the chat.
 
 ## Validation
 
