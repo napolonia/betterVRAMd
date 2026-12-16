@@ -333,19 +333,35 @@ class LlamaCppBackend(InferenceBackend):
                 return None
             return bool(value.strip())
 
+        supports_tools = read_flag("supports_tools")
+        supports_tool_calls = read_flag("supports_tool_calls")
+        chat_template_available = read_template_presence(
+            props.get("chat_template")
+        )
+        # llama.cpp's supports_tools flag is the template capability signal.
+        # Jinja being enabled, or merely having a template string, is not
+        # sufficient. A contradictory explicit supports_tool_calls=False
+        # also vetoes the protocol. Unknown combinations remain unsupported.
+        protocol = (
+            "openai_chat_completions_v1"
+            if (
+                supports_tools is True
+                and supports_tool_calls is not False
+                and chat_template_available is True
+            )
+            else None
+        )
         return {
-            "supports_tools": read_flag("supports_tools"),
-            "supports_tool_calls": read_flag("supports_tool_calls"),
+            "supports_tools": supports_tools,
+            "supports_tool_calls": supports_tool_calls,
             "supports_parallel_tool_calls": read_flag(
                 "supports_parallel_tool_calls"
             ),
-            "chat_template_available": read_template_presence(
-                props.get("chat_template")
-            ),
+            "chat_template_available": chat_template_available,
             "chat_template_tool_use_available": read_template_presence(
                 props.get("chat_template_tool_use")
             ),
-            "tool_call_protocol": "native",
+            "tool_call_protocol": protocol,
         }
 
     def generate_messages(
