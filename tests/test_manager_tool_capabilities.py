@@ -32,6 +32,7 @@ def test_model_list_reports_runtime_tool_call_capabilities_without_persisting(tm
             "supports_parallel_tool_calls": False,
             "chat_template_available": True,
             "chat_template_tool_use_available": True,
+            "tool_call_protocol": None,
         }
     ))
 
@@ -43,6 +44,7 @@ def test_model_list_reports_runtime_tool_call_capabilities_without_persisting(tm
         "supports_parallel_tool_calls": False,
         "chat_template_available": True,
         "chat_template_tool_use_available": True,
+            "tool_call_protocol": None,
     }
     assert not hasattr(manager.model_registry.get("demo"), "tool_capabilities")
 
@@ -56,6 +58,7 @@ def test_model_list_distinguishes_unsupported_and_unknown_tool_calling(tmp_path)
             "supports_parallel_tool_calls": None,
             "chat_template_available": True,
             "chat_template_tool_use_available": False,
+            "tool_call_protocol": None,
         }
     ))
     model = manager.list_models()[0]
@@ -78,6 +81,7 @@ def test_model_list_marks_parser_only_tool_support_as_limited(tmp_path):
             "supports_parallel_tool_calls": False,
             "chat_template_available": True,
             "chat_template_tool_use_available": False,
+            "tool_call_protocol": None,
         }
     ))
     model = manager.list_models()[0]
@@ -100,6 +104,7 @@ def test_model_list_reports_verified_tool_calls_after_a_real_structured_result(t
             "supports_parallel_tool_calls": None,
             "chat_template_available": None,
             "chat_template_tool_use_available": None,
+            "tool_call_protocol": None,
         }
     ))
     manager._tool_call_observed_models.add("demo")
