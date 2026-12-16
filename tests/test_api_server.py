@@ -4153,6 +4153,11 @@ def test_chat_continuation_stream_resumes_original_turn_and_emits_final_answer(
     database.update_tool_event(
         conversation_id,
         tool_event["id"],
+        "running",
+    )
+    database.update_tool_event(
+        conversation_id,
+        tool_event["id"],
         "completed",
         result={"contents": "approved file contents"},
     )
