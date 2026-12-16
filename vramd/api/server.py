@@ -2321,7 +2321,7 @@ class BetterVRAMdAPI:
                 )
             prepared_messages.append((role, content))
             prepared_structured_messages.append({"role": role, "content": content})
-            if role == "assistant" and pending_turn_protocol:
+            if role == "user" and pending_turn_protocol:
                 prepared_messages.extend(
                     (item["role"], item.get("content"))
                     for item in pending_turn_protocol
@@ -2331,8 +2331,8 @@ class BetterVRAMdAPI:
                 pending_turn_protocol = []
 
         # The current turn's continuation tail is also server-owned. Earlier
-        # completed turns were restored immediately after their assistant
-        # messages above, preserving the original conversation order.
+        # completed turns were restored immediately after their originating
+        # user message and before the final assistant response.
         protocol_messages = context.get("tool_protocol_messages", [])
         if not isinstance(protocol_messages, list) or any(
             not isinstance(item, dict)
