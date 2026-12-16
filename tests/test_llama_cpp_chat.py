@@ -497,8 +497,39 @@ def test_backend_reports_unknown_tool_capabilities_without_guessing(backend):
         "supports_tools": True,
         "supports_tool_calls": None,
         "supports_parallel_tool_calls": None,
-        "chat_template_available": False,
-        "chat_template_tool_use_available": False,
+        "chat_template_available": None,
+        "chat_template_tool_use_available": None,
+    }
+
+
+def test_backend_reports_template_presence_when_capability_map_is_missing(backend):
+    backend._request = Mock(return_value={
+        "chat_template": "{% for message in messages %}...{% endfor %}",
+        "chat_template_tool_use": None,
+    })
+
+    assert backend.get_tool_capabilities() == {
+        "supports_tools": None,
+        "supports_tool_calls": None,
+        "supports_parallel_tool_calls": None,
+        "chat_template_available": True,
+        "chat_template_tool_use_available": None,
+    }
+
+
+def test_backend_preserves_explicit_null_tool_metadata_as_unknown(backend):
+    backend._request = Mock(return_value={
+        "chat_template": None,
+        "chat_template_tool_use": None,
+        "chat_template_caps": None,
+    })
+
+    assert backend.get_tool_capabilities() == {
+        "supports_tools": None,
+        "supports_tool_calls": None,
+        "supports_parallel_tool_calls": None,
+        "chat_template_available": None,
+        "chat_template_tool_use_available": None,
     }
 
 
