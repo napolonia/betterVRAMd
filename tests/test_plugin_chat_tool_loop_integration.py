@@ -14,9 +14,9 @@ from scripts.install_mock_test_tool import build_package
 from vramd.api.server import BetterVRAMdAPI
 from vramd.db import ConversationDatabase
 from vramd.inference.base import InferenceResult, InferenceToolCall
-from vramd.plugins.chat_continuations import ChatContinuationError
 from vramd.plugins.action_authorization import (
     ActionApprovalStore,
+    ActionAuthorizationError,
     ActionAuthorizationService,
     ActionExecutionContext,
 )
