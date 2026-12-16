@@ -1365,3 +1365,12 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Implementation commits: `dbd7f8f`, `2670735`, `0aab1d8`, `5354081`, `610f8af`, `20dc34a`, `00c95ec`, `22ca3a1`, `83845a5`, `5e3bff8`, `41f127d`, `8054123`, `b370770`, `37fcffe`, `384c04d`, `3ae6801`. Focused user validation pending.
 
 **Result:** Slice 51 implementation is committed. The Demo Model is intended to provide a GPU-free application-level Tool test path; user test results are still required before marking it validated. Real-model/backend acceptance remains separate.
+
+
+### Slice 52 reconciliation: HTTP chat-stream end-to-end coverage
+
+- Added an endpoint-level regression that submits a persistent streamed chat request through `/v1/chat/completions` using the GPU-free Demo Model and installed mock Tool runtime.
+- The integration fixture now uses a real temporary `AttachmentStore` bound to its conversation database, so persistent-turn admission follows the same contract as the WebUI.
+- The regression checks Demo request admission, structured Tool dispatch, Tool-result handoff, final streamed answer, durable completed Tool event, and absence of inference-manager/GPU lifecycle requests.
+- This closes the gap between direct orchestration-method tests and the actual HTTP request handler. Real Qwen/backend structured-call behavior remains unvalidated until a real-model test.
+- Slice document: `docs/P6_IMPLEMENTATION_SLICE_52_TEMP.md`. Focused validation pending.
