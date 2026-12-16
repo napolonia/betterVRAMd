@@ -1006,3 +1006,42 @@ def test_generate_messages_preserves_assistant_tool_calls_and_tool_results(backe
     assert result.text == "The file says hello."
     assert backend._generate_chat_completion.call_args.args[0] == messages
     assert backend._generate_chat_completion.call_args.kwargs["tools"] == tool_definitions
+
+
+
+def test_qwen25_coder_parser_accepts_parameters_alias_from_live_model_output():
+    tools = [{
+        "type": "function",
+        "function": {"name": "tool_echo", "parameters": {"type": "object"}},
+    }]
+    text = (
+        '<tools>{"name":"tool_echo",'
+        '"parameters":{"message":"This is a random message","label":"random"}}'
+        '</tools>'
+    )
+
+    content, calls = parse_qwen25_coder_tool_calls(text, tools)
+
+    assert content == ""
+    assert len(calls) == 1
+    assert calls[0].name == "tool_echo"
+    assert calls[0].arguments == {
+        "message": "This is a random message",
+        "label": "random",
+    }
+
+
+def test_qwen25_coder_parser_rejects_ambiguous_argument_aliases():
+    tools = [{
+        "type": "function",
+        "function": {"name": "tool_echo", "parameters": {"type": "object"}},
+    }]
+    text = (
+        '<tools>{"name":"tool_echo","arguments":{},'
+        '"parameters":{}}</tools>'
+    )
+
+    content, calls = parse_qwen25_coder_tool_calls(text, tools)
+
+    assert content == text
+    assert calls == ()
