@@ -216,3 +216,10 @@ Pixel-level layouts and detailed visual states are explicitly open in the main d
 - User ran the expanded integration file: **6 passed, 1 failed**. The new multi-round scenario exposed a fixture-only UnboundLocalError: after constructing the second-round structured Tool-call result, the fake manager fell through and attempted to construct a final text result using an unset local variable.
 - Corrected the fake manager so the second-round Tool-call response and the final text response are mutually exclusive branches. No production code or orchestration behavior changed.
 - **Validation pending:** rerun the integration file after commit `6c4559d`.
+
+
+### 2026-12-16: Multi-round fixture history assertion correction
+
+- User reran the integration file after the first fixture fix: **6 passed, 1 failed**. The multi-round fake manager compared every Tool-result message in the accumulated conversation history against only the latest assistant Tool-call turn. That assumption is valid for one round but invalid once prior turns are retained.
+- Updated the fake manager to flatten all assistant Tool-call turns in conversation order and compare them with all Tool-result messages in conversation order. This preserves strict call/result correlation across rounds and batches. Production code unchanged.
+- **Validation pending:** rerun the integration file after commit `ecf231a`.
