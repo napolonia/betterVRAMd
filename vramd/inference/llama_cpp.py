@@ -507,7 +507,11 @@ class LlamaCppBackend(InferenceBackend):
             normalized.append({"role": role, "content": normalized_content})
 
         tool_protocol_adapter = None
-        if tools:
+        has_tool_history = any(
+            item.get("role") == "assistant" and "tool_calls" in item
+            for item in normalized
+        )
+        if tools or has_tool_history:
             capabilities = self.get_tool_capabilities()
             discovered_protocol = (
                 capabilities.get("tool_call_protocol")
@@ -537,6 +541,52 @@ class LlamaCppBackend(InferenceBackend):
                     "No adapter supports the verified active Tool-call protocol."
                 ) from exc
             tool_call_protocol = discovered_protocol
+
+        if has_tool_history:
+            if tool_protocol_adapter is None:
+                raise InferenceRequestError(
+                    "Tool-call history requires a verified active Tool protocol adapter."
+                )
+            encoded_messages: list[dict[str, object]] = []
+            message_index = 0
+            while message_index < len(normalized):
+                message = normalized[message_index]
+                if message.get("role") != "assistant" or "tool_calls" not in message:
+                    encoded_messages.append(dict(message))
+                    message_index += 1
+                    continue
+                try:
+                    calls = tool_protocol_adapter.normalize_calls({
+                        "tool_calls": message["tool_calls"]
+                    })
+                    result_messages = normalized[
+                        message_index + 1 : message_index + 1 + len(calls)
+                    ]
+                    if len(result_messages) != len(calls) or any(
+                        result.get("role") != "tool" for result in result_messages
+                    ):
+                        raise InferenceRequestError(
+                            "Tool-call history is missing correlated Tool results."
+                        )
+                    continuation = tool_protocol_adapter.encode_continuation(
+                        calls,
+                        [
+                            {
+                                "tool_call_id": result["tool_call_id"],
+                                "content": result["content"],
+                            }
+                            for result in result_messages
+                        ],
+                    )
+                except (KeyError, TypeError, ValueError) as exc:
+                    if isinstance(exc, InferenceRequestError):
+                        raise
+                    raise InferenceRequestError(
+                        "Tool-call history does not match the active protocol."
+                    ) from exc
+                encoded_messages.extend(continuation)
+                message_index += 1 + len(calls)
+            normalized = encoded_messages
         elif tool_call_protocol not in {None, "openai_chat_completions_v1"}:
             raise InferenceRequestError(
                 f"Unsupported Tool-call protocol: {tool_call_protocol!r}"
