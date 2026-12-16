@@ -1,0 +1,304 @@
+"""End-to-end fake-model + mock-Tool tests through trusted chat orchestration."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+from scripts.install_mock_test_tool import build_package
+from vramd.api.server import BetterVRAMdAPI
+from vramd.db import ConversationDatabase
+from vramd.inference.base import InferenceResult, InferenceToolCall
+from vramd.plugins.action_authorization import (
+    ActionApprovalStore,
+    ActionAuthorizationService,
+    ActionExecutionContext,
+)
+from vramd.plugins.installation import install_package
+from vramd.plugins.registry import PluginRegistry
+from vramd.plugins.runtime_service import PluginRuntimeService
+from vramd.plugins.tool_availability import (
+    ToolAvailabilityService,
+    ToolAvailabilityStore,
+)
+from vramd.plugins.linux_sandbox import probe_linux_sandbox
+
+
+class DeterministicFakeModelManager:
+    """A scheduler submission boundary backed by deterministic model responses."""
+
+    def __init__(self, tmp_path: Path):
+        self.config = SimpleNamespace(
+            api_host="127.0.0.1",
+            api_port=0,
+            api_authentication=False,
+            api_api_key_file=None,
+            plugin_runtime_enabled=False,
+            plugin_data_directory=tmp_path / "application-data",
+            plugin_workspace_directory=tmp_path / "application-workspaces",
+        )
+        self.scheduler = SimpleNamespace(history_limit=16)
+        self.conversation_database = ConversationDatabase(
+            tmp_path / "conversations.sqlite3"
+        )
+        self.api = None
+        self.requests = []
+        self._request_id = 100
+        self.sleep_calls = []
+
+    def submit_request(self, **kwargs):
+        self._request_id += 1
+        request = SimpleNamespace(request_id=self._request_id)
+        self.requests.append(kwargs)
+        kwargs["on_submitted"](request)
+
+        messages = kwargs["messages"]
+        tool_messages = [item for item in messages if item.get("role") == "tool"]
+        if tool_messages:
+            assistant_call = next(
+                item for item in reversed(messages)
+                if item.get("role") == "assistant" and item.get("tool_calls")
+            )
+            tool_message = tool_messages[-1]
+            assert tool_message["tool_call_id"] == assistant_call["tool_calls"][0]["id"]
+            outcome = json.loads(tool_message["content"])
+            if outcome["status"] == "completed":
+                text = (
+                    "The mock Tool returned: "
+                    + outcome["result"]["message"]
+                )
+            else:
+                text = (
+                    "The mock Tool failed safely with code "
+                    + outcome["error"]["code"]
+                    + "."
+                )
+            result = InferenceResult(
+                text=text,
+                prompt_tokens=7,
+                completion_tokens=5,
+                finish_reason="stop",
+            )
+        else:
+            definitions = kwargs.get("tools") or ()
+            assert len(definitions) == 2
+            selected = next(
+                item for item in definitions
+                if item["function"]["description"].startswith(
+                    "Echo test input:"
+                )
+            )
+            function = selected["function"]
+            result = InferenceResult(
+                text="",
+                prompt_tokens=5,
+                completion_tokens=2,
+                finish_reason="tool_calls",
+                tool_calls=(
+                    InferenceToolCall(
+                        id="fake-call-1",
+                        name=function["name"],
+                        arguments={
+                            "message": "hello from deterministic fake model",
+                            "label": "slice-39",
+                        },
+                    ),
+                ),
+            )
+
+        self.api._publish_stream_event(
+            request.request_id,
+            {
+                "type": "completed",
+                "request": SimpleNamespace(
+                    status="completed",
+                    result=result,
+                    error=None,
+                ),
+            },
+        )
+        return request
+
+    def sleep_model(self, model_name):
+        self.sleep_calls.append(model_name)
+
+
+@pytest.fixture
+def mock_tool_chat(tmp_path):
+    if sys.platform != "linux":
+        pytest.skip("The real plugin sandbox integration requires Linux.")
+    sandbox = probe_linux_sandbox()
+    if not sandbox.ready_for_backend:
+        pytest.skip(
+            "Real Bubblewrap sandbox prerequisites unavailable: "
+            f"{sandbox.namespace_error or sandbox.failure_code}"
+        )
+
+    manager = DeterministicFakeModelManager(tmp_path)
+    api = BetterVRAMdAPI(manager, manager.config, queue_worker=False)
+    manager.api = api
+
+    plugin_root = tmp_path / "installed-plugins"
+    registry = PluginRegistry(tmp_path / "installed_plugins.json")
+    package_path = tmp_path / "mock-test-tool.bvrplugin"
+    package_path.write_bytes(build_package())
+    installed = install_package(package_path, plugin_root)
+    registry.register_installation(installed.plugin_id, installed.plugin_version)
+
+    api.plugin_root = plugin_root
+    api.plugin_registry = registry
+    api.plugin_action_approval_store = ActionApprovalStore(
+        tmp_path / "action-approvals.sqlite3"
+    )
+    api.plugin_action_authorization = ActionAuthorizationService(
+        approval_store=api.plugin_action_approval_store,
+        manifest_resolver=api._resolve_installed_plugin_manifest,
+    )
+    api.plugin_tool_availability_store = ToolAvailabilityStore(
+        tmp_path / "tool-availability.sqlite3"
+    )
+    api.plugin_tool_availability = ToolAvailabilityService(
+        api.plugin_tool_availability_store,
+        api._resolve_installed_plugin_manifest,
+        installation_identity=lambda plugin_id: (
+            registry.get_entry(plugin_id).installed_at
+        ),
+    )
+    api.plugin_tool_availability.set_global(
+        "mock-test-tool", "test_tool", True
+    )
+
+    runtime = PluginRuntimeService.from_application(
+        enabled=True,
+        registry=registry,
+        plugin_root=plugin_root,
+        python_executable=sys.executable,
+        application_package=Path(__file__).resolve().parents[1] / "vramd",
+        runtime_roots=tuple(dict.fromkeys((Path(sys.prefix), Path(sys.base_prefix)))),
+        data_root=tmp_path / "plugin-data",
+        workspace_root=tmp_path / "plugin-workspaces",
+    )
+    api.plugin_runtime_service = runtime
+    started = runtime.start("mock-test-tool")
+    assert started["state"] == "running", started
+
+    conversation = manager.conversation_database.create_conversation(
+        "Slice 39 mock-model integration"
+    )
+    try:
+        yield api, manager, conversation
+    finally:
+        runtime.close()
+
+
+def _remember_mock_action(api, conversation_id, action_id):
+    context = ActionExecutionContext(
+        "chat", conversation_id, True, True, "a" * 32
+    )
+    decision = api.plugin_action_authorization.request(
+        "mock-test-tool", "test_tool", action_id, context
+    )
+    assert decision.approval_request is not None
+    api.plugin_action_authorization.remember_for_context(
+        decision.approval_request.request_id,
+        "mock-test-tool",
+        "test_tool",
+        action_id,
+        context,
+    )
+
+
+@pytest.mark.parametrize(
+    ("action_id", "expected_status", "expected_text"),
+    [
+        (
+            "echo",
+            "completed",
+            "The mock Tool returned: hello from deterministic fake model",
+        ),
+        (
+            "controlled_failure",
+            "failed",
+            "The mock Tool failed safely with code mock_test_failure.",
+        ),
+    ],
+)
+def test_fake_model_round_trip_uses_trusted_mock_tool_runtime(
+    mock_tool_chat, action_id, expected_status, expected_text
+):
+    api, manager, conversation = mock_tool_chat
+    conversation_id = conversation["id"]
+    _remember_mock_action(api, conversation_id, action_id)
+
+    initial_catalog = api._build_chat_tool_catalog(conversation_id)
+    assert len(initial_catalog.definitions) == 2
+    state = {"request_id": None}
+    messages = [{"role": "user", "content": "Use the mock Tool."}]
+    context = {
+        "conversation_id": conversation_id,
+        "current_client_message_id": "slice39-user-message",
+        "client_message_ids": ["slice39-user-message"],
+    }
+
+    initial = api._run_queued_stream(
+        model_name="deterministic-fake-model",
+        prompt=None,
+        messages=messages,
+        options={},
+        priority=0,
+        on_request_started=lambda request_id: state.update(request_id=request_id),
+        conversation_context=context,
+        tool_catalog=initial_catalog,
+        on_token=lambda _token: None,
+        on_event=lambda *_args: None,
+        on_progress=lambda *_args: None,
+        is_disconnected=lambda: False,
+        write_keepalive=lambda: True,
+        write_submitted=lambda _request_id: True,
+    )
+
+    result, rounds, loop_status, _usage, _elapsed = api._run_chat_tool_loop(
+        result=initial,
+        messages=messages,
+        model_name="deterministic-fake-model",
+        options={},
+        priority=0,
+        conversation_context=context,
+        on_request_started=lambda request_id: state.update(request_id=request_id),
+        get_request_id=lambda: state["request_id"],
+        on_event=lambda *_args: None,
+        on_progress=lambda *_args: None,
+        is_disconnected=lambda: False,
+        write_keepalive=lambda: True,
+        write_submitted=lambda _request_id: True,
+    )
+
+    assert result.text == expected_text
+    assert loop_status == "completed"
+    assert len(rounds) == 1
+    assert rounds[0]["tool_results"][0]["status"] == expected_status
+    assert len(manager.requests) == 2
+
+    first_request = manager.requests[0]
+    assert len(first_request["tools"]) == 2
+    assert all(
+        "mock-test-tool" not in item["function"]["name"]
+        for item in first_request["tools"]
+    )
+    followup = manager.requests[1]["messages"]
+    assert followup[-2]["role"] == "assistant"
+    assert followup[-2]["tool_calls"][0]["id"] == "fake-call-1"
+    assert followup[-1]["role"] == "tool"
+    assert followup[-1]["tool_call_id"] == "fake-call-1"
+    assert manager.sleep_calls == []
+
+    saved = manager.conversation_database.get_conversation(conversation_id)
+    assert len(saved["tool_events"]) == 1
+    event = saved["tool_events"][0]
+    assert event["action_id"] == action_id
+    assert event["status"] == expected_status
+    assert api.plugin_runtime_service.status("mock-test-tool")["state"] == "running"
