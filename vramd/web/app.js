@@ -3251,8 +3251,12 @@
         0,
         ((window.performance?.now?.() ?? Date.now()) - startedAt) / 1000,
       );
+      const paused = completion?.choices?.[0]?.delta?.paused === true;
       const incomplete = completion?.choices?.[0]?.delta?.incomplete === true;
-      if (incomplete) {
+      if (paused) {
+        markdownNode.textContent = answer;
+        if (requestStatus) requestStatus.textContent = "Waiting for Tool approval";
+      } else if (incomplete) {
         const message = request.streamedThinking
           ? "The model ended after Thinking without a final answer. This turn is incomplete."
           : "The model ended without a final answer. This turn is incomplete.";
@@ -4775,16 +4779,11 @@
     if (eventNode) eventNode.dataset.toolEventStatus = resolvedStatus;
     const status = eventNode?.querySelector(".chat-tool-event-status");
     if (status) status.textContent = resolvedStatus.replaceAll("_", " ");
-    if (approval.decision === "deny") {
-      eventNode?.querySelector(".chat-tool-approval")?.remove();
-      notice("Tool action denied.");
-      return;
-    }
     const handle = resolved.continuation_handle;
     eventNode?.querySelector(".chat-tool-approval")?.remove();
     if (typeof handle !== "string" || !handle) {
       addText(eventNode, "p",
-        "The action was approved, but this paused response is no longer available. You can continue the conversation with a new message.",
+        "The Tool outcome was recorded, but the paused model turn is no longer available. You can continue the conversation with a new message.",
         "chat-tool-continuation-unavailable");
       if (activeConversationId === conversationId) {
         await loadSavedConversation(conversationId, false, "replace");
@@ -4797,7 +4796,7 @@
     const thinkingDetails = assistantNode.querySelector(".chat-thinking");
     const thinkingNode = assistantNode.querySelector(".chat-thinking-content");
     const requestStatus = assistantNode.querySelector(".chat-request-status");
-    if (requestStatus) requestStatus.textContent = "Resuming after approval…";
+    if (requestStatus) requestStatus.textContent = "Resuming after Tool outcome…";
     try {
       const completion = await streamChatCompletion(
         {conversation_id: conversationId, continuation_handle: handle},
@@ -4821,7 +4820,7 @@
       );
       const incomplete = completion?.choices?.[0]?.delta?.incomplete === true;
       if (incomplete) {
-        markdownNode.textContent = answer || "The approved action completed, but the model did not produce a final answer. You can continue this conversation.";
+        markdownNode.textContent = answer || "The Tool outcome was returned, but the model did not produce a final answer. You can continue this conversation.";
         if (requestStatus) requestStatus.textContent = "Incomplete";
       } else {
         const renderer = window.betterVRAMdMarkdownRenderer;
@@ -4832,10 +4831,10 @@
       }
     } catch {
       markdownNode.textContent = answer
-        ? answer + "\\n\\nThe approved action completed, but the follow-up response could not be confirmed. You can continue with a new message."
-        : "The approved action completed, but the follow-up response could not be confirmed. You can continue with a new message.";
+        ? answer + "\\n\\nThe Tool outcome was recorded, but the follow-up response could not be confirmed. You can continue with a new message."
+        : "The Tool outcome was recorded, but the follow-up response could not be confirmed. You can continue with a new message.";
       if (requestStatus) requestStatus.textContent = "Continuation unavailable";
-      notice("The action was approved, but its follow-up response could not be confirmed. Do not retry the approval.");
+      notice("The Tool outcome was recorded, but its follow-up response could not be confirmed. Do not repeat the Tool action.");
     }
     if (activeConversationId === conversationId) {
       await loadSavedConversation(conversationId, false, "replace");
@@ -8411,9 +8410,27 @@
         0,
         ((window.performance?.now?.() ?? Date.now()) - answerStartedAt) / 1000,
       );
+      const paused = completion?.choices?.[0]?.delta?.paused === true;
       const incomplete = completion?.choices?.[0]?.delta?.incomplete === true
         || completion?.choices?.[0]?.message?.incomplete === true;
-      if (incomplete) {
+      if (paused) {
+        if (streamedMarkdownRenderer) streamedMarkdownRenderer.flush(streamedAnswer);
+        else assistantContent.textContent = streamedAnswer;
+        if (thinkingContent && streamedThinking) thinkingContent.parentElement.open = true;
+        if (activeConversationId === conversationId) {
+          chatHistory = window.betterVRAMdChatContext.insertAssistantAfterUser(
+            chatHistory,
+            clientMessageId,
+            {
+              role: "assistant",
+              content: streamedAnswer,
+              ...(streamedThinking ? {thinking: streamedThinking} : {}),
+              requestId: request.requestId,
+            }
+          );
+        }
+        updateChatRequestStatus(request, "waiting", "Waiting for Tool approval");
+      } else if (incomplete) {
         const incompleteNotice = streamedThinking
           ? "The model ended after Thinking without a final answer. This turn is incomplete; the conversation remains open. Send a follow-up or retry."
           : "The model ended without a final answer. This turn is incomplete; the conversation remains open. Send a follow-up or retry.";
