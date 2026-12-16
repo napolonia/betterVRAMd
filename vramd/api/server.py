@@ -193,7 +193,15 @@ def _demo_inference_result(
             if isinstance(item, dict) and isinstance(item.get("function"), dict)
         ]
         if definitions:
-            selected = definitions[:2] if "two tool calls" in prompt.lower() else definitions[:1]
+            if "two tool calls" in prompt.lower():
+                selected = definitions[:2]
+            elif "echo" in prompt.lower():
+                selected = [
+                    function for function in definitions
+                    if "echo" in str(function.get("description", "")).lower()
+                ][:1] or definitions[:1]
+            else:
+                selected = definitions[:1]
             calls = tuple(
                 InferenceToolCall(
                     id=f"demo-tool-call-{len(assistant_tool_turns) + index + 1}",
