@@ -1054,3 +1054,19 @@ Implementation and focused validation are tracked in `docs/P6_IMPLEMENTATION_SLI
 - No Tool authorization, approval, sandbox, or parser policy changed.
 
 Implementation commit: `966d3cc`. Focused tests and live validation are pending.
+
+## Tool-turn model residency decision — 2026-12-16 (Slice 46)
+
+The user clarified the required model-residency semantics for P6 Tool calling:
+
+- A Tool call is part of the same inference turn, not a separate workload. The model must remain **Awake** across the initial inference, Tool dispatch, any user-approval wait, Tool execution, every follow-up inference, and the final assistant answer.
+- An ordinary Tool (including the mock echo Tool) must not cause betterVRAMd to sleep the model. In particular, completion of an individual inference request is not the end of the chat turn when a Tool continuation is pending.
+- betterVRAMd must not automatically unload KV cache, computation graphs, or other inference state as a side effect of approval waiting or ordinary Tool execution.
+- Approval waits must use an explicit model-residency hold/lease, separate from the active-inference request count. Do not fake a still-running inference request merely to suppress idle sleep.
+- The hold begins before the first Tool-enabled inference request can complete and remains associated with the trusted continuation while approval is pending. It is released when the Tool turn reaches a terminal outcome (final answer, denial/cancellation, invalidation, or expiry), allowing the existing normal sleep policy to run.
+- A future Tool that genuinely requires the model to sleep must handle that as a Tool-specific requirement. Generic Tool dispatch and the mock Tool do not request or trigger sleep, and P6 must not infer that requirement from approval or execution.
+- The scheduler must respect the hold in both post-request cleanup and idle-drain/model-selection paths, without allowing an unrelated model to replace the held model.
+
+This decision is distinct from the earlier Slice 45 follow-up-context fix. It does not weaken Tool authorization, approval, sandboxing, or parser validation. It also does not change ordinary non-Tool inference sleep behavior.
+
+Implementation and regression coverage are tracked in `docs/P6_IMPLEMENTATION_SLICE_46_TEMP.md`.
