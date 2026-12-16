@@ -560,7 +560,9 @@ def test_ordinary_chat_without_selected_tools_skips_tool_loop(mock_tool_chat):
     )
 
     assert result.text == "Ordinary chat completed without Tools."
-    assert status == "completed"
+    # No Tool calls means the orchestration loop leaves its status unset;
+    # the normal chat completion path owns the completed response state.
+    assert status is None
     assert rounds == []
     assert len(manager.requests) == 1
     assert not manager.requests[0].get("tools")
