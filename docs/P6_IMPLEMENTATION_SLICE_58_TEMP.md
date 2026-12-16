@@ -16,13 +16,13 @@ Make the chat composer Tools and Library popovers dismiss naturally when they lo
 
 - Added a shared `closeComposerPickerWhenUnfocused` helper.
 - Bound it to `#chat-library-picker` and `.composer-tools-menu`.
-- The focus handler leaves the picker open when focus moves between controls inside it; otherwise it closes.
+- The focus handler leaves the picker open when focus moves between controls inside it, and ignores focusout events with no related target (which can occur during pointer activation). It closes only when focus is explicitly transferred outside.
 - The outside-pointer handler closes the picker without requiring the outside target to receive keyboard focus.
 - Added a focused static regression to `tests/test_toolbox_navigation.js`.
 
 ## Validation
 
-Pending user-run focused JavaScript tests and browser confirmation.
+The initial static regression passed, but browser testing exposed that some checkbox activations report a null `relatedTarget`. The handler now ignores that ambiguous focusout rather than closing the picker. Outside pointer presses still dismiss it. Focused rerun and browser confirmation are pending.
 
 ## Acceptance
 
