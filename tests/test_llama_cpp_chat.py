@@ -685,7 +685,7 @@ def test_generate_messages_preserves_assistant_tool_calls_and_tool_results(backe
                 "id": "call-read-1",
                 "type": "function",
                 "function": {
-                    "name": "files.read",
+                    "name": "tool_files_read",
                     "arguments": "{\"path\":\"notes.txt\"}",
                 },
             }],
@@ -698,7 +698,7 @@ def test_generate_messages_preserves_assistant_tool_calls_and_tool_results(backe
     ]
     tool_definitions = [{
         "type": "function",
-        "function": {"name": "files.read", "parameters": {"type": "object"}},
+        "function": {"name": "tool_files_read", "parameters": {"type": "object"}},
     }]
     backend._request = Mock(return_value={
         "chat_template": "{{ messages }}",
