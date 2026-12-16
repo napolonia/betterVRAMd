@@ -246,6 +246,28 @@ test("shared API error formatter classifies HTTP, network, timeout, and malforme
   assert.equal(normalize(Object.assign(new Error("cancelled"), { name: "AbortError" })).name, "AbortError");
 });
 
+test("consumeSSE retains Tool results emitted before the final choice chunk", async () => {
+  const toolResults = [{
+    tool_event_id: "event-1",
+    status: "awaiting_approval",
+    approval_request: {request_id: "approval-1"},
+  }];
+  const response = responseFromChunks([
+    'data: {"choices":[{"delta":{"role":"assistant"},"tool_results":' + JSON.stringify(toolResults) + ',"tool_loop_status":"awaiting_approval"}]}\n\n',
+    'data: {"choices":[{"delta":{"content":""}}]}\n\n',
+    'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n',
+    'data: {"choices":[],"usage":{"prompt_tokens":8,"completion_tokens":2,"total_tokens":10}}\n\n',
+    "data: [DONE]\n\n",
+  ]);
+  const completion = await consumeSSE(response, () => {});
+
+  assert.equal(completion.choices[0].finish_reason, "stop");
+  assert.equal(completion.choices[0].tool_loop_status, "awaiting_approval");
+  assert.deepEqual(completion.choices[0].tool_results, toolResults);
+  assert.equal(completion.usage.total_tokens, 10);
+});
+
+
 test("consumeSSE preserves the final incomplete-turn marker", async () => {
   const response = responseFromChunks([
     'data: {"choices":[{"delta":{"role":"assistant"}}]}\n\n',
