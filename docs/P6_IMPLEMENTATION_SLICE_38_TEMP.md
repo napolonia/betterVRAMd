@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 38: Model-Agnostic Inference Tool-Protocol Contract
 
-**Status:** Planned; implementation not started  
+**Status:** In progress; initial capability gate committed, user validation pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessors:** Slices 30–37 and the approved P6 inference-protocol architecture baseline  
 **Design reference:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`, especially “Reference implementation review — 2026-12-16”
@@ -111,15 +111,15 @@ Committed changes:
 
 This is an initial safety gate, not the completed adapter architecture. The live llama.cpp wire format is still OpenAI-compatible structured `tool_calls`; generic adapter registration, a second protocol-format fixture, adapter-owned continuation encoding, and the full streaming/non-streaming contract remain outstanding.
 
-**Not yet validated by the user:** these commits have not been tested in the user's WSL environment. Do not mark Slice 38 complete until focused tests and subsequent contract work pass.
+**User validation update — 2026-12-16:** `tests/test_inference_tool_calls.py` passed (15 tests). `tests/test_llama_cpp_chat.py` initially had 40 passes and one failure: the assistant Tool-call continuation test used a backend fixture with no IPC client, so the new capability check attempted a real `props` request. The test fixture now mocks worker properties with an explicit active template and `supports_tools=True` (`aa3fa6c7`). This preserves the production fail-closed gate while making the test exercise continuation-message preservation. The focused llama.cpp suite must be rerun before this increment is accepted. Do not mark Slice 38 complete until focused tests and subsequent contract work pass.
 
 ## Initial source-audit findings — 2026-12-16
 
-The first pass against the published branch confirms why a replacement slice is necessary:
+The initial pass against the published branch confirmed why a replacement slice was necessary. The first two findings below describe the pre-Slice-38 baseline; the implementation updates that followed are recorded in the progress section.
 
 - `vramd/inference/llama_cpp.py` starts the owned worker with `--jinja`, but that is only template/Jinja enablement, not proof that the active model template supports structured Tool calls.
-- `LlamaCppBackend.get_tool_capabilities()` reads optional Tool-related flags from `props.chat_template_caps`, but it currently labels the protocol `"native"` unconditionally whenever any of its metadata keys are present. It does not identify a verified protocol format or prove that the returned flags are sufficient for structured Tool calling.
-- The backend's `generate_messages()` accepts only `None` or `"native"` as the protocol selector. When Tools are supplied, it passes `"native"` into the chat-completion path, sends OpenAI-compatible `tools`/`tool_choice: auto` fields, and parses OpenAI-compatible structured `tool_calls`. This is a fixed wire format, not a model-family-aware adapter registry.
+- Before `2cfba401`, `LlamaCppBackend.get_tool_capabilities()` labelled the protocol `"native"` whenever metadata keys were present, without identifying a verified protocol format or proving sufficient support. This has since been replaced by the explicit capability gate described above.
+- Before `c440ee34`, the backend accepted only `None` or `"native"` as the protocol selector and sent OpenAI-compatible structured Tool fields without first verifying active-template support. This has since been replaced by the fail-closed gate described above.
 - The existing structured call parser and streaming-fragment assembler are useful common-boundary building blocks, but the live path does not yet demonstrate that the active template emits that format. It also needs an explicit capability gate before sending definitions.
 - `vramd/inference/tool_protocols.py` is dormant in the inspected `llama_cpp.py` path. Its `detect_tool_call_protocol()` guesses from the model filename, maps most models to `"native"`, and includes a Qwen2.5-Coder text-envelope prompt/parser. That is precisely the family-name/text-parsing design this slice must not reactivate.
 - The common `InferenceToolCall` contract in `vramd/inference/base.py` already provides a useful bounded, backend-independent call representation. The current llama.cpp message normalization also accepts assistant Tool-call history and correlated Tool-result messages, but this needs contract tests for the active adapter and continuation path.
