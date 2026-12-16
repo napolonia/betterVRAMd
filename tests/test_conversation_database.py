@@ -23,7 +23,7 @@ def test_database_creates_parent_directory_and_versioned_schema(tmp_path: Path):
     assert database.database_file == database_file
     assert database_file.is_file()
     with sqlite3.connect(database_file) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 11
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 12
         tables = {
             row[0]
             for row in connection.execute(
@@ -66,6 +66,67 @@ def test_conversation_and_messages_survive_database_reopen(tmp_path: Path):
     }
     assert restored["messages"][1]["request_id"] == "42"
     assert restored["messages"][1]["generation_metadata"] is None
+
+
+def test_tool_protocol_context_round_trips_and_is_validated(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation("Tool context")
+    user = database.append_message(
+        conversation["id"],
+        "user",
+        "Look this up",
+        client_message_id="tool-context-turn",
+    )
+    protocol = [
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{
+                "id": "call-1",
+                "type": "function",
+                "function": {
+                    "name": "tool_lookup",
+                    "arguments": '{"query":"hello"}',
+                },
+            }],
+        },
+        {
+            "role": "tool",
+            "tool_call_id": "call-1",
+            "content": '{"status":"completed","result":{"value":42}}',
+        },
+    ]
+
+    saved = database.update_message_tool_protocol_messages(
+        conversation["id"], "tool-context-turn", protocol
+    )
+    restored = ConversationDatabase(database.database_file).get_conversation(
+        conversation["id"]
+    )["messages"][0]
+
+    assert saved["id"] == user["id"]
+    assert restored["tool_protocol_messages"] == protocol
+
+
+@pytest.mark.parametrize("protocol", [
+    [{"role": "assistant", "content": "not empty", "tool_calls": []}],
+    [{"role": "tool", "tool_call_id": "call-1", "content": "x", "extra": True}],
+    [{"role": "system", "content": "untrusted"}],
+    [{"role": "assistant", "content": None, "tool_calls": [{
+        "id": "call-1", "type": "function",
+        "function": {"name": "tool_lookup", "arguments": "[]"},
+    }]}],
+])
+def test_tool_protocol_context_rejects_invalid_shapes(tmp_path: Path, protocol):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation()
+    database.append_message(
+        conversation["id"], "user", "Prompt", client_message_id="tool-context-invalid"
+    )
+    with pytest.raises(ValueError):
+        database.update_message_tool_protocol_messages(
+            conversation["id"], "tool-context-invalid", protocol
+        )
 
 
 def test_assistant_generation_metadata_round_trips_and_is_validated(tmp_path: Path):
