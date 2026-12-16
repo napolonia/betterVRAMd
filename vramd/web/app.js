@@ -3251,12 +3251,8 @@
         0,
         ((window.performance?.now?.() ?? Date.now()) - startedAt) / 1000,
       );
-      const paused = completion?.choices?.[0]?.delta?.paused === true;
       const incomplete = completion?.choices?.[0]?.delta?.incomplete === true;
-      if (paused) {
-        markdownNode.textContent = answer;
-        if (requestStatus) requestStatus.textContent = "Waiting for Tool approval";
-      } else if (incomplete) {
+      if (incomplete) {
         const message = request.streamedThinking
           ? "The model ended after Thinking without a final answer. This turn is incomplete."
           : "The model ended without a final answer. This turn is incomplete.";
@@ -4818,8 +4814,12 @@
         () => {},
         "/v1/chat/continuations/stream",
       );
+      const paused = completion?.choices?.[0]?.delta?.paused === true;
       const incomplete = completion?.choices?.[0]?.delta?.incomplete === true;
-      if (incomplete) {
+      if (paused) {
+        markdownNode.textContent = answer;
+        if (requestStatus) requestStatus.textContent = "Waiting for Tool approval";
+      } else if (incomplete) {
         markdownNode.textContent = answer || "The Tool outcome was returned, but the model did not produce a final answer. You can continue this conversation.";
         if (requestStatus) requestStatus.textContent = "Incomplete";
       } else {
