@@ -2974,12 +2974,14 @@ class VRAMdManager:
                 "Only completed, failed, or cancelled requests can be retried."
             )
 
+        structured_messages = getattr(request, "structured_messages", None)
+        request_messages = getattr(request, "messages", None)
         messages = (
-            copy.deepcopy(request.structured_messages)
-            if request.structured_messages is not None
+            copy.deepcopy(structured_messages)
+            if structured_messages is not None
             else (
-                [{"role": role, "content": content} for role, content in request.messages]
-                if request.messages is not None else None
+                [{"role": role, "content": content} for role, content in request_messages]
+                if request_messages is not None else None
             )
         )
         submit_options = {
