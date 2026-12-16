@@ -3111,6 +3111,29 @@ def test_queued_conversation_context_is_refreshed_from_database_before_execution
         ),
         ("user", "Current prompt"),
     )
+    assert request.structured_messages == (
+        {"role": "system", "content": "Keep answers concise"},
+        {"role": "user", "content": "First prompt"},
+        {"role": "assistant", "content": "First answer"},
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{
+                "id": "call-first",
+                "type": "function",
+                "function": {
+                    "name": "tool_lookup",
+                    "arguments": '{"query":"earlier"}',
+                },
+            }],
+        },
+        {
+            "role": "tool",
+            "tool_call_id": "call-first",
+            "content": '{"status":"completed","result":{"value":1}}',
+        },
+        {"role": "user", "content": "Current prompt"},
+    )
     assert 52 in api._queued_conversation_contexts
     assert api._queued_conversation_contexts[52]["current_client_message_id"] == "client-current"
 
