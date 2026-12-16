@@ -902,7 +902,10 @@ class VRAMdManager:
                 for key in bool_keys
             ):
                 raise ValueError("tool capability values must be boolean or None")
-            if normalized["tool_call_protocol"] not in {None, "native", "qwen2_5_coder"}:
+            if normalized["tool_call_protocol"] not in {
+                None,
+                "openai_chat_completions_v1",
+            }:
                 raise ValueError("unsupported Tool-call protocol adapter")
             self._tool_capabilities[model_name] = normalized
         except Exception:
