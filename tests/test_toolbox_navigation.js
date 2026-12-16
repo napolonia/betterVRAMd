@@ -8,6 +8,7 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "..");
 const html = fs.readFileSync(path.join(root, "vramd/web/index.html"), "utf8");
 const app = fs.readFileSync(path.join(root, "vramd/web/app.js"), "utf8");
+const server = fs.readFileSync(path.join(root, "vramd/api/server.py"), "utf8");
 
 test("Toolbox navigation exposes only Manage, Settings, and Mock-test", () => {
   const nav = html.match(/<div class="sidebar-nav-submenu" id="tools-submenu" hidden>([\s\S]*?)<\/div>/);
@@ -91,4 +92,26 @@ test("Toolbox Settings exposes global availability independently from per-chat s
   assert.match(app, /refreshToolboxSettings\(\), refreshChatToolSelector\(\)/);
   assert.match(app, /selectedToolboxView === "toolbox-settings"\) void refreshToolboxSettings\(\)/);
   assert.match(html, /They do not automatically activate a Tool in a conversation/);
+});
+
+
+test("Mock-test is an isolated direct action runner using the trusted invocation and approval APIs", () => {
+  for (const id of [
+    "toolbox-mock-test-context", "toolbox-mock-test-refresh", "toolbox-mock-test-form",
+    "toolbox-mock-test-plugin", "toolbox-mock-test-component", "toolbox-mock-test-action",
+    "toolbox-mock-test-arguments", "toolbox-mock-test-run", "toolbox-mock-test-result",
+  ]) assert.match(html, new RegExp('id="' + id + '"'));
+  assert.doesNotMatch(html, /isolated test workflow is not implemented/);
+  assert.match(app, /function refreshToolboxMockTest/);
+  assert.match(app, /function toolboxMockTestComponents/);
+  assert.match(app, /api\("\/v1\/plugins\/actions\/invoke"/);
+  assert.match(app, /api\("\/v1\/plugins\/approvals\/resolve"/);
+  assert.match(app, /"allow_once"/);
+  assert.match(app, /"remember"/);
+  assert.match(app, /"deny"/);
+  assert.match(app, /tool\.available === true/);
+  assert.match(app, /process\?\.state === "running"/);
+  assert.match(app, /selectedToolboxView === "toolbox-mock-test"\) void refreshToolboxMockTest\(\)/);
+  assert.match(server, /if path == "\/v1\/plugins\/actions\/invoke":/);
+  assert.match(server, /owner\.invoke_plugin_action\(/);
 });
