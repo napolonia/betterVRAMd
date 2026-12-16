@@ -104,6 +104,7 @@ def test_model_list_exposes_the_selected_model_family_adapter(tmp_path):
     model = manager.list_models()[0]
 
     assert model["tool_capabilities"]["tool_call_protocol"] == "qwen2_5_coder"
+    assert model["tool_calling_status"] == "adapter_available"
 
 
 def test_model_list_keeps_tool_calling_unknown_without_a_probe(tmp_path):
