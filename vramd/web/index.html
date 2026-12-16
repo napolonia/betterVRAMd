@@ -205,8 +205,8 @@
           </section>
           <section id="chat-config-panel-tools" class="chat-config-panel" role="tabpanel" aria-labelledby="chat-config-tab-tools" data-chat-config-panel="tools" hidden>
             <h3>Tools for this chat</h3>
-            <div class="chat-config-unavailable"><strong>Tool execution unavailable</strong><span>No executable tools are connected. Plugin catalog entries and permission grants remain descriptive metadata and cannot be invoked by a model.</span></div>
-            <button id="chat-tools-open-config" class="button secondary compact-button" type="button">Open Toolbox</button>
+            <p class="muted compact">Choose the Tools this conversation may use from the Tools control beside the message composer. Global availability and defaults are managed in Toolbox.</p>
+            <div id="chat-config-tools-summary" class="chat-tools-list" aria-live="polite"></div>
           </section>
           <section id="chat-config-panel-advanced" class="chat-config-panel" role="tabpanel" aria-labelledby="chat-config-tab-advanced" data-chat-config-panel="advanced" hidden>
             <h3>Advanced inference</h3>
@@ -341,9 +341,9 @@
               <details class="composer-tools-menu">
                 <summary class="button secondary compact-button composer-attach-button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v4m6-4v4M7 8h10v3a5 5 0 0 1-10 0zM12 16v4m-4 0h8"/></svg> Tools</summary>
                 <div class="composer-tools-popover">
-                  <strong>Tools</strong>
-                  <p>No executable tools are available yet. Plugin catalog entries are descriptive metadata only.</p>
-                  <button id="chat-tools-open" class="button secondary compact-button" type="button">Open Toolbox</button>
+                  <strong>Tools for this chat</strong>
+                  <p id="chat-tools-status" class="muted compact">Tools enabled for this conversation will appear here.</p>
+                  <div id="chat-tools-list" class="chat-tools-list" aria-live="polite"></div>
                 </div>
               </details>
             </div>
@@ -675,44 +675,7 @@
           </div>
           <p class="muted compact">The isolated test workflow is not implemented in this navigation slice.</p>
         </section>
-        <div id="toolbox-legacy-catalog" hidden aria-hidden="true">
-                  <button id="plugins-refresh" class="button secondary" type="button">Refresh catalog</button>
-                <p id="plugins-status" class="muted compact" role="status" aria-live="polite">Loading catalog…</p>
-        <section id="tools-manage" class="tools-subview">
-          <div class="tools-subview-intro">
-            <h3>Manage catalog entries</h3>
-            <p class="muted compact">You can enable a descriptor and review permission grants here. These are configuration flags only: they do not activate execution, connect services, or allow a model to invoke tools.</p>
-          </div>
-          <div id="plugins-manage-list" class="plugins-list" aria-live="polite"></div>
-        </section>
-<section id="tools-discover" class="tools-subview">
-          <div class="tools-subview-intro">
-            <h3>Add a catalog descriptor</h3>
-            <p class="muted compact">This local catalog currently records integration metadata only. There is no external discovery service, installation, service connection, or executable plugin runtime.</p>
-          </div>
-          <form id="plugin-add-form" class="plugin-add-form">
-            <label>Identifier<input id="plugin-id" required pattern="[a-z][a-z0-9._-]{1,63}" maxlength="64" placeholder="vendor.integration"></label>
-            <label>Display name<input id="plugin-name" required maxlength="80" placeholder="Integration name"></label>
-            <label class="plugin-description-field">Description<textarea id="plugin-description" rows="2" maxlength="500" placeholder="What this integration is intended to provide"></textarea></label>
-            <fieldset class="plugin-permission-options">
-              <legend>Requested permissions</legend>
-              <label><input type="checkbox" name="plugin-permission" value="models.read"> Read registered model metadata</label>
-              <label><input type="checkbox" name="plugin-permission" value="library.read"> Read Library documents</label>
-              <label><input type="checkbox" name="plugin-permission" value="library.write"> Add or modify Library documents</label>
-              <label><input type="checkbox" name="plugin-permission" value="chat.context"> Receive explicitly selected chat context</label>
-              <label><input type="checkbox" name="plugin-permission" value="inference.submit"> Submit inference requests</label>
-            </fieldset>
-            <div class="actions"><button class="button primary" type="submit">Add descriptor</button></div>
-          </form>
-        </section>
-<section id="tools-registry" class="tools-subview" hidden>
-          <div class="tools-subview-intro">
-            <h3>Registered descriptors</h3>
-            <p class="muted compact">A read-only view of the integration identities and permission requests stored in the local catalog.</p>
-          </div>
-          <div id="plugins-registry-list" class="plugins-list" aria-live="polite"></div>
-        </section>
-        </div>
+
       </section>
     </section>
 
