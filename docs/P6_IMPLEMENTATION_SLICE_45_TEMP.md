@@ -13,7 +13,7 @@ Implement the direct-action testing path within the isolated Toolbox Mock-test w
 
 - The Mock-test page lists installed plugins and their declared Tool components/actions from the live installed inventory.
 - The user selects a plugin, Tool component, and action, then supplies a JSON-object argument payload.
-- The page checks current plugin runtime readiness, global Tool availability, dependency readiness, and activation for the current conversation before enabling Run.
+- The page checks that a saved conversation exists for durable event/approval scope, the plugin is installed and running, and the sandbox/runtime is available. It does not require global Tool enablement, per-chat activation, or declared Tool dependencies.
 - Run calls the application-owned direct invocation API. The browser does not call plugin runtime processes or bypass manifest/action validation.
 - Direct invocation uses the current saved conversation as the durable event and approval scope. The direct test does not invoke a model.
 - Approval prompts offer Allow once, Remember for this chat, and Deny through the existing approval-resolution API.
@@ -23,9 +23,9 @@ Implement the direct-action testing path within the isolated Toolbox Mock-test w
 
 ## Security and lifecycle boundaries
 
-- Reuse `ToolAvailabilityService.require_available`, `ActionAuthorizationService`, `BetterVRAMdAPI.invoke_plugin_action`, durable conversation Tool events, and `PluginRuntimeService`.
+- Reuse `ActionAuthorizationService`, `BetterVRAMdAPI.invoke_plugin_action`, durable conversation Tool events, and `PluginRuntimeService`. Normal model-driven calls retain `ToolAvailabilityService.require_available`; the explicit direct Mock-test call skips only this availability gate.
 - Do not add a mock-only authorization bypass, test scope, execution service, or separate test-session persistence model.
-- The direct-test endpoint accepts action identity and arguments from the UI, but treats them only as untrusted requested values. The existing trusted invocation path resolves the installed manifest, validates the action schema/permissions, enforces current availability, requests approval where needed, and dispatches through the sandbox/runtime.
+- The direct-test endpoint accepts action identity and arguments from the UI, but treats them only as untrusted requested values. The trusted invocation path resolves the installed manifest, validates action schema/permissions, requests approval where needed, and dispatches through the sandbox/runtime. It deliberately skips global/per-chat availability and declared Tool dependency readiness because Mock-test is the diagnostic path for testing an installed action before normal-use enablement.
 - Approval identity and decisions remain bound to the existing durable Tool event and current chat scope.
 - Normal model-driven Tool invocation remains available in new and existing chats according to the main P6 design. The standalone direct-test UI uses a saved conversation because its Tool event and approval must be durably associated with a conversation; this is not a restriction on normal new-chat Tool invocation.
 
@@ -33,7 +33,7 @@ Implement the direct-action testing path within the isolated Toolbox Mock-test w
 
 - Added `POST /v1/plugins/actions/invoke` with strict field validation and a 256 KiB serialized-arguments limit.
 - Replaced the Mock-test placeholder with installed Tool/action selectors, JSON arguments, prerequisite status, direct Run, approval controls, and collapsed event/result details.
-- Added client-side prerequisite checks for global availability, dependencies, current-chat activation, plugin runtime state, and sandbox/runtime availability.
+- Added client-side prerequisite checks for an active saved conversation (durable event/approval scope), installed plugin, plugin runtime state, and sandbox/runtime availability. Global Tool enablement, per-chat activation, and declared Tool dependencies are intentionally not prerequisites for Mock-test.
 - Added dedicated Mock-test styling without moving the workflow into Manage or Settings.
 - Added focused navigation/client-contract tests and a direct-invocation API contract test.
 - Updated the main P6 design reconciliation. The main design remains authoritative; this file records only Slice 45 implementation details.
@@ -53,7 +53,7 @@ Implement the direct-action testing path within the isolated Toolbox Mock-test w
 
 - Mock-test is reachable as its own Toolbox subpage and does not alter Manage/Settings.
 - Installed Tool actions appear from the actual manifest inventory.
-- A disabled, dependency-unready, chat-inactive, or non-running Tool cannot be run from the UI.
+- An installed Tool action can be run even when globally disabled, dependency-unready, or inactive in the chat; an uninstalled plugin, stopped plugin process, or unavailable sandbox/runtime cannot be run.
 - Direct Run bypasses model inference but not trusted authorization, approval, durable event recording, or sandbox/runtime dispatch.
 - Allow once, Remember, and Deny use the existing event-bound approval resolver.
 - Raw event/result details are collapsed by default.
