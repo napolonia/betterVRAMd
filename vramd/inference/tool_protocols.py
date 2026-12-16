@@ -47,7 +47,7 @@ def prepare_qwen25_coder_messages(
         function = _tool_function(tool)
         if not isinstance(function.get("name"), str) or not function["name"]:
             raise ValueError("Tool definitions require a function name.")
-        definitions.append(dict(tool))
+        definitions.append(dict(function))
 
     instruction = (
         "Available tools:\n"
