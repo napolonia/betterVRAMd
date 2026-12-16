@@ -629,7 +629,7 @@ class LlamaCppBackend(InferenceBackend):
                 )
 
             if len(tokens) + max_tokens <= self.config.context_size:
-                if thinking is not None or reasoning_channel or tools:
+                if thinking is not None or reasoning_channel or tools or parser_tools is not None:
                     return self._generate_chat_completion(
                         active_messages,
                         thinking=thinking,
