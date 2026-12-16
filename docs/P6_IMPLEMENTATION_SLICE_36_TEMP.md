@@ -70,9 +70,9 @@ No source-level security or state-ownership defect was confirmed during this rev
 
 ### Remaining validation gap
 
-The current API-level continuation test explicitly checks rejection of client-supplied context. The focused unit tests cover store claims, reconstruction, loop accounting, approval binding, and resumed Tool-loop behaviour. However, the positive HTTP path from a resolved approval through `POST /v1/chat/continuations/stream`, scheduler submission, and terminal SSE response has not yet been demonstrated as one integrated test on the current branch.
+The API test suite now includes a deterministic positive HTTP/SSE continuation test. It creates a persisted user turn and completed approved Tool event, claims a server-owned continuation, submits the reconstructed messages through the scheduler-backed stream path, verifies the final SSE answer, confirms the new request is linked to the original user message, and checks that the continuation handle cannot be replayed. The test uses a controlled scheduler event publisher and does not load a model. Local execution of this new test is still pending.
 
-Next, add or run a deterministic positive integration test using a controlled inference/scheduler stub. It must prove that the endpoint resumes the original turn, passes the reconstructed structured Tool protocol to inference, links the follow-up request to the original user message, and emits the final streamed answer. Then perform one real-model runtime check. The real Qwen Tool-call format issue remains tracked separately in Slice 38.
+Next, run the focused positive integration test locally and correct any test or implementation defects it exposes. Then perform one real-model runtime check when the model-driven Tool-call path is ready. The real Qwen Tool-call format issue remains tracked separately in Slice 38.
 
 ## Implementation approach
 
