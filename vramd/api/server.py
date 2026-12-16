@@ -148,6 +148,8 @@ def _demo_tool_arguments(function: dict[str, Any], prompt: str) -> dict[str, Any
                 value = prompt.strip() or "Hello from the betterVRAMd Demo Model."
             elif any(part in lowered for part in ("label", "tag")):
                 value = "demo"
+            elif "reason" in lowered:
+                value = "Demo Model requested a controlled test failure."
             else:
                 value = "demo"
         arguments[key] = value
@@ -186,7 +188,8 @@ def _demo_inference_result(
         message for message in messages
         if message.get("role") == "assistant" and message.get("tool_calls")
     ]
-    if tools and not tool_messages:
+    multi_round_pending = "multi-round" in prompt.lower() and len(tool_messages) == 1
+    if tools and (not tool_messages or multi_round_pending):
         definitions = [
             item.get("function")
             for item in tools
@@ -195,6 +198,14 @@ def _demo_inference_result(
         if definitions:
             if "two tool calls" in prompt.lower():
                 selected = definitions[:2]
+            elif "fail" in prompt.lower() or "failure" in prompt.lower():
+                selected = [
+                    function for function in definitions
+                    if any(
+                        marker in str(function.get("description", "")).lower()
+                        for marker in ("fail", "failure")
+                    )
+                ][:1] or definitions[:1]
             elif "echo" in prompt.lower():
                 selected = [
                     function for function in definitions
