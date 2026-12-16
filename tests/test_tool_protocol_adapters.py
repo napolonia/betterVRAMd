@@ -297,3 +297,47 @@ def test_default_registry_selects_production_adapter_from_verified_template_capa
     ))
     assert isinstance(adapter, OpenAIChatCompletionsAdapter)
     assert registry.protocol_ids() == ("openai_chat_completions_v1",)
+
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        "[]",
+        '"not-an-object"',
+        "null",
+        '{"nested":' + ('[' * 34) + '0' + (']' * 34) + '}',
+    ],
+)
+def test_openai_adapter_rejects_non_object_or_excessively_nested_arguments(arguments):
+    adapter = OpenAIChatCompletionsAdapter()
+    with pytest.raises(InferenceRequestError):
+        adapter.normalize_calls({
+            "tool_calls": [{
+                "id": "call-invalid",
+                "type": "function",
+                "function": {"name": "lookup_weather", "arguments": arguments},
+            }]
+        })
+
+
+def test_openai_adapter_rejects_oversized_arguments():
+    adapter = OpenAIChatCompletionsAdapter()
+    with pytest.raises(InferenceRequestError, match="oversized"):
+        adapter.normalize_calls({
+            "tool_calls": [{
+                "id": "call-large",
+                "type": "function",
+                "function": {
+                    "name": "lookup_weather",
+                    "arguments": '{"payload":"' + ('x' * (256 * 1024)) + '"}',
+                },
+            }]
+        })
+
+
+def test_openai_adapter_ignores_fenced_json_and_arbitrary_content():
+    adapter = OpenAIChatCompletionsAdapter()
+    assert adapter.normalize_calls({
+        "content": 'Here is a call:\\n```json\\n{"tool":"lookup_weather"}\\n```'
+    }) == ()
