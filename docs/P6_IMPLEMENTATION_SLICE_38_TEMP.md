@@ -137,6 +137,13 @@ The initial pass against the published branch confirmed why a replacement slice 
 
 These findings are an audit baseline, not a claim that the current branch has verified Tool support for any particular model/template. The implementation must now replace the unconditional `native` label with truthful capability/protocol selection and cover the request, response, and continuation directions with protocol fixtures.
 
+### First user validation feedback and corrective patch
+
+- User validation returned 11 passing adapter tests and two failures. The failures exposed assertion/diagnostic mismatches, not failures in protocol extraction or continuation encoding.
+- Prose or JSON-looking content without a structured `tool_calls` field is now explicitly tested as producing zero calls. It is ignored rather than treated as malformed Tool-call data; no text parsing fallback is introduced.
+- Continuation validation now distinguishes missing results from duplicate results, while still rejecting uncorrelated/unsolicited result IDs. This gives precise fail-closed diagnostics.
+- Corrective commits: `89aaea6` and `ed46744`. Re-run focused adapter tests before marking this increment validated.
+
 ### Production OpenAI protocol adapter increment — implementation committed, validation pending
 
 - Added `OpenAIChatCompletionsAdapter` for the verified `openai_chat_completions_v1` format on the `llama.cpp` backend. It normalizes only structured `tool_calls` fields into `InferenceToolCall`; prose and JSON-looking content are not parsed.
