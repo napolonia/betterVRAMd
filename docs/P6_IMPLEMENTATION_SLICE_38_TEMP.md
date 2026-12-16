@@ -87,10 +87,9 @@ Slice 37 already provides chat activity rendering, approval controls, and contin
 ### Next implementation order
 
 1. Validate the `--jinja` worker launch change and inspect runtime template/tool-use diagnostics on the first reproduction model.
-2. Surface the model/runtime capability in the Toolbox and chat Tool activation UI, keeping unknown distinct from unsupported.
-3. Validate at least one additional supported model/template family before treating compatibility as general.
-4. Verify model → Tool → approval (when required) → Tool result → final answer as one chat turn.
-5. Keep direct action runner as the model-independent runtime diagnostic path.
+2. Validate at least one additional supported model/template family before treating compatibility as general.
+3. Verify model → Tool → approval (when required) → Tool result → final answer as one chat turn.
+4. Keep direct action runner as the model-independent runtime diagnostic path.
 
 Do not mix this work with Slice 39's unrelated WebUI model residency/unload issue.
 
@@ -133,3 +132,11 @@ A full local pytest run reported 1,833 passed and six failures. Investigation se
 - The Node Toolbox test checks the current controlled-failure action selector rather than looking for the old description string in application code.
 
 Focused validation after these corrections is pending. The full suite should be rerun after the focused tests pass.
+
+
+### Model capability UI
+
+- Toolbox now fetches `GET /v1/models` alongside plugin/runtime data and lists each registered model's structured Tool-call status and Tool-use template availability.
+- The chat Configure → Tools panel displays the selected model's capability status and refreshes it when the model selection changes.
+- Unknown is explicitly informational and does not disable Tool activation. Global availability, per-chat activation, and per-action approval remain independent controls.
+- Added a focused Node regression test for the compatibility summary and refresh wiring.
