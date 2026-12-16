@@ -181,3 +181,5 @@ Pixel-level layouts and detailed visual states are explicitly open in the main d
 - Source inspection confirms the loop intentionally initializes `loop_status` to `None` and only assigns a status when Tool orchestration actually occurs. Ordinary completion remains owned by the normal chat response path.
 - Corrected the test to assert `status is None`; no production behavior was changed.
 - **Validation pending:** rerun the integration file after commit `6a29a0a`.
+
+- User reran `tests/test_plugin_chat_tool_loop_integration.py` after the expectation correction: **5 passed**. The ordinary no-Tool integration path is now user-validated; it confirms no Tool rounds/events/definitions and no Sleep/Wake.
