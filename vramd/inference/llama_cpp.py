@@ -21,6 +21,10 @@ from vramd.inference.media import (
     normalize_message_content,
     validate_image_inputs,
 )
+from vramd.inference.tool_adapters import (
+    OpenAIChatCompletionsAdapter,
+    OpenAIChatToolCallStreamAssembler,
+)
 from vramd.inference.base import (
     BackendUnavailableError,
     InferenceBackend,
@@ -699,33 +703,10 @@ class LlamaCppBackend(InferenceBackend):
 
     @staticmethod
     def _parse_tool_calls(raw_calls: object) -> tuple[InferenceToolCall, ...]:
-        if raw_calls is None:
-            return ()
-        if not isinstance(raw_calls, list) or len(raw_calls) > 16:
-            raise InferenceRequestError("llama.cpp returned an invalid Tool-call list.")
-        parsed = []
-        for raw in raw_calls:
-            if not isinstance(raw, Mapping) or raw.get("type", "function") != "function":
-                raise InferenceRequestError("llama.cpp returned an unsupported Tool-call entry.")
-            function = raw.get("function")
-            if not isinstance(function, Mapping):
-                raise InferenceRequestError("llama.cpp returned an invalid Tool-call function.")
-            call_id = raw.get("id")
-            name = function.get("name")
-            arguments_text = function.get("arguments")
-            if (
-                not isinstance(call_id, str)
-                or not isinstance(name, str)
-                or not isinstance(arguments_text, str)
-                or len(arguments_text.encode("utf-8")) > 256 * 1024
-            ):
-                raise InferenceRequestError("llama.cpp returned incomplete or oversized Tool-call data.")
-            try:
-                arguments = json.loads(arguments_text, parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value)))
-                parsed.append(InferenceToolCall(id=call_id, name=name, arguments=arguments))
-            except (json.JSONDecodeError, TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
-                raise InferenceRequestError("llama.cpp returned invalid Tool-call arguments.") from exc
-        return tuple(parsed)
+        """Compatibility wrapper around the protocol-owned structured parser."""
+        return OpenAIChatCompletionsAdapter().normalize_calls(
+            {"tool_calls": raw_calls}
+        )
 
     def _generate_chat_completion(
         self,
@@ -775,7 +756,7 @@ class LlamaCppBackend(InferenceBackend):
             "prompt_tokens": None,
             "completion_tokens": None,
             "generation_tokens_per_second": None,
-            "tool_calls": {},
+            "tool_calls": OpenAIChatToolCallStreamAssembler(),
         }
 
         def emit(channel: str, value: str) -> None:
@@ -859,34 +840,11 @@ class LlamaCppBackend(InferenceBackend):
                         state["text"] += content
                         emit("content", content)
                     tool_deltas = delta.get("tool_calls")
-                    if isinstance(tool_deltas, list):
+                    if tool_deltas is not None:
+                        if not isinstance(tool_deltas, list):
+                            raise InferenceRequestError("llama.cpp emitted an invalid Tool-call delta list.")
                         for tool_delta in tool_deltas:
-                            if not isinstance(tool_delta, dict):
-                                raise InferenceRequestError("llama.cpp emitted an invalid Tool-call delta.")
-                            index = tool_delta.get("index")
-                            if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < 16:
-                                raise InferenceRequestError("llama.cpp emitted an invalid Tool-call index.")
-                            accumulated = state["tool_calls"].setdefault(
-                                index, {"id": "", "type": "function", "name": "", "arguments": ""}
-                            )
-                            call_id = tool_delta.get("id")
-                            if isinstance(call_id, str) and call_id:
-                                if accumulated["id"] and accumulated["id"] != call_id:
-                                    raise InferenceRequestError("llama.cpp changed a Tool-call ID mid-stream.")
-                                accumulated["id"] = call_id
-                            call_type = tool_delta.get("type")
-                            if call_type is not None and call_type != "function":
-                                raise InferenceRequestError("llama.cpp emitted an unsupported Tool-call type.")
-                            function_delta = tool_delta.get("function")
-                            if isinstance(function_delta, dict):
-                                name_part = function_delta.get("name")
-                                args_part = function_delta.get("arguments")
-                                if isinstance(name_part, str):
-                                    accumulated["name"] += name_part
-                                if isinstance(args_part, str):
-                                    accumulated["arguments"] += args_part
-                                    if len(accumulated["arguments"].encode("utf-8")) > 256 * 1024:
-                                        raise InferenceRequestError("Tool-call arguments exceed the 256 KiB limit.")
+                            state["tool_calls"].add_delta(tool_delta)
                 finish_reason = choice.get("finish_reason")
                 if isinstance(finish_reason, str):
                     state["finish_reason"] = finish_reason
@@ -910,17 +868,9 @@ class LlamaCppBackend(InferenceBackend):
             prompt_tokens = state["prompt_tokens"]
             completion_tokens = state["completion_tokens"]
             generation_rate = state["generation_tokens_per_second"]
-            raw_tool_calls = [
-                {
-                    "id": state["tool_calls"][index]["id"],
-                    "type": "function",
-                    "function": {
-                        "name": state["tool_calls"][index]["name"],
-                        "arguments": state["tool_calls"][index]["arguments"],
-                    },
-                }
-                for index in sorted(state["tool_calls"])
-            ]
+            parsed_stream_tool_calls = state["tool_calls"].normalize(
+                OpenAIChatCompletionsAdapter()
+            )
         else:
             request_options = {"request_tag": request_tag}
             if on_diagnostic is not None:
@@ -996,7 +946,11 @@ class LlamaCppBackend(InferenceBackend):
                 json.dumps(raw_tool_calls, ensure_ascii=False, default=str),
             )
 
-        parsed_tool_calls = self._parse_tool_calls(raw_tool_calls)
+        parsed_tool_calls = (
+            parsed_stream_tool_calls
+            if payload["stream"]
+            else self._parse_tool_calls(raw_tool_calls)
+        )
         if available_tools and logger.isEnabledFor(logging.DEBUG):
             logger.debug(
                 "Tool-enabled chat request %s parsed Tool calls: %s",
