@@ -1473,7 +1473,7 @@ class BetterVRAMdAPI:
         conversation_context: dict[str, Any] | None,
         on_request_started: Any,
         get_request_id: Any,
-        on_token: Any,
+        on_token: Any = None,
         on_event: Any,
         on_progress: Any,
         is_disconnected: Any,
@@ -1673,7 +1673,7 @@ class BetterVRAMdAPI:
                 approval = pending_outcome.get("approval_request")
                 event_id = pending_outcome.get("tool_event_id")
                 approval_id = (
-                    approval.get("request_id")
+                    approval.get("request_id", approval.get("id"))
                     if isinstance(approval, dict) else None
                 )
                 context_snapshot = conversation_context
@@ -2865,6 +2865,21 @@ class BetterVRAMdAPI:
                             409, "The original conversation turn is no longer available.",
                             "chat_continuation_unavailable",
                         )
+                    # Renew the same server-owned lease before resumed inference.
+                    # Its manager TTL can expire just before the continuation TTL.
+                    refresh_hold = getattr(
+                        owner.manager, "acquire_model_awake_hold", None
+                    )
+                    if awake_hold_id is not None and callable(refresh_hold):
+                        try:
+                            refresh_hold(saved_model, awake_hold_id, ttl_seconds=300.0)
+                        except Exception as exc:
+                            owner._release_model_awake_hold(awake_hold_id)
+                            awake_hold_id = None
+                            raise ApiRequestError(
+                                409, "The model residency hold for this continuation is unavailable.",
+                                "chat_continuation_unavailable",
+                            ) from exc
                 stream = payload.get("stream", False)
                 if not isinstance(stream, bool):
                     raise ApiRequestError(400, "'stream' must be a boolean.")
