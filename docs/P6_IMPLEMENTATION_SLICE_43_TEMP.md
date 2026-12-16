@@ -38,7 +38,7 @@ Replace the Manage page placeholder with the actual installed-plugin inventory a
 
 ## Implementation record
 
-- Replaced the Manage placeholder with installed-plugin cards, package installation, package update, runtime Start/Stop and safe uninstall (retain data).
+- Replaced the Manage placeholder with installed-plugin cards, package installation, package update, runtime Start/Stop and safe uninstall with an explicit retain/delete configuration-and-credentials choice.
 - Added bounded package upload encoding and status/error rendering.
 - Added orphan-directory warning and post-mutation refresh of inventory and chat Tool candidates.
 
