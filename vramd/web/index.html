@@ -656,10 +656,17 @@
 
         <section id="toolbox-manage" class="tools-subview" data-toolbox-subview="toolbox-manage">
           <div class="tools-subview-intro">
-            <h3>Manage installed plugins</h3>
-            <p class="muted compact">Installed package inventory, component controls, and readiness will be implemented in the next Toolbox slice.</p>
+            <div><h3>Manage installed plugins</h3><p class="muted compact">Install and maintain plugin packages, inspect declared components, and control their isolated runtime.</p></div>
+            <button id="toolbox-plugin-refresh" class="button secondary compact-button" type="button">Refresh</button>
           </div>
-          <p class="muted compact">No installed-plugin controls are exposed in this navigation-only slice.</p>
+          <div class="toolbox-runtime-banner"><span id="toolbox-runtime-status" role="status">Loading runtime status…</span><span id="toolbox-plugin-status" class="muted compact">Loading installed plugins…</span></div>
+          <p id="toolbox-orphan-status" class="toolbox-warning" role="status"></p>
+          <form id="toolbox-plugin-install-form" class="toolbox-install-form">
+            <label for="toolbox-plugin-package">Install plugin package (.bvrplugin, max 16 MiB)</label>
+            <input id="toolbox-plugin-package" type="file" accept=".bvrplugin,application/octet-stream" required>
+            <button id="toolbox-plugin-install" class="button primary compact-button" type="submit">Install plugin</button>
+          </form>
+          <div id="toolbox-plugin-list" class="toolbox-plugin-list" aria-live="polite"></div>
         </section>
         <section id="toolbox-settings" class="tools-subview" data-toolbox-subview="toolbox-settings" hidden>
           <div class="tools-subview-intro">
