@@ -1786,6 +1786,79 @@
     }
   }
 
+  async function refreshChatApprovalReview() {
+    const status = byId("chat-approval-review-status");
+    const list = byId("chat-approval-review-list");
+    if (!status || !list) return;
+    const conversationId = activeConversationId;
+    list.replaceChildren();
+    if (!conversationId) {
+      status.textContent = "Save this conversation to review remembered approvals.";
+      return;
+    }
+    status.textContent = "Loading remembered approvals…";
+    try {
+      const result = await api(
+        "/v1/plugins/approvals?scope_type=chat&scope_id=" + encodeURIComponent(conversationId)
+      );
+      if (activeConversationId !== conversationId) return;
+      const approvals = Array.isArray(result.data) ? result.data : [];
+      list.replaceChildren();
+      if (!approvals.length) {
+        status.textContent = "No remembered approvals for this chat.";
+        return;
+      }
+      status.textContent = approvals.length + " remembered " + (approvals.length === 1 ? "approval" : "approvals") + " for this chat only.";
+      for (const approval of approvals) {
+        if (!approval || typeof approval.plugin_id !== "string"
+          || typeof approval.component_id !== "string" || typeof approval.action_id !== "string") continue;
+        const row = addText(list, "div", "", "chat-approval-review-item");
+        const identity = addText(row, "div", "", "chat-approval-review-identity");
+        addText(identity, "strong", approval.action_id);
+        addText(identity, "small", approval.plugin_id + " · " + approval.component_id);
+        addText(row, "small", "Always allowed in this chat only", "chat-approval-review-scope");
+        const revoke = addText(row, "button", "Revoke", "button quiet compact-button");
+        revoke.type = "button";
+        revoke.dataset.revokeChatApproval = "true";
+        revoke.dataset.pluginId = approval.plugin_id;
+        revoke.dataset.componentId = approval.component_id;
+        revoke.dataset.actionId = approval.action_id;
+        revoke.dataset.conversationId = conversationId;
+      }
+    } catch (error) {
+      if (activeConversationId !== conversationId) return;
+      status.textContent = "Could not load remembered approvals: " + formatError(error);
+    }
+  }
+
+  document.addEventListener("click", async (event) => {
+    const button = event.target instanceof Element
+      ? event.target.closest("[data-revoke-chat-approval]")
+      : null;
+    if (!(button instanceof HTMLButtonElement) || button.disabled) return;
+    const conversationId = button.dataset.conversationId;
+    if (!conversationId || conversationId !== activeConversationId) return;
+    button.disabled = true;
+    button.textContent = "Revoking…";
+    try {
+      await api("/v1/plugins/approvals/revoke", {
+        method: "POST",
+        body: JSON.stringify({
+          plugin_id: button.dataset.pluginId,
+          component_id: button.dataset.componentId,
+          action_id: button.dataset.actionId,
+          scope_type: "chat",
+          scope_id: conversationId,
+        }),
+      });
+      await refreshChatApprovalReview();
+    } catch (error) {
+      button.disabled = false;
+      button.textContent = "Revoke";
+      notice("Could not revoke this chat approval: " + formatError(error));
+    }
+  });
+
   async function refreshChatToolSelector() {
     const sequence = ++chatToolRefreshSequence;
     const conversationId = activeConversationId;
@@ -1796,6 +1869,7 @@
       if (sequence !== chatToolRefreshSequence || conversationId !== activeConversationId) return;
       chatToolRows = Array.isArray(result.data) ? result.data : [];
       renderChatToolSelector();
+      void refreshChatApprovalReview();
     } catch (error) {
       if (sequence !== chatToolRefreshSequence) return;
       chatToolRows = [];
