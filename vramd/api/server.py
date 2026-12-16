@@ -3624,6 +3624,14 @@ class BetterVRAMdAPI:
                             **options,
                         )
 
+                    priority = (
+                        continuation_snapshot.get("priority", 0)
+                        if continuation_snapshot is not None
+                        else payload.get("priority", 0)
+                    )
+                    if isinstance(priority, bool) or not isinstance(priority, int):
+                        raise ApiRequestError(400, "'priority' must be an integer.")
+
                     if response_model == _DEMO_MODEL_NAME:
                         if not is_chat:
                             raise ApiRequestError(
@@ -3656,13 +3664,6 @@ class BetterVRAMdAPI:
                             write_submitted=write_submitted,
                         )
                     elif queued_execution:
-                        priority = (
-                            continuation_snapshot.get("priority", 0)
-                            if continuation_snapshot is not None
-                            else payload.get("priority", 0)
-                        )
-                        if isinstance(priority, bool) or not isinstance(priority, int):
-                            raise ApiRequestError(400, "'priority' must be an integer.")
                         result = owner._run_queued_stream(
                             model_name=response_model,
                             prompt=prompt,
