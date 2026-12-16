@@ -14,6 +14,7 @@ from scripts.install_mock_test_tool import build_package
 from vramd.api.server import BetterVRAMdAPI
 from vramd.db import ConversationDatabase
 from vramd.inference.base import InferenceResult, InferenceToolCall
+from vramd.plugins.chat_continuations import ChatContinuationError
 from vramd.plugins.action_authorization import (
     ActionApprovalStore,
     ActionAuthorizationService,
@@ -431,3 +432,69 @@ def test_approval_pauses_then_resumes_the_same_fake_model_turn(mock_tool_chat):
     assert manager.requests[1]["messages"][-1]["tool_call_id"] == "fake-call-1"
     saved = manager.conversation_database.get_conversation(conversation_id)
     assert saved["tool_events"][0]["status"] == "completed"
+
+
+
+def test_denied_approval_cancels_event_and_discards_continuation(mock_tool_chat):
+    api, manager, conversation = mock_tool_chat
+    conversation_id = conversation["id"]
+    catalog = api._build_chat_tool_catalog(conversation_id)
+    state = {"request_id": None}
+    messages = [{"role": "user", "content": "Use the mock Tool only if approved."}]
+    context = {
+        "conversation_id": conversation_id,
+        "current_client_message_id": "slice39-denial-message",
+        "client_message_ids": ["slice39-denial-message"],
+    }
+
+    initial = api._run_queued_stream(
+        model_name="deterministic-fake-model",
+        prompt=None,
+        messages=messages,
+        options={},
+        priority=0,
+        on_request_started=lambda request_id: state.update(request_id=request_id),
+        conversation_context=context,
+        tool_catalog=catalog,
+        on_token=lambda _token: None,
+        on_event=lambda *_args: None,
+        on_progress=lambda *_args: None,
+        is_disconnected=lambda: False,
+        write_keepalive=lambda: True,
+        write_submitted=lambda _request_id: True,
+    )
+    paused, rounds, status, _usage, _elapsed = api._run_chat_tool_loop(
+        result=initial,
+        messages=messages,
+        model_name="deterministic-fake-model",
+        options={},
+        priority=0,
+        conversation_context=context,
+        on_request_started=lambda request_id: state.update(request_id=request_id),
+        get_request_id=lambda: state["request_id"],
+        on_event=lambda *_args: None,
+        on_progress=lambda *_args: None,
+        is_disconnected=lambda: False,
+        write_keepalive=lambda: True,
+        write_submitted=lambda _request_id: True,
+    )
+
+    assert status == "awaiting_approval"
+    assert paused.tool_calls[0].id == "fake-call-1"
+    pending = rounds[0]["tool_results"][0]
+    event_id = pending["tool_event_id"]
+    approval_id = pending["approval_request"]["request_id"]
+
+    denied = api.resolve_plugin_approval(approval_id, event_id, "deny")
+    assert denied["status"] == "cancelled"
+    assert denied["tool_event"]["status"] == "cancelled"
+    assert denied["tool_event"]["error"]["code"] == "user_denied"
+    assert api._chat_continuation_bindings == {}
+    assert len(manager.requests) == 1
+    assert api.plugin_runtime_service.status("mock-test-tool")["state"] == "running"
+
+    saved = manager.conversation_database.get_conversation(conversation_id)
+    assert saved["tool_events"][0]["status"] == "cancelled"
+    with pytest.raises(ActionAuthorizationError):
+        api.resolve_plugin_approval(approval_id, event_id, "allow_once")
+    assert len(manager.requests) == 1
