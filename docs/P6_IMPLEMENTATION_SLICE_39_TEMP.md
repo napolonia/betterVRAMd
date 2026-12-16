@@ -209,3 +209,10 @@ Pixel-level layouts and detailed visual states are explicitly open in the main d
 - The test checks both assistant Tool-call turns, both Tool-result correlations, three model submissions, durable event order/status, and unchanged residency for non-VRAM Tools.
 - Existing unit coverage already verifies fresh request IDs/catalogues and the four-round cap; this integration test extends that behavior through actual runtime dispatch and durable events.
 - **Validation pending:** user should rerun the integration file after this addition.
+
+
+### 2026-12-16: Multi-round fixture control-flow correction
+
+- User ran the expanded integration file: **6 passed, 1 failed**. The new multi-round scenario exposed a fixture-only UnboundLocalError: after constructing the second-round structured Tool-call result, the fake manager fell through and attempted to construct a final text result using an unset local variable.
+- Corrected the fake manager so the second-round Tool-call response and the final text response are mutually exclusive branches. No production code or orchestration behavior changed.
+- **Validation pending:** rerun the integration file after commit `6c4559d`.
