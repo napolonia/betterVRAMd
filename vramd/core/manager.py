@@ -1665,17 +1665,8 @@ class VRAMdManager:
                 "stop": request.stop,
                 "timeout": request.timeout,
             }
-            if request.tools:
-                generation_options["tools"] = request.tools
-                tool_capabilities = getattr(self, "_tool_capabilities", {}).get(
-                    request.model_name, {}
-                )
-                protocol = (
-                    tool_capabilities.get("tool_call_protocol")
-                    if isinstance(tool_capabilities, dict) else None
-                )
-                if protocol is not None and isinstance(backend, LlamaCppBackend):
-                    generation_options["tool_call_protocol"] = protocol
+            # Tool definitions are intentionally not forwarded to inference.
+            # The pre-integration chat path has no model-facing tool protocol.
             if isinstance(backend, LlamaCppBackend):
                 generation_options["request_tag"] = request.request_id
 
