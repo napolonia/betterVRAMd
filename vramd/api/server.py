@@ -1419,19 +1419,6 @@ class BetterVRAMdAPI:
         # isolated Mock-test workspace intentionally bypasses chat/global
         # availability because it is a direct diagnostic invocation.
         is_mock_test = conversation_id == _MOCK_TEST_CONVERSATION_ID
-        if not is_mock_test:
-            self.plugin_tool_availability.require_available(
-                plugin_id, component_id, conversation_id
-            )
-        approval_token = None
-        if decision == "allow_once":
-            approval_token = self.plugin_action_authorization.approve_once_for_context(
-                request_id, plugin_id, component_id, action_id, context
-            )
-        else:
-            self.plugin_action_authorization.remember_for_context(
-                request_id, plugin_id, component_id, action_id, context
-            )
         try:
             if not is_mock_test:
                 self.plugin_tool_availability.require_available(
