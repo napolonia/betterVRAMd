@@ -172,9 +172,9 @@ class OpenAIChatCompletionsAdapter:
         if (
             isinstance(tool_results, (str, bytes))
             or not isinstance(tool_results, Sequence)
-            or len(tool_results) != len(assistant_calls)
+            or len(tool_results) > 16
         ):
-            raise InferenceRequestError("Continuation Tool results do not match the call batch.")
+            raise InferenceRequestError("Continuation contains an invalid Tool-result batch.")
 
         results_by_id: dict[str, str] = {}
         for result in tool_results:
@@ -185,10 +185,11 @@ class OpenAIChatCompletionsAdapter:
             if (
                 not isinstance(call_id, str)
                 or call_id not in call_ids
-                or call_id in results_by_id
                 or not isinstance(content, str)
             ):
                 raise InferenceRequestError("Continuation contains an uncorrelated Tool result.")
+            if call_id in results_by_id:
+                raise InferenceRequestError("Continuation contains a duplicate Tool result.")
             results_by_id[call_id] = content
         if set(results_by_id) != set(call_ids):
             raise InferenceRequestError("Continuation is missing a correlated Tool result.")
