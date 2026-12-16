@@ -660,6 +660,7 @@
       })[selectedToolboxView];
       activeViewAnchor = selectedToolboxView;
       if (selectedToolboxView === "toolbox-manage") void refreshToolboxManage();
+      if (selectedToolboxView === "toolbox-settings") void refreshToolboxSettings();
     }
     document.querySelectorAll("[data-view-target]").forEach((button) => {
       const buttonAnchor = button.dataset.viewAnchor || null;
@@ -1402,6 +1403,90 @@
     } finally {
       button.disabled = false;
     }
+  });
+
+  let toolboxSettingsRows = [];
+  let toolboxSettingsSequence = 0;
+
+  function renderToolboxSettings() {
+    const list = byId("toolbox-global-tool-list");
+    const status = byId("toolbox-settings-status");
+    if (!list) return;
+    list.replaceChildren();
+    if (!toolboxSettingsRows.length) {
+      addText(list, "p", "No installed Tools found. Install a plugin with Tool components in Manage.", "muted compact");
+      if (status) status.textContent = "No installed Tools are available to configure.";
+      return;
+    }
+    const enabledCount = toolboxSettingsRows.filter((tool) => tool.global_enabled && tool.dependencies_ready).length;
+    if (status) status.textContent = enabledCount + " of " + toolboxSettingsRows.length + " installed Tools are globally enabled and dependency-ready.";
+    for (const tool of toolboxSettingsRows) {
+      const card = toolboxElement("article", "toolbox-plugin-card");
+      const heading = toolboxElement("div", "toolbox-plugin-heading");
+      const title = toolboxElement("h4", "", tool.name || tool.component_id);
+      const identity = toolboxElement("p", "muted compact", (tool.plugin_name || tool.plugin_id) + " · " + tool.component_id);
+      heading.append(title, identity);
+      const controls = toolboxElement("div", "toolbox-plugin-actions");
+      const label = toolboxElement("label", "toolbox-global-toggle");
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.checked = Boolean(tool.global_enabled);
+      input.disabled = !tool.dependencies_ready;
+      input.dataset.toolboxGlobalToolToggle = "true";
+      input.dataset.pluginId = tool.plugin_id;
+      input.dataset.componentId = tool.component_id;
+      const labelText = toolboxElement("span", "", tool.global_enabled ? "Globally enabled" : "Globally disabled");
+      label.append(input, labelText);
+      controls.append(label);
+      card.append(heading, controls);
+      if (!tool.dependencies_ready) {
+        card.append(toolboxElement("p", "muted compact", "Unavailable: required dependencies are not ready. Resolve dependencies before enabling this Tool."));
+      } else {
+        card.append(toolboxElement("p", "muted compact", "Global availability only. Each chat still chooses its own active Tools."));
+      }
+      list.append(card);
+    }
+  }
+
+  async function refreshToolboxSettings() {
+    const sequence = ++toolboxSettingsSequence;
+    const status = byId("toolbox-settings-status");
+    const refresh = byId("toolbox-settings-refresh");
+    if (status) status.textContent = "Loading global Tool availability…";
+    if (refresh) refresh.disabled = true;
+    try {
+      const result = await api("/v1/plugins/tools");
+      if (sequence !== toolboxSettingsSequence) return;
+      toolboxSettingsRows = Array.isArray(result.data) ? result.data : [];
+      renderToolboxSettings();
+    } catch (error) {
+      if (sequence !== toolboxSettingsSequence) return;
+      if (status) status.textContent = "Could not load global Tool settings: " + formatError(error);
+    } finally {
+      if (sequence === toolboxSettingsSequence && refresh) refresh.disabled = false;
+    }
+  }
+
+  async function setToolboxGlobalTool(pluginId, componentId, enabled, input) {
+    if (input) input.disabled = true;
+    try {
+      await api("/v1/plugins/tools/availability", {
+        method: "POST",
+        body: JSON.stringify({plugin_id: pluginId, component_id: componentId, enabled}),
+      });
+      await Promise.all([refreshToolboxSettings(), refreshChatToolSelector()]);
+    } catch (error) {
+      if (input) input.checked = !enabled;
+      notice("Could not update global Tool availability: " + formatError(error));
+      if (input) input.disabled = false;
+    }
+  }
+
+  byId("toolbox-settings-refresh")?.addEventListener("click", () => void refreshToolboxSettings());
+  document.addEventListener("change", (event) => {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || !input.matches("[data-toolbox-global-tool-toggle]")) return;
+    void setToolboxGlobalTool(input.dataset.pluginId, input.dataset.componentId, input.checked, input);
   });
 
   function renderChatToolSelector() {
