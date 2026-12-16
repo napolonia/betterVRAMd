@@ -1339,3 +1339,6 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 
 - **Slice 43 validated:** Toolbox Manage now lists registered plugin installations, runtime state and supports validated package install/update, runtime start/stop, and uninstall with explicit retain/delete data choice. User validation: `tests/test_toolbox_navigation.js` **6/6 passed**.
 - **Slice 44 implemented, validation pending:** Toolbox Settings now exposes persistent global Tool availability switches from the existing `/v1/plugins/tools` inventory and `/v1/plugins/tools/availability` API. Dependency-not-ready Tools cannot be enabled. Successful changes refresh the chat selector. Global enable only makes a Tool eligible for chat selection; it does not activate it in any chat.
+
+
+- **Slice 44 validated:** Toolbox Settings exposes global availability for installed Tool components, distinct from per-chat activation and separate from any Tool-specific configuration. User validation on 2026-12-16: `tests/test_toolbox_navigation.js` **7/7 passed**; JavaScript syntax check passed.
