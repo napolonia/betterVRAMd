@@ -1659,8 +1659,22 @@
   function toolCallingStatusText(model) {
     const status = model?.tool_calling_status;
     if (status === "supported") return "Structured Tool calls supported";
+    if (status === "limited") return "Tool-call parser available; template lacks native Tool descriptions";
     if (status === "unsupported") return "Structured Tool calls unsupported";
     return "Structured Tool-call support unknown";
+  }
+
+  function toolCapabilityDetailText(model) {
+    const detail = model?.tool_capabilities || {};
+    const flag = (value) => value === true ? "yes" : value === false ? "no" : "unknown";
+    const template = detail.chat_template_available === true
+      ? "present" : detail.chat_template_available === false ? "missing" : "unknown";
+    const toolTemplate = detail.chat_template_tool_use_available === true
+      ? "present" : detail.chat_template_tool_use_available === false ? "not reported" : "unknown";
+    return "Template describes Tools: " + flag(detail.supports_tools)
+      + " · structured-call parser: " + flag(detail.supports_tool_calls)
+      + " · active chat template: " + template
+      + " · dedicated Tool-use template: " + toolTemplate;
   }
 
   function renderToolCapabilitySummary(container, models, selectedModelName = null) {
@@ -1668,9 +1682,12 @@
     const selected = selectedModelName
       ? rows.find((model) => model.name === selectedModelName) : null;
     if (selectedModelName) {
-      addText(container, "p", selected
-        ? selected.name + ": " + toolCallingStatusText(selected)
-        : "Tool-call capability is not known for the selected model.", "muted compact");
+      if (!selected) {
+        addText(container, "p", "Tool-call capability is not known for the selected model.", "muted compact");
+      } else {
+        addText(container, "p", selected.name + ": " + toolCallingStatusText(selected), "muted compact");
+        addText(container, "p", toolCapabilityDetailText(selected), "muted compact");
+      }
       return;
     }
     if (!rows.length) {
@@ -1681,13 +1698,9 @@
     summary.className = "tool-capability-summary";
     addText(summary, "h4", "Model Tool-call compatibility");
     for (const model of rows) {
-      const detail = model.tool_capabilities || {};
-      const template = detail.chat_template_tool_use_available === true
-        ? "Tool-use template present"
-        : detail.chat_template_tool_use_available === false
-          ? "No Tool-use template reported" : "Template details unknown";
       addText(summary, "p", (model.name || "Unnamed model") + " · "
-        + toolCallingStatusText(model) + " · " + template, "muted compact");
+        + toolCallingStatusText(model), "muted compact");
+      addText(summary, "p", toolCapabilityDetailText(model), "muted compact");
     }
     container.append(summary);
   }
