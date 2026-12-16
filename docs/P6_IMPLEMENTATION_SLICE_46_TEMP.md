@@ -56,3 +56,8 @@ The first focused run reported 9 failures / 26 passes in the combined manager, T
 - When an approval continuation is claimed, the API renews the same server-owned awake-hold ID for the saved model before resuming inference. If renewal fails, the continuation is rejected rather than resuming without residency protection.
 
 These fixes are committed; validation remains pending until the focused suites are rerun in the user's WSL environment.
+
+
+## Follow-up validation note — 2026-12-16
+
+The awake-hold regression test used a backend fixture whose first generation waits on a two-thread barrier. This test intentionally runs one request before pausing for a Tool result, so it now releases the fixture's generation event before executing. The real runtime failure reported after the mock echo Tool completed still needs one diagnostic reproduction: the Tool follow-up now logs whether the model returned empty text, a finish reason, or another Tool call, including token counts. This distinguishes a model/template response issue from an SSE delivery issue without logging prompt or Tool-result contents.
