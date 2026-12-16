@@ -1867,6 +1867,16 @@ class BetterVRAMdAPI:
                 write_submitted=write_submitted,
             )
             add_usage(result)
+            logger.debug(
+                "Tool follow-up inference completed for model %s: text_chars=%d "
+                "finish_reason=%r tool_calls=%d prompt_tokens=%r completion_tokens=%r",
+                model_name,
+                len(getattr(result, "text", "") or ""),
+                getattr(result, "finish_reason", None),
+                len(getattr(result, "tool_calls", ()) or ()),
+                getattr(result, "prompt_tokens", None),
+                getattr(result, "completion_tokens", None),
+            )
 
         if loop_status is None and tool_rounds:
             loop_status = "completed"
