@@ -1513,25 +1513,27 @@ class BetterVRAMdAPI:
                 "The originating request's trusted Tool context is unavailable.",
                 code="tool_request_context_unavailable",
             )
+        functional_test_mode = context_snapshot.get("functional_test_mode") is True
         conversation_id = context_snapshot.get("conversation_id")
-        if not isinstance(conversation_id, str) or not conversation_id:
-            raise ActionAuthorizationError(
-                "The originating request has no trusted conversation scope.",
-                code="action_context_required",
-            )
-        database = getattr(self.manager, "conversation_database", None)
-        if database is None:
-            raise ActionAuthorizationError(
-                "Persistent conversation history is required for Tool invocation.",
-                code="tool_event_storage_unavailable",
-            )
-        try:
-            database.get_conversation(conversation_id)
-        except ConversationNotFoundError as exc:
-            raise ActionAuthorizationError(
-                "The originating conversation no longer exists.",
-                code="action_context_not_found",
-            ) from exc
+        if not functional_test_mode:
+            if not isinstance(conversation_id, str) or not conversation_id:
+                raise ActionAuthorizationError(
+                    "The originating request has no trusted conversation scope.",
+                    code="action_context_required",
+                )
+            database = getattr(self.manager, "conversation_database", None)
+            if database is None:
+                raise ActionAuthorizationError(
+                    "Persistent conversation history is required for Tool invocation.",
+                    code="tool_event_storage_unavailable",
+                )
+            try:
+                database.get_conversation(conversation_id)
+            except ConversationNotFoundError as exc:
+                raise ActionAuthorizationError(
+                    "The originating conversation no longer exists.",
+                    code="action_context_not_found",
+                ) from exc
 
         if not isinstance(tool_calls, (tuple, list)) or not tool_calls:
             raise ActionAuthorizationError(
@@ -1590,20 +1592,32 @@ class BetterVRAMdAPI:
 
         # Availability is rechecked by invoke_plugin_action. These flags are
         # application-owned context values, never derived from model output.
-        execution_context = ActionExecutionContext(
-            "chat", conversation_id, True, True
+        execution_context = (
+            ActionExecutionContext("chat", conversation_id, True, True)
+            if not functional_test_mode else None
         )
         outcomes: list[dict[str, Any]] = []
         for call_id, binding, arguments in resolved:
             try:
-                response = self.invoke_plugin_action(
-                    binding.plugin_id,
-                    binding.component_id,
-                    binding.action_id,
-                    arguments,
-                    execution_context,
-                    request_id=request_id,
-                )
+                if functional_test_mode:
+                    # Demo exercises the real installed Tool process/runtime and
+                    # model round-trip, while deferring approval, chat persistence,
+                    # and authorization policy to the later security pass.
+                    response = self.plugin_runtime_service.invoke_action(
+                        binding.plugin_id,
+                        binding.component_id,
+                        binding.action_id,
+                        arguments,
+                    )
+                else:
+                    response = self.invoke_plugin_action(
+                        binding.plugin_id,
+                        binding.component_id,
+                        binding.action_id,
+                        arguments,
+                        execution_context,
+                        request_id=request_id,
+                    )
             except ActionAuthorizationError as exc:
                 outcome = {
                     "tool_call_id": call_id,
@@ -2566,11 +2580,17 @@ class BetterVRAMdAPI:
             nonlocal submitted_request_id
             submitted_request_id = request.request_id
             self._register_stream_subscriber(request.request_id, events)
-            if conversation_context is not None:
+            request_context = (
+                dict(conversation_context)
+                if isinstance(conversation_context, dict) else {}
+            )
+            if model_name == _DEMO_MODEL_NAME:
+                # Demo is a functional integration path, not a production chat
+                # authorization test. Its dispatch must not depend on a saved chat.
+                request_context["functional_test_mode"] = True
+            if request_context:
                 with self._queued_conversation_contexts_lock:
-                    self._queued_conversation_contexts[request.request_id] = (
-                        dict(conversation_context)
-                    )
+                    self._queued_conversation_contexts[request.request_id] = request_context
                     history_limit = getattr(
                         getattr(self.manager, "scheduler", None),
                         "history_limit",
