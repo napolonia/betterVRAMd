@@ -146,10 +146,10 @@ These findings are an audit baseline, not a claim that the current branch has ve
 
 ### Continuation-history and adversarial-payload hardening — implementation committed, validation pending
 
-- The live llama.cpp history path now rejects orphan `role=tool` messages instead of forwarding uncorrelated Tool results as ordinary conversation history.
-- Added llama.cpp regression tests for orphan Tool results and assistant Tool-call batches missing their required result messages. Both assert that inference is not invoked after invalid history is detected.
-- Added adapter cases for non-object JSON arguments, excessive nesting, oversized argument payloads, and fenced-JSON/prose content. The oversized-payload assertion was aligned with the adapter's public bounded-JSON error.
-- Commits: `fec1028`, `3e3ffc5`, `ae8a12d`, `bacb78f`. These latest tests and the orphan-history guard are awaiting user execution.
+- Follow-up user validation exposed two defects in the newly added hardening tests: the history gate only activated for assistant Tool-call messages (so orphan `role=tool` entries bypassed it), and oversized arguments were rejected by a generic incomplete/oversized diagnostic before reaching the bounded-JSON parser.
+- Fixed the history detector to activate for either assistant Tool-call batches or Tool-result messages, ensuring orphan results are rejected by the existing ordered-history validator before inference.
+- Split oversized argument-size validation from the generic field validation and now report the specific oversized-arguments diagnostic.
+- Updated the corresponding regression expectations. Commits: `b7cf0f0`, `5dfb22c`, `288745c`. Awaiting user rerun of the two previously failing suites.
 
 ### Production OpenAI protocol adapter increment — implementation committed, validation pending
 
