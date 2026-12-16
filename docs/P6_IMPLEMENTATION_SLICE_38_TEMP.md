@@ -64,18 +64,21 @@ Slice 37 already provides chat activity rendering, approval controls, and contin
 
 ### Remaining problems
 
-1. **Model-facing Tool behaviour:** The observed Qwen2.5-Coder 3B run supplied schemas and rendered a Qwen-style `<tool_call>` instruction, but returned Markdown-fenced JSON in assistant content and no structured `tool_calls`. The application correctly did not execute it.
-2. **Worker launch configuration:** Root cause found: `LlamaCppBackend.build_command()` did not pass llama.cpp's `--jinja` flag. llama.cpp documents server-side native/generic function-calling support as requiring `--jinja`. The worker now starts with `--jinja`, enabling the native Tool-call parser rather than relying only on a rendered prompt. A focused command-construction regression test was added.
-3. **Tool-use policy and prompt integration:** Still verify that greetings and ordinary capability questions do not trigger Tools, and that internal Tool names/IDs/schemas are not presented as user-facing content.
-4. **Structured-call compatibility:** Validate the actual Qwen2.5-Coder output after enabling Jinja. Do not execute arbitrary assistant text or generic fenced JSON. Any compatibility handling must remain tied to the supported native format, validate against the exact request-owned catalog and schemas, and reuse existing authorization/approval/runtime dispatch.
-5. **End-to-end turn completion:** After a Tool action succeeds or fails, verify that follow-up inference produces a normal user-facing final answer and incomplete turns are reported accurately.
+1. **Model-facing Tool behaviour:** The first reproduction used Qwen2.5-Coder 3B. It received Tool schemas and rendered a Qwen-style `<tool_call>` instruction, but returned Markdown-fenced JSON in ordinary assistant content and no structured `tool_calls`. The application correctly did not execute it. Qwen is a diagnostic sample, not a supported-model restriction or a model-specific design target.
+2. **Worker launch configuration:** Root cause found: `LlamaCppBackend.build_command()` did not pass llama.cpp's `--jinja` flag. llama.cpp documents server-side native/generic function-calling support as requiring `--jinja`. The worker now starts with `--jinja`, enabling llama.cpp's template-aware Tool-call handling. This is a general backend setting, not a Qwen-specific workaround.
+3. **Model-agnostic compatibility:** Keep the plugin catalog, JSON Schema contract, authorization, approval, event history, sandbox dispatch, and Tool-result loop model-independent. Let the inference backend use the selected model's chat template and supported structured Tool-call format. Do not hardcode Qwen markers or assume every model family uses the same token/string protocol. Where llama.cpp supports a native handler, use it; where it provides a generic handler, use that only with a compatible template. Where neither is available, report structured Tool calling as unsupported for that model/runtime rather than pretending ordinary text is a call.
+4. **Capability and diagnostics:** Inspect the running worker's actual chat-template/tool-use properties and startup chat-format selection. Expose a clear capability state (supported native/generic, unsupported, or unknown) and enough diagnostic detail to distinguish missing Jinja/template support from a model that simply failed to emit a structured call. Do not infer capability solely from the model name or from the fact that schemas appeared in the rendered prompt.
+5. **Tool-use policy and prompt integration:** Verify that greetings and ordinary capability questions do not trigger Tools, and that internal Tool names/IDs/schemas are not presented as user-facing content.
+6. **Structured-call safety:** Never execute arbitrary assistant text, Markdown-fenced JSON, or a call name inferred from prose. Structured calls must be parsed by the selected backend protocol, validated against the exact request-owned catalog and schemas, then routed through the existing availability, authorization, approval, and event-recording path.
+7. **End-to-end turn completion:** After a Tool action succeeds or fails, verify that follow-up inference produces a normal user-facing final answer and incomplete turns are reported accurately.
 
 ### Next implementation order
 
-1. Validate draft-chat Tool selection and persistence with focused browser checks.
-2. Validate native structured Tool-call parsing with the Qwen2.5-Coder 3B model after the Jinja launch fix.
-3. Verify model → Tool → approval (when required) → Tool result → final answer as one chat turn.
-4. Keep direct action runner as the model-independent runtime diagnostic path.
+1. Validate the `--jinja` worker launch change and inspect runtime template/tool-use diagnostics on the first reproduction model.
+2. Define and expose model/runtime Tool-call capability without hardcoding model-family names or protocol markers in the plugin system.
+3. Validate at least one additional supported model/template family before treating compatibility as general.
+4. Verify model → Tool → approval (when required) → Tool result → final answer as one chat turn.
+5. Keep direct action runner as the model-independent runtime diagnostic path.
 
 Do not mix this work with Slice 39's unrelated WebUI model residency/unload issue.
 
