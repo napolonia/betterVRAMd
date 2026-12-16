@@ -351,3 +351,24 @@ def test_model_turn_lease_keeps_worker_awake_between_tool_rounds():
     assert lifecycle.sleep_calls == 1
     assert lifecycle.sleeping is True
     assert manager._active_inference_model is None
+
+
+def test_model_turn_lease_keeps_worker_awake_between_tool_rounds():
+    manager, lifecycle, _backend = _manager_for_parallel_test()
+    manager.acquire_model_turn_lease("alpha")
+    request = manager.submit_request(model_name="alpha", prompt="initial Tool call")
+
+    completed = manager.execute_next()
+
+    assert completed.request_id == request.request_id
+    assert lifecycle.active_model == "alpha"
+    assert lifecycle.sleep_calls == 0
+    assert manager.execute_next() is None
+    assert lifecycle.sleep_calls == 0
+    assert manager._model_turn_leases == {"alpha": 1}
+
+    manager.release_model_turn_lease("alpha")
+
+    assert lifecycle.sleep_calls == 1
+    assert lifecycle.sleeping is True
+    assert manager._active_inference_model is None
