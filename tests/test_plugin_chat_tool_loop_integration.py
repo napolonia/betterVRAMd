@@ -919,7 +919,7 @@ def test_demo_model_uses_the_shared_tool_runtime_without_a_gpu_model(mock_tool_c
 
     catalog = api._build_chat_tool_catalog(conversation_id)
     assert len(catalog.definitions) == 2
-    messages = [{"role": "user", "content": "Use the available Tool and say hello."}]
+    messages = [{"role": "user", "content": "Use the Echo Tool and say hello."}]
     context = {
         "conversation_id": conversation_id,
         "current_client_message_id": "demo-tool-user-message",
