@@ -23,11 +23,11 @@ This is a development/test-mode bypass, not a production security design. The De
 .venv/bin/python -m pytest -q tests/test_plugin_chat_tool_loop_integration.py -k 'demo_tool_round_trip_through_real_chat_stream_endpoint'
 ```
 
-User-run validation pending.
+User manually validated the real WebUI Demo round-trip on 2026-12-16: the structured call was dispatched, the Tool returned its result, and the Demo Model generated the follow-up answer. No GPU model request or Sleep was involved.
 
 ## Validation reconciliation
 
 The existing HTTP endpoint regression originally asserted that Demo dispatch wrote a durable Tool event. That assertion belongs to the pre-Slice-55 persistent-chat path and contradicted the explicitly deferred persistence requirement. It now asserts that the Demo functional path leaves the conversation's durable Tool-event list empty, while retaining the meaningful checks: structured Tool execution, returned result in the final answer, submitted Demo request event, and no VRAMDManager requests or Sleep calls.
 
-- Test correction commit: `0e88ece`.
-- Focused validation pending after this assertion correction.
+- The current branch's endpoint regression has now been corrected to assert no durable Demo Tool events and no remembered-approval prerequisite (commit `7e6ac2c`).
+- Focused pytest rerun remains pending.
