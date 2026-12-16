@@ -61,6 +61,29 @@ test("chat Tools selector uses the live inventory and conversation-scoped availa
 });
 
 
+test("New Chat can select Tools without a saved conversation", () => {
+  const selectorStart = app.indexOf("function renderChatToolSelector()");
+  const selectorEnd = app.indexOf("async function refreshChatApprovalReview()", selectorStart);
+  assert.ok(selectorStart >= 0 && selectorEnd > selectorStart, "chat Tool selector source exists");
+  const selector = app.slice(selectorStart, selectorEnd);
+  assert.match(selector, /!activeConversationId/);
+  assert.match(selector, /pendingNewChatToolOverrides\.get\(key\)/);
+  assert.match(selector, /tool\.global_enabled && tool\.dependencies_ready/);
+
+  const refreshStart = app.indexOf("async function refreshChatToolSelector()");
+  const refreshEnd = app.indexOf("async function setChatToolActive", refreshStart);
+  const refresh = app.slice(refreshStart, refreshEnd);
+  assert.match(refresh, /const endpoint = "\/v1\/plugins\/tools" \+ \(conversationId/);
+  assert.match(refresh, /conversationId \? "\?conversation_id="/);
+
+  const toggleStart = app.indexOf("async function setChatToolActive");
+  const toggleEnd = app.indexOf("async function applyPendingNewChatToolOverrides", toggleStart);
+  const toggle = app.slice(toggleStart, toggleEnd);
+  assert.match(toggle, /if \(!activeConversationId\)/);
+  assert.match(toggle, /pendingNewChatToolOverrides\.set\(key, false\)/);
+  assert.doesNotMatch(toggle, /throw new Error|return false/);
+});
+
 test("Toolbox Manage is connected to installed-plugin, package and runtime APIs", () => {
   for (const id of [
     "toolbox-plugin-refresh", "toolbox-plugin-status", "toolbox-runtime-status",
