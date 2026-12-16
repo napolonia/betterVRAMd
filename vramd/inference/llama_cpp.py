@@ -992,7 +992,10 @@ class LlamaCppBackend(InferenceBackend):
                 parser_tools or (),
             )
             if text:
-                emit("content", text)
+                if on_token is not None:
+                    on_token(text)
+                if on_event is not None:
+                    on_event("content", text)
             if parsed_tool_calls:
                 finish_reason = "tool_calls"
         if available_tools and logger.isEnabledFor(logging.DEBUG):
