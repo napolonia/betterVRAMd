@@ -593,7 +593,8 @@ def test_qwen25_coder_adapter_prompts_and_parses_explicit_tool_envelopes(backend
     prompt_messages = backend._post_json.call_args_list[0].args[1]["messages"]
     assert "<tools>" in prompt_messages[0]["content"]
     assert "tool_echo" in prompt_messages[0]["content"]
-    assert "Do not use <tool_call> tags" in prompt_messages[0]["content"]
+    assert "When you need to call a tool, use <tools> tags" in prompt_messages[0]["content"]
+    assert "User: What's the weather in Tokyo?" in prompt_messages[0]["content"]
 
 
 def test_qwen25_coder_adapter_does_not_execute_fenced_or_unmarked_json(backend):
@@ -646,6 +647,51 @@ def test_qwen25_coder_parser_rejects_unknown_tool_names_and_invalid_envelopes():
     content, calls = parse_qwen25_coder_tool_calls(text, tools)
     assert content == text
     assert calls == ()
+
+
+def test_qwen25_coder_parser_does_not_execute_markers_inside_code_fences():
+    tools = [{
+        "type": "function",
+        "function": {"name": "tool_echo", "parameters": {"type": "object"}},
+    }]
+    fence = chr(96) * 3
+    text = fence + 'json\\n<tools>{"name":"tool_echo","arguments":{}}</tools>\\n' + fence
+
+    content, calls = parse_qwen25_coder_tool_calls(text, tools)
+
+    assert content == text
+    assert calls == ()
+
+
+def test_qwen25_coder_stream_holds_protocol_text_until_it_can_filter_it(backend):
+    tools = [{
+        "type": "function",
+        "function": {"name": "tool_echo", "parameters": {"type": "object"}},
+    }]
+    events = []
+
+    def request(command, payload, timeout=None, *, on_event=None, request_tag=None):
+        on_event('data: {"choices":[{"delta":{"content":"<tools>\\n{\\"name\\":\\"tool_echo\\",\\"arguments\\":{}}\\n</tools>"}}]}\\n\\n')
+        on_event('data: {"choices":[{"delta":{"content":"Done."},"finish_reason":"stop"}]}\\n\\n')
+        return {"streamed": True}
+
+    backend._request = request
+    backend._post_json.side_effect = [
+        {"prompt": "formatted prompt"},
+        {"tokens": [1, 2, 3]},
+    ]
+
+    result = backend.generate_messages(
+        [{"role": "user", "content": "Call Echo."}],
+        tools=tools,
+        tool_call_protocol="qwen2_5_coder",
+        max_tokens=20,
+        on_event=lambda channel, text: events.append((channel, text)),
+    )
+
+    assert result.text == "Done."
+    assert len(result.tool_calls) == 1
+    assert events == [("content", "Done.")]
 
 
 def test_tool_protocol_detection_is_explicit_and_defaults_to_native():
