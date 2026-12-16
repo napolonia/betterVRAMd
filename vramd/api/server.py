@@ -1473,6 +1473,7 @@ class BetterVRAMdAPI:
         conversation_context: dict[str, Any] | None,
         on_request_started: Any,
         get_request_id: Any,
+        on_token: Any,
         on_event: Any,
         on_progress: Any,
         is_disconnected: Any,
