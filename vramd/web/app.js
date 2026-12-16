@@ -1280,7 +1280,7 @@
     }
   }
 
-  async function setChatToolActive(pluginId, componentId, active) {
+  async function setChatToolActive(pluginId, componentId, active, sourceCheckbox = null) {
     const key = pluginId + "/" + componentId;
     if (!activeConversationId) {
       if (active) pendingNewChatToolOverrides.delete(key);
@@ -1288,9 +1288,7 @@
       renderChatToolSelector();
       return;
     }
-    const checkbox = [...document.querySelectorAll("[data-chat-tool-toggle]")].find((item) =>
-      item.dataset.pluginId === pluginId && item.dataset.componentId === componentId
-    );
+    const checkbox = sourceCheckbox;
     if (checkbox) checkbox.disabled = true;
     try {
       await api("/v1/plugins/tools/availability", {
@@ -1333,7 +1331,7 @@
   document.addEventListener("change", (event) => {
     const input = event.target;
     if (!(input instanceof HTMLInputElement) || !input.matches("[data-chat-tool-toggle]")) return;
-    void setChatToolActive(input.dataset.pluginId, input.dataset.componentId, input.checked);
+    void setChatToolActive(input.dataset.pluginId, input.dataset.componentId, input.checked, input);
   });
 
   async function streamChatCompletion(
