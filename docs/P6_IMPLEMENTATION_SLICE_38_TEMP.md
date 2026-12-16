@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 38: Operational Plugin Toolbox
 
-**Status:** Draft-chat Tool activation implemented; focused browser/API validation pending; model-driven integration remains incomplete  
+**Status:** Draft-chat Tool activation implemented; llama.cpp Jinja/native Tool parsing enabled; focused runtime validation pending  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 37, Chat Tool Activity and Approval UI
 
@@ -64,15 +64,16 @@ Slice 37 already provides chat activity rendering, approval controls, and contin
 
 ### Remaining problems
 
-1. **Model-facing Tool behaviour:** The model-driven path is not reliable. In the observed Qwen2.5-Coder 3B run, the model was given Tool schemas and the GGUF's embedded Qwen Tool instructions, but returned ordinary Markdown-fenced JSON in assistant text rather than a structured `tool_calls` response. The application correctly did not execute that text. In another observed response, the model exposed internal Tool function IDs to the user instead of answering naturally.
-3. **Tool-use policy and prompt integration:** The application needs a clear model-facing policy for when Tools should and should not be used. Greetings and ordinary capability questions should not trigger Tools, and internal Tool names/IDs/schemas should not be presented as user-facing content.
-4. **Structured-call compatibility:** Investigate the exact Qwen template/output contract and llama.cpp response format. Do not execute arbitrary assistant text or generic fenced JSON. Any compatibility handling must be narrowly tied to the supported native format, validate against the exact request-owned catalog and schemas, and reuse the existing authorization/approval/runtime dispatch path.
-5. **End-to-end turn completion:** After a Tool action succeeds or fails, verify that the follow-up inference produces a normal user-facing final answer and that incomplete turns are reported accurately.
+1. **Model-facing Tool behaviour:** The observed Qwen2.5-Coder 3B run supplied schemas and rendered a Qwen-style `<tool_call>` instruction, but returned Markdown-fenced JSON in assistant content and no structured `tool_calls`. The application correctly did not execute it.
+2. **Worker launch configuration:** Root cause found: `LlamaCppBackend.build_command()` did not pass llama.cpp's `--jinja` flag. llama.cpp documents server-side native/generic function-calling support as requiring `--jinja`. The worker now starts with `--jinja`, enabling the native Tool-call parser rather than relying only on a rendered prompt. A focused command-construction regression test was added.
+3. **Tool-use policy and prompt integration:** Still verify that greetings and ordinary capability questions do not trigger Tools, and that internal Tool names/IDs/schemas are not presented as user-facing content.
+4. **Structured-call compatibility:** Validate the actual Qwen2.5-Coder output after enabling Jinja. Do not execute arbitrary assistant text or generic fenced JSON. Any compatibility handling must remain tied to the supported native format, validate against the exact request-owned catalog and schemas, and reuse existing authorization/approval/runtime dispatch.
+5. **End-to-end turn completion:** After a Tool action succeeds or fails, verify that follow-up inference produces a normal user-facing final answer and incomplete turns are reported accurately.
 
 ### Next implementation order
 
 1. Validate draft-chat Tool selection and persistence with focused browser checks.
-2. Diagnose and correct model-facing Tool-use policy and structured Tool-call interoperability.
+2. Validate native structured Tool-call parsing with the Qwen2.5-Coder 3B model after the Jinja launch fix.
 3. Verify model → Tool → approval (when required) → Tool result → final answer as one chat turn.
 4. Keep direct action runner as the model-independent runtime diagnostic path.
 
@@ -80,11 +81,11 @@ Do not mix this work with Slice 39's unrelated WebUI model residency/unload issu
 
 ## Validation
 
-Pending remaining local/browser validation. Run:
+Pending local validation of the Jinja launch change and browser/API acceptance. Run:
 
 ```bash
-node --check vramd/web/app.js
-node --test tests/test_webui_toolbox.js tests/test_webui_chat_interactions.js
+.venv/bin/python -m pytest tests/test_llama_cpp_command.py -q
+.venv/bin/python -m pytest tests/test_llama_cpp_chat.py -q
 ```
 
 Then manually verify:
@@ -104,4 +105,4 @@ The Toolbox exposes explicit process Start / Stop controls. It does not infer th
 
 ## Status
 
-Implementation committed to `vmm-sleep-wake`. The initial combined local JavaScript run passed 66/66 tests. Draft-chat activation has now been implemented: unsaved chats display globally enabled Tools, selections remain browser-local draft state, and selected Tools are persisted to the newly created conversation before its first chat request. A focused regression test covers the draft/render/persist contract; local validation is pending. This slice makes the existing backend operable from the WebUI but does not claim that startup component preparation or automatic process activation has been implemented.
+Implementation committed to `vmm-sleep-wake`. The initial combined local JavaScript run passed 66/66 tests. Draft-chat activation is implemented; its focused browser validation remains pending. The Qwen2.5-Coder reproduction exposed a missing llama.cpp worker launch flag: `--jinja`. The flag is now included in worker startup, and `tests/test_llama_cpp_command.py` asserts it is present exactly once. Local pytest validation and a live model retest remain pending. This slice makes the existing backend operable from the WebUI but does not claim that startup component preparation or automatic process activation has been implemented.
