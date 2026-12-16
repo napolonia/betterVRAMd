@@ -176,7 +176,7 @@ test("chat Configure exposes chat-scoped remembered approval review and exact re
 test("chat composer Tools and Library popovers close when focus leaves or the user clicks outside", () => {
   assert.match(app, /function closeComposerPickerWhenUnfocused\(picker\)/);
   assert.match(app, /picker\.addEventListener\("focusout"/);
-  assert.match(app, /picker\.contains\(event\.relatedTarget\)/);
+  assert.match(app, /if \(!event\.relatedTarget \|\| picker\.contains\(event\.relatedTarget\)\) return/);
   assert.match(app, /document\.addEventListener\("pointerdown"/);
   assert.match(app, /closeComposerPickerWhenUnfocused\(byId\("chat-library-picker"\)\)/);
   assert.match(app, /closeComposerPickerWhenUnfocused\(document\.querySelector\("\.composer-tools-menu"\)\)/);
