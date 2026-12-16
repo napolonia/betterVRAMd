@@ -149,6 +149,17 @@ test("Mock-test is an isolated direct action runner using the trusted invocation
   assert.match(server, /owner\.invoke_plugin_action\(/);
 });
 
+test("chat renders request-scoped Tool activity independently of approval events", () => {
+  assert.match(server, /"type": "tool_activity"/);
+  assert.match(server, /on_event\("tool_activity"/);
+  assert.match(streaming, /payload\?\.type === "tool_activity"/);
+  assert.match(streaming, /onEvent\("tool_activity", payload\.activity\)/);
+  assert.match(app, /function renderLiveToolActivity\(/);
+  assert.match(app, /"Using Tool: " \+ activity\.name/);
+  assert.match(app, /channel === "tool_activity"/);
+  assert.match(app, /chat-tool-activity-output/);
+});
+
 test("chat Configure exposes chat-scoped remembered approval review and exact revocation", () => {
   assert.match(html, /id="chat-approval-review-status"/);
   assert.match(html, /id="chat-approval-review-list"/);
