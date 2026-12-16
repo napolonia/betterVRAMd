@@ -657,15 +657,9 @@
         <section id="toolbox-manage" class="tools-subview" data-toolbox-subview="toolbox-manage">
           <div class="tools-subview-intro">
             <h3>Manage installed plugins</h3>
-            <p class="muted compact">Inspect installed packages and their components. Package installation, component lifecycle, and readiness controls will be introduced in the Manage implementation slice.</p>
+            <p class="muted compact">Installed package inventory, component controls, and readiness will be implemented in the next Toolbox slice.</p>
           </div>
-<section id="tools-manage" class="tools-subview">
-          <div class="tools-subview-intro">
-            <h3>Manage catalog entries</h3>
-            <p class="muted compact">You can enable a descriptor and review permission grants here. These are configuration flags only: they do not activate execution, connect services, or allow a model to invoke tools.</p>
-          </div>
-          <div id="plugins-manage-list" class="plugins-list" aria-live="polite"></div>
-        </section>
+          <p class="muted compact">No installed-plugin controls are exposed in this navigation-only slice.</p>
         </section>
         <section id="toolbox-settings" class="tools-subview" data-toolbox-subview="toolbox-settings" hidden>
           <div class="tools-subview-intro">
@@ -682,6 +676,13 @@
           <p class="muted compact">The isolated test workflow is not implemented in this navigation slice.</p>
         </section>
         <div id="toolbox-legacy-catalog" hidden aria-hidden="true">
+        <section id="tools-manage" class="tools-subview">
+          <div class="tools-subview-intro">
+            <h3>Manage catalog entries</h3>
+            <p class="muted compact">You can enable a descriptor and review permission grants here. These are configuration flags only: they do not activate execution, connect services, or allow a model to invoke tools.</p>
+          </div>
+          <div id="plugins-manage-list" class="plugins-list" aria-live="polite"></div>
+        </section>
 <section id="tools-discover" class="tools-subview">
           <div class="tools-subview-intro">
             <h3>Add a catalog descriptor</h3>
