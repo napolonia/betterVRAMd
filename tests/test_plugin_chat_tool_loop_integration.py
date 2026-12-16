@@ -95,6 +95,24 @@ class DeterministicFakeModelManager:
                         ),
                     ),
                 )
+            elif self.action_id == "multi_round":
+                # The final model response should describe the latest round's
+                # outcome, not summarize all accumulated Tool history as a batch.
+                outcome = outcomes[-1]
+                if outcome["status"] == "completed":
+                    text = "The mock Tool returned: " + outcome["result"]["message"]
+                else:
+                    text = (
+                        "The mock Tool failed safely with code "
+                        + outcome["error"]["code"]
+                        + "."
+                    )
+                result = InferenceResult(
+                    text=text,
+                    prompt_tokens=7,
+                    completion_tokens=5,
+                    finish_reason="stop",
+                )
             else:
                 if len(outcomes) == 1:
                     outcome = outcomes[0]
