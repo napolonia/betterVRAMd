@@ -292,6 +292,7 @@ def test_disconnect_after_tool_execution_prevents_followup_submission():
             conversation_context={"conversation_id": "chat-123"},
             on_request_started=lambda _request_id: None,
             get_request_id=lambda: 81,
+            on_token=lambda _token: None,
             on_event=lambda *_args: None,
             on_progress=lambda *_args: None,
             is_disconnected=lambda: disconnected["value"],
