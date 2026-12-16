@@ -1,6 +1,6 @@
 # betterVRAMd P6 Implementation Slice 42: Live Per-Chat Tool Selector
 
-**Status:** Implemented; focused user validation pending  
+**Status:** Implemented and user-validated  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 41, legacy catalog placeholder removal  
 **Design reference:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
@@ -46,9 +46,9 @@ Turn the existing chat Tools control into a live, conversation-scoped selector b
 
 ## Validation
 
-User-run validation pending:
+User-run validation completed:
 
-```bash
-node --test tests/test_toolbox_navigation.js
-node --check vramd/web/app.js
+```text
+node --test tests/test_toolbox_navigation.js: 5 passed, 0 failed
+node --check vramd/web/app.js: clean
 ```
