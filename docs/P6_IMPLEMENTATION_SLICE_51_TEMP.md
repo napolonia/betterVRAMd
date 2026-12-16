@@ -10,7 +10,7 @@ Make the built-in Demo Model a GPU-free participant in the real application-owne
 
 ## Implementation
 
-- The Demo Model creates actual `InferenceToolCall` objects from the request's supplied Tool catalogue. It derives required argument values from each function schema, supports deterministic two-call requests, and produces its follow-up answer from the Tool-result message.
+- The Demo Model creates actual `InferenceToolCall` objects from the request's supplied Tool catalogue. It derives required argument values from each function schema, supports deterministic same-round multi-call, multi-round, and controlled-failure scenarios, and produces its follow-up answer from returned Tool-result messages.
 - Demo requests use synthetic request identities and the same stream registration, private catalogue/context snapshots, dispatch function, durable Tool-event recording, and chat Tool loop as queued model requests. The Demo Model itself never calls the inference manager or loads a backend.
 - The Demo catalogue is built for persistent chats even when queue workers are disabled. The Demo request and each follow-up are submitted through the shared stream boundary, not a Demo-only shortcut around Tool orchestration.
 - Added model-turn leases. A lease is acquired before the first queued inference can be claimed, prevents the manager's idle cleanup from sleeping the model between Tool execution and follow-up inference, and is released when the outer chat turn finishes. Normal model cleanup resumes after release.
