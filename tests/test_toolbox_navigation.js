@@ -109,7 +109,7 @@ test("Mock-test is an isolated direct action runner using the trusted invocation
   assert.match(app, /"allow_once"/);
   assert.match(app, /"remember"/);
   assert.match(app, /"deny"/);
-  assert.match(app, /tool\.available === true/);
+  assert.match(app, /tool\?\.available === true/);
   assert.match(app, /process\?\.state === "running"/);
   assert.match(app, /selectedToolboxView === "toolbox-mock-test"\) void refreshToolboxMockTest\(\)/);
   assert.match(server, /if path == "\/v1\/plugins\/actions\/invoke":/);
