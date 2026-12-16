@@ -59,10 +59,10 @@ This is deliberately a navigation and page-shell slice only. It must not attempt
 ### Pre-implementation source audit
 
 - Confirmed the existing sidebar and `#view-tools` structure described above.
-- Confirmed `activateView` currently recognizes `tools-discover`, `tools-registry`, and `tools-manage`; these are legacy subviews and will need a compatibility-preserving transition.
+- Confirmed `activateView` originally recognized `tools-discover`, `tools-registry`, and `tools-manage`; the implementation now routes the three new Toolbox anchors while preserving the legacy DOM separately.
 - Renamed the sidebar group to Toolbox and replaced its visible destinations with Manage, Settings, and Mock-test.
 - Added distinct Manage, Settings, and Mock-test page shells. Manage is the default landing destination.
-- Preserved the legacy catalog form/list DOM IDs and existing plugin refresh/render handlers in a hidden compatibility container; the legacy Manage list remains visible inside the transitional Manage shell.
+- Preserved the legacy catalog form/list DOM IDs and existing plugin refresh/render handlers in a hidden compatibility container. The new Manage shell does not expose the legacy descriptor-management UI as if it were installed-package management.
 - Updated `activateView` to select the three Toolbox shells and update the page title/active navigation state. The existing top-level `tools` view and browser-history mechanism remain unchanged.
 - Updated the chat Configure shortcut label to Open Toolbox.
 - Added `tests/test_toolbox_navigation.js` to cover the visible destinations, page shells/default, legacy DOM compatibility, and route selection.
@@ -70,7 +70,7 @@ This is deliberately a navigation and page-shell slice only. It must not attempt
 
 ### Validation
 
-Implementation committed. User-run focused validation pending:
+Implementation committed. Static source review confirms the three navigation anchors, default Manage route, distinct page shells, hidden legacy DOM compatibility wrapper, and existing `popstate` handler integration. User-run focused validation pending:
 
 ```bash
 node --test tests/test_toolbox_navigation.js
