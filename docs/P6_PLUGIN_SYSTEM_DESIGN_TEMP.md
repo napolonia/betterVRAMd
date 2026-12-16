@@ -1400,3 +1400,14 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Added a focused dispatch regression proving that Demo can invoke the runtime without a saved conversation or approval flow. Slice document: `docs/P6_IMPLEMENTATION_SLICE_55_TEMP.md`.
 - Commits: `a1e8a10` (Demo dispatch path), `57e9cc2` and `b496e1a` (dispatch regression), `034dd02` (Slice 55 documentation). Focused test validation pending.
 - Slice 55 validation reconciliation: the HTTP Demo endpoint regression's old assertion that one durable Tool event must be stored was stale. Demo functional-test mode explicitly bypasses durable event storage, so the test now asserts an empty durable event list while still requiring a completed model/tool/model round-trip and no manager/Sleep activity. Test correction: `0e88ece`; Slice 55 doc reconciliation: `29bb0e3`. Focused rerun pending.
+
+
+**Slice 55 validation:** On 2026-12-16 the user confirmed the real WebUI Demo path now completes structured Tool dispatch, runtime execution, Tool-result handoff, and follow-up answer streaming. The observed API log reached structured dispatch and the UI displayed the Tool result plus the model-generated follow-up. No GPU model request or Sleep occurred. The HTTP regression was reconciled to the intended Demo contract: no durable Tool events and no remembered-approval prerequisite (commit `7e6ac2c`). Focused pytest rerun remains pending.
+
+**Slice 56: New-chat first-turn Tool discovery integration regression**
+
+- Added an HTTP-level regression that mirrors the WebUI New Chat sequence: fetch the installed Tool inventory without a conversation ID, confirm a globally enabled and dependency-ready Tool is available for default selection, create a conversation only when starting the first message, and submit that first message without history-context IDs or pre-existing chat approval state.
+- The regression verifies the Demo model completes the Tool round-trip, while no VRAMDManager inference request, Sleep operation, or durable Demo Tool event is created.
+- The existing browser test covers local pre-conversation deselection overrides; this integration test covers the backend inventory-to-first-turn path.
+- Implementation/test commit: `7c5b3b3`; Demo endpoint assertion reconciliation: `7e6ac2c`.
+- Focused user validation pending. See `docs/P6_IMPLEMENTATION_SLICE_56_TEMP.md`.
