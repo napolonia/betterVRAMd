@@ -262,8 +262,8 @@ class OpenAIChatToolCallStreamAssembler:
             if len(accumulated["arguments"].encode("utf-8")) > 256 * 1024:
                 raise InferenceRequestError("Tool-call arguments exceed the 256 KiB limit.")
 
-    def normalize(self, adapter: OpenAIChatCompletionsAdapter) -> tuple[InferenceToolCall, ...]:
-        raw_calls = [
+    def to_payload(self) -> list[dict[str, Any]]:
+        return [
             {
                 "id": self._calls[index]["id"],
                 "type": self._calls[index]["type"],
@@ -274,4 +274,6 @@ class OpenAIChatToolCallStreamAssembler:
             }
             for index in sorted(self._calls)
         ]
-        return adapter.normalize_calls({"tool_calls": raw_calls})
+
+    def normalize(self, adapter: OpenAIChatCompletionsAdapter) -> tuple[InferenceToolCall, ...]:
+        return adapter.normalize_calls({"tool_calls": self.to_payload()})
