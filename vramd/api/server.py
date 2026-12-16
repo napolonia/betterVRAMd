@@ -824,7 +824,7 @@ class BetterVRAMdAPI:
         # Executable continuation state is intentionally ephemeral and never
         # persisted alongside conversation or approval records.
         self._chat_continuations = ChatContinuationStore()
-        self._chat_continuation_bindings: dict[tuple[str, str], tuple[float, str]] = {}
+        self._chat_continuation_bindings: dict[tuple[str, str], tuple[float, str, str | None]] = {}
         self._chat_continuation_bindings_lock = threading.RLock()
         self._lifecycle_lock = threading.RLock()
         self._model_load_progress_lock = threading.Lock()
@@ -1481,6 +1481,8 @@ class BetterVRAMdAPI:
         write_submitted: Any,
         submit_followup: Any = None,
         continuation_state: dict[str, Any] | None = None,
+        awake_hold_id: str | None = None,
+        awake_hold_state: dict[str, bool] | None = None,
     ) -> tuple[Any, list[dict[str, Any]], str | None, dict[str, int | None], float]:
         """Run bounded model/Tool rounds inside one streamed chat response."""
         limits = (
@@ -1687,6 +1689,7 @@ class BetterVRAMdAPI:
                     continuation_snapshot = {
                         "version": 1,
                         "conversation_id": conversation_id,
+                        "awake_hold_id": awake_hold_id,
                         "approval_request_id": approval_id,
                         "tool_event_id": event_id,
                         "pending_tool_call_id": pending_outcome.get("tool_call_id"),
@@ -1723,8 +1726,10 @@ class BetterVRAMdAPI:
                         )
                         try:
                             self._bind_chat_continuation(
-                                approval_id, event_id, handle
+                                approval_id, event_id, handle, awake_hold_id=awake_hold_id
                             )
+                            if awake_hold_state is not None and awake_hold_id is not None:
+                                awake_hold_state["transferred"] = True
                         except Exception:
                             self._chat_continuations.discard(handle)
                             raise
@@ -2082,30 +2087,45 @@ class BetterVRAMdAPI:
         snapshot["resumed_tool_outcomes"] = resumed_outcomes
         return snapshot
 
+    def _release_model_awake_hold(self, hold_id: str | None) -> None:
+        release = getattr(self.manager, "release_model_awake_hold", None)
+        if isinstance(hold_id, str) and hold_id and callable(release):
+            try:
+                release(hold_id)
+            except Exception:
+                logger.exception("Could not release chat Tool model awake hold")
+
     def _bind_chat_continuation(
-        self, request_id: str, tool_event_id: str, handle: str
+        self,
+        request_id: str,
+        tool_event_id: str,
+        handle: str,
+        *,
+        awake_hold_id: str | None = None,
     ) -> None:
-        """Bind an opaque continuation to one exact approval/event pair."""
+        """Bind an opaque continuation and its residency lease to one approval/event pair."""
         if not request_id or not tool_event_id or not handle:
             raise ValueError("A complete approval continuation identity is required.")
         now = self._chat_continuations._clock()
         with self._chat_continuation_bindings_lock:
             expired = [
-                key for key, (expires_at, _handle)
+                key for key, (expires_at, _handle, _hold_id)
                 in self._chat_continuation_bindings.items()
                 if expires_at <= now
             ]
             for key in expired:
-                _expires_at, stale_handle = self._chat_continuation_bindings.pop(key)
+                _expires_at, stale_handle, stale_hold_id = self._chat_continuation_bindings.pop(key)
                 self._chat_continuations.discard(stale_handle)
+                self._release_model_awake_hold(stale_hold_id)
             key = (request_id, tool_event_id)
             previous = self._chat_continuation_bindings.pop(key, None)
             if previous is not None:
                 self._chat_continuations.discard(previous[1])
+                self._release_model_awake_hold(previous[2])
             if len(self._chat_continuation_bindings) >= 128:
                 raise RuntimeError("Too many pending approval continuations.")
             self._chat_continuation_bindings[key] = (
-                now + 300.0, handle
+                now + 300.0, handle, awake_hold_id
             )
 
     def _take_chat_continuation(
@@ -2115,13 +2135,14 @@ class BetterVRAMdAPI:
         now = self._chat_continuations._clock()
         with self._chat_continuation_bindings_lock:
             expired = [
-                key for key, (expires_at, _handle)
+                key for key, (expires_at, _handle, _hold_id)
                 in self._chat_continuation_bindings.items()
                 if expires_at <= now
             ]
             for key in expired:
-                _expires_at, stale_handle = self._chat_continuation_bindings.pop(key)
+                _expires_at, stale_handle, stale_hold_id = self._chat_continuation_bindings.pop(key)
                 self._chat_continuations.discard(stale_handle)
+                self._release_model_awake_hold(stale_hold_id)
             entry = self._chat_continuation_bindings.pop(
                 (request_id, tool_event_id), None
             )
@@ -2136,6 +2157,7 @@ class BetterVRAMdAPI:
             )
         if entry is not None:
             self._chat_continuations.discard(entry[1])
+            self._release_model_awake_hold(entry[2])
 
     def _read_api_token(self) -> str | None:
         if not self.config.api_authentication:
@@ -2772,6 +2794,8 @@ class BetterVRAMdAPI:
                 continuation_snapshot = None
                 original_user_message = None
                 original_context = None
+                awake_hold_id = None
+                awake_hold_transferred = False
                 if continuation_handle is not None:
                     if (
                         path != "/v1/chat/completions"
@@ -2785,6 +2809,9 @@ class BetterVRAMdAPI:
                         continuation_snapshot = owner.claim_chat_continuation(
                             continuation_handle, continuation_conversation_id
                         )
+                        awake_hold_id = continuation_snapshot.get("awake_hold_id")
+                        if not isinstance(awake_hold_id, str) or not awake_hold_id:
+                            awake_hold_id = None
                     except ChatContinuationError as exc:
                         raise ApiRequestError(
                             409, "This chat continuation is invalid, expired, or already used.",
@@ -3203,6 +3230,17 @@ class BetterVRAMdAPI:
                         )
                         if tool_catalog.definitions:
                             options["tools"] = list(tool_catalog.definitions)
+                if (
+                    awake_hold_id is None
+                    and tool_catalog is not None
+                    and tool_catalog.definitions
+                ):
+                    acquire_hold = getattr(owner.manager, "acquire_model_awake_hold", None)
+                    if callable(acquire_hold):
+                        awake_hold_id = acquire_hold(
+                            response_model, f"chat-tool-{uuid.uuid4().hex}",
+                            ttl_seconds=300.0,
+                        )
                 self.send_response(200)
                 self.send_header("X-Request-ID", self._request_id)
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -3296,6 +3334,7 @@ class BetterVRAMdAPI:
                         "request_id": str(request_id),
                     })
 
+                awake_hold_state = {"transferred": False}
                 if is_chat:
                     first_choice = {
                         "index": 0,
@@ -3583,7 +3622,10 @@ class BetterVRAMdAPI:
                                 else None
                             ),
                             continuation_state=continuation_snapshot,
+                            awake_hold_id=awake_hold_id,
+                            awake_hold_state=awake_hold_state,
                         )
+                        awake_hold_transferred = awake_hold_state.get("transferred") is True
                     tool_dispatch_results = [
                         item
                         for round_item in tool_rounds
@@ -3785,6 +3827,8 @@ class BetterVRAMdAPI:
                         except OSError:
                             disconnect()
                     cleanup_image_directory()
+                    if not awake_hold_transferred:
+                        owner._release_model_awake_hold(awake_hold_id)
 
             def _serve_attachment(self, path: str) -> None:
                 parts = path.split("/")
