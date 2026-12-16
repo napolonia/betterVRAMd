@@ -69,6 +69,21 @@ def test_model_list_distinguishes_unsupported_and_unknown_tool_calling(tmp_path)
     assert model["tool_capabilities"]["supports_tool_calls"] is None
 
 
+def test_model_list_marks_parser_only_tool_support_as_limited(tmp_path):
+    manager = make_manager(tmp_path)
+    manager._refresh_tool_capabilities("demo", SimpleNamespace(
+        get_tool_capabilities=lambda: {
+            "supports_tools": False,
+            "supports_tool_calls": True,
+            "supports_parallel_tool_calls": False,
+            "chat_template_available": True,
+            "chat_template_tool_use_available": False,
+        }
+    ))
+    model = manager.list_models()[0]
+    assert model["tool_calling_status"] == "limited"
+
+
 def test_model_list_keeps_tool_calling_unknown_without_a_probe(tmp_path):
     manager = make_manager(tmp_path)
     model = manager.list_models()[0]
