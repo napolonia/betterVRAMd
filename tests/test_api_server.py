@@ -4081,6 +4081,68 @@ def test_plugin_action_dispatch_checks_tool_availability_before_approval(api_ser
     assert authorization.called is False
 
 
+def test_direct_plugin_action_endpoint_uses_trusted_chat_dispatch(tmp_path):
+    manager = FakeManager()
+    manager.conversation_database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = manager.conversation_database.create_conversation("Mock-test")
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    calls = []
+
+    def invoke(plugin_id, component_id, action_id, arguments, context):
+        calls.append((plugin_id, component_id, action_id, arguments, context))
+        return {
+            "ok": True,
+            "result": {"message": arguments["message"]},
+            "tool_event_id": "a" * 32,
+        }
+
+    api.invoke_plugin_action = invoke
+    api.start()
+    host, port = api.address
+    try:
+        status, payload = request_json(
+            f"http://{host}:{port}/v1/plugins/actions/invoke",
+            method="POST",
+            payload={
+                "conversation_id": conversation["id"],
+                "plugin_id": "mock-test-tool",
+                "component_id": "test_tool",
+                "action_id": "echo",
+                "arguments": {"message": "direct invocation"},
+            },
+        )
+        assert status == 200
+        assert payload["data"]["ok"] is True
+        assert payload["data"]["result"] == {"message": "direct invocation"}
+        assert len(calls) == 1
+        plugin_id, component_id, action_id, arguments, context = calls[0]
+        assert (plugin_id, component_id, action_id) == (
+            "mock-test-tool", "test_tool", "echo"
+        )
+        assert arguments == {"message": "direct invocation"}
+        assert context.scope_type == "chat"
+        assert context.scope_id == conversation["id"]
+        assert context.tools_enabled is True
+        assert context.tool_active is True
+
+        invalid_status, invalid = request_json(
+            f"http://{host}:{port}/v1/plugins/actions/invoke",
+            method="POST",
+            payload={
+                "conversation_id": conversation["id"],
+                "plugin_id": "mock-test-tool",
+                "component_id": "test_tool",
+                "action_id": "echo",
+                "arguments": [],
+            },
+        )
+        assert invalid_status == 400
+        assert "invalid fields" in invalid["error"]["message"]
+        assert len(calls) == 1
+    finally:
+        api.stop()
+
+
 def test_api_start_marks_incomplete_tool_events_interrupted(tmp_path):
     manager = FakeManager()
     manager.conversation_database = ConversationDatabase(tmp_path / "conversations.sqlite3")
