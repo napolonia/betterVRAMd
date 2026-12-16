@@ -4674,8 +4674,8 @@
       if (requestId) node.dataset.requestId = requestId;
       if (anchorNode?.isConnected && anchorNode.parentElement === area) {
         let anchor = anchorNode;
-        for (let sibling = anchor.nextElementSibling; sibling?.classList.contains("chat-tool-activity")
-          && sibling.dataset.requestId === requestId; sibling = anchor.nextElementSibling) {
+        for (let sibling = anchor.nextElementSibling; sibling?.classList.contains("chat-tool-activity");
+          sibling = anchor.nextElementSibling) {
           anchor = sibling;
         }
         anchor.after(node);
