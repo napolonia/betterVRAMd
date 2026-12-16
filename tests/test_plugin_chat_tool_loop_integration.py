@@ -1041,3 +1041,85 @@ def test_demo_tool_round_trip_through_real_chat_stream_endpoint(mock_tool_chat):
     assert len(saved["tool_events"]) == 1
     assert saved["tool_events"][0]["action_id"] == "echo"
     assert saved["tool_events"][0]["status"] == "completed"
+
+
+def test_new_chat_discovers_global_tools_before_first_message_and_completes_demo_round_trip(
+    mock_tool_chat,
+):
+    api, manager, _existing_conversation = mock_tool_chat
+    api.start()
+    host, port = api.address
+    base_url = f"http://{host}:{port}"
+    try:
+        # The New Chat selector loads its inventory before a conversation ID
+        # exists. Globally enabled, dependency-ready Tools are selected by default.
+        inventory_request = urllib.request.Request(
+            f"{base_url}/v1/plugins/tools",
+            method="GET",
+        )
+        with urllib.request.urlopen(inventory_request, timeout=10) as response:
+            inventory = json.loads(response.read().decode("utf-8"))
+        tool = next(
+            item for item in inventory["data"]
+            if item.get("plugin_id") == "mock-test-tool"
+            and item.get("component_id") == "test_tool"
+        )
+        assert tool["global_enabled"] is True
+        assert tool["dependencies_ready"] is True
+        assert tool["available"] is True
+
+        # Match the WebUI first-message flow: create the chat only after the
+        # user starts a New Chat, then submit its first message without any
+        # history-context IDs or pre-existing chat approval state.
+        create_request = urllib.request.Request(
+            f"{base_url}/v1/conversations",
+            data=json.dumps({"title": "New Chat first Tool turn", "pinned": True}).encode("utf-8"),
+            method="POST",
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(create_request, timeout=10) as response:
+            conversation = json.loads(response.read().decode("utf-8"))["data"]
+        conversation_id = conversation["id"]
+
+        content = "Use the Echo Tool and say hello."
+        chat_request = urllib.request.Request(
+            f"{base_url}/v1/chat/completions",
+            data=json.dumps({
+                "model": "bettervramd-demo",
+                "messages": [{"role": "user", "content": content}],
+                "conversation_id": conversation_id,
+                "client_message_id": "slice-56-new-chat-first-turn",
+                "conversation_content": content,
+                "stream": True,
+            }).encode("utf-8"),
+            method="POST",
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(chat_request, timeout=10) as response:
+            body = response.read().decode("utf-8")
+    finally:
+        api.stop()
+
+    chunks = [
+        json.loads(line[6:])
+        for line in body.splitlines()
+        if line.startswith("data: {")
+    ]
+    content_text = "".join(
+        choice.get("delta", {}).get("content", "")
+        for chunk in chunks
+        for choice in chunk.get("choices", [])
+    )
+    assert "completed the Tool round-trip" in content_text
+    assert "hello" in content_text
+    assert any(
+        chunk.get("object") == "bettervramd.request"
+        and chunk.get("type") == "submitted"
+        and str(chunk.get("request_id", "")).isdigit()
+        and int(chunk["request_id"]) >= 1_000_000_000
+        for chunk in chunks
+    )
+    assert manager.requests == []
+    assert manager.sleep_calls == []
+    saved = manager.conversation_database.get_conversation(conversation_id)
+    assert saved["tool_events"] == []
