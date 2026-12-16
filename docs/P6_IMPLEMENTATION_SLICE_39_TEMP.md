@@ -173,3 +173,11 @@ Pixel-level layouts and detailed visual states are explicitly open in the main d
 - Extended the deterministic fake manager to return an ordinary final answer when the request contains no Tool definitions.
 - Added an integrated no-selected-Tools scenario through `_run_queued_stream` and `_run_chat_tool_loop`. It asserts one model request, no Tool rounds/events, no Tool definitions, no Sleep/Wake, and no mock runtime invocation.
 - **Validation pending:** user should run the focused integration file; this test has not yet been executed.
+
+
+### 2026-12-16: Corrected no-Tool integration expectation
+
+- User ran the expanded integration file: **4 passed, 1 failed**. The only failure was the new test expecting `_run_chat_tool_loop` to return status `completed` for a response with no Tool calls.
+- Source inspection confirms the loop intentionally initializes `loop_status` to `None` and only assigns a status when Tool orchestration actually occurs. Ordinary completion remains owned by the normal chat response path.
+- Corrected the test to assert `status is None`; no production behavior was changed.
+- **Validation pending:** rerun the integration file after commit `6a29a0a`.
