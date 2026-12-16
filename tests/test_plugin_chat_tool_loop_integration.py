@@ -96,34 +96,35 @@ class DeterministicFakeModelManager:
                         ),
                     ),
                 )
-            elif len(outcomes) == 1:
-                outcome = outcomes[0]
-                if outcome["status"] == "completed":
-                    text = (
-                        "The mock Tool returned: "
-                        + outcome["result"]["message"]
-                    )
-                else:
-                    text = (
-                        "The mock Tool failed safely with code "
-                        + outcome["error"]["code"]
-                        + "."
-                    )
             else:
-                text = "Batch results: " + "; ".join(
-                    (
-                        f"{outcome['status']}:{outcome['result']['message']}"
-                        if outcome["status"] == "completed"
-                        else f"{outcome['status']}:{outcome['error']['code']}"
+                if len(outcomes) == 1:
+                    outcome = outcomes[0]
+                    if outcome["status"] == "completed":
+                        text = (
+                            "The mock Tool returned: "
+                            + outcome["result"]["message"]
+                        )
+                    else:
+                        text = (
+                            "The mock Tool failed safely with code "
+                            + outcome["error"]["code"]
+                            + "."
+                        )
+                else:
+                    text = "Batch results: " + "; ".join(
+                        (
+                            f"{outcome['status']}:{outcome['result']['message']}"
+                            if outcome["status"] == "completed"
+                            else f"{outcome['status']}:{outcome['error']['code']}"
+                        )
+                        for outcome in outcomes
                     )
-                    for outcome in outcomes
+                result = InferenceResult(
+                    text=text,
+                    prompt_tokens=7,
+                    completion_tokens=5,
+                    finish_reason="stop",
                 )
-            result = InferenceResult(
-                text=text,
-                prompt_tokens=7,
-                completion_tokens=5,
-                finish_reason="stop",
-            )
         else:
             definitions = kwargs.get("tools") or ()
             if not definitions:
