@@ -75,3 +75,16 @@ test("Toolbox submenu entries show one dedicated section at a time", () => {
   assert.match(api, /owner\.invoke_plugin_action\(/);
   assert.match(app, /"tools-install": "Install plugin",[\s\S]*?"tools-installed": "Installed plugins",[\s\S]*?"tools-availability": "Tool availability"/);
 });
+
+
+test("unsaved chats can draft Tool activation and persist it on first save", () => {
+  assert.match(app, /const pluginChatDraftSelections = new Set\(\)/);
+  assert.match(app, /Selections are kept as a draft and saved to this conversation when it is first created/);
+  assert.match(app, /pluginChatDraftSelections\.add\(draftKey\)/);
+  assert.match(app, /pluginChatDraftSelections\.delete\(draftKey\)/);
+  assert.match(app, /async function persistDraftChatToolSelections\(conversationId\)/);
+  assert.match(app, /await persistDraftChatToolSelections\(activeConversationId\)/);
+  assert.match(app, /conversation_id:conversationId,[\s\S]*?active:true/);
+  assert.match(app, /await refreshChatTools\(\);/);
+  assert.doesNotMatch(app, /Save this conversation before activating Tools/);
+});
