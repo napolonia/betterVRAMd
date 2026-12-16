@@ -112,6 +112,7 @@ def _manager_for_parallel_test():
     manager._synchronous_execution = False
     manager._synchronous_request_id = None
     manager._active_model_abort_reason = None
+    manager._model_turn_leases = {}
     manager.scheduler = InferenceScheduler(config)
     manager.lifecycle = lifecycle
     manager.model_registry = SimpleNamespace(
@@ -329,3 +330,24 @@ def test_keyboard_interrupt_terminalizes_request_after_worker_cleanup():
     assert manager._active_inference_model is None
     assert manager._inference_transition is False
 
+
+
+def test_model_turn_lease_keeps_worker_awake_between_tool_rounds():
+    manager, lifecycle, _backend = _manager_for_parallel_test()
+    manager.acquire_model_turn_lease("alpha")
+    request = manager.submit_request(model_name="alpha", prompt="initial Tool call")
+
+    completed = manager.execute_next()
+
+    assert completed.request_id == request.request_id
+    assert lifecycle.active_model == "alpha"
+    assert lifecycle.sleep_calls == 0
+    assert manager.execute_next() is None
+    assert lifecycle.sleep_calls == 0
+    assert manager._model_turn_leases == {"alpha": 1}
+
+    manager.release_model_turn_lease("alpha")
+
+    assert lifecycle.sleep_calls == 1
+    assert lifecycle.sleeping is True
+    assert manager._active_inference_model is None
