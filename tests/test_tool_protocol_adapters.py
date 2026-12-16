@@ -8,6 +8,7 @@ from vramd.inference.tool_adapters import (
     OpenAIChatToolCallStreamAssembler,
     ToolProtocolAdapterRegistry,
     ToolProtocolCapability,
+    create_default_tool_protocol_registry,
 )
 
 
@@ -282,3 +283,15 @@ def test_openai_adapter_rejects_missing_duplicate_or_unsolicited_results():
             {"tool_call_id": "call-1", "content": "{}"},
             {"tool_call_id": "call-1", "content": "{}"},
         ])
+
+
+
+def test_default_registry_selects_production_adapter_from_verified_template_capability():
+    registry = create_default_tool_protocol_registry()
+    adapter = registry.select(ToolProtocolCapability(
+        backend_id="llama.cpp",
+        protocol_id="openai_chat_completions_v1",
+        template_id="sha256:active-template",
+    ))
+    assert isinstance(adapter, OpenAIChatCompletionsAdapter)
+    assert registry.protocol_ids() == ("openai_chat_completions_v1",)
