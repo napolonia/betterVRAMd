@@ -486,7 +486,6 @@ def test_backend_reads_model_agnostic_tool_capabilities_from_props(backend):
         "supports_parallel_tool_calls": False,
         "chat_template_available": True,
         "chat_template_tool_use_available": True,
-            "tool_call_protocol": None,
         "tool_call_protocol": None,
     }
     backend._request.assert_called_once_with("props", {})
@@ -506,7 +505,6 @@ def test_backend_reports_unknown_tool_capabilities_without_guessing(backend):
         "supports_parallel_tool_calls": None,
         "chat_template_available": None,
         "chat_template_tool_use_available": None,
-            "tool_call_protocol": None,
         "tool_call_protocol": None,
     }
 
@@ -523,7 +521,6 @@ def test_backend_reports_template_presence_when_capability_map_is_missing(backen
         "supports_parallel_tool_calls": None,
         "chat_template_available": True,
         "chat_template_tool_use_available": None,
-            "tool_call_protocol": None,
         "tool_call_protocol": None,
     }
 
@@ -541,7 +538,6 @@ def test_backend_preserves_explicit_null_tool_metadata_as_unknown(backend):
         "supports_parallel_tool_calls": None,
         "chat_template_available": None,
         "chat_template_tool_use_available": None,
-            "tool_call_protocol": None,
         "tool_call_protocol": None,
     }
 
