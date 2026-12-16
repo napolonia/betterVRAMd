@@ -14,6 +14,7 @@ from scripts.install_mock_test_tool import build_package
 from vramd.api.server import BetterVRAMdAPI
 from vramd.db import ConversationDatabase
 from vramd.inference.base import InferenceResult, InferenceToolCall
+from vramd.plugins.chat_continuations import ChatContinuationError
 from vramd.plugins.action_authorization import (
     ActionApprovalStore,
     ActionAuthorizationError,
@@ -382,6 +383,12 @@ def test_approval_pauses_then_resumes_the_same_fake_model_turn(mock_tool_chat):
         approval["continuation_handle"], conversation_id
     )
     assert continuation["resumed_tool_outcomes"][0]["status"] == "completed"
+    # The opaque continuation is single-use, even when the approval event
+    # itself remains durably completed.
+    with pytest.raises(ChatContinuationError):
+        api.claim_chat_continuation(
+            approval["continuation_handle"], conversation_id
+        )
 
     resumed_context = dict(continuation["conversation_context"])
     resumed_context["base_message_count"] = continuation["base_message_count"]
