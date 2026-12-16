@@ -20,7 +20,7 @@ def _call(call_id="call-1", name="tool_lookup"):
     return InferenceToolCall(id=call_id, name=name, arguments={"query": "hello"})
 
 
-def _run_loop(api, initial, *, dispatch, followup_results):
+def _run_loop(api, initial, *, dispatch, followup_results, conversation_context=None):
     active = {"request_id": 81}
     submissions = []
     catalogs = iter(_Catalog(f"tool_round_{index}") for index in range(1, 8))
@@ -40,7 +40,7 @@ def _run_loop(api, initial, *, dispatch, followup_results):
         model_name="test-model",
         options={"temperature": 0.2, "tools": [{"stale": True}]},
         priority=0,
-        conversation_context={"conversation_id": "chat-123"},
+        conversation_context=conversation_context or {"conversation_id": "chat-123"},
         on_request_started=lambda request_id: active.update(request_id=request_id),
         get_request_id=lambda: active["request_id"],
         on_event=lambda *_args: None,
@@ -88,6 +88,43 @@ def test_tool_result_is_returned_to_model_before_final_answer():
     assert '"value":42' in messages[-1]["content"]
     assert submissions[0]["tool_catalog"].definitions[0]["function"]["name"] == "tool_round_1"
     assert "tools" not in submissions[0]["options"]
+
+
+def test_completed_tool_protocol_is_persisted_for_later_turns():
+    initial = InferenceResult(text="", tool_calls=(_call(),))
+    final = InferenceResult(text="The answer is 42.")
+    saved = []
+
+    class Database:
+        def update_message_tool_protocol_messages(self, conversation_id, client_message_id, messages):
+            saved.append((conversation_id, client_message_id, messages))
+
+    api = _api()
+    api.manager = SimpleNamespace(conversation_database=Database())
+    context = {
+        "conversation_id": "chat-123",
+        "current_client_message_id": "client-turn-1",
+        "base_message_count": 1,
+    }
+    result, _submissions = _run_loop(
+        api,
+        initial,
+        dispatch=lambda _request_id, calls: [{
+            "tool_call_id": calls[0].id,
+            "status": "completed",
+            "result": {"value": 42},
+        }],
+        followup_results=[final],
+        conversation_context=context,
+    )
+
+    assert result[2] == "completed"
+    assert len(saved) == 1
+    assert saved[0][0:2] == ("chat-123", "client-turn-1")
+    assert saved[0][2][0]["role"] == "assistant"
+    assert saved[0][2][0]["tool_calls"][0]["id"] == "call-1"
+    assert saved[0][2][1]["role"] == "tool"
+    assert saved[0][2][1]["tool_call_id"] == "call-1"
 
 
 def test_approval_pauses_without_followup_inference():
