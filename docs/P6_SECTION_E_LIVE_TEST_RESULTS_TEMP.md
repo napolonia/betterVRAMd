@@ -379,3 +379,62 @@ This is the actual planned Phase 3 attempt. It supersedes the earlier preflight-
 - Evidence: Request 895203033481216; Worker turn turn-703UyvjEpXecs7TAHlKFI4K_; log trace stages manager_to_worker and backend_to_llama_ipc include both Tools; worker_final has ordinary assistant content; request result tool_calls=[].
 - Suspected boundary: Model selection/formatting of native Tool calls given the conversation history and available Tool catalog. No root cause established.
 - Status: Open. Live campaign stopped at the Phase 3 plan stop condition.
+
+
+## Phase 2 preparation: environment and GGUF template inspection (2026-12-17)
+
+This was a read-only preparation pass. **No model was loaded and no inference was submitted.** It does not count as a Phase 2 model attempt or pass.
+
+### Checkout and runtime preflight
+
+- Remote branch head observed with `git ls-remote`: `9497f0a545ad32d0c8f2010949fbd2c90ce450c4`.
+- Local WSL checkout: branch `vmm-sleep-wake`, HEAD `72d06d74dfff56d7229b5daef1ab6a776b92464b`; its local `origin/vmm-sleep-wake` tracking ref was also still at `72d06d74`.
+- The local plan/results files therefore predate the current remote branch documents. The current remote plan and results at `9497f0a` were used as the authoritative documents for this preparation pass. The local working tree has a pre-existing `M config/default.toml` change; it was preserved. No pull, reset, checkout, or code edit was performed.
+- Runtime versions in WSL: Python 3.14.4; Node v22.22.1.
+- GPU baseline: NVIDIA GeForce GTX 1050, 4096 MiB total, 50 MiB used / 3958 MiB free, driver 551.86.
+- Model files exist:
+  - Qwen Instruct: `/home/hramos/models-tmp/qwen2.5-0.5b-instruct-q4_k_m.gguf` (491,400,032 bytes).
+  - Qwen Coder: `/home/hramos/models-tmp/qwen2.5-coder-3b-instruct-q4_k_m.gguf` (2,104,932,800 bytes).
+- Effective user override (selected non-secret values): `api_enabled=true`, `debug=true`, `context_size=2048`, `gpu_offload=auto`, `allow_gpu_overcommit=false`. The tracked `config/default.toml` local modification was not changed.
+- At initial preflight the API, llama-server, plugin host, and mock fixture were not running. The application log showed a clean prior manager shutdown at 19:00:55.
+- Read-only database inventory found 4 completed and 1 failed durable Tool events; no pending event status was present. The approval database contained its permission table only.
+- The API was briefly started using the documented command to capture its baseline, but this was the stale local checkout (`72d06d74`). Startup reported four registered models, no active/awake workers, and an empty queue. `mock-test-tool` v1.0.0 was installed; plugin runtime reported enabled/available, but its runtime plugin map was empty (no running fixture). No conversation-specific fixture availability or fixture action was tested.
+- After discovering the local/remote branch mismatch, the API was stopped with SIGTERM. A subsequent health check failed to connect and no model/Worker/plugin-host process remained. This avoided running acceptance inference against stale application code.
+
+### GGUF chat-template metadata
+
+Metadata was read directly from each GGUF with the llama.cpp `gguf` Python reader. These are file metadata observations, not proof of the template selected by a running Worker.
+
+| Model | GGUF `general.name` | Architecture | Template length | Template SHA-256 |
+| --- | --- | --- | ---: | --- |
+| Qwen Instruct | `qwen2.5-0.5b-instruct` | `qwen2` | 2509 | `d5495a1e5db0611132a97e46a65dbb64a642a499421228b9c8b93229097fa9a4` |
+| Qwen Coder | `Qwen2.5 Coder 3B Instruct AWQ` | `qwen2` | 2507 | `cd8e9439f0570856fd70470bf8889ebd8b5d1107207f67a5efb46e342330527f` |
+
+Both GGUF templates contain an `if tools` branch, render tool definitions inside `<tools>...</tools>`, specify native call output inside `<tool_call>...</tool_call>`, and include a `<tool_response>` representation. The templates are very similar but are not byte-identical (different lengths and hashes). Both report tokenizer model `gpt2` and `tokenizer.ggml.add_bos_token=false`.
+
+### llama.cpp runtime/template configuration inspection
+
+- llama.cpp checkout: branch `bettervramd-vmm`, commit `07ebd6ce68dcebf4a06d3146b7d10243ed75c33f`.
+- Executable reports `1.1.0-dev (build 466, commit 07ebd6ce6)`.
+- The current remote application source at `9497f0a` builds the worker command with `--jinja` and does not pass `--chat-template` or `--chat-template-file`.
+- The matching `llama-server --help` states that the default chat template is taken from model metadata and Jinja is enabled by default; the executable also exposes `/props` metadata through the application backend.
+- **Actual runtime-selected template remains NOT VERIFIED.** No Worker was started, so no live `/props` response or model-load log established the selected template for either model. Do not treat the GGUF metadata plus launch arguments as a runtime selection observation.
+
+### Additional deferred Sleep-warning observation
+
+The existing application log contains another occurrence at 19:00:46:
+
+```text
+2026-12-17 19:00:46 INFO vramd.inference.llama_cpp: Worker confirmed SLEEP 2.0
+2026-12-17 19:00:46 INFO vramd.worker.process: Worker state changed to sleeping; llama.cpp process retained
+2026-12-17 19:00:46 WARNING vramd.core.manager: Could not sleep model qwen2.5-0.5b-instruct-q4_k_m after its Tool turn lease ended
+```
+
+This is consistent with the previously deferred discrepancy (recorded at 18:31:52): Worker confirmation says sleeping while Manager reports Sleep failure. It remains deferred and was not investigated during this phase.
+
+### Phase 2 disposition
+
+- Status: **PREPARATION BLOCKED; NO INFERENCE RUN**.
+- Reason: the local application checkout is behind the current remote `vmm-sleep-wake` branch by the observed commit refs, and its local plan/results files are stale relative to the revised documents. Running Phase 2 now would test the wrong application revision.
+- Phase 1 remains incomplete: the fixture is installed, but its runtime was not running during this preflight; chat-specific availability, Echo, and controlled-failure actions remain unverified.
+- Next action: update the local `vmm-sleep-wake` checkout to the current remote branch while preserving the local `config/default.toml` change. Then repeat the no-inference Phase 0/Phase 1 fixture preflight and complete the live Worker template inspection before Prompt A. Do not proceed to Phase 3.
