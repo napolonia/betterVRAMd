@@ -4714,6 +4714,53 @@
     } else {
       area.appendChild(node);
     }
+    if (
+      state !== "running"
+      && typeof activity.tool_event_id === "string"
+      && activity.tool_event_id
+    ) {
+      void refreshLiveToolEventFromConversation(
+        area,
+        conversationId,
+        activity.tool_event_id,
+        approvalRequest,
+      );
+    }
+  }
+
+  async function refreshLiveToolEventFromConversation(area, conversationId, eventId, approvalRequest = null) {
+    if (
+      !area || !conversationId || !eventId
+      || activeConversationId !== conversationId
+    ) return;
+    try {
+      const response = await api(
+        "/v1/conversations/" + encodeURIComponent(conversationId)
+      );
+      if (activeConversationId !== conversationId || !area.isConnected) return;
+      const event = (response.data?.tool_events || []).find(
+        (item) => item?.id === eventId
+      );
+      if (!event) return;
+      const approvalRequests = new Map();
+      if (
+        event.status === "awaiting_approval"
+        && typeof approvalRequest?.request_id === "string"
+      ) {
+        approvalRequests.set(eventId, {
+          ...approvalRequest,
+          tool_event_id: eventId,
+        });
+      }
+      renderConversationToolEvents(area, [event], {
+        approvalRequests,
+        onDecision: (approval) => handleToolApprovalDecision(conversationId, approval),
+        readOnly: approvalRequests.size === 0,
+        onlyEventIds: new Set([eventId]),
+      });
+    } catch {
+      // Keep the live activity card if the persisted event cannot be refreshed.
+    }
   }
 
   function renderConversationToolEvents(area, events, {
