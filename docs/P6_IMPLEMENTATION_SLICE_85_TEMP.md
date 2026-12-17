@@ -1,6 +1,6 @@
 # P6 Implementation Slice 85: Worker-Owned Wake at Turn Dispatch
 
-**Status:** Implemented; focused user validation pending.  
+**Status:** Implemented and user-validated.  
 **Branch:** `vmm-sleep-wake`
 
 ## Scope
@@ -24,7 +24,7 @@ Added to `tests/test_worker_turn_dispatch.py`:
 
 ## User validation
 
-Pending. Suggested targeted commands:
+Passed: **5 tests** in `tests/test_worker_turn_dispatch.py`, **65 tests** in the focused Sleep/Wake lifecycle selection, and `compileall` completed without errors. The commands used were:
 
 ```bash
 {
