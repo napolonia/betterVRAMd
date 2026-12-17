@@ -1,6 +1,6 @@
 # P6 Section E: Live-model acceptance test plan
 
-**Status:** Revised Phase 9 executed (PASS: historical Tool events and assistant messages restored once, with terminal cards and no re-execution); Phase 10 is next. Phases 5–9 evidence is recorded in the results file. CPU-only session policy remains active in the current API process.
+**Status:** Phase 10 complete; revised live campaign closed. Final real-model acceptance is NOT COMPLETE because Phase 5 and Phase 6 failed their required Tool-selection/reporting outcomes, and targeted automated boundary review remains unrun. All observed results and cleanup state are recorded in the results file.
 **Branch:** `vmm-sleep-wake`  
 **Architecture reference:** `docs/P6_ARCHITECTURE_ADDENDUM_TEMP.md` Section E  
 **Results record:** `docs/P6_SECTION_E_LIVE_TEST_RESULTS_TEMP.md`  
