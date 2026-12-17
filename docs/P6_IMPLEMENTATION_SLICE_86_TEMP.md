@@ -1,6 +1,6 @@
 # P6 Implementation Slice 86: Scheduler-Directed Sleep at Worker
 
-**Status:** Implemented; focused user validation pending.  
+**Status:** Implemented and user-validated.  
 **Branch:** `vmm-sleep-wake`
 
 ## Scope
@@ -25,7 +25,7 @@ Updated `tests/test_manager_parallel_inference.py`:
 
 ## User validation
 
-Pending. Suggested targeted commands:
+Passed: `tests/test_manager_parallel_inference.py` **14 passed**. Suggested additional targeted verification (if not already run):
 
 ```bash
 {
