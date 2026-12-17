@@ -218,12 +218,12 @@ Tick each item only when the implementation and its focused verification are com
 
 - [x] Ensure Manager submits messages to Scheduler rather than orchestrating individual inference rounds. Manager submission remains queue-only; Slice 81 routes the API queue consumer through the Scheduler dispatch entry point. Focused user validation passed: 29 Scheduler/Manager tests and 2 API queue-worker regression tests (31 total).
 - [ ] Ensure Scheduler selects the Worker for the target model and dispatches the message. Slice 82 adds Scheduler-side Worker resolution and passes the selected Worker into native model-turn dispatch; user-validated with 32 focused tests passing. Manager still owns model preparation and Wake coordination.
-- [ ] Provide Scheduler with an unambiguous logical-turn completion signal from Worker. Slice 83 adds a Scheduler-validated terminal report carrying the exact turn ID and final assistant response; focused validation pending.
+- [x] Provide Scheduler with an unambiguous logical-turn completion signal from Worker. Slice 83 adds a Scheduler-validated terminal report carrying the exact turn ID and final assistant response; user-validated with 34 focused tests passing.
 - [ ] Do not report completion when inference merely yields a Tool call.
 - [ ] Do not report completion while approval is pending or a Tool is executing.
-- [ ] After logical-turn completion, have Scheduler inspect the queue.
-- [ ] If the queue contains work, dispatch the next message without an unnecessary Sleep/Wake cycle.
-- [ ] If the queue is empty, have Scheduler request Worker Sleep.
+- [ ] After logical-turn completion, have Scheduler inspect the queue. Slice 84 moves this inspection into Scheduler completion and returns an explicit next-action directive; focused validation pending.
+- [ ] If the queue contains work, dispatch the next message without an unnecessary Sleep/Wake cycle. Slice 84 returns `dispatch_next` for retained same-model work and `sleep_then_dispatch` when the selected policy requires releasing the current model first; focused validation pending.
+- [ ] If the queue is empty, have Scheduler request Worker Sleep. Slice 84 returns `sleep` only when no queued work or active model-turn lease requires retaining the Worker; focused validation pending.
 - [ ] Ensure Worker performs the actual model/process Sleep and Wake operations.
 - [ ] Ensure no other component independently triggers Sleep at intermediate points in the logical turn.
 
@@ -302,3 +302,8 @@ Scheduler dispatch can now resolve the Worker associated with the selected reque
 The Scheduler now requires a native model-turn completion report before accepting `complete()` for that request. The report is correlated against the scheduled request's turn ID and is accepted only when the Worker response has terminal status `completed` and contains a final assistant message. Manager forwards the terminal response returned by the selected model Worker to this Scheduler contract after validating the response. Intermediate states such as `waiting_for_tool`, mismatched turn IDs, and missing final assistant messages cannot satisfy the completion requirement. Non-native inference request completion remains unchanged.
 
 This is a first explicit completion handshake at the Worker response boundary. The Scheduler still does not autonomously drive the next dispatch or request Sleep after receiving the signal; Manager continues to perform request finalization and the current Sleep action. User validation passed: **34 tests passed** in the focused Scheduler and Manager suites. See `docs/P6_IMPLEMENTATION_SLICE_83_TEMP.md`.
+
+
+## Slice 84 implementation note: Scheduler post-completion directive
+
+Scheduler completion now inspects queued work after marking a native logical turn complete and stores a `post_completion_action` on the completed request. The directive is `dispatch_next` when queued work can proceed while retaining the current Worker, `sleep_then_dispatch` when queue policy requires releasing the current model before selecting the next request, `sleep` when the queue is empty and no active lease/sibling requires retention, or `keep_awake` when an active sibling or lease still needs the Worker. Manager no longer independently calls `should_sleep_model()` for successful native-turn completion; it carries out the Scheduler's Sleep directive. The API queue consumer's existing loop asks Scheduler for the next request after each completed dispatch. Non-native and calibration cleanup paths retain their existing behavior. Focused validation is pending. See `docs/P6_IMPLEMENTATION_SLICE_84_TEMP.md`.
