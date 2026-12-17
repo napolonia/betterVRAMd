@@ -1390,6 +1390,7 @@ class VRAMdManager:
         request_id: int | None = None,
         on_token: Callable[[str], None] | None = None,
         on_event: Callable[[str, str], None] | None = None,
+        on_turn_event: Callable[[dict[str, Any]], None] | None = None,
         on_request_started: Callable[[int], None] | None = None,
         prepare_request: Callable[[InferenceRequest], None] | None = None,
         on_progress: Callable[[str, str], None] | None = None,
