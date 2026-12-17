@@ -1847,12 +1847,7 @@ class ConversationDatabase:
                     [user_message, assistant_message], 2
                 )
                 if eligible_pair:
-                    assistant = eligible_pair[-1]
-                    protocol = assistant.get("tool_protocol")
-                    result.append(eligible_pair[0])
-                    if isinstance(protocol, list):
-                        result.extend(protocol)
-                    result.append(assistant)
+                    result.extend(eligible_pair)
                     break
         return result
 
