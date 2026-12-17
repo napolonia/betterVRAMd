@@ -335,3 +335,43 @@ def test_scheduler_preserves_structured_tool_protocol_messages():
 
     claimed = scheduler.next_request()
     assert claimed.structured_messages == request.structured_messages
+
+
+def test_scheduler_owns_sleep_decision_after_logical_turn_completion():
+    scheduler = InferenceScheduler(
+        VRAMdConfig(scheduler_model_selection_policy="drain_active")
+    )
+    first = scheduler.submit("alpha", "first")
+    scheduler.submit("alpha", "second")
+    claimed = scheduler.next_request()
+    assert claimed.request_id == first.request_id
+
+    completed = scheduler.complete(claimed.request_id)
+    assert completed.status == RequestStatus.COMPLETED
+    assert scheduler.should_sleep_model("alpha") is False
+
+    second = scheduler.next_request(active_model="alpha")
+    scheduler.complete(second.request_id)
+    assert scheduler.should_sleep_model("alpha") is True
+
+
+def test_scheduler_sleep_decision_respects_fair_model_turns_and_running_work():
+    scheduler = InferenceScheduler(
+        VRAMdConfig(
+            worker_max_parallel_requests=2,
+            scheduler_model_selection_policy="fair",
+        )
+    )
+    alpha_first = scheduler.submit("alpha", "alpha first")
+    alpha_second = scheduler.submit("alpha", "alpha second")
+    scheduler.submit("beta", "beta")
+    first = scheduler.next_request(max_running=2)
+    second = scheduler.next_request(active_model="alpha", max_running=2)
+
+    scheduler.complete(first.request_id)
+    assert scheduler.should_sleep_model("alpha") is False
+    scheduler.complete(second.request_id)
+    assert scheduler.should_sleep_model("alpha") is True
+
+    assert alpha_first.request_id != alpha_second.request_id
+    assert scheduler.should_sleep_model("alpha", model_turn_leased=True) is False
