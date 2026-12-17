@@ -2986,6 +2986,11 @@ class BetterVRAMdAPI:
                     self._queued_tool_catalogs.pop(request.request_id, None)
                 raise
 
+        if tool_catalog is not None and tool_catalog.definitions:
+            # Retries and ordinary queued submissions must use the same
+            # Worker-owned logical-turn path for this admitted Tool snapshot.
+            options["native_model_turn"] = True
+
         try:
             if submit_operation is not None:
                 request = submit_operation(
@@ -2997,7 +3002,6 @@ class BetterVRAMdAPI:
                 if tool_catalog is not None and tool_catalog.definitions:
                     # An admitted Tool catalog makes this one native
                     # Worker-owned logical turn, including every Tool round-trip.
-                    options["native_model_turn"] = True
                     submission_options["native_model_turn"] = True
                     submission_options["tools"] = list(tool_catalog.definitions)
                 request = self.manager.submit_request(
