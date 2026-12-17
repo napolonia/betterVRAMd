@@ -1521,3 +1521,15 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Added tests for saved `thinking: None` restoration and non-expiring, single-use, conversation-scoped continuation handles.
 - Slice document: `docs/P6_IMPLEMENTATION_SLICE_63_TEMP.md`. Focused validation and real-model acceptance are pending.
 - Implementation commits: `de7f0b6`, `19a0669`, `54cf633`, `aa7be41`, `cbafb16`, `1dc0424`, `6a8871b`.
+
+### Slice 64 reconciliation: preserve one assistant turn and continue after Tool process exit
+
+- Fixed duplicate assistant history caused by persisting an intermediate structured Tool-call request as an empty/incomplete assistant answer. Scheduler persistence now skips results containing structured Tool calls or finish_reason=tool_calls; the final continuation request is the persisted assistant answer for the user turn.
+- Removed the application-defined Tool action deadline from runtime-service and process-host action invocation. Tool RPC waits without a deadline and checks child-process liveness while waiting. A plugin process killed with SIGKILL is surfaced as a process/RPC failure even if an inherited stdout pipe delays EOF.
+- Process/RPC failure is converted by the runtime into a failed Tool outcome. The model Tool loop returns that outcome as a role=tool message and submits follow-up inference instead of treating the plugin crash as an inference failure.
+- Fixed a lease-transfer edge case: an approval pause transfers the model-turn lease only if its continuation snapshot was stored and bound successfully. If preservation fails, the stream ends incomplete/rejected and the normal finalizer releases the lease.
+- Added regressions for intermediate Tool-call persistence, unbounded action RPC and SIGKILL detection, failed Tool-result handoff/follow-up, and continuation-storage failure cleanup.
+- Slice document: docs/P6_IMPLEMENTATION_SLICE_64_TEMP.md. Focused automated validation and real-model acceptance are pending.
+- Implementation commits: 1f9d21f, 3312c33, b0bec39, 0ec0319, 03716ad, 6ca5741, e0e3a3a, f4a65cc, bcc92ba, 8644995, d53742b, 53cfb2f, fc9ef26, e2b8eb2, 049985a, 0823d83, 419a1bc.
+
+**Status:** Implementation committed. User validation pending.
