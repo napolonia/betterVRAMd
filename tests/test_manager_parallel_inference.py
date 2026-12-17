@@ -516,3 +516,38 @@ def test_native_logical_turn_sleeps_only_after_scheduler_completion_decision():
     assert lifecycle.sleep_calls == 1
     assert lifecycle.sleeping is True
     assert manager._active_inference_model is None
+
+
+def test_scheduler_selected_worker_receives_native_model_turn():
+    manager, lifecycle, backend = _manager_for_parallel_test()
+    received = {}
+    worker = SimpleNamespace(
+        run_model_turn=lambda payload, *, on_event, request_tag=None: (
+            received.update(payload=payload, request_tag=request_tag)
+            or {
+                "turn_id": payload["turn_id"],
+                "status": "completed",
+                "message": {"role": "assistant", "content": "worker answer"},
+            }
+        ),
+        submit_tool_result=lambda payload: {"accepted": True},
+    )
+    selected = []
+    lifecycle.get_worker_for_model = (
+        lambda model_name, create=True: selected.append((model_name, create)) or worker
+    )
+    request = manager.submit_request(
+        model_name="alpha",
+        messages=[{"role": "user", "content": "Use selected Worker."}],
+        native_model_turn=True,
+    )
+
+    completed = manager.dispatch_next()
+
+    assert completed.request_id == request.request_id
+    assert completed.status == RequestStatus.COMPLETED
+    assert completed.result.text == "worker answer"
+    assert selected == [("alpha", True)]
+    assert received["payload"]["turn_id"] == request.turn_id
+    assert received["request_tag"] == request.request_id
+    assert backend.total_calls == 0
