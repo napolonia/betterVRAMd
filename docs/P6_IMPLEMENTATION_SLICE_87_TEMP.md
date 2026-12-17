@@ -38,3 +38,7 @@ Pending user execution:
 ```
 
 No timeouts, new limits, or security changes were added.
+
+## Follow-up: terminal cancellation and interruption
+
+KeyboardInterrupt and explicit cancellation terminalize their Scheduler request before applying the same no-remaining-work Sleep decision. Manager forwards Sleep to the selected Worker only when Scheduler reports no active/queued work or retained model-turn lease. This closes the regression where an interrupted final request left a healthy Worker awake. Focused validation pending.
