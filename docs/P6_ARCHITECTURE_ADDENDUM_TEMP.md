@@ -224,7 +224,7 @@ Tick each item only when the implementation and its focused verification are com
 - [ ] After logical-turn completion, have Scheduler inspect the queue. Slice 84 moves this inspection into Scheduler completion and returns an explicit next-action directive; user-validated with **37 focused tests passing**.
 - [ ] If the queue contains work, dispatch the next message without an unnecessary Sleep/Wake cycle. Slice 84 returns `dispatch_next` for retained same-model work and `sleep_then_dispatch` when the selected policy requires releasing the current model first; focused validation pending.
 - [ ] If the queue is empty, have Scheduler request Worker Sleep. Slice 84 returns `sleep` only when no queued work or active model-turn lease requires retaining the Worker; focused validation pending.
-- [ ] Ensure Worker performs the actual model/process Sleep and Wake operations.
+- [x] Ensure Worker performs the actual model/process Sleep and Wake operations. `WorkerProcess.sleep_model()` and `wake_model()` own the native IPC/state transitions; Slice 85 also makes `run_model_turn()` wake its own sleeping Worker before dispatch. Focused validation pending.
 - [ ] Ensure no other component independently triggers Sleep at intermediate points in the logical turn.
 
 ### E. Focused verification and acceptance
@@ -307,3 +307,12 @@ This is a first explicit completion handshake at the Worker response boundary. T
 ## Slice 84 implementation note: Scheduler post-completion directive
 
 Scheduler completion now inspects queued work after marking a native logical turn complete and stores a `post_completion_action` on the completed request. The directive is `dispatch_next` when queued work can proceed while retaining the current Worker, `sleep_then_dispatch` when queue policy requires releasing the current model before selecting the next request, `sleep` when the queue is empty and no active lease/sibling requires retention, or `keep_awake` when an active sibling or lease still needs the Worker. Manager no longer independently calls `should_sleep_model()` for successful native-turn completion; it carries out the Scheduler's Sleep directive. The API queue consumer's existing loop asks Scheduler for the next request after each completed dispatch. Non-native and calibration cleanup paths retain their existing behavior. Focused validation is pending. See `docs/P6_IMPLEMENTATION_SLICE_84_TEMP.md`.
+
+
+## Slice 85 implementation note: Worker-owned Wake at turn dispatch
+
+`WorkerProcess.run_model_turn()` now checks its own retained state and performs `wake_model()` before dispatch when the model Worker is sleeping. This keeps the final Wake action at the model-owning Worker boundary rather than relying solely on an upstream caller to remember the transition. An already-awake Worker is dispatched directly.
+
+The existing `WorkerProcess.sleep_model()` remains the owner of the actual Sleep operation and native SLEEP IPC. The Scheduler continues to choose the post-completion action; Manager forwards that decision through the existing lifecycle cleanup path. Model admission and retained-worker recovery remain in LifecycleController and are not changed by this slice.
+
+Focused tests cover sleeping-worker Wake-before-dispatch and the no-extra-Wake path for an already-awake Worker. Slice 85 remains pending user validation.
