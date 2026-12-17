@@ -1,6 +1,6 @@
 # P6 Architecture Addendum: Worker-Owned Model Turn
 
-**Status:** Agreed target architecture; not yet implemented or validated.  
+**Status:** Partially implemented; Sections A and the Worker-owned Tool loop in B are implemented, with Scheduler dispatch and end-to-end acceptance still in progress.  
 **Branch:** `vmm-sleep-wake`  
 **Purpose:** Preserve the agreed ownership boundary for model inference, Tool round-trips, streaming, and Sleep/Wake so subsequent P6 slices do not continue patching the current split lifecycle.
 
@@ -216,7 +216,7 @@ Tick each item only when the implementation and its focused verification are com
 
 ### D. Restore Scheduler-owned queue and Sleep decisions
 
-- [ ] Ensure Manager submits messages to Scheduler rather than orchestrating individual inference rounds.
+- [x] Ensure Manager submits messages to Scheduler rather than orchestrating individual inference rounds. Manager submission remains queue-only; Slice 81 routes the API queue consumer through the Scheduler dispatch entry point.
 - [ ] Ensure Scheduler selects the Worker for the target model and dispatches the message.
 - [ ] Provide Scheduler with an unambiguous logical-turn completion signal from Worker.
 - [ ] Do not report completion when inference merely yields a Tool call.
@@ -280,3 +280,13 @@ The focused Scheduler and Manager parallel-inference suites passed in the user's
 - Updated Manager's native-turn path to dispatch through the model's `WorkerProcess` when available, rather than calling the backend as the application-level dispatch surface. The backend remains the Worker-owned IPC transport.
 - Added focused WorkerProcess dispatch tests in `tests/test_worker_turn_dispatch.py`.
 - This is an incremental Worker dispatch boundary, not completion of Scheduler-owned dispatch. The Scheduler → Worker dispatch checklist remains open until the Scheduler actually selects and dispatches work without the API queue thread driving `Manager.execute_next()`.
+
+
+
+## Slice 81 implementation note: Scheduler dispatch entry point
+
+The Scheduler now exposes `dispatch_next()`: it claims the next request under its existing queue/model-selection policy and hands the claimed request to the registered execution callback. Manager exposes `dispatch_next()` as the application-facing entry point, supplies the model-specific execution callback, and accepts the already-claimed request without claiming it a second time. The API queue consumer now uses this entry point for production Manager instances; lightweight manager doubles retain the compatibility fallback.
+
+This establishes the Scheduler-owned request-selection/dispatch handoff and removes the API queue consumer's direct call to `Manager.execute_next()`. It does **not** yet complete Scheduler-to-Worker ownership: Manager still performs model preparation and resolves the model-owned Worker before invoking the Worker turn. The Scheduler also does not yet receive a direct Worker completion signal or own the post-completion dispatch/Sleep lifecycle. Those remain open in Section D.
+
+Focused coverage added for the Scheduler dispatch callback and Manager's pre-claimed execution path. User validation is pending. See `docs/P6_IMPLEMENTATION_SLICE_81_TEMP.md`.
