@@ -11,7 +11,7 @@
 
 1. Execute phases in order. A later phase may depend on an earlier one passing.
 2. Run one scenario at a time. Preserve the exact prompt, selected model, model settings, conversation ID, request/turn IDs, and relevant log excerpt.
-3. Do not silently strengthen prompts between attempts. Record each exact prompt and each attempt. A separate explicit-tool-call prompt is included to distinguish model tool selection from tool-call formatting.
+3. Record every exact prompt and attempt. Qwen Instruct is known to need unusually explicit wording; use the known-good instruction pattern in Prompt B rather than treating a generic request as a valid capability test.
 4. Do not parse ordinary assistant text containing JSON as a native Tool call. A native call must arrive through the structured Worker/tool-call event path.
 5. Do not change chat templates, model files, inference settings, plugin code, or runtime behavior during baseline observation. If a change becomes necessary, stop, record the evidence, and make that a separately reviewed implementation task.
 6. Do not add timeouts, limits, security changes, or workarounds as part of acceptance testing.
@@ -91,7 +91,7 @@ cd ~/projects/betterVRAMd
 .venv/bin/python -m vramd.api
 ```
 
-Start it in a dedicated Commander terminal and retain its complete stdout/stderr. Do not launch another instance if one is already listening.
+Start it in a dedicated Commander terminal and retain its complete stdout/stderr. Do not launch another instance if one is already listening. With `debug = true` and console logging enabled in the effective local configuration, Python trace messages and llama.cpp verbose output are sent to the terminal. The llama.cpp worker's verbose output is not simultaneously duplicated to `llama-server.log` in this debug+console mode; the application log remains available at `~/.local/share/vramd/logs/vramd.log`.
 
 ### Expected outcome
 
@@ -140,6 +140,8 @@ Inspect the API state again:
 curl -sS http://127.0.0.1:8765/v1/plugins | .venv/bin/python -m json.tool
 curl -sS http://127.0.0.1:8765/v1/status | .venv/bin/python -m json.tool
 ```
+
+**Before every model switch and before every model prompt**, verify that `mock-test-tool` is still running and available in the active conversation. Do not rely only on the activation helper's earlier `Runtime: running` message. If the runtime has exited, run the activation command again for the same conversation, then re-check `/v1/plugins`, `/v1/status`, and the conversation's Tool availability. If it exits again, record the time and terminal log, restart it once, and do not submit a model prompt until the fixture is confirmed running. This check is repeated after switching from Instruct to Coder because the fixture has previously exited between model tests.
 
 ### WebUI actions
 
@@ -194,8 +196,10 @@ Record whether the model:
 Use this exact prompt for each model:
 
 ```text
-Call the available Echo test input tool now. Set its message argument to "section-e-explicit-01". Do not write JSON in your answer and do not claim that you called the tool unless the application actually executes it. After receiving the tool result, explain what it returned.
+Use the tool provided and echo a random message. You must call the available Echo test input tool, not answer in text. Set its message argument to "section-e-explicit-01". After the tool returns, tell me the exact message it echoed.
 ```
+
+This retains the user's previously reported successful instruction pattern ("use the tool provided and echo a random message") while making the selected Echo action and expected argument unambiguous. If this still does not produce a native Tool call, record the full trace and stop rather than interpreting JSON-looking assistant text as a call.
 
 Record the same distinctions. If the model emits a native Tool call, complete the approval action and record whether it receives the result and answers.
 
@@ -218,6 +222,8 @@ curl -sS 'http://127.0.0.1:8765/v1/requests?limit=20&offset=0' | .venv/bin/pytho
 curl -sS http://127.0.0.1:8765/v1/queue | .venv/bin/python -m json.tool
 curl -sS http://127.0.0.1:8765/v1/status | .venv/bin/python -m json.tool
 ```
+
+Capture the correlated trace from the live terminal. Search for `[CHAT_TRACE request=... turn=...]` and retain all stages for the same request. The key boundary markers are `tool_catalog`, `manager_to_worker`, `backend_to_llama_ipc`, `llama_ipc_received`, `llama_generation_input`, `llama_http_request`, `llama_rendered_prompt`, `llama_round_complete`, `llama_structured_tool_call`, `llama_ipc_event`, `api_received_tool_call`, `api_to_worker_tool_result`, and `worker_final`.
 
 Capture the current log tail using the exact log path identified in Phase 0:
 
