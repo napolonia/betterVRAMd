@@ -187,6 +187,6 @@ Add new issues in order. Do not collapse distinct symptoms into one issue withou
 
 - Last completed phase: Phase 2 baseline attempts; stop condition reached.
 - Next phase: Analysis only. Do not continue into approval/continuation tests until the native-call boundary is understood.
-- Current application/model state: API remains running at `127.0.0.1:8765`. Qwen Instruct and Qwen Coder workers were observed completing generation and issuing SLEEP. Mock fixture remains installed; its host process reported exit code -9 after starts. Confirm current status before any further inference.
+- Current application/model state: API remains running at `127.0.0.1:8765` (PID 10239). Both Qwen Instruct and Qwen Coder workers are retained and report `sleeping`; the status `active_model` field still names Qwen Coder. Queue is empty, with 4 completed and 0 failed requests. GPU reports 123 MiB used / 3885 MiB free. Mock fixture remains installed; its host process reported exit code -9 after starts.
 - Any local uncommitted changes: Pre-existing `config/default.toml` modifications remain untouched.
 - Exact next action: Inspect the generated Tool catalog definitions, the exact prompt/messages passed to llama.cpp, each model's chat template/metadata and raw structured response. Separately investigate the fixture host exit code -9. Do not change model templates, settings, runtime code or configuration during this evidence review.
