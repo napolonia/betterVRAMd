@@ -717,8 +717,11 @@ class InferenceScheduler:
             not isinstance(message, Mapping)
             or message.get("role") != "assistant"
             or not isinstance(message.get("content", ""), str)
+            or message.get("tool_calls")
         ):
-            raise RuntimeError("Worker completion must include a final assistant message.")
+            raise RuntimeError(
+                "Worker completion must include a final assistant message, not an intermediate Tool call."
+            )
 
         with self._lock:
             request = self._get_request_unlocked(request_id)
