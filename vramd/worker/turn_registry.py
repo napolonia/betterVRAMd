@@ -96,8 +96,13 @@ class LiveWorkerTurnRegistry:
         Returns False when no live approval mapping exists. The callback runs
         outside the registry lock because it performs an independent IPC call.
         """
-        if status not in self._RESULT_STATUSES:
+        if status not in self._RESULT_STATUSES if isinstance(status, str) else True:
             raise ValueError("status must be completed, denied, or failed")
+        if (
+            not isinstance(request_id, str) or not request_id
+            or not isinstance(tool_event_id, str) or not tool_event_id
+        ):
+            raise ValueError("request_id and tool_event_id must be non-empty strings")
         if not isinstance(content, str):
             raise TypeError("content must be a string")
         key = (request_id, tool_event_id)
