@@ -7735,19 +7735,27 @@ class BetterVRAMdAPI:
 
                 try:
                     dispatch = getattr(self.manager, "dispatch_next", None)
-                    if not callable(dispatch):
-                        # Compatibility for lightweight manager doubles and
-                        # older integrations; the production Manager exposes
-                        # the Scheduler-owned dispatch entry point.
-                        dispatch = self.manager.execute_next
-                    request = dispatch(
-                        on_token=emit_token,
-                        on_event=emit_event,
-                        on_turn_event=emit_turn_event,
-                        on_turn_started=register_live_turn,
-                        on_request_started=request_started,
-                        prepare_request=self._prepare_queued_conversation_context,
-                    )
+                    if callable(dispatch):
+                        # The production Manager exposes the Scheduler-owned
+                        # dispatch entry point and the complete Worker-turn
+                        # callback contract.
+                        request = dispatch(
+                            on_token=emit_token,
+                            on_event=emit_event,
+                            on_turn_event=emit_turn_event,
+                            on_turn_started=register_live_turn,
+                            on_request_started=request_started,
+                            prepare_request=self._prepare_queued_conversation_context,
+                        )
+                    else:
+                        # Lightweight manager doubles and older integrations
+                        # retain the pre-Worker-turn execute_next signature.
+                        request = self.manager.execute_next(
+                            on_token=emit_token,
+                            on_event=emit_event,
+                            on_request_started=request_started,
+                            prepare_request=self._prepare_queued_conversation_context,
+                        )
                 except Exception as exc:
                     if self._worker_stop.is_set():
                         logger.debug("API queue worker stopped during manager execution")
