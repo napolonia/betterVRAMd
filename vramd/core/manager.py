@@ -1786,8 +1786,8 @@ class VRAMdManager:
                 native_response = run_model_turn(
                     {
                         "turn_id": turn_id,
-                        "messages": copy.deepcopy(request.structured_messages),
-                        "tools": copy.deepcopy(request.tools),
+                        "messages": copy.deepcopy(list(request.structured_messages or ())),
+                        "tools": copy.deepcopy(list(request.tools)),
                         "generation": generation,
                     },
                     on_event=relay_turn_event,
