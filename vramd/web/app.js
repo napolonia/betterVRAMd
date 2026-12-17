@@ -3196,7 +3196,7 @@
           else assistantNodes.markdownNode.textContent = request.streamedAnswer;
           assistantNodes.setCopyText(request.streamedAnswer);
           if (activeConversationId === conversationId && assistantNodes.node.isConnected) {
-            assistantNodes.node.scrollIntoView({block: "end"});
+            scrollChatRequestIntoView(area, assistantNodes.node, request.requestId);
           }
         },
         (channel, token) => {
@@ -3235,7 +3235,7 @@
             assistantNodes.thinkingNode.parentElement.open = true;
           }
           if (activeConversationId === conversationId && assistantNodes.node.isConnected) {
-            area.scrollTop = area.scrollHeight;
+            scrollChatRequestIntoView(area, assistantNodes.node, request.requestId);
           }
         },
         (submittedRequestId) => {
@@ -4644,6 +4644,21 @@
       }
     }
     return node;
+  }
+
+  function scrollChatRequestIntoView(area, assistantNode, requestId) {
+    if (!area) return;
+    const toolCard = requestId
+      ? [...area.querySelectorAll(".chat-tool-event[data-request-id]")]
+        .find((node) => node.dataset.requestId === String(requestId))
+      : null;
+    const target = toolCard || assistantNode;
+    if (target?.isConnected) {
+      target.scrollIntoView({
+        behavior: "smooth",
+        block: toolCard ? "center" : "end",
+      });
+    }
   }
 
   function renderLiveToolActivity(area, activity, anchorNode = null, conversationId = null) {
@@ -8379,7 +8394,7 @@
         assistantNodes.setCopyText(streamedAnswer);
         if (activeConversationId === conversationId && assistantNodes.node.isConnected) {
           const area = byId("chat-messages");
-          area.scrollTop = area.scrollHeight;
+          scrollChatRequestIntoView(area, assistantNodes.node, request.requestId);
         }
       }, (channel, token) => {
         if (channel === "tool_activity") {
@@ -8418,7 +8433,7 @@
         }
         if (activeConversationId === conversationId && assistantNodes.node.isConnected) {
           const area = byId("chat-messages");
-          area.scrollTop = area.scrollHeight;
+          scrollChatRequestIntoView(area, assistantNodes.node, request.requestId);
         }
       }, (requestId) => {
         request.requestId = String(requestId);
