@@ -1751,15 +1751,25 @@ class VRAMdManager:
                 generation_options["request_tag"] = request.request_id
 
             if request.native_model_turn:
-                run_model_turn = getattr(backend, "run_model_turn", None)
+                worker_getter = getattr(self.lifecycle, "_worker_for", None)
+                worker = (
+                    worker_getter(request.model_name, create=False)
+                    if callable(worker_getter)
+                    else None
+                )
+                # Native logical turns are dispatched through the model-owned
+                # WorkerProcess. The backend remains the IPC transport owned by
+                # that process, not the application-level dispatch surface.
+                turn_dispatcher = worker if worker is not None else backend
+                run_model_turn = getattr(turn_dispatcher, "run_model_turn", None)
                 if not callable(run_model_turn):
                     raise RuntimeError(
-                        "The active inference backend does not support native model turns."
+                        "The active model Worker does not support native model turns."
                     )
                 turn_id = request.turn_id
                 if not isinstance(turn_id, str) or not turn_id:
                     raise RuntimeError("Native model-turn request has no turn ID.")
-                submit_tool_result = getattr(backend, "submit_tool_result", None)
+                submit_tool_result = getattr(turn_dispatcher, "submit_tool_result", None)
                 if on_turn_started is not None:
                     if not callable(submit_tool_result):
                         raise RuntimeError("The active inference backend cannot receive native Tool results.")
