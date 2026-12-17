@@ -30,4 +30,4 @@ No timeouts, new limits, or security work were added.
 .venv/bin/python -m compileall -q vramd/core/scheduler.py vramd/core/manager.py vramd/api/server.py
 ```
 
-User validation is pending.
+Initial user validation: Scheduler and Manager focused tests passed (29 passed). The API queue-worker tests exposed a compatibility issue: the fallback passed Worker-turn-only callbacks to legacy `execute_next()` implementations. The fallback now preserves the legacy callback signature; the two API tests need to be rerun before Slice 81 is validated.
