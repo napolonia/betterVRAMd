@@ -2,6 +2,7 @@
 
 import json
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -10,6 +11,7 @@ from vramd.core.config import VRAMdConfig
 from vramd.inference.llama_cpp import LlamaCppBackend
 from vramd.worker.ipc import WorkerIPCRemoteError
 from vramd.worker.process import WorkerProcess
+from vramd.worker import process as worker_process_module
 
 
 _FAKE_WORKER = r"""
@@ -66,6 +68,14 @@ cancel.close()
 
 def test_worker_subprocess_receives_cancel_and_is_reaped(monkeypatch, tmp_path):
     """Cancellation crosses the real FD channel before process teardown."""
+    launched = []
+    real_popen = worker_process_module.subprocess.Popen
+
+    def capture_popen(command, *args, **kwargs):
+        launched.append((command, kwargs))
+        return real_popen(command, *args, **kwargs)
+
+    monkeypatch.setattr(worker_process_module.subprocess, "Popen", capture_popen)
     monkeypatch.setattr(
         LlamaCppBackend,
         "build_command",
@@ -75,7 +85,9 @@ def test_worker_subprocess_receives_cancel_and_is_reaped(monkeypatch, tmp_path):
         worker_startup_timeout_seconds=2,
         shutdown_timeout_seconds=2,
         force_termination=False,
-        logging_enabled=False,
+        debug=True,
+        logging_enabled=True,
+        console_logging=True,
         file_logging=False,
     )
     worker = WorkerProcess(config)
@@ -83,6 +95,9 @@ def test_worker_subprocess_receives_cancel_and_is_reaped(monkeypatch, tmp_path):
     process = worker.process
     assert process is not None
     assert process.poll() is None
+    assert "--verbose" in launched[0][0]
+    assert launched[0][1]["stdout"] is None
+    assert launched[0][1]["stderr"] == subprocess.STDOUT
 
     failures = []
 
