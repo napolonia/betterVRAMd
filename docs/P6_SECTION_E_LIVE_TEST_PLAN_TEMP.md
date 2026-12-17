@@ -1,6 +1,6 @@
 # P6 Section E: Live-model acceptance test plan
 
-**Status:** Revised Phase 2 complete; Phase 3 is next. CPU-only session policy is active in the current API process; reapply and verify it if the API restarts.
+**Status:** Revised Phases 2–3 complete; Phase 4 is next. CPU-only session policy is active in the current API process; reapply and verify it if the API restarts.
 **Branch:** `vmm-sleep-wake`  
 **Architecture reference:** `docs/P6_ARCHITECTURE_ADDENDUM_TEMP.md` Section E  
 **Results record:** `docs/P6_SECTION_E_LIVE_TEST_RESULTS_TEMP.md`  

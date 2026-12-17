@@ -1,7 +1,7 @@
 # P6 Section E: Live-model acceptance results
 
-**Status:** Revised Phase 2 complete (overall PASS with model-specific failures); Phase 3 not started. Earlier pre-reset Phase 2+ entries remain historical observations under the superseded plan and do not count as results for the revised sequence.
-**Current next phase:** Phase 3, browser-owned Chrome Headless WebUI test using Qwen Instruct, the model that passed revised Phase 2 Prompt B.
+**Status:** Revised Phase 3 complete (PASS with an approval-focus observation); Phase 4 is next. Earlier pre-reset Phase 2+ entries remain historical observations under the superseded plan and do not count as results for the revised sequence.
+**Current next phase:** Phase 4, Qwen Instruct Deny and controlled Tool-failure continuation through the browser-owned WebUI path.
 **Plan:** docs/P6_SECTION_E_LIVE_TEST_PLAN_TEMP.md
 **Branch:** vmm-sleep-wake
 **Rule:** This file records observed results only. Do not copy expected outcomes here as if they occurred.
@@ -12,7 +12,7 @@
 
 - **Date/time:** 2026-12-17 18:31:52.
 - **Model:** `qwen2.5-0.5b-instruct-q4_k_m`.
-- **Repeated observations:** 2026-12-17 20:10:28 and 20:14:06 for Qwen Instruct; 20:28:25 and 20:29:24 for Qwen Coder. Each warning was associated with a Worker log confirming the CPU-only model was marked sleeping and remained resident in RAM; API state also reported the Worker sleeping.
+- **Repeated observations:** 2026-12-17 20:10:28 and 20:14:06 for Qwen Instruct; 20:28:25 and 20:29:24 for Qwen Coder; 20:40:22 for Qwen Instruct after revised Phase 3 request `1655046550847494`. Each warning was associated with a Worker log confirming the CPU-only model was marked sleeping and remained resident in RAM; API state also reported the Worker sleeping.
 - **Additional model:** `qwen2.5-coder-3b-instruct-q4_k_m`.
 - **Manager warning:**
   ```text
@@ -57,8 +57,8 @@ At the time of the reset, no revised phase was marked passed. Subsequent revised
 | 0. Environment and baseline inventory | Historical PASS; refresh before new run if runtime/checkout changed | Preserve existing evidence; capture current state before execution. |
 | 1. Mock fixture and Tool availability baseline | Historical INCONCLUSIVE for action-level checks | Reconfirm fixture and availability before model tests; do not assume old runtime state. |
 | 2. Real-model Tool-call selection and template compatibility | PASS overall; model-specific failures | Qwen Instruct Prompt B produced a genuine native call and completed WebUI approval/result. Qwen Coder Prompt A/B emitted JSON as assistant text, not native calls. Actual llama.cpp template selection remains an inspection gap. |
-| 3. Chrome Headless real-live WebUI test | NOT RUN under revised plan | Must use browser-owned WebUI Send/approval path, not direct API submission. |
-| 4. Deny and controlled Tool-failure continuation | NOT RUN under revised plan | Depends on Phase 3 and a model that produces native calls. |
+| 3. Chrome Headless real-live WebUI test | PASS with approval-focus observation | Genuine native Echo call, exact arguments, visible live approval, Allow once, same-turn result/final answer, and post-completion Sleep verified. Approval buttons were visible but none had keyboard focus when the card appeared. |
+| 4. Deny and controlled Tool-failure continuation | NOT RUN; NEXT | Use Qwen Instruct and browser-owned approval controls. |
 | 5. Repeated Tool use across separate turns in the same conversation | NOT RUN; PRIMARY REGRESSION TEST | Two sequential Echo calls in one saved conversation, with persisted protocol in Turn 2 context. |
 | 6. Multiple Tool calls in one logical turn | NOT RUN under revised plan | Distinct from Phase 5. |
 | 7. Queue continuation and Sleep ordering | NOT RUN under revised plan | — |
@@ -739,3 +739,47 @@ This later entry supersedes the earlier Phase 2 disposition immediately above, w
 - The deferred post-Tool-turn sleep warning reoccurred for Coder at 20:28:25 and 20:29:24, while the Worker logs/API state confirmed sleeping. Extend the existing deferred issue record to include `qwen2.5-coder-3b-instruct-q4_k_m`; no code change was made.
 - Phase 3 has not started. Its eligible model is Qwen Instruct, based on the Prompt B pass. Preserve the CPU-only session policy and verify it again before any Phase 3 model load. Do not proceed to Phase 4 until Phase 3 is completed.
 - Final cleanup: both Qwen Workers were unloaded and are no longer running; `mock-test-tool` was stopped cleanly; Chrome Headless was closed. API PID 2651 remains healthy. Runtime-session `gpu_offload=off` remains active. Final GPU telemetry: 431 MiB used / 3577 MiB free. No llama-server, mock fixture, or Chrome process remains.
+
+
+## Revised Phase 3: Chrome Headless Qwen Instruct Allow-once result (2026-12-17)
+
+### Preflight and CPU-only model state
+
+- API remained healthy at `http://127.0.0.1:8765/`, process PID 2651. No API restart occurred during this phase.
+- Before model load, GET `/v1/config` reported `gpu_offload=off`. The setting was rechecked and remained off. No Save override was used and no TOML file was edited; the pre-existing local `M config/default.toml` modification was preserved.
+- Chrome binary path was verified executable: `/home/hramos/.cache/puppeteer/chrome/linux-158.0.8127.91/chrome-linux64/chrome`. Version: Google Chrome for Testing 158.0.8127.91. CDP reported `HeadlessChrome/158.0.0.0`; page URL was `http://127.0.0.1:8765/`.
+- Dedicated saved conversation: `dc794ec8a982416cbee032fdc2df99ac`, title `Section E Phase 3 | Qwen Instruct | Headless Allow`.
+- Exact model: `qwen2.5-0.5b-instruct-q4_k_m`, GGUF `/home/hramos/models-tmp/qwen2.5-0.5b-instruct-q4_k_m.gguf`; no projector.
+- Qwen Instruct Worker PID 5834 was loaded under the session CPU-only policy. Its actual command included `--n-gpu-layers 0`; `/v1/models` reported `gpu_layers=0`, `gpu_policy="off"`, `worker_quarantined=false`. GPU telemetry: before load 232 MiB used / 3776 MiB free; after load 314 MiB used / 3694 MiB free; after inference 331 MiB used / 3677 MiB free.
+- The mock fixture runtime PID 5805 was running. In the exact Phase 3 conversation, `mock-test-tool` / `test_tool` availability was rechecked immediately before submission: `available=true`, `chat_override=true`, `dependencies_ready=true`.
+- The WebUI model picker explicitly selected `qwen2.5-0.5b-instruct-q4_k_m`. The Thinking panel stated that the model/template does not expose a separate reasoning channel and a separate Thinking budget cannot be applied. The captured request generation options were `max_tokens=512`, `temperature=0.7`, `top_p=0.95`, and `reasoning_budget_tokens=256`; the UI did not expose a usable separate Thinking control for this model.
+
+### Browser-owned WebUI scenario
+
+- Exact prompt submitted through the actual WebUI composer and Send action:
+  `Call the available Echo test input tool now. Set its message argument to "section-e-headless-allow-01". Do not write JSON in your answer. After receiving the tool result, explain what it returned.`
+- Request ID `1655046550847494`; Worker turn ID `turn-H5ITjO1C_oHZA_Oyv6rzQDkS`; user message ID `46e62eebd02b472b8497f62e9c00d831`; final assistant message ID `c7890e8e2f8341229ede22928ce115a9`.
+- Worker emitted a genuine structured native call. Tool-call ID `52VKEfbtyb5QmgCV03fs667c2kCQMoQL`; internal function name `tool_be1b049672019e9cea94f32b`; resolved fixture action `mock-test-tool` / `test_tool` / `echo`. Exact arguments: `{"message":"section-e-headless-allow-01"}`.
+- Durable Tool-event ID `4cffffc3269d41828535ea265a4d64b0`; initial status `awaiting_approval`. The live WebUI card appeared in the active conversation with the exact arguments and Allow once / Always allow in this chat / Deny controls.
+- All three approval controls were visible within the browser viewport when the card appeared. However, `document.activeElement` was the page body and none of the approval buttons had keyboard focus. This is recorded as an approval-focus/accessibility observation; no code was changed during acceptance testing.
+- **Allow once** was selected through the visible WebUI control. The application log recorded `POST /v1/plugins/approvals/resolve` returning HTTP 200. The durable event transitioned to `completed` exactly once. Stored result: `message="section-e-headless-allow-01"`, `label=null`, `fixture="mock-test-tool"`; no error was stored.
+- The same Worker turn ID resumed after approval. The Worker PID remained 5834 throughout the inference/approval/resumption sequence; it did not get replaced. The same turn completed with the assistant response:
+  `The Echo test input tool returned the message "section-e-headless-allow-01" without label. The fixture name is "mock-test-tool". The tool was able to generate this result locally by the harmless test fixture.`
+- The live card updated to `Completed` without reloading or changing conversations. The conversation contains exactly one user message and one final assistant message for this request. Request status is `completed`, `worker_turn_completed=true`, and the final request result contains the correct response.
+- Worker state was awake during inference and approval. The final assistant result was logged at 20:40:21; `Inference request 1655046550847494 completed` followed, then at 20:40:22 the CPU-only Worker was marked sleeping while remaining resident in RAM. API state confirmed the same PID 5834 was sleeping with `gpu_layers=0`, `gpu_policy="off"`. Queue state returned to zero running and zero queued.
+
+### Correlated application log evidence
+
+- 20:39:17: request `1655046550847494` started for Qwen Instruct; Manager-to-Worker and backend-to-llama IPC traces show the exact user prompt and Tool catalog.
+- 20:39:23: `llama_ipc_event` and `worker_event` both reported `type="tool_call"`, Tool-call ID `52VKEfbtyb5QmgCV03fs667c2kCQMoQL`, exact message argument. API logged receipt of the native call.
+- 20:40:14: after the WebUI Allow once action, API logged `POST /v1/plugins/approvals/resolve` HTTP 200 and the Worker received the `inference` continuation status for the same turn.
+- 20:40:21: backend result and Worker final event both reported `status="completed"` with the correct assistant response; Manager logged request completion.
+- 20:40:22: Worker logged `CPU-only worker marked sleeping; model remains resident in RAM`, immediately followed by the previously deferred warning `Could not sleep model qwen2.5-0.5b-instruct-q4_k_m after its Tool turn lease ended`. API state nevertheless confirmed the Worker sleeping. This adds another occurrence to the existing deferred warning issue; no code change was made.
+
+### Revised Phase 3 disposition
+
+- **Phase 3: PASS with an approval-focus observation.** Browser-owned submission, genuine native Tool call, exact arguments, visible approval card, Allow once, exactly-once Tool completion, same-turn continuation, correct final answer, live terminal card update, and post-completion Sleep were verified.
+- Approval visibility was verified, but automatic keyboard focus was not: no approval button was focused when the card appeared. Keep this as a separate UI accessibility observation for later review; it did not prevent the Allow once action or end-to-end turn completion.
+- CPU-only execution was verified on the actual Worker command and API model state before/during/after the turn. Same Worker PID 5834 was retained and slept after completion.
+- The deferred Manager Sleep warning reoccurred at 20:40:22 despite the Worker and API confirming sleeping. Extend the existing deferred issue; do not fix it as part of this acceptance phase.
+- **Phase 4 is next.** Use Qwen Instruct and the browser-owned WebUI path for the Deny and controlled Tool-failure continuation scenarios. The session-only `gpu_offload=off` setting remains active; if the API restarts, reapply and verify it before any model load.
