@@ -2290,6 +2290,24 @@ class LifecycleController:
             return models
 
 
+    def _sleep_worker_on_shutdown(self, name: str, worker) -> None:
+        """Sleep a healthy retained Worker before shutdown when configured."""
+        if not bool(getattr(self.config, "sleep_before_unload", False)):
+            return
+        if (
+            not worker.is_running
+            or worker.is_asleep
+            or bool(getattr(worker, "is_quarantined", False))
+        ):
+            return
+        logger.info(
+            "Sleep-before-unload is enabled; sleeping retained model worker %s",
+            name,
+        )
+        # Shutdown must not tear down a healthy awake Worker before its actual
+        # model Sleep operation has completed. CPU-only Workers are included.
+        worker.sleep_model()
+
     def shutdown(self) -> None:
         """Stop inference before releasing all memory mappings."""
         with self._lock:
@@ -2297,7 +2315,7 @@ class LifecycleController:
             if pool is not None:
                 for model_name, worker in pool.items():
                     if worker.process is not None or worker.is_running:
-                        self._sleep_worker_before_unload(model_name, worker)
+                        self._sleep_worker_on_shutdown(model_name, worker)
                 pool.shutdown_all()
                 for model_name, _worker in pool.items():
                     pool.remove(model_name)
@@ -2306,7 +2324,7 @@ class LifecycleController:
             ):
                 active_name = self._active_model
                 if active_name is not None:
-                    self._sleep_worker_before_unload(active_name, self.worker)
+                    self._sleep_worker_on_shutdown(active_name, self.worker)
                 self.worker.stop()
             elif self._active_model is not None:
                 raise RuntimeError(
