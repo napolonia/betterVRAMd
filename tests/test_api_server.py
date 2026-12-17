@@ -3264,6 +3264,44 @@ def test_native_tool_protocol_is_persisted_with_the_assistant_response(tmp_path)
     assert saved["tool_protocol"][1]["tool_call_id"] == "native-call-81"
 
 
+def test_approved_native_tool_result_completes_saved_protocol_pair(tmp_path):
+    config = SimpleNamespace(
+        api_host="127.0.0.1",
+        api_port=0,
+        api_authentication=False,
+        api_api_key_file=None,
+    )
+    manager = SimpleNamespace(config=config)
+    api = BetterVRAMdAPI(manager, config, queue_worker=False)
+    event_id = "a" * 32
+    api._queued_conversation_contexts[82] = {
+        "completed_tool_protocol_messages": [],
+        "pending_native_tool_protocol_calls": {
+            event_id: {
+                "id": "approved-call-82",
+                "name": "tool_ephemeral_name",
+                "arguments": {"message": "approved"},
+            },
+        },
+    }
+
+    api._complete_pending_native_tool_protocol_call(
+        {"request_id": "82"},
+        event_id,
+        '{"message":"approved"}',
+    )
+
+    protocol = api._queued_conversation_contexts[82]["completed_tool_protocol_messages"]
+    assert [item["role"] for item in protocol] == ["assistant", "tool"]
+    assert protocol[0]["tool_calls"][0]["id"] == "approved-call-82"
+    assert protocol[1] == {
+        "role": "tool",
+        "tool_call_id": "approved-call-82",
+        "content": '{"message":"approved"}',
+    }
+    assert not api._queued_conversation_contexts[82]["pending_native_tool_protocol_calls"]
+
+
 def test_conversation_pin_patch_is_durable_and_validates(api_server, tmp_path):
     manager, api, base = api_server
     database_file = tmp_path / "conversations.sqlite3"
