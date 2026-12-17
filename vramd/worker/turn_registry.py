@@ -83,6 +83,35 @@ class LiveWorkerTurnRegistry:
                 tool_call_id=tool_call_id,
             )
 
+    def deliver_tool_result(
+        self,
+        *,
+        request_id: str,
+        turn_id: str,
+        tool_call_id: str,
+        status: str,
+        content: str,
+    ) -> bool:
+        """Submit an immediate Toolbox outcome to its originating live turn."""
+        if not isinstance(status, str) or status not in self._RESULT_STATUSES:
+            raise ValueError("status must be completed, denied, or failed")
+        values = (request_id, turn_id, tool_call_id)
+        if any(not isinstance(value, str) or not value for value in values):
+            raise ValueError("request and Tool-call identities must be non-empty strings")
+        if not isinstance(content, str):
+            raise TypeError("content must be a string")
+        with self._lock:
+            turn = self._turns.get(turn_id)
+            if turn is None or turn.request_id != request_id:
+                return False
+        turn.submit_tool_result({
+            "turn_id": turn_id,
+            "tool_call_id": tool_call_id,
+            "status": status,
+            "content": content,
+        })
+        return True
+
     def deliver_approval_result(
         self,
         *,

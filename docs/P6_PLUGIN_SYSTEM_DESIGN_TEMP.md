@@ -1705,3 +1705,11 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 ### Slice 77B-1 reconciliation: register the original live Worker turn
 
 The API queue worker now registers each native Worker turn before run_model_turn begins, capturing the backend's independent submit_tool_result operation. The original request stream unregisters the turn after completion or termination. This establishes the destination required for approval outcomes without moving inference continuation into the API. Tool-call dispatch and approval-result delivery remain the next integration step; native chat activation remains off until that bridge is complete.
+
+### Slice 77B-2 reconciliation: immediate Toolbox result delivery
+
+- Extended the live Worker-turn registry with direct delivery for non-approval Tool outcomes, correlated by the originating Scheduler request, Worker turn, and Tool-call ID.
+- Completed and failed Toolbox results can now be sent through the registered independent `tool_result` callback without involving approval state or creating a second inference request.
+- Added focused tests for completed/failed delivery and rejection of mismatched or missing live-turn identities.
+- This is the result-delivery primitive only. API native Tool-call dispatch, approval presentation/resolution, and native chat activation remain outstanding.
+- Slice log: `docs/P6_IMPLEMENTATION_SLICE_77B_2_TEMP.md`.

@@ -210,3 +210,54 @@ def test_invalid_result_status_is_rejected():
             status="awaiting_approval",
             content="pending",
         )
+
+
+@pytest.mark.parametrize("status", ["completed", "failed"])
+def test_immediate_tool_result_is_delivered_to_its_live_turn(status):
+    registry = LiveWorkerTurnRegistry()
+    received = []
+    registry.register_turn(
+        request_id="request-3",
+        turn_id="turn-3",
+        submit_tool_result=received.append,
+    )
+
+    assert registry.deliver_tool_result(
+        request_id="request-3",
+        turn_id="turn-3",
+        tool_call_id="call-3",
+        status=status,
+        content='{"value":"result"}',
+    )
+    assert received == [{
+        "turn_id": "turn-3",
+        "tool_call_id": "call-3",
+        "status": status,
+        "content": '{"value":"result"}',
+    }]
+
+
+def test_immediate_tool_result_cannot_cross_request_or_target_missing_turn():
+    registry = LiveWorkerTurnRegistry()
+    received = []
+    registry.register_turn(
+        request_id="request-3",
+        turn_id="turn-3",
+        submit_tool_result=received.append,
+    )
+
+    assert not registry.deliver_tool_result(
+        request_id="other-request",
+        turn_id="turn-3",
+        tool_call_id="call-3",
+        status="completed",
+        content="result",
+    )
+    assert not registry.deliver_tool_result(
+        request_id="request-3",
+        turn_id="missing-turn",
+        tool_call_id="call-3",
+        status="completed",
+        content="result",
+    )
+    assert received == []
