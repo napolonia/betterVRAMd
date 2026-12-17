@@ -197,6 +197,35 @@ def test_oversized_tool_result_stops_before_followup():
 
 
 
+def test_process_kill_failure_is_returned_to_model_and_followup_runs():
+    initial = InferenceResult(text="", tool_calls=(_call(),))
+    final = InferenceResult(text="The Tool process stopped unexpectedly. I can continue.")
+    api = _api()
+    followup_results = [final]
+    submissions = []
+
+    def dispatch(_request_id, calls):
+        return [{
+            "tool_call_id": calls[0].id,
+            "status": "failed",
+            "error": {
+                "code": "plugin_action_failed",
+                "message": "Plugin process exited during action invocation (exit code -9).",
+            },
+        }]
+
+    result, submissions = _run_loop(
+        api, initial, dispatch=dispatch, followup_results=followup_results
+    )
+
+    assert result[0].text == final.text
+    assert result[2] == "completed"
+    tool_message = submissions[0]["messages"][-1]
+    assert tool_message["role"] == "tool"
+    assert '"status":"failed"' in tool_message["content"]
+    assert '"plugin_action_failed"' in tool_message["content"]
+
+
 def test_failed_tool_outcome_is_returned_as_a_tool_message():
     initial = InferenceResult(text="", tool_calls=(_call(),))
     final = InferenceResult(text="The lookup failed, so I cannot confirm it.")
