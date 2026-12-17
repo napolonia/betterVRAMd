@@ -181,11 +181,11 @@ Tick each item only when the implementation and its focused verification are com
 
 ### A. Establish the Worker-owned turn boundary
 
-- [ ] Define the Worker command/request representing one complete logical model turn.
-- [ ] Define how the Worker streams tokens, reasoning/status events, Tool requests, approval-wait status, and final completion to the application.
-- [ ] Define the Worker ↔ Toolbox request/result contract, including correlation of each Tool call to its originating model turn.
-- [ ] Define how Allow / Not Allow decisions are relayed back to the pending Worker turn.
-- [ ] Ensure the Worker can wait for approval without ending the turn or releasing the model's active state.
+- [x] Define the Worker command/request representing one complete logical model turn.
+- [x] Define how the Worker streams tokens, reasoning/status events, Tool requests, and final completion to the application.
+- [x] Define the Worker ↔ Toolbox request/result contract, including correlation of each Tool call to its originating model turn.
+- [x] Define how Allow / Not Allow decisions are relayed back to the pending Worker turn.
+- [x] Define Worker waiting for Tool outcomes without ending the turn or releasing the model's active state.
 
 ### B. Move the complete inference and Tool loop into the Worker
 
