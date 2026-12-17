@@ -797,6 +797,61 @@ def test_queued_turn_context_includes_completed_answers_and_skips_pending_turns(
     ]
 
 
+def test_tool_protocol_is_restored_with_its_completed_assistant_turn(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "tool-protocol.sqlite3")
+    conversation = database.create_conversation("Tool protocol history")
+    first = database.append_message(
+        conversation["id"], "user", "Call Echo", client_message_id="tool-first"
+    )
+    database.link_message_to_request(conversation["id"], first["id"], 71)
+    protocol = [
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{
+                "id": "call-71",
+                "type": "function",
+                "function": {
+                    "name": "tool_ephemeral_name",
+                    "arguments": '{"message":"hello"}',
+                },
+            }],
+        },
+        {
+            "role": "tool",
+            "tool_call_id": "call-71",
+            "content": '{"message":"hello"}',
+        },
+    ]
+    database.append_assistant_response(
+        conversation["id"],
+        "Echo returned hello.",
+        request_id=71,
+        tool_protocol=protocol,
+    )
+    current = database.append_message(
+        conversation["id"], "user", "Call Echo again", client_message_id="tool-current"
+    )
+
+    context = database.get_context_messages_for_turn(
+        conversation["id"],
+        ["tool-first", "tool-current"],
+        "tool-current",
+    )
+
+    assert [item["role"] for item in context] == [
+        "user", "assistant", "tool", "assistant", "user",
+    ]
+    assert context[1]["tool_calls"][0]["id"] == "call-71"
+    assert context[2]["tool_call_id"] == "call-71"
+    assert context[3]["content"] == "Echo returned hello."
+    assert context[-1]["id"] == current["id"]
+    restored = ConversationDatabase(
+        tmp_path / "tool-protocol.sqlite3"
+    ).get_conversation(conversation["id"])
+    assert restored["messages"][1]["tool_protocol"] == protocol
+
+
 def test_queued_turn_context_rejects_ids_outside_conversation_order(tmp_path: Path):
     database = ConversationDatabase(tmp_path / "conversations.sqlite3")
     conversation = database.create_conversation("Queued context")
