@@ -1,12 +1,12 @@
 # P6 Implementation Slice 91: Reject Tool-call responses as logical-turn completion
 
-**Status:** Implemented; focused user validation pending.  
+**Status:** Validated by user.  
 **Branch:** `vmm-sleep-wake`  
 **Architecture reference:** `docs/P6_ARCHITECTURE_ADDENDUM_TEMP.md`
 
 ## Scope
 
-Close the next Section D gap: the Scheduler must not accept an intermediate Tool-call response as the terminal completion of a native logical model turn.
+Close the Section D gap: the Scheduler must not accept an intermediate Tool-call response as the terminal completion of a native logical model turn.
 
 ## Review and change
 
@@ -18,13 +18,9 @@ The terminal-response validator now rejects assistant messages that still contai
 
 Added a regression test that submits a native turn, attempts to report a `completed` response containing an assistant Tool call, verifies that the Scheduler rejects it, and verifies that the request cannot then be completed.
 
-## Focused validation
+## User validation
 
-User to run:
-
-```bash
-.venv/bin/python -m pytest -q tests/test_scheduler_parallel.py -k 'worker_turn or native_turn_completion'
-.venv/bin/python -m compileall -q vramd/core/scheduler.py
-```
+- `tests/test_scheduler_parallel.py -k 'worker_turn or native_turn_completion'`: **5 passed, 23 deselected**.
+- `compileall -q vramd/core/scheduler.py`: succeeded (no errors).
 
 No timeout, execution limit, or security behavior was added.
