@@ -2988,9 +2988,15 @@ class BetterVRAMdAPI:
                     self._queued_tool_catalogs.pop(request.request_id, None)
                 raise
 
-        if tool_catalog is not None and tool_catalog.definitions:
-            # Retries and ordinary queued submissions must use the same
-            # Worker-owned logical-turn path for this admitted Tool snapshot.
+        native_chat_turn = (
+            messages is not None
+            and prompt is None
+            and model_name != _DEMO_MODEL_NAME
+        )
+        if native_chat_turn:
+            # Every persistent queued chat is one Worker-owned logical turn.
+            # Tool definitions are optional inputs to that turn, not the switch
+            # that determines who owns its inference lifecycle.
             options["native_model_turn"] = True
 
         try:
@@ -3001,10 +3007,9 @@ class BetterVRAMdAPI:
                 )
             else:
                 submission_options = dict(options)
-                if tool_catalog is not None and tool_catalog.definitions:
-                    # An admitted Tool catalog makes this one native
-                    # Worker-owned logical turn, including every Tool round-trip.
+                if native_chat_turn:
                     submission_options["native_model_turn"] = True
+                if tool_catalog is not None and tool_catalog.definitions:
                     submission_options["tools"] = list(tool_catalog.definitions)
                 request = self.manager.submit_request(
                     model_name=model_name,
