@@ -17,7 +17,11 @@ def test_non_tty_chat_omits_banner_and_prompt(monkeypatch, capsys):
     class Manager:
         config = SimpleNamespace(debug=False)
 
-        def run(self, **_kwargs):
+        def __init__(self):
+            self.run_calls = []
+
+        def run(self, **kwargs):
+            self.run_calls.append(kwargs)
             return SimpleNamespace(text="answer", reasoning_text="")
 
     manager = Manager()
@@ -38,6 +42,8 @@ def test_non_tty_chat_omits_banner_and_prompt(monkeypatch, capsys):
     captured = capsys.readouterr()
 
     assert result == 0
+    assert len(manager.run_calls) == 1
+    assert manager.run_calls[0]["messages"] == [{"role": "user", "content": "hello"}]
     assert captured.out == "Assistant:\nanswer\n\n"
     assert captured.err == ""
     assert "Chatting with" not in captured.out
@@ -184,8 +190,10 @@ def test_run_passes_prompt_as_chat_message_and_reports_lifecycle(monkeypatch, ca
 
         def __init__(self):
             self.messages = None
+            self.run_calls = 0
 
         def run(self, *, messages, on_progress, on_event, **_kwargs):
+            self.run_calls += 1
             self.messages = messages
             on_progress("waking_model", "Waking retained model.")
             on_progress("starting_worker", "Starting worker.")
@@ -205,6 +213,7 @@ def test_run_passes_prompt_as_chat_message_and_reports_lifecycle(monkeypatch, ca
 
     assert cli_inference.handle_run(args, manager) == 0
     captured = capsys.readouterr()
+    assert manager.run_calls == 1
     assert manager.messages == [
         {"role": "user", "content": "Explain CUDA virtual memory"}
     ]
