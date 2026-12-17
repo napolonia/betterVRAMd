@@ -14,6 +14,13 @@ Select the Worker-owned logical model-turn path for queued chats only when the r
 - The existing Tool definitions remain request-scoped and are passed to the Scheduler with the native-turn flag.
 - Chats without active Tool definitions are unchanged. Demo submission remains on its existing mock path.
 
+
+## Validation correction
+
+The first post-activation run exposed a runtime adapter contract mismatch: `ActionAuthorizationService` forwarded its legacy `timeout` keyword through the API's durable Tool-event adapter, while `PluginRuntimeService.invoke_action` does not accept that keyword. The adapter now calls the runtime with its four supported positional arguments. No execution timeout or new limit is introduced; the host's Tool request continues waiting for the actual result.
+
+The reported six integration failures all stemmed from this one mismatch, including the approval-resume case. Re-run the focused commands below after pulling the fix; do not mark Slice 78A validated until they pass.
+
 ## Focused validation
 
 ```bash
