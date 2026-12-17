@@ -1,6 +1,6 @@
 # P6 Implementation Slice 98: Retire API Tool continuation for real-model chats
 
-**Status:** Reviewed; focused regression validation pending.  
+**Status:** Validated by user.  
 **Branch:** `vmm-sleep-wake`  
 **Architecture reference:** `docs/P6_ARCHITECTURE_ADDENDUM_TEMP.md`
 
