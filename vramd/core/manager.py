@@ -1464,17 +1464,12 @@ class VRAMdManager:
                     and self._active_inference_count == 0
                     and self._model_turn_leases.get(active_model, 0) == 0
                 ):
-                    policy = getattr(
-                        self.config,
-                        "scheduler_model_selection_policy",
-                        "drain_active",
-                    )
-                    queued_same_model = self.scheduler.has_queued_for_model(active_model)
-                    fair_turn_waiting = (
-                        policy == "fair"
-                        and self.scheduler.has_queued_for_other_models(active_model)
-                    )
-                    if not queued_same_model or fair_turn_waiting:
+                    if self.scheduler.should_sleep_model(
+                        active_model,
+                        model_turn_leased=(
+                            self._model_turn_leases.get(active_model, 0) > 0
+                        ),
+                    ):
                         # Queued work may have been cancelled after the previous
                         # request retained this model, or a competing model may
                         # have arrived before the next fair batch could start.
@@ -2001,25 +1996,26 @@ class VRAMdManager:
                     cleanup_model = self._active_inference_model
                     abort_reason = self._active_model_abort_reason
                     with self._submission_lock:
-                        policy = getattr(
-                            self.config,
-                            "scheduler_model_selection_policy",
-                            "drain_active",
-                        )
-                        retain_model_for_queued_work = (
-                            not calibration_request
-                            and cleanup_model is not None
-                            and (
-                                self._model_turn_leases.get(cleanup_model, 0) > 0
-                                or (
-                                    self.scheduler.has_queued_for_model(cleanup_model)
-                                    and not (
-                                        policy == "fair"
-                                        and self.scheduler.has_queued_for_other_models(cleanup_model)
-                                    )
+                        if (
+                            request.native_model_turn
+                            and execution_error is None
+                            and not cancelled
+                            and not interrupted
+                        ):
+                            # Let the Scheduler inspect the queue only after
+                            # the Worker has reported the complete logical turn.
+                            retain_model_for_queued_work = True
+                        else:
+                            retain_model_for_queued_work = (
+                                not calibration_request
+                                and cleanup_model is not None
+                                and not self.scheduler.should_sleep_model(
+                                    cleanup_model,
+                                    model_turn_leased=(
+                                        self._model_turn_leases.get(cleanup_model, 0) > 0
+                                    ),
                                 )
                             )
-                        )
                     self._inference_transition = True
 
             if is_last_request:
@@ -2148,7 +2144,46 @@ class VRAMdManager:
                     **failure_options,
                 )
             logger.info("Inference request %s completed", request.request_id)
-            return self.scheduler.complete(request.request_id, result)
+            with self._submission_lock:
+                completed_request = self.scheduler.complete(request.request_id, result)
+                should_sleep = (
+                    request.native_model_turn
+                    and is_last_request
+                    and self.scheduler.should_sleep_model(
+                        request.model_name,
+                        model_turn_leased=(
+                            self._model_turn_leases.get(request.model_name, 0) > 0
+                        ),
+                    )
+                )
+            if should_sleep:
+                try:
+                    with self._operation_lock:
+                        if (
+                            self.lifecycle.active_model == request.model_name
+                            and self.lifecycle.backend is not None
+                        ):
+                            slept = self.lifecycle.sleep_model(request.model_name)
+                            if slept:
+                                report_progress(
+                                    "sleeping",
+                                    "Logical model turn completed; the Scheduler selected Sleep.",
+                                )
+                            else:
+                                logger.warning(
+                                    "Scheduler selected Sleep for model %s, but the Worker "
+                                    "could not enter the sleeping state",
+                                    request.model_name,
+                                )
+                finally:
+                    with self._inference_condition:
+                        if (
+                            self._active_inference_count == 0
+                            and self._active_inference_model == request.model_name
+                        ):
+                            self._active_inference_model = None
+                        self._inference_condition.notify_all()
+            return completed_request
         finally:
             with self._submission_lock:
                 self._request_progress_callbacks.pop(request.request_id, None)
