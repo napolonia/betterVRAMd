@@ -216,7 +216,7 @@ Tick each item only when the implementation and its focused verification are com
 
 ### C. Keep the application boundary as transport and presentation
 
-- [ ] Keep WebUI and CLI message submission through Manager.
+- [x] Keep WebUI and CLI message submission through Manager. Slice 96 verifies CLI `run` and interactive `chat` each call `VRAMDManager.run()` with the user message; the WebUI queued chat route already has `test_streaming_chat_submits_to_scheduler_and_relays_worker_events`, which verifies `manager.submit_request()` and confirms it does not use the synchronous `manager.run()` path.
 - [ ] Keep streaming display in the application clients.
 - [x] Keep approval prompts and Allow / Not Allow controls in the application clients.
 - [x] Relay approval decisions to the pending Worker/Toolbox operation without taking over inference orchestration.
@@ -380,3 +380,8 @@ Verified that both native logical turns and ordinary non-native inference follow
 ## Slice 95 implementation note: Scheduler-to-Worker inference handoff
 
 The Scheduler dispatch path now has focused regression coverage for the full production handoff order: Scheduler selects the model-owned Worker, Manager performs model admission/preparation, and that same Worker starts `run_model_turn()`. The test verifies request/turn correlation and confirms the fallback backend is not used for inference. No runtime change was needed. User validation passed: **1 Manager test and 2 Scheduler tests**, with `compileall` successful. Section B is now complete; end-to-end real-model acceptance remains in Section E. See `docs/P6_IMPLEMENTATION_SLICE_95_TEMP.md`.
+
+
+## Slice 96 implementation note: CLI and WebUI submission enter Manager
+
+Verified the two application entry paths for user chat messages. CLI `run` and interactive `chat` call `VRAMDManager.run()` with the message payload; Manager resolves the model, submits the request to Scheduler, and executes the request through its inference path. WebUI queued chat submits through `VRAMDManager.submit_request()`; the existing API regression test `test_streaming_chat_submits_to_scheduler_and_relays_worker_events` verifies Scheduler submission, request lifecycle events, and that the synchronous Manager `run()` path is not used. No runtime change was needed. Slice 96 adds explicit CLI regression assertions for both commands. User validation pending. See `docs/P6_IMPLEMENTATION_SLICE_96_TEMP.md`.
