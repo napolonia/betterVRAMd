@@ -538,6 +538,40 @@ class InferenceScheduler:
                 for request in self._requests.values()
             )
 
+    def should_sleep_model(
+        self,
+        model_name: str,
+        *,
+        model_turn_leased: bool = False,
+    ) -> bool:
+        """Decide whether a completed model turn should release its Worker.
+
+        The Scheduler owns this queue decision. The caller remains responsible
+        only for performing the Worker-side Sleep operation.
+        """
+        with self._lock:
+            if model_turn_leased or any(
+                request.status == RequestStatus.RUNNING
+                and request.model_name == model_name
+                for request in self._requests.values()
+            ):
+                return False
+
+            queued_same_model = any(
+                request.status == RequestStatus.QUEUED
+                and request.model_name == model_name
+                for request in self._requests.values()
+            )
+            if not queued_same_model:
+                return True
+
+            queued_other_models = any(
+                request.status == RequestStatus.QUEUED
+                and request.model_name != model_name
+                for request in self._requests.values()
+            )
+            return self.model_selection_policy == "fair" and queued_other_models
+
     def set_phase(self, request_id: int, phase: str) -> InferenceRequest:
         """Update the diagnostic phase of a running request."""
         allowed = {"preparing", "generating", "cleaning_up"}
