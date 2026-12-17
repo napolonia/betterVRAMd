@@ -2150,6 +2150,7 @@ class VRAMdManager:
                         else:
                             retain_model_for_queued_work = (
                                 not calibration_request
+                                and not bool(self._active_model_abort_reason)
                                 and cleanup_model is not None
                                 and not self.scheduler.should_sleep_model(
                                     cleanup_model,
@@ -2211,16 +2212,10 @@ class VRAMdManager:
                             cleanup_model is not None
                             and self.lifecycle.active_model == cleanup_model
                         ):
-                            if abort_reason:
-                                logger.warning(
-                                    "A concurrent inference failed; aborting model %s "
-                                    "after all active requests have drained",
-                                    cleanup_model,
-                                )
-                                self.lifecycle.abort_model(cleanup_model, abort_reason)
-                            # Successful-request Sleep is deliberately deferred
-                            # until Scheduler.complete() has selected the action.
-                            # Failure cleanup above remains a separate path.
+                            # Failure cleanup is deferred until the request has
+                            # been terminalized in Scheduler. The final drained
+                            # request then asks Scheduler whether the Worker may
+                            # Sleep; Manager only performs the selected Worker action.
                 except Exception as cleanup_exception:
                     cleanup_error = cleanup_exception
                     if execution_error is None:
@@ -2273,12 +2268,69 @@ class VRAMdManager:
                     "Request ended; no queued work remains, so the Worker is sleeping.",
                 )
 
+        def cleanup_failed_worker_after_drain():
+            if (
+                not is_last_request
+                or not abort_reason
+                or cleanup_model != request.model_name
+            ):
+                return
+            if not self.scheduler.should_sleep_after_failure(
+                cleanup_model,
+                model_turn_leased=(
+                    self._model_turn_leases.get(cleanup_model, 0) > 0
+                ),
+            ):
+                return
+
+            with self._operation_lock:
+                if self.lifecycle.active_model != cleanup_model:
+                    return
+                worker = _selected_worker
+                if worker is None:
+                    worker_getter = getattr(
+                        self.lifecycle, "get_worker_for_model", None
+                    )
+                    if callable(worker_getter):
+                        worker = worker_getter(cleanup_model, create=False)
+                backend_health = self.lifecycle.backend
+                worker_healthy = (
+                    worker is not None
+                    and bool(getattr(worker, "is_running", False))
+                    and not bool(getattr(worker, "is_quarantined", False))
+                    and backend_health is not None
+                    and callable(getattr(backend_health, "is_ready", None))
+                    and bool(backend_health.is_ready())
+                )
+                if worker_healthy:
+                    try:
+                        if not bool(getattr(worker, "is_asleep", False)):
+                            worker.sleep_model()
+                        report_progress(
+                            "sleeping",
+                            "Failed request batch drained; healthy Worker returned to Sleep.",
+                        )
+                        return
+                    except Exception:
+                        logger.exception(
+                            "Healthy Worker Sleep failed after inference failure for %s; "
+                            "using existing worker teardown",
+                            cleanup_model,
+                        )
+                logger.warning(
+                    "Worker %s is unhealthy after inference failure; using existing teardown: %s",
+                    cleanup_model,
+                    abort_reason,
+                )
+                self.lifecycle.abort_model(cleanup_model, abort_reason)
+
         try:
             if interrupted:
                 self.scheduler.mark_cancelled(
                     request.request_id,
                     **({"result": partial_result} if partial_result is not None else {}),
                 )
+                cleanup_failed_worker_after_drain()
                 sleep_after_terminal_request()
                 raise KeyboardInterrupt
             if cancelled and execution_error is None and cleanup_error is None:
@@ -2289,6 +2341,7 @@ class VRAMdManager:
                     )
                 else:
                     cancelled_request = self.scheduler.mark_cancelled(request.request_id)
+                cleanup_failed_worker_after_drain()
                 sleep_after_terminal_request()
                 return cancelled_request
             if execution_error is not None:
@@ -2297,11 +2350,13 @@ class VRAMdManager:
                     failure_options["result"] = partial_result
                 if cleanup_error is not None:
                     failure_options["cleanup_error"] = str(cleanup_error)
-                return self.scheduler.fail(
+                failed_request = self.scheduler.fail(
                     request.request_id,
                     str(execution_error),
                     **failure_options,
                 )
+                cleanup_failed_worker_after_drain()
+                return failed_request
             logger.info("Inference request %s completed", request.request_id)
             with self._submission_lock:
                 completed_request = self.scheduler.complete(
@@ -2319,6 +2374,7 @@ class VRAMdManager:
                 retain_model_for_queued_work = completed_request.post_completion_action in {
                     "dispatch_next", "keep_awake"
                 }
+            cleanup_failed_worker_after_drain()
             if should_sleep:
                 sleep_released = False
                 try:
