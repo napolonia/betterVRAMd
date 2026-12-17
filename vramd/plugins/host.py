@@ -276,18 +276,14 @@ class PluginProcessHost:
         component_id: str,
         action_id: str,
         arguments: dict[str, Any],
-        *,
-        timeout: float = 30.0,
     ) -> Any:
-        """Invoke only the fixed declared-action RPC on an already-running host."""
+        """Invoke a declared Tool action and wait until its result or process exit."""
         if not isinstance(component_id, str) or not _PLUGIN_ID.fullmatch(component_id):
             raise ValueError("component_id must be a valid identifier.")
         if not isinstance(action_id, str) or not _PLUGIN_ID.fullmatch(action_id):
             raise ValueError("action_id must be a valid identifier.")
         if not isinstance(arguments, dict):
             raise TypeError("action arguments must be an object.")
-        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
-            raise ValueError("action timeout must be a positive number.")
         with self._action_lock:
             self.refresh()
             if self._state != PluginProcessState.RUNNING or self._connection is None:
@@ -296,15 +292,23 @@ class PluginProcessHost:
             if connection.poll() is not None:
                 self.refresh()
                 raise PluginHostError("Plugin process exited before action dispatch.")
-            response = connection.request(
-                "tools/call",
-                {
-                    "componentId": component_id,
-                    "actionId": action_id,
-                    "arguments": arguments,
-                },
-                timeout=float(timeout),
-            )
+            try:
+                response = connection.request(
+                    "tools/call",
+                    {
+                        "componentId": component_id,
+                        "actionId": action_id,
+                        "arguments": arguments,
+                    },
+                    timeout=None,
+                )
+            except Exception as exc:
+                if connection.poll() is not None:
+                    self.refresh()
+                    raise PluginHostError(
+                        "Plugin process exited during action invocation."
+                    ) from exc
+                raise
             if connection.poll() is not None:
                 self.refresh()
                 raise PluginHostError("Plugin process exited during action invocation.")
