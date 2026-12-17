@@ -150,6 +150,81 @@ def _manager_for_parallel_test():
     return manager, lifecycle, backend
 
 
+def test_native_turn_dispatch_uses_worker_replaced_during_model_preparation():
+    manager, lifecycle, backend = _manager_for_parallel_test()
+    dispatches = []
+    prepared = {"value": False}
+
+    def make_worker(label):
+        worker = SimpleNamespace(
+            is_asleep=False,
+            is_running=True,
+            is_quarantined=False,
+            run_model_turn=lambda payload, **_options: (
+                dispatches.append((label, payload))
+                or {
+                    "message": {
+                        "role": "assistant",
+                        "content": label,
+                    }
+                }
+            ),
+            submit_tool_result=lambda _payload: {"accepted": True},
+        )
+
+        def sleep():
+            worker.is_asleep = True
+
+        worker.sleep_model = sleep
+        return worker
+
+    stale_worker = make_worker("stale")
+    replacement_worker = make_worker("replacement")
+    lifecycle.worker = stale_worker
+
+    def resolve_worker(name, *, create=True):
+        assert name == "alpha"
+        return replacement_worker if prepared["value"] else stale_worker
+
+    def prepare_model(*, name, **_options):
+        lifecycle.prepare_calls += 1
+        lifecycle.active_model = name
+        lifecycle.sleeping = False
+        lifecycle.worker = replacement_worker
+        prepared["value"] = True
+        return backend
+
+    lifecycle.get_worker_for_model = resolve_worker
+    lifecycle.prepare_model_for_inference = prepare_model
+    manager._refresh_tool_capabilities = lambda *_args: None
+
+    request = manager.submit_request(
+        model_name="alpha",
+        messages=[{"role": "user", "content": "Use the available Tool."}],
+        native_model_turn=True,
+    )
+
+    completed = manager.dispatch_next()
+
+    assert completed.request_id == request.request_id
+    assert completed.status == RequestStatus.COMPLETED
+    assert dispatches == [(
+        "replacement",
+        {
+            "turn_id": request.turn_id,
+            "messages": [{"role": "user", "content": "Use the available Tool."}],
+            "tools": [],
+            "generation": {
+                "max_tokens": request.max_tokens,
+                "temperature": request.temperature,
+                "top_p": request.top_p,
+            },
+        },
+    )]
+    assert stale_worker.is_asleep is False
+    assert replacement_worker.is_asleep is True
+
+
 def test_manager_dispatch_next_uses_scheduler_dispatch_handoff():
     manager, _lifecycle, backend = _manager_for_parallel_test()
     backend.barrier = threading.Barrier(1)
