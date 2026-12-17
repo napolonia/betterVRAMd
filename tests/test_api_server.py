@@ -3155,8 +3155,28 @@ def test_streamed_chat_context_is_refreshed_before_worker_submission(tmp_path):
         conversation["id"], "user", "Current prompt", client_message_id="stream-current"
     )
     database.link_message_to_request(conversation["id"], current["id"], 62)
+    tool_protocol = [
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{
+                "id": "stream-call-61",
+                "type": "function",
+                "function": {
+                    "name": "tool_previous",
+                    "arguments": '{"message":"previous"}',
+                },
+            }],
+        },
+        {
+            "role": "tool",
+            "tool_call_id": "stream-call-61",
+            "content": '{"message":"previous"}',
+        },
+    ]
     database.append_assistant_response(
-        conversation["id"], "First answer", request_id=61
+        conversation["id"], "First answer", request_id=61,
+        tool_protocol=tool_protocol,
     )
 
     config = SimpleNamespace(
@@ -3189,10 +3209,59 @@ def test_streamed_chat_context_is_refreshed_before_worker_submission(tmp_path):
     assert messages == [
         {"role": "system", "content": "Keep answers concise"},
         {"role": "user", "content": "First prompt"},
+        tool_protocol[0],
+        tool_protocol[1],
         {"role": "assistant", "content": "First answer"},
         {"role": "user", "content": "Current prompt"},
     ]
     assert not api._queued_conversation_contexts
+
+
+def test_native_tool_protocol_is_persisted_with_the_assistant_response(tmp_path):
+    database = ConversationDatabase(tmp_path / "native-tool-protocol.sqlite3")
+    conversation = database.create_conversation("Native Tool protocol")
+    user = database.append_message(
+        conversation["id"], "user", "Call Echo", client_message_id="native-tool-turn"
+    )
+    database.link_message_to_request(conversation["id"], user["id"], 81)
+
+    config = SimpleNamespace(
+        api_host="127.0.0.1",
+        api_port=0,
+        api_authentication=False,
+        api_api_key_file=None,
+    )
+    manager = SimpleNamespace(
+        config=config,
+        conversation_database=database,
+    )
+    api = BetterVRAMdAPI(manager, config, queue_worker=False)
+    api._queued_conversation_contexts[81] = {
+        "completed_tool_protocol_messages": [],
+        "pending_native_tool_protocol_calls": {},
+    }
+    api._record_native_tool_protocol_call(
+        81,
+        InferenceToolCall(
+            id="native-call-81",
+            name="tool_ephemeral_name",
+            arguments={"message": "hello"},
+        ),
+        '{"message":"hello"}',
+    )
+
+    api._persist_conversation_request(SimpleNamespace(
+        request_id=81,
+        status="completed",
+        result=InferenceResult(text="Echo returned hello."),
+        error=None,
+    ))
+
+    saved = database.get_conversation(conversation["id"])["messages"][1]
+    assert saved["content"] == "Echo returned hello."
+    assert [item["role"] for item in saved["tool_protocol"]] == ["assistant", "tool"]
+    assert saved["tool_protocol"][0]["tool_calls"][0]["id"] == "native-call-81"
+    assert saved["tool_protocol"][1]["tool_call_id"] == "native-call-81"
 
 
 def test_conversation_pin_patch_is_durable_and_validates(api_server, tmp_path):
