@@ -493,19 +493,36 @@ def test_scheduler_rejects_intermediate_or_mismatched_worker_turn_signals():
         native_model_turn=True,
     )
     scheduler.next_request()
-    intermediate = {
-        "turn_id": request.turn_id,
-        "status": "waiting_for_tool",
-        "message": {"role": "assistant", "content": ""},
-    }
+    # A Tool call, an approval wait, and an executing Tool are all
+    # intermediate states of this same logical Worker turn.
+    for intermediate_status in (
+        "waiting_for_tool",
+        "awaiting_approval",
+        "tool_executing",
+    ):
+        intermediate = {
+            "turn_id": request.turn_id,
+            "status": intermediate_status,
+            "message": {"role": "assistant", "content": ""},
+        }
+        try:
+            scheduler.report_worker_turn_completed(
+                request.request_id, request.turn_id, intermediate
+            )
+        except RuntimeError as exc:
+            assert "not reported a completed logical turn" in str(exc)
+        else:
+            raise AssertionError(
+                f"Intermediate Worker state {intermediate_status!r} was accepted as completion"
+            )
+        assert scheduler.get_request(request.request_id).worker_turn_completed is False
+
     try:
-        scheduler.report_worker_turn_completed(
-            request.request_id, request.turn_id, intermediate
-        )
+        scheduler.complete(request.request_id)
     except RuntimeError as exc:
-        assert "not reported a completed logical turn" in str(exc)
+        assert "before Worker completion is reported" in str(exc)
     else:
-        raise AssertionError("Intermediate Worker state was accepted as completion")
+        raise AssertionError("Scheduler completed a turn during a Tool/approval phase")
 
     final = {
         "turn_id": "another-turn",
