@@ -2294,14 +2294,21 @@ class VRAMdManager:
                     if callable(worker_getter):
                         worker = worker_getter(cleanup_model, create=False)
                 backend_health = self.lifecycle.backend
-                worker_healthy = (
-                    worker is not None
-                    and bool(getattr(worker, "is_running", False))
-                    and not bool(getattr(worker, "is_quarantined", False))
-                    and backend_health is not None
-                    and callable(getattr(backend_health, "is_ready", None))
-                    and bool(backend_health.is_ready())
-                )
+                try:
+                    worker_healthy = (
+                        worker is not None
+                        and bool(getattr(worker, "is_running", False))
+                        and not bool(getattr(worker, "is_quarantined", False))
+                        and backend_health is not None
+                        and callable(getattr(backend_health, "is_ready", None))
+                        and bool(backend_health.is_ready())
+                    )
+                except Exception:
+                    logger.exception(
+                        "Could not verify Worker health after inference failure for %s",
+                        cleanup_model,
+                    )
+                    worker_healthy = False
                 if worker_healthy:
                     try:
                         if not bool(getattr(worker, "is_asleep", False)):
