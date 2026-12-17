@@ -75,6 +75,11 @@ class _ParallelLifecycle:
             return None
         return self.worker
 
+    def sleep_model(self, name):
+        assert name == self.active_model
+        self.worker.sleep_model()
+        return True
+
     @property
     def backend(self):
         return self._backend if self.active_model is not None else None
