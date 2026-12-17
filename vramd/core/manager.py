@@ -2286,7 +2286,31 @@ class VRAMdManager:
                         ):
                             sleep_released = True
                         else:
-                            slept = self.lifecycle.sleep_model(request.model_name)
+                            worker = _selected_worker
+                            if worker is None:
+                                worker_getter = getattr(
+                                    self.lifecycle, "get_worker_for_model", None
+                                )
+                                if not callable(worker_getter):
+                                    worker_getter = getattr(
+                                        self.lifecycle, "_worker_for", None
+                                    )
+                                worker = (
+                                    worker_getter(request.model_name, create=False)
+                                    if callable(worker_getter)
+                                    else None
+                                )
+                            if worker is None:
+                                raise RuntimeError(
+                                    "Scheduler selected Sleep but the model Worker is unavailable."
+                                )
+                            if worker.is_asleep:
+                                slept = True
+                            else:
+                                # Scheduler chose Sleep; Manager only forwards the
+                                # instruction. WorkerProcess owns the actual operation.
+                                worker.sleep_model()
+                                slept = True
                             sleep_released = bool(slept) or (
                                 self.lifecycle.active_model != request.model_name
                                 or self.lifecycle.backend is None
