@@ -452,7 +452,7 @@ def test_manager_relays_typed_native_turn_events_to_separate_consumer():
 
 
 def test_manager_dispatches_native_model_turn_through_queued_worker_path():
-    manager, _lifecycle, backend = _manager_for_parallel_test()
+    manager, lifecycle, backend = _manager_for_parallel_test()
     received = {}
 
     def run_model_turn(payload, *, on_event, request_tag=None):
