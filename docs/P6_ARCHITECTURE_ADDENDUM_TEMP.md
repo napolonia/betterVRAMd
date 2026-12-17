@@ -240,6 +240,15 @@ Tick each item only when the implementation and its focused verification are com
 - [ ] Verify inference failure/cancellation drains sibling work before Sleep; if the Worker is unhealthy, use safe teardown/recovery rather than issuing a false-success Sleep.
 - [ ] Verify orderly application exit sleeps every healthy retained model when the existing Sleep-on-exit setting is enabled, and preserves behavior when disabled.
 
+## Slice 88 implementation note: Sleep healthy Workers after failed batches drain
+
+Inference failure cleanup no longer unconditionally aborts and unloads the model. The final request in the active batch first terminalizes its Scheduler request, then asks Scheduler whether failure cleanup may Sleep the model Worker. Scheduler waits until no same-model request remains RUNNING and no model-turn lease remains; queued requests do not keep a failed batch's Worker awake because later dispatch can Wake it again.
+
+Manager checks the selected Worker and its backend health. A healthy, non-quarantined running Worker receives the actual Sleep operation directly. If the Worker is stopped, quarantined, backend-unready, health cannot be established, or Sleep itself fails, Manager uses the existing Lifecycle abort/teardown path. An earlier failing request does not Sleep or tear down a Worker while sibling requests remain active; the last sibling's terminal path performs cleanup.
+
+Focused tests cover healthy failure Sleep, unhealthy Worker teardown, parallel sibling drain, Scheduler sibling/queue policy, and model-turn lease retention. User validation pending. See docs/P6_IMPLEMENTATION_SLICE_88_TEMP.md.
+
+
 ### E. Focused verification and acceptance
 
 - [ ] Normal text message streams a final answer and then Sleeps when the queue is empty.
