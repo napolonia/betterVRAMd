@@ -1,6 +1,6 @@
 # P6 Implementation Slice 83: Worker logical-turn completion signal
 
-**Status:** Implemented; focused user validation pending.  
+**Status:** Implemented and user-validated.  
 **Branch:** `vmm-sleep-wake`  
 **Architecture reference:** `docs/P6_ARCHITECTURE_ADDENDUM_TEMP.md`
 
@@ -33,4 +33,4 @@ No timeouts, new limits, or security work were added.
 } | wl-copy
 ```
 
-User validation is pending.
+User validation passed: **34 tests passed** in the focused Scheduler and Manager suites.
