@@ -2326,7 +2326,13 @@ class VRAMdManager:
                     cleanup_model,
                     abort_reason,
                 )
-                self.lifecycle.abort_model(cleanup_model, abort_reason)
+                try:
+                    self.lifecycle.abort_model(cleanup_model, abort_reason)
+                except Exception:
+                    logger.exception(
+                        "Worker teardown remains incomplete after inference failure for %s",
+                        cleanup_model,
+                    )
 
         try:
             if interrupted:
