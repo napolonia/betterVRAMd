@@ -588,7 +588,7 @@ def test_native_turn_completion_selects_sleep_or_keep_awake_from_queue_state():
 
 def test_native_turn_completion_sleeps_before_dispatch_when_fair_policy_switches_models():
     scheduler = InferenceScheduler(
-        VRAMDConfig(scheduler_model_selection_policy="fair")
+        VRAMdConfig(scheduler_model_selection_policy="fair")
     )
     active = scheduler.submit(
         "alpha",
