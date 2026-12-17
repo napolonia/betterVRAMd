@@ -1,6 +1,6 @@
 # P6 Implementation Slice 71: Native Worker-owned model-turn dispatcher
 
-**Status:** Implemented in the native Worker; build and focused tests pending user validation.  
+**Status:** Implemented and user-validated in the native Worker.  
 **Native repository/branch:** `napolonia/llama.cpp` / `bettervramd-vmm`  
 **Application repository/branch:** `napolonia/betterVRAMd` / `vmm-sleep-wake`  
 **Architecture reference:** `docs/P6_ARCHITECTURE_ADDENDUM_TEMP.md`  
@@ -37,18 +37,20 @@ Connect the native IPC pending-turn state and SSE accumulator to llama.cpp's act
 
 ## Validation
 
-User build and focused tests pending. Run:
+User validation completed successfully:
 
-```bash
-{
-cd ~/llama.cpp
-cmake -S . -B build-cuda -DLLAMA_BUILD_TESTS=ON
-cmake --build build-cuda --target test-server-ipc -j2
-ctest --test-dir build-cuda -R '^test-server-ipc$' --output-on-failure
-} | wl-copy
+```text
+cmake configure: successful
+cmake build --target test-server-ipc: successful
+ctest -R '^test-server-ipc
+
+## Resume point
+
+Next, connect the betterVRAMd Python IPC client/backend transport: support the long-running `model_turn` request, surface correlated `turn_event` callbacks while the request remains pending, and submit separate `tool_result` commands without moving inference continuation back into Python/API code.
+: 1/1 passed (2.93 seconds)
 ```
 
-This command validates Slice 70's accumulator together with Slice 71's dispatcher and tests. Do not mark either slice verified until it passes.
+The target includes Slice 70's SSE accumulator and Slice 71's native dispatcher tests. Both are now verified by this run.
 
 ## Resume point
 
