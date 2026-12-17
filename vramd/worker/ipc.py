@@ -238,9 +238,9 @@ class WorkerIPCClient:
             remaining = deadline - time.monotonic()
             if remaining <= 0 or not pending.completed.wait(remaining):
                 error = WorkerIPCTimeout(
-                f"Worker IPC request {request_id} ({command}) timed out."
-            )
-            cancellation_sent = False
+                    f"Worker IPC request {request_id} ({command}) timed out."
+                )
+                cancellation_sent = False
                 if command in {"completion", "chat_completion", "model_turn"}:
                     try:
                         cancellation_sent = self.cancel_request(request_id)
@@ -313,7 +313,7 @@ class WorkerIPCClient:
 
     def send_tool_result(self, payload: Mapping[str, Any]) -> dict[str, Any]:
         """Deliver one Toolbox outcome to a still-running model turn."""
-        return self.request("tool_result", payload, timeout=30.0)
+        return self.request("tool_result", payload, timeout=None)
 
     def cancel_request(self, request_id: int) -> bool:
         """Signal cancellation for one request over the independent control socket."""
