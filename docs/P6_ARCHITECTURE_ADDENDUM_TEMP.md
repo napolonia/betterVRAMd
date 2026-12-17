@@ -221,7 +221,7 @@ Tick each item only when the implementation and its focused verification are com
 - [x] Provide Scheduler with an unambiguous logical-turn completion signal from Worker. Slice 83 adds a Scheduler-validated terminal report carrying the exact turn ID and final assistant response; user-validated with 34 focused tests passing.
 - [ ] Do not report completion when inference merely yields a Tool call.
 - [ ] Do not report completion while approval is pending or a Tool is executing.
-- [ ] After logical-turn completion, have Scheduler inspect the queue. Slice 84 moves this inspection into Scheduler completion and returns an explicit next-action directive; focused validation pending.
+- [ ] After logical-turn completion, have Scheduler inspect the queue. Slice 84 moves this inspection into Scheduler completion and returns an explicit next-action directive; user-validated with **37 focused tests passing**.
 - [ ] If the queue contains work, dispatch the next message without an unnecessary Sleep/Wake cycle. Slice 84 returns `dispatch_next` for retained same-model work and `sleep_then_dispatch` when the selected policy requires releasing the current model first; focused validation pending.
 - [ ] If the queue is empty, have Scheduler request Worker Sleep. Slice 84 returns `sleep` only when no queued work or active model-turn lease requires retaining the Worker; focused validation pending.
 - [ ] Ensure Worker performs the actual model/process Sleep and Wake operations.
