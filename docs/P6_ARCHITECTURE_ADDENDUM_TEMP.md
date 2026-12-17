@@ -128,3 +128,97 @@ The Scheduler must receive a clear logical-turn completion signal, then make the
 - Scheduler checks the queue after completion.
 - Scheduler requests Sleep only when no messages remain queued; otherwise it dispatches the next message.
 - Actual Sleep/Wake is performed by the Worker process.
+
+
+## 9. Visual architecture and flow
+
+```mermaid
+flowchart TD
+    U["User: WebUI / CLI"] --> M["Manager<br/>Receive message and submit"]
+    M --> S["Scheduler<br/>Queue, select Worker, dispatch"]
+    S --> W["Model Worker<br/>Owns complete logical model turn"]
+    W --> I["Run inference and stream events"]
+    I --> D{"Model requested a Tool?"}
+    D -- "No" --> F["Stream final answer"]
+    D -- "Yes" --> T["Toolbox<br/>Separate Tool execution service"]
+    T --> A["Approval presented to user<br/>Allow / Not Allow"]
+    A --> X{"Allowed?"}
+    X -- "Allow" --> E["Execute Tool"]
+    X -- "Not Allow" --> R["Create denial result"]
+    E --> O["Return Tool result or Tool failure"]
+    R --> O
+    O --> C["Worker feeds outcome to same model turn"]
+    C --> I
+    F --> Z["Worker reports logical turn complete"]
+    Z --> Q{"Scheduler: more messages queued?"}
+    Q -- "Yes" --> N["Dispatch next message"]
+    N --> W
+    Q -- "No" --> SL["Scheduler requests Sleep"]
+    SL --> SP["Worker performs actual model Sleep"]
+```
+
+The loop from inference through Tool execution/approval and back to inference remains inside one logical Worker-owned turn. The WebUI/API transports stream and approval events; it does not own that loop.
+
+## 10. Implementation task checklist
+
+Tick each item only when the implementation and its focused verification are complete. These are implementation tasks for the agreed design, not claims that the current code already satisfies them.
+
+### A. Establish the Worker-owned turn boundary
+
+- [ ] Define the Worker command/request representing one complete logical model turn.
+- [ ] Define how the Worker streams tokens, reasoning/status events, Tool requests, approval-wait status, and final completion to the application.
+- [ ] Define the Worker ↔ Toolbox request/result contract, including correlation of each Tool call to its originating model turn.
+- [ ] Define how Allow / Not Allow decisions are relayed back to the pending Worker turn.
+- [ ] Ensure the Worker can wait for approval without ending the turn or releasing the model's active state.
+
+### B. Move the complete inference and Tool loop into the Worker
+
+- [ ] Make the Worker start inference when Scheduler dispatches a message.
+- [ ] Keep inference-round handling inside the Worker for the full logical turn.
+- [ ] Move structured Tool-call detection and iterative continuation out of the API server's turn orchestration.
+- [ ] Have the Worker request Tool execution from the separate Toolbox.
+- [ ] Feed Allow outcomes back to the model as Tool results.
+- [ ] Feed Not Allow outcomes back to the model as Tool results.
+- [ ] Feed Tool execution failures back to the model as Tool failure results.
+- [ ] Support multiple sequential Tool calls within the same logical turn.
+- [ ] Ensure the model produces its own final answer after Tool outcomes.
+- [ ] Ensure intermediate Tool-call rounds do not create duplicate or empty assistant answers.
+
+### C. Keep the application boundary as transport and presentation
+
+- [ ] Keep WebUI and CLI message submission through Manager.
+- [ ] Keep streaming display in the application clients.
+- [ ] Keep approval prompts and Allow / Not Allow controls in the application clients.
+- [ ] Relay approval decisions to the pending Worker/Toolbox operation without taking over inference orchestration.
+- [ ] Remove or retire the API server's duplicate iterative model Tool-call loop once Worker ownership is active.
+- [ ] Preserve conversation history, event correlation, and visible Tool status across the complete turn.
+
+### D. Restore Scheduler-owned queue and Sleep decisions
+
+- [ ] Ensure Manager submits messages to Scheduler rather than orchestrating individual inference rounds.
+- [ ] Ensure Scheduler selects the Worker for the target model and dispatches the message.
+- [ ] Provide Scheduler with an unambiguous logical-turn completion signal from Worker.
+- [ ] Do not report completion when inference merely yields a Tool call.
+- [ ] Do not report completion while approval is pending or a Tool is executing.
+- [ ] After logical-turn completion, have Scheduler inspect the queue.
+- [ ] If the queue contains work, dispatch the next message without an unnecessary Sleep/Wake cycle.
+- [ ] If the queue is empty, have Scheduler request Worker Sleep.
+- [ ] Ensure Worker performs the actual model/process Sleep and Wake operations.
+- [ ] Ensure no other component independently triggers Sleep at intermediate points in the logical turn.
+
+### E. Focused verification and acceptance
+
+- [ ] Normal text message streams a final answer and then Sleeps when the queue is empty.
+- [ ] Tool call → Allow → Tool result → same model continues → final answer.
+- [ ] Tool call → Not Allow → denial result → same model continues → final answer.
+- [ ] Tool execution failure → failure result → same model continues.
+- [ ] Multiple Tool calls in one model turn complete correctly.
+- [ ] Worker remains active throughout the approval wait.
+- [ ] No duplicate assistant messages or premature “no final answer” result appears during Tool continuation.
+- [ ] A queued message is processed after the current logical turn without an unnecessary Sleep.
+- [ ] With no queued messages, Sleep occurs after the final answer, not before.
+- [ ] WebUI and CLI both use the same Worker-owned turn lifecycle.
+- [ ] Targeted automated tests cover the new Worker, Toolbox, Scheduler, and API transport boundaries.
+- [ ] Real-model acceptance confirms the complete flow end to end.
+
+**Completion rule:** Check an item only after its behavior exists and the relevant focused test or real-model acceptance has passed. Keep unfinished items visible; do not mark architectural intentions as completed.
