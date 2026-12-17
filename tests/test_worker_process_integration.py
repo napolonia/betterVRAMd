@@ -11,7 +11,7 @@ from vramd.core.config import VRAMdConfig
 from vramd.inference.llama_cpp import LlamaCppBackend
 from vramd.worker.ipc import WorkerIPCRemoteError
 from vramd.worker.process import WorkerProcess
-from vramd.worker import process as worker_process_module
+import vramd.worker.process as worker_process_module
 
 
 _FAKE_WORKER = r"""
