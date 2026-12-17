@@ -190,3 +190,12 @@ Add new issues in order. Do not collapse distinct symptoms into one issue withou
 - Current application/model state: API remains running at `127.0.0.1:8765` (PID 10239). Both Qwen Instruct and Qwen Coder workers are retained and report `sleeping`; the status `active_model` field still names Qwen Coder. Queue is empty, with 4 completed and 0 failed requests. GPU reports 123 MiB used / 3885 MiB free. Mock fixture remains installed; its host process reported exit code -9 after starts.
 - Any local uncommitted changes: Pre-existing `config/default.toml` modifications remain untouched.
 - Exact next action: Inspect the generated Tool catalog definitions, the exact prompt/messages passed to llama.cpp, each model's chat template/metadata and raw structured response. Separately investigate the fixture host exit code -9. Do not change model templates, settings, runtime code or configuration during this evidence review.
+
+
+## Follow-up: diagnostic implementation and application shutdown
+
+- Previous campaign API process PID 10239 was stopped with SIGTERM after the user requested that the app not interfere with implementation. The API health endpoint then refused connections.
+- Both retained llama.cpp worker processes from that campaign (PIDs 10540 and 10628) were subsequently confirmed exited. Final process check found no API or llama-server processes from the campaign.
+- User confirmed the known Instruct prompt must be explicit and reported that the fixture can exit unexpectedly between model switches. The revised plan now uses the previously reported instruction pattern and requires a fresh fixture health/availability check before each model run and model switch.
+- Diagnostic instrumentation has been added on `vmm-sleep-wake` and the matching `bettervramd-vmm` llama.cpp fork. It has not yet been pulled or validated on the user's PC. No new live-model tests were run during this implementation.
+- The previous Phase 2 outcomes remain historical observations, not the final conclusion about model tool-call support. Re-run Phase 2 after pulling both branches and verifying the fixture.
