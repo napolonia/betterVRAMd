@@ -1,7 +1,7 @@
 # P6 Section E: Live-model acceptance results
 
-**Status:** Revised Phase 5 executed (FAIL overall; Turn 1 PASS, Turn 2 wrong native Tool selection). The first-turn Tool-call/result protocol was reconstructed correctly for Turn 2. Earlier pre-reset Phase 2+ entries remain historical observations under the superseded plan and do not count as results for the revised sequence.
-**Current next phase:** Phase 6, multiple native Tool calls in one logical model turn.
+**Status:** Revised Phase 6 executed (FAIL overall: multiple Tool calls, approval, execution, and result correlation worked; final assistant answer misreported the second Tool result). Phase 5 protocol reconstruction also passed its sub-check, but Phase 5 overall failed on Turn 2 Tool selection. Earlier pre-reset Phase 2+ entries remain historical observations under the superseded plan and do not count as results for the revised sequence.
+**Current next phase:** Phase 7, queue continuation and Sleep ordering.
 **Plan:** docs/P6_SECTION_E_LIVE_TEST_PLAN_TEMP.md
 **Branch:** vmm-sleep-wake
 **Rule:** This file records observed results only. Do not copy expected outcomes here as if they occurred.
@@ -12,7 +12,7 @@
 
 - **Date/time:** 2026-12-17 18:31:52.
 - **Model:** `qwen2.5-0.5b-instruct-q4_k_m`.
-- **Repeated observations:** 2026-12-17 20:10:28 and 20:14:06 for Qwen Instruct; 20:28:25 and 20:29:24 for Qwen Coder; 20:40:22 after revised Phase 3 request `1655046550847494`; 20:53:31 after Phase 4 Deny request `1655046550847495`; 20:54:51 after Phase 4 controlled-failure request `1655046550847496`; 20:58:26 after Phase 5 Turn 1 request `1655046550847497`; and 20:59:16 after Phase 5 Turn 2 request `1655046550847498`. Each warning was associated with a Worker log confirming the CPU-only model was marked sleeping and remained resident in RAM; API state also reported the Worker sleeping.
+- **Repeated observations:** 2026-12-17 20:10:28 and 20:14:06 for Qwen Instruct; 20:28:25 and 20:29:24 for Qwen Coder; 20:40:22 after revised Phase 3 request `1655046550847494`; 20:53:31 after Phase 4 Deny request `1655046550847495`; 20:54:51 after Phase 4 controlled-failure request `1655046550847496`; 20:58:26 after Phase 5 Turn 1 request `1655046550847497`; and 20:59:16 after Phase 5 Turn 2 request `1655046550847498`; and 21:03:02 after Phase 6 request `1655046550847499`. Each warning was associated with a Worker log confirming the CPU-only model was marked sleeping and remained resident in RAM; API state also reported the Worker sleeping.
 - **Additional model:** `qwen2.5-coder-3b-instruct-q4_k_m`.
 - **Manager warning:**
   ```text
@@ -60,7 +60,7 @@ At the time of the reset, no revised phase was marked passed. Subsequent revised
 | 3. Chrome Headless real-live WebUI test | PASS with approval-focus observation | Genuine native Echo call, exact arguments, visible live approval, Allow once, same-turn result/final answer, and post-completion Sleep verified. Approval buttons were visible but none had keyboard focus when the card appeared. |
 | 4. Deny and controlled Tool-failure continuation | PASS | Both Deny and actual fixture-controlled failure continued the same Qwen Instruct Worker turn and produced one final answer each. |
 | 5. Repeated Tool use across separate turns in the same conversation | FAIL overall; Turn 1 PASS, Turn 2 wrong Tool selected | Turn 2's full first-turn assistant Tool-call/result protocol was reconstructed correctly in order; Qwen selected controlled_failure instead of the requested Echo action. Full evidence below. |
-| 6. Multiple Tool calls in one logical turn | NOT RUN under revised plan | Distinct from Phase 5. |
+| 6. Multiple Tool calls in one logical turn | FAIL overall; execution/correlation PASS, final answer inaccurate | Two native calls executed in sequence in one turn; both Tool results persisted against the correct IDs. The final assistant answer incorrectly attributed the Echo message to the controlled-failure result. |
 | 7. Queue continuation and Sleep ordering | NOT RUN under revised plan | — |
 | 8. WebUI and CLI Worker-turn parity | NOT RUN under revised plan | — |
 | 9. Restore/reload and historical Tool activity | NOT RUN under revised plan | — |
@@ -254,7 +254,7 @@ Add new issues in order. Do not collapse distinct symptoms into one issue withou
 | Deny and same-turn continuation | PASS | Revised Phase 4A; Phase 5 Turn 2's incorrect action was also denied and continued |
 | Tool execution failure and same-turn continuation | PASS | Revised Phase 4B |
 | Repeated Tool use across separate turns in one conversation | FAIL overall | Revised Phase 5: Turn 1 passed; Turn 2 selected controlled_failure instead of the requested Echo action. Persisted protocol reconstruction itself was correct. |
-| Multiple Tool calls in one turn | NOT RUN | Revised Phase 6 |
+| Multiple Tool calls in one turn | FAIL overall; call/result correlation PASS, assistant reporting FAIL | Revised Phase 6: two native calls executed in one turn with matching Tool-result IDs; final answer copied the first result into its description of the second failure. |
 | Worker stays active during approval | PASS | Revised Phases 3 and 4; live approval cards appeared while the Worker was awake |
 | No duplicate/premature assistant completion | PASS for completed tested turns | Revised Phases 3–5: one final assistant message per completed request; Phase 5 Turn 2 continued after denial |
 | Queued follow-up without unnecessary Sleep | NOT RUN | Revised Phase 7B |
@@ -906,3 +906,57 @@ This later entry supersedes the earlier Phase 2 disposition immediately above, w
 - Turn 2 required Tool action: FAIL. Qwen selected controlled_failure instead of the requested Echo function. The wrong action was denied; the same turn continued and produced one final answer.
 - Phase 5 overall: FAIL. The acceptance criterion requires two separate Echo calls in successive turns in the same conversation. Only the first call met that requirement. The conversation and all evidence are preserved; no retry was performed.
 - Phase 6 is next: multiple native Tool calls in one logical model turn, using a fresh conversation. The session-only gpu_offload=off remains active; reapply and verify it if the API restarts before any model load.
+
+
+## Revised Phase 6: multiple Tool calls in one logical model turn (2026-12-17)
+
+### Preflight and runtime
+
+- API remained healthy, PID 2651. GET /v1/config reported session-only gpu_offload="off"; no API restart, TOML edit, or Save override occurred. The pre-existing local M config/default.toml change was preserved.
+- Exact model: qwen2.5-0.5b-instruct-q4_k_m; retained Worker PID 5834. It was sleeping before the test and reused for the request. Actual Worker policy remained CPU-only (--n-gpu-layers 0; API gpu_layers=0, gpu_policy="off").
+- Chrome Headless used /home/hramos/.cache/puppeteer/chrome/linux-158.0.8127.91/chrome-linux64/chrome, Google Chrome for Testing 158.0.8127.91; CDP port 9222.
+- Fixture mock-test-tool was already installed and running; it was not restarted. Global availability and this conversation's chat override were explicitly enabled and verified.
+- Dedicated fresh conversation: e66ae039cb7841b986b10ed04d9db907, title "Section E Phase 6 | Qwen Instruct | Multiple Tool Calls". The conversation was pinned and remained selected throughout.
+- Exact prompt submitted through the WebUI composer and Send action:
+  "In this turn, use both available tools: first call Echo test input with message \"section-e-multi-02\", then call Return a controlled test failure. Do not simulate either call in text. Wait for the actual result of each tool before giving your final summary."
+- Request ID 1655046550847499; Worker turn ID turn-5oQac-UNTIzqs381iZLgLJn3; user message ID 672d04a6f44c4f6fbb50ac5e292a0951.
+- Generation options: max_tokens=512, temperature=0.7, top_p=0.95, reasoning_budget_tokens=256. Separate Thinking was unavailable for this model/template.
+
+### Native calls and approvals
+
+- Both native calls were emitted by the same model turn, in the requested order, before the Worker entered waiting_for_tool_results:
+  1. Echo call ID Bc0qDqRYy7GPnHuf5cSVzTdyjRsOlxWz; internal function tool_44751c4048d696fae5a2332c; arguments {"message":"section-e-multi-02","label":"test"}. The model added optional label "test".
+  2. Controlled-failure call ID XXE7xjnlate1d7sRaOQkqKMYi1zrtYyV; internal function tool_521afbd307a636375d29cd49; arguments {"reason":"This test case has an error: no message provided"}. The model supplied this optional reason.
+- Durable Echo Tool-event ID 766575ccaf6f4e4fa940656b82f5e4ac. Its live approval card appeared; Allow once was selected. Event completed with exact result {"message":"section-e-multi-02","label":"test","fixture":"mock-test-tool","note":"This result was generated locally by the harmless test fixture."}.
+- Durable controlled-failure Tool-event ID a09282f8985b4418871d506c2684cff7. Its separate live approval card appeared after the Echo card had updated to Completed; Allow once was selected. The fixture action executed and event transitioned to failed with error {"code":"mock_test_failure","message":"Tool action reported failure."}.
+- Both cards belonged to request 1655046550847499 and were separately rendered with their own event IDs and terminal states. The first card showed Completed; the second showed Failed.
+
+### Result correlation and final answer
+
+- The persisted assistant tool_protocol contains two assistant/tool pairs in order:
+  1. Assistant tool call Bc0qDqRYy7GPnHuf5cSVzTdyjRsOlxWz followed by the Echo result carrying that same tool_call_id and exact Echo payload.
+  2. Assistant tool call XXE7xjnlate1d7sRaOQKqKMYi1zrtYyV followed by the controlled-failure error carrying that same tool_call_id and {"error":{"code":"mock_test_failure","message":"Tool action failed."}}.
+- Both durable event results and persisted protocol entries therefore correlate to the correct distinct Tool-call IDs. The controlled-failure result did not contain an Echo message.
+- The same Worker turn resumed after both results and completed. Request status completed, worker_turn_completed=true. Assistant final message ID 2d96c925c3de42e6a7c989c2eda09e05.
+- Final assistant answer was materially inaccurate: it described the second controlled-failure call as returning the Echo value "section-e-multi-02", despite its actual Tool result containing only mock_test_failure / "Tool action failed." It also concluded "Both tools returned results without error" while simultaneously describing the second failure. This is a model response/reporting error; the persisted Tool-event and tool_protocol data remain correctly correlated.
+- Conversation contains one user message and one final assistant message. Both Tool events are terminal; no duplicate execution or cross-linked Tool-event ID was observed.
+
+### Correlated logs, post-turn state, and cleanup
+
+- 21:01:53: request 1655046550847499 started; Manager and backend traces contained the exact user prompt and both available Tool definitions.
+- 21:02:03: llama.cpp, Worker, and API recorded both native calls in order, with distinct call IDs and arguments. Worker then reported waiting_for_tool_results.
+- After the first Allow once, Echo event completed. After the second Allow once, controlled_failure event failed with mock_test_failure.
+- 21:02:48: Worker/backend returned to inference after receiving both results. 21:03:02: backend and Worker recorded the final assistant answer and completed the same turn. Worker then logged CPU-only worker marked sleeping; model remains resident in RAM, immediately followed by the deferred Manager Sleep warning.
+- After completion, API reported Worker PID 5834 sleeping and retained, gpu_layers=0, gpu_policy="off"; queue had zero running and zero queued; no Worker error. GPU telemetry: 269 MiB used / 3739 MiB free.
+- The deferred Manager Sleep warning reoccurred at 21:03:02 despite Worker Sleep confirmation and API sleeping state. No runtime fix was attempted.
+- Chrome Headless was closed after evidence capture. The fixture was left running. API PID 2651 remained healthy. No source code or runtime behavior was changed.
+
+### Revised Phase 6 disposition
+
+- **Native multi-call emission: PASS.** Two distinct native calls were emitted in the requested order within one logical Worker turn.
+- **Approval and execution: PASS.** Both live cards were approved separately; Echo completed and controlled_failure produced the fixture's configured failure.
+- **Tool result correlation: PASS.** Both persisted Tool results were associated with their own matching Tool-call IDs.
+- **Same-turn continuation and final completion: PASS.** The same Worker turn resumed after both results and produced exactly one final assistant message.
+- **Final result reporting: FAIL.** The assistant attributed the Echo message to the controlled-failure result and contradicted itself about whether the second call failed.
+- **Phase 6 overall: FAIL against the full expected outcome.** The native multi-call lifecycle and persisted result correlation worked, but the assistant's final summary did not accurately report the second Tool result.
+- **Phase 7 is next:** queue continuation and Sleep ordering. The session-only gpu_offload=off remains active; reapply and verify it if the API restarts before any model load.
