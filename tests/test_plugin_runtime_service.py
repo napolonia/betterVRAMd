@@ -434,7 +434,7 @@ def test_invoke_action_rejects_arguments_outside_installed_schema(launch_context
     assert launcher.connections[0].requests == ["initialize"]
 
 
-def test_invoke_action_requires_running_plugin_and_valid_timeout(launch_context):
+def test_invoke_action_requires_running_plugin_and_waits_without_deadline(launch_context):
     launcher = FakeLauncher()
     service = PluginRuntimeService(
         enabled=True, resolver=lambda plugin_id: launch_context, launcher=launcher,
@@ -444,9 +444,15 @@ def test_invoke_action_requires_running_plugin_and_valid_timeout(launch_context)
     assert stopped.value.code == "plugin_not_running"
 
     service.start("example.plugin")
-    with pytest.raises(PluginRuntimeServiceError) as timeout:
-        service.invoke_action("example.plugin", "search", "query", {"query": "x"}, timeout=121)
-    assert timeout.value.code == "invalid_action_timeout"
+    connection = launcher.connections[0]
+    connection.request = lambda method, params, *, timeout: (
+        {"ok": True, "result": {"message": "done"}}
+        if method == "tools/call" else {}
+    )
+    assert service.invoke_action(
+        "example.plugin", "search", "query", {"query": "x"}
+    ) == {"ok": True, "result": {"message": "done"}}
+    assert connection.requests[-1][2] is None
 
 
 def test_invoke_action_rejects_malformed_and_oversized_results(launch_context):
@@ -468,27 +474,6 @@ def test_invoke_action_rejects_malformed_and_oversized_results(launch_context):
     with pytest.raises(PluginRuntimeServiceError) as oversized:
         service.invoke_action("example.plugin", "search", "query", {"query": "x"})
     assert oversized.value.code == "action_result_too_large"
-
-
-def test_action_timeout_discards_plugin_connection_without_retry(launch_context):
-    launcher = FakeLauncher()
-    service = PluginRuntimeService(
-        enabled=True, resolver=lambda plugin_id: launch_context, launcher=launcher,
-    )
-    service.start("example.plugin")
-    connection = launcher.connections[0]
-
-    def timeout_call(method, params, *, timeout):
-        if method == "tools/call":
-            raise TimeoutError("late response may arrive")
-        return {}
-
-    connection.request = timeout_call
-    with pytest.raises(PluginRuntimeServiceError) as error:
-        service.invoke_action("example.plugin", "search", "query", {"query": "x"})
-    assert error.value.code == "plugin_action_timeout"
-    assert connection.closed is True
-    assert len(launcher.launches) == 1
 
 
 def test_invoke_action_does_not_report_success_when_process_exits_during_call(launch_context):
