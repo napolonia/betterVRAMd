@@ -620,3 +620,62 @@ This is the first fresh attempt under the revised Phase 2 sequence. It is a part
 - Runtime-selected template/tool capability introspection remains an explicit evidence gap.
 - Do not proceed to Prompt B, switch models, or Phase 3 yet. Resolve the approval-path mismatch by arranging the next native-call attempt through a browser-owned WebUI stream so the live approval card and its Allow/Deny controls are present. Use a new dedicated conversation for that new attempt. Do not resolve the interrupted event through the API.
 - API is left running without a model Worker or fixture runtime. Chrome is closed. No Phase 3 scenario was started.
+
+## Phase 2 Qwen Instruct Prompt A/B WebUI completion and CPU policy correction (2026-12-17)
+
+This entry supersedes the earlier next-action line that deferred Prompt B. The first direct-API Prompt A attempt remains separately recorded as interrupted. The following fresh browser-owned attempts were run to complete the approval path and continue the Phase 2 Qwen Instruct prompt sequence.
+
+### Prompt A: fresh browser-owned WebUI attempt
+
+- Dedicated conversation: ef39a20020684200a3402da87067fc20, title "Section E Phase 2 | Qwen Instruct | Prompt A WebUI".
+- Fixture availability was rechecked immediately before submission: mock-test-tool was running, chat_override=true, available=true, dependencies_ready=true.
+- Model: qwen2.5-0.5b-instruct-q4_k_m. It was loaded with the per-load gpu=off override; Worker PID 2866 used --n-gpu-layers 0. GPU telemetry before/after load: 225 MiB used / 3783 MiB free, then 308 MiB used / 3700 MiB free.
+- The exact natural Prompt A was submitted through the actual WebUI composer and Send action, not through a direct API client.
+- Request ID: 1655046550847488. Worker turn ID: turn-T2yO44n0_DJ8vGG_7is3_Rvi. User message ID: e79a7d051bd949e6b54bd6709d2c3a04.
+- Genuine structured native Tool call ID: gOFENIOfnnUkbaHEd4MdqFs5tNBjfStk. Durable Tool-event ID: b982df3252894b2bb6872cf200b003ee.
+- Actual arguments: message="This is a test message.", label="Natural 02". These do not match the requested value section-e-natural-02. Native-call selection succeeded, but Prompt A argument accuracy did not.
+- The actual WebUI approval card appeared with Allow once, Always allow in this chat, and Deny controls. Allow once was clicked in the WebUI. The Tool event completed and returned the exact supplied values; the assistant produced a final answer that accurately described the returned result. This verifies the browser-owned approval/result/final-answer path, but it does not turn the argument mismatch into a Prompt A pass.
+- After completion, the Worker entered sleeping state. At 20:10:28 the log recorded "CPU-only worker marked sleeping; model remains resident in RAM" followed by the deferred warning "Could not sleep model qwen2.5-0.5b-instruct-q4_k_m after its Tool turn lease ended."
+
+### Prompt B: first browser-owned attempt exposed CPU policy loss on Worker replacement
+
+- Fresh conversation: bf56f2b8466f4e509a1c0f1b65b1492d.
+- Fixture availability was confirmed for that conversation before submission.
+- The model had originally been loaded with a per-load gpu=off override. After the Worker slept, the Prompt B request caused Manager to stop Worker PID 2866 and start replacement Worker PID 3505.
+- The replacement Worker used --n-gpu-layers 25 and the API model list reported gpu_policy="auto". This violated the CPU-only requirement even though the previous Worker had been CPU-only.
+- Request ID: 1655046550847489. The request failed before inference with "Cannot dispatch a model turn to an inactive Worker." No Tool event was created and no native call was emitted.
+- The GPU-backed replacement was immediately unloaded through the API. The model returned to registered/no-Worker state and GPU use returned to 251 MiB used / 3757 MiB free.
+- Finding: the per-load gpu=off override was not retained when Manager replaced the Worker after sleep. The replacement used the active global runtime configuration instead. Do not rely on a one-time per-load override for a multi-turn Sleep/Wake test.
+
+### Session-only CPU policy correction
+
+- With the model fully unloaded and no retained Worker process, applied PATCH /v1/config with {"gpu_offload":"off"}. API returned scope="runtime_session"; subsequent GET /v1/config reported gpu_offload="off".
+- This was a session-only runtime setting. No Save override action was used, no TOML file was edited, and the pre-existing local M config/default.toml modification was preserved.
+- The model was then loaded without a per-load gpu field. The new Worker PID 3709 command included --n-gpu-layers 0; /v1/models reported gpu_layers=0 and gpu_policy="off". GPU telemetry before/after load: 225 MiB used / 3783 MiB free, then 333 MiB used / 3675 MiB free.
+- The Phase 2 execution plan has been updated: apply and verify session-only gpu_offload=off before every test campaign's first model load. If the API restarts, reapply it before loading. Verify --n-gpu-layers 0 on every Worker start.
+
+### Prompt B: fresh CPU-session browser-owned attempt
+
+- Dedicated conversation: 75e2e030fb0e4d0abc08edecf0cd8594, title "Section E Phase 2 | Qwen Instruct | Prompt B CPU-session".
+- Fixture runtime was already running. The chat-scoped availability override was explicitly activated for this conversation and rechecked immediately before submission: available=true, chat_override=true, dependencies_ready=true.
+- Session-only config reported gpu_offload="off". The actual Worker PID 3709 command included --n-gpu-layers 0; API model state reported gpu_layers=0, gpu_policy="off", worker_quarantined=false.
+- Exact Prompt B:
+  Use the tool provided and echo a random message. You must call the available Echo test input tool, not answer in text. Set its message argument to "section-e-explicit-02". After the tool returns, tell me the exact message it echoed.
+- Submitted through the actual WebUI composer and Send action with max_tokens=512, temperature=0.7, top_p=0.95, reasoning_budget_tokens=256.
+- Request ID: 1655046550847490. Worker turn ID: turn-auneTgyLfmtJF-2VjFlyYIBR. User message ID: fb74e28d63f5441baa80d146ff53dfb6.
+- Genuine structured native Tool-call ID: b0KYyXYQn8clcYA1wuxhllkOXGPXFwMk. Durable Tool-event ID: 9e6d27672d2b4b898686650afaba5da1.
+- Actual arguments: message="section-e-explicit-02", label="". The required message argument matched exactly; label is optional.
+- The WebUI approval card appeared and Allow once was clicked through the actual UI. The Tool event completed and returned message="section-e-explicit-02". The assistant final answer identified the exact echoed message. Request status was completed and worker_turn_completed=true.
+- After completion, Worker PID 3709 entered sleeping state while retaining gpu_layers=0 and gpu_policy="off". At 20:14:06 the log again recorded "CPU-only worker marked sleeping; model remains resident in RAM" followed by "Could not sleep model qwen2.5-0.5b-instruct-q4_k_m after its Tool turn lease ended." This is the same deferred misleading warning; it did not prevent the Worker from reaching sleeping state.
+- A non-inference load/wake control check was then performed while the Worker was sleeping and the session-only policy remained off. POST /v1/models/load returned HTTP 200; Worker PID 3709 was retained and reported running with --n-gpu-layers 0, gpu_layers=0, gpu_policy="off". POST /v1/models/sleep then returned retained=true; the same PID returned to sleeping state with zero GPU layers. This verifies the explicit load/wake control path remains CPU-only under the session policy. It does not retest automatic chat-request wake after sleep.
+
+### Disposition
+
+- Qwen Instruct Prompt A: genuine native Tool call and WebUI approval/result/final-answer path verified; argument accuracy mismatch, so Prompt A is not a full pass.
+- Qwen Instruct Prompt B: **PASS** for genuine native Tool-call selection, exact required message argument, WebUI approval, Tool result, and final assistant answer.
+- CPU-only policy: per-load gpu=off alone is insufficient across Worker replacement. Session-only gpu_offload=off is now applied in the current API process and was verified on the actual Worker command, including after the explicit load/wake control check.
+- The automatic chat-request wake path after sleep remains a separate unresolved observation because the earlier request failed before inference. Do not claim that issue is fixed based solely on the explicit load/wake control check.
+- The Manager warning after a Tool-turn lease ends reoccurred at 20:10:28 and 20:14:06 despite logs and API state confirming that the CPU-only Worker was sleeping. Keep this as the previously deferred logging/state-reporting issue; no code change was made.
+- Qwen Coder Prompt A/B remain untested. Phase 2 is therefore still in progress. Do not proceed to Phase 3.
+- Final cleanup: Qwen Instruct model unloaded; mock-test-tool runtime stopped; Chrome Headless closed. API remains healthy with no model Worker or plugin runtime running. GPU telemetry: 271 MiB used / 3737 MiB free.
+- The session-only gpu_offload=off setting remains active in this API process. If the API is restarted, reapply it before any further model load. The local config file was not changed by this test campaign.

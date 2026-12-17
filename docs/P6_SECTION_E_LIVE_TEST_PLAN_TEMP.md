@@ -9,9 +9,11 @@
 
 ## Execution requirements for the remaining phases
 
+If the API process is restarted, its runtime-session configuration resets to the configured default. Reapply gpu_offload=off and verify it again before the next model load.
+
 These requirements apply to every remaining live-test phase unless the user explicitly changes them:
 
-1. **CPU-only model loading and inference:** Load all test models with GPU offload disabled. The effective llama.cpp Worker arguments must show --n-gpu-layers 0; do not use automatic or positive GPU-layer offload. Verify the actual Worker launch arguments after each load and capture GPU memory before/after. If the runtime cannot enforce or confirm CPU-only operation, stop before inference rather than proceeding with a GPU-backed load.
+1. **CPU-only model loading and inference:** Before any model load, apply a session-only runtime configuration update using PATCH /v1/config with {"gpu_offload":"off"}. Verify GET /v1/config reports gpu_offload=off. Do not use Save override and do not edit TOML. This session-only setting is required across Worker replacements/wake; a one-time per-load gpu="off" argument is not sufficient because a later Worker replacement may use the global config again. Load test models without a positive GPU-layer override. The effective Worker arguments must show --n-gpu-layers 0 on every start, including after a wake/restart. Verify actual Worker arguments after each load/wake and capture GPU memory before/after. If the runtime cannot enforce or confirm CPU-only operation, stop before inference rather than proceeding with a GPU-backed load.
 2. **Chrome Headless location:** Use the Chrome binary found and verified through the authorized Commander WSL environment:
    /home/hramos/.cache/puppeteer/chrome/linux-158.0.8127.91/chrome-linux64/chrome
    Verify that this exact path still exists before browser phases. Launch it headlessly and use its localhost Chrome DevTools Protocol endpoint for WebUI inspection/interactions. If the path is absent, do not silently substitute another browser; record the issue and ask before changing the browser setup.
