@@ -4,6 +4,22 @@
 **Branch:** `vmm-sleep-wake`  
 **Purpose:** Preserve the agreed ownership boundary for model inference, Tool round-trips, streaming, and Sleep/Wake so subsequent P6 slices do not continue patching the current split lifecycle.
 
+## Working rule: verify before reusing existing implementation
+
+**Do not assume the previous implementation is correct. Verify it against the agreed architecture and required behavior before moving it forward, updating it, building on it, or treating it as complete.**
+
+Existing code is evidence of what was implemented, not evidence that the requirement was correctly implemented. The current work is a correction and, where necessary, a remake of behavior that was previously implemented in a different way and did not work as intended.
+
+For every addendum task:
+
+- [ ] Read and understand the current code path and its actual runtime responsibility.
+- [ ] Compare the behavior and ownership against this addendum, not merely against existing code or earlier design notes.
+- [ ] Identify whether the existing implementation genuinely satisfies the requirement.
+- [ ] If it does not, correct or replace it rather than preserving it just because it already exists.
+- [ ] Verify the resulting behavior with focused tests and, where required, real-model acceptance before marking the task complete or building the next task on top of it.
+
+Do not justify an architectural mismatch on the grounds that the code already exists. Do not treat earlier implementation decisions, tests, or documentation as proof that the intended behavior is working. The agreed architecture and demonstrated behavior are the source of truth.
+
 ## 1. Core decision
 
 The Worker owns the complete model turn.
