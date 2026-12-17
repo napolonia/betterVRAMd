@@ -7734,7 +7734,13 @@ class BetterVRAMdAPI:
                         )
 
                 try:
-                    request = self.manager.execute_next(
+                    dispatch = getattr(self.manager, "dispatch_next", None)
+                    if not callable(dispatch):
+                        # Compatibility for lightweight manager doubles and
+                        # older integrations; the production Manager exposes
+                        # the Scheduler-owned dispatch entry point.
+                        dispatch = self.manager.execute_next
+                    request = dispatch(
                         on_token=emit_token,
                         on_event=emit_event,
                         on_turn_event=emit_turn_event,
