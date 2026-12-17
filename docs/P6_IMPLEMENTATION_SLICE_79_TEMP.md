@@ -11,7 +11,7 @@ Move the queue-based Sleep decision into the Scheduler and ensure a successful n
 ## Changes
 
 - Added `InferenceScheduler.should_sleep_model()` as the single queue-policy decision for releasing a model Worker.
-- The decision accounts for same-model queued requests, competing models under the configured fair policy, active sibling requests, and a model-turn lease.
+- The decision accounts for same-model queued requests, competing models under the configured fair policy, active sibling requests, and a model-turn lease. During pre-terminal cleanup it excludes the request currently completing, while retaining the Worker for any other running same-model request.
 - Manager now delegates its idle-model release decision to the Scheduler.
 - For successful native logical turns, Manager defers Sleep until after `scheduler.complete()`, then performs the Worker-side Sleep only when the Scheduler requests it.
 - Same-model queued work continues on the already-awake Worker without an unnecessary Sleep/Wake cycle.
