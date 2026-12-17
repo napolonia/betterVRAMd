@@ -520,6 +520,31 @@ class InferenceScheduler:
 
             return claim(selected) if selected is not None else None
 
+    def dispatch_next(
+        self,
+        dispatcher: Any,
+        request_id: int | None = None,
+        *,
+        active_model: str | None = None,
+        max_running: int = 1,
+    ) -> Any:
+        """Select and dispatch the next queued request through its owner.
+
+        Queue selection and the handoff are one Scheduler operation. The
+        dispatcher receives a request already claimed as RUNNING and is
+        responsible for delivering it to the model-owning Worker.
+        """
+        if not callable(dispatcher):
+            raise TypeError("dispatcher must be callable.")
+        request = self.next_request(
+            request_id=request_id,
+            active_model=active_model,
+            max_running=max_running,
+        )
+        if request is None:
+            return None
+        return dispatcher(request)
+
     def has_queued_for_model(self, model_name: str) -> bool:
         """Return whether a queued request exists for the given model."""
         with self._lock:
