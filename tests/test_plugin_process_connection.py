@@ -92,6 +92,30 @@ def test_linux_process_connection_surfaces_remote_json_rpc_errors():
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux Unix credential transport required")
+def test_linux_process_connection_reports_sigkill_without_action_deadline():
+    source = (
+        "import json, os, socket, sys; "
+        "os.write(int(sys.argv[3]), json.dumps({'child-pid': os.getpid()}).encode() + b'\\n'); "
+        "endpoint=socket.socket(fileno=int(sys.argv[2])); "
+        "endpoint.sendmsg([b'BVRCH1\\x00example.plugin']); endpoint.close(); "
+        "sys.stdin.readline(); os.kill(os.getpid(), 9)"
+    )
+    launched = spawn_bubblewrap_plugin(
+        "example.plugin",
+        lambda fd, status_fd: (sys.executable, "-c", source, "--", str(fd), str(status_fd)),
+    )
+    connection = LinuxPluginRPCConnection(launched)
+    try:
+        with pytest.raises(PluginRPCError, match="exited during RPC request"):
+            connection.request("tools/call", {}, timeout=None)
+    finally:
+        connection.close()
+        if connection.poll() is None:
+            connection.kill()
+            connection.wait(timeout=2)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux Unix credential transport required")
 def test_linux_process_connection_rejects_mismatched_response_id():
     source = (
         "import json, os, socket, sys; "
