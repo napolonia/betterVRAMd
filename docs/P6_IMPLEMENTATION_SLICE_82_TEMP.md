@@ -1,6 +1,6 @@
 # P6 Implementation Slice 82: Scheduler-selected model Worker
 
-**Status:** Implemented; focused user validation pending.  
+**Status:** Implemented and user-validated.  
 **Branch:** `vmm-sleep-wake`  
 **Architecture reference:** `docs/P6_ARCHITECTURE_ADDENDUM_TEMP.md`
 
