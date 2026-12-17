@@ -3143,6 +3143,58 @@ def test_queued_conversation_context_is_refreshed_from_database_before_execution
 
 
 
+
+def test_streamed_chat_context_is_refreshed_before_worker_submission(tmp_path):
+    database = ConversationDatabase(tmp_path / "streamed-context.sqlite3")
+    conversation = database.create_conversation("Streamed context")
+    first = database.append_message(
+        conversation["id"], "user", "First prompt", client_message_id="stream-first"
+    )
+    database.link_message_to_request(conversation["id"], first["id"], 61)
+    current = database.append_message(
+        conversation["id"], "user", "Current prompt", client_message_id="stream-current"
+    )
+    database.link_message_to_request(conversation["id"], current["id"], 62)
+    database.append_assistant_response(
+        conversation["id"], "First answer", request_id=61
+    )
+
+    config = SimpleNamespace(
+        api_host="127.0.0.1",
+        api_port=0,
+        api_authentication=False,
+        api_api_key_file=None,
+    )
+    manager = SimpleNamespace(
+        config=config,
+        conversation_database=database,
+        attachment_store=object(),
+        library_store=None,
+    )
+    api = BetterVRAMdAPI(manager, config, queue_worker=False)
+    context = {
+        "conversation_id": conversation["id"],
+        "current_client_message_id": "stream-current",
+        "client_message_ids": ["stream-first", "stream-current"],
+    }
+
+    messages = api._refresh_streamed_conversation_messages(
+        [
+            {"role": "system", "content": "Keep answers concise"},
+            {"role": "user", "content": "stale frontend snapshot"},
+        ],
+        context,
+    )
+
+    assert messages == [
+        {"role": "system", "content": "Keep answers concise"},
+        {"role": "user", "content": "First prompt"},
+        {"role": "assistant", "content": "First answer"},
+        {"role": "user", "content": "Current prompt"},
+    ]
+    assert not api._queued_conversation_contexts
+
+
 def test_conversation_pin_patch_is_durable_and_validates(api_server, tmp_path):
     manager, api, base = api_server
     database_file = tmp_path / "conversations.sqlite3"
