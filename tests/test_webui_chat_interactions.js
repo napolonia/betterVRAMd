@@ -861,7 +861,7 @@ test("per-model startup initialization loads then sleeps and exposes its prefere
 
 test("Regenerate keeps each Tool event inside its owning answer-attempt tab", () => {
   const helperStart = app.indexOf("function insertToolEventNode(");
-  const helperEnd = app.indexOf("\\n  function renderLiveToolActivity", helperStart);
+  const helperEnd = app.indexOf("\n  function renderLiveToolActivity", helperStart);
   assert.notEqual(helperStart, -1);
   assert.notEqual(helperEnd, -1);
   const insertion = app.slice(helperStart, helperEnd);
@@ -869,12 +869,12 @@ test("Regenerate keeps each Tool event inside its owning answer-attempt tab", ()
   assert.ok(insertion.includes("ownerMessage.appendChild(node)"));
 
   const liveStart = app.indexOf("function renderLiveToolActivity(");
-  const liveEnd = app.indexOf("\\n  async function refreshLiveToolEventFromConversation", liveStart);
+  const liveEnd = app.indexOf("\n  async function refreshLiveToolEventFromConversation", liveStart);
   const liveRenderer = app.slice(liveStart, liveEnd);
   assert.ok(liveRenderer.includes("insertToolEventNode(area, node, ownerMessage, anchorNode, requestId)"));
 
   const savedStart = app.indexOf("function renderConversationToolEvents(");
-  const savedEnd = app.indexOf("\\n  async function handleToolApprovalDecision", savedStart);
+  const savedEnd = app.indexOf("\n  async function handleToolApprovalDecision", savedStart);
   const savedRenderer = app.slice(savedStart, savedEnd);
   assert.ok(savedRenderer.includes("insertToolEventNode(area, node, ownerMessage, null, requestId)"));
 });
