@@ -583,3 +583,34 @@ def test_native_turn_completion_selects_sleep_or_keep_awake_from_queue_state():
         leased.request_id, model_turn_leased=True
     )
     assert leased_completed.post_completion_action == "keep_awake"
+
+
+
+def test_native_turn_completion_sleeps_before_dispatch_when_fair_policy_switches_models():
+    scheduler = InferenceScheduler(
+        VRAMDConfig(scheduler_model_selection_policy="fair")
+    )
+    active = scheduler.submit(
+        "alpha",
+        messages=[{"role": "user", "content": "active"}],
+        native_model_turn=True,
+    )
+    scheduler.submit(
+        "alpha",
+        messages=[{"role": "user", "content": "same model queued"}],
+        native_model_turn=True,
+    )
+    scheduler.submit(
+        "beta",
+        messages=[{"role": "user", "content": "other model queued"}],
+        native_model_turn=True,
+    )
+    scheduler.next_request()
+    response = {
+        "turn_id": active.turn_id,
+        "status": "completed",
+        "message": {"role": "assistant", "content": "done"},
+    }
+    scheduler.report_worker_turn_completed(active.request_id, active.turn_id, response)
+    completed = scheduler.complete(active.request_id)
+    assert completed.post_completion_action == "sleep_then_dispatch"
