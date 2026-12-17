@@ -1,10 +1,50 @@
 # P6 Section E: Live-model acceptance results
 
-**Status:** In progress. Phase 0 complete; Phase 1 remains inconclusive as an action-level test, although fixture runtime and conversation availability were reconfirmed on 2026-12-17. Phase 2 has one successful Qwen Instruct native-call observation through the API diagnostic, while Qwen Coder remains failed. Phase 3 WebUI scenario was executed on 2026-12-17 and failed at native Tool-call selection: the model returned ordinary assistant text, no approval card appeared, and no Tool event was created. Phases 4–5 remain blocked; Phases 6–9 are not run.
-**Plan:** `docs/P6_SECTION_E_LIVE_TEST_PLAN_TEMP.md`  
-**Branch:** `vmm-sleep-wake`  
+**Status:** Campaign reset after the streamed-context and native Tool-protocol persistence changes. Phases 0–1 retain their previous evidence; the revised campaign must restart at Phase 2. All Phase 2+ outcomes below are historical observations under the superseded plan and do not count as results for the revised sequence.
+**Current next phase:** Phase 2, fresh real-model Tool-call selection/template baseline.
+**Plan:** docs/P6_SECTION_E_LIVE_TEST_PLAN_TEMP.md
+**Branch:** vmm-sleep-wake
 **Rule:** This file records observed results only. Do not copy expected outcomes here as if they occurred.
 
+## Campaign reset: 2026-12-17
+
+The user directed that Section E restart at Phase 2 because significant implementation changes were made after the earlier live attempts. The revised plan now distinguishes:
+- Phase 2: fresh real-model native Tool-call and template baseline.
+- Phase 3: browser-owned Chrome Headless WebUI real-live test.
+- Phase 4: Deny and controlled Tool-failure continuation.
+- **Phase 5: repeated Tool use across separate user turns in the same saved conversation. This is the primary test for the current regression.**
+- Phase 6: multiple Tool calls within one logical model turn.
+- Phases 7–10: queue/Sleep, CLI parity, history restoration, and cleanup.
+
+### Changes that invalidate the previous Phase 2+ acceptance baseline
+
+The following implementation work occurred after the previous live campaign and must be covered by the new run:
+- Streamed WebUI requests now refresh selected conversation history from the database before Worker submission.
+- Native assistant Tool-call and matching Tool-result protocol is stored with the completed assistant turn and reconstructed into subsequent inference context.
+- Live Tool-event cards are reconciled with persisted results, kept within their owning regenerated assistant attempt, and focused in the chat.
+- Approval controls and their styling/visibility were updated.
+
+Relevant known implementation commits include a6845744 (streamed conversation-history refresh), 877c6713 (native Tool protocol persistence), and 72d06d74 (database persistence test contract correction), plus the later WebUI Tool-card/Regenerate/approval UI fixes. The results from before these changes remain useful historical evidence, but they do not establish the behavior of the current code.
+
+No new live inference, model load, API restart, fixture action, or cleanup was performed as part of this plan revision. No phase is marked passed by this reset.
+
+### Revised campaign status
+
+| Revised phase | Status | Notes |
+| --- | --- | --- |
+| 0. Environment and baseline inventory | Historical PASS; refresh before new run if runtime/checkout changed | Preserve existing evidence; capture current state before execution. |
+| 1. Mock fixture and Tool availability baseline | Historical INCONCLUSIVE for action-level checks | Reconfirm fixture and availability before model tests; do not assume old runtime state. |
+| 2. Real-model Tool-call selection and template compatibility | NOT RUN after implementation changes | Restart here using clean conversations and capture actual GGUF/llama.cpp template selection. |
+| 3. Chrome Headless real-live WebUI test | NOT RUN under revised plan | Must use browser-owned WebUI Send/approval path, not direct API submission. |
+| 4. Deny and controlled Tool-failure continuation | NOT RUN under revised plan | Depends on Phase 3 and a model that produces native calls. |
+| 5. Repeated Tool use across separate turns in the same conversation | NOT RUN; PRIMARY REGRESSION TEST | Two sequential Echo calls in one saved conversation, with persisted protocol in Turn 2 context. |
+| 6. Multiple Tool calls in one logical turn | NOT RUN under revised plan | Distinct from Phase 5. |
+| 7. Queue continuation and Sleep ordering | NOT RUN under revised plan | — |
+| 8. WebUI and CLI Worker-turn parity | NOT RUN under revised plan | — |
+| 9. Restore/reload and historical Tool activity | NOT RUN under revised plan | — |
+| 10. Final cleanup and acceptance review | NOT RUN under revised plan | — |
+
+The historical Phase 2–9 sections below are retained as an audit trail. Their numbering and stop decisions refer to the superseded plan revision. They must not be interpreted as execution of revised Phases 2–10. The next execution result must be appended under the revised phase numbering, with exact request/conversation/turn/event IDs and correlated logs.
 ## Campaign environment
 
 - Date/time and timezone: 2026-12-17, approximately 14:08–14:12 UTC.
