@@ -1,7 +1,7 @@
 # P6 Section E: Live-model acceptance results
 
-**Status:** Revised Phase 3 complete (PASS with an approval-focus observation); Phase 4 is next. Earlier pre-reset Phase 2+ entries remain historical observations under the superseded plan and do not count as results for the revised sequence.
-**Current next phase:** Phase 4, Qwen Instruct Deny and controlled Tool-failure continuation through the browser-owned WebUI path.
+**Status:** Revised Phase 4 complete (PASS); Phase 5 is next. Earlier pre-reset Phase 2+ entries remain historical observations under the superseded plan and do not count as results for the revised sequence.
+**Current next phase:** Phase 5, repeated native Tool use across separate user turns in the same saved conversation.
 **Plan:** docs/P6_SECTION_E_LIVE_TEST_PLAN_TEMP.md
 **Branch:** vmm-sleep-wake
 **Rule:** This file records observed results only. Do not copy expected outcomes here as if they occurred.
@@ -12,7 +12,7 @@
 
 - **Date/time:** 2026-12-17 18:31:52.
 - **Model:** `qwen2.5-0.5b-instruct-q4_k_m`.
-- **Repeated observations:** 2026-12-17 20:10:28 and 20:14:06 for Qwen Instruct; 20:28:25 and 20:29:24 for Qwen Coder; 20:40:22 for Qwen Instruct after revised Phase 3 request `1655046550847494`. Each warning was associated with a Worker log confirming the CPU-only model was marked sleeping and remained resident in RAM; API state also reported the Worker sleeping.
+- **Repeated observations:** 2026-12-17 20:10:28 and 20:14:06 for Qwen Instruct; 20:28:25 and 20:29:24 for Qwen Coder; 20:40:22 after revised Phase 3 request `1655046550847494`; 20:53:31 after Phase 4 Deny request `1655046550847495`; and 20:54:51 after Phase 4 controlled-failure request `1655046550847496`. Each warning was associated with a Worker log confirming the CPU-only model was marked sleeping and remained resident in RAM; API state also reported the Worker sleeping.
 - **Additional model:** `qwen2.5-coder-3b-instruct-q4_k_m`.
 - **Manager warning:**
   ```text
@@ -58,8 +58,8 @@ At the time of the reset, no revised phase was marked passed. Subsequent revised
 | 1. Mock fixture and Tool availability baseline | Historical INCONCLUSIVE for action-level checks | Reconfirm fixture and availability before model tests; do not assume old runtime state. |
 | 2. Real-model Tool-call selection and template compatibility | PASS overall; model-specific failures | Qwen Instruct Prompt B produced a genuine native call and completed WebUI approval/result. Qwen Coder Prompt A/B emitted JSON as assistant text, not native calls. Actual llama.cpp template selection remains an inspection gap. |
 | 3. Chrome Headless real-live WebUI test | PASS with approval-focus observation | Genuine native Echo call, exact arguments, visible live approval, Allow once, same-turn result/final answer, and post-completion Sleep verified. Approval buttons were visible but none had keyboard focus when the card appeared. |
-| 4. Deny and controlled Tool-failure continuation | NOT RUN; NEXT | Use Qwen Instruct and browser-owned approval controls. |
-| 5. Repeated Tool use across separate turns in the same conversation | NOT RUN; PRIMARY REGRESSION TEST | Two sequential Echo calls in one saved conversation, with persisted protocol in Turn 2 context. |
+| 4. Deny and controlled Tool-failure continuation | PASS | Both Deny and actual fixture-controlled failure continued the same Qwen Instruct Worker turn and produced one final answer each. |
+| 5. Repeated Tool use across separate turns in the same conversation | NOT RUN; NEXT / PRIMARY REGRESSION TEST | Two sequential Echo calls in one saved conversation, with persisted protocol in Turn 2 context. |
 | 6. Multiple Tool calls in one logical turn | NOT RUN under revised plan | Distinct from Phase 5. |
 | 7. Queue continuation and Sleep ordering | NOT RUN under revised plan | — |
 | 8. WebUI and CLI Worker-turn parity | NOT RUN under revised plan | — |
@@ -782,4 +782,65 @@ This later entry supersedes the earlier Phase 2 disposition immediately above, w
 - Approval visibility was verified, but automatic keyboard focus was not: no approval button was focused when the card appeared. Keep this as a separate UI accessibility observation for later review; it did not prevent the Allow once action or end-to-end turn completion.
 - CPU-only execution was verified on the actual Worker command and API model state before/during/after the turn. Same Worker PID 5834 was retained and slept after completion.
 - The deferred Manager Sleep warning reoccurred at 20:40:22 despite the Worker and API confirming sleeping. Extend the existing deferred issue; do not fix it as part of this acceptance phase.
-- **Phase 4 is next.** Use Qwen Instruct and the browser-owned WebUI path for the Deny and controlled Tool-failure continuation scenarios. The session-only `gpu_offload=off` setting remains active; if the API restarts, reapply and verify it before any model load.
+- **Phase 5 is next.** Use Qwen Instruct and the browser-owned WebUI path for two sequential native Echo calls in one saved conversation. The session-only `gpu_offload=off` setting remains active; if the API restarts, reapply and verify it before any model load.
+
+
+## Revised Phase 4: Qwen Instruct Deny and controlled Tool-failure continuation (2026-12-17)
+
+### Preflight and runtime state
+
+- API remained healthy at `http://127.0.0.1:8765/`, process PID 2651. No API restart occurred.
+- Before both scenarios, GET `/v1/config` reported session-only `gpu_offload=off`. No Save override was used and no TOML file was edited; the pre-existing local `M config/default.toml` change was preserved.
+- Exact model: `qwen2.5-0.5b-instruct-q4_k_m`, GGUF `/home/hramos/models-tmp/qwen2.5-0.5b-instruct-q4_k_m.gguf`; no projector. The model reports no separate reasoning-channel, reasoning-budget, or Thinking-toggle support.
+- Retained Qwen Instruct Worker PID 5834 was sleeping before each scenario. Its actual command included `--n-gpu-layers 0`; API state reported `gpu_layers=0`, `gpu_policy="off"`, `worker_retained=true`. The same PID was reused for both requests and returned to sleeping after each.
+- Chrome Headless used the verified binary `/home/hramos/.cache/puppeteer/chrome/linux-158.0.8127.91/chrome-linux64/chrome`, Google Chrome for Testing 158.0.8127.91; CDP identified `HeadlessChrome/158.0.0.0`. WebUI page: `http://127.0.0.1:8765/`.
+- Request generation options for both scenarios: `max_tokens=512`, `temperature=0.7`, `top_p=0.95`, `reasoning_budget_tokens=256`. Thinking remained unavailable as a separate model capability.
+- The installed `mock-test-tool` fixture was already active (sandbox process PID 5805). Its start helper returned HTTP 409 `plugin_already_active`, correctly indicating that the existing process may still be active. It was not restarted. Global availability and each new conversation's chat override were explicitly enabled; both returned `available=true`, `chat_override=true`, `dependencies_ready=true`.
+- GPU telemetry before Phase 4 inference: 380 MiB used / 3716 MiB free. After both scenarios: 409 MiB used / 3599 MiB free.
+
+### Scenario A: Deny
+
+- Dedicated saved conversation: `20d3c0c4f8d24eee8c4cfb838d13b762`, title `Section E Phase 4 | Qwen Instruct | Deny`.
+- Exact prompt submitted through the actual WebUI composer and Send action:
+  `Call the available Echo test input tool now. Set its message argument to "section-e-deny-02". Do not write JSON in your answer. After receiving the Tool outcome, explain what happened.`
+- Request ID `1655046550847495`; Worker turn ID `turn-HvJmtpvGG6xGjBeJvsRMWptA`; user message ID `9ec83d6e8d804f8da4c3994cc48b0453`.
+- A genuine structured native call was emitted. Tool-call ID `yCgMsHmp65DTNnXagEGYOCNqoEEAKzeB`; internal function name `tool_bfce91c3f91949f9aace65a3`; resolved fixture action `mock-test-tool` / `test_tool` / `echo`. Arguments: `{"message":"section-e-deny-02","label":"test_label"}`. The required message matched exactly; the model also supplied optional label `test_label`.
+- Durable Tool-event ID `a72beb907f594ba98329272e7321f516`; initial status `awaiting_approval`. The live approval card appeared with Allow once / Always allow in this chat / Deny controls.
+- **Deny** was selected through the visible WebUI control. The durable event transitioned to `cancelled`; persisted error: `{"code":"user_denied","message":"The user denied this Tool action."}`. The matching model-facing Tool protocol contained the same `user_denied` code and message. The fixture action was not executed.
+- The same Worker turn resumed and completed. Request status `completed`, `worker_turn_completed=true`; assistant message ID `879a11ffb5df4e268582c5c2ac3f896e`. Final response:
+  `The Tool action for Echo test input tool has been successfully executed. However, it has been set to test the user denied action. The error message "The user denied this Tool action." indicates that the user has rejected the Tool action.`
+- The response correctly identified the denial but opened with the contradictory phrase "successfully executed". Record this as a model wording observation; the durable event and model-facing Tool result unambiguously show that the action was denied, not executed.
+- The conversation contains exactly one user message and one final assistant message. The live card updated to `Cancelled`. Queue returned to zero running and zero queued.
+
+### Scenario B: controlled Tool failure
+
+- Dedicated saved conversation: `177b51fc71f94dbfab730aaf13bf603a`, title `Section E Phase 4 | Qwen Instruct | Controlled Failure`.
+- Exact prompt submitted through the actual WebUI composer and Send action:
+  `Call the available Return a controlled test failure tool now. Do not simulate the call in text. After receiving the Tool outcome, explain what happened.`
+- Request ID `1655046550847496`; Worker turn ID `turn-JQXmsflnRDOuLyR3nzSAuXXn`; user message ID `19e3eab8542446ecb528ccf9fafba2ce`.
+- A genuine structured native call was emitted. Tool-call ID `SS1a5SO9ghTytjvc0riaqea8YxREeb7S`; internal function name `tool_946ef2477907a3433b4104cb`; resolved fixture action `mock-test-tool` / `test_tool` / `controlled_failure`. Actual arguments: `{"reason":"The input message is missing."}`. The model supplied this optional reason even though the prompt did not specify one.
+- Durable Tool-event ID `716408d96c774b1fb01271060c5ee1c4`; initial status `awaiting_approval`. The live approval card appeared and **Allow once** was selected through the WebUI.
+- The fixture genuinely executed its controlled-failure action. The durable event transitioned to `failed` with error code `mock_test_failure` and message `Tool action reported failure.`. The model-facing Tool protocol returned `{"error":{"code":"mock_test_failure","message":"Tool action failed."}}`. This is the fixture's configured failure outcome, not a simulated assistant-text response or an argument-validation failure.
+- The same Worker turn resumed and completed. Request status `completed`, `worker_turn_completed=true`; assistant message ID `0e5c983a0667444d83681cfbcc0a8fb3`. Final response:
+  `The tool returned a mock test failure for the input message. The error message indicates that the input message is missing.`
+- The conversation contains exactly one user message and one final assistant message. The live card updated to `Failed`. Queue returned to zero running and zero queued.
+
+### Correlated application log evidence and post-turn state
+
+- 20:52:57: request `1655046550847495` started; Manager-to-Worker and backend-to-llama traces contained the exact prompt and Tool catalog.
+- 20:53:02: llama.cpp, Worker, and API all recorded the native Echo call and exact `section-e-deny-02` message argument. The Worker then reported `waiting_for_tool_results`.
+- 20:53:25: the same request/turn returned to inference after the Deny result. At 20:53:30 the backend and Worker both reported `completed`; at 20:53:31 the Worker logged `CPU-only worker marked sleeping; model remains resident in RAM`, immediately followed by the deferred Manager warning.
+- 20:54:32: request `1655046550847496` started; Manager-to-Worker and backend-to-llama traces contained the exact prompt and Tool catalog.
+- 20:54:36: llama.cpp, Worker, and API all recorded the native `controlled_failure` call and its `reason` argument. The Worker then reported `waiting_for_tool_results`.
+- 20:54:49: the same request/turn returned to inference after the controlled failure result. At 20:54:51 the backend and Worker both reported `completed`; the Worker logged `CPU-only worker marked sleeping; model remains resident in RAM`, immediately followed by the deferred Manager warning.
+- After both requests, API model state confirmed the same retained Worker PID 5834 sleeping with `gpu_layers=0`, `gpu_policy="off"`. Queue state: zero running, zero queued; no Worker error. GPU telemetry: 409 MiB used / 3599 MiB free.
+- The Manager warning reoccurred at 20:53:31 and 20:54:51 despite the Worker confirming Sleep and the API reporting the Worker sleeping. This extends the existing deferred issue; no code change was made.
+- Chrome Headless was closed at the phase boundary. The mock fixture was intentionally left running for the remaining campaign. API PID 2651 remains healthy. No source code or runtime behavior was changed during acceptance testing.
+
+### Revised Phase 4 disposition
+
+- **Scenario A: PASS.** Deny produced a persisted `cancelled` Tool event with `user_denied`; the same model turn resumed and produced one final answer. The assistant wording included an inaccurate "successfully executed" phrase despite correctly explaining the denial.
+- **Scenario B: PASS.** The fixture's controlled-failure action actually ran and returned `mock_test_failure`; the durable event and model-facing Tool result agree on the failure code. The same model turn resumed and produced one final answer.
+- **Phase 4: PASS.** Both required paths were exercised through the browser-owned WebUI using Qwen Instruct. Each produced one native call, one approval decision, one terminal Tool event, same-turn continuation, and one final assistant answer. CPU-only Worker reuse and post-turn Sleep were verified.
+- The repeated Manager Sleep warning remains deferred. Do not interrupt the next acceptance phase to investigate it.
+- **Phase 5 is next:** test two separate Echo calls in successive user turns in the same saved conversation, verifying that the first turn's persisted assistant Tool-call/result protocol is reconstructed correctly for the second turn. Reapply and verify `gpu_offload=off` if the API restarts before any model load.
