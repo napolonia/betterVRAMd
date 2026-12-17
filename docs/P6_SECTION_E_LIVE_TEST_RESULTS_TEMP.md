@@ -1126,3 +1126,39 @@ This later entry supersedes the earlier Phase 2 disposition immediately above, w
 - **Live-model campaign: CLOSED.**
 - **Final real-model acceptance: NOT COMPLETE.** Phase 5 and Phase 6 failed their required model Tool-selection/reporting criteria. These are documented findings, not silently waived failures.
 - **Next work:** review/fix the Phase 5 and Phase 6 model/tool-selection/reporting failures, then rerun the affected acceptance scenarios in fresh conversations; separately perform the outstanding targeted automated boundary review. Do not retry the preserved Phase 5 conversation.
+
+## Source investigation: Phase 5 and Phase 6 (2026-12-17)
+
+### Code-path findings
+
+- Tool definitions are built by `BetterVRAMdAPI._build_chat_tool_catalog` using `build_model_tool_catalog`. Only installed, chat-available actions are included. Each request receives opaque model-facing function names and a private request-scoped binding to the installed plugin/component/action identity.
+- `_run_queued_stream` submits the structured conversation with `native_model_turn=true` and the request's Tool definitions. `VRAMDManager` forwards that exact structured message sequence and `request.tools` to the Worker-owned logical turn.
+- The API does not infer a Tool action from assistant text. `dispatch_model_tool_calls` resolves the exact returned function name against that request's catalog snapshot before invoking anything.
+- Native Tool outcomes are serialized from the actual dispatch outcome and delivered to the live Worker turn using the originating request ID, turn ID, and Tool-call ID. Approval outcomes use a pending-call map and are correlated back to the same Tool-call ID.
+- Immediate and approved outcomes are accumulated as assistant Tool-call/result protocol pairs for persistence. The llama.cpp backend validates that historical Tool calls have matching Tool results before encoding the history for the next request.
+
+### Phase 5 assessment
+
+- The live trace established that the first turn's assistant Tool-call, matching Tool result, final answer, and second user message reached the Worker in the correct order. The second call was a genuine native call, but its selected function resolved through the second request's catalog to `controlled_failure`, not Echo.
+- The API's exact catalog binding means this was not an application-side remapping of Echo to controlled_failure. The model selected the wrong available function; the application dispatched the function represented by the native call and the user denied it.
+- A possible quality contributor is that model-facing function names are newly randomized per request, while historical Tool-call names remain in the conversation protocol. This is valid protocol history and is not evidence of a correctness defect, but it may add avoidable noise for a very small model. Do not change the security-oriented request-scoped binding design without a targeted experiment.
+- The live acceptance record did not capture the actual template identifier or full `/props` capability snapshot for the tested Worker. Template-specific behavior therefore remains an evidence gap, not an established cause.
+
+### Phase 6 assessment
+
+- The API's native-call handler dispatches each event against its own call ID, serializes the corresponding actual result/error, and sends it to the registered Worker turn with that same call ID.
+- The saved protocol contains two correctly paired call/result entries. The Echo result and controlled-failure error remain distinct, and the same Worker turn completed after receiving both.
+- The final assistant text is taken from the Worker response. The API does not compose or rewrite the model's natural-language summary from the Tool events. The incorrect attribution and contradictory claim that both calls succeeded therefore originated in model-generated final text, not in the persisted result correlation path.
+
+### Test coverage reviewed
+
+- `tests/test_api_server.py` includes focused tests for native Tool dispatch/result delivery, pending approval registration, approval resolution/live-turn resume, immediate Tool protocol persistence, approved Tool protocol completion, and streamed conversation-history refresh.
+- `tests/test_worker_turn_registry.py` covers delivery to the original request/turn/call, cross-request and cross-turn rejection, denial/failure forwarding, and concurrent duplicate-resolution protection.
+- These tests support the correlation findings but do not establish that a real model will select the semantically correct function or accurately summarize multiple Tool results. No automated test can make that model-quality guarantee.
+- The broader targeted automated boundary review remains outstanding.
+
+### Disposition
+
+- No source-code change is justified by the Phase 5/6 evidence reviewed so far. The observed failures are model selection and model final-answer accuracy failures; the application-side action binding and result correlation behaved correctly.
+- Preserve both failed conversations. Do not retry them. Any further live comparison must use a fresh conversation and capture the exact Tool catalog, model/template capability snapshot, template identifier, generation settings, native calls, and final result.
+- Phase 5/6 remain failed for acceptance purposes. This investigation does not change the overall Section E status: **NOT COMPLETE**.
