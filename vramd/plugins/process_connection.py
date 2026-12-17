@@ -109,15 +109,21 @@ class LinuxPluginRPCConnection:
         except Exception:
             raise
 
-    def request(self, method: str, params: dict[str, Any], *, timeout: float) -> Any:
+    def request(
+        self, method: str, params: dict[str, Any], *, timeout: float | None = None
+    ) -> Any:
         if not isinstance(method, str) or not method.strip():
             raise ValueError("method must be a non-empty string.")
         if not isinstance(params, dict):
             raise TypeError("params must be an object.")
-        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
-            raise ValueError("timeout must be a positive number.")
-        # One outstanding request keeps response correlation deterministic and
-        # prevents unbounded pending-request state in this first transport.
+        if timeout is not None and (
+            isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0
+        ):
+            raise ValueError("timeout must be a positive number or None.")
+        # One outstanding request keeps response correlation deterministic.
+        # Action calls have no deadline: poll the child process while waiting so
+        # SIGKILL/exit is returned immediately even if a descendant inherited
+        # the stdout pipe and keeps the reader thread from seeing EOF.
         with self._request_lock:
             request_id = self._next_id
             self._next_id += 1
@@ -127,21 +133,34 @@ class LinuxPluginRPCConnection:
                 "method": method,
                 "params": params,
             })
-            try:
-                message = self._messages.get(timeout=float(timeout))
-            except Empty:
-                raise TimeoutError(f"Plugin RPC request {method!r} timed out.") from None
-            if message is _EOF:
-                detail = self._reader_error
-                if detail is not None:
-                    raise PluginRPCError(f"Plugin RPC reader failed: {detail}") from detail
-                raise PluginRPCError("Plugin closed its RPC output before replying.")
-            if message.get("id") != request_id:
-                raise PluginRPCProtocolError("Plugin RPC response ID does not match the outstanding request.")
-            if "error" in message:
-                error = message["error"]
-                raise PluginRPCRemoteError(error["code"], error["message"], error.get("data"))
-            return message["result"]
+            while True:
+                try:
+                    message = self._messages.get(timeout=0.1)
+                except Empty:
+                    exit_code = self._process.poll()
+                    if timeout is None:
+                        if exit_code is not None:
+                            raise PluginRPCError(
+                                f"Plugin process exited during RPC request with code {exit_code}."
+                            )
+                        continue
+                    raise TimeoutError(f"Plugin RPC request {method!r} timed out.") from None
+                if message is _EOF:
+                    detail = self._reader_error
+                    if detail is not None:
+                        raise PluginRPCError(f"Plugin RPC reader failed: {detail}") from detail
+                    exit_code = self._process.poll()
+                    if exit_code is not None:
+                        raise PluginRPCError(
+                            f"Plugin process exited during RPC request with code {exit_code}."
+                        )
+                    raise PluginRPCError("Plugin closed its RPC output before replying.")
+                if message.get("id") != request_id:
+                    raise PluginRPCProtocolError("Plugin RPC response ID does not match the outstanding request.")
+                if "error" in message:
+                    error = message["error"]
+                    raise PluginRPCRemoteError(error["code"], error["message"], error.get("data"))
+                return message["result"]
 
     def notify(self, method: str, params: dict[str, Any] | None = None) -> None:
         if not isinstance(method, str) or not method.strip():
