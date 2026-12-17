@@ -432,3 +432,18 @@ def test_scheduler_resolves_model_worker_before_dispatch_handoff():
     assert dispatched == [(dispatched[0][0], worker)]
     assert dispatched[0][0].request_id == request.request_id
     assert dispatched[0][0].status == RequestStatus.RUNNING
+
+
+def test_scheduler_requeues_claim_when_dispatch_callback_declines_handoff():
+    scheduler = InferenceScheduler(VRAMdConfig())
+    request = scheduler.submit("alpha", "retry dispatch")
+    assert scheduler.dispatch_next(lambda _claimed: None) is None
+
+    queued = scheduler.get_request(request.request_id)
+    assert queued.status == RequestStatus.QUEUED
+    assert queued.phase == "queued"
+    assert queued.started_at is None
+
+    reclaimed = scheduler.next_request()
+    assert reclaimed.request_id == request.request_id
+    assert reclaimed.status == RequestStatus.RUNNING
