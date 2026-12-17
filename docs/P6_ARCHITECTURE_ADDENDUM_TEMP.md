@@ -238,7 +238,7 @@ Tick each item only when the implementation and its focused verification are com
 - [ ] Verify normal inference, including non-native and native turns, sleeps only after Scheduler confirms no active or queued work remains for that Worker.
 - [x] Verify explicit WebUI/API Sleep and Wake actions are coordinated by Manager and executed by the Worker, independently of automatic scheduling. Slice 89 adds Manager tests proving explicit Sleep delegates through Lifecycle to the model Worker, while explicit Wake uses the existing model admission/load path; neither action consults Scheduler policy. Existing API route tests cover WebUI/API entry points, and Lifecycle/Worker tests cover the actual Worker Sleep/Wake operations.
 - [x] Verify inference failure/cancellation drains sibling work before Sleep; if the Worker is unhealthy, use safe teardown/recovery rather than issuing a false-success Sleep. Slice 88 user validation passed: **46 tests passed** across `tests/test_manager_parallel_inference.py` and `tests/test_scheduler_parallel.py`; `compileall` completed without errors.
-- [ ] Verify orderly application exit sleeps every healthy retained model when the existing Sleep-on-exit setting is enabled, and preserves behavior when disabled.
+- [ ] Verify orderly application exit sleeps every healthy retained model when the existing Sleep-on-exit setting is enabled, and preserves behavior when disabled. Slice 90 implements this with the existing `sleep_before_unload` setting, including CPU-only retained Workers; focused user validation pending.
 
 ## Slice 88 implementation note: Sleep healthy Workers after failed batches drain
 
@@ -365,3 +365,8 @@ Verified the explicit model-management path separately from automatic inference 
 - No ownership rewrite was needed: Lifecycle remains Manager's implementation service for explicit management and admission/recovery, while WorkerProcess owns the actual Sleep/Wake operation.
 
 Focused Manager tests assert the explicit Sleep and Wake paths and verify they do not consult Scheduler policy. Existing API tests cover the HTTP entry points; existing Lifecycle/Worker tests cover retained Worker Sleep/Wake and recovery. User validation pending. See docs/P6_IMPLEMENTATION_SLICE_89_TEMP.md.
+
+
+## Slice 90 implementation note: Sleep retained Workers on orderly exit
+
+Lifecycle shutdown now uses the existing `sleep_before_unload` setting to Sleep every healthy, awake retained Worker before pool teardown, including CPU-only models. Already-asleep, stopped, and quarantined Workers are not sent Sleep; existing teardown handles them. A Sleep failure prevents teardown from proceeding, preserving retryable shutdown. When the setting is disabled, no shutdown Sleep is issued. Ordinary unload behavior is unchanged. Focused validation pending; see `docs/P6_IMPLEMENTATION_SLICE_90_TEMP.md`.
