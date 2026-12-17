@@ -201,7 +201,7 @@ Tick each item only when the implementation and its focused verification are com
 
 ### B. Move the complete inference and Tool loop into the Worker
 
-- [ ] Make the Worker start inference when Scheduler dispatches a message. **Blocked on Section D:** the native Worker-owned turn is active for persistent chats, but Scheduler does not yet own the dispatch handoff.
+- [ ] Make the Worker start inference when Scheduler dispatches a message. Slice 95 verifies the production handoff order: Scheduler claims the request and resolves its model-owned Worker, Manager performs model admission/preparation, then that selected Worker starts `run_model_turn()`. Focused user validation pending.
 - [x] Keep inference-round handling inside the Worker for the full logical turn. Implemented in native Slice 71: one `model_turn` remains open across Tool-result waits and continuation.
 - [x] Move structured Tool-call detection and iterative continuation out of the API server's turn orchestration. Native Slices 70–71 implement detection and continuation; Slice 78C retires the duplicate API continuation loop for persistent chats.
 - [x] Have the Worker request Tool execution from the separate Toolbox. The Worker emits correlated complete `tool_call` events; the API transports them to Toolbox.
