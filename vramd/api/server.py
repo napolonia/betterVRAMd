@@ -7869,13 +7869,17 @@ class BetterVRAMdAPI:
                 )
             append_response = getattr(database, "append_assistant_response", None)
             if callable(append_response):
+                response_options = {
+                    "request_id": request_id,
+                    "client_message_id": f"assistant-request-{request_id}",
+                    "generation_metadata": generation_metadata,
+                }
+                if tool_protocol:
+                    response_options["tool_protocol"] = tool_protocol
                 append_response(
                     user_message["conversation_id"],
                     content,
-                    request_id=request_id,
-                    client_message_id=f"assistant-request-{request_id}",
-                    generation_metadata=generation_metadata,
-                    tool_protocol=tool_protocol or None,
+                    **response_options,
                 )
             else:
                 database.append_message(
