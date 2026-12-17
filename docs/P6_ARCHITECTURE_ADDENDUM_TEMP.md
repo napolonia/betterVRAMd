@@ -103,7 +103,16 @@ The distinction is explicit:
 
 Sleep must not be triggered merely because one inference round returned a Tool call, because approval is pending, or because a Tool is executing. Those are intermediate states inside one logical model turn.
 
-The expected normal lifecycle is: dispatch/wake as needed → complete the full logical turn (including Tool round-trips) → Scheduler checks queue → Sleep only when no work remains.
+The expected normal lifecycle is: dispatch/wake as needed → complete the full logical turn (including Tool round-trips) → Scheduler checks all queued and active work for the Worker → Sleep only when no work remains.
+
+There are exactly four application-level situations that require model Sleep:
+
+1. **Normal drained inference:** after inference/logical-turn work stops, the Scheduler confirms that no queued or active work remains for that Worker, then directs Sleep. A queued Tool continuation, approval wait, another inference request, or any other queued work for that Worker keeps it awake.
+2. **Explicit model management:** an explicit WebUI/API Sleep request is coordinated by Manager and executed by the model-owning Worker. An explicit Wake request is likewise coordinated by Manager and executed by the Worker. These user-directed actions are separate from automatic Scheduler policy.
+3. **Inference failure or unexpected stop:** once work on the affected Worker has stopped and concurrent work has safely drained, failure handling must leave a healthy retained model asleep. If the Worker is unhealthy, quarantined, or cannot accept Sleep, do not pretend Sleep succeeded; perform the existing safe worker teardown/recovery path instead. A failure in one request must not Sleep a Worker still serving sibling work.
+4. **Application exit:** when the existing shutdown setting that governs Sleep-on-exit is enabled, orderly application shutdown must request Sleep for every healthy retained model before worker teardown. When disabled, preserve the configured shutdown behavior. Reuse the existing setting if it expresses this behavior; do not introduce a duplicate flag.
+
+**Ownership remains unchanged across all four situations:** Scheduler decides automatic post-work Sleep; Manager coordinates explicit UI/API actions, failure cleanup, and application shutdown; the Worker performs the actual Sleep/Wake operation. Lifecycle may remain the Manager's implementation service for explicit management and recovery, but it must not independently override Scheduler policy for normal queued work.
 
 ## 5. Current implementation divergence to resolve
 
@@ -226,6 +235,10 @@ Tick each item only when the implementation and its focused verification are com
 - [ ] If the queue is empty, have Scheduler request Worker Sleep. Slice 84 returns `sleep` only when no queued work or active model-turn lease requires retaining the Worker; user-validated with **37 focused tests passing**.
 - [x] Ensure Worker performs the actual model/process Sleep and Wake operations. `WorkerProcess.sleep_model()` and `wake_model()` own the native IPC/state transitions; Slice 85 also makes `run_model_turn()` wake its own sleeping Worker before dispatch; user-validated with **5 Worker dispatch tests and 65 Sleep/Wake lifecycle tests passing**, plus a clean compile check.
 - [ ] Ensure no other component independently triggers Sleep at intermediate points in the logical turn.
+- [ ] Verify normal inference, including non-native and native turns, sleeps only after Scheduler confirms no active or queued work remains for that Worker.
+- [ ] Verify explicit WebUI/API Sleep and Wake actions are coordinated by Manager and executed by the Worker, independently of automatic scheduling.
+- [ ] Verify inference failure/cancellation drains sibling work before Sleep; if the Worker is unhealthy, use safe teardown/recovery rather than issuing a false-success Sleep.
+- [ ] Verify orderly application exit sleeps every healthy retained model when the existing Sleep-on-exit setting is enabled, and preserves behavior when disabled.
 
 ### E. Focused verification and acceptance
 
