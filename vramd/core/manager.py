@@ -2270,7 +2270,8 @@ class VRAMdManager:
 
         def cleanup_failed_worker_after_drain():
             if (
-                not is_last_request
+                calibration_request
+                or not is_last_request
                 or not abort_reason
                 or cleanup_model != request.model_name
             ):
