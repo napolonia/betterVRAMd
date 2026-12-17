@@ -883,7 +883,7 @@ test("live approval cards require the matching Tool event and request and expose
 
 test("native Tool approvals resume the live turn, with opaque continuation as fallback", () => {
   const start = app.indexOf("async function handleToolApprovalDecision(");
-  const end = app.indexOf("\n  function renderConversationToolEvents", start);
+  const end = app.indexOf("\n  function appendMessage(", start);
   assert.notEqual(start, -1);
   assert.notEqual(end, -1);
   const handler = app.slice(start, end);
