@@ -3147,6 +3147,15 @@ class BetterVRAMdAPI:
                         or not isinstance(continuation_conversation_id, str)
                         or not continuation_conversation_id
                     ):
+                        logger.warning(
+                            "Rejected chat continuation dispatch: path=%s retry=%s "
+                            "worker_enabled=%s conversation_type=%s conversation_present=%s",
+                            path,
+                            retry_request_id is not None,
+                            owner._worker_enabled,
+                            type(continuation_conversation_id).__name__,
+                            bool(continuation_conversation_id),
+                        )
                         raise ApiRequestError(400, "Invalid chat continuation request.")
                     try:
                         continuation_snapshot = owner.claim_chat_continuation(
@@ -4441,15 +4450,38 @@ class BetterVRAMdAPI:
                             )
                             return
                         if path == "/v1/chat/continuations/stream":
-                            if (
-                                set(payload) != {"continuation_handle", "conversation_id", "stream"}
-                                or payload.get("stream") is not True
-                                or not isinstance(payload.get("continuation_handle"), str)
-                                or not 32 <= len(payload["continuation_handle"]) <= 128
-                                or not isinstance(payload.get("conversation_id"), str)
-                                or not payload["conversation_id"].strip()
-                                or len(payload["conversation_id"]) > 128
-                            ):
+                            valid_continuation_payload = (
+                                isinstance(payload, dict)
+                                and set(payload) == {
+                                    "continuation_handle", "conversation_id", "stream"
+                                }
+                                and payload.get("stream") is True
+                                and isinstance(payload.get("continuation_handle"), str)
+                                and 32 <= len(payload["continuation_handle"]) <= 128
+                                and isinstance(payload.get("conversation_id"), str)
+                                and bool(payload["conversation_id"].strip())
+                                and len(payload["conversation_id"]) <= 128
+                            )
+                            if not valid_continuation_payload:
+                                logger.warning(
+                                    "Rejected chat continuation request: keys=%s stream=%r "
+                                    "handle_type=%s handle_length=%s conversation_type=%s "
+                                    "conversation_length=%s",
+                                    sorted(payload) if isinstance(payload, dict) else type(payload).__name__,
+                                    payload.get("stream") if isinstance(payload, dict) else None,
+                                    type(payload.get("continuation_handle")).__name__
+                                    if isinstance(payload, dict) else "unavailable",
+                                    len(payload["continuation_handle"])
+                                    if isinstance(payload, dict)
+                                    and isinstance(payload.get("continuation_handle"), str)
+                                    else None,
+                                    type(payload.get("conversation_id")).__name__
+                                    if isinstance(payload, dict) else "unavailable",
+                                    len(payload["conversation_id"])
+                                    if isinstance(payload, dict)
+                                    and isinstance(payload.get("conversation_id"), str)
+                                    else None,
+                                )
                                 raise ApiRequestError(
                                     400,
                                     "Chat continuation requires only a valid handle, conversation ID, and stream=true.",
