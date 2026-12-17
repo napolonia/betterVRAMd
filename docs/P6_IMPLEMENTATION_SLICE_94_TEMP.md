@@ -1,6 +1,6 @@
 # P6 Implementation Slice 94: Scheduler-owned Sleep for normal inference
 
-**Status:** Implemented; focused user validation pending.  
+**Status:** Validated by user.  
 **Branch:** `vmm-sleep-wake`  
 **Architecture reference:** `docs/P6_ARCHITECTURE_ADDENDUM_TEMP.md`
 
@@ -31,3 +31,12 @@ Run:
 .venv/bin/python -m pytest -q tests/test_scheduler_parallel.py -k 'completion_selects_sleep_or_keep_awake or keeps_non_native_worker_awake or selects_post_completion_sleep'
 .venv/bin/python -m compileall -q vramd/core/manager.py vramd/core/scheduler.py
 ```
+
+
+## User validation result
+
+- `tests/test_manager_parallel_inference.py` focused selection: **3 passed, 18 deselected**.
+- `tests/test_scheduler_parallel.py` focused selection: **3 passed, 25 deselected**.
+- `compileall -q vramd/core/manager.py vramd/core/scheduler.py` completed without errors.
+
+Slice 94 is validated. No runtime change was required; Manager correctly follows Scheduler's post-completion directive for native and non-native inference.
