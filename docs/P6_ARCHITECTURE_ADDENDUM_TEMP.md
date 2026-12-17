@@ -222,9 +222,9 @@ Tick each item only when the implementation and its focused verification are com
 - [ ] Do not report completion when inference merely yields a Tool call.
 - [ ] Do not report completion while approval is pending or a Tool is executing.
 - [ ] After logical-turn completion, have Scheduler inspect the queue. Slice 84 moves this inspection into Scheduler completion and returns an explicit next-action directive; user-validated with **37 focused tests passing**.
-- [ ] If the queue contains work, dispatch the next message without an unnecessary Sleep/Wake cycle. Slice 84 returns `dispatch_next` for retained same-model work and `sleep_then_dispatch` when the selected policy requires releasing the current model first; focused validation pending.
-- [ ] If the queue is empty, have Scheduler request Worker Sleep. Slice 84 returns `sleep` only when no queued work or active model-turn lease requires retaining the Worker; focused validation pending.
-- [x] Ensure Worker performs the actual model/process Sleep and Wake operations. `WorkerProcess.sleep_model()` and `wake_model()` own the native IPC/state transitions; Slice 85 also makes `run_model_turn()` wake its own sleeping Worker before dispatch. Focused validation pending.
+- [ ] If the queue contains work, dispatch the next message without an unnecessary Sleep/Wake cycle. Slice 84 returns `dispatch_next` for retained same-model work and `sleep_then_dispatch` when the selected policy requires releasing the current model first; user-validated with **37 focused tests passing**.
+- [ ] If the queue is empty, have Scheduler request Worker Sleep. Slice 84 returns `sleep` only when no queued work or active model-turn lease requires retaining the Worker; user-validated with **37 focused tests passing**.
+- [x] Ensure Worker performs the actual model/process Sleep and Wake operations. `WorkerProcess.sleep_model()` and `wake_model()` own the native IPC/state transitions; Slice 85 also makes `run_model_turn()` wake its own sleeping Worker before dispatch; user-validated with **5 Worker dispatch tests and 65 Sleep/Wake lifecycle tests passing**, plus a clean compile check.
 - [ ] Ensure no other component independently triggers Sleep at intermediate points in the logical turn.
 
 ### E. Focused verification and acceptance
@@ -315,4 +315,4 @@ Scheduler completion now inspects queued work after marking a native logical tur
 
 The existing `WorkerProcess.sleep_model()` remains the owner of the actual Sleep operation and native SLEEP IPC. The Scheduler continues to choose the post-completion action; Manager forwards that decision through the existing lifecycle cleanup path. Model admission and retained-worker recovery remain in LifecycleController and are not changed by this slice.
 
-Focused tests cover sleeping-worker Wake-before-dispatch and the no-extra-Wake path for an already-awake Worker. Slice 85 remains pending user validation.
+Focused tests cover sleeping-worker Wake-before-dispatch and the no-extra-Wake path for an already-awake Worker. Slice 85 user validation passed: **5 tests passed** in `tests/test_worker_turn_dispatch.py`, **65 tests passed** in the focused `tests/test_sleep_wake_lifecycle.py` selection, and `compileall` completed without errors.
