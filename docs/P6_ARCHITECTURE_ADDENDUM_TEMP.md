@@ -1,6 +1,6 @@
 # P6 Architecture Addendum: Worker-Owned Model Turn
 
-**Status:** Partially implemented; Sections A and the Worker-owned Tool loop in B are implemented, with Scheduler dispatch and end-to-end acceptance still in progress.  
+**Status:** Partially implemented; Sections A and the Worker-owned Tool loop in B are implemented. Scheduler dispatch and Worker-side Sleep execution are implemented; end-to-end acceptance remains in progress.  
 **Branch:** `vmm-sleep-wake`  
 **Purpose:** Preserve the agreed ownership boundary for model inference, Tool round-trips, streaming, and Sleep/Wake so subsequent P6 slices do not continue patching the current split lifecycle.
 
@@ -320,6 +320,6 @@ Focused tests cover sleeping-worker Wake-before-dispatch and the no-extra-Wake p
 
 ## Slice 86 implementation note: Scheduler-directed Sleep executes at Worker
 
-For successful native logical turns, Manager now forwards the Scheduler's `sleep` or `sleep_then_dispatch` directive to the selected model Worker by calling its `sleep_model()` operation directly. It no longer routes this native-turn Sleep through `LifecycleController.sleep_model()`. The Worker owns the actual CPU/GPU Sleep mechanism and its backend IPC; Manager does not select or construct the operation.
+For successful native logical turns, Manager forwards the Scheduler's `sleep` or `sleep_then_dispatch` directive to the selected model Worker by calling its `sleep_model()` operation directly. It does not route this native-turn Sleep through `LifecycleController.sleep_model()`. The Worker owns the actual CPU/GPU Sleep mechanism and its backend IPC; Manager does not select or construct the operation.
 
-LifecycleController's sleep wrapper remains available for existing non-native, calibration, explicit model-management, and recovery paths. Scheduler queue policy and its post-completion directives are unchanged. Focused validation pending; see `docs/P6_IMPLEMENTATION_SLICE_86_TEMP.md`.
+LifecycleController's sleep wrapper remains available for existing non-native, calibration, explicit model-management, and recovery paths. Scheduler queue policy and its post-completion directives are unchanged. User validation passed: **14 tests** in `tests/test_manager_parallel_inference.py`. See `docs/P6_IMPLEMENTATION_SLICE_86_TEMP.md`.
