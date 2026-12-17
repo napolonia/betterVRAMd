@@ -14,7 +14,7 @@ MAX_CONTINUATION_BYTES = 1024 * 1024
 
 
 class ChatContinuationError(RuntimeError):
-    """A chat continuation is unavailable, expired, or already claimed."""
+    """A chat continuation is unavailable or already claimed."""
 
     def __init__(self, message: str = "Chat continuation is unavailable.", *, code: str = "continuation_unavailable") -> None:
         super().__init__(message)
