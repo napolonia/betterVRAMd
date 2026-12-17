@@ -207,8 +207,8 @@ Tick each item only when the implementation and its focused verification are com
 
 - [ ] Keep WebUI and CLI message submission through Manager.
 - [ ] Keep streaming display in the application clients.
-- [ ] Keep approval prompts and Allow / Not Allow controls in the application clients.
-- [ ] Relay approval decisions to the pending Worker/Toolbox operation without taking over inference orchestration.
+- [x] Keep approval prompts and Allow / Not Allow controls in the application clients.
+- [x] Relay approval decisions to the pending Worker/Toolbox operation without taking over inference orchestration.
 - [ ] Remove or retire the API server's duplicate iterative model Tool-call loop once Worker ownership is active.
 - [ ] Preserve conversation history, event correlation, and visible Tool status across the complete turn.
 

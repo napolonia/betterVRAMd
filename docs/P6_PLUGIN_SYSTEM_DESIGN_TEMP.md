@@ -4352,3 +4352,13 @@ def test_native_worker_tool_call_registers_pending_approval(api_server, monkeypa
 - The existing approval-resolution API now forwards completed, denied, and failed outcomes to the matching live Worker turn through the independent Tool-result channel. Legacy approvals without a live Worker mapping retain their existing continuation response behavior.
 - The native approval registration test now resolves using a deliberately different approval ID and verifies delivery to the original Worker turn.
 - Slice log: `docs/P6_IMPLEMENTATION_SLICE_77B_4_TEMP.md`.
+
+
+### Slice 77C: live Worker approval presentation and resume
+
+- Native Worker Tool-call activity now carries its argument object to the WebUI so the user can review the requested operation before deciding.
+- The WebUI renders Allow once, Always allow in this chat, and Deny controls directly in the active assistant turn when a native Worker approval event arrives. This avoids waiting for the stream to finish before presenting the approval prompt.
+- Approval resolution now reports `worker_turn_resumed` when the result was delivered to the original live Worker turn. The WebUI then leaves the original stream in place and shows that the model is continuing, instead of trying to open a second continuation stream.
+- Corrected the approval-resolution finalizer to return the resolved response rather than recursively calling itself.
+- Focused tests cover live approval result delivery and the WebUI's native approval presentation path.
+- Slice log: `docs/P6_IMPLEMENTATION_SLICE_77C_TEMP.md`.

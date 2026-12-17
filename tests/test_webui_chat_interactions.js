@@ -898,3 +898,20 @@ test("live Tool activity is refreshed by durable event IDs across multiple Tool 
   assert.match(app, /onlyEventIds\.has\(event\.id\)/);
   assert.match(app, /onlyEventIds: liveToolEventIds/);
 });
+
+
+test("native live Tool approvals are presented in the active assistant turn", () => {
+  assert.match(app, /renderLiveToolActivity\\(byId\\("chat-messages"\\), token, assistantNodes\\.node, conversationId\\)/);
+  const start = app.indexOf("function renderLiveToolActivity(");
+  const end = app.indexOf("\\n  function renderConversationToolEvents", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const renderer = app.slice(start, end);
+  assert.match(renderer, /activity\\.arguments/);
+  assert.match(renderer, /activity\\.approval_request/);
+  assert.match(renderer, /"Allow once"/);
+  assert.match(renderer, /"Always allow in this chat"/);
+  assert.match(renderer, /"Deny"/);
+  assert.match(renderer, /handleToolApprovalDecision\\(conversationId/);
+  assert.match(app, /resolved\\.worker_turn_resumed === true[\\s\\S]*?Continuing after Tool outcome/);
+});

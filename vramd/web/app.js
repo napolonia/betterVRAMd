@@ -3202,7 +3202,7 @@
         (channel, token) => {
           if (channel === "tool_activity") {
             if (activeConversationId === conversationId) {
-              renderLiveToolActivity(byId("chat-messages"), token, assistantNodes.node);
+              renderLiveToolActivity(byId("chat-messages"), token, assistantNodes.node, conversationId);
             }
             return;
           }
@@ -4646,7 +4646,7 @@
     return node;
   }
 
-  function renderLiveToolActivity(area, activity, anchorNode = null) {
+  function renderLiveToolActivity(area, activity, anchorNode = null, conversationId = null) {
     if (
       !area || !activity || typeof activity !== "object"
       || typeof activity.activity_id !== "string"
@@ -4703,6 +4703,61 @@
     } else if (activity.error && typeof activity.error === "object") {
       output.textContent = String(activity.error.message || activity.error.code || "Tool failed.");
       outputDetails.hidden = false;
+    }
+
+    if (activity.arguments && typeof activity.arguments === "object"
+      && !node.querySelector(".chat-tool-activity-arguments")) {
+      const argumentDetails = document.createElement("details");
+      argumentDetails.className = "chat-tool-activity-details chat-tool-activity-arguments";
+      const summary = document.createElement("summary");
+      summary.textContent = "View arguments";
+      const pre = document.createElement("pre");
+      pre.className = "chat-tool-activity-output";
+      pre.textContent = JSON.stringify(activity.arguments, null, 2);
+      argumentDetails.append(summary, pre);
+      node.insertBefore(argumentDetails, outputDetails);
+    }
+
+    const approvalRequest = activity.approval_request;
+    if (state === "awaiting_approval" && conversationId
+      && typeof activity.tool_event_id === "string"
+      && typeof approvalRequest?.request_id === "string"
+      && !node.querySelector(".chat-tool-approval")) {
+      const card = addText(node, "div", "", "chat-tool-approval");
+      addText(card, "strong", "Approval required", "chat-tool-approval-title");
+      addText(card, "p",
+        "Review the Tool arguments above, then choose whether to allow this action.",
+        "chat-tool-approval-copy");
+      const actions = addText(card, "div", "", "chat-tool-approval-actions");
+      for (const [label, decision] of [
+        ["Allow once", "allow_once"],
+        ["Always allow in this chat", "remember"],
+        ["Deny", "deny"],
+      ]) {
+        const button = addText(actions, "button", label, decision === "deny"
+          ? "chat-tool-approval-button danger" : "chat-tool-approval-button");
+        button.type = "button";
+        button.addEventListener("click", async () => {
+          if (actions.dataset.busy === "true") return;
+          actions.dataset.busy = "true";
+          actions.querySelectorAll("button").forEach((item) => { item.disabled = true; });
+          button.textContent = decision === "deny" ? "Denying…" : "Applying…";
+          try {
+            await handleToolApprovalDecision(conversationId, {
+              requestId: approvalRequest.request_id,
+              toolEventId: activity.tool_event_id,
+              decision,
+              eventNode: node,
+            });
+          } catch (error) {
+            button.textContent = "Status unknown";
+            addText(card, "p",
+              "The decision could not be confirmed. Refresh the conversation to check its status. Do not submit this decision again.",
+              "chat-tool-continuation-unavailable");
+            notice("Could not confirm the Tool approval decision. Refresh the conversation before taking further action.");
+          }
+        });
+      }
     }
   }
 
@@ -4777,6 +4832,14 @@
     if (status) status.textContent = resolvedStatus.replaceAll("_", " ");
     const handle = resolved.continuation_handle;
     eventNode?.querySelector(".chat-tool-approval")?.remove();
+    if (resolved.worker_turn_resumed === true) {
+      if (eventNode) eventNode.dataset.toolEventStatus = "running";
+      if (status) status.textContent = approval.decision === "deny"
+        ? "Denied, continuing" : "Allowed, continuing";
+      const requestStatus = assistantNode.querySelector(".chat-request-status");
+      if (requestStatus) requestStatus.textContent = "Continuing after Tool outcome…";
+      return;
+    }
     if (typeof handle !== "string" || !handle) {
       addText(eventNode, "p",
         "The Tool outcome was recorded, but the paused model turn is no longer available. You can continue the conversation with a new message.",
@@ -8319,7 +8382,7 @@
       }, (channel, token) => {
         if (channel === "tool_activity") {
           if (activeConversationId === conversationId) {
-            renderLiveToolActivity(byId("chat-messages"), token, assistantNodes.node);
+            renderLiveToolActivity(byId("chat-messages"), token, assistantNodes.node, conversationId);
           }
           return;
         }

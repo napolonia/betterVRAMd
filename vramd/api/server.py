@@ -1353,7 +1353,7 @@ class BetterVRAMdAPI:
         def finish_resolution(resolved: dict[str, Any]) -> dict[str, Any]:
             outcome = resolved.get("outcome")
             if not isinstance(outcome, dict):
-                return finish_resolution(resolved)
+                return resolved
             outcome_status = outcome.get("status")
             if outcome_status == "completed":
                 result_status = "completed"
@@ -1385,15 +1385,17 @@ class BetterVRAMdAPI:
                         "message": "Tool result could not be transferred to the model.",
                     }
                 }, separators=(",", ":"))
-            # Legacy approvals have no live Worker mapping; their existing
-            # continuation handle remains available in the returned response.
-            self._live_worker_turns.deliver_approval_result(
+            # A live Worker turn resumes through its independent Tool-result
+            # channel. Legacy approvals keep using their continuation handle.
+            worker_turn_resumed = self._live_worker_turns.deliver_approval_result(
                 request_id=request_id,
                 tool_event_id=tool_event_id,
                 status=result_status,
                 content=content,
             )
-            return finish_resolution(resolved)
+            if worker_turn_resumed:
+                resolved["worker_turn_resumed"] = True
+            return resolved
 
         database = getattr(self.manager, "conversation_database", None)
         if database is None:
@@ -1687,6 +1689,7 @@ class BetterVRAMdAPI:
             "tool_call_id": tool_call_id,
             "request_id": str(request_id),
             "name": name,
+            "arguments": arguments,
             "status": status if isinstance(status, str) else "failed",
         }
         tool_event_id = outcome.get("tool_event_id")

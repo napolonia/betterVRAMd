@@ -4357,3 +4357,64 @@ def test_native_worker_tool_call_registers_pending_approval(api_server, monkeypa
         "status": "completed",
         "content": '{"ok":true}',
     }]
+
+
+def test_native_worker_approval_resolution_reports_live_turn_resume(api_server, monkeypatch):
+    _manager, api, _base = api_server
+    tool_event_id = "c" * 32
+    turn_id = "turn-native-approval"
+    event = {
+        "id": tool_event_id,
+        "conversation_id": "native-approval-chat",
+        "status": "awaiting_approval",
+        "plugin_id": "sample.plugin",
+        "component_id": "sample_tool",
+        "action_id": "read",
+        "arguments": {"path": "notes.txt"},
+        "request_id": "43",
+    }
+
+    class ApprovalDatabase:
+        def get_tool_event(self, event_id):
+            assert event_id == tool_event_id
+            return dict(event)
+
+        def update_tool_event(self, _scope_id, event_id, status, *, error=None):
+            assert event_id == tool_event_id
+            event["status"] = status
+            if error is not None:
+                event["error"] = error
+            return dict(event)
+
+    _manager.conversation_database = ApprovalDatabase()
+    api.plugin_tool_availability.require_available = lambda *_args: None
+    api.plugin_action_authorization.approve_once_for_context = lambda *_args: "approval-token"
+    delivered = []
+    api._live_worker_turns.register_turn(
+        request_id="43",
+        turn_id=turn_id,
+        submit_tool_result=delivered.append,
+    )
+    api._live_worker_turns.register_approval(
+        request_id="43",
+        approval_request_id="approval-43",
+        tool_event_id=tool_event_id,
+        turn_id=turn_id,
+        tool_call_id="call-approval-43",
+    )
+
+    def invoke(*_args, **_kwargs):
+        event["status"] = "completed"
+        return {"ok": True, "result": {"read": "contents"}}
+
+    monkeypatch.setattr(api, "invoke_plugin_action", invoke)
+    resolved = api.resolve_plugin_approval("approval-43", tool_event_id, "allow_once")
+
+    assert resolved["worker_turn_resumed"] is True
+    assert "continuation_handle" not in resolved
+    assert delivered == [{
+        "turn_id": turn_id,
+        "tool_call_id": "call-approval-43",
+        "status": "completed",
+        "content": '{"read":"contents"}',
+    }]
