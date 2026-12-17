@@ -183,6 +183,7 @@ def test_non_native_inference_uses_scheduler_sleep_directive_and_worker_operatio
     assert lifecycle.sleep_wrapper_calls == 0
     assert lifecycle.worker.is_asleep is True
     assert manager._active_inference_count == 0
+    assert manager._active_inference_model is None
 
 
 def test_manager_runs_same_model_requests_concurrently_and_sleeps_after_last():
