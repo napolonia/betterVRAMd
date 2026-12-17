@@ -485,10 +485,14 @@ def test_first_turn_new_chat_tool_call_does_not_require_history_context_ids(
     assert len(rounds) == 1
     assert rounds[0]["tool_results"][0]["status"] == "completed"
     assert len(manager.requests) == 2
-    # Demo functional-test mode deliberately bypasses durable chat Tool events.
-    # This regression verifies execution and model continuation, not security/audit storage.
+    # This is a persistent New Chat request, not the separate Demo path.
+    # Its first-turn Tool execution must still create a durable completed event.
     saved = manager.conversation_database.get_conversation(conversation_id)
-    assert saved["tool_events"] == []
+    assert len(saved["tool_events"]) == 1
+    event = saved["tool_events"][0]
+    assert event["conversation_id"] == conversation_id
+    assert event["action_id"] == "echo"
+    assert event["status"] == "completed"
 
 
 def test_approval_pauses_then_resumes_the_same_fake_model_turn(mock_tool_chat):
