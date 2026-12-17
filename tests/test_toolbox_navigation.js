@@ -206,3 +206,16 @@ test("chat approval pauses the model turn and resumes it with every terminal Too
   assert.doesNotMatch(approvalHandler, /approval\.decision === "deny"\)\s*\{[\s\S]*?return;/);
   assert.match(approvalHandler, /const handle = resolved\.continuation_handle/);
 });
+
+
+test("real-model Tool turns retain their awake lease through approval and submit New Chat follow-ups", () => {
+  assert.match(server, /"model_turn_lease": model_name != _DEMO_MODEL_NAME/);
+  assert.match(server, /continuation_snapshot\.get\("model_turn_lease"\) is True/);
+  assert.match(server, /turn_lease\["retained"\] = True/);
+  assert.match(server, /if turn_lease\["acquired"\] and not turn_lease\.get\("retained"\)/);
+  assert.match(server, /submit_followup=\([\s\S]*?submit_tool_followup/);
+  assert.doesNotMatch(
+    server,
+    /submit_tool_followup\s+if \(retry_request is not None or persisted_retry or continuation_snapshot is not None\)/
+  );
+});
