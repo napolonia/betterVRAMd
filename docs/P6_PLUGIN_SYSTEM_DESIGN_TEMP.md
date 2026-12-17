@@ -1533,3 +1533,14 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Implementation commits: 1f9d21f, 3312c33, b0bec39, 0ec0319, 03716ad, 6ca5741, e0e3a3a, f4a65cc, bcc92ba, 8644995, d53742b, 53cfb2f, fc9ef26, e2b8eb2, 049985a, 0823d83, 419a1bc.
 
 **Status:** Implementation committed. User validation pending.
+
+### Slice 65 reconciliation: begin Worker-owned turn boundary investigation
+
+- Started the architecture addendum incrementally rather than attempting the complete refactor in one slice.
+- Inspected the current Manager, Scheduler, Worker process/IPC, llama.cpp backend, API-server Tool loop, and Worker IPC documentation.
+- Confirmed the current Manager executes each inference request through the backend; Scheduler queues individual inference requests; the model-owning Worker process currently receives individual `chat_completion` commands; and the API server owns Tool dispatch, approval continuation, and follow-up inference orchestration.
+- This is an actual mismatch with the agreed Worker-owned logical-turn architecture. Existing implementation is not treated as satisfying the target merely because it exists.
+- The repository contains Python Worker process/IPC management but not the native C++ command-dispatch source described by the IPC documentation. That native source/build integration must be located and inspected before implementing a complete-turn command.
+- No production code changed and no tests were run in this investigation slice.
+- Slice log: `docs/P6_IMPLEMENTATION_SLICE_65_TEMP.md`.
+- Resume point: locate/inspect the native llama.cpp worker command dispatcher, then finalize the minimal logical-turn command/request contract before implementing it.
