@@ -1,6 +1,6 @@
 # P6 Implementation Slice 95: Scheduler-to-Worker inference handoff
 
-**Status:** Implemented; focused user validation pending.  
+**Status:** Validated by user.  
 **Branch:** `vmm-sleep-wake`  
 **Architecture reference:** `docs/P6_ARCHITECTURE_ADDENDUM_TEMP.md`
 
@@ -40,3 +40,12 @@ Run:
 .venv/bin/python -m pytest -q tests/test_scheduler_parallel.py -k 'resolves_model_worker_before_dispatch_handoff or dispatches_claimed_request_to_registered_execution_owner'
 .venv/bin/python -m compileall -q vramd/core/manager.py vramd/core/scheduler.py vramd/worker/process.py
 ```
+
+
+## User validation result
+
+- `tests/test_manager_parallel_inference.py -k 'scheduler_selected_worker_receives_native_model_turn'`: **1 passed, 20 deselected**.
+- `tests/test_scheduler_parallel.py -k 'resolves_model_worker_before_dispatch_handoff or dispatches_claimed_request_to_registered_execution_owner'`: **2 passed, 26 deselected**.
+- `compileall -q vramd/core/manager.py vramd/core/scheduler.py vramd/worker/process.py` completed without errors.
+
+Slice 95 is validated. Section B's Scheduler-to-Worker dispatch handoff item is complete. End-to-end real-model acceptance remains in Section E.
