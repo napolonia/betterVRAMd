@@ -1544,3 +1544,17 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - No production code changed and no tests were run in this investigation slice.
 - Slice log: `docs/P6_IMPLEMENTATION_SLICE_65_TEMP.md`.
 - Resume point: locate/inspect the native llama.cpp worker command dispatcher, then finalize the minimal logical-turn command/request contract before implementing it.
+
+
+### Slice 66 reconciliation: native llama.cpp Worker IPC inspected
+
+- Located the model-owning native Worker in the separate `napolonia/llama.cpp` repository, branch `bettervramd-vmm`.
+- Inspected native IPC dispatcher, server startup, chat route integration, task queue, CMake build integration, and VMM architecture/status docs.
+- Confirmed `tools/server/CMakeLists.txt` compiles `server-ipc.cpp` into `llama-server-impl`, linked into `llama-server`.
+- Current native IPC supports individual `chat_completion` calls with correlated chunk events and one terminal response. It has no logical model-turn command or correlated Tool-result resume command.
+- Native IPC receives ordinary commands on independent dispatcher threads, and Python IPC client supports multiplexed correlated requests. This gives a possible basis for a pending logical-turn command plus a separate result-delivery command, but no wait/resume state machine currently exists.
+- Managed IPC mode explicitly rejects llama.cpp server Tools/MCP. This matches the target where betterVRAMd Toolbox remains the separate Tool executor; the Worker needs a Tool request/result relay, not native plugin execution.
+- The backend currently starts llama.cpp with `--sleep-idle-seconds -1`, leaving idle Sleep policy to betterVRAMd rather than native autonomous idle Sleep.
+- No production code changed and no tests/builds were run.
+- Slice log: `docs/P6_IMPLEMENTATION_SLICE_66_TEMP.md`.
+- Resume point: Slice 67 should define the logical-turn command/event contract and correlated Tool-result/approval resume command before implementation.
