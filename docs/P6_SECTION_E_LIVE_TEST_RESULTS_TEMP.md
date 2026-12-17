@@ -1,7 +1,7 @@
 # P6 Section E: Live-model acceptance results
 
-**Status:** Revised Phase 9 executed (PASS: historical Tool events and assistant messages restored once, terminal cards remained display-only, and no Tool re-executed). Phase 5 and Phase 6 remain overall FAIL for their respective Tool-selection/reporting criteria; Phase 7 Scheduler/Sleep and Phase 8 CLI lifecycle criteria passed with response-quality/process-isolation observations. Earlier pre-reset Phase 2+ entries remain historical observations under the superseded plan and do not count as results for the revised sequence.
-**Current next phase:** Phase 10, final cleanup and acceptance review.
+**Status:** Phase 10 complete; revised live campaign closed. Final real-model acceptance is **NOT COMPLETE**: Phase 5 and Phase 6 failed their required Tool-selection/reporting outcomes, and targeted automated boundary review remains unrun. Phases 2–4 and 7–9 passed their targeted lifecycle criteria, with the response-quality and process-isolation observations recorded below. Earlier pre-reset Phase 2+ entries remain historical observations under the superseded plan.
+**Current next phase:** None. Campaign is closed pending review of the Phase 5/6 failures and separate automated boundary review.
 **Plan:** docs/P6_SECTION_E_LIVE_TEST_PLAN_TEMP.md
 **Branch:** vmm-sleep-wake
 **Rule:** This file records observed results only. Do not copy expected outcomes here as if they occurred.
@@ -64,7 +64,7 @@ At the time of the reset, no revised phase was marked passed. Subsequent revised
 | 7. Queue continuation and Sleep ordering | PASS for sequencing/Sleep; response accuracy defects | Clean no-Tool WebUI turn completed then slept. Two API requests ran sequentially on the same Worker without Sleep between them; Worker slept after the final request. Model outputs did not honor the exact-identifier prompts. |
 | 8. WebUI and CLI Worker-turn parity | PASS with process-isolation note | Both entry points use Manager/Scheduler/Worker lifecycle; standalone CLI creates and stops its own Manager/Worker. |
 | 9. Restore/reload and historical Tool activity | PASS | Phase 5 and Phase 6 conversations restored; each visible assistant message and terminal Tool card appeared once; no approval controls or re-execution. |
-| 10. Final cleanup and acceptance review | NOT RUN under revised plan | — |
+| 10. Final cleanup and acceptance review | PASS; overall acceptance remains NOT COMPLETE | No pending Tool events or active requests; queue empty; API Worker sleeping; fixture preserved; browser/CLI workers closed; docs synced locally. Phase 5/6 failures and automated review remain open. |
 
 The historical Phase 2–9 sections below are retained as an audit trail. Their numbering and stop decisions refer to the superseded plan revision. They must not be interpreted as execution of revised Phases 2–10. Current revised-phase results are appended under clearly marked headings at the end of this file, with exact request/conversation/turn/event IDs and correlated logs.
 ## Campaign environment
@@ -261,8 +261,9 @@ Add new issues in order. Do not collapse distinct symptoms into one issue withou
 | Sleep after final answer | PASS with deferred Tool-turn Manager warning | Revised Phases 3–7: Worker logged Sleep after final completion and API reported sleeping. The Manager warning recurred after the denied Tool call in Phase 7A, but not after clean no-Tool or queue completion. |
 | WebUI/CLI Worker-turn parity | PASS with process-isolation note | Revised Phase 8: CLI run uses the same Manager/Scheduler/Worker lifecycle implementation, but starts a separate Manager/Worker process and stops it after the one-shot run; API Worker remains sleeping. |
 | Restore/reload and historical Tool activity | PASS | Revised Phase 9: Phase 5 and Phase 6 conversations restored with one visible copy of each message/card, terminal statuses, no approval controls, and no re-execution. |
-| Targeted automated boundary coverage reviewed | NOT RUN | Separate review |
-| Complete real-model end-to-end acceptance | NOT COMPLETE | Revised Phase 5 and Phase 6 overall failed; Phase 10 final review remains pending. |
+| Targeted automated boundary coverage reviewed | NOT RUN | Separate review remains outstanding |
+| Final cleanup and acceptance review | PASS | Revised Phase 10: no active requests or pending approvals; queue empty; Worker sleeping; fixture preserved; Chrome/CLI Worker cleaned up; docs synced to local branch. |
+| Complete real-model end-to-end acceptance | NOT COMPLETE | Revised Phase 5 and Phase 6 overall failed their required model Tool-selection/reporting outcomes; targeted automated boundary review remains unrun. |
 
 ## Handover notes
 
@@ -1094,3 +1095,34 @@ This later entry supersedes the earlier Phase 2 disposition immediately above, w
 - **No re-execution: PASS.** Request/event IDs and terminal states remained unchanged; queue stayed empty.
 - **Phase 9 overall: PASS.**
 - **Phase 10 is next:** final state capture, cleanup of campaign-owned resources only, and acceptance review. The mock fixture was already present before this campaign and must remain installed/running; do not stop or uninstall it. Global Tool availability has been restored to true. The session-only API gpu_offload=off remains active.
+
+
+## Revised Phase 10: final cleanup and acceptance review (2026-12-17)
+
+### Final runtime and resource state
+
+- API process PID 2651 remained healthy at http://127.0.0.1:8765/health.
+- API Qwen Instruct Worker PID 5834 remained retained and sleeping. API model state: state="sleeping", worker_retained=true, gpu_layers=0, gpu_policy="off". Session-only API gpu_offload="off" remained active.
+- API queue final state: enabled=true, queued=0, running=0, completed=14, failed=2, cancelled=0; worker_enabled=true, worker_running=true, worker_error=null.
+- A sweep of all 21 saved conversations found zero Tool events in awaiting_approval, running, or pending state. A sweep of request history found zero queued, running, or awaiting_approval requests.
+- Chrome Headless was closed. Standalone CLI Worker PID 10629 had exited after its one-shot command. No Chrome or CLI-owned llama-server process remained.
+- The mock-test-tool fixture was already active before this campaign. Its sandbox host PID 5805 was still running and its plugin record remained installed at version 1.0.0. It was intentionally not stopped or uninstalled. Global Tool availability was restored to true after Phase 9.
+- GPU telemetry at the final pre-cleanup check: 299 MiB used / 3709 MiB free. No new GPU-offloaded model layers were used; all tested Qwen Workers used --n-gpu-layers 0.
+- The pre-existing local config/default.toml modification was preserved. No config TOML or config-overrides.json file was changed during the campaign.
+- All Phase 5–9 documentation commits were fetched and fast-forwarded into the local vmm-sleep-wake branch. Final local HEAD before this Phase 10 record: f26567c2. Only the pre-existing M config/default.toml modification remained in the local working tree.
+
+### Final acceptance review
+
+- **Targeted lifecycle outcomes passed:** revised Phases 2–4 exercised native Tool selection, approval, Deny, controlled failure, same-turn continuation, and post-turn Sleep; Phase 7 verified queue ordering and Sleep after the final queued request; Phase 8 verified the standalone CLI Manager/Scheduler/Worker lifecycle; Phase 9 verified historical Tool activity restoration and no re-execution.
+- **Phase 5 remains FAIL overall:** the second user turn selected controlled_failure rather than the explicitly requested Echo action. The prior assistant Tool-call/result pair was correctly reconstructed in the request context, so the protocol reconstruction sub-check passed.
+- **Phase 6 remains FAIL overall:** two native calls, separate approvals, execution, and correctly correlated Tool results all worked in one turn, but the final assistant answer attributed the first Echo result to the second controlled-failure call.
+- **Response-quality observations remain:** Phase 7's ordinary and queued prompts produced incomplete/repetitive outputs despite correct request completion and queue/Sleep sequencing; Phase 8's CLI output included the requested identifier but added generic text.
+- **Deferred Manager Sleep warning remains unresolved:** it recurred after Tool-turn lease completion even when Worker logs and API state confirmed the CPU-only Worker sleeping. No fix was attempted during acceptance.
+- **Targeted automated boundary coverage review was not run** as part of this live-model campaign and remains separate work.
+- **Final cleanup: PASS.** No pending approval, active request, or queued work remains. Campaign-owned Chrome and CLI Worker processes were closed. The pre-existing mock fixture and API process were preserved; no source code or runtime configuration files were changed.
+
+### Campaign disposition
+
+- **Live-model campaign: CLOSED.**
+- **Final real-model acceptance: NOT COMPLETE.** Phase 5 and Phase 6 failed their required model Tool-selection/reporting criteria. These are documented findings, not silently waived failures.
+- **Next work:** review/fix the Phase 5 and Phase 6 model/tool-selection/reporting failures, then rerun the affected acceptance scenarios in fresh conversations; separately perform the outstanding targeted automated boundary review. Do not retry the preserved Phase 5 conversation.
