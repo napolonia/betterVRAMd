@@ -364,6 +364,7 @@ def test_scheduler_sleep_decision_respects_fair_model_turns_and_running_work():
     )
     alpha_first = scheduler.submit("alpha", "alpha first")
     alpha_second = scheduler.submit("alpha", "alpha second")
+    scheduler.submit("alpha", "alpha third")
     scheduler.submit("beta", "beta")
     first = scheduler.next_request(max_running=2)
     second = scheduler.next_request(active_model="alpha", max_running=2)
