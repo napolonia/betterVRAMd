@@ -2139,13 +2139,13 @@ class VRAMdManager:
                     abort_reason = self._active_model_abort_reason
                     with self._submission_lock:
                         if (
-                            request.native_model_turn
-                            and execution_error is None
+                            execution_error is None
                             and not cancelled
                             and not interrupted
                         ):
-                            # Let the Scheduler inspect the queue only after
-                            # the Worker has reported the complete logical turn.
+                            # Every successful request keeps its Worker until
+                            # Scheduler.complete() has inspected the queue and
+                            # selected the post-completion Sleep/dispatch action.
                             retain_model_for_queued_work = True
                         else:
                             retain_model_for_queued_work = (
@@ -2218,32 +2218,9 @@ class VRAMdManager:
                                     cleanup_model,
                                 )
                                 self.lifecycle.abort_model(cleanup_model, abort_reason)
-                            elif (
-                                not retain_model_for_queued_work
-                                and model_ready
-                                and self.lifecycle.backend is not None
-                            ):
-                                logger.info(
-                                    "No active or retained queued work remains for model %s; "
-                                    "requesting sleep",
-                                    cleanup_model,
-                                )
-                                slept = self.lifecycle.sleep_model(cleanup_model)
-                                if slept:
-                                    report_progress(
-                                        "sleeping",
-                                        "Inference completed; the worker is sleeping.",
-                                    )
-                                    logger.info(
-                                        "Model %s entered sleeping state",
-                                        cleanup_model,
-                                    )
-                                else:
-                                    logger.warning(
-                                        "Sleep failed for model %s; lifecycle "
-                                        "performed full-unload recovery",
-                                        cleanup_model,
-                                    )
+                            # Successful-request Sleep is deliberately deferred
+                            # until Scheduler.complete() has selected the action.
+                            # Failure cleanup above remains a separate path.
                 except Exception as cleanup_exception:
                     cleanup_error = cleanup_exception
                     if execution_error is None:
