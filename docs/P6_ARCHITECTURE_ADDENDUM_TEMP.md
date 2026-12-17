@@ -408,3 +408,8 @@ See `docs/P6_IMPLEMENTATION_SLICE_98_TEMP.md`.
 ## Slice 99 implementation note: live native Tool activity lifecycle
 
 The native API transport now emits a `running` Tool activity before dispatching the Toolbox action, then updates the same activity ID with the approval-waiting or terminal state. This makes long-running Tool work visible immediately while preserving request, Worker turn, Tool-call, and durable Tool-event correlation. Focused user validation passed: **3 native API Tool-call/approval tests, 8 conversation Tool-event tests, and 64 WebUI interaction tests**; `compileall` succeeded. The conversation Tool-event schema test now expects database schema version **12**. See `docs/P6_IMPLEMENTATION_SLICE_99_TEMP.md`.
+
+
+### Section E diagnostic instrumentation
+
+The real-model acceptance path now has request-correlated debug tracing across the API Tool catalog, Manager → Worker handoff, Python → llama.cpp IPC, llama.cpp chat-completion rounds and rendered prompt, structured Tool-call parsing, Toolbox result delivery, and final Worker response. It uses the existing debug setting; debug-enabled Worker launches pass llama.cpp's `--verbose` flag and route its output to the terminal when console logging is enabled. This is diagnostic-only and does not change inference or Tool behavior. Implementation details and validation steps are maintained in `docs/P6_SECTION_E_TRACE_INSTRUMENTATION_TEMP.md`; live acceptance remains governed by the Section E plan/results files.
