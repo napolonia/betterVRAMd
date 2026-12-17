@@ -192,16 +192,18 @@ Tick each item only when the implementation and its focused verification are com
 
 ### B. Move the complete inference and Tool loop into the Worker
 
-- [ ] Make the Worker start inference when Scheduler dispatches a message.
-- [ ] Keep inference-round handling inside the Worker for the full logical turn.
-- [ ] Move structured Tool-call detection and iterative continuation out of the API server's turn orchestration.
-- [ ] Have the Worker request Tool execution from the separate Toolbox.
-- [ ] Feed Allow outcomes back to the model as Tool results.
-- [ ] Feed Not Allow outcomes back to the model as Tool results.
-- [ ] Feed Tool execution failures back to the model as Tool failure results.
-- [ ] Support multiple sequential Tool calls within the same logical turn.
-- [ ] Ensure the model produces its own final answer after Tool outcomes.
-- [ ] Ensure intermediate Tool-call rounds do not create duplicate or empty assistant answers.
+- [ ] Make the Worker start inference when Scheduler dispatches a message. **Blocked on Section D:** the native Worker-owned turn is active for persistent chats, but Scheduler does not yet own the dispatch handoff.
+- [x] Keep inference-round handling inside the Worker for the full logical turn. Implemented in native Slice 71: one `model_turn` remains open across Tool-result waits and continuation.
+- [x] Move structured Tool-call detection and iterative continuation out of the API server's turn orchestration. Native Slices 70–71 implement detection and continuation; Slice 78C retires the duplicate API continuation loop for persistent chats.
+- [x] Have the Worker request Tool execution from the separate Toolbox. The Worker emits correlated complete `tool_call` events; the API transports them to Toolbox.
+- [x] Feed Allow outcomes back to the model as Tool results. The API relays the Toolbox outcome through the pending Worker's `tool_result` command.
+- [x] Feed Not Allow outcomes back to the model as Tool results. Denial is represented as a Tool outcome and returned to the same pending turn.
+- [x] Feed Tool execution failures back to the model as Tool failure results. The protocol supports the `failed` outcome and returns it to the pending turn.
+- [x] Support multiple sequential Tool calls within the same logical turn. The Worker handles complete Tool-call batches and continues inference after their results.
+- [x] Ensure the model produces its own final answer after Tool outcomes. The Worker returns its terminal response only after a round completes without Tool calls.
+- [x] Ensure intermediate Tool-call rounds do not create duplicate or empty assistant answers. The native turn emits one terminal final message after continuation; persistent chats no longer run the API's duplicate continuation loop.
+
+**Section B status:** The Worker-owned inference/Tool loop is implemented and the native Slice 71 tests were user-validated (native `test-server-ipc`: 1/1 passed). The only remaining B item is the Scheduler-to-Worker dispatch handoff, tracked in Section D. Application-side focused validation for Slices 78B/78C and end-to-end real-model acceptance remain tracked in Sections C and E.
 
 ### C. Keep the application boundary as transport and presentation
 
