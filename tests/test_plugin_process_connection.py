@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import sys
+import threading
+from queue import Queue
 
 import pytest
 
