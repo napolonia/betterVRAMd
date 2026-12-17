@@ -1,6 +1,6 @@
 # P6 Section E: Live-model acceptance test plan
 
-**Status:** Revised Phase 8 executed (PASS with process-isolation note); Phase 9 is next. Phases 5–8 evidence is recorded in the results file. CPU-only session policy is active in the current API process; the standalone CLI test used a process-scoped VRAMD_GPU_OFFLOAD=off override.
+**Status:** Revised Phase 9 executed (PASS: historical Tool events and assistant messages restored once, with terminal cards and no re-execution); Phase 10 is next. Phases 5–9 evidence is recorded in the results file. CPU-only session policy remains active in the current API process.
 **Branch:** `vmm-sleep-wake`  
 **Architecture reference:** `docs/P6_ARCHITECTURE_ADDENDUM_TEMP.md` Section E  
 **Results record:** `docs/P6_SECTION_E_LIVE_TEST_RESULTS_TEMP.md`  
