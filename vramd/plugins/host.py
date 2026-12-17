@@ -63,7 +63,7 @@ class PluginProcessConnection(Protocol):
     @property
     def pid(self) -> int: ...
 
-    def request(self, method: str, params: dict[str, Any], *, timeout: float) -> Any:
+    def request(self, method: str, params: dict[str, Any], *, timeout: float | None = None) -> Any:
         """Send one JSON-RPC request and return its result."""
         ...
 
