@@ -1651,6 +1651,19 @@ class BetterVRAMdAPI:
             name=name,
             arguments=arguments,
         )
+        activity = {
+            "activity_id": f"{request_id}:{tool_call_id}",
+            "tool_call_id": tool_call_id,
+            "request_id": str(request_id),
+            "turn_id": turn_id,
+            "name": name,
+            "arguments": arguments,
+            "status": "running",
+        }
+        # Publish immediately so the client can show the live operation while
+        # Toolbox dispatch is still in progress. The terminal event below
+        # updates this same activity_id rather than creating a second card.
+        on_event("tool_activity", dict(activity))
         try:
             outcomes = self.dispatch_model_tool_calls(request_id, [call])
             outcome = next(
@@ -1686,14 +1699,7 @@ class BetterVRAMdAPI:
             }
 
         status = outcome.get("status")
-        activity = {
-            "activity_id": f"{request_id}:{tool_call_id}",
-            "tool_call_id": tool_call_id,
-            "request_id": str(request_id),
-            "name": name,
-            "arguments": arguments,
-            "status": status if isinstance(status, str) else "failed",
-        }
+        activity["status"] = status if isinstance(status, str) else "failed"
         tool_event_id = outcome.get("tool_event_id")
         if isinstance(tool_event_id, str):
             activity["tool_event_id"] = tool_event_id
