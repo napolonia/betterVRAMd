@@ -2264,17 +2264,18 @@ class VRAMdManager:
                 )
             logger.info("Inference request %s completed", request.request_id)
             with self._submission_lock:
-                completed_request = self.scheduler.complete(request.request_id, result)
-                should_sleep = (
-                    request.native_model_turn
-                    and is_last_request
-                    and self.scheduler.should_sleep_model(
-                        request.model_name,
-                        model_turn_leased=(
-                            self._model_turn_leases.get(request.model_name, 0) > 0
-                        ),
-                    )
+                completed_request = self.scheduler.complete(
+                    request.request_id,
+                    result,
+                    model_turn_leased=(
+                        self._model_turn_leases.get(request.model_name, 0) > 0
+                    ),
                 )
+                # Scheduler has already inspected the queue and selected the
+                # post-completion action. Manager only carries out Worker Sleep.
+                should_sleep = completed_request.post_completion_action in {
+                    "sleep", "sleep_then_dispatch"
+                }
             if should_sleep:
                 sleep_released = False
                 try:
