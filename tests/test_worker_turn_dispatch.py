@@ -12,6 +12,9 @@ class _Backend:
     def __init__(self):
         self.calls = []
 
+    def wake_model(self):
+        self.calls.append(("wake",))
+
     def is_ready(self):
         return True
 
@@ -28,6 +31,9 @@ def _worker():
     worker = WorkerProcess.__new__(WorkerProcess)
     worker._process = _Process()
     worker._backend = _Backend()
+    worker._model_state = "awake"
+    worker._quarantined = False
+    worker._gpu_layers = 1
     return worker
 
 
@@ -66,3 +72,25 @@ def test_worker_process_rejects_turn_dispatch_when_worker_is_not_running():
         assert "inactive Worker" in str(exc)
     else:
         raise AssertionError("Expected inactive Worker dispatch to fail")
+
+
+def test_worker_process_wakes_its_sleeping_model_before_dispatch():
+    worker = _worker()
+    worker._model_state = "sleeping"
+    payload = {"turn_id": "turn-2", "messages": [], "tools": []}
+
+    result = worker.run_model_turn(payload)
+
+    assert result == {"status": "completed"}
+    assert worker.model_state == "awake"
+    assert worker.backend.calls[0] == ("wake",)
+    assert worker.backend.calls[1][0] == "turn"
+
+
+def test_worker_process_does_not_wake_an_already_awake_model():
+    worker = _worker()
+
+    worker.run_model_turn({"turn_id": "turn-3"})
+
+    assert worker.backend.calls[0][0] == "turn"
+    assert all(call[0] != "wake" for call in worker.backend.calls)
