@@ -331,6 +331,14 @@ The existing `WorkerProcess.sleep_model()` remains the owner of the actual Sleep
 Focused tests cover sleeping-worker Wake-before-dispatch and the no-extra-Wake path for an already-awake Worker. Slice 85 user validation passed: **5 tests passed** in `tests/test_worker_turn_dispatch.py`, **65 tests passed** in the focused `tests/test_sleep_wake_lifecycle.py` selection, and `compileall` completed without errors.
 
 
+## Slice 87 implementation note: Scheduler-owned Sleep for all normal inference
+
+Successful non-native inference previously entered the lifecycle Sleep path before Scheduler completion, while native logical turns used the Scheduler's post-completion directive. This split meant normal text/image requests could Sleep without Scheduler first making the post-completion decision.
+
+The successful-request cleanup path now retains the active Worker until Scheduler.complete() records completion and inspects the queue for both native and non-native requests. Scheduler assigns the same sleep, keep_awake, dispatch_next, or sleep_then_dispatch directive to either request type. Manager forwards a Sleep directive directly to the selected model Worker; it no longer calls the Lifecycle Sleep wrapper for successful normal inference. Native turns still require the explicit terminal Worker completion handshake. Calibration, explicit management, application shutdown, and failure cleanup remain separate paths.
+
+Added Scheduler coverage for non-native empty-queue Sleep and queued same-model continuation, plus Manager coverage that confirms ordinary inference uses the Scheduler directive and Worker Sleep operation. Focused validation is pending. See docs/P6_IMPLEMENTATION_SLICE_87_TEMP.md.
+
 ## Slice 86 implementation note: Scheduler-directed Sleep executes at Worker
 
 For successful native logical turns, Manager forwards the Scheduler's `sleep` or `sleep_then_dispatch` directive to the selected model Worker by calling its `sleep_model()` operation directly. It does not route this native-turn Sleep through `LifecycleController.sleep_model()`. The Worker owns the actual CPU/GPU Sleep mechanism and its backend IPC; Manager does not select or construct the operation.
