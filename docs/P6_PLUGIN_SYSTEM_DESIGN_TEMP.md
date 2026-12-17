@@ -1501,13 +1501,13 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 
 
 
-### Slice 62: diagnose continuation rejection and guarantee abandoned-lease cleanup
+
+### Slice 62: diagnose continuation rejection
 
 - Real-model verification of Slice 61 exposed an HTTP 400 on `POST /v1/chat/continuations/stream` after the approval-resolution endpoint returned HTTP 200. Approval and Tool execution completed, but the model-resume request was rejected before inference. Slice 61's real-model acceptance remains open.
-- Added safe diagnostics for continuation-dispatch validation and all API request rejections. Logs report method, path, status, code, payload key names, safe field types/lengths, scheduler-worker availability, and conversation presence. The bearer continuation handle is never logged. The chat UI surfaces the safe API error message.
-- Added a server-side expiry guard for each real-model approval continuation. It matches the continuation store's 300-second approval lifetime. When approval is resolved, the guard is shortened to 15 seconds while the continuation request is admitted.
-- Once the resumed stream adopts the inherited lease, it cancels the guard and owns release through its normal finalizer. If the browser never resumes or continuation admission fails before adoption, the guard discards the stale continuation and releases the manager lease, allowing normal Sleep.
-- Added regression coverage for exact continuation request shape, visible rejection details, expired-lease release, and guard cancellation after successful resume admission.
-- Implementation commits: `fc187a5`, `26841d6`, `db359b5`, `ea6dcf6`, `451f9fe`, `7e06774`, `f3c6556`, `a9b8f4b`, `1e25e8f`, `966af7f`, `2ac1920`.
+- Added diagnostics for continuation-dispatch validation and API request rejections. Logs report the request method, path, status, code, payload key names, safe field types/lengths, scheduler-worker availability, and conversation presence. The chat UI surfaces the API error message.
+- Added regression coverage for the exact continuation request shape and visible rejection details.
+- The model-turn lease remains owned by the paused logical turn throughout approval and continuation. No extra lease timer, post-approval deadline, or automatic lease expiry is added. The resumed stream adopts the same lease; normal logical-turn completion releases it.
+- Implementation commits for continuation diagnostics: `fc187a5`, `26841d6`, `db359b5`, `ea6dcf6`, `451f9fe`. The lease-expiry commits are intentionally not part of the accepted design and their behavior has been removed.
 
-**Acceptance:** Focused automated validation and real-model verification are pending. The next real-model run must establish why the continuation request returned HTTP 400, then verify Allow → Tool result → same-model follow-up → final answer → Sleep. The expiry guard must also be confirmed to release the lease if admission fails.
+**Acceptance:** Focused automated validation and real-model verification are pending. First identify why the continuation request returned HTTP 400. Then verify Allow → Tool result → same-model follow-up → final answer → Sleep, with the model remaining awake for the entire approval pause and continuation.
