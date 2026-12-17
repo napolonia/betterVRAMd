@@ -502,3 +502,41 @@ This follow-up supersedes the earlier Phase 2 preparation disposition that ident
 - Qwen Instruct Worker PID 5485 is awake.
 - Prompt A request `67850654973952` is waiting on approval request `PnnyE48konGNYBXgJt3llekl0QOK3ZH0` in conversation `2865ff11870941f8ac45025e4cb941dc`.
 - No application code or inference settings were changed.
+
+## Phase 2 recovery check after machine restart (2026-12-17)
+
+This entry records the recovery outcome for the interrupted Qwen Instruct Prompt A attempt. No new inference was submitted and no model was loaded.
+
+### Post-restart preflight
+
+- Commander device HRamosPC reconnected successfully after the user's machine restart.
+- Before starting the API, process inspection found no vramd.api, llama-server, or plugin-host process. GET /health could not connect.
+- GPU baseline before API startup: NVIDIA GeForce GTX 1050, 4096 MiB total, 31 MiB used / 3977 MiB free, driver 551.86.
+- Repository remained on branch vmm-sleep-wake at fa228f26fcb5af1b557de4b84f4410fc8eedb055. The pre-existing local M config/default.toml change was preserved. No source/config changes were made.
+- The application log's final pre-restart activity was WebUI polling through 19:44:45. The log contains no clean API shutdown marker after the pending Prompt A request. This is consistent with the user-reported machine freeze/restart; it does not establish a more specific crash cause.
+
+### Durable state before API startup
+
+Read-only SQLite inspection confirmed:
+
+- Conversation: 2865ff11870941f8ac45025e4cb941dc.
+- Request: 67850654973952.
+- Tool event: 5de6f9781cd6476daa732950877480f7.
+- The Tool event remained awaiting_approval, with arguments message="value section-e-natural-02", label="no label"; no result or error was present.
+- The approval request ID recorded during the live attempt (PnnyE48konGNYBXgJt3llekl0QOK3ZH0) had no corresponding durable approval-request row. The approval database contains persistent action-permission grants, not a persisted pending-approval queue.
+- The conversation's chat-scoped mock-test-tool availability override remained active in tool-availability.sqlite3.
+
+### API startup reconciliation
+
+- Started the API from the synchronized checkout using .venv/bin/python -m vramd.api; process PID 769.
+- API startup completed at 19:52:29 and GET /health returned {"status": "ok"}.
+- Source inspection confirmed API startup calls mark_incomplete_tool_events_interrupted() before reconciling pending conversation turns. That database operation transitions every pending, awaiting_approval, or running Tool event to interrupted, with error code interrupted and message "Application stopped before the Tool operation completed." It explicitly does not resume those operations.
+- After startup, read-only SQLite inspection confirmed event 5de6f9781cd6476daa732950877480f7 was now interrupted, with the exact startup-recovery error above. This is a verified recovery outcome, not an inference from source alone.
+- After API startup, process inspection found only the API process among vramd.api, llama-server, and plugin-host matches. GPU usage was 71 MiB / 3937 MiB free. No model Worker was loaded or awakened; no inference was run.
+
+### Disposition
+
+- Prompt A is INTERRUPTED, not PASS or FAIL. Its earlier native-call selection and argument-accuracy observations remain valid historical observations, but the pending approval/Tool execution/final-answer path was not completed.
+- Restart recovery for an unfinished awaiting_approval Tool event is VERIFIED: API startup marks it interrupted and does not resume it.
+- API is currently running without a model Worker. Keep it in this low-VRAM state while awaiting the user's next live-test window.
+- Do not retry Prompt A, submit Prompt B, switch models, or proceed to Phase 3 until the user explicitly confirms readiness and the revised Phase 2 exit criteria are rechecked.
