@@ -1,6 +1,6 @@
 # P6 Implementation Slice 93: Prevent intermediate Worker Sleep
 
-**Status:** Implemented; focused user validation pending.  
+**Status:** Validated.  
 **Branch:** `vmm-sleep-wake`  
 **Architecture reference:** `docs/P6_ARCHITECTURE_ADDENDUM_TEMP.md`
 
@@ -25,12 +25,10 @@ Added `test_releasing_tool_turn_lease_cannot_sleep_worker_while_request_is_runni
 
 ## Focused validation
 
-User to run:
+User validation results:
 
-```bash
-.venv/bin/python -m pytest -q tests/test_manager_parallel_inference.py -k 'releasing_tool_turn_lease or model_turn_lease'
-.venv/bin/python -m pytest -q tests/test_plugin_chat_tool_loop_integration.py -k 'approval_pauses_then_resumes or denied_approval'
-.venv/bin/python -m compileall -q vramd/core/manager.py
-```
+- `tests/test_manager_parallel_inference.py -k 'releasing_tool_turn_lease or model_turn_lease'`: **2 passed, 18 deselected**.
+- `tests/test_plugin_chat_tool_loop_integration.py -k 'approval_pauses_then_resumes or denied_approval'`: **2 passed, 9 deselected**.
+- `compileall -q vramd/core/manager.py`: successful (no errors).
 
 No new timeout, execution limit, or security behavior was added.
