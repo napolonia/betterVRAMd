@@ -2304,13 +2304,34 @@ class VRAMdManager:
                                 raise RuntimeError(
                                     "Scheduler selected Sleep but the model Worker is unavailable."
                                 )
-                            if worker.is_asleep:
+                            if bool(getattr(worker, "is_asleep", False)):
                                 slept = True
                             else:
                                 # Scheduler chose Sleep; Manager only forwards the
                                 # instruction. WorkerProcess owns the actual operation.
-                                worker.sleep_model()
-                                slept = True
+                                try:
+                                    worker.sleep_model()
+                                    slept = True
+                                except Exception:
+                                    logger.exception(
+                                        "Worker Sleep failed for model %s; unloading "
+                                        "the failed Worker",
+                                        request.model_name,
+                                    )
+                                    unload_worker = getattr(
+                                        self.lifecycle, "unload_model", None
+                                    )
+                                    if callable(unload_worker):
+                                        unload_worker(request.model_name)
+                                    slept = False
+                                else:
+                                    enforce_retained = getattr(
+                                        self.lifecycle,
+                                        "_enforce_retained_worker_limit",
+                                        None,
+                                    )
+                                    if callable(enforce_retained):
+                                        enforce_retained()
                             sleep_released = bool(slept) or (
                                 self.lifecycle.active_model != request.model_name
                                 or self.lifecycle.backend is None
