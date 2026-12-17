@@ -1,6 +1,6 @@
 # P6 Implementation Slice 92: Keep native turns active during approval and Tool execution
 
-**Status:** Implemented; focused user validation pending.  
+**Status:** Validated.  
 **Branch:** `vmm-sleep-wake`  
 **Architecture reference:** `docs/P6_ARCHITECTURE_ADDENDUM_TEMP.md`
 
@@ -29,12 +29,10 @@ Existing API coverage in `tests/test_api_server.py` verifies that approval-requi
 
 ## Focused validation
 
-User to run:
+User validation results:
 
-```bash
-.venv/bin/python -m pytest -q tests/test_scheduler_parallel.py -k 'intermediate_or_mismatched_worker_turn_signals or worker_turn_completion'
-.venv/bin/python -m pytest -q tests/test_api_server.py -k 'native_worker_tool_call_registers_pending_approval or native_worker_approval_resolution_reports_live_turn_resume'
-.venv/bin/python -m compileall -q vramd/core/scheduler.py
-```
+- Scheduler: **1 passed, 27 deselected**.
+- API approval handoff: **2 passed, 201 deselected**.
+- `compileall` completed successfully (no errors).
 
 No timeout, execution limit, or security behavior was added.
