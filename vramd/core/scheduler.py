@@ -637,6 +637,26 @@ class InferenceScheduler:
             )
             return self.model_selection_policy == "fair" and queued_other_models
 
+    def should_sleep_after_failure(
+        self,
+        model_name: str,
+        *,
+        model_turn_leased: bool = False,
+    ) -> bool:
+        """Decide whether a failed/drained model Worker should be put to Sleep.
+
+        Failure cleanup ignores queued requests: the failed active batch has
+        stopped, so a healthy retained Worker is put to Sleep before any later
+        queued request is dispatched. Running sibling requests and an active
+        application-owned model-turn lease still retain the Worker.
+        """
+        with self._lock:
+            return not model_turn_leased and not any(
+                request.status == RequestStatus.RUNNING
+                and request.model_name == model_name
+                for request in self._requests.values()
+            )
+
     def set_phase(self, request_id: int, phase: str) -> InferenceRequest:
         """Update the diagnostic phase of a running request."""
         allowed = {"preparing", "generating", "cleaning_up"}
