@@ -1582,3 +1582,13 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Native build and focused test execution are pending user validation.
 - Slice log: `docs/P6_IMPLEMENTATION_SLICE_68_TEMP.md`.
 - Resume point: connect this state to a native `model_turn` dispatcher and correlated event stream in Slice 69.
+
+
+### Slice 69 reconciliation: native model-turn route integration investigated
+
+- User rebuilt the native `test-server-ipc` target and confirmed **1/1 test passed** (3.43 seconds), validating Slice 68's pending-turn foundation and `tool_result` transport.
+- Inspected the native chat route, task queue, HTTP response stream, and IPC dispatcher. The native `post_chat_completions` route can be invoked internally for each inference round while the IPC dispatcher retains and updates the logical conversation.
+- Confirmed that native route streaming is OpenAI SSE, with Tool-call deltas potentially fragmented across chunks. A native accumulator must reconstruct complete Tool-call batches before registration/emission.
+- The IPC reader's independent command dispatch allows `tool_result` to be received while the original `model_turn` command waits.
+- No production code changed in Slice 69. The next implementation step is Slice 70: a native SSE-to-turn-event accumulator and focused parser tests, followed by integration into the Worker-owned `model_turn` loop.
+- Slice log: `docs/P6_IMPLEMENTATION_SLICE_69_TEMP.md`.
