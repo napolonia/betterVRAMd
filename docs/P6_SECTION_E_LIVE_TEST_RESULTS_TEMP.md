@@ -1,7 +1,7 @@
 # P6 Section E: Live-model acceptance results
 
-**Status:** Campaign reset after the streamed-context and native Tool-protocol persistence changes. Phases 0–1 retain their previous evidence; the revised campaign must restart at Phase 2. All Phase 2+ outcomes below are historical observations under the superseded plan and do not count as results for the revised sequence.
-**Current next phase:** Phase 2, fresh real-model Tool-call selection/template baseline.
+**Status:** Revised Phase 2 complete (overall PASS with model-specific failures); Phase 3 not started. Earlier pre-reset Phase 2+ entries remain historical observations under the superseded plan and do not count as results for the revised sequence.
+**Current next phase:** Phase 3, browser-owned Chrome Headless WebUI test using Qwen Instruct, the model that passed revised Phase 2 Prompt B.
 **Plan:** docs/P6_SECTION_E_LIVE_TEST_PLAN_TEMP.md
 **Branch:** vmm-sleep-wake
 **Rule:** This file records observed results only. Do not copy expected outcomes here as if they occurred.
@@ -12,6 +12,8 @@
 
 - **Date/time:** 2026-12-17 18:31:52.
 - **Model:** `qwen2.5-0.5b-instruct-q4_k_m`.
+- **Repeated observations:** 2026-12-17 20:10:28 and 20:14:06 for Qwen Instruct; 20:28:25 and 20:29:24 for Qwen Coder. Each warning was associated with a Worker log confirming the CPU-only model was marked sleeping and remained resident in RAM; API state also reported the Worker sleeping.
+- **Additional model:** `qwen2.5-coder-3b-instruct-q4_k_m`.
 - **Manager warning:**
   ```text
   2026-12-17 18:31:52 WARNING vramd.core.manager: Could not sleep model qwen2.5-0.5b-instruct-q4_k_m after its Tool turn lease ended
@@ -46,7 +48,7 @@ The following implementation work occurred after the previous live campaign and 
 
 Relevant known implementation commits include a6845744 (streamed conversation-history refresh), 877c6713 (native Tool protocol persistence), and 72d06d74 (database persistence test contract correction), plus the later WebUI Tool-card/Regenerate/approval UI fixes. The results from before these changes remain useful historical evidence, but they do not establish the behavior of the current code.
 
-No new live inference, model load, API restart, fixture action, or cleanup was performed as part of this plan revision. No phase is marked passed by this reset.
+At the time of the reset, no revised phase was marked passed. Subsequent revised-phase executions and their evidence are appended under the corresponding headings below.
 
 ### Revised campaign status
 
@@ -54,7 +56,7 @@ No new live inference, model load, API restart, fixture action, or cleanup was p
 | --- | --- | --- |
 | 0. Environment and baseline inventory | Historical PASS; refresh before new run if runtime/checkout changed | Preserve existing evidence; capture current state before execution. |
 | 1. Mock fixture and Tool availability baseline | Historical INCONCLUSIVE for action-level checks | Reconfirm fixture and availability before model tests; do not assume old runtime state. |
-| 2. Real-model Tool-call selection and template compatibility | NOT RUN after implementation changes | Restart here using clean conversations and capture actual GGUF/llama.cpp template selection. |
+| 2. Real-model Tool-call selection and template compatibility | PASS overall; model-specific failures | Qwen Instruct Prompt B produced a genuine native call and completed WebUI approval/result. Qwen Coder Prompt A/B emitted JSON as assistant text, not native calls. Actual llama.cpp template selection remains an inspection gap. |
 | 3. Chrome Headless real-live WebUI test | NOT RUN under revised plan | Must use browser-owned WebUI Send/approval path, not direct API submission. |
 | 4. Deny and controlled Tool-failure continuation | NOT RUN under revised plan | Depends on Phase 3 and a model that produces native calls. |
 | 5. Repeated Tool use across separate turns in the same conversation | NOT RUN; PRIMARY REGRESSION TEST | Two sequential Echo calls in one saved conversation, with persisted protocol in Turn 2 context. |
@@ -64,7 +66,7 @@ No new live inference, model load, API restart, fixture action, or cleanup was p
 | 9. Restore/reload and historical Tool activity | NOT RUN under revised plan | — |
 | 10. Final cleanup and acceptance review | NOT RUN under revised plan | — |
 
-The historical Phase 2–9 sections below are retained as an audit trail. Their numbering and stop decisions refer to the superseded plan revision. They must not be interpreted as execution of revised Phases 2–10. The next execution result must be appended under the revised phase numbering, with exact request/conversation/turn/event IDs and correlated logs.
+The historical Phase 2–9 sections below are retained as an audit trail. Their numbering and stop decisions refer to the superseded plan revision. They must not be interpreted as execution of revised Phases 2–10. Current revised-phase results are appended under clearly marked headings at the end of this file, with exact request/conversation/turn/event IDs and correlated logs.
 ## Campaign environment
 
 - Date/time and timezone: 2026-12-17, approximately 14:08–14:12 UTC.
@@ -679,3 +681,60 @@ This entry supersedes the earlier next-action line that deferred Prompt B. The f
 - Qwen Coder Prompt A/B remain untested. Phase 2 is therefore still in progress. Do not proceed to Phase 3.
 - Final cleanup: Qwen Instruct model unloaded; mock-test-tool runtime stopped; Chrome Headless closed. API remains healthy with no model Worker or plugin runtime running. GPU telemetry: 271 MiB used / 3737 MiB free.
 - The session-only gpu_offload=off setting remains active in this API process. If the API is restarted, reapply it before any further model load. The local config file was not changed by this test campaign.
+
+
+## Revised Phase 2: Qwen Coder Prompt A/B CPU-only WebUI results (2026-12-17)
+
+This later entry supersedes the earlier Phase 2 disposition immediately above, which was written before Qwen Coder Prompt A/B were tested. The earlier Instruct results remain unchanged.
+
+### CPU-only setup and model selection
+
+- API remained healthy on `vmm-sleep-wake`; no API restart occurred during this run.
+- The session-only runtime setting was checked before model load and before each prompt: `gpu_offload=off`. No Save override was used and no TOML file was edited. The pre-existing local `M config/default.toml` change was preserved.
+- Exact model: `qwen2.5-coder-3b-instruct-q4_k_m`, `/home/hramos/models-tmp/qwen2.5-coder-3b-instruct-q4_k_m.gguf`; no projector.
+- Chrome Headless 158.0.8127.91 was launched from the exact path specified in the plan. Both prompts were entered through the actual WebUI composer and Send action.
+- The mock fixture runtime was running as PID 4255. For each fresh conversation, `mock-test-tool` / `test_tool` was explicitly activated and immediately rechecked: `available=true`, `chat_override=true`, `dependencies_ready=true`.
+- Coder Worker PID 4481 used `--n-gpu-layers 0`; `/v1/models` reported `gpu_layers=0`, `gpu_policy="off"`, `worker_quarantined=false`. GPU telemetry after Coder load: 443 MiB used / 3565 MiB free. During/after the two prompts, telemetry remained below 700 MiB used; no model GPU layers were enabled.
+- Coder GGUF template metadata previously captured for this campaign: `general.name=Qwen2.5 Coder 3B Instruct AWQ`, architecture `qwen2`, template length 2507, SHA256 `cd8e9439f0570856fd70470bf8889ebd8b5d1107207f67a5efb46e342330527f`. The live llama.cpp-selected template/capabilities are still not exposed by the current public API; record this as an inspection gap, not as verified live template identity.
+
+### Invalid setup attempt: default model selected instead of Coder
+
+- Initial conversation: `31e460b02fed465a94c5364a1a24e8b9`, title `Section E Phase 2 | Qwen Coder | Prompt A CPU-session`.
+- The composer model picker was left on its blank active/default placeholder. The resulting request targeted the registry default `qwen2.5-0.5b-instruct-q4_k_m`, not Qwen Coder. Do not count this as a Coder Prompt A attempt.
+- Request ID `1655046550847491`; turn ID `turn-cdFWX_vtTfLkpPpXwiJXTxim`; user message ID `20e4b0a0141d4c77abe21ab63cb617bc`.
+- The request failed with `Cannot dispatch a model turn to an inactive Worker.` The Manager started a CPU-only Instruct Worker (PID 4797, `--n-gpu-layers 0`) but the turn was not dispatched. No Tool event was created.
+- For valid Coder attempts, a fresh conversation was used and the exact Coder registry model was explicitly selected in the WebUI composer before Send.
+
+### Prompt A: natural request, explicit Coder selection
+
+- Dedicated conversation: `6286262c0c6346a5929e4f33908fba47`, title `Section E Phase 2 | Qwen Coder | Prompt A explicit CPU`.
+- Exact Prompt A:
+  `I need you to echo the value section-e-natural-02 using the available Echo test input tool. Return the tool result in your answer.`
+- Session config was `gpu_offload=off`; Coder Worker PID 4481 was awake with `--n-gpu-layers 0`, `gpu_layers=0`, `gpu_policy="off"`. Fixture availability was rechecked immediately before submission.
+- Request ID `1655046550847492`; Worker turn ID `turn-7s_b-VKzmRQwBkTSKUjdCQms`; user message ID `22c57f1c313a4ab6987a4c38f7408529`.
+- Request completed with `worker_turn_completed=true`. The assistant returned a fenced JSON code block containing the fixture function name and `arguments.message="section-e-natural-02"`. The request result reported `tool_calls=[]`.
+- No structured native Tool-call event was emitted, no durable Tool event was created (conversation Tool-event count 0), and no WebUI approval card appeared. The JSON-looking text was ordinary assistant output and was not dispatched.
+- **Result: FAIL** for native Tool-call selection. The text happened to contain the requested argument, but that is not a native call.
+
+### Prompt B: explicit native-call request, automatic CPU-only wake
+
+- Dedicated conversation: `fceeafbab5234970b0edd0edaaac3195`, title `Section E Phase 2 | Qwen Coder | Prompt B CPU wake`.
+- Before submission, Coder Worker PID 4481 was confirmed sleeping and retained. Session config remained `gpu_offload=off`; API reported `gpu_layers=0`, `gpu_policy="off"`. Fixture availability was rechecked immediately before submission.
+- Exact Prompt B:
+  `Use the tool provided and echo a random message. You must call the available Echo test input tool, not answer in text. Set its message argument to "section-e-explicit-02". After the tool returns, tell me the exact message it echoed.`
+- The exact Coder model was explicitly selected in the WebUI composer. Request ID `1655046550847493`; Worker turn ID `turn-PD5zIJlukhm0Ejp-VtJxBBVD`; user message ID `3476401ee3cc4134bcd700dd18fad167`.
+- Automatic chat-request wake succeeded under the session CPU-only policy. Logs show `Reusing retained CPU-only worker` and `CPU-only worker marked awake`; the retained Coder Worker PID 4481 was reused. No replacement Worker was started. Its command continued to include `--n-gpu-layers 0`.
+- Request completed with `worker_turn_completed=true`. The assistant returned a fenced JSON code block containing the fixture function name and `arguments.message="section-e-explicit-02"`. The request result reported `tool_calls=[]`.
+- No structured native Tool-call event was emitted, no durable Tool event was created (conversation Tool-event count 0), and no WebUI approval card appeared. The JSON-looking text was ordinary assistant output and was not dispatched.
+- **Result: FAIL** for native Tool-call selection, despite the exact requested value appearing in the text.
+- After completion, the same Worker returned to sleeping state. At 20:29:24 the log again emitted `Could not sleep model qwen2.5-coder-3b-instruct-q4_k_m after its Tool turn lease ended`, immediately after `CPU-only worker marked sleeping; model remains resident in RAM`.
+
+### Revised Phase 2 disposition
+
+- Qwen Instruct Prompt A remains a native call with incorrect arguments, not a full pass.
+- Qwen Instruct Prompt B remains a **PASS**: genuine structured native call, exact required message argument, actual WebUI Allow once, completed Tool result, and final assistant response.
+- Qwen Coder Prompt A and Prompt B are both **FAIL**: the model printed function-call-shaped JSON as ordinary assistant text. Neither request emitted a native call, Tool event, or approval card. Do not treat either as a Tool-call pass.
+- **Phase 2 overall: PASS with model-specific failures.** The phase's minimum native-call acceptance condition was met by Qwen Instruct Prompt B. Qwen Coder is not a qualifying model for later phases. The selected llama.cpp template remains an explicitly recorded runtime-inspection gap.
+- **CPU-only automatic chat wake: PASS for Qwen Coder.** Prompt B began with the retained Coder Worker asleep; Manager reused and woke the same CPU-only Worker, inference completed, and the Worker returned to sleeping state. The earlier inactive-Worker failure targeted Instruct rather than Coder, so it is not evidence against this successful Coder wake observation.
+- The deferred post-Tool-turn sleep warning reoccurred for Coder at 20:28:25 and 20:29:24, while the Worker logs/API state confirmed sleeping. Extend the existing deferred issue record to include `qwen2.5-coder-3b-instruct-q4_k_m`; no code change was made.
+- Phase 3 has not started. Its eligible model is Qwen Instruct, based on the Prompt B pass. Preserve the CPU-only session policy and verify it again before any Phase 3 model load. Do not proceed to Phase 4 until Phase 3 is completed.
