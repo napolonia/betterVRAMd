@@ -543,15 +543,18 @@ class InferenceScheduler:
         model_name: str,
         *,
         model_turn_leased: bool = False,
+        completing_request_id: int | None = None,
     ) -> bool:
         """Decide whether a completed model turn should release its Worker.
 
-        The Scheduler owns this queue decision. The caller remains responsible
-        only for performing the Worker-side Sleep operation.
+        The completing request is ignored while its terminal status is being
+        recorded; other running requests for the model still retain the Worker.
+        The Scheduler owns this queue decision. The caller performs Worker Sleep.
         """
         with self._lock:
             if model_turn_leased or any(
                 request.status == RequestStatus.RUNNING
+                and request.request_id != completing_request_id
                 and request.model_name == model_name
                 for request in self._requests.values()
             ):
