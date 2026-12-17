@@ -1,6 +1,6 @@
 # P6 Implementation Slice 81: Scheduler dispatch handoff
 
-**Status:** Implemented; focused user validation pending.  
+**Status:** Implemented and focused user-validated.  
 **Branch:** `vmm-sleep-wake`  
 **Architecture reference:** `docs/P6_ARCHITECTURE_ADDENDUM_TEMP.md`
 
@@ -30,4 +30,4 @@ No timeouts, new limits, or security work were added.
 .venv/bin/python -m compileall -q vramd/core/scheduler.py vramd/core/manager.py vramd/api/server.py
 ```
 
-Initial user validation: Scheduler and Manager focused tests passed (29 passed). The API queue-worker tests exposed a compatibility issue: the fallback passed Worker-turn-only callbacks to legacy `execute_next()` implementations. The fallback now preserves the legacy callback signature; the two API tests need to be rerun before Slice 81 is validated.
+User validation: Scheduler and Manager focused tests passed (29 passed). The API queue-worker tests then exposed a compatibility issue: the fallback passed Worker-turn-only callbacks to legacy `execute_next()` implementations. The fallback was corrected to preserve the legacy callback signature, and both API regression tests passed (2 passed). Total focused validation: 31 passed.
