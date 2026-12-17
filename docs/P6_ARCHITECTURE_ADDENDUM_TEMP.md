@@ -218,7 +218,7 @@ Tick each item only when the implementation and its focused verification are com
 
 - [x] Ensure Manager submits messages to Scheduler rather than orchestrating individual inference rounds. Manager submission remains queue-only; Slice 81 routes the API queue consumer through the Scheduler dispatch entry point. Focused user validation passed: 29 Scheduler/Manager tests and 2 API queue-worker regression tests (31 total).
 - [ ] Ensure Scheduler selects the Worker for the target model and dispatches the message. Slice 82 adds Scheduler-side Worker resolution and passes the selected Worker into native model-turn dispatch; user-validated with 32 focused tests passing. Manager still owns model preparation and Wake coordination.
-- [ ] Provide Scheduler with an unambiguous logical-turn completion signal from Worker.
+- [ ] Provide Scheduler with an unambiguous logical-turn completion signal from Worker. Slice 83 adds a Scheduler-validated terminal report carrying the exact turn ID and final assistant response; focused validation pending.
 - [ ] Do not report completion when inference merely yields a Tool call.
 - [ ] Do not report completion while approval is pending or a Tool is executing.
 - [ ] After logical-turn completion, have Scheduler inspect the queue.
@@ -294,4 +294,11 @@ Focused coverage added for the Scheduler dispatch callback and Manager's pre-cla
 
 ## Slice 82 implementation note: Scheduler-selected Worker
 
-Scheduler dispatch can now resolve the Worker associated with the selected request's model and pass that Worker alongside the claimed request to the execution callback. Lifecycle exposes the model-owned Worker lookup, Manager supplies it to Scheduler, and native model-turn dispatch uses the selected Worker rather than performing its own lookup. If the callback declines the handoff or raises before terminalizing the request, Scheduler returns the claim to QUEUED. Manager still performs model preparation and Wake coordination; direct Worker completion notification and Scheduler-owned post-completion queue/Sleep orchestration remain unfinished. User validated the focused Scheduler and Manager suites: **32 passed**. See `docs/P6_IMPLEMENTATION_SLICE_82_TEMP.md`. See `docs/P6_IMPLEMENTATION_SLICE_82_TEMP.md`.
+Scheduler dispatch can now resolve the Worker associated with the selected request's model and pass that Worker alongside the claimed request to the execution callback. Lifecycle exposes the model-owned Worker lookup, Manager supplies it to Scheduler, and native model-turn dispatch uses the selected Worker rather than performing its own lookup. If the callback declines the handoff or raises before terminalizing the request, Scheduler returns the claim to QUEUED. Manager still performs model preparation and Wake coordination; direct Worker completion notification and Scheduler-owned post-completion queue/Sleep orchestration remain unfinished. User validated the focused Scheduler and Manager suites: **32 passed**. See `docs/P6_IMPLEMENTATION_SLICE_82_TEMP.md`.
+
+
+## Slice 83 implementation note: explicit Worker logical-turn completion
+
+The Scheduler now requires a native model-turn completion report before accepting `complete()` for that request. The report is correlated against the scheduled request's turn ID and is accepted only when the Worker response has terminal status `completed` and contains a final assistant message. Manager forwards the terminal response returned by the selected model Worker to this Scheduler contract after validating the response. Intermediate states such as `waiting_for_tool`, mismatched turn IDs, and missing final assistant messages cannot satisfy the completion requirement. Non-native inference request completion remains unchanged.
+
+This is a first explicit completion handshake at the Worker response boundary. The Scheduler still does not autonomously drive the next dispatch or request Sleep after receiving the signal; Manager continues to perform request finalization and the current Sleep action. Focused validation is pending. See `docs/P6_IMPLEMENTATION_SLICE_83_TEMP.md`.
