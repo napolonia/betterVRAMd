@@ -1,6 +1,6 @@
 # P6 Implementation Slice 74: Live Worker-turn approval handoff registry
 
-**Status:** Implemented; focused Python tests pending user validation.  
+**Status:** Implemented and user-validated.  
 **Repository/branch:** `napolonia/betterVRAMd` / `vmm-sleep-wake`  
 **Architecture reference:** `docs/P6_ARCHITECTURE_ADDENDUM_TEMP.md`  
 **Previous slice:** `docs/P6_IMPLEMENTATION_SLICE_73_TEMP.md`
@@ -36,15 +36,7 @@ No timeouts, limits, or security behavior were added. No inference continuation 
 
 ## User validation
 
-Pending. Run the focused registry tests and compile checks below.
-
-```bash
-{
-cd ~/projects/betterVRAMd
-.venv/bin/python -m pytest -q tests/test_worker_turn_registry.py
-.venv/bin/python -m compileall -q vramd/worker/turn_registry.py vramd/api/server.py
-} | wl-copy
-```
+User pulled the latest branch and ran `tests/test_worker_turn_registry.py`: **8 passed**. The user did not report a compileall result in the validation message.
 
 ## Resume point
 
