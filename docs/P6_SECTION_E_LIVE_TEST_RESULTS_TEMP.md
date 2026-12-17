@@ -1,6 +1,6 @@
 # P6 Section E: Live-model acceptance results
 
-**Status:** In progress. Phase 0 complete; Phase 1 inconclusive; Phase 2 has a later successful Qwen Instruct native-call observation after a local message-handoff fix, while Qwen Coder remains failed. The Phase 3 WebUI acceptance scenario has not been completed. Phases 4–5 remain blocked pending Phase 3; Phases 6–9 are not run.
+**Status:** In progress. Phase 0 complete; Phase 1 remains inconclusive as an action-level test, although fixture runtime and conversation availability were reconfirmed on 2026-12-17. Phase 2 has one successful Qwen Instruct native-call observation through the API diagnostic, while Qwen Coder remains failed. Phase 3 WebUI scenario was executed on 2026-12-17 and failed at native Tool-call selection: the model returned ordinary assistant text, no approval card appeared, and no Tool event was created. Phases 4–5 remain blocked; Phases 6–9 are not run.
 **Plan:** `docs/P6_SECTION_E_LIVE_TEST_PLAN_TEMP.md`  
 **Branch:** `vmm-sleep-wake`  
 **Rule:** This file records observed results only. Do not copy expected outcomes here as if they occurred.
@@ -9,11 +9,11 @@
 
 - Date/time and timezone: 2026-12-17, approximately 14:08–14:12 UTC.
 - betterVRAMd branch and commit: `vmm-sleep-wake`, `9872233aebcae3bc6027378827af9f8d5a383b47`.
-- Working-tree state: `config/default.toml` modified before campaign. Existing diff: `debug = true` and `plugins.runtime_enabled = true`. Preserved unchanged.
+- Working-tree state: `config/default.toml` has a pre-existing local diff (`debug = true`, `plugins.runtime_enabled = true`); preserved unchanged. This is not the active user override. Effective settings are loaded from `~/.config/bettervramd/config-overrides.json`.
 - llama.cpp branch and commit: Not captured.
 - WSL/kernel: Linux WSL environment; kernel version not captured.
 - GPU/driver/CUDA: NVIDIA GeForce GTX 1050, 4096 MiB, driver 551.86. Initial baseline: 34 MiB used / 3974 MiB free. CUDA build path from effective config: `/home/hramos/llama.cpp/build-cuda`.
-- API URL and process: `http://127.0.0.1:8765`, API process PID 10239. API was initially down. It was started by the exploratory `.venv/bin/python -m vramd.api --help` invocation; the module entry point does not implement a help option and instead started the service. No config file was edited.
+- API URL and process: `http://127.0.0.1:8765`. Historical API process PID 10239 belongs to the earlier campaign. On 2026-12-17, API was started intentionally with the documented `.venv/bin/python -m vramd.api` command as PID 990. Effective override confirmed `api_enabled=true`; no config file was edited.
 - Application log path: `~/.local/share/vramd/logs/vramd.log`.
 - Worker log path: `~/.local/share/vramd/logs/llama-server.log`.
 - Model registry name and exact GGUF path, Qwen Instruct: `qwen2.5-0.5b-instruct-q4_k_m`, `/home/hramos/models-tmp/qwen2.5-0.5b-instruct-q4_k_m.gguf`.
@@ -49,7 +49,7 @@
 
 ### Phase 1. Mock fixture and Tool availability baseline
 
-- Status: INCONCLUSIVE
+- Status: INCONCLUSIVE for action-level baseline; runtime/availability recheck PASS on 2026-12-17.
 - Fixture installed before campaign: Yes, `mock-test-tool` v1.0.0.
 - Fixture runtime state: Activation helper reported `Runtime: running`; subsequent application logs repeatedly reported `Plugin mock-test-tool exited unexpectedly with code -9; stderr tail: '<empty>'` after start attempts.
 - Conversation ID: Per-test conversations were created and the fixture was activated for each. The initial prior conversation `130741ffe47d42799639fd92ef780082` was also used for the initial activation check.
@@ -57,7 +57,8 @@
 - Controlled failure result: NOT RUN.
 - Approval/event observations: No native Tool event was created in Phase 2, so no approval card or approval event was produced.
 - History/reload observations: NOT RUN.
-- Evidence/log references: `scripts/activate_mock_test_tool.py --help` confirmed its options; source confirmed it starts the fixture and enables the component globally plus per conversation. Application log records the unexpected exit code -9.
+- 2026-12-17 recheck: API startup found no pending approval for conversation `a47bf293fa6341fba32198dac5a15d94`; the previous Tool event `1bb4bdc0242749a0b00d9f93b2911ae4` was marked interrupted during API startup, with no result. The fixture was then started with `scripts/activate_mock_test_tool.py --conversation-id a47bf293fa6341fba32198dac5a15d94`; helper returned Runtime: running, Global availability: True, Chat availability: True. Runtime snapshot showed PID 1173 running; `/v1/plugins/tools?conversation_id=...` reported available=true and dependencies_ready=true. Echo and controlled-failure actions were not separately invoked in this recheck.
+- Evidence/log references: helper output, `/v1/plugins/runtime`, `/v1/plugins/tools?conversation_id=...`, and `/v1/plugins/approvals?scope_type=chat&scope_id=...`.
 
 ### Phase 2. Real-model Tool-call selection and native formatting
 
@@ -109,8 +110,24 @@
 
 ### Phase 3. Real-model Allow and same-turn continuation
 
-- Status: NOT YET STARTED. The initial preflight found the API stopped, but incorrectly inspected config/default.toml instead of the active user override. The effective ~/.config/bettervramd/config-overrides.json explicitly has api_enabled=true. The earlier conclusion that startup was disabled was incorrect and is superseded by the corrected preflight below. No model was loaded and no Phase 3 prompt was submitted during that mistaken check. The separate API-stream diagnostic remains non-acceptance evidence as recorded below.
-- Model/prompt/approval/Worker/Tool result/final answer/IDs/logs for the planned WebUI scenario: NOT RUN.
+- Status: FAIL. The exact WebUI scenario was submitted once through the browser-owned WebUI stream using headless Chrome 159.0.8154.58. The model did not emit a native Tool call; no approval card appeared and no Tool event was created. Per the plan's stop condition, no retry was made.
+- Browser: Windows headless Chrome, page `http://127.0.0.1:8765/`; saved conversation selected in the UI.
+- Model registry name/path: `qwen2.5-0.5b-instruct-q4_k_m`, `/home/hramos/models-tmp/qwen2.5-0.5b-instruct-q4_k_m.gguf`.
+- Model metadata: `supports_reasoning_channel=false`, `supports_reasoning_budget=false`, `supports_thinking_toggle=false`; UI displayed that a separate Thinking budget could not be applied.
+- Generation settings: max_tokens=256, temperature=0.2, top_p=0.9; Thinking not enabled; request snapshot reports reasoning_budget_tokens=120.
+- Conversation ID: `a47bf293fa6341fba32198dac5a15d94`.
+- Exact prompt: `Call the available Echo test input tool now. Set its message argument to "section-e-allow-01". Do not write JSON in your answer. After receiving the tool result, explain what it returned.`
+- Exact assistant output: `I'm ready to help with your query. Please provide the tool you need, and I'll execute it for you.`
+- Request ID: `895203033481216`.
+- Worker turn ID: `turn-703UyvjEpXecs7TAHlKFI4K_`.
+- Native Tool call: None. Request result had `tool_calls=[]`; no `llama_structured_tool_call` or `api_received_tool_call` trace stage. No Tool-call ID or new durable Tool-event ID.
+- Tool catalog: Both fixture actions were present in the request's `tools` array: Echo test input and Return a controlled test failure. The trace confirms the catalog and exact user message reached Manager→Worker and backend→llama IPC.
+- Worker state: Before submission, no worker was awake. The selected model loaded/woke for the request, completed generation, and returned to sleeping. Final API status: one retained worker, zero awake; worker remained running/tracked and was not quarantined.
+- Approval/Tool result: No approval card, no pending approval, no Tool execution, no Tool result, and no continuation.
+- Queue/request outcome: request status completed, phase finished, worker_turn_completed=true, post_completion_action=keep_awake; scheduler queue empty, completed=1, failed=0. The worker's final lifecycle state was sleeping.
+- Relevant trace: application log lines 1199–1200 show the complete conversation snapshot and both Tool definitions at Manager→Worker and backend→llama IPC; lines 1202–1203 show inference status; lines 1212–1214 show a normal assistant final response and request completion. No structured Tool-call event was emitted.
+- Interpretation: this is a Phase 3 failure at model Tool-call selection, not an approval/continuation failure. The earlier API-stream native-call observation does not establish that the same model will emit a native call through the WebUI scenario or with this conversation context.
+- The previous API-stream diagnostic remains non-acceptance evidence as recorded below.
 
 ### Phase 4. Real-model Deny and Tool-failure continuation
 
@@ -171,24 +188,24 @@ Add new issues in order. Do not collapse distinct symptoms into one issue withou
 | Criterion | Result | Evidence / phase |
 | --- | --- | --- |
 | Normal text final answer then empty-queue Sleep | NOT RUN | 6A |
-| Allow and same-turn continuation | NOT RUN | 3, API-stream diagnostic is not the planned WebUI scenario |
-| Deny and same-turn continuation | BLOCKED | 4A, pending Phase 3 |
-| Tool failure and same-turn continuation | BLOCKED | 4B, pending Phase 3 |
-| Multiple Tool calls in one turn | BLOCKED | 5, pending preceding continuation phases |
-| Worker stays active during approval | NOT VERIFIED | 3–4A, approval was pending but no decision/continuation was completed |
-| No duplicate/premature assistant completion | BLOCKED | 3–5, no Tool continuation occurred |
+| Allow and same-turn continuation | FAIL | 3, WebUI prompt completed as ordinary assistant text; no native call or approval card |
+| Deny and same-turn continuation | BLOCKED | 4A, Phase 3 stop condition reached |
+| Tool failure and same-turn continuation | BLOCKED | 4B, Phase 3 stop condition reached |
+| Multiple Tool calls in one turn | BLOCKED | 5, preceding continuation acceptance not passed |
+| Worker stays active during approval | NOT VERIFIED | 3, no approval card appeared |
+| No duplicate/premature assistant completion | NOT VERIFIED | 3–5, Phase 3 ended before approval/continuation |
 | Queued follow-up without unnecessary Sleep | NOT RUN | 6B |
 | Sleep after final answer | NOT RUN | 6A |
 | WebUI/CLI Worker-turn parity | NOT RUN | 7 |
 | Targeted automated boundary coverage reviewed | NOT RUN | Separate review |
-| Complete real-model end-to-end acceptance | NOT COMPLETE | Phase 2 native call now observed for Instruct; remaining phases not accepted |
+| Complete real-model end-to-end acceptance | NOT COMPLETE | Phase 3 WebUI attempt failed before approval; later phases not run |
 
 ## Handover notes
 
 - Last completed planned phase: Phase 0. Phase 1 remains inconclusive. Phase 2 has initial failed attempts plus a later successful native-call observation for Qwen Instruct after the local message-handoff fix.
-- Next planned phase: Phase 3, using the WebUI scenario exactly as written in the plan. The 2026-12-17 preflight was blocked because the API is disabled and stopped; see the preflight interruption record. The API-stream diagnostic below is not a substitute and did not complete Phase 3.
+- Phase 3 was executed once through browser-owned WebUI on 2026-12-17 and failed because Qwen Instruct returned ordinary assistant text despite receiving both Tool definitions. Per the plan's stop condition, stop this live campaign here; do not proceed to Phase 4 or repeat Phase 3 without a separately reviewed change to the test setup or model/tool-call handling.
 - Historical state at the earlier Phase 2 snapshot: API PID 10239; both Qwen workers reported sleeping; queue empty with 4 completed and 0 failed requests; GPU reported 123 MiB used / 3885 MiB free. This snapshot predates the later Bubblewrap repair and native-call diagnostic and is not a statement of current runtime state.
-- Local diagnostic configuration: `config/default.toml` retains local changes (`debug = true`, `plugins.runtime_enabled = true`); these remain separate from implementation commits.
+- The working-tree diff in `config/default.toml` is separate from the effective user override `~/.config/bettervramd/config-overrides.json`. Both files were preserved; no config was changed during this campaign.
 - Superseded next-action note: the fixture exit cause was subsequently traced and fixed as documented below. The current handover at the end of this file governs the next action.
 
 
@@ -266,8 +283,8 @@ This follow-up records work performed after the Bubblewrap lifetime repair. It d
 - The Bubblewrap creator-thread lifetime repair is committed at edc7b418 and its live fixture persistence/stop validation is already recorded above.
 - The structured-message handoff fix and its regression test were recovered from the local working tree. The focused API-server regression test and two focused conversation API tests passed; the exploratory 48-test selection had an unresolved failure as recorded above.
 - Phase 2 now has one observed native structured call from Qwen Instruct. Qwen Coder's JSON-as-text behavior remains unresolved.
-- Phase 3 has not passed. Resume with the exact Phase 3 WebUI scenario only after the user confirms the PC/runtime is stable and the interrupted pending-approval state is understood. Do not replay the API-stream diagnostic or repeat completed baseline attempts.
-- The test plan file remains unchanged; this results file records the interruption and the new evidence.
+- Phase 3 was run through the WebUI. It failed at native-call selection; the prior interrupted event was already terminalized at API startup, and no pending approval remained. The request completed normally with no native Tool call. Stop the live campaign at this point per the plan's stop condition.
+- The test plan file remains unchanged; this results file records the actual WebUI attempt and evidence.
 
 ## Correction: effective API configuration checked
 
@@ -275,3 +292,30 @@ This follow-up records work performed after the Bubblewrap lifetime repair. It d
 - The effective user override is ~/.config/bettervramd/config-overrides.json. Its current contents include api_enabled=true, debug=true, and the user's existing runtime settings.
 - API startup is enabled. The API process was simply not running at the time of the preflight.
 - No setting was changed. The earlier statement that Phase 3 was blocked by API configuration is withdrawn.
+
+## Phase 3 execution: browser-owned WebUI attempt (2026-12-17)
+
+This is the actual planned Phase 3 attempt. It supersedes the earlier preflight-only status above.
+
+- The active API configuration was confirmed from ~/.config/bettervramd/config-overrides.json, with api_enabled=true. The API was started using the documented command; no config was edited.
+- The previous interrupted Tool event was confirmed in the saved conversation. API startup had already marked it interrupted. The approvals endpoint returned an empty list; it was not pending and was not resumed.
+- The mock fixture was started and confirmed running (PID 1173), globally enabled, and available in the selected conversation.
+- Chrome DevTools reported Chrome/159.0.8154.58, HeadlessChrome, with the betterVRAMd WebUI loaded at http://127.0.0.1:8765/. The saved conversation was selected through the WebUI.
+- The Phase 3 prompt was entered into the WebUI composer and submitted through its Send button. No direct API chat submission was used.
+- Request 895203033481216, Worker turn turn-703UyvjEpXecs7TAHlKFI4K_, completed normally. The selected model was qwen2.5-0.5b-instruct-q4_k_m.
+- The request carried both registered fixture Tool definitions. The trace shows them in manager_to_worker and backend_to_llama_ipc. The user message was also present at both boundaries.
+- The model returned exactly: "I'm ready to help with your query. Please provide the tool you need, and I'll execute it for you."
+- The request result had tool_calls=[]; there was no native Tool-call event, no approval card, no approval decision, no Tool execution, and no continuation. No new Tool event was written.
+- The Worker loaded/woke for inference and returned to SLEEP after the completed response. Final status: one retained worker, zero awake, queue empty, one completed request, zero failed requests.
+- Application trace evidence is in ~/.local/share/vramd/logs/vramd.log, request 895203033481216, especially trace stages manager_to_worker (line 1199), backend_to_llama_ipc (line 1200), llama_ipc_event (line 1202), worker_event (line 1203), backend_from_llama_ipc (line 1212), worker_final (line 1213), and request completion (line 1214).
+- Result: FAIL at native Tool-call selection. This is not evidence of an approval or continuation defect because the model never emitted a structured Tool call. The test plan's stop condition applies; Phase 4 and later live scenarios were not started.
+- Current live state at the end of this attempt: API running as PID 990; mock fixture running as PID 1173; Qwen Instruct worker retained and sleeping; no active request or pending approval. No cleanup was performed.
+
+## Issue E-004
+
+- Phase: 3
+- Model: Qwen Instruct, qwen2.5-0.5b-instruct-q4_k_m
+- Symptom: Exact Phase 3 WebUI prompt returned ordinary assistant text rather than a structured native Tool call, although both Tool definitions and the prompt reached the backend.
+- Evidence: Request 895203033481216; Worker turn turn-703UyvjEpXecs7TAHlKFI4K_; log trace stages manager_to_worker and backend_to_llama_ipc include both Tools; worker_final has ordinary assistant content; request result tool_calls=[].
+- Suspected boundary: Model selection/formatting of native Tool calls given the conversation history and available Tool catalog. No root cause established.
+- Status: Open. Live campaign stopped at the Phase 3 plan stop condition.
