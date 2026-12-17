@@ -384,7 +384,7 @@ The Scheduler dispatch path now has focused regression coverage for the full pro
 
 ## Slice 96 implementation note: CLI and WebUI submission enter Manager
 
-Verified the two application entry paths for user chat messages. CLI `run` and interactive `chat` call `VRAMDManager.run()` with the message payload; Manager resolves the model, submits the request to Scheduler, and executes the request through its inference path. WebUI queued chat submits through `VRAMDManager.submit_request()`; the existing API regression test `test_streaming_chat_submits_to_scheduler_and_relays_worker_events` verifies Scheduler submission, request lifecycle events, and that the synchronous Manager `run()` path is not used. No runtime change was needed. Slice 96 adds explicit CLI regression assertions for both commands. User validation pending. See `docs/P6_IMPLEMENTATION_SLICE_96_TEMP.md`.
+Verified the two application entry paths for user chat messages. CLI `run` and interactive `chat` call `VRAMDManager.run()` with the message payload; Manager resolves the model, submits the request to Scheduler, and executes the request through its inference path. WebUI queued chat submits through `VRAMDManager.submit_request()`; the existing API regression test `test_streaming_chat_submits_to_scheduler_and_relays_worker_events` verifies Scheduler submission, request lifecycle events, and that the synchronous Manager `run()` path is not used. No runtime change was needed. Slice 96 adds explicit CLI regression assertions for both commands. User validation passed: **2 CLI tests and 1 API test**, plus `compileall`. See `docs/P6_IMPLEMENTATION_SLICE_96_TEMP.md`.
 
 
 ## Slice 97 implementation note: streaming remains client-rendered
