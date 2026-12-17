@@ -7,6 +7,15 @@
 **Execution environment:** User's WSL machine, using the connected Remote Desktop Commander session when authorized.  
 **Purpose:** Run a reproducible, staged live acceptance campaign against the actual Qwen models and the running betterVRAMd application. This file is the stable test plan. Actual observations, logs, failures, and conclusions belong only in the separate results record.
 
+## Execution requirements for the remaining phases
+
+These requirements apply to every remaining live-test phase unless the user explicitly changes them:
+
+1. **CPU-only model loading and inference:** Load all test models with GPU offload disabled. The effective llama.cpp Worker arguments must show --n-gpu-layers 0; do not use automatic or positive GPU-layer offload. Verify the actual Worker launch arguments after each load and capture GPU memory before/after. If the runtime cannot enforce or confirm CPU-only operation, stop before inference rather than proceeding with a GPU-backed load.
+2. **Chrome Headless location:** Use the Chrome binary found and verified through the authorized Commander WSL environment:
+   /home/hramos/.cache/puppeteer/chrome/linux-158.0.8127.91/chrome-linux64/chrome
+   Verify that this exact path still exists before browser phases. Launch it headlessly and use its localhost Chrome DevTools Protocol endpoint for WebUI inspection/interactions. If the path is absent, do not silently substitute another browser; record the issue and ask before changing the browser setup.
+
 ## Rules for this campaign
 
 1. Execute phases in order. A later phase may depend on an earlier one passing.
@@ -221,7 +230,7 @@ If neither model emits a native Tool call with Prompt B, stop after recording th
 
 ### Browser preflight
 
-- Use the user's existing Chrome Headless instance through the authorized Commander/CDP connection.
+- Use the Chrome Headless binary and Commander/CDP procedure specified in **Execution requirements for the remaining phases**. Verify the path exists before launch.
 - Confirm the browser reports a Headless Chrome version, the betterVRAMd WebUI is loaded from http://127.0.0.1:8765/, and the intended saved conversation is selected.
 - Record browser version, page URL, conversation ID, model registry name, and the fixture availability response.
 - Submit the prompt through the actual WebUI composer and Send action. Do not substitute a direct API request or script-driven chat endpoint.
