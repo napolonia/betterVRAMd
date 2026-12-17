@@ -265,3 +265,8 @@ The Scheduler now exposes the single queue-policy decision for whether a model W
 
 For a successful native model turn, Manager defers the Sleep operation until after the Scheduler has recorded the completed request. It then asks the Scheduler whether the Worker should Sleep and performs the requested Worker-side operation. When same-model work remains under the active scheduling policy, the Worker stays awake for the next dispatch. This keeps the Scheduler responsible for the decision and the Manager/Worker path responsible for carrying it out.
 - Follow-up: `should_sleep_model()` excludes the completing request during pre-terminal cleanup, so ordinary, image, and interrupted inference retain their established Sleep behavior while still respecting active sibling requests.
+
+
+## Slice 79 user validation
+
+The focused Scheduler and Manager parallel-inference suites passed in the user's environment: **27 passed**. Slice 79 is validated. The overall Worker-owned-turn architecture remains in progress; this result does not imply completion of the remaining end-to-end acceptance criteria.
