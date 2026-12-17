@@ -1592,3 +1592,13 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - The IPC reader's independent command dispatch allows `tool_result` to be received while the original `model_turn` command waits.
 - No production code changed in Slice 69. The next implementation step is Slice 70: a native SSE-to-turn-event accumulator and focused parser tests, followed by integration into the Worker-owned `model_turn` loop.
 - Slice log: `docs/P6_IMPLEMENTATION_SLICE_69_TEMP.md`.
+
+
+### Slice 70 reconciliation: native chat SSE accumulator implemented
+
+- Added a native SSE accumulator that reconstructs fragmented OpenAI-compatible chat-completion stream frames.
+- Added ordered reasoning/text delta events, complete Tool-call batch reconstruction by Tool-call index, JSON-object argument parsing, and round-completion events.
+- Added focused tests for fragmented SSE transport, CRLF/LF handling, Tool-call name/argument reassembly, event ordering, and malformed Tool arguments.
+- Added the new parser source/header to the native server implementation CMake target.
+- Native build and focused test execution are pending user validation. This parser is not yet connected to a `model_turn` dispatcher; no inference-turn ownership behavior is claimed complete.
+- Slice log: `docs/P6_IMPLEMENTATION_SLICE_70_TEMP.md`.
