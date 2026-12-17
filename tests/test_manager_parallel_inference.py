@@ -169,6 +169,22 @@ def test_manager_dispatch_next_uses_scheduler_dispatch_handoff():
     assert dispatched == [(request.request_id, RequestStatus.RUNNING)]
 
 
+def test_non_native_inference_uses_scheduler_sleep_directive_and_worker_operation():
+    manager, lifecycle, backend = _manager_for_parallel_test()
+    backend.barrier = threading.Barrier(1)
+    backend.release_generation.set()
+    request = manager.submit_request(model_name="alpha", prompt="ordinary inference")
+
+    completed = manager.execute_next(request_id=request.request_id)
+
+    assert completed.status == RequestStatus.COMPLETED
+    assert completed.post_completion_action == "sleep"
+    assert lifecycle.sleep_calls == 1
+    assert lifecycle.sleep_wrapper_calls == 0
+    assert lifecycle.worker.is_asleep is True
+    assert manager._active_inference_count == 0
+
+
 def test_manager_runs_same_model_requests_concurrently_and_sleeps_after_last():
     manager, lifecycle, backend = _manager_for_parallel_test()
     first = manager.submit_request(model_name="alpha", prompt="first")
