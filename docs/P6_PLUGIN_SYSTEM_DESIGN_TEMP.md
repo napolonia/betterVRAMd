@@ -1659,3 +1659,21 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Added focused tests in `tests/test_worker_turn_registry.py`; user validation is pending.
 - No inference continuation or Tool protocol message construction was added to Python. No timeouts, limits, or security behavior added.
 - Slice log: `docs/P6_IMPLEMENTATION_SLICE_74_TEMP.md`.
+
+
+### Slice 74 reconciliation: live Worker-turn approval handoff validated
+
+- User pulled the latest branch and ran `tests/test_worker_turn_registry.py`: **8 passed**.
+- The registry primitive is validated. It maps approval/event identity to the original native turn and delivers completed/denied/failed outcomes through the independent `tool_result` IPC callback.
+- The registry is still not connected to chat stream registration or `resolve_plugin_approval()`; the legacy API-owned Tool loop remains active.
+- Slice log: `docs/P6_IMPLEMENTATION_SLICE_74_TEMP.md`.
+
+### Slice 75 reconciliation: verify the native Worker-turn integration seam
+
+- Confirmed the live chat route still submits ordinary Scheduler requests, and Manager's worker execution calls `backend.generate_messages()`. The existing `LlamaCppBackend.run_model_turn()` method is not called by Manager or Scheduler.
+- Directly invoking the backend from the HTTP handler would bypass Scheduler queue ordering and Manager-owned Worker lifecycle, so that is not an acceptable integration.
+- Confirmed the IPC turn-event callback runs synchronously on the IPC reader thread. It must enqueue events and return; Toolbox dispatch and `tool_result` submission must run on a separate consumer to avoid blocking the reader before its acknowledgement can be received.
+- Confirmed the current browser approval handler expects a continuation handle. Native Worker approvals need a distinct response state indicating that the result was delivered to the still-running original turn; no second inference request should be started.
+- No production code or tests changed in this investigation slice.
+- Slice log: `docs/P6_IMPLEMENTATION_SLICE_75_TEMP.md`.
+- Resume point: Slice 76 implements the minimal Scheduler/Manager request-kind seam for native logical turns, before connecting the API Tool-event and approval bridge.
