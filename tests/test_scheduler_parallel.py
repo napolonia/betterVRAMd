@@ -355,6 +355,26 @@ def test_scheduler_owns_sleep_decision_after_logical_turn_completion():
     assert scheduler.should_sleep_model("alpha") is True
 
 
+
+def test_scheduler_sleep_decision_ignores_only_the_request_being_completed():
+    scheduler = InferenceScheduler(VRAMdConfig())
+    first = scheduler.submit("alpha", "first")
+    second = scheduler.submit("alpha", "second")
+    scheduler.next_request()
+    scheduler.next_request(active_model="alpha")
+
+    assert scheduler.should_sleep_model(
+        "alpha",
+        completing_request_id=first.request_id,
+    ) is False
+
+    scheduler.complete(second.request_id)
+    assert scheduler.should_sleep_model(
+        "alpha",
+        completing_request_id=first.request_id,
+    ) is True
+
+
 def test_scheduler_sleep_decision_respects_fair_model_turns_and_running_work():
     scheduler = InferenceScheduler(
         VRAMdConfig(
