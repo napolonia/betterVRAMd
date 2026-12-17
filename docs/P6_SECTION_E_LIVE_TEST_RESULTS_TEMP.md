@@ -8,6 +8,26 @@
 
 ## Campaign reset: 2026-12-17
 
+## Deferred issue: Manager reports Sleep failure after confirmed Worker Sleep
+
+- **Date/time:** 2026-12-17 18:31:52.
+- **Model:** `qwen2.5-0.5b-instruct-q4_k_m`.
+- **Manager warning:**
+  ```text
+  2026-12-17 18:31:52 WARNING vramd.core.manager: Could not sleep model qwen2.5-0.5b-instruct-q4_k_m after its Tool turn lease ended
+  ```
+- **Worker confirmation immediately associated with the warning:**
+  ```text
+  2026-12-17 18:31:52 INFO vramd.worker.process: Worker state changed to sleeping; llama.cpp process retained
+  ```
+- **Observed discrepancy:** The Worker reports that it changed to `sleeping`, while the Manager emits a warning that it could not sleep the same model after the Tool-turn lease ended. The warning therefore appears inconsistent with the Worker-reported state.
+- **Suspected area (not yet proven):** Manager may not be receiving, correlating, or accepting the Worker Sleep confirmation correctly after the Tool-turn lease ends.
+- **Status:** DEFERRED. Record for a later targeted investigation; do not interrupt the revised Phase 2–10 live-test sequence to investigate it.
+- **Future investigation:** Trace the Sleep command, Worker state transition/acknowledgement, lease release, and Manager confirmation handling for the same request/turn. Determine whether the warning is a false positive, a race/order issue, or a genuine Manager state-tracking failure. Verify Manager and Worker agree on the final sleeping state.
+- **Acceptance condition for closing:** A completed Tool turn produces a confirmed Worker Sleep and the Manager accepts that confirmation without emitting the spurious warning; if the warning reflects a real state mismatch, fix the underlying acknowledgement/state reconciliation and add a focused regression test.
+
+---
+
 The user directed that Section E restart at Phase 2 because significant implementation changes were made after the earlier live attempts. The revised plan now distinguishes:
 - Phase 2: fresh real-model native Tool-call and template baseline.
 - Phase 3: browser-owned Chrome Headless WebUI real-live test.
