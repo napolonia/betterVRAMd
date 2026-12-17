@@ -4616,8 +4616,12 @@
         ["Deny", "deny"],
       ];
       for (const [label, decision] of choices) {
-        const button = addText(actions, "button", label, decision === "deny"
-          ? "chat-tool-approval-button danger" : "chat-tool-approval-button");
+        const buttonClass = decision === "deny"
+          ? "chat-tool-approval-button danger"
+          : decision === "allow_once"
+            ? "chat-tool-approval-button allow-once"
+            : "chat-tool-approval-button remember";
+        const button = addText(actions, "button", label, buttonClass);
         button.type = "button";
         button.addEventListener("click", async () => {
           if (actions.dataset.busy === "true") return;
