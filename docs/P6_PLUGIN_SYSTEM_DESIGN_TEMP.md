@@ -4362,3 +4362,11 @@ def test_native_worker_tool_call_registers_pending_approval(api_server, monkeypa
 - Corrected the approval-resolution finalizer to return the resolved response rather than recursively calling itself.
 - Focused tests cover live approval result delivery and the WebUI's native approval presentation path.
 - Slice log: `docs/P6_IMPLEMENTATION_SLICE_77C_TEMP.md`.
+
+### Slice 78A: activate native Worker turns for Tool-enabled chats
+
+- Queued chat submissions with a non-empty, request-scoped Tool catalog now set `native_model_turn=True`, selecting the Worker-owned logical-turn path.
+- The selection is made before either ordinary queued submission or retry submission, so retries with a fresh Tool catalog follow the same ownership boundary.
+- Chats without active Tool definitions do not opt into native model turns.
+- Focused delivery test verifies that the admitted Tool catalog and native-turn selection reach the scheduler submission together.
+- Slice log: `docs/P6_IMPLEMENTATION_SLICE_78A_TEMP.md`.
