@@ -124,6 +124,29 @@ def _manager_for_parallel_test():
     return manager, lifecycle, backend
 
 
+def test_manager_dispatch_next_uses_scheduler_dispatch_handoff():
+    manager, _lifecycle, backend = _manager_for_parallel_test()
+    backend.barrier = threading.Barrier(1)
+    backend.release_generation.set()
+    request = manager.submit_request(model_name="alpha", prompt="scheduler dispatch")
+
+    original_dispatch = manager.scheduler.dispatch_next
+    dispatched = []
+
+    def observe_dispatch(dispatcher, request_id=None, **options):
+        def capture(claimed):
+            dispatched.append((claimed.request_id, claimed.status))
+            return dispatcher(claimed)
+        return original_dispatch(capture, request_id=request_id, **options)
+
+    manager.scheduler.dispatch_next = observe_dispatch
+    completed = manager.dispatch_next()
+
+    assert completed.request_id == request.request_id
+    assert completed.status == RequestStatus.COMPLETED
+    assert dispatched == [(request.request_id, RequestStatus.RUNNING)]
+
+
 def test_manager_runs_same_model_requests_concurrently_and_sleeps_after_last():
     manager, lifecycle, backend = _manager_for_parallel_test()
     first = manager.submit_request(model_name="alpha", prompt="first")
