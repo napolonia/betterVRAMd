@@ -462,7 +462,16 @@ def test_manager_dispatches_native_model_turn_through_queued_worker_path():
 
 
 def test_native_logical_turn_sleeps_only_after_scheduler_completion_decision():
-    manager, lifecycle, _backend = _manager_for_parallel_test()
+    manager, lifecycle, backend = _manager_for_parallel_test()
+
+    def run_model_turn(payload, *, on_event, request_tag=None):
+        return {
+            "turn_id": payload["turn_id"],
+            "status": "completed",
+            "message": {"role": "assistant", "content": "answer"},
+        }
+
+    backend.run_model_turn = run_model_turn
     first = manager.submit_request(
         model_name="alpha",
         messages=[{"role": "user", "content": "first"}],
