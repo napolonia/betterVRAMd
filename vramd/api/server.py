@@ -422,6 +422,14 @@ def _generation_options(
         "thinking": thinking,
     }
 
+def _continuation_generation_options(saved_options: dict[str, Any]) -> dict[str, Any]:
+    """Restore saved generation settings, treating an unset thinking preference as absent."""
+    normalized = dict(saved_options)
+    if normalized.get("thinking") is None:
+        normalized.pop("thinking", None)
+    return _generation_options(normalized, accept_max_completion_tokens=True)
+
+
 
 def _validate_chat_messages(
     messages: Any,
@@ -976,7 +984,7 @@ class BetterVRAMdAPI:
         # Executable continuation state is intentionally ephemeral and never
         # persisted alongside conversation or approval records.
         self._chat_continuations = ChatContinuationStore()
-        self._chat_continuation_bindings: dict[tuple[str, str], tuple[float, str]] = {}
+        self._chat_continuation_bindings: dict[tuple[str, str], str] = {}
         self._chat_continuation_bindings_lock = threading.RLock()
         self._lifecycle_lock = threading.RLock()
         self._model_load_progress_lock = threading.Lock()
@@ -2435,45 +2443,22 @@ class BetterVRAMdAPI:
         """Bind an opaque continuation to one exact approval/event pair."""
         if not request_id or not tool_event_id or not handle:
             raise ValueError("A complete approval continuation identity is required.")
-        now = self._chat_continuations._clock()
         with self._chat_continuation_bindings_lock:
-            expired = [
-                key for key, (expires_at, _handle)
-                in self._chat_continuation_bindings.items()
-                if expires_at <= now
-            ]
-            for key in expired:
-                _expires_at, stale_handle = self._chat_continuation_bindings.pop(key)
-                self._chat_continuations.discard(stale_handle)
             key = (request_id, tool_event_id)
             previous = self._chat_continuation_bindings.pop(key, None)
             if previous is not None:
-                self._chat_continuations.discard(previous[1])
+                self._chat_continuations.discard(previous)
             if len(self._chat_continuation_bindings) >= 128:
                 raise RuntimeError("Too many pending approval continuations.")
-            self._chat_continuation_bindings[key] = (
-                now + 300.0, handle
-            )
+            self._chat_continuation_bindings[key] = handle
     def _take_chat_continuation(
         self, request_id: str, tool_event_id: str
     ) -> str | None:
         """Consume the binding for an exact approval/event pair."""
-        now = self._chat_continuations._clock()
         with self._chat_continuation_bindings_lock:
-            expired = [
-                key for key, (expires_at, _handle)
-                in self._chat_continuation_bindings.items()
-                if expires_at <= now
-            ]
-            for key in expired:
-                _expires_at, stale_handle = self._chat_continuation_bindings.pop(key)
-                self._chat_continuations.discard(stale_handle)
-            entry = self._chat_continuation_bindings.pop(
+            return self._chat_continuation_bindings.pop(
                 (request_id, tool_event_id), None
             )
-        if entry is not None:
-            return entry[1]
-        return None
 
     def _discard_chat_continuation(
         self, request_id: str, tool_event_id: str
@@ -3188,9 +3173,7 @@ class BetterVRAMdAPI:
                             "chat_continuation_unavailable",
                         )
                     model = saved_model
-                    options = _generation_options(
-                        saved_options, accept_max_completion_tokens=True
-                    )
+                    options = _continuation_generation_options(saved_options)
                     original_context = dict(saved_context)
                     original_context["base_message_count"] = continuation_snapshot.get(
                         "base_message_count"
