@@ -90,6 +90,7 @@ def test_queued_chat_submission_keeps_catalog_private_and_returns_structured_cal
     )
 
     assert captured["tools"] == [definition]
+    assert captured["native_model_turn"] is True
     assert "tool_catalog" not in captured
     assert api._queued_tool_catalogs[submitted.request_id] is catalog
     assert api._queued_conversation_contexts[submitted.request_id]["conversation_id"] == "chat-1"

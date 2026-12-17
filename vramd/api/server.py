@@ -2995,6 +2995,10 @@ class BetterVRAMdAPI:
             else:
                 submission_options = dict(options)
                 if tool_catalog is not None and tool_catalog.definitions:
+                    # An admitted Tool catalog makes this one native
+                    # Worker-owned logical turn, including every Tool round-trip.
+                    options["native_model_turn"] = True
+                    submission_options["native_model_turn"] = True
                     submission_options["tools"] = list(tool_catalog.definitions)
                 request = self.manager.submit_request(
                     model_name=model_name,
