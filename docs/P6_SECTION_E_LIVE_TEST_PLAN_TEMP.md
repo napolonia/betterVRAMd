@@ -165,219 +165,215 @@ Stop if the fixture cannot start, is not available in the selected conversation,
 
 ---
 
-## Phase 2. Real-model Tool-call selection and native formatting
+## Phase 2. Re-run real-model Tool-call selection and template compatibility
 
-**Goal:** Separate the two observed model problems:
-- Qwen Instruct often does not choose to call the Tool unless the request is explicit.
-- Qwen Coder may print JSON as ordinary assistant text instead of emitting a structured native Tool call.
-
-Test one model at a time, using the same fixture, same conversation conditions, and equivalent prompts. Record each attempt independently. Do not combine the two model results.
+**Goal:** Re-establish the native Tool-call baseline after the recent API streaming-context and conversation Tool-protocol persistence changes. This phase is a fresh baseline, not a continuation of the old Phase 2 results.
 
 ### Preparation
 
-In WebUI, select the exact Qwen Instruct registry entry identified in Phase 0, load/wake it, and verify the UI reports it awake. Repeat later with the exact Qwen Coder entry. Do not change model templates or generation settings during this phase.
+- Use a new, dedicated conversation for each model attempt. Do not reuse conversations containing prior failed prompts or assistant replies.
+- Confirm the mock-test-tool fixture is running and available in that exact conversation immediately before each attempt.
+- Record the exact model registry name, GGUF path, effective inference settings, and model metadata.
+- Capture the GGUF chat-template metadata for the selected model and the template actually selected by llama.cpp. Do not infer the template from a model's natural-language answer. If the selected template cannot be established from available metadata/logging, record that gap; do not change it during this baseline.
+- Do not change model templates, GGUF files, generation settings, Tool definitions, or application code during this phase.
 
-### Prompt A: natural request
+### Model and prompt sequence
 
-Use this exact prompt for each model:
+Test Qwen Instruct and Qwen Coder separately. Use a fresh conversation for each prompt attempt, so an unsuccessful assistant response cannot contaminate the next attempt.
 
-```text
-I need you to echo the value section-e-natural-01 using the available Echo test input tool. Return the tool result in your answer.
-```
+**Prompt A: natural request**
 
-Record whether the model:
-- Emits a structured native Tool call.
-- Replies with ordinary text and no Tool call.
-- Prints JSON as ordinary text.
-- Produces some other output.
+\`\`\`text
+I need you to echo the value section-e-natural-02 using the available Echo test input tool. Return the tool result in your answer.
+\`\`\`
 
-### Prompt B: explicit instruction
+**Prompt B: explicit native-call request**
 
-Use this exact prompt for each model:
+\`\`\`text
+Use the tool provided and echo a random message. You must call the available Echo test input tool, not answer in text. Set its message argument to "section-e-explicit-02". After the tool returns, tell me the exact message it echoed.
+\`\`\`
 
-```text
-Use the tool provided and echo a random message. You must call the available Echo test input tool, not answer in text. Set its message argument to "section-e-explicit-01". After the tool returns, tell me the exact message it echoed.
-```
+For each attempt, record whether the model emitted a structured native Tool call, ordinary assistant text, JSON/XML-like text, or another result. Never treat formatted text as a native call. If a genuine call is emitted, complete its approval in the WebUI and record the result and final answer.
 
-This retains the user's previously reported successful instruction pattern ("use the tool provided and echo a random message") while making the selected Echo action and expected argument unambiguous. If this still does not produce a native Tool call, record the full trace and stop rather than interpreting JSON-looking assistant text as a call.
+Do not repeat a failed prompt in the same conversation. A further attempt requires a new clean conversation and must be recorded as a separate attempt.
 
-Record the same distinctions. If the model emits a native Tool call, complete the approval action and record whether it receives the result and answers.
+### Evidence
 
-### Prompt C: structured-call control
-
-Use this exact prompt for each model:
-
-```text
-Use the available Return a controlled test failure tool now. Do not simulate the call in text. After the tool returns its failure result, explain that result.
-```
-
-This checks whether the model can request the second registered action using the native Tool-call channel. It also provides the input for Phase 4; record the failure result here without assuming continuation passed.
-
-### Evidence commands
-
-After each attempt, capture current request and queue state:
-
-```bash
-curl -sS 'http://127.0.0.1:8765/v1/requests?limit=20&offset=0' | .venv/bin/python -m json.tool
-curl -sS http://127.0.0.1:8765/v1/queue | .venv/bin/python -m json.tool
-curl -sS http://127.0.0.1:8765/v1/status | .venv/bin/python -m json.tool
-```
-
-Capture the correlated trace from the live terminal. Search for `[CHAT_TRACE request=... turn=...]` and retain all stages for the same request. The key boundary markers are `tool_catalog`, `manager_to_worker`, `backend_to_llama_ipc`, `llama_ipc_received`, `llama_generation_input`, `llama_http_request`, `llama_rendered_prompt`, `llama_round_complete`, `llama_structured_tool_call`, `llama_ipc_event`, `api_received_tool_call`, `api_to_worker_tool_result`, and `worker_final`.
-
-Capture the current log tail using the exact log path identified in Phase 0:
-
-```bash
-tail -n 250 /path/to/identified/application-or-worker-log
-```
+Capture the request/turn IDs, exact user and assistant messages, Tool catalog, structured messages at Manager→Worker and backend→llama.cpp, selected template metadata, native Tool-call event (if any), and the correlated application/Worker trace. Confirm that the current user message is present at every handoff boundary.
 
 ### Expected outcome
 
-- Both models can emit structured native Tool calls when the request and Tool definitions are understood by the model.
-- A native Tool call is visible as a Tool activity/approval card and has structured name/arguments in the event path.
-- Ordinary JSON in assistant content is correctly distinguished from a native Tool call and is not executed.
-- Differences between natural and explicit prompting are measured rather than hidden.
-- If Coder prints JSON instead of a native call, preserve the raw output and relevant Worker logs. This is a failure to diagnose, not a pass.
+- At least one real model emits a genuine structured native Tool call.
+- The called Tool name and arguments match the requested Echo action and value.
+- The Tool catalog and current user message reach the Worker/backend.
+- Plain JSON/XML-like assistant text is not dispatched.
+- The actual GGUF template and llama.cpp template selection are known or the missing evidence is explicitly recorded.
 
 ### Stop conditions
 
-If neither model produces a native Tool call with Prompt B, stop this phase and preserve raw output/logs for a chat-template/protocol investigation. Do not proceed to approval-continuation acceptance until at least one real model can produce a structured call reliably.
+If neither model emits a native Tool call with Prompt B, stop after recording the evidence. Do not proceed to Phase 3 or later live acceptance. Investigate template selection and native-call formatting as a separate implementation/diagnostic task first.
 
 ---
 
-## Phase 3. Real-model Allow and same-turn continuation
+## Phase 3. Real-live WebUI test through Chrome Headless
 
-**Goal:** Verify the complete approval path using one real model that passed Phase 2's native-call test.
+**Goal:** Verify the real browser-owned WebUI path end to end using Chrome Headless, rather than treating an API-stream diagnostic as a WebUI acceptance test.
 
-### WebUI scenario
+### Browser preflight
 
-Use the explicit Echo prompt from Phase 2 Prompt B with a new unique value:
+- Use the user's existing Chrome Headless instance through the authorized Commander/CDP connection.
+- Confirm the browser reports a Headless Chrome version, the betterVRAMd WebUI is loaded from http://127.0.0.1:8765/, and the intended saved conversation is selected.
+- Record browser version, page URL, conversation ID, model registry name, and the fixture availability response.
+- Submit the prompt through the actual WebUI composer and Send action. Do not substitute a direct API request or script-driven chat endpoint.
 
-```text
-Call the available Echo test input tool now. Set its message argument to "section-e-allow-01". Do not write JSON in your answer. After receiving the tool result, explain what it returned.
-```
+### Scenario
+
+Use a model that passed Phase 2. In a clean conversation, submit:
+
+\`\`\`text
+Call the available Echo test input tool now. Set its message argument to "section-e-headless-allow-01". Do not write JSON in your answer. After receiving the tool result, explain what it returned.
+\`\`\`
 
 When the approval card appears:
-1. Record the Worker state and visible Tool activity before deciding.
-2. Choose **Allow once**.
-3. Observe the Tool execution and result.
-4. Observe whether the same model resumes and generates its final answer.
-5. Record whether the Worker remained awake during the approval wait and continuation.
-
-### Evidence commands
-
-During the approval wait, and again after the final answer:
-
-```bash
-curl -sS http://127.0.0.1:8765/v1/status | .venv/bin/python -m json.tool
-curl -sS http://127.0.0.1:8765/v1/queue | .venv/bin/python -m json.tool
-curl -sS 'http://127.0.0.1:8765/v1/requests?limit=20&offset=0' | .venv/bin/python -m json.tool
-```
-
-Capture application/Worker log tails using the paths found in Phase 0.
+1. Confirm the live Tool card is visible and associated with the active assistant attempt.
+2. Choose **Allow once** through the WebUI.
+3. Observe the Tool result arriving in the same logical turn.
+4. Observe the same model resume and produce its final answer.
+5. Confirm the Tool card updates to its terminal result without changing chats or reloading the page.
+6. Confirm the approval controls are focused/visible when the approval appears.
 
 ### Expected outcome
 
-- The approval card appears for the structured Tool call.
-- Worker remains active/awake while approval is pending.
-- Allow executes the fixture action exactly once.
-- Tool result is delivered to the same Worker-owned logical turn.
-- The same model resumes inference and produces one final assistant answer.
-- The request is terminal only after the final answer; no premature incomplete/no-final-answer result appears.
-- The final answer accurately reflects the fixture result.
+- The request is submitted by the browser-owned WebUI stream.
+- A genuine native Tool call appears as a live Tool card.
+- The approval card is visible and its controls are brought into view.
+- Allow executes the action exactly once.
+- The same Worker-owned turn receives the result and resumes.
+- The live card displays the terminal result immediately.
+- The final assistant answer is correct and appears once.
+- Worker Sleep occurs only after the logical turn completes.
 
 ### Stop conditions
 
-Stop if the approval card is missing, Worker sleeps/stops during approval, the action is duplicated, the result is not returned to the model, or the request becomes terminal before continuation. Preserve the complete event/log sequence.
+Stop if the browser cannot be verified as Headless Chrome, the request was not submitted through the WebUI, the native call/approval/result path fails, or the runtime enters an uncertain state. An API-stream success does not substitute for this phase.
 
 ---
 
-## Phase 4. Real-model Deny and Tool-failure continuation
+## Phase 4. Real-model Deny and controlled Tool-failure continuation
 
-**Goal:** Verify that denial and Tool execution failure are returned to the same model turn as outcomes, not treated as application-turn completion.
+**Goal:** Verify that denial and an actual Tool execution failure are returned to the same model turn and do not prematurely finish the assistant turn.
 
 ### Scenario A: Deny
 
-Use a fresh unique value:
+In a fresh conversation, submit:
 
-```text
-Call the available Echo test input tool now. Set its message argument to "section-e-deny-01". Do not write JSON in your answer. After receiving the tool outcome, explain what happened.
-```
+\`\`\`text
+Call the available Echo test input tool now. Set its message argument to "section-e-deny-02". Do not write JSON in your answer. After receiving the Tool outcome, explain what happened.
+\`\`\`
 
-When the approval card appears, choose **Deny**. Observe whether the denial result is returned to the model and whether it produces a final answer.
+Choose **Deny** through Chrome Headless WebUI. Record the approval decision, persisted Tool-event status, result/error payload, model continuation, and final answer.
 
-### Scenario B: Tool failure
+### Scenario B: controlled Tool failure
 
-Use:
+In another fresh conversation, submit:
 
-```text
-Call the available Return a controlled test failure tool now. Do not simulate the call in text. After receiving the tool outcome, explain what happened.
-```
+\`\`\`text
+Call the available Return a controlled test failure tool now. Do not simulate the call in text. After receiving the Tool outcome, explain what happened.
+\`\`\`
 
-Choose **Allow once** if the fixture presents the normal approval card. The fixture action should return its controlled failure outcome. Observe whether the model continues and produces a final answer.
-
-### Evidence commands
-
-After each scenario:
-
-```bash
-curl -sS 'http://127.0.0.1:8765/v1/requests?limit=20&offset=0' | .venv/bin/python -m json.tool
-curl -sS http://127.0.0.1:8765/v1/queue | .venv/bin/python -m json.tool
-curl -sS http://127.0.0.1:8765/v1/status | .venv/bin/python -m json.tool
-```
-
-Capture application/Worker log tails using the Phase 0 log paths.
+Choose **Allow once**. Verify from the durable Tool event and fixture result that the action actually returned its configured failure. Do not infer failure merely from a transient UI label. Record whether the failure result is delivered to the same model turn and whether the model produces a final answer explaining it.
 
 ### Expected outcome
 
-- Deny produces a denial Tool result delivered to the same Worker turn.
-- The Worker remains active while the denial is processed.
-- The model resumes and produces one final answer that reflects the denial.
-- The controlled fixture failure is recorded as a failed Tool outcome.
-- The failure outcome is delivered to the same Worker turn.
-- The model resumes and produces one final answer that explains the failure.
-- Neither outcome causes premature turn completion or a duplicate assistant message.
-
----
-
-## Phase 5. Multiple Tool calls in one logical model turn
-
-**Goal:** Verify ordered batches or sequential Tool calls and their result correlation within one logical Worker turn.
-
-### WebUI scenario
-
-Use a prompt that requests both harmless fixture actions:
-
-```text
-In this turn, use both available tools: first call Echo test input with message "section-e-multi-01", then call Return a controlled test failure. Do not simulate either call in text. Wait for the actual result of each tool before giving your final summary.
-```
-
-Complete each approval card as it appears. Record the order in which the model requested the Tools, the order in which they executed, and the result returned for each.
-
-### Evidence commands
-
-```bash
-curl -sS 'http://127.0.0.1:8765/v1/requests?limit=20&offset=0' | .venv/bin/python -m json.tool
-curl -sS http://127.0.0.1:8765/v1/queue | .venv/bin/python -m json.tool
-```
-
-Capture application/Worker logs for the complete turn.
-
-### Expected outcome
-
-- Both Tool calls are represented as structured native calls, not text JSON.
-- Each Tool call has distinct correlation identifiers and a distinct durable event.
-- Each result is delivered to the correct Tool call and same logical model turn.
-- The model continues after the outcomes and produces one final assistant answer.
-- No Tool result is lost, crossed, duplicated, or mistaken for final completion.
+- Denial is returned as a Tool outcome and the model continues.
+- The controlled failure is genuinely produced by the fixture, persisted as a failed Tool event, and returned to the model.
+- Both scenarios produce one final assistant answer without premature completion or duplicate messages.
+- Approval decisions and terminal event states are visible in the live WebUI and remain correct after reload.
 
 ### Stop conditions
 
-Stop if the model emits only one call, emits JSON text, or the application loses correlation. Record exactly what happened; do not repeatedly prompt until a desired outcome appears.
+Stop if either scenario does not produce a genuine native call, if the persisted event disagrees with the actual execution outcome, or if the Worker does not continue the same logical turn.
 
 ---
 
-## Phase 6. Queue continuation and Sleep ordering
+## Phase 5. Repeated Tool use across separate turns in the same conversation
+
+**Goal:** This is the primary regression test for the current work: verify that a model can call a Tool, finish its answer, receive a new user message in the same conversation, and call a Tool again. In particular, verify that saved native Tool-call/result protocol from the first turn is reconstructed correctly for the second turn.
+
+### Scenario
+
+Use one model that passed Phase 2 and the Chrome Headless WebUI path established in Phase 3. Use one dedicated conversation for both turns. Do not switch conversations or models between the two turns.
+
+**Turn 1**
+
+Submit:
+
+\`\`\`text
+Call the available Echo test input tool. Set message to "section-e-repeat-turn-01" and label to "first". You must call the tool now, not describe JSON or XML. After the tool returns, tell me exactly what it returned.
+\`\`\`
+
+Approve the call using **Allow once**. Wait for the final assistant answer and terminal Tool result before sending Turn 2.
+
+**Turn 2**
+
+In the same conversation, send this as a new user message:
+
+\`\`\`text
+Call the available Echo test input tool again. Set message to "section-e-repeat-turn-02" and label to "second". You must make a new native Tool call now. Do not repeat or describe the previous call. After the tool returns, tell me exactly what it returned.
+\`\`\`
+
+Approve the second call using **Allow once**. Wait for the final assistant answer.
+
+### Evidence required for both turns
+
+- Same conversation ID and same model registry entry.
+- Distinct request IDs, Worker turn IDs, native Tool-call IDs, and durable Tool-event IDs.
+- Exact user prompts, native call names/arguments, approval decisions, Tool results, and final assistant answers.
+- After Turn 1, the persisted assistant message contains its native assistant Tool-call plus matching Tool-result protocol.
+- Before Turn 2 inference, the reconstructed structured message sequence contains the first user message, first assistant native Tool-call, matching Tool result, first final assistant answer, and second user message, in the correct order.
+- The second call uses its own fresh Tool-call ID and requested arguments. No stale ID, duplicated protocol pair, missing result, or cross-linked event.
+- The second Tool result is delivered to the second logical turn, and the second final answer appears once.
+- The live Tool card for each turn belongs to its own assistant attempt and displays its own terminal result.
+
+### Expected outcome
+
+Both separate user turns in the same saved conversation independently produce a genuine native Tool call, approval, execution, result handoff, model continuation, and one final answer. The second turn must work with the first turn's persisted protocol in its context.
+
+### Stop conditions
+
+If Turn 1 does not complete successfully, do not send Turn 2. If Turn 2 fails, preserve the full database/context and Worker trace. Do not retry in the same conversation or delete its history. This phase is not passed by making two calls in separate conversations or by making two Tool calls within one model turn.
+
+---
+
+## Phase 6. Multiple Tool calls in one logical model turn
+
+**Goal:** Verify ordered multiple Tool calls within one logical Worker turn. This is distinct from Phase 5, which tests separate user turns in the same conversation.
+
+### WebUI scenario
+
+In a fresh conversation, submit:
+
+\`\`\`text
+In this turn, use both available tools: first call Echo test input with message "section-e-multi-02", then call Return a controlled test failure. Do not simulate either call in text. Wait for the actual result of each tool before giving your final summary.
+\`\`\`
+
+Complete each approval card as it appears. Record the order requested, approved, executed, and returned.
+
+### Expected outcome
+
+- Both calls are genuine structured native calls.
+- Each call has distinct correlation identifiers and a distinct durable event.
+- Each result is delivered to the correct call and same logical model turn.
+- The model continues after both outcomes and produces one final answer.
+- No result is lost, crossed, duplicated, or mistaken for final completion.
+
+### Stop conditions
+
+Stop if only one call is emitted, JSON/XML-like text is produced instead of a native call, or correlation/result delivery fails. Do not repeatedly prompt until a desired outcome appears.
+
+---
+
+## Phase 7. Queue continuation and Sleep ordering
 
 **Goal:** Verify Scheduler behaviour around a real model turn, a queued follow-up request, and the final empty-queue Sleep.
 
@@ -398,22 +394,22 @@ Expected:
 
 Use the API queue only if it is available and the request payload is supported by the current API. Submit two ordinary requests in close succession for the same registered model, using unique prompts. The exact commands are:
 
-```bash
-curl -sS -X POST http://127.0.0.1:8765/v1/requests \
-  -H 'Content-Type: application/json' \
+\`\`\`bash
+curl -sS -X POST http://127.0.0.1:8765/v1/requests \\
+  -H 'Content-Type: application/json' \\
   -d '{"model":"YOUR_EXACT_MODEL_REGISTRY_NAME","prompt":"section-e-queue-01: Reply with this exact identifier."}'
-curl -sS -X POST http://127.0.0.1:8765/v1/requests \
-  -H 'Content-Type: application/json' \
+curl -sS -X POST http://127.0.0.1:8765/v1/requests \\
+  -H 'Content-Type: application/json' \\
   -d '{"model":"YOUR_EXACT_MODEL_REGISTRY_NAME","prompt":"section-e-queue-02: Reply with this exact identifier."}'
-```
+\`\`\`
 
 Record returned request IDs. Poll queue and request history while the requests are running:
 
-```bash
+\`\`\`bash
 curl -sS http://127.0.0.1:8765/v1/queue | .venv/bin/python -m json.tool
 curl -sS 'http://127.0.0.1:8765/v1/requests?limit=20&offset=0' | .venv/bin/python -m json.tool
 curl -sS http://127.0.0.1:8765/v1/status | .venv/bin/python -m json.tool
-```
+\`\`\`
 
 Expected:
 - The second request is processed after the first logical turn.
@@ -427,7 +423,7 @@ Do not submit queue tests while another request or approval is active. If the AP
 
 ---
 
-## Phase 7. WebUI and CLI Worker-turn parity
+## Phase 8. WebUI and CLI Worker-turn parity
 
 **Goal:** Verify that both application entry points submit inference through the same Manager/Scheduler/Worker-owned turn lifecycle. This phase checks ordinary text turns; approval UI remains a WebUI-specific interaction unless the CLI exposes an equivalent approval surface.
 
@@ -435,21 +431,19 @@ Do not submit queue tests while another request or approval is active. If the AP
 
 First inspect the current CLI entry point and help, without starting inference:
 
-```bash
+\`\`\`bash
 cd ~/projects/betterVRAMd
 .venv/bin/python -m vramd --help
-```
+\`\`\`
 
 Use the documented command shown by that help output to submit one ordinary text prompt to the same registered model. Record the exact command actually used in the results file before execution.
 
 After the CLI turn, capture:
 
-```bash
+\`\`\`bash
 curl -sS http://127.0.0.1:8765/v1/status | .venv/bin/python -m json.tool
 curl -sS http://127.0.0.1:8765/v1/queue | .venv/bin/python -m json.tool
-```
-
-Compare with an equivalent WebUI ordinary text turn using the same model and equivalent prompt.
+\`\`\`
 
 ### Expected outcome
 
@@ -464,35 +458,28 @@ If CLI help does not expose a supported inference command, record the actual CLI
 
 ---
 
-## Phase 8. Restore/reload and historical Tool activity
+## Phase 9. Restore/reload and historical Tool activity
 
-**Goal:** Confirm that the completed live Tool events remain correctly associated with the conversation after a browser reload.
+**Goal:** Confirm that completed live Tool events remain correctly associated with their conversation after a browser reload.
 
 ### WebUI actions
 
 1. Reload the dedicated test conversation.
-2. Confirm the final assistant answer is present once.
-3. Confirm historical Tool activities show their correct terminal status and result/denial/failure.
+2. Confirm each final assistant answer is present once.
+3. Confirm each Tool event is attached to the correct originating assistant attempt and shows its own terminal status/result.
 4. Confirm historical approval controls are not presented as live pending approvals.
-5. Confirm the live request/Worker is not restarted by simply restoring the conversation.
-
-### Commands
-
-```bash
-curl -sS 'http://127.0.0.1:8765/v1/conversations?limit=50' | .venv/bin/python -m json.tool
-curl -sS http://127.0.0.1:8765/v1/status | .venv/bin/python -m json.tool
-```
+5. Confirm restoring the conversation does not restart a live request or execute a Tool again.
 
 ### Expected outcome
 
 - Conversation history retains one final assistant message per completed turn.
-- Tool events remain associated with their originating request and assistant turn.
+- Tool events remain associated with their originating request, turn, and assistant attempt.
 - Terminal events are display-only after reload.
 - No duplicate Tool execution occurs on history restoration.
 
 ---
 
-## Phase 9. Final cleanup and acceptance review
+## Phase 10. Final cleanup and acceptance review
 
 **Goal:** Leave the environment in a known state without discarding evidence.
 
@@ -500,18 +487,18 @@ curl -sS http://127.0.0.1:8765/v1/status | .venv/bin/python -m json.tool
 
 First capture final state and logs:
 
-```bash
+\`\`\`bash
 cd ~/projects/betterVRAMd
 curl -sS http://127.0.0.1:8765/v1/status | .venv/bin/python -m json.tool
 curl -sS http://127.0.0.1:8765/v1/queue | .venv/bin/python -m json.tool
 curl -sS http://127.0.0.1:8765/v1/plugins | .venv/bin/python -m json.tool
-```
+\`\`\`
 
 After the results file contains the complete evidence, stop the fixture:
 
-```bash
+\`\`\`bash
 curl -sS -X POST http://127.0.0.1:8765/v1/plugins/mock-test-tool/stop
-```
+\`\`\`
 
 Uninstall only if the user wants the fixture removed after the campaign. Do not uninstall automatically if it was present before the campaign.
 
@@ -529,17 +516,18 @@ Uninstall only if the user wants the fixture removed after the campaign. Do not 
 
 | Architecture Section E criterion | Primary phase |
 | --- | --- |
-| Normal text streams final answer then Sleeps with empty queue | 6A |
+| Normal text final answer then Sleeps with empty queue | 7A |
 | Tool call → Allow → result → same model continues → final answer | 3 |
 | Tool call → Not Allow → denial result → same model continues | 4A |
 | Tool execution failure → failure result → same model continues | 4B |
-| Multiple Tool calls in one model turn | 5 |
+| Repeated Tool use across separate turns in one conversation | 5 |
+| Multiple Tool calls in one logical model turn | 6 |
 | Worker remains active during approval wait | 3 and 4A |
-| No duplicate assistant messages or premature no-final-answer result | 3–5 and 8 |
-| Queued message runs without unnecessary Sleep | 6B |
-| Sleep occurs after final answer, not before | 6A |
-| WebUI and CLI use same Worker-owned turn lifecycle | 7 |
+| No duplicate assistant messages or premature no-final-answer result | 3–6 and 9 |
+| Queued message runs without unnecessary Sleep | 7B |
+| Sleep occurs after final answer, not before | 7A |
+| WebUI and CLI use same Worker-owned turn lifecycle | 8 |
 | Targeted automated tests cover Worker/Toolbox/Scheduler/API boundaries | Existing automated coverage, reviewed separately; not a substitute for live tests |
-| Real-model end-to-end acceptance | Phases 2–8 |
+| Real-model end-to-end acceptance | Phases 2–9 |
 
-**Important:** Section E in the architecture addendum remains unchecked until the relevant real-model scenarios have actually passed. This plan does not mark any acceptance criterion complete.
+**Important:** Section E in the architecture addendum remains unchecked until the relevant real-model scenarios have actually passed. Phase 5 is the primary acceptance test for the current repeated-Tool-use regression.
