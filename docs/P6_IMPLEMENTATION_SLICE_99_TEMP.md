@@ -1,6 +1,6 @@
 # P6 Implementation Slice 99: Live native Tool activity lifecycle
 
-**Status:** Implemented; focused user validation pending.  
+**Status:** Validated by focused user tests.  
 **Branch:** `vmm-sleep-wake`  
 **Architecture reference:** `docs/P6_ARCHITECTURE_ADDENDUM_TEMP.md`
 
