@@ -220,7 +220,7 @@ Tick each item only when the implementation and its focused verification are com
 - [x] Keep streaming display in the application clients. Slice 97 verifies the existing client-owned display paths: CLI `InferenceStream` renders incremental answer and reasoning events; WebUI `streaming.js` consumes SSE and forwards reasoning/content/progress/Tool activity to `app.js`; API tests verify SSE chunking and separate reasoning/answer deltas. No runtime change was needed.
 - [x] Keep approval prompts and Allow / Not Allow controls in the application clients.
 - [x] Relay approval decisions to the pending Worker/Toolbox operation without taking over inference orchestration.
-- [x] Remove or retire the API server's duplicate iterative model Tool-call loop once Worker ownership is active. Slice 78C routes persistent queued model chats through the Worker-owned turn and bypasses `_run_chat_tool_loop`; current call-site review confirms the remaining loop is used only by the deterministic Demo-model functional-test path, not by real-model inference. Slice 98 records this boundary and focused regression coverage.
+- [x] Remove or retire the API server's duplicate iterative model Tool-call loop once Worker ownership is active. Slice 78C routes persistent queued model chats through the Worker-owned turn and bypasses `_run_chat_tool_loop`; current call-site review confirms the remaining loop is used only by the deterministic Demo-model functional-test path, not by real-model inference. Slice 98 records this boundary. User validation passed: **3 Demo integration tests**, plus API server `compileall`.
 - [ ] Preserve conversation history, event correlation, and visible Tool status across the complete turn.
 
 ### D. Restore Scheduler-owned queue and Sleep decisions
