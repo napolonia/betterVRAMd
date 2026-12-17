@@ -41,6 +41,7 @@ The live test plan now requires checking the mock fixture's runtime and conversa
 - `vramd/api/server.py`: logs the discovered Tool catalog, native Tool-call arguments and result delivery.
 - `vramd/inference/llama_cpp.py`: logs the payload crossing Python → llama IPC, typed events and the final IPC response.
 - `vramd/worker/process.py`: enables llama.cpp verbose logging under the existing debug flag and routes it to the terminal when console logging is enabled.
+- `tests/test_worker_process_integration.py`: asserts that debug mode adds `--verbose` and inherits stdout/stderr for console logging.
 - `docs/P6_SECTION_E_LIVE_TEST_PLAN_TEMP.md`: updated prompt and fixture restart checks.
 - `docs/P6_SECTION_E_LIVE_TEST_RESULTS_TEMP.md`: records shutdown and pending validation.
 
@@ -52,7 +53,7 @@ The live test plan now requires checking the mock fixture's runtime and conversa
 ## Validation still required
 
 1. Pull both branches and rebuild the custom llama.cpp worker executable.
-2. Run focused Python syntax/tests for Manager, API, backend and WorkerProcess.
+2. Run `tests/test_worker_process_integration.py` plus focused Manager, API, backend and WorkerProcess tests, then Python compile checks.
 3. Start the app using the existing local configuration with debug enabled.
 4. Confirm terminal output contains both `[CHAT_TRACE ...]` application lines and llama.cpp `CHAT_TRACE` lines.
 5. Confirm the same request ID/turn ID can be followed across both processes and that `llama_rendered_prompt` is present.
