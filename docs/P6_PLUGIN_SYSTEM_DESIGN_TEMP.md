@@ -1486,3 +1486,15 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Added a focused browser-source regression for paused status, terminal outcome handoff, and denial continuation.
 - Implementation commits: `5977fb9`, `7980571`, `bddca44`, `cfe962c`, `a30f870`, `ffaf655`, `e29ca65`.
 - Focused automated validation and real-model acceptance are pending. The next acceptance must cover Allow once, Deny, Always, Tool failure, and a model follow-up after each outcome.
+
+
+### Slice 61: preserve the awake model lease across approval and complete New Chat Tool round-trips
+
+- Corrected the approval pause lifecycle to match the agreed logical-turn contract: a real model remains awake from its initial structured Tool call, through Tool execution and the user's approval wait, and through all resumed model/Tool rounds. The model may Sleep only after the logical turn completes or is otherwise terminated.
+- A paused continuation now records ownership of the existing model-turn lease. The initial SSE request transfers that lease to the continuation instead of releasing it during the approval wait. The resumed continuation stream adopts the inherited lease without incrementing the lease count, and releases it after the turn completes. Repeated approval pauses transfer the same lease again.
+- The inherited lease is honored even if the Tool catalogue changes while approval is pending. Demo Model continuations explicitly carry no model lease.
+- Fixed normal queued New Chat Tool dispatch: the shared Tool loop now always receives the regular-model follow-up submission callback. Previously it was supplied only for retries and approval continuations, so a new chat could execute a Tool but never send its result back to the model.
+- Added regression coverage for real-model versus Demo continuation lease metadata and browser-source checks for lease transfer/release and unconditional normal-model follow-up submission.
+- Implementation commits: `d71617c`, `5e3bfdd`, `2a05379`, `4e22dc1`, `3a8ef7e`.
+
+**Acceptance:** Focused automated tests and real-model verification are pending. The real-model test must confirm the worker remains awake while the approval card is waiting, Allow executes the Tool and submits a follow-up request containing the Tool result, the model produces its own final answer, and normal Sleep occurs only after that final answer. Also verify Deny and repeated approval pauses.
