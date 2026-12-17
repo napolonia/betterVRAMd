@@ -14,9 +14,9 @@ Correct the inference failure cleanup path so a failure in one request does not 
 - Deferred failure teardown until after the request has been terminalized in Scheduler.
 - The final request in the active batch evaluates the failure cleanup decision. This works whether the final request itself failed, was cancelled, or completed after a sibling failure.
 - Manager checks Worker running/quarantine state and backend readiness before Sleep.
-- A healthy Worker receives `worker.sleep_model()` directly. An unhealthy/unverifiable Worker, or a Worker whose Sleep operation fails, uses the existing `LifecycleController.abort_model()` teardown path.
+- A healthy Worker receives `worker.sleep_model()` directly. An unhealthy/unverifiable Worker, or a Worker whose Sleep operation fails, uses the existing `LifecycleController.abort_model()` teardown path. Calibration retains its separate existing cleanup behavior.
 - Failure cleanup clears Manager's active-inference tracking so queued work can be dispatched later.
-- Added tests for healthy failure Sleep, unhealthy teardown, sibling drain ordering, Scheduler queue/sibling decisions, and model-turn lease retention.
+- Added tests for healthy failure Sleep, unhealthy teardown, Sleep-failure fallback, sibling drain ordering, Scheduler queue/sibling decisions, and model-turn lease retention.
 
 ## Ownership
 
