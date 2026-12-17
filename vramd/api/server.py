@@ -1231,7 +1231,9 @@ class BetterVRAMdAPI:
                 )
                 dispatch_started = True
                 try:
-                    response = runtime_service.invoke_action(*args, **kwargs)
+                    # The authorization layer carries a legacy timeout option; the runtime contract
+                    # deliberately has no action timeout and waits for the Tool result.
+                    response = runtime_service.invoke_action(*args)
                 except Exception as exc:
                     code = getattr(exc, "code", None)
                     if not isinstance(code, str) or not code:
