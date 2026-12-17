@@ -411,6 +411,26 @@ def test_failed_inference_tears_down_unhealthy_worker_after_drain():
     assert lifecycle.active_model is None
 
 
+def test_failed_inference_uses_existing_teardown_when_worker_sleep_fails():
+    manager, lifecycle, backend = _manager_for_parallel_test()
+
+    def fail_sleep():
+        raise RuntimeError("Worker rejected Sleep")
+
+    lifecycle.worker.sleep_model = fail_sleep
+    backend.generate = lambda _prompt, **_options: (_ for _ in ()).throw(
+        RuntimeError("inference failed")
+    )
+    request = manager.submit_request(model_name="alpha", prompt="fail")
+
+    failed = manager.execute_next(request_id=request.request_id)
+
+    assert failed.status == RequestStatus.FAILED
+    assert len(lifecycle.abort_calls) == 1
+    assert lifecycle.abort_calls[0][0] == "alpha"
+    assert lifecycle.active_model is None
+
+
 def test_failed_parallel_request_waits_for_sibling_before_sleeping_healthy_worker():
     manager, lifecycle, backend = _manager_for_parallel_test()
     first = manager.submit_request(model_name="alpha", prompt="fail")
