@@ -1,6 +1,6 @@
 # P6 Implementation Slice 87: Scheduler-Owned Sleep for All Normal Inference
 
-**Status:** Implemented; focused user validation pending.  
+**Status:** Implemented and focused user validation passed.  
 **Branch:** `vmm-sleep-wake`  
 **Architecture reference:** `docs/P6_ARCHITECTURE_ADDENDUM_TEMP.md`
 
@@ -28,7 +28,7 @@ This does not yet complete autonomous Scheduler dispatch of the next request, fa
 
 ## Focused validation
 
-Pending user execution:
+User validation passed: **40 tests passed** across `tests/test_manager_parallel_inference.py` and `tests/test_scheduler_parallel.py`; `compileall` completed without errors.
 
 ```bash
 {
@@ -41,4 +41,4 @@ No timeouts, new limits, or security changes were added.
 
 ## Follow-up: terminal cancellation and interruption
 
-KeyboardInterrupt and explicit cancellation terminalize their Scheduler request before applying the same no-remaining-work Sleep decision. Manager forwards Sleep to the selected Worker only when Scheduler reports no active/queued work or retained model-turn lease. This closes the regression where an interrupted final request left a healthy Worker awake. Focused validation pending.
+KeyboardInterrupt and explicit cancellation terminalize their Scheduler request before applying the same no-remaining-work Sleep decision. Manager forwards Sleep to the selected Worker only when Scheduler reports no active/queued work or retained model-turn lease. This closes the regression where an interrupted final request left a healthy Worker awake. Focused validation passed: the same **40 tests passed** after the cancellation/interruption follow-up.
