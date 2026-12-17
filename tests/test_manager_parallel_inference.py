@@ -61,8 +61,11 @@ class _ParallelLifecycle:
         self.prepare_calls = 0
         self.sleep_calls = 0
         self.sleep_wrapper_calls = 0
+        self.abort_calls = []
         self.worker = SimpleNamespace(
             is_asleep=False,
+            is_running=True,
+            is_quarantined=False,
             sleep_model=self._sleep_worker,
             run_model_turn=lambda payload, **options: self._backend.run_model_turn(
                 payload, **options
@@ -107,8 +110,9 @@ class _ParallelLifecycle:
         self.worker.is_asleep = False
         return self._backend
 
-    def abort_model(self, name, _reason):
+    def abort_model(self, name, reason):
         assert name == self.active_model
+        self.abort_calls.append((name, reason))
         self.active_model = None
         self.sleeping = False
 
@@ -368,6 +372,100 @@ def test_manager_runs_image_inference_without_a_p4_profile():
     assert manager._active_inference_count == 0
     assert manager._active_inference_model is None
     assert manager._active_model_abort_reason is None
+
+
+def test_failed_inference_sleeps_healthy_worker_after_scheduler_terminalizes_failure():
+    manager, lifecycle, backend = _manager_for_parallel_test()
+    backend.generate = lambda _prompt, **_options: (_ for _ in ()).throw(
+        RuntimeError("inference failed")
+    )
+    request = manager.submit_request(model_name="alpha", prompt="fail")
+
+    failed = manager.execute_next(request_id=request.request_id)
+
+    assert failed.status == RequestStatus.FAILED
+    assert lifecycle.sleep_calls == 1
+    assert lifecycle.abort_calls == []
+    assert lifecycle.active_model == "alpha"
+    assert lifecycle.worker.is_asleep is True
+    assert manager._active_inference_count == 0
+    assert manager._active_inference_model is None
+
+
+def test_failed_inference_tears_down_unhealthy_worker_after_drain():
+    manager, lifecycle, backend = _manager_for_parallel_test()
+
+    def fail_and_mark_worker_unhealthy(_prompt, **_options):
+        lifecycle.worker.is_running = False
+        raise RuntimeError("worker stopped unexpectedly")
+
+    backend.generate = fail_and_mark_worker_unhealthy
+    request = manager.submit_request(model_name="alpha", prompt="fail")
+
+    failed = manager.execute_next(request_id=request.request_id)
+
+    assert failed.status == RequestStatus.FAILED
+    assert lifecycle.sleep_calls == 0
+    assert len(lifecycle.abort_calls) == 1
+    assert lifecycle.abort_calls[0][0] == "alpha"
+    assert lifecycle.active_model is None
+
+
+def test_failed_parallel_request_waits_for_sibling_before_sleeping_healthy_worker():
+    manager, lifecycle, backend = _manager_for_parallel_test()
+    first = manager.submit_request(model_name="alpha", prompt="fail")
+    second = manager.submit_request(model_name="alpha", prompt="sibling")
+    results = []
+    errors = []
+
+    def generate(prompt, **_options):
+        with backend.lock:
+            backend.active += 1
+            backend.total_calls += 1
+            backend.max_active = max(backend.max_active, backend.active)
+            if backend.active == 2:
+                backend.entered_parallel.set()
+        try:
+            backend.barrier.wait(timeout=3)
+            assert backend.release_generation.wait(timeout=3)
+            if prompt == "fail":
+                raise RuntimeError("one parallel request failed")
+            return InferenceResult(text=prompt)
+        finally:
+            with backend.lock:
+                backend.active -= 1
+
+    backend.generate = generate
+
+    def execute():
+        try:
+            results.append(manager.execute_next())
+        except Exception as exc:
+            errors.append(exc)
+
+    threads = [threading.Thread(target=execute) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    assert backend.entered_parallel.wait(timeout=3)
+    assert lifecycle.sleep_calls == 0
+    assert lifecycle.abort_calls == []
+
+    backend.release_generation.set()
+    for thread in threads:
+        thread.join(timeout=5)
+
+    assert all(not thread.is_alive() for thread in threads)
+    assert not errors
+    assert {item.request_id for item in results} == {first.request_id, second.request_id}
+    assert {item.status for item in results} == {
+        RequestStatus.FAILED,
+        RequestStatus.COMPLETED,
+    }
+    assert lifecycle.sleep_calls == 1
+    assert lifecycle.abort_calls == []
+    assert lifecycle.worker.is_asleep is True
+    assert manager._active_inference_count == 0
+    assert manager._active_inference_model is None
 
 
 def test_keyboard_interrupt_terminalizes_request_after_worker_cleanup():
