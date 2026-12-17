@@ -520,6 +520,70 @@ class ConversationDatabase:
         return json.dumps(normalized, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
     @staticmethod
+    def _serialize_tool_protocol(messages: list[dict[str, Any]] | None) -> str | None:
+        """Validate and serialize the native Tool-call exchange for one assistant answer."""
+        if messages is None:
+            return None
+        if not isinstance(messages, list) or len(messages) > 256:
+            raise ValueError("Tool protocol must be a bounded list of messages.")
+        normalized: list[dict[str, Any]] = []
+        for message in messages:
+            if not isinstance(message, dict) or message.get("role") not in {"assistant", "tool"}:
+                raise ValueError("Tool protocol messages must have assistant or tool roles.")
+            if message["role"] == "assistant":
+                calls = message.get("tool_calls")
+                if (
+                    message.get("content") is not None
+                    or not isinstance(calls, list)
+                    or len(calls) != 1
+                ):
+                    raise ValueError("Tool protocol assistant messages must contain one native call.")
+                call = calls[0]
+                function = call.get("function") if isinstance(call, dict) else None
+                if (
+                    not isinstance(call, dict)
+                    or call.get("type") != "function"
+                    or not isinstance(call.get("id"), str)
+                    or not call["id"]
+                    or not isinstance(function, dict)
+                    or not isinstance(function.get("name"), str)
+                    or not function["name"]
+                    or not isinstance(function.get("arguments"), str)
+                ):
+                    raise ValueError("Tool protocol assistant call is invalid.")
+                normalized.append({
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [{
+                        "id": call["id"],
+                        "type": "function",
+                        "function": {
+                            "name": function["name"],
+                            "arguments": function["arguments"],
+                        },
+                    }],
+                })
+            else:
+                if (
+                    not isinstance(message.get("tool_call_id"), str)
+                    or not message["tool_call_id"]
+                    or not isinstance(message.get("content"), str)
+                    or not message["content"]
+                ):
+                    raise ValueError("Tool protocol result messages are invalid.")
+                normalized.append({
+                    "role": "tool",
+                    "tool_call_id": message["tool_call_id"],
+                    "content": message["content"],
+                })
+        encoded = json.dumps(
+            normalized, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+        )
+        if len(encoded.encode("utf-8")) > 1024 * 1024:
+            raise ValueError("Tool protocol exceeds the 1 MiB storage limit.")
+        return encoded
+
+    @staticmethod
     def _attachment_references(content: Any, attachment_id: str) -> list[dict[str, Any]]:
         found: list[dict[str, Any]] = []
 
@@ -601,6 +665,11 @@ class ConversationDatabase:
             "retry_context": (
                 json.loads(row["retry_context_json"])
                 if "retry_context_json" in row.keys() and row["retry_context_json"] is not None
+                else None
+            ),
+            "tool_protocol": (
+                json.loads(row["tool_protocol_json"])
+                if "tool_protocol_json" in row.keys() and row["tool_protocol_json"] is not None
                 else None
             ),
         }
@@ -776,6 +845,7 @@ class ConversationDatabase:
         generation_options: dict[str, Any] | None = None,
         generation_metadata: dict[str, Any] | None = None,
         retry_context: dict[str, Any] | None = None,
+        tool_protocol: list[dict[str, Any]] | None = None,
         insert_after_request_id: str | int | None = None,
     ) -> dict[str, Any]:
         if not isinstance(role, str) or role not in self.MESSAGE_ROLES:
@@ -784,6 +854,9 @@ class ConversationDatabase:
         generation_options_json = self._serialize_generation_options(generation_options)
         generation_metadata_json = self._serialize_generation_metadata(generation_metadata)
         retry_context_json = self._serialize_retry_context(retry_context)
+        tool_protocol_json = self._serialize_tool_protocol(tool_protocol)
+        if tool_protocol_json is not None and role != "assistant":
+            raise ValueError("Tool protocol may be stored only on assistant messages.")
         if generation_options_json is not None and role != "user":
             raise ValueError("Generation options may be stored only on user messages.")
         if generation_metadata_json is not None and role != "assistant":
@@ -891,6 +964,24 @@ class ConversationDatabase:
                         existing = connection.execute(
                             "SELECT * FROM messages WHERE id = ?", (existing["id"],)
                         ).fetchone()
+                    existing_protocol = existing["tool_protocol_json"]
+                    if (
+                        existing_protocol is not None
+                        and tool_protocol_json is not None
+                        and existing_protocol != tool_protocol_json
+                    ):
+                        connection.rollback()
+                        raise ValueError(
+                            "Client message ID was already used with different Tool protocol."
+                        )
+                    if existing_protocol is None and tool_protocol_json is not None:
+                        connection.execute(
+                            "UPDATE messages SET tool_protocol_json = ? WHERE id = ?",
+                            (tool_protocol_json, existing["id"]),
+                        )
+                        existing = connection.execute(
+                            "SELECT * FROM messages WHERE id = ?", (existing["id"],)
+                        ).fetchone()
                     connection.commit()
                     return self._message(existing)
 
@@ -988,8 +1079,8 @@ class ConversationDatabase:
                 INSERT INTO messages(
                     id, conversation_id, position, role, content_json,
                     created_at, request_id, client_message_id, generation_options_json,
-                    generation_metadata_json, retry_context_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    generation_metadata_json, retry_context_json, tool_protocol_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     message_id,
@@ -1003,6 +1094,7 @@ class ConversationDatabase:
                     generation_options_json,
                     generation_metadata_json,
                     retry_context_json,
+                    tool_protocol_json,
                 ),
             )
             connection.execute(
@@ -1024,6 +1116,7 @@ class ConversationDatabase:
         request_id: str | int,
         client_message_id: str | None = None,
         generation_metadata: dict[str, Any] | None = None,
+        tool_protocol: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Insert a request outcome directly after its originating user turn."""
         return self.append_message(
@@ -1033,6 +1126,7 @@ class ConversationDatabase:
             request_id=request_id,
             client_message_id=client_message_id or f"assistant-request-{request_id}",
             generation_metadata=generation_metadata,
+            tool_protocol=tool_protocol,
             insert_after_request_id=request_id,
         )
 
@@ -1753,7 +1847,12 @@ class ConversationDatabase:
                     [user_message, assistant_message], 2
                 )
                 if eligible_pair:
-                    result.extend(eligible_pair)
+                    assistant = eligible_pair[-1]
+                    protocol = assistant.get("tool_protocol")
+                    result.append(eligible_pair[0])
+                    if isinstance(protocol, list):
+                        result.extend(protocol)
+                    result.append(assistant)
                     break
         return result
 
