@@ -1,6 +1,6 @@
 # P6 Section E: Live-model acceptance test plan
 
-**Status:** Revised Phase 5 executed (Turn 1 PASS; Turn 2 FAIL on model Tool selection); Phase 6 is next. Turn 2's persisted Tool protocol was reconstructed correctly in the inference context. CPU-only session policy is active in the current API process; reapply and verify it if the API restarts.
+**Status:** Revised Phase 6 executed (FAIL overall: two calls and results were correlated, but the final assistant summary misreported the second result); Phase 7 is next. Phases 5–6 evidence is recorded in the results file. CPU-only session policy is active in the current API process; reapply and verify it if the API restarts.
 **Branch:** `vmm-sleep-wake`  
 **Architecture reference:** `docs/P6_ARCHITECTURE_ADDENDUM_TEMP.md` Section E  
 **Results record:** `docs/P6_SECTION_E_LIVE_TEST_RESULTS_TEMP.md`  
