@@ -302,3 +302,115 @@ def test_demo_dispatch_uses_installed_runtime_without_saved_chat_or_approval():
         "tool_event_id": None,
     }]
 
+
+
+def test_paused_real_model_continuation_carries_awake_lease_ownership():
+    class Continuations:
+        def __init__(self):
+            self.snapshot = None
+
+        def create(self, conversation_id, snapshot):
+            assert conversation_id == "chat-123"
+            self.snapshot = snapshot
+            return "opaque-continuation-handle"
+
+        def _clock(self):
+            return 100.0
+
+        def discard(self, _handle):
+            return None
+
+    api = _api()
+    api._chat_continuations = Continuations()
+    api._chat_continuation_bindings_lock = RLock()
+    api._chat_continuation_bindings = {}
+    api._queued_tool_catalogs = {}
+    api._bind_chat_continuation = BetterVRAMdAPI._bind_chat_continuation.__get__(
+        api, BetterVRAMdAPI
+    )
+    api.dispatch_model_tool_calls = lambda _request_id, calls: [{
+        "tool_call_id": calls[0].id,
+        "status": "awaiting_approval",
+        "tool_event_id": "event-123",
+        "approval_request": {"request_id": "approval-123"},
+    }]
+    api._build_chat_tool_catalog = lambda _conversation_id: _Catalog("fresh_tool")
+
+    result = InferenceResult(text="", tool_calls=(_call(),))
+    _result, _rounds, status, _usage, _elapsed = api._run_chat_tool_loop(
+        result=result,
+        messages=[{"role": "user", "content": "Use the Tool."}],
+        model_name="real-model",
+        options={},
+        priority=0,
+        conversation_context={
+            "conversation_id": "chat-123",
+            "base_message_count": 1,
+        },
+        on_request_started=lambda _request_id: None,
+        get_request_id=lambda: 81,
+        on_event=lambda *_args: None,
+        on_progress=lambda *_args: None,
+        is_disconnected=lambda: False,
+        write_keepalive=lambda: True,
+        write_submitted=lambda _request_id: True,
+    )
+
+    assert status == "awaiting_approval"
+    assert api._chat_continuations.snapshot["model_turn_lease"] is True
+    assert api._chat_continuation_bindings[("approval-123", "event-123")][1] == (
+        "opaque-continuation-handle"
+    )
+
+
+def test_paused_demo_continuation_does_not_claim_a_model_lease():
+    class Continuations:
+        def __init__(self):
+            self.snapshot = None
+
+        def create(self, conversation_id, snapshot):
+            self.snapshot = snapshot
+            return "opaque-demo-continuation"
+
+        def _clock(self):
+            return 100.0
+
+        def discard(self, _handle):
+            return None
+
+    api = _api()
+    api._chat_continuations = Continuations()
+    api._chat_continuation_bindings_lock = RLock()
+    api._chat_continuation_bindings = {}
+    api._bind_chat_continuation = BetterVRAMdAPI._bind_chat_continuation.__get__(
+        api, BetterVRAMdAPI
+    )
+    api.dispatch_model_tool_calls = lambda _request_id, calls: [{
+        "tool_call_id": calls[0].id,
+        "status": "awaiting_approval",
+        "tool_event_id": "event-demo",
+        "approval_request": {"request_id": "approval-demo"},
+    }]
+    api._build_chat_tool_catalog = lambda _conversation_id: _Catalog("fresh_tool")
+
+    _result, _rounds, status, _usage, _elapsed = api._run_chat_tool_loop(
+        result=InferenceResult(text="", tool_calls=(_call(),)),
+        messages=[{"role": "user", "content": "Use the Tool."}],
+        model_name="bettervramd-demo",
+        options={},
+        priority=0,
+        conversation_context={
+            "conversation_id": "chat-123",
+            "base_message_count": 1,
+        },
+        on_request_started=lambda _request_id: None,
+        get_request_id=lambda: 81,
+        on_event=lambda *_args: None,
+        on_progress=lambda *_args: None,
+        is_disconnected=lambda: False,
+        write_keepalive=lambda: True,
+        write_submitted=lambda _request_id: True,
+    )
+
+    assert status == "awaiting_approval"
+    assert api._chat_continuations.snapshot["model_turn_lease"] is False
