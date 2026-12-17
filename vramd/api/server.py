@@ -2468,7 +2468,7 @@ class BetterVRAMdAPI:
                 (request_id, tool_event_id), None
             )
         if entry is not None:
-            self._chat_continuations.discard(entry[1])
+            self._chat_continuations.discard(entry)
 
     def _read_api_token(self) -> str | None:
         if not self.config.api_authentication:
