@@ -1,7 +1,7 @@
 # P6 Section E: Live-model acceptance results
 
-**Status:** Revised Phase 8 executed (PASS: CLI and WebUI both route through Manager/Scheduler/Worker-owned inference; standalone CLI uses its own process-scoped Manager/Worker and cleans it up). Phase 5 and Phase 6 remain overall FAIL for their respective Tool-selection/reporting criteria; Phase 7 Scheduler/Sleep criteria passed with response-quality observations. Earlier pre-reset Phase 2+ entries remain historical observations under the superseded plan and do not count as results for the revised sequence.
-**Current next phase:** Phase 9, restore/reload and historical Tool activity.
+**Status:** Revised Phase 9 executed (PASS: historical Tool events and assistant messages restored once, terminal cards remained display-only, and no Tool re-executed). Phase 5 and Phase 6 remain overall FAIL for their respective Tool-selection/reporting criteria; Phase 7 Scheduler/Sleep and Phase 8 CLI lifecycle criteria passed with response-quality/process-isolation observations. Earlier pre-reset Phase 2+ entries remain historical observations under the superseded plan and do not count as results for the revised sequence.
+**Current next phase:** Phase 10, final cleanup and acceptance review.
 **Plan:** docs/P6_SECTION_E_LIVE_TEST_PLAN_TEMP.md
 **Branch:** vmm-sleep-wake
 **Rule:** This file records observed results only. Do not copy expected outcomes here as if they occurred.
@@ -62,8 +62,8 @@ At the time of the reset, no revised phase was marked passed. Subsequent revised
 | 5. Repeated Tool use across separate turns in the same conversation | FAIL overall; Turn 1 PASS, Turn 2 wrong Tool selected | Turn 2's full first-turn assistant Tool-call/result protocol was reconstructed correctly in order; Qwen selected controlled_failure instead of the requested Echo action. Full evidence below. |
 | 6. Multiple Tool calls in one logical turn | FAIL overall; execution/correlation PASS, final answer inaccurate | Two native calls executed in sequence in one turn; both Tool results persisted against the correct IDs. The final assistant answer incorrectly attributed the Echo message to the controlled-failure result. |
 | 7. Queue continuation and Sleep ordering | PASS for sequencing/Sleep; response accuracy defects | Clean no-Tool WebUI turn completed then slept. Two API requests ran sequentially on the same Worker without Sleep between them; Worker slept after the final request. Model outputs did not honor the exact-identifier prompts. |
-| 8. WebUI and CLI Worker-turn parity | NOT RUN under revised plan | — |
-| 9. Restore/reload and historical Tool activity | NOT RUN under revised plan | — |
+| 8. WebUI and CLI Worker-turn parity | PASS with process-isolation note | Both entry points use Manager/Scheduler/Worker lifecycle; standalone CLI creates and stops its own Manager/Worker. |
+| 9. Restore/reload and historical Tool activity | PASS | Phase 5 and Phase 6 conversations restored; each visible assistant message and terminal Tool card appeared once; no approval controls or re-execution. |
 | 10. Final cleanup and acceptance review | NOT RUN under revised plan | — |
 
 The historical Phase 2–9 sections below are retained as an audit trail. Their numbering and stop decisions refer to the superseded plan revision. They must not be interpreted as execution of revised Phases 2–10. Current revised-phase results are appended under clearly marked headings at the end of this file, with exact request/conversation/turn/event IDs and correlated logs.
@@ -260,8 +260,9 @@ Add new issues in order. Do not collapse distinct symptoms into one issue withou
 | Queued follow-up without unnecessary Sleep | PASS for Scheduler ordering; response accuracy failed | Revised Phase 7B: request 7502 completed before 7503 started; same Worker stayed awake between them and slept after 7503. Both generated responses were malformed/repetitive rather than the requested identifiers. |
 | Sleep after final answer | PASS with deferred Tool-turn Manager warning | Revised Phases 3–7: Worker logged Sleep after final completion and API reported sleeping. The Manager warning recurred after the denied Tool call in Phase 7A, but not after clean no-Tool or queue completion. |
 | WebUI/CLI Worker-turn parity | PASS with process-isolation note | Revised Phase 8: CLI run uses the same Manager/Scheduler/Worker lifecycle implementation, but starts a separate Manager/Worker process and stops it after the one-shot run; API Worker remains sleeping. |
+| Restore/reload and historical Tool activity | PASS | Revised Phase 9: Phase 5 and Phase 6 conversations restored with one visible copy of each message/card, terminal statuses, no approval controls, and no re-execution. |
 | Targeted automated boundary coverage reviewed | NOT RUN | Separate review |
-| Complete real-model end-to-end acceptance | NOT COMPLETE | Revised Phase 5 overall failed; Phases 6–9 remain unrun |
+| Complete real-model end-to-end acceptance | NOT COMPLETE | Revised Phase 5 and Phase 6 overall failed; Phase 10 final review remains pending. |
 
 ## Handover notes
 
@@ -1052,3 +1053,44 @@ This later entry supersedes the earlier Phase 2 disposition immediately above, w
 - **Response exactness: OBSERVATION.** CLI output included the requested identifier but added unrelated generic text.
 - **Phase 8 overall: PASS for the lifecycle parity criterion.**
 - **Phase 9 is next:** reload the browser and verify historical Tool activity remains attached to its originating assistant attempt, terminal cards stay display-only, and no Tool re-executes. Global Tool availability is currently disabled after Phase 7's clean plain-text tests; Phase 9 requires no live Tool execution. Re-enable it only if a later phase explicitly needs live Tools. The session-only API gpu_offload=off remains active.
+
+
+## Revised Phase 9: restore/reload and historical Tool activity (2026-12-17)
+
+### Browser reload and Phase 5 conversation
+
+- Chrome Headless 158.0.8127.91 was launched with a fresh browser profile and loaded the WebUI at http://127.0.0.1:8765/.
+- Restored the saved Phase 5 conversation: 1af7d621fd864b2da20f628696f4a720, "Section E Phase 5 | Qwen Instruct | Repeated Tool Turns".
+- The visible active conversation contained exactly four messages: user 3502c8a4ec784977801348caab2b5559, assistant final c52699e3114045f5b5ae8f5fb2c69320, user bd4d1120f7b8438d84df8281a97c9303, and assistant final 09164ab611134eec82212392cad3c358. Each appeared once in the active chat.
+- Exactly two visible historical Tool cards appeared:
+  - Event e0ca265a9d5d4aa9a7f55084afebdad9, request 1655046550847497, action echo, status completed.
+  - Event 1bdb52ee1e744fdea90e8b97c8e67a6e, request 1655046550847498, action controlled_failure, status cancelled.
+- Both cards retained their own request IDs and terminal statuses. No visible approval controls or pending approval state appeared.
+- The page DOM also contains a hidden history-preview copy of these messages/cards while a conversation is selected. Visibility checks confirmed that the preview copy is hidden; the active chat contains exactly one visible copy of each message and event. This is not a duplicate visible render.
+
+### Browser reload and Phase 6 conversation
+
+- Restored the saved Phase 6 conversation: e66ae039cb7841b986b10ed04d9db907, "Section E Phase 6 | Qwen Instruct | Multiple Tool Calls".
+- The visible active conversation contained exactly one user message (672d04a6f44c4f6fbb50ac5e292a0951) and one assistant final message (2d96c925c3de42e6a7c989c2eda09e05).
+- Exactly two visible historical Tool cards appeared, both associated with request 1655046550847499:
+  - Event 766575ccaf6f4e4fa940656b82f5e4ac, action echo, status completed.
+  - Event a09282f8985b4418871d506c2684cff7, action controlled_failure, status failed.
+- Both event cards showed their own terminal status. No visible approval controls or pending approval state appeared.
+
+### Persistence and no-re-execution checks
+
+- API conversation records matched the restored WebUI content. Phase 5 still contained four messages and two Tool events; Phase 6 still contained two messages and two Tool events. Tool protocol entries remained attached to their originating assistant messages.
+- Both Phase 5 requests (1655046550847497 and 1655046550847498) remained completed with worker_turn_completed=true. Phase 6 request 1655046550847499 remained completed with worker_turn_completed=true.
+- After both restores, API queue remained empty (zero running, zero queued); request history counts did not change; no new Tool-event IDs or request IDs appeared; terminal event states and updated_at values remained unchanged. No Tool action was re-executed.
+- Global mock-test-tool availability had been disabled for Phase 7 plain-text testing and was restored to global_enabled=true after the history checks. The fixture remained installed and was not stopped or uninstalled.
+- Chrome Headless was closed after evidence capture.
+- API PID 2651 remained healthy. Qwen Instruct Worker PID 5834 remained retained and sleeping with gpu_layers=0 and gpu_policy="off". Queue remained empty. No source code or runtime behavior was changed.
+
+### Revised Phase 9 disposition
+
+- **Phase 5 history restoration: PASS.** Both user/assistant turn pairs and their completed/cancelled Tool events restored once in the active chat.
+- **Phase 6 history restoration: PASS.** The one assistant attempt and its completed/failed Tool events restored once in the active chat.
+- **Terminal-state rendering: PASS.** Historical cards displayed Completed, Cancelled, or Failed as persisted; no approval controls were exposed for terminal events.
+- **No re-execution: PASS.** Request/event IDs and terminal states remained unchanged; queue stayed empty.
+- **Phase 9 overall: PASS.**
+- **Phase 10 is next:** final state capture, cleanup of campaign-owned resources only, and acceptance review. The mock fixture was already present before this campaign and must remain installed/running; do not stop or uninstall it. Global Tool availability has been restored to true. The session-only API gpu_offload=off remains active.
