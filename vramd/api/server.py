@@ -2922,15 +2922,20 @@ class BetterVRAMdAPI:
                 for item in protocol_messages
             ]
         )
+        structured_message_snapshot = tuple(
+            [
+                {"role": role, "content": content}
+                for role, content in system_messages + prepared_messages
+            ]
+            + protocol_messages
+        )
+        # Native Worker turns consume structured_messages even when this is
+        # the first model round and there is no prior Tool-protocol tail. Keep
+        # the structured snapshot that Scheduler.submit created for them.
         request.structured_messages = (
-            tuple(
-                [
-                    {"role": role, "content": content}
-                    for role, content in system_messages + prepared_messages
-                ]
-                + protocol_messages
-            )
-            if protocol_messages else None
+            structured_message_snapshot
+            if protocol_messages or getattr(request, "structured_messages", None) is not None
+            else None
         )
 
     def _run_queued_stream(

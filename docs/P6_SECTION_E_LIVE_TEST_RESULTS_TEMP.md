@@ -1,6 +1,6 @@
 # P6 Section E: Live-model acceptance results
 
-**Status:** In progress. Phase 0 complete; Phase 1 inconclusive; Phase 2 failed its native-call prerequisite. Phases 3–9 blocked by the Phase 2 stop condition.  
+**Status:** In progress. Phase 0 complete; Phase 1 inconclusive; Phase 2 has a later successful Qwen Instruct native-call observation after a local message-handoff fix, while Qwen Coder remains failed. The Phase 3 WebUI acceptance scenario has not been completed. Phases 4–5 remain blocked pending Phase 3; Phases 6–9 are not run.
 **Plan:** `docs/P6_SECTION_E_LIVE_TEST_PLAN_TEMP.md`  
 **Branch:** `vmm-sleep-wake`  
 **Rule:** This file records observed results only. Do not copy expected outcomes here as if they occurred.
@@ -61,7 +61,7 @@
 
 ### Phase 2. Real-model Tool-call selection and native formatting
 
-**Overall status: FAIL.** Neither model produced a native structured Tool call on the explicit prompt. Per the plan's stop rule, do not proceed to approval/continuation phases until this boundary is understood.
+**Initial baseline status: FAIL.** Neither model produced a native structured Tool call on the initial explicit prompt attempts. A later follow-up, after a separate local message-handoff fix, produced one genuine native call from Qwen Instruct. Qwen Coder's earlier JSON-as-text failure remains unresolved. The later observation is recorded separately below and does not retroactively change the initial attempts.
 
 #### Qwen Instruct
 
@@ -109,24 +109,24 @@
 
 ### Phase 3. Real-model Allow and same-turn continuation
 
-- Status: BLOCKED. No native Tool call was produced in Phase 2, so there was no legitimate approval request to allow.
-- Model/prompt/approval/Worker/Tool result/final answer/IDs/logs: NOT RUN.
+- Status: NOT RUN as the planned WebUI acceptance scenario. A separate API-stream diagnostic produced a pending approval request after the Phase 2 follow-up, but it was not submitted through the browser-owned WebUI stream. No approval decision was made and no same-turn continuation was verified. See the follow-up record below.
+- Model/prompt/approval/Worker/Tool result/final answer/IDs/logs for the planned WebUI scenario: NOT RUN.
 
 ### Phase 4. Real-model Deny and Tool-failure continuation
 
 #### Scenario A: Deny
 
-- Status: BLOCKED. No native Tool call or approval request was produced.
+- Status: BLOCKED pending completion of Phase 3.
 - Model/prompt/approval/denial result/continuation/final answer/IDs/logs: NOT RUN.
 
 #### Scenario B: Controlled Tool failure
 
-- Status: BLOCKED. No native Tool call was produced; the fixture's controlled-failure action was not invoked.
+- Status: BLOCKED pending completion of Phase 3; the fixture's controlled-failure action was not invoked.
 - Model/prompt/approval/failure result/continuation/final answer/IDs/logs: NOT RUN.
 
 ### Phase 5. Multiple Tool calls in one logical turn
 
-- Status: BLOCKED. No native Tool call was produced.
+- Status: BLOCKED pending completion of the preceding Tool continuation phases.
 - Calls/results/correlation IDs/continuation/final answer/logs: NOT RUN.
 
 ### Phase 6. Queue continuation and Sleep ordering
@@ -160,7 +160,7 @@
 
 | ID | Phase | Model | Observed symptom | Evidence | Suspected boundary | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| E-001 | 2 | Qwen Instruct | Generic response to natural prompt; asks user to supply Tool name/parameters on explicit prompt | Conversations `3e58635126ae4e599e359fac7910a45a`, `c9e26b6146664bb6a49d4908dd465037`; request IDs `3831071572492288`, `3831071572492289` | Tool catalog delivery, prompt construction, model template/backend tool support | Open |
+| E-001 | 2 | Qwen Instruct | Initial attempts lacked native calls; later native call succeeded after structured-message handoff fix | Initial conversations and requests above; follow-up request `3652905088319488`, event `1bb4bdc0242749a0b00d9f93b2911ae4` | Structured-message handoff from API to Worker | Locally resolved; focused regression test passed; committed in this update |
 | E-002 | 2 | Qwen Coder | Emits fabricated JSON-like Tool descriptions as ordinary text, not native Tool calls | Conversations `2ab96f81f23d4dbc8d94f9b1ac11d781`, `bb1320d1efda4c2b8467729b92a51213`; request IDs `3831071572492291`, `3831071572492290` | Chat template/native Tool-call formatting and Tool catalog delivery | Open |
 | E-003 | 1 | Mock Test Tool | Plugin host reported exit code -9 shortly after a successful start response | Full `strace` showed the HTTP handler thread exiting immediately before Bubblewrap received its configured `PR_SET_PDEATHSIG` signal; libseccomp loaded and initialize RPC succeeded | Bubblewrap creator-thread lifetime was incorrectly tied to one HTTP request | Resolved in code; live persistence and graceful stop passed |
 
@@ -171,25 +171,25 @@ Add new issues in order. Do not collapse distinct symptoms into one issue withou
 | Criterion | Result | Evidence / phase |
 | --- | --- | --- |
 | Normal text final answer then empty-queue Sleep | NOT RUN | 6A |
-| Allow and same-turn continuation | BLOCKED | 3, prerequisite native call absent |
-| Deny and same-turn continuation | BLOCKED | 4A, prerequisite native call absent |
-| Tool failure and same-turn continuation | BLOCKED | 4B, prerequisite native call absent |
-| Multiple Tool calls in one turn | BLOCKED | 5, prerequisite native call absent |
-| Worker stays active during approval | BLOCKED | 3–4A, no approval occurred |
+| Allow and same-turn continuation | NOT RUN | 3, API-stream diagnostic is not the planned WebUI scenario |
+| Deny and same-turn continuation | BLOCKED | 4A, pending Phase 3 |
+| Tool failure and same-turn continuation | BLOCKED | 4B, pending Phase 3 |
+| Multiple Tool calls in one turn | BLOCKED | 5, pending preceding continuation phases |
+| Worker stays active during approval | NOT VERIFIED | 3–4A, approval was pending but no decision/continuation was completed |
 | No duplicate/premature assistant completion | BLOCKED | 3–5, no Tool continuation occurred |
 | Queued follow-up without unnecessary Sleep | NOT RUN | 6B |
 | Sleep after final answer | NOT RUN | 6A |
 | WebUI/CLI Worker-turn parity | NOT RUN | 7 |
 | Targeted automated boundary coverage reviewed | NOT RUN | Separate review |
-| Complete real-model end-to-end acceptance | BLOCKED | Phase 2 stop condition |
+| Complete real-model end-to-end acceptance | NOT COMPLETE | Phase 2 native call now observed for Instruct; remaining phases not accepted |
 
 ## Handover notes
 
-- Last completed phase: Phase 2 baseline attempts; stop condition reached.
-- Next phase: Analysis only. Do not continue into approval/continuation tests until the native-call boundary is understood.
-- Current application/model state: API remains running at `127.0.0.1:8765` (PID 10239). Both Qwen Instruct and Qwen Coder workers are retained and report `sleeping`; the status `active_model` field still names Qwen Coder. Queue is empty, with 4 completed and 0 failed requests. GPU reports 123 MiB used / 3885 MiB free. Mock fixture remains installed; its host process reported exit code -9 after starts.
-- Any local uncommitted changes: Pre-existing `config/default.toml` modifications remain untouched.
-- Exact next action: Inspect the generated Tool catalog definitions, the exact prompt/messages passed to llama.cpp, each model's chat template/metadata and raw structured response. Separately investigate the fixture host exit code -9. Do not change model templates, settings, runtime code or configuration during this evidence review.
+- Last completed planned phase: Phase 0. Phase 1 remains inconclusive. Phase 2 has initial failed attempts plus a later successful native-call observation for Qwen Instruct after the local message-handoff fix.
+- Next planned phase: Phase 3, using the WebUI scenario exactly as written in the plan. The API-stream diagnostic below is not a substitute and did not complete Phase 3.
+- Historical state at the earlier Phase 2 snapshot: API PID 10239; both Qwen workers reported sleeping; queue empty with 4 completed and 0 failed requests; GPU reported 123 MiB used / 3885 MiB free. This snapshot predates the later Bubblewrap repair and native-call diagnostic and is not a statement of current runtime state.
+- Local diagnostic configuration: `config/default.toml` retains local changes (`debug = true`, `plugins.runtime_enabled = true`); these remain separate from implementation commits.
+- Superseded next-action note: the fixture exit cause was subsequently traced and fixed as documented below. The current handover at the end of this file governs the next action.
 
 
 ## Follow-up: diagnostic implementation and application shutdown
@@ -209,3 +209,51 @@ Add new issues in order. Do not collapse distinct symptoms into one issue withou
 - Live validation after API restart: fixture start returned `running`; after the helper and HTTP handler completed and a further 6-second wait, runtime still reported `running` with PID 14891. Explicit `/stop` returned `stopped`, exit code 0, and no plugin processes remained.
 - Focused validation: 70 tests passed across Linux launcher, sandbox launcher, host, runtime service, mock runtime integration and process connection.
 - API is currently running as PID 14844. The fixture was deliberately stopped after validation. The model Tool-call campaign has not yet resumed; Phase 2 remains the next real-model test.
+
+
+## Follow-up: structured-message handoff recovery and interrupted native-call attempt
+
+This follow-up records work performed after the Bubblewrap lifetime repair. It does not change the ordered acceptance plan. The plan's rule 5 applies: the message-handoff defect was handled as a separate implementation change rather than silently changing the baseline test procedure.
+
+### Local implementation recovered from the working tree
+
+- vramd/api/server.py had an uncommitted change in _prepare_queued_conversation_context(). The old code set request.structured_messages = None whenever there was no previous Tool-protocol tail. That discarded the structured user/system message snapshot supplied for a first native Worker turn.
+- The recovered change now rebuilds the structured snapshot from the refreshed conversation context and retains it when the request already carries structured_messages, even if protocol_messages is empty.
+- tests/test_api_server.py adds coverage to test_queued_conversation_context_is_refreshed_from_database_before_execution, asserting that the refreshed system/user/assistant/user sequence is also preserved in request.structured_messages.
+- The focused API-server test for this behavior passed: 1 passed, 202 deselected.
+- A separate focused tests/test_conversation_api.py -k queued_context run passed: 2 passed, 267 deselected.
+- An exploratory combined selection of 48 API/conversation tests showed a failure in tests/test_api_server.py; its complete failure detail was not preserved in the available terminal-history excerpt. Do not treat that run as green or infer its cause. No broader suite result is claimed here.
+- The implementation and regression test were recovered from the local working tree and are recorded in the implementation commit associated with this results update. They are separate from the local configuration toggles described below.
+
+### Qwen Instruct native-call observation
+
+- A later diagnostic request used Qwen Instruct registry entry qwen2.5-0.5b-instruct-q4_k_m.
+- Exact prompt: Use the tool provided and echo a random message. You must call the available Echo test input tool, not answer in text. Set its message argument to "section-e-explicit-03". After the tool returns, tell me the exact message it echoed.
+- Request ID: 3652905088319488.
+- Conversation ID: a47bf293fa6341fba32198dac5a15d94.
+- Worker turn ID: turn-5O-mQA_5cOKoVsaZADTU0CFb.
+- A genuine structured native call was observed for Echo test input with message = "section-e-explicit-03" and label = "random". This was not JSON printed as assistant text.
+- Durable Tool-event ID: 1bb4bdc0242749a0b00d9f93b2911ae4.
+- The API request snapshot showed the two registered fixture Tools in its tools catalog and native_model_turn = true.
+- The resulting approval was pending. No Allow/Deny decision was made. No Tool execution or model continuation was verified.
+- This diagnostic was submitted through the streaming API rather than the browser-owned WebUI stream required by Phase 3. The browser therefore did not receive the live approval event. It is evidence that the structured native-call boundary worked for this Instruct attempt, but it is not a Phase 3 pass and must not be counted as one.
+- The user subsequently reported that the PC froze/crashed during this activity. Record this as a user-reported environment interruption; the available evidence does not establish a specific technical cause. Stop live execution until the user confirms the machine is recovered.
+
+### Fixture and approval state at interruption
+
+- The mock fixture had previously passed the dedicated Bubblewrap lifetime validation: it remained running after the HTTP handler completed, and explicit stop returned exit code 0. The fixture was stopped after that validation.
+- During the later model diagnostic, the pending Echo approval was not resolved. Do not assume it was approved or executed.
+- Current post-crash API, Worker, fixture, GPU, and approval state has not been verified. The older process IDs and state recorded above the follow-up are historical and must not be treated as current.
+
+### Local configuration changes preserved separately
+
+- config/default.toml remains locally modified with debug = true and plugins.runtime_enabled = true.
+- These are local diagnostic settings, not part of the structured-message implementation. Keep them separate from the implementation commit and do not silently revert or commit them as defaults.
+
+### Updated handover
+
+- The Bubblewrap creator-thread lifetime repair is committed at edc7b418 and its live fixture persistence/stop validation is already recorded above.
+- The structured-message handoff fix and its regression test were recovered from the local working tree. The focused API-server regression test and two focused conversation API tests passed; the exploratory 48-test selection had an unresolved failure as recorded above.
+- Phase 2 now has one observed native structured call from Qwen Instruct. Qwen Coder's JSON-as-text behavior remains unresolved.
+- Phase 3 has not passed. Resume with the exact Phase 3 WebUI scenario only after the user confirms the PC/runtime is stable and the interrupted pending-approval state is understood. Do not replay the API-stream diagnostic or repeat completed baseline attempts.
+- The test plan file remains unchanged; this results file records the interruption and the new evidence.
