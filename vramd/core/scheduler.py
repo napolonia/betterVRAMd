@@ -531,8 +531,8 @@ class InferenceScheduler:
         """Select and dispatch the next queued request through its owner.
 
         Queue selection and the handoff are one Scheduler operation. The
-        dispatcher receives a request already claimed as RUNNING and is
-        responsible for delivering it to the model-owning Worker.
+        dispatcher receives a request already claimed as RUNNING and performs
+        the model-specific preparation and Worker handoff.
         """
         if not callable(dispatcher):
             raise TypeError("dispatcher must be callable.")
