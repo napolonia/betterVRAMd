@@ -7350,6 +7350,15 @@ class BetterVRAMdAPI:
             if status not in {"completed", "failed", "cancelled"}:
                 return
             result = getattr(request, "result", None)
+            # A structured Tool-call request is an intermediate step inside
+            # the logical assistant turn, not an assistant answer to persist.
+            # Persisting its empty text here creates a false incomplete message
+            # beside the final continuation response.
+            if (
+                getattr(result, "tool_calls", ())
+                or getattr(result, "finish_reason", None) == "tool_calls"
+            ):
+                return
             result_text = getattr(result, "text", "") if result is not None else ""
             reasoning_text = getattr(result, "reasoning_text", "") if result is not None else ""
             error = getattr(request, "error", None)
