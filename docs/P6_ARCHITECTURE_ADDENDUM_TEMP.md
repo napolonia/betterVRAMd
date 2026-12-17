@@ -216,8 +216,8 @@ Tick each item only when the implementation and its focused verification are com
 
 ### D. Restore Scheduler-owned queue and Sleep decisions
 
-- [ ] Ensure Manager submits messages to Scheduler rather than orchestrating individual inference rounds. Manager submission remains queue-only; Slice 81 routes the API queue consumer through the Scheduler dispatch entry point. Focused user validation passed: 29 Scheduler/Manager tests and 2 API queue-worker regression tests (31 total).
-- [ ] Ensure Scheduler selects the Worker for the target model and dispatches the message.
+- [x] Ensure Manager submits messages to Scheduler rather than orchestrating individual inference rounds. Manager submission remains queue-only; Slice 81 routes the API queue consumer through the Scheduler dispatch entry point. Focused user validation passed: 29 Scheduler/Manager tests and 2 API queue-worker regression tests (31 total).
+- [ ] Ensure Scheduler selects the Worker for the target model and dispatches the message. Slice 82 adds Scheduler-side Worker resolution and passes the selected Worker into native model-turn dispatch; focused validation is pending. Manager still owns model preparation and Wake coordination.
 - [ ] Provide Scheduler with an unambiguous logical-turn completion signal from Worker.
 - [ ] Do not report completion when inference merely yields a Tool call.
 - [ ] Do not report completion while approval is pending or a Tool is executing.
@@ -290,3 +290,8 @@ The Scheduler now exposes `dispatch_next()`: it claims the next request under it
 This establishes the Scheduler-owned request-selection/dispatch handoff and removes the API queue consumer's direct call to `Manager.execute_next()`. It does **not** yet complete Scheduler-to-Worker ownership: Manager still performs model preparation and resolves the model-owned Worker before invoking the Worker turn. The Scheduler also does not yet receive a direct Worker completion signal or own the post-completion dispatch/Sleep lifecycle. Those remain open in Section D.
 
 Focused coverage added for the Scheduler dispatch callback and Manager's pre-claimed execution path. User validation passed 29 Scheduler/Manager tests and 2 API queue-worker regression tests (31 total). The API compatibility fallback retains the legacy `execute_next()` callback signature. See `docs/P6_IMPLEMENTATION_SLICE_81_TEMP.md`.
+
+
+## Slice 82 implementation note: Scheduler-selected Worker
+
+Scheduler dispatch can now resolve the Worker associated with the selected request's model and pass that Worker alongside the claimed request to the execution callback. Lifecycle exposes the model-owned Worker lookup, Manager supplies it to Scheduler, and native model-turn dispatch uses the selected Worker rather than performing its own lookup. If the callback declines the handoff or raises before terminalizing the request, Scheduler returns the claim to QUEUED. Manager still performs model preparation and Wake coordination; direct Worker completion notification and Scheduler-owned post-completion queue/Sleep orchestration remain unfinished. Focused validation is pending. See `docs/P6_IMPLEMENTATION_SLICE_82_TEMP.md`.
