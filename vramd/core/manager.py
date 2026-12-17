@@ -1928,6 +1928,14 @@ class VRAMdManager:
                 final_reasoning = final_message.get("reasoning_content", "")
                 if not isinstance(final_reasoning, str):
                     final_reasoning = ""
+                # The Worker response is the terminal signal for the complete
+                # logical turn. Intermediate Tool-call events never reach this
+                # point because the Worker remains inside run_model_turn.
+                self.scheduler.report_worker_turn_completed(
+                    request.request_id,
+                    turn_id,
+                    native_response,
+                )
                 result = InferenceResult(
                     text=partial_text or final_text,
                     reasoning_text=partial_reasoning or final_reasoning,
