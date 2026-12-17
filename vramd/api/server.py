@@ -1570,6 +1570,162 @@ class BetterVRAMdAPI:
                 resolved["continuation_handle"] = continuation_handle
         return resolved
 
+    def _handle_native_worker_tool_call(
+        self,
+        request_id: int,
+        event: dict[str, Any],
+        on_event: Any,
+    ) -> None:
+        """Dispatch one Worker Tool request and relay its outcome to that live turn.
+
+        This runs in the queued stream-consumer thread, never in the Worker IPC
+        reader callback. The Worker remains the owner of inference continuation.
+        """
+        if isinstance(request_id, bool) or not isinstance(request_id, int) or request_id < 1:
+            raise ValueError("Native Tool event has no valid originating request.")
+        if not isinstance(event, dict) or event.get("type") != "tool_call":
+            raise ValueError("Native Worker event is not a Tool call.")
+        turn_id = event.get("turn_id")
+        tool_call_id = event.get("tool_call_id")
+        name = event.get("name")
+        arguments = event.get("arguments")
+        if (
+            not isinstance(turn_id, str) or not turn_id
+            or not isinstance(tool_call_id, str) or not tool_call_id
+            or not isinstance(name, str) or not name
+            or not isinstance(arguments, dict)
+        ):
+            raise ValueError("Native Worker Tool call is malformed.")
+
+        call = InferenceToolCall(
+            id=tool_call_id,
+            name=name,
+            arguments=arguments,
+        )
+        try:
+            outcomes = self.dispatch_model_tool_calls(request_id, [call])
+            outcome = next(
+                (
+                    item for item in outcomes
+                    if isinstance(item, dict) and item.get("tool_call_id") == tool_call_id
+                ),
+                None,
+            )
+            if outcome is None:
+                outcome = {
+                    "tool_call_id": tool_call_id,
+                    "status": "failed",
+                    "error": {
+                        "code": "tool_outcome_missing",
+                        "message": "Toolbox did not return an outcome for this Tool call.",
+                    },
+                }
+        except Exception as exc:
+            logger.exception(
+                "Native Worker Tool dispatch failed for request %s, call %s",
+                request_id,
+                tool_call_id,
+            )
+            code = getattr(exc, "code", "tool_invocation_failed")
+            outcome = {
+                "tool_call_id": tool_call_id,
+                "status": "failed",
+                "error": {
+                    "code": str(code)[:128],
+                    "message": "Tool action could not be invoked.",
+                },
+            }
+
+        status = outcome.get("status")
+        activity = {
+            "activity_id": f"{request_id}:{tool_call_id}",
+            "tool_call_id": tool_call_id,
+            "request_id": str(request_id),
+            "name": name,
+            "status": status if isinstance(status, str) else "failed",
+        }
+        tool_event_id = outcome.get("tool_event_id")
+        if isinstance(tool_event_id, str):
+            activity["tool_event_id"] = tool_event_id
+
+        if status == "awaiting_approval":
+            approval = outcome.get("approval_request")
+            if (
+                not isinstance(tool_event_id, str) or not tool_event_id
+                or not isinstance(approval, dict)
+                or not isinstance(approval.get("request_id"), str)
+                or not approval["request_id"]
+            ):
+                status = "failed"
+                outcome = {
+                    "tool_call_id": tool_call_id,
+                    "status": "failed",
+                    "error": {
+                        "code": "tool_approval_registration_failed",
+                        "message": "Tool approval could not be registered.",
+                    },
+                }
+                activity["status"] = status
+            else:
+                self._live_worker_turns.register_approval(
+                    request_id=str(request_id),
+                    tool_event_id=tool_event_id,
+                    turn_id=turn_id,
+                    tool_call_id=tool_call_id,
+                )
+                activity["approval_request"] = approval
+                on_event("tool_activity", activity)
+                return
+
+        if status == "completed":
+            content_value = outcome.get("result")
+            result_status = "completed"
+            activity["result"] = content_value
+        else:
+            content_value = {
+                "error": outcome.get("error")
+                if isinstance(outcome.get("error"), dict)
+                else {
+                    "code": "tool_action_failed",
+                    "message": "Tool action failed.",
+                }
+            }
+            result_status = "failed"
+            activity["error"] = content_value["error"]
+            activity["status"] = "failed"
+
+        try:
+            content = json.dumps(
+                content_value,
+                ensure_ascii=False,
+                allow_nan=False,
+                separators=(",", ":"),
+            )
+        except (TypeError, ValueError, UnicodeError, RecursionError):
+            result_status = "failed"
+            content = json.dumps({
+                "error": {
+                    "code": "tool_result_serialization_failed",
+                    "message": "Tool result could not be transferred to the model.",
+                }
+            }, separators=(",", ":"))
+            activity["status"] = "failed"
+            activity["error"] = {
+                "code": "tool_result_serialization_failed",
+                "message": "Tool result could not be transferred to the model.",
+            }
+
+        delivered = self._live_worker_turns.deliver_tool_result(
+            request_id=str(request_id),
+            turn_id=turn_id,
+            tool_call_id=tool_call_id,
+            status=result_status,
+            content=content,
+        )
+        if not delivered:
+            raise RuntimeError("The originating live Worker turn is no longer registered.")
+        on_event("tool_activity", activity)
+
     def dispatch_model_tool_calls(
         self,
         request_id: int,
@@ -2844,15 +3000,26 @@ class BetterVRAMdAPI:
                 elif event_type == "worker_turn_event":
                     worker_event = event.get("event")
                     if isinstance(worker_event, dict):
-                        on_event(
-                            "worker_turn_event",
-                            json.dumps(
+                        if worker_event.get("type") == "tool_call":
+                            if submitted_request_id is None:
+                                raise RuntimeError(
+                                    "Native Worker Tool call arrived before request registration."
+                                )
+                            self._handle_native_worker_tool_call(
+                                submitted_request_id,
                                 worker_event,
-                                ensure_ascii=False,
-                                allow_nan=False,
-                                separators=(",", ":"),
-                            ),
-                        )
+                                on_event,
+                            )
+                        else:
+                            on_event(
+                                "worker_turn_event",
+                                json.dumps(
+                                    worker_event,
+                                    ensure_ascii=False,
+                                    allow_nan=False,
+                                    separators=(",", ":"),
+                                ),
+                            )
                 elif event_type == "completed":
                     completed = event["request"]
                     status = getattr(completed.status, "value", completed.status)

@@ -1713,3 +1713,11 @@ The API queue worker now registers each native Worker turn before run_model_turn
 - Added focused tests for completed/failed delivery and rejection of mismatched or missing live-turn identities.
 - This is the result-delivery primitive only. API native Tool-call dispatch, approval presentation/resolution, and native chat activation remain outstanding.
 - Slice log: `docs/P6_IMPLEMENTATION_SLICE_77B_2_TEMP.md`.
+
+### Slice 77B-3 reconciliation: API stream-consumer Toolbox dispatch
+
+- The queued stream consumer now recognizes native Worker `tool_call` events and dispatches each call through the request-scoped Tool catalog and existing Toolbox invocation path.
+- Immediate completed/failed outcomes are serialized and delivered to the exact registered Worker turn through the independent `tool_result` channel. The IPC reader callback remains enqueue-only.
+- Approval-required outcomes are correlated in the live-turn registry and emitted as `tool_activity` events carrying the approval request. The client approval presentation/resolution bridge remains a follow-up; native chat activation remains disabled.
+- Added API tests for immediate result delivery and pending-approval registration.
+- Slice log: `docs/P6_IMPLEMENTATION_SLICE_77B_3_TEMP.md`.

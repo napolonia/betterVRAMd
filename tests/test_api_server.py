@@ -4257,3 +4257,91 @@ def test_chat_continuation_stream_accepts_exact_handoff_payload(api_server):
 
     assert status == 409
     assert error["error"]["code"] == "chat_continuation_unavailable"
+
+
+
+def test_native_worker_tool_call_dispatches_and_delivers_result(api_server, monkeypatch):
+    _manager, api, _base = api_server
+    submitted = []
+    activity = []
+    api._live_worker_turns.register_turn(
+        request_id="41",
+        turn_id="turn-native-41",
+        submit_tool_result=submitted.append,
+    )
+    dispatched = []
+
+    def dispatch(request_id, calls):
+        dispatched.append((request_id, calls))
+        return [{
+            "tool_call_id": calls[0].id,
+            "status": "completed",
+            "result": {"temperature": 18},
+            "tool_event_id": "a" * 32,
+        }]
+
+    monkeypatch.setattr(api, "dispatch_model_tool_calls", dispatch)
+    api._handle_native_worker_tool_call(
+        41,
+        {
+            "type": "tool_call",
+            "turn_id": "turn-native-41",
+            "sequence": 1,
+            "tool_call_id": "call-weather",
+            "name": "weather_lookup",
+            "arguments": {"city": "Faro"},
+        },
+        lambda channel, payload: activity.append((channel, payload)),
+    )
+
+    assert dispatched[0][0] == 41
+    assert dispatched[0][1][0].id == "call-weather"
+    assert submitted == [{
+        "turn_id": "turn-native-41",
+        "tool_call_id": "call-weather",
+        "status": "completed",
+        "content": '{"temperature":18}',
+    }]
+    assert activity[0][0] == "tool_activity"
+    assert activity[0][1]["status"] == "completed"
+    assert activity[0][1]["tool_event_id"] == "a" * 32
+
+
+def test_native_worker_tool_call_registers_pending_approval(api_server, monkeypatch):
+    _manager, api, _base = api_server
+    submitted = []
+    activity = []
+    api._live_worker_turns.register_turn(
+        request_id="42",
+        turn_id="turn-native-42",
+        submit_tool_result=submitted.append,
+    )
+    approval = {"request_id": "approval-42", "scope": "chat"}
+
+    monkeypatch.setattr(
+        api,
+        "dispatch_model_tool_calls",
+        lambda _request_id, calls: [{
+            "tool_call_id": calls[0].id,
+            "status": "awaiting_approval",
+            "approval_request": approval,
+            "tool_event_id": "b" * 32,
+        }],
+    )
+    api._handle_native_worker_tool_call(
+        42,
+        {
+            "type": "tool_call",
+            "turn_id": "turn-native-42",
+            "tool_call_id": "call-approved",
+            "name": "file_read",
+            "arguments": {"path": "notes.txt"},
+        },
+        lambda channel, payload: activity.append((channel, payload)),
+    )
+
+    assert submitted == []
+    assert api._live_worker_turns.pending_approval_count("turn-native-42") == 1
+    assert activity[0][0] == "tool_activity"
+    assert activity[0][1]["status"] == "awaiting_approval"
+    assert activity[0][1]["approval_request"] == approval
