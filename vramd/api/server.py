@@ -2037,6 +2037,7 @@ class BetterVRAMdAPI:
                     context_snapshot.get("conversation_id")
                     if isinstance(context_snapshot, dict) else None
                 )
+                continuation_saved = False
                 if (
                     isinstance(approval_id, str) and approval_id
                     and isinstance(event_id, str) and event_id
@@ -2088,6 +2089,7 @@ class BetterVRAMdAPI:
                                 event_id,
                                 handle,
                             )
+                            continuation_saved = True
                         except Exception:
                             self._chat_continuations.discard(handle)
                             raise
@@ -2096,7 +2098,10 @@ class BetterVRAMdAPI:
                             "Could not preserve paused Tool continuation for event %s",
                             event_id,
                         )
-                loop_status = "awaiting_approval"
+                # Only a stored, bound continuation owns the awake-model
+                # lease. If preservation failed, let the stream finalize as
+                # incomplete and release the lease normally.
+                loop_status = "awaiting_approval" if continuation_saved else "rejected"
                 break
 
             working_messages.append({
