@@ -221,7 +221,7 @@ Tick each item only when the implementation and its focused verification are com
 - [x] Keep approval prompts and Allow / Not Allow controls in the application clients.
 - [x] Relay approval decisions to the pending Worker/Toolbox operation without taking over inference orchestration.
 - [x] Remove or retire the API server's duplicate iterative model Tool-call loop once Worker ownership is active. Slice 78C routes persistent queued model chats through the Worker-owned turn and bypasses `_run_chat_tool_loop`; current call-site review confirms the remaining loop is used only by the deterministic Demo-model functional-test path, not by real-model inference. Slice 98 records this boundary. User validation passed: **3 Demo integration tests**, plus API server `compileall`.
-- [ ] Preserve conversation history, event correlation, and visible Tool status across the complete turn. Slice 99 closes a live-display gap: native Worker Tool activity now emits `running` before Toolbox dispatch and updates the same activity ID with approval/terminal status. Focused validation pending; see `docs/P6_IMPLEMENTATION_SLICE_99_TEMP.md`.
+- [x] Preserve conversation history, event correlation, and visible Tool status across the complete turn. Slice 99 closes a live-display gap: native Worker Tool activity now emits `running` before Toolbox dispatch and updates the same activity ID with approval/terminal status. User validation passed: **3 native API Tool-call/approval tests, 8 conversation Tool-event tests, and 64 WebUI interaction tests**; `compileall` succeeded. The conversation Tool-event test was corrected to expect the current schema version **12**. See `docs/P6_IMPLEMENTATION_SLICE_99_TEMP.md`.
 
 ### D. Restore Scheduler-owned queue and Sleep decisions
 
@@ -403,3 +403,8 @@ Re-reviewed the current API chat execution path rather than relying only on the 
 - Existing integration tests cover the Demo-only loop and endpoint behavior. No runtime change is appropriate: deleting the Demo simulator would remove its dedicated functional-test path, not improve real-model ownership.
 
 See `docs/P6_IMPLEMENTATION_SLICE_98_TEMP.md`.
+
+
+## Slice 99 implementation note: live native Tool activity lifecycle
+
+The native API transport now emits a `running` Tool activity before dispatching the Toolbox action, then updates the same activity ID with the approval-waiting or terminal state. This makes long-running Tool work visible immediately while preserving request, Worker turn, Tool-call, and durable Tool-event correlation. Focused user validation passed: **3 native API Tool-call/approval tests, 8 conversation Tool-event tests, and 64 WebUI interaction tests**; `compileall` succeeded. The conversation Tool-event schema test now expects database schema version **12**. See `docs/P6_IMPLEMENTATION_SLICE_99_TEMP.md`.
