@@ -7,7 +7,7 @@
 
 ## Trace stages
 
-Every application trace line uses the `[CHAT_TRACE ...]` prefix and carries the Scheduler request ID; Worker/llama.cpp lines also carry the logical turn ID where available.
+Every application trace line uses the `[CHAT_TRACE ...]` prefix and carries the Scheduler request ID. The llama.cpp fork labels its own transport identifier as `ipc_request`; correlate the two processes by the shared logical `turn` ID on the native model-turn path. The rendered-prompt line uses the same IPC request ID as the matching `llama_ipc_received` line.
 
 | Boundary | Trace marker | What it establishes |
 |---|---|---|
@@ -16,7 +16,7 @@ Every application trace line uses the `[CHAT_TRACE ...]` prefix and carries the 
 | Backend → llama IPC | `backend_to_llama_ipc` | Payload serialized by the Python backend for the native Worker command. |
 | llama.cpp IPC entry | `llama_ipc_received` | Payload received by the fork's IPC dispatcher. |
 | llama.cpp request construction | `llama_generation_input`, `llama_http_request` | Messages, Tools and generation parameters passed into the native chat-completion route for each round. |
-| Rendered prompt | `llama_rendered_prompt` | Actual rendered prompt string after llama.cpp chat-template processing, correlated by IPC request ID. |
+| Rendered prompt | `llama_rendered_prompt` | Actual rendered prompt string after llama.cpp chat-template processing, correlated to the matching IPC-entry line by IPC request ID. |
 | llama.cpp result | `llama_round_complete`, `llama_structured_tool_call` | Finish reason, generated text byte count, structured Tool-call count and each parsed structured call. |
 | llama.cpp → backend | `llama_ipc_event`, `backend_from_llama_ipc` | Typed Worker events and final native response received by betterVRAMd. |
 | API Tool boundary | `api_received_tool_call`, `api_to_worker_tool_result` | Parsed call passed to Toolbox and exact result/denial/failure returned to the pending Worker turn. |
