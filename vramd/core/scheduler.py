@@ -233,7 +233,9 @@ class InferenceScheduler:
                 if not any(role == "user" for role, _ in normalized):
                     raise ValueError("Chat messages must include a user message.")
                 normalized_messages = tuple(normalized)
-                if has_tool_protocol:
+                if has_tool_protocol or native_model_turn:
+                    # Native Worker turns consume the full structured message
+                    # snapshot, even when the conversation has no Tool protocol.
                     structured_messages = tuple(structured)
 
             if not isinstance(priority, int) or isinstance(priority, bool):

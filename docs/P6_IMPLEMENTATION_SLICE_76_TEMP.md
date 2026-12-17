@@ -3,7 +3,7 @@
 **Status:** Implemented; user validation pending.  
 **Repository/branch:** `napolonia/betterVRAMd` / `vmm-sleep-wake`  
 **Previous slice:** `docs/P6_IMPLEMENTATION_SLICE_75_TEMP.md`  
-**Architecture reference:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`
+**Architecture reference:** `docs/P6_ARCHITECTURE_ADDENDUM_TEMP.md` (authoritative Worker-owned-turn design).
 
 ## Implemented
 
@@ -39,3 +39,14 @@ User validation pending. Suggested focused checks:
 ## Resume point
 
 Slice 77: connect API chat submission to the Scheduler native-turn flag; enqueue Worker turn events for a separate consumer; bridge Tool-call dispatch and pending approval registration to the live-turn registry; keep the IPC reader callback non-blocking.
+
+## Validation correction
+
+The first user validation exposed that Scheduler only retained `structured_messages`
+for conversations already containing Tool-protocol messages. That is insufficient
+for a native Worker-owned turn: the Worker command always needs the structured
+conversation snapshot, including ordinary user/assistant chat.
+
+- Updated Scheduler to retain the structured snapshot for every native model turn.
+- Added a focused Scheduler regression test for native plain-chat requests.
+- Kept the legacy compact-message representation and ordinary non-native behavior unchanged.

@@ -60,6 +60,20 @@ def test_scheduler_marks_native_model_turn_and_assigns_turn_identity(scheduler):
     assert scheduler.get_request(request.request_id).turn_id == request.turn_id
 
 
+
+def test_scheduler_retains_structured_messages_for_native_plain_chat(scheduler):
+    messages = [{"role": "user", "content": "Question"}]
+
+    request = scheduler.submit(
+        model_name="reasoning",
+        messages=messages,
+        native_model_turn=True,
+    )
+
+    assert request.structured_messages == ({"role": "user", "content": "Question"},)
+    assert request.messages == (("user", "Question"),)
+
+
 def test_scheduler_rejects_native_model_turn_for_plain_prompt(scheduler):
     with pytest.raises(ValueError, match="require chat messages"):
         scheduler.submit(
