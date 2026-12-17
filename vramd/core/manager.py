@@ -1388,6 +1388,79 @@ class VRAMdManager:
                 self._inference_transition = False
                 self._inference_condition.notify_all()
 
+    def dispatch_next(
+        self,
+        *,
+        request_id: int | None = None,
+        on_token: Callable[[str], None] | None = None,
+        on_event: Callable[[str, str], None] | None = None,
+        on_turn_event: Callable[[dict[str, Any]], None] | None = None,
+        on_turn_started: Callable[[str, Callable[[dict[str, Any]], Any]], None] | None = None,
+        on_request_started: Callable[[int], None] | None = None,
+        prepare_request: Callable[[InferenceRequest], None] | None = None,
+        on_progress: Callable[[str, str], None] | None = None,
+    ) -> InferenceRequest | None:
+        """Let the Scheduler select and dispatch one request to its Worker.
+
+        Manager supplies the model-specific Worker execution callback, while
+        the Scheduler owns queue selection and the claimed-request handoff.
+        """
+        with self._inference_condition:
+            if self.state != ManagerState.RUNNING:
+                raise RuntimeError("VRAMDManager must be running to dispatch inference.")
+            if (
+                self._inference_transition
+                or self._active_model_abort_reason is not None
+                or (
+                    self._synchronous_execution
+                    and (
+                        request_id is None
+                        or request_id != self._synchronous_request_id
+                    )
+                )
+            ):
+                return None
+            active_model = self._active_inference_model
+            max_running = self.config.worker_max_parallel_requests
+            capacity_getter = getattr(self.lifecycle, "get_parallel_capacity", None)
+            if active_model is not None and callable(capacity_getter):
+                max_running = capacity_getter(active_model)
+
+        def dispatch_claimed(request: InferenceRequest) -> InferenceRequest | None:
+            return self.execute_next(
+                request_id=request.request_id,
+                on_token=on_token,
+                on_event=on_event,
+                on_turn_event=on_turn_event,
+                on_turn_started=on_turn_started,
+                on_request_started=on_request_started,
+                prepare_request=prepare_request,
+                on_progress=on_progress,
+                _claimed_request=request,
+            )
+
+        dispatched = self.scheduler.dispatch_next(
+            dispatch_claimed,
+            request_id=request_id,
+            active_model=active_model,
+            max_running=max_running,
+        )
+        if dispatched is not None:
+            return dispatched
+
+        # Preserve Manager's existing idle-worker release behavior when the
+        # Scheduler has no dispatchable request.
+        return self.execute_next(
+            request_id=request_id,
+            on_token=on_token,
+            on_event=on_event,
+            on_turn_event=on_turn_event,
+            on_turn_started=on_turn_started,
+            on_request_started=on_request_started,
+            prepare_request=prepare_request,
+            on_progress=on_progress,
+        )
+
     def execute_next(
         self,
         *,
@@ -1399,6 +1472,7 @@ class VRAMdManager:
         on_request_started: Callable[[int], None] | None = None,
         prepare_request: Callable[[InferenceRequest], None] | None = None,
         on_progress: Callable[[str, str], None] | None = None,
+        _claimed_request: InferenceRequest | None = None,
     ) -> InferenceRequest | None:
         """Execute one request, sharing one prepared model up to its slot capacity."""
 
@@ -1447,11 +1521,20 @@ class VRAMdManager:
                 max_running = capacity_getter(active_model)
             with self._submission_lock:
                 calibration_session = None
-                request = self.scheduler.next_request(
-                    request_id=request_id,
-                    active_model=active_model,
-                    max_running=max_running,
-                )
+                request = _claimed_request
+                if request is None:
+                    request = self.scheduler.next_request(
+                        request_id=request_id,
+                        active_model=active_model,
+                        max_running=max_running,
+                    )
+                else:
+                    if request_id is not None and request.request_id != request_id:
+                        raise ValueError("Claimed request does not match request_id.")
+                    current_request = self.scheduler.get_request(request.request_id)
+                    if current_request.status != RequestStatus.RUNNING:
+                        raise RuntimeError("Scheduler-dispatched request is no longer running.")
+                    request = current_request
                 active_calibration = getattr(self, "_calibration_session", None)
                 if (
                     request is not None
