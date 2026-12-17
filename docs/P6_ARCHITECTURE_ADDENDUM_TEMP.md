@@ -306,13 +306,20 @@ This is a first explicit completion handshake at the Worker response boundary. T
 
 ## Slice 84 implementation note: Scheduler post-completion directive
 
-Scheduler completion now inspects queued work after marking a native logical turn complete and stores a `post_completion_action` on the completed request. The directive is `dispatch_next` when queued work can proceed while retaining the current Worker, `sleep_then_dispatch` when queue policy requires releasing the current model before selecting the next request, `sleep` when the queue is empty and no active lease/sibling requires retention, or `keep_awake` when an active sibling or lease still needs the Worker. Manager no longer independently calls `should_sleep_model()` for successful native-turn completion; it carries out the Scheduler's Sleep directive. The API queue consumer's existing loop asks Scheduler for the next request after each completed dispatch. Non-native and calibration cleanup paths retain their existing behavior. Focused validation is pending. See `docs/P6_IMPLEMENTATION_SLICE_84_TEMP.md`.
+Scheduler completion now inspects queued work after marking a native logical turn complete and stores a `post_completion_action` on the completed request. The directive is `dispatch_next` when queued work can proceed while retaining the current Worker, `sleep_then_dispatch` when queue policy requires releasing the current model before selecting the next request, `sleep` when the queue is empty and no active lease/sibling requires retention, or `keep_awake` when an active sibling or lease still needs the Worker. Manager no longer independently calls `should_sleep_model()` for successful native-turn completion; it forwards the Scheduler's Sleep directive to the model Worker. The API queue consumer's existing loop asks Scheduler for the next request after each completed dispatch. Non-native and calibration cleanup paths retain their existing behavior. Focused validation is pending. See `docs/P6_IMPLEMENTATION_SLICE_84_TEMP.md`.
 
 
 ## Slice 85 implementation note: Worker-owned Wake at turn dispatch
 
 `WorkerProcess.run_model_turn()` now checks its own retained state and performs `wake_model()` before dispatch when the model Worker is sleeping. This keeps the final Wake action at the model-owning Worker boundary rather than relying solely on an upstream caller to remember the transition. An already-awake Worker is dispatched directly.
 
-The existing `WorkerProcess.sleep_model()` remains the owner of the actual Sleep operation and native SLEEP IPC. The Scheduler continues to choose the post-completion action; Manager forwards that decision through the existing lifecycle cleanup path. Model admission and retained-worker recovery remain in LifecycleController and are not changed by this slice.
+The existing `WorkerProcess.sleep_model()` remains the owner of the actual Sleep operation and native SLEEP IPC. The Scheduler continues to choose the post-completion action; Manager forwards the Scheduler's Sleep instruction directly to the selected Worker; LifecycleController remains responsible for model admission and recovery. Model admission and retained-worker recovery remain in LifecycleController and are not changed by this slice.
 
 Focused tests cover sleeping-worker Wake-before-dispatch and the no-extra-Wake path for an already-awake Worker. Slice 85 user validation passed: **5 tests passed** in `tests/test_worker_turn_dispatch.py`, **65 tests passed** in the focused `tests/test_sleep_wake_lifecycle.py` selection, and `compileall` completed without errors.
+
+
+## Slice 86 implementation note: Scheduler-directed Sleep executes at Worker
+
+For successful native logical turns, Manager now forwards the Scheduler's `sleep` or `sleep_then_dispatch` directive to the selected model Worker by calling its `sleep_model()` operation directly. It no longer routes this native-turn Sleep through `LifecycleController.sleep_model()`. The Worker owns the actual CPU/GPU Sleep mechanism and its backend IPC; Manager does not select or construct the operation.
+
+LifecycleController's sleep wrapper remains available for existing non-native, calibration, explicit model-management, and recovery paths. Scheduler queue policy and its post-completion directives are unchanged. Focused validation pending; see `docs/P6_IMPLEMENTATION_SLICE_86_TEMP.md`.
