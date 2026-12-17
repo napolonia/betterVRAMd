@@ -219,3 +219,9 @@ test("real-model Tool turns retain their awake lease through approval and submit
     /submit_tool_followup\s+if \(retry_request is not None or persisted_retry or continuation_snapshot is not None\)/
   );
 });
+
+
+test("continuation rejection details are surfaced instead of hidden behind a generic failure", () => {
+  assert.match(app, /The follow-up response could not be confirmed/);
+  assert.match(app, /error\.message\.slice\(0, 240\)/);
+});
