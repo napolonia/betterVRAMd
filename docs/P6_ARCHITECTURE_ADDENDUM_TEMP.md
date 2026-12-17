@@ -1,0 +1,130 @@
+# P6 Architecture Addendum: Worker-Owned Model Turn
+
+**Status:** Agreed target architecture; not yet implemented or validated.  
+**Branch:** `vmm-sleep-wake`  
+**Purpose:** Preserve the agreed ownership boundary for model inference, Tool round-trips, streaming, and Sleep/Wake so subsequent P6 slices do not continue patching the current split lifecycle.
+
+## 1. Core decision
+
+The Worker owns the complete model turn.
+
+The Worker is the process that owns the loaded model (currently the llama.cpp worker process). When it receives a message to process, it starts inference, streams progress and output, handles any Tool-call round-trips, waits while the user decides whether a Tool call is allowed, feeds the Tool outcome back into the same model turn, and continues until the model produces its final answer or the turn otherwise ends.
+
+A Tool call is **not** the end of the model turn. An approval wait is **not** the end of the model turn. The model must receive the Tool outcome and get the opportunity to continue.
+
+## 2. Component responsibilities
+
+### Manager
+
+- Receives user messages from the WebUI, CLI, or another application interface.
+- Submits the request to the Scheduler.
+- Handles application-level coordination.
+- Does not own the iterative inference/Tool-call loop.
+
+### Scheduler
+
+- Owns the request queue and dispatch/scheduling decisions.
+- Selects the appropriate Worker and asks it to process work.
+- Tracks whether the Worker has completed the logical message turn.
+- After completion, checks whether more messages are queued:
+  - If work remains, dispatch the next message to the appropriate Worker.
+  - If no work remains, request Sleep for the Worker.
+- Owns the **decision** about when Sleep is appropriate. The Worker performs the actual model/process Sleep operation.
+
+### Worker
+
+- Owns the loaded model and its inference lifecycle.
+- Starts inference when dispatched a message.
+- Streams inference activity and generated output.
+- Detects structured Tool calls returned by the model.
+- Requests Tool execution from the separate Toolbox.
+- Remains in the same logical model turn while waiting for the user's Allow/Not Allow decision.
+- Receives the Tool result, including a Tool-level failure result, and feeds it back to the model.
+- Continues inference, including further Tool calls, until a final answer is produced or the turn otherwise terminates.
+- Reports logical-turn completion to the Scheduler.
+- Implements the actual Sleep/Wake operations when instructed by the Scheduler.
+
+### Toolbox
+
+- Runs separately from the model Worker.
+- Receives Tool execution requests from the Worker.
+- Handles the Allow/Not Allow approval interaction through the application-facing approval path.
+- Executes an allowed Tool and returns its result to the Worker.
+- Returns Tool-level failures as results for the model to process. A Tool failure is not, by itself, an application/inference-turn failure.
+
+### WebUI / CLI / API boundary
+
+- Delivers user messages into the Manager.
+- Displays the stream and approval request to the user.
+- Relays the user's Allow/Not Allow decision to the pending Tool operation.
+- Does not own or independently orchestrate the model's iterative inference loop.
+
+The application boundary may transport events and approval decisions, but that transport role must not make it the owner of the model turn.
+
+## 3. Intended end-to-end flow
+
+1. User sends a message through WebUI or CLI.
+2. Manager submits it to the Scheduler.
+3. Scheduler selects the Worker that owns the target model and dispatches the message.
+4. Worker starts inference and streams what is happening.
+5. If the model requests a Tool, Worker sends the request to the Toolbox.
+6. The user is shown Allow / Not Allow. Worker remains in the same logical turn while the decision is pending.
+7. Toolbox executes the Tool if allowed, or returns the denial outcome if not allowed.
+8. Toolbox returns the outcome to Worker.
+9. Worker supplies that outcome to the model and resumes inference.
+10. Steps 5–9 repeat as needed for additional Tool calls.
+11. Worker streams the model's final answer and reports the logical turn complete.
+12. Scheduler checks its queue:
+    - No queued messages: Scheduler tells Worker to Sleep.
+    - Queued messages: Scheduler dispatches the next message and the Worker continues working.
+
+## 4. Sleep/Wake ownership
+
+The distinction is explicit:
+
+- **Scheduler owns the policy/decision:** whether the Worker should Sleep or continue, based on logical-turn completion and queue state.
+- **Worker owns the mechanism:** it performs the actual Sleep/Wake operation on the model-owning process.
+
+Sleep must not be triggered merely because one inference round returned a Tool call, because approval is pending, or because a Tool is executing. Those are intermediate states inside one logical model turn.
+
+The expected normal lifecycle is: dispatch/wake as needed → complete the full logical turn (including Tool round-trips) → Scheduler checks queue → Sleep only when no work remains.
+
+## 5. Current implementation divergence to resolve
+
+The current code path splits one logical model turn across components:
+
+- `vramd/core/manager.py` dispatches individual inference rounds through the backend and receives inference results.
+- `vramd/api/server.py` currently owns the iterative Tool-call loop, invokes the plugin runtime, handles approval continuation, and submits follow-up inference rounds.
+- `vramd/core/scheduler.py` owns queueing and request scheduling but does not own the complete model-turn lifecycle.
+- `vramd/inference/llama_cpp.py` communicates with the separate model-owning Worker process over IPC; the Worker performs model operations, including actual Sleep/Wake commands.
+
+This split is not the agreed target. In particular, the API server's ownership of the iterative Tool loop and the Manager's per-round inference dispatch fragment the logical model turn. The Sleep/Wake behavior must be reconciled with the Scheduler-owned queue/completion lifecycle rather than patched as an isolated symptom.
+
+## 6. Implementation direction
+
+Refactor the boundary so the Worker owns the complete inference turn and Tool-result continuation. The Toolbox remains a separate execution service. The application/API layer remains responsible for presenting streams and approval prompts and relaying the user's decision, but it must provide the Worker with the Tool outcome rather than taking ownership of the inference loop.
+
+The Worker-to-Toolbox request/result and approval relay contract must be designed as part of that refactor. Do not assume the Worker can directly call API-server functions; define the actual IPC/event boundary required to preserve streaming and approval.
+
+The Scheduler must receive a clear logical-turn completion signal, then make the queue/Sleep decision described above.
+
+## 7. Explicit constraints for this work
+
+- Do not add timeouts to Tool execution, approval waits, or model continuation.
+- Do not add new limits or security work as part of this architectural correction.
+- Do not treat a Tool call or approval pause as completion of the model turn.
+- Do not move Sleep policy into the Worker. Scheduler decides; Worker performs.
+- Keep the implementation focused on restoring the agreed ownership model and correct Sleep-after-queue behavior.
+
+## 8. Acceptance criteria
+
+- A user message is dispatched through Manager → Scheduler → model-owning Worker.
+- Worker owns inference, streaming, Tool-call detection, Tool-result handoff, and all follow-up inference rounds for that logical turn.
+- The model remains active while a Tool approval is pending.
+- Allow and Not Allow both produce an outcome returned to the same model turn.
+- A Tool execution failure is returned to the model as a Tool result so the model can continue.
+- Multiple Tool calls in one logical turn work without creating duplicate assistant turns or losing the model continuation.
+- Worker reports completion only after the logical turn is complete, not after an intermediate inference round.
+- Scheduler checks the queue after completion.
+- Scheduler requests Sleep only when no messages remain queued; otherwise it dispatches the next message.
+- Actual Sleep/Wake is performed by the Worker process.
