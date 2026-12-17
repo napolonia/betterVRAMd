@@ -1426,7 +1426,11 @@ class VRAMdManager:
             if active_model is not None and callable(capacity_getter):
                 max_running = capacity_getter(active_model)
 
+        dispatch_started = False
+
         def dispatch_claimed(request: InferenceRequest) -> InferenceRequest | None:
+            nonlocal dispatch_started
+            dispatch_started = True
             return self.execute_next(
                 request_id=request.request_id,
                 on_token=on_token,
@@ -1445,7 +1449,7 @@ class VRAMdManager:
             active_model=active_model,
             max_running=max_running,
         )
-        if dispatched is not None:
+        if dispatch_started:
             return dispatched
 
         # Preserve Manager's existing idle-worker release behavior when the
