@@ -1,6 +1,6 @@
 # P6 Implementation Slice 79: Scheduler-owned logical-turn completion and Sleep decision
 
-**Status:** Implemented; awaiting focused user validation.  
+**Status:** Implemented and focused user-validated.  
 **Branch:** `vmm-sleep-wake`  
 **Architecture reference:** `docs/P6_ARCHITECTURE_ADDENDUM_TEMP.md`
 
@@ -27,3 +27,12 @@ Move the queue-based Sleep decision into the Scheduler and ensure a successful n
 ## Boundary
 
 The Scheduler decides whether to Sleep; the model-owning Worker still performs the actual Sleep. This slice does not add timeouts, execution limits, or security behavior. Real native Worker acceptance remains part of the wider architecture validation.
+
+
+## User validation
+
+Focused user validation completed successfully after the final test-fixture correction:
+
+- `tests/test_scheduler_parallel.py`
+- `tests/test_manager_parallel_inference.py`
+- Result: **27 passed**.
