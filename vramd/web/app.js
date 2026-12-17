@@ -4652,7 +4652,8 @@
       ? [...area.querySelectorAll(".chat-tool-event[data-request-id]")]
         .find((node) => node.dataset.requestId === String(requestId))
       : null;
-    const target = toolCard || assistantNode;
+    const approvalActions = toolCard?.querySelector(".chat-tool-approval-actions");
+    const target = approvalActions || toolCard || assistantNode;
     if (target?.isConnected) {
       target.scrollIntoView({
         behavior: "smooth",
@@ -4728,6 +4729,12 @@
       last.after(node);
     } else {
       area.appendChild(node);
+    }
+    if (canDecide) {
+      node.querySelector(".chat-tool-approval-actions")?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
     }
     if (
       state !== "running"
@@ -4816,6 +4823,12 @@
         }
         anchor.after(node);
       } else area.appendChild(node);
+      if (event.status === "awaiting_approval") {
+        node.querySelector(".chat-tool-approval-actions")?.scrollIntoView({
+          behavior: "smooth",
+          block: "center",
+        });
+      }
     }
   }
 
@@ -4842,17 +4855,26 @@
       }),
     });
     const resolved = response.data || {};
-    const resolvedStatus = resolved.tool_event?.status
+    const resolvedEvent = resolved.tool_event;
+    let currentEventNode = eventNode;
+    if (
+      resolvedEvent
+      && resolvedEvent.id === approval.toolEventId
+      && activeConversationId === conversationId
+    ) {
+      const area = byId("chat-messages");
+      renderConversationToolEvents(area, [resolvedEvent], {readOnly: true});
+      currentEventNode = [...area.querySelectorAll(".chat-tool-event[data-tool-event-id]")]
+        .find((node) => node.dataset.toolEventId === approval.toolEventId) || eventNode;
+    }
+    const resolvedStatus = resolvedEvent?.status
       || (approval.decision === "deny" ? "cancelled" : "completed");
-    if (eventNode) eventNode.dataset.toolEventStatus = resolvedStatus;
-    const status = eventNode?.querySelector(".chat-tool-event-status");
+    if (currentEventNode) currentEventNode.dataset.toolEventStatus = resolvedStatus;
+    const status = currentEventNode?.querySelector(".chat-tool-event-status");
     if (status) status.textContent = resolvedStatus.replaceAll("_", " ");
     const handle = resolved.continuation_handle;
-    eventNode?.querySelector(".chat-tool-approval")?.remove();
+    currentEventNode?.querySelector(".chat-tool-approval")?.remove();
     if (resolved.worker_turn_resumed === true) {
-      if (eventNode) eventNode.dataset.toolEventStatus = "running";
-      if (status) status.textContent = approval.decision === "deny"
-        ? "Denied, continuing" : "Allowed, continuing";
       const requestStatus = assistantNode.querySelector(".chat-request-status");
       if (requestStatus) requestStatus.textContent = "Continuing after Tool outcome…";
       return;
