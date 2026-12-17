@@ -357,6 +357,44 @@ def test_model_turn_lease_keeps_worker_awake_between_tool_rounds():
 
 
 
+def test_manager_relays_typed_native_turn_events_to_separate_consumer():
+    manager, _lifecycle, backend = _manager_for_parallel_test()
+    received_events = []
+
+    def run_model_turn(payload, *, on_event, request_tag=None):
+        on_event({
+            "type": "tool_call",
+            "turn_id": payload["turn_id"],
+            "sequence": 1,
+            "tool_call_id": "call-1",
+            "name": "lookup",
+            "arguments": {"query": "weather"},
+        })
+        return {
+            "turn_id": payload["turn_id"],
+            "status": "completed",
+            "message": {"role": "assistant", "content": "Done."},
+        }
+
+    backend.run_model_turn = run_model_turn
+    request = manager.submit_request(
+        model_name="alpha",
+        messages=[{"role": "user", "content": "Check weather."}],
+        native_model_turn=True,
+    )
+
+    completed = manager.execute_next(
+        request_id=request.request_id,
+        on_turn_event=lambda event: received_events.append(event),
+    )
+
+    assert completed.status == RequestStatus.COMPLETED
+    assert len(received_events) == 1
+    assert received_events[0]["type"] == "tool_call"
+    assert received_events[0]["turn_id"] == request.turn_id
+    assert received_events[0]["tool_call_id"] == "call-1"
+
+
 def test_manager_dispatches_native_model_turn_through_queued_worker_path():
     manager, _lifecycle, backend = _manager_for_parallel_test()
     received = {}

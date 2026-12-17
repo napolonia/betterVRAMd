@@ -1121,6 +1121,7 @@ class VRAMdManager:
         thinking: bool | None = None,
         on_token: Callable[[str], None] | None = None,
         on_event: Callable[[str, str], None] | None = None,
+        on_turn_event: Callable[[dict[str, Any]], None] | None = None,
         on_request_started: Callable[[int], None] | None = None,
         on_progress: Callable[[str, str], None] | None = None,
     ) -> InferenceResult:
@@ -1398,6 +1399,8 @@ class VRAMdManager:
             raise TypeError("on_token must be callable.")
         if on_event is not None and not callable(on_event):
             raise TypeError("on_event must be callable.")
+        if on_turn_event is not None and not callable(on_turn_event):
+            raise TypeError("on_turn_event must be callable.")
         if on_request_started is not None and not callable(on_request_started):
             raise TypeError("on_request_started must be callable.")
         if prepare_request is not None and not callable(prepare_request):
@@ -1767,6 +1770,11 @@ class VRAMdManager:
 
                 def relay_turn_event(event: dict) -> None:
                     nonlocal saw_tool_call
+                    # The IPC reader callback must remain a transport-only path.
+                    # API callers enqueue this event for their own consumer;
+                    # Toolbox work and approval handling never run here.
+                    if on_turn_event is not None:
+                        on_turn_event(dict(event))
                     event_type = event.get("type")
                     if event_type == "text_delta":
                         text = event.get("text")

@@ -1690,3 +1690,14 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - User validation is pending. No new timeout, deadline, limit, or security behavior added.
 - Slice log: `docs/P6_IMPLEMENTATION_SLICE_76_TEMP.md`.
 - Resume point: Slice 77 connects the API chat stream to this Scheduler request kind, consumes Worker Tool-call events on a separate event consumer, and registers the live turn/approval mappings without blocking the IPC reader thread.
+
+
+### Slice 77A reconciliation: non-blocking Worker turn-event transport
+
+- Added an optional typed Worker-turn event callback to Manager execution.
+- Manager forwards the original typed event to that callback while retaining the existing text/reasoning/status adapters.
+- API queue workers pass a transport-only callback that enqueues a detached event snapshot to the request's stream queue. The IPC reader callback does not invoke Toolbox actions or approval code.
+- The streamed request consumer forwards queued typed events on the `worker_turn_event` channel. This establishes the separate-consumer boundary required by the Addendum.
+- Native chat activation and Tool-call dispatch/approval/result delivery are intentionally not enabled in this phase; doing so before the consumer is connected would leave a Worker waiting for a Tool result.
+- Focused Manager regression test covers Tool-call event delivery to the separate consumer callback.
+- Slice 77A is a transport sub-step, not completion of Slice 77 or the Addendum.

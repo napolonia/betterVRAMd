@@ -2841,6 +2841,18 @@ class BetterVRAMdAPI:
                     on_event("request_started", str(request.request_id))
                 elif event_type == "progress":
                     on_progress(event.get("stage", ""), event.get("message", ""))
+                elif event_type == "worker_turn_event":
+                    worker_event = event.get("event")
+                    if isinstance(worker_event, dict):
+                        on_event(
+                            "worker_turn_event",
+                            json.dumps(
+                                worker_event,
+                                ensure_ascii=False,
+                                allow_nan=False,
+                                separators=(",", ":"),
+                            ),
+                        )
                 elif event_type == "completed":
                     completed = event["request"]
                     status = getattr(completed.status, "value", completed.status)
@@ -7452,10 +7464,20 @@ class BetterVRAMdAPI:
                             {"type": "delta", "channel": channel, "token": token},
                         )
 
+                def emit_turn_event(event: dict[str, Any]) -> None:
+                    # This callback is invoked by the IPC reader. Only enqueue;
+                    # the stream consumer is a separate application thread.
+                    if active_request_id is not None:
+                        self._publish_stream_event(
+                            active_request_id,
+                            {"type": "worker_turn_event", "event": dict(event)},
+                        )
+
                 try:
                     request = self.manager.execute_next(
                         on_token=emit_token,
                         on_event=emit_event,
+                        on_turn_event=emit_turn_event,
                         on_request_started=request_started,
                         prepare_request=self._prepare_queued_conversation_context,
                     )
