@@ -60,6 +60,20 @@ class _ParallelLifecycle:
         self.sleeping = False
         self.prepare_calls = 0
         self.sleep_calls = 0
+        self.worker = SimpleNamespace(
+            is_asleep=False,
+            sleep_model=self._sleep_worker,
+        )
+
+    def _sleep_worker(self):
+        self.sleep_calls += 1
+        self.sleeping = True
+        self.worker.is_asleep = True
+
+    def get_worker_for_model(self, name, *, create=True):
+        if name != self.active_model:
+            return None
+        return self.worker
 
     @property
     def backend(self):
@@ -77,13 +91,8 @@ class _ParallelLifecycle:
         self.prepare_calls += 1
         self.active_model = name
         self.sleeping = False
+        self.worker.is_asleep = False
         return self._backend
-
-    def sleep_model(self, name):
-        assert name == self.active_model
-        self.sleep_calls += 1
-        self.sleeping = True
-        return True
 
     def abort_model(self, name, _reason):
         assert name == self.active_model
@@ -526,6 +535,8 @@ def test_scheduler_selected_worker_receives_native_model_turn():
     manager, lifecycle, backend = _manager_for_parallel_test()
     received = {}
     worker = SimpleNamespace(
+        is_asleep=False,
+        sleep_model=lambda: received.update(sleep_called=True),
         run_model_turn=lambda payload, *, on_event, request_tag=None: (
             received.update(payload=payload, request_tag=request_tag)
             or {
@@ -554,4 +565,5 @@ def test_scheduler_selected_worker_receives_native_model_turn():
     assert selected == [("alpha", True)]
     assert received["payload"]["turn_id"] == request.turn_id
     assert received["request_tag"] == request.request_id
+    assert received["sleep_called"] is True
     assert backend.total_calls == 0
