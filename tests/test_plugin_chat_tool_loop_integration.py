@@ -733,6 +733,7 @@ def test_ordinary_chat_without_selected_tools_skips_tool_loop(mock_tool_chat):
     assert status is None
     assert rounds == []
     assert len(manager.requests) == 1
+    assert manager.requests[0]["native_model_turn"] is True
     assert not manager.requests[0].get("tools")
     assert manager.sleep_calls == []
     assert manager.conversation_database.get_conversation(conversation_id)["tool_events"] == []
