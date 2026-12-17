@@ -540,3 +540,14 @@ Read-only SQLite inspection confirmed:
 - Restart recovery for an unfinished awaiting_approval Tool event is VERIFIED: API startup marks it interrupted and does not resume it.
 - API is currently running without a model Worker. Keep it in this low-VRAM state while awaiting the user's next live-test window.
 - Do not retry Prompt A, submit Prompt B, switch models, or proceed to Phase 3 until the user explicitly confirms readiness and the revised Phase 2 exit criteria are rechecked.
+
+### Browser verification of interrupted history after restart
+
+- **Correction to the earlier browser-tool note:** The user pointed out that Chrome is available through the Commander environment. Inspection found the Puppeteer-managed Chrome binary at /home/hramos/.cache/puppeteer/chrome/linux-158.0.8127.91/chrome-linux64/chrome. The earlier blanket statement that browser/CDP control was unavailable is withdrawn for this environment.
+- Launched that Chrome binary in headless mode with a temporary profile and DevTools Protocol on localhost. No application code or browser extension was changed.
+- Opened the betterVRAMd WebUI at http://127.0.0.1:8765/ and selected the saved conversation 2865ff11870941f8ac45025e4cb941dc using the visible Recent chats control.
+- The reloaded conversation displayed the original user prompt and the application message: "The application restarted before this turn completed. You can continue this conversation."
+- The assistant turn displayed "Generation interrupted".
+- The persisted Tool activity card rendered "test_tool · echo" with status "Interrupted"; its DOM status attribute was data-tool-event-status="interrupted". No approval controls were present.
+- This confirms the WebUI history reload reflects the durable interrupted state after restart. It does not complete the pending approval/Tool operation and does not count as a fresh live inference attempt.
+- Chrome and API are running headlessly for this read-only verification. No model Worker was loaded; GPU use remained near baseline.
