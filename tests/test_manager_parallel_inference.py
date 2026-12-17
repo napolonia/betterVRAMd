@@ -190,6 +190,29 @@ def test_non_native_inference_uses_scheduler_sleep_directive_and_worker_operatio
     assert manager._active_inference_model is None
 
 
+def test_non_native_worker_stays_awake_for_queued_same_model_request():
+    manager, lifecycle, backend = _manager_for_parallel_test()
+    backend.barrier = threading.Barrier(1)
+    backend.release_generation.set()
+    first = manager.submit_request(model_name="alpha", prompt="first ordinary turn")
+    second = manager.submit_request(model_name="alpha", prompt="second ordinary turn")
+
+    first_result = manager.execute_next(request_id=first.request_id)
+
+    assert first_result.status == RequestStatus.COMPLETED
+    assert first_result.post_completion_action == "dispatch_next"
+    assert lifecycle.sleep_calls == 0
+    assert manager._active_inference_model == "alpha"
+
+    second_result = manager.execute_next(request_id=second.request_id)
+
+    assert second_result.status == RequestStatus.COMPLETED
+    assert second_result.post_completion_action == "sleep"
+    assert lifecycle.sleep_calls == 1
+    assert lifecycle.worker.is_asleep is True
+    assert manager._active_inference_model is None
+
+
 def test_manager_runs_same_model_requests_concurrently_and_sleeps_after_last():
     manager, lifecycle, backend = _manager_for_parallel_test()
     first = manager.submit_request(model_name="alpha", prompt="first")
