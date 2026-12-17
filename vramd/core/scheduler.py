@@ -733,23 +733,25 @@ class InferenceScheduler:
             request.result = result
             request.status = RequestStatus.COMPLETED
             self._finish_model_turn_unlocked(request.model_name)
-            if request.native_model_turn:
-                has_queued_work = any(
-                    queued.status == RequestStatus.QUEUED
-                    for queued in self._requests.values()
+            # Queue/Sleep policy applies to every completed inference
+            # request, not only native logical turns. Native turns additionally
+            # require the Worker's terminal-turn handshake above.
+            has_queued_work = any(
+                queued.status == RequestStatus.QUEUED
+                for queued in self._requests.values()
+            )
+            should_sleep = self.should_sleep_model(
+                request.model_name,
+                model_turn_leased=model_turn_leased,
+            )
+            if has_queued_work:
+                request.post_completion_action = (
+                    "sleep_then_dispatch" if should_sleep else "dispatch_next"
                 )
-                should_sleep = self.should_sleep_model(
-                    request.model_name,
-                    model_turn_leased=model_turn_leased,
+            else:
+                request.post_completion_action = (
+                    "sleep" if should_sleep else "keep_awake"
                 )
-                if has_queued_work:
-                    request.post_completion_action = (
-                        "sleep_then_dispatch" if should_sleep else "dispatch_next"
-                    )
-                else:
-                    request.post_completion_action = (
-                        "sleep" if should_sleep else "keep_awake"
-                    )
             request.phase = "finished"
             request.phase_updated_at = time.time()
             request.finished_at = request.phase_updated_at
