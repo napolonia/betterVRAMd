@@ -220,7 +220,7 @@ Tick each item only when the implementation and its focused verification are com
 - [x] Keep streaming display in the application clients. Slice 97 verifies the existing client-owned display paths: CLI `InferenceStream` renders incremental answer and reasoning events; WebUI `streaming.js` consumes SSE and forwards reasoning/content/progress/Tool activity to `app.js`; API tests verify SSE chunking and separate reasoning/answer deltas. No runtime change was needed.
 - [x] Keep approval prompts and Allow / Not Allow controls in the application clients.
 - [x] Relay approval decisions to the pending Worker/Toolbox operation without taking over inference orchestration.
-- [ ] Remove or retire the API server's duplicate iterative model Tool-call loop once Worker ownership is active.
+- [x] Remove or retire the API server's duplicate iterative model Tool-call loop once Worker ownership is active. Slice 78C routes persistent queued model chats through the Worker-owned turn and bypasses `_run_chat_tool_loop`; current call-site review confirms the remaining loop is used only by the deterministic Demo-model functional-test path, not by real-model inference. Slice 98 records this boundary and focused regression coverage.
 - [ ] Preserve conversation history, event correlation, and visible Tool status across the complete turn.
 
 ### D. Restore Scheduler-owned queue and Sleep decisions
@@ -390,3 +390,16 @@ Verified the two application entry paths for user chat messages. CLI `run` and i
 ## Slice 97 implementation note: streaming remains client-rendered
 
 Reviewed the CLI, API SSE, and WebUI stream-consumer paths. CLI `handle_run()` and `handle_chat()` pass event callbacks to Manager and render the received events through `InferenceStream`. The API serializes request progress, reasoning, answer, and Tool activity as SSE; the WebUI `streaming.js` parser forwards those events to the application client callbacks, while `app.js` owns the chat display. No inference or presentation responsibility needed to move. Existing coverage includes `test_cli_run_prints_incremental_output`, `test_cli_chat_prints_incremental_output_and_keeps_final_transcript`, `test_cli_chat_separates_model_emitted_reasoning_from_answer`, `test_streaming_completion_emits_sse_chunks`, `test_chat_completion_sse_keeps_reasoning_and_answer_deltas_separate`, and the `tests/test_streaming.js` SSE consumer suite. User validation pending. See `docs/P6_IMPLEMENTATION_SLICE_97_TEMP.md`.
+
+
+## Slice 98 implementation note: API continuation loop is inactive for real-model chat
+
+Re-reviewed the current API chat execution path rather than relying only on the Slice 78C description.
+
+- Persistent queued real-model chat calls `_run_queued_stream()`, which dispatches the native Worker-owned logical turn.
+- When that result contains Tool calls or a continuation snapshot, the real-model queued path deliberately does not invoke `_run_chat_tool_loop()`; the API only transports Worker events and Toolbox outcomes.
+- The remaining `_run_chat_tool_loop()` invocation is gated to the built-in `bettervramd-demo` functional-test model. It simulates Tool round-trips without a loaded model or GPU inference.
+- The ordinary non-queued `manager.run()` path does not enter the Tool loop. This corrects the older Slice 78C note that described a broader non-queued compatibility path.
+- Existing integration tests cover the Demo-only loop and endpoint behavior. No runtime change is appropriate: deleting the Demo simulator would remove its dedicated functional-test path, not improve real-model ownership.
+
+See `docs/P6_IMPLEMENTATION_SLICE_98_TEMP.md`.
