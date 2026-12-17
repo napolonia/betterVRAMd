@@ -459,3 +459,28 @@ def test_manager_dispatches_native_model_turn_through_queued_worker_path():
     assert received["request_tag"] == request.request_id
     assert any(stage == "inference" for stage, _message in events)
     assert manager._active_inference_count == 0
+
+
+def test_native_logical_turn_sleeps_only_after_scheduler_completion_decision():
+    manager, lifecycle, _backend = _manager_for_parallel_test()
+    first = manager.submit_request(
+        model_name="alpha",
+        messages=[{"role": "user", "content": "first"}],
+        native_model_turn=True,
+    )
+    second = manager.submit_request(
+        model_name="alpha",
+        messages=[{"role": "user", "content": "second"}],
+        native_model_turn=True,
+    )
+
+    first_result = manager.execute_next(request_id=first.request_id)
+    assert first_result.status == RequestStatus.COMPLETED
+    assert lifecycle.sleep_calls == 0
+    assert manager._active_inference_model == "alpha"
+
+    second_result = manager.execute_next(request_id=second.request_id)
+    assert second_result.status == RequestStatus.COMPLETED
+    assert lifecycle.sleep_calls == 1
+    assert lifecycle.sleeping is True
+    assert manager._active_inference_model is None
