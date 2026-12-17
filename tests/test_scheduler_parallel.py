@@ -448,3 +448,75 @@ def test_scheduler_requeues_claim_when_dispatch_callback_declines_handoff():
     reclaimed = scheduler.next_request()
     assert reclaimed.request_id == request.request_id
     assert reclaimed.status == RequestStatus.RUNNING
+
+
+
+def test_scheduler_requires_terminal_worker_signal_before_native_turn_completion():
+    scheduler = InferenceScheduler(VRAMdConfig())
+    request = scheduler.submit(
+        "alpha",
+        messages=[{"role": "user", "content": "finish the turn"}],
+        native_model_turn=True,
+    )
+    claimed = scheduler.next_request()
+    assert claimed.request_id == request.request_id
+
+    response = {
+        "turn_id": request.turn_id,
+        "status": "completed",
+        "message": {"role": "assistant", "content": "finished"},
+    }
+    try:
+        scheduler.complete(request.request_id)
+    except RuntimeError as exc:
+        assert "before Worker completion is reported" in str(exc)
+    else:
+        raise AssertionError("Native turn completed without a Worker completion signal")
+
+    completed_signal = scheduler.report_worker_turn_completed(
+        request.request_id,
+        request.turn_id,
+        response,
+    )
+    assert completed_signal.worker_turn_completed is True
+
+    completed = scheduler.complete(request.request_id, result="finished")
+    assert completed.status == RequestStatus.COMPLETED
+    assert completed.worker_turn_completed is True
+
+
+def test_scheduler_rejects_intermediate_or_mismatched_worker_turn_signals():
+    scheduler = InferenceScheduler(VRAMdConfig())
+    request = scheduler.submit(
+        "alpha",
+        messages=[{"role": "user", "content": "call a tool"}],
+        native_model_turn=True,
+    )
+    scheduler.next_request()
+    intermediate = {
+        "turn_id": request.turn_id,
+        "status": "waiting_for_tool",
+        "message": {"role": "assistant", "content": ""},
+    }
+    try:
+        scheduler.report_worker_turn_completed(
+            request.request_id, request.turn_id, intermediate
+        )
+    except RuntimeError as exc:
+        assert "not reported a completed logical turn" in str(exc)
+    else:
+        raise AssertionError("Intermediate Worker state was accepted as completion")
+
+    final = {
+        "turn_id": "another-turn",
+        "status": "completed",
+        "message": {"role": "assistant", "content": "finished"},
+    }
+    try:
+        scheduler.report_worker_turn_completed(
+            request.request_id, request.turn_id, final
+        )
+    except RuntimeError as exc:
+        assert "does not match" in str(exc)
+    else:
+        raise AssertionError("Mismatched Worker turn ID was accepted")
