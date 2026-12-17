@@ -2035,3 +2035,40 @@ def test_manager_start_runs_startup_initialization_after_manager_is_running(mana
     manager._initialize_startup_models.assert_called_once_with()
     assert observed_states == [ManagerState.RUNNING]
     assert manager.state == ManagerState.RUNNING
+
+
+def test_explicit_manager_sleep_coordinates_lifecycle_without_scheduler_policy(manager):
+    manager._resolve_model = Mock(return_value="example")
+    manager.lifecycle.sleep_model.return_value = True
+
+    result = manager.sleep_model("example")
+
+    assert result is True
+    manager._resolve_model.assert_called_once_with("example")
+    manager.lifecycle.sleep_model.assert_called_once_with("example")
+    manager.scheduler.should_sleep_model.assert_not_called()
+    manager.scheduler.dispatch_next.assert_not_called()
+
+
+def test_explicit_manager_wake_uses_model_admission_without_scheduler_policy(manager):
+    backend = object()
+    manager._resolve_model = Mock(return_value="example")
+    manager._refresh_chat_capabilities = Mock()
+    manager._refresh_tool_capabilities = Mock()
+    manager.lifecycle.load_model.return_value = backend
+
+    result = manager.load_model("example")
+
+    assert result == "example"
+    manager._resolve_model.assert_called_once_with("example")
+    manager.lifecycle.sleep_active_model_for_switch.assert_called_once_with("example")
+    manager.lifecycle.load_model.assert_called_once_with(
+        name="example",
+        budget=manager.get_resource_budget.return_value,
+        gpu=None,
+        force=False,
+    )
+    manager._refresh_chat_capabilities.assert_called_once_with("example", backend)
+    manager._refresh_tool_capabilities.assert_called_once_with("example", backend)
+    manager.scheduler.should_sleep_model.assert_not_called()
+    manager.scheduler.dispatch_next.assert_not_called()
