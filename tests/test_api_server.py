@@ -4302,9 +4302,11 @@ def test_native_worker_tool_call_dispatches_and_delivers_result(api_server, monk
         "status": "completed",
         "content": '{"temperature":18}',
     }]
-    assert activity[0][0] == "tool_activity"
-    assert activity[0][1]["status"] == "completed"
-    assert activity[0][1]["tool_event_id"] == "a" * 32
+    assert [item[0] for item in activity] == ["tool_activity", "tool_activity"]
+    assert [item[1]["status"] for item in activity] == ["running", "completed"]
+    assert activity[0][1]["activity_id"] == activity[1][1]["activity_id"]
+    assert activity[0][1]["turn_id"] == "turn-native-41"
+    assert activity[1][1]["tool_event_id"] == "a" * 32
 
 
 def test_native_worker_tool_call_registers_pending_approval(api_server, monkeypatch):
@@ -4342,9 +4344,9 @@ def test_native_worker_tool_call_registers_pending_approval(api_server, monkeypa
 
     assert submitted == []
     assert api._live_worker_turns.pending_approval_count("turn-native-42") == 1
-    assert activity[0][0] == "tool_activity"
-    assert activity[0][1]["status"] == "awaiting_approval"
-    assert activity[0][1]["approval_request"] == approval
+    assert [item[1]["status"] for item in activity] == ["running", "awaiting_approval"]
+    assert activity[0][1]["activity_id"] == activity[1][1]["activity_id"]
+    assert activity[1][1]["approval_request"] == approval
     assert api._live_worker_turns.deliver_approval_result(
         request_id="approval-42",
         tool_event_id="b" * 32,
