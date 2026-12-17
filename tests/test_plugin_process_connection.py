@@ -6,7 +6,20 @@ import pytest
 
 from vramd.plugins.linux_launcher import spawn_bubblewrap_plugin
 from vramd.plugins.process_connection import LinuxPluginRPCConnection
-from vramd.plugins.rpc import PluginRPCProtocolError, PluginRPCRemoteError
+from vramd.plugins.rpc import PluginRPCError, PluginRPCProtocolError, PluginRPCRemoteError
+
+
+def test_unbounded_action_rpc_returns_when_plugin_process_is_killed():
+    connection = object.__new__(LinuxPluginRPCConnection)
+    connection._request_lock = threading.Lock()
+    connection._next_id = 1
+    connection._messages = Queue()
+    connection._process = type("ExitedProcess", (), {"poll": lambda self: -9})()
+    connection._reader_error = None
+    connection._write = lambda message: None
+
+    with pytest.raises(PluginRPCError, match="exited during RPC request with code -9"):
+        connection.request("tools/call", {"componentId": "test", "actionId": "echo"}, timeout=None)
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux Unix credential transport required")
