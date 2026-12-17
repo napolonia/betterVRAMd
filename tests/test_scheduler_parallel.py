@@ -671,3 +671,43 @@ def test_scheduler_failure_sleep_respects_active_model_turn_lease():
 
     assert scheduler.should_sleep_after_failure("alpha", model_turn_leased=True) is False
     assert scheduler.should_sleep_after_failure("alpha") is True
+
+
+def test_scheduler_rejects_completed_worker_response_that_still_contains_tool_calls():
+    scheduler = InferenceScheduler(VRAMdConfig())
+    request = scheduler.submit(
+        "alpha",
+        messages=[{"role": "user", "content": "call a tool"}],
+        native_model_turn=True,
+    )
+    scheduler.next_request()
+    tool_call_response = {
+        "turn_id": request.turn_id,
+        "status": "completed",
+        "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [{
+                "id": "call-1",
+                "type": "function",
+                "function": {"name": "lookup", "arguments": "{}"},
+            }],
+        },
+    }
+
+    try:
+        scheduler.report_worker_turn_completed(
+            request.request_id, request.turn_id, tool_call_response
+        )
+    except RuntimeError as exc:
+        assert "not an intermediate Tool call" in str(exc)
+    else:
+        raise AssertionError("Worker Tool-call response was accepted as turn completion")
+
+    assert scheduler.get_request(request.request_id).worker_turn_completed is False
+    try:
+        scheduler.complete(request.request_id)
+    except RuntimeError as exc:
+        assert "before Worker completion is reported" in str(exc)
+    else:
+        raise AssertionError("Scheduler completed a turn that still had a Tool call")
