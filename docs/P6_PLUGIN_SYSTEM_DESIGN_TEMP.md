@@ -1511,3 +1511,13 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Implementation commits for continuation diagnostics: `fc187a5`, `26841d6`, `db359b5`, `ea6dcf6`, `451f9fe`. The lease-expiry commits are intentionally not part of the accepted design and their behavior has been removed.
 
 **Acceptance:** Focused automated validation and real-model verification are pending. First identify why the continuation request returned HTTP 400. Then verify Allow → Tool result → same-model follow-up → final answer → Sleep, with the model remaining awake for the entire approval pause and continuation.
+
+
+### Slice 63 reconciliation: restore approval continuation and remove expiry timers
+
+- Fixed the HTTP 400 during real-model continuation restoration. The initial request stores an unset thinking preference as `thinking: None`; continuation restoration now omits that unset value before running the normal generation-option validator. Explicit invalid client values remain rejected.
+- Removed the five-minute continuation-store TTL and the separate five-minute approval-to-continuation binding expiry. A paused approval remains resumable until claimed, explicitly discarded/replaced, or the API process exits. No approval wait deadline or model-lease expiry is introduced.
+- Continuation setup now releases the inherited model-turn lease if setup fails after claiming the snapshot but before the resumed stream starts. Once streaming starts, the stream's normal finalization releases the lease after completion or incomplete/failure; an approval pause transfers ownership onward.
+- Added tests for saved `thinking: None` restoration and non-expiring, single-use, conversation-scoped continuation handles.
+- Slice document: `docs/P6_IMPLEMENTATION_SLICE_63_TEMP.md`. Focused validation and real-model acceptance are pending.
+- Implementation commits: `de7f0b6`, `19a0669`, `54cf633`, `aa7be41`, `cbafb16`, `1dc0424`, `6a8871b`.
