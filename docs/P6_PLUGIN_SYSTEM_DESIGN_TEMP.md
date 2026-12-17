@@ -1602,3 +1602,15 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Added the new parser source/header to the native server implementation CMake target.
 - Native build and focused test execution are pending user validation. This parser is not yet connected to a `model_turn` dispatcher; no inference-turn ownership behavior is claimed complete.
 - Slice log: `docs/P6_IMPLEMENTATION_SLICE_70_TEMP.md`.
+
+
+### Slice 71 reconciliation: native Worker-owned model-turn dispatcher implemented
+
+- Added the native `model_turn` IPC command, invoking llama.cpp's existing chat-completion route internally for each inference round.
+- Native Worker streams correlated text/reasoning/status/Tool-call turn events with per-turn sequence numbers.
+- Complete Tool-call batches are registered before emission. The Worker waits for correlated Tool outcomes, appends the assistant Tool-call and Tool result messages itself, and continues inference in the same logical turn.
+- The original IPC request receives one terminal response only after a final non-Tool round.
+- Added native IPC tests for text-only completion and Tool-result continuation.
+- Build and focused test execution remain pending user validation. Slice 70's SSE accumulator is exercised by the same native test target and also remains unverified until that run passes.
+- The Python IPC client/backend and application transport have not yet been connected to `model_turn`; the previous API Tool loop remains active until subsequent slices complete that migration.
+- Slice log: `docs/P6_IMPLEMENTATION_SLICE_71_TEMP.md`.
