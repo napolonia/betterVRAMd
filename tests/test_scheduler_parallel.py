@@ -638,3 +638,36 @@ def test_scheduler_keeps_non_native_worker_awake_for_queued_same_model_work():
 
     assert completed.post_completion_action == "dispatch_next"
     assert scheduler.get_request(second.request_id).status == RequestStatus.QUEUED
+
+
+
+def test_scheduler_failure_sleep_waits_for_running_siblings_but_ignores_queued_work():
+    scheduler = InferenceScheduler(VRAMdConfig(worker_max_parallel_requests=2))
+    first = scheduler.submit("alpha", "first")
+    sibling = scheduler.submit("alpha", "sibling")
+    queued = scheduler.submit("alpha", "queued")
+    claimed_first = scheduler.next_request(max_running=2)
+    claimed_sibling = scheduler.next_request(active_model="alpha", max_running=2)
+
+    assert claimed_first.request_id == first.request_id
+    assert claimed_sibling.request_id == sibling.request_id
+    assert scheduler.should_sleep_after_failure("alpha") is False
+
+    scheduler.fail(first.request_id, "inference failed")
+    assert scheduler.should_sleep_after_failure("alpha") is False
+
+    scheduler.complete(sibling.request_id)
+    assert scheduler.get_request(queued.request_id).status == RequestStatus.QUEUED
+    assert scheduler.should_sleep_after_failure("alpha") is True
+
+
+def test_scheduler_failure_sleep_respects_active_model_turn_lease():
+    scheduler = InferenceScheduler(VRAMdConfig())
+    request = scheduler.submit("alpha", "request")
+    claimed = scheduler.next_request()
+    assert claimed.request_id == request.request_id
+
+    scheduler.fail(request.request_id, "inference failed")
+
+    assert scheduler.should_sleep_after_failure("alpha", model_turn_leased=True) is False
+    assert scheduler.should_sleep_after_failure("alpha") is True
