@@ -1,6 +1,6 @@
 # P6 Implementation Slice 88: Failure and Cancellation Cleanup After Drain
 
-**Status:** Implemented; focused user validation pending.  
+**Status:** Implemented and focused user validation passed.  
 **Branch:** `vmm-sleep-wake`  
 **Architecture reference:** `docs/P6_ARCHITECTURE_ADDENDUM_TEMP.md`
 
@@ -29,7 +29,7 @@ No new timeouts, limits, or security work were added.
 
 ## Focused validation
 
-Pending user execution:
+User validation passed: **46 tests passed** across `tests/test_manager_parallel_inference.py` and `tests/test_scheduler_parallel.py`; `compileall` completed without errors.
 
 ```bash
 {
