@@ -1103,11 +1103,18 @@ class BetterVRAMdAPI:
         """Build a fresh catalog from authoritative installed state for one chat."""
         try:
             discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
-            return build_model_tool_catalog(
+            catalog = build_model_tool_catalog(
                 discovery.plugins,
                 self.plugin_tool_availability,
                 conversation_id,
             )
+            logger.debug(
+                "[CHAT_TRACE conversation=%s stage=tool_catalog] count=%s definitions=%s",
+                conversation_id,
+                len(catalog.definitions),
+                json.dumps(list(catalog.definitions), ensure_ascii=False, default=str),
+            )
+            return catalog
         except (PluginRegistryError, PluginDiscoveryError, ModelToolCatalogError):
             logger.warning(
                 "Could not build the model Tool catalog for conversation %s; continuing without Tools.",
@@ -1646,6 +1653,15 @@ class BetterVRAMdAPI:
         ):
             raise ValueError("Native Worker Tool call is malformed.")
 
+        logger.debug(
+            "[CHAT_TRACE request=%s turn=%s stage=api_received_tool_call] "
+            "tool_call_id=%s name=%s arguments=%s",
+            request_id,
+            turn_id,
+            tool_call_id,
+            name,
+            json.dumps(arguments, ensure_ascii=False, default=str),
+        )
         call = InferenceToolCall(
             id=tool_call_id,
             name=name,
@@ -1772,6 +1788,15 @@ class BetterVRAMdAPI:
                 "message": "Tool result could not be transferred to the model.",
             }
 
+        logger.debug(
+            "[CHAT_TRACE request=%s turn=%s stage=api_to_worker_tool_result] "
+            "tool_call_id=%s status=%s content=%s",
+            request_id,
+            turn_id,
+            tool_call_id,
+            result_status,
+            content,
+        )
         delivered = self._live_worker_turns.deliver_tool_result(
             request_id=str(request_id),
             turn_id=turn_id,
