@@ -3769,12 +3769,22 @@ class BetterVRAMdAPI:
                         and tool_catalog is not None
                         and tool_catalog.definitions
                     ):
-                        acquire_lease = getattr(
-                            owner.manager, "acquire_model_turn_lease", None
+                        inherited_turn_lease = (
+                            isinstance(continuation_snapshot, dict)
+                            and continuation_snapshot.get("model_turn_lease") is True
                         )
-                        if callable(acquire_lease):
-                            acquire_lease(response_model)
+                        if inherited_turn_lease:
+                            # The paused logical turn owns this lease already.
+                            # Transfer its ownership to this continuation stream
+                            # without incrementing the manager's lease count.
                             turn_lease["acquired"] = True
+                        else:
+                            acquire_lease = getattr(
+                                owner.manager, "acquire_model_turn_lease", None
+                            )
+                            if callable(acquire_lease):
+                                acquire_lease(response_model)
+                                turn_lease["acquired"] = True
 
                     def submit_retry(on_submitted: Any, on_progress: Any) -> Any:
                         def register_retry(submitted: Any) -> None:
@@ -3979,12 +3989,18 @@ class BetterVRAMdAPI:
                                 if response_model == _DEMO_MODEL_NAME
                                 else (
                                     submit_tool_followup
-                                    if (retry_request is not None or persisted_retry or continuation_snapshot is not None)
-                                    else None
                                 )
                             ),
                             continuation_state=continuation_snapshot,
                         )
+                        if (
+                            tool_loop_status == "awaiting_approval"
+                            and turn_lease["acquired"]
+                        ):
+                            # The continuation store now owns this lease across
+                            # the user's approval wait. A later continuation stream
+                            # will release it only after the logical turn ends.
+                            turn_lease["retained"] = True
                     tool_dispatch_results = [
                         item
                         for round_item in tool_rounds
@@ -4185,7 +4201,7 @@ class BetterVRAMdAPI:
                         }})
                         write_done()
                 finally:
-                    if turn_lease["acquired"]:
+                    if turn_lease["acquired"] and not turn_lease.get("retained"):
                         release_lease = getattr(
                             owner.manager, "release_model_turn_lease", None
                         )
