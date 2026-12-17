@@ -978,7 +978,6 @@ class BetterVRAMdAPI:
         self._chat_continuations = ChatContinuationStore()
         self._chat_continuation_bindings: dict[tuple[str, str], tuple[float, str]] = {}
         self._chat_continuation_bindings_lock = threading.RLock()
-        self._chat_continuation_lease_timers: dict[str, tuple[threading.Timer, object, str]] = {}
         self._lifecycle_lock = threading.RLock()
         self._model_load_progress_lock = threading.Lock()
         self._model_load_progress = {
@@ -2080,11 +2079,6 @@ class BetterVRAMdAPI:
                                 approval_id,
                                 event_id,
                                 handle,
-                                model_name=(
-                                    model_name
-                                    if continuation_snapshot.get("model_turn_lease") is True
-                                    else None
-                                ),
                             )
                         except Exception:
                             self._chat_continuations.discard(handle)
@@ -2432,66 +2426,11 @@ class BetterVRAMdAPI:
         snapshot["resumed_tool_outcomes"] = resumed_outcomes
         return snapshot
 
-    def _schedule_chat_continuation_lease_expiry(
-        self, handle: str, model_name: str, delay: float
-    ) -> None:
-        """Release an abandoned awake lease when its continuation expires."""
-        token = object()
-        timer = threading.Timer(
-            delay, self._expire_chat_continuation_lease, args=(handle, token)
-        )
-        timer.daemon = True
-        with self._chat_continuation_bindings_lock:
-            previous = self._chat_continuation_lease_timers.pop(handle, None)
-            if previous is not None:
-                previous[0].cancel()
-            self._chat_continuation_lease_timers[handle] = (
-                timer, token, model_name
-            )
-        timer.start()
-
-    def _cancel_chat_continuation_lease_expiry(self, handle: str) -> None:
-        with self._chat_continuation_bindings_lock:
-            entry = self._chat_continuation_lease_timers.pop(handle, None)
-        if entry is not None:
-            entry[0].cancel()
-
-    def _expire_chat_continuation_lease(
-        self, handle: str, token: object
-    ) -> None:
-        with self._chat_continuation_bindings_lock:
-            entry = self._chat_continuation_lease_timers.get(handle)
-            if entry is None or entry[1] is not token:
-                return
-            self._chat_continuation_lease_timers.pop(handle, None)
-            stale_keys = [
-                key for key, (_expires_at, bound_handle)
-                in self._chat_continuation_bindings.items()
-                if bound_handle == handle
-            ]
-            for key in stale_keys:
-                self._chat_continuation_bindings.pop(key, None)
-        self._chat_continuations.discard(handle)
-        release_lease = getattr(self.manager, "release_model_turn_lease", None)
-        if callable(release_lease):
-            try:
-                release_lease(entry[2])
-                logger.warning(
-                    "Released abandoned model-turn lease for %s after its Tool continuation expired",
-                    entry[2],
-                )
-            except Exception:
-                logger.exception(
-                    "Could not release expired model-turn lease for %s", entry[2]
-                )
-
     def _bind_chat_continuation(
         self,
         request_id: str,
         tool_event_id: str,
         handle: str,
-        *,
-        model_name: str | None = None,
     ) -> None:
         """Bind an opaque continuation to one exact approval/event pair."""
         if not request_id or not tool_event_id or not handle:
@@ -2515,11 +2454,6 @@ class BetterVRAMdAPI:
             self._chat_continuation_bindings[key] = (
                 now + 300.0, handle
             )
-        if model_name is not None:
-            self._schedule_chat_continuation_lease_expiry(
-                handle, model_name, 300.0
-            )
-
     def _take_chat_continuation(
         self, request_id: str, tool_event_id: str
     ) -> str | None:
@@ -2538,14 +2472,7 @@ class BetterVRAMdAPI:
                 (request_id, tool_event_id), None
             )
         if entry is not None:
-            handle = entry[1]
-            with self._chat_continuation_bindings_lock:
-                lease_timer = self._chat_continuation_lease_timers.get(handle)
-            if lease_timer is not None:
-                self._schedule_chat_continuation_lease_expiry(
-                    handle, lease_timer[2], 15.0
-                )
-            return handle
+            return entry[1]
         return None
 
     def _discard_chat_continuation(
@@ -3881,11 +3808,6 @@ class BetterVRAMdAPI:
                             if callable(acquire_lease):
                                 acquire_lease(response_model)
                                 turn_lease["acquired"] = True
-                        if inherited_turn_lease and continuation_handle is not None:
-                            owner._cancel_chat_continuation_lease_expiry(
-                                continuation_handle
-                            )
-
                     def submit_retry(on_submitted: Any, on_progress: Any) -> Any:
                         def register_retry(submitted: Any) -> None:
                             if original_user_message is not None:
