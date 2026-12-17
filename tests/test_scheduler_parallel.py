@@ -520,3 +520,66 @@ def test_scheduler_rejects_intermediate_or_mismatched_worker_turn_signals():
         assert "does not match" in str(exc)
     else:
         raise AssertionError("Mismatched Worker turn ID was accepted")
+
+
+
+def test_native_turn_completion_returns_scheduler_next_action():
+    scheduler = InferenceScheduler(VRAMdConfig())
+    first = scheduler.submit(
+        "alpha",
+        messages=[{"role": "user", "content": "first"}],
+        native_model_turn=True,
+    )
+    second = scheduler.submit(
+        "alpha",
+        messages=[{"role": "user", "content": "second"}],
+        native_model_turn=True,
+    )
+    scheduler.next_request()
+    response = {
+        "turn_id": first.turn_id,
+        "status": "completed",
+        "message": {"role": "assistant", "content": "done"},
+    }
+    scheduler.report_worker_turn_completed(first.request_id, first.turn_id, response)
+    completed = scheduler.complete(first.request_id)
+    assert completed.post_completion_action == "dispatch_next"
+    assert scheduler.get_request(second.request_id).status == RequestStatus.QUEUED
+
+
+def test_native_turn_completion_selects_sleep_or_keep_awake_from_queue_state():
+    scheduler = InferenceScheduler(VRAMdConfig())
+    request = scheduler.submit(
+        "alpha",
+        messages=[{"role": "user", "content": "finish"}],
+        native_model_turn=True,
+    )
+    scheduler.next_request()
+    response = {
+        "turn_id": request.turn_id,
+        "status": "completed",
+        "message": {"role": "assistant", "content": "done"},
+    }
+    scheduler.report_worker_turn_completed(request.request_id, request.turn_id, response)
+    completed = scheduler.complete(request.request_id)
+    assert completed.post_completion_action == "sleep"
+
+    leased_scheduler = InferenceScheduler(VRAMdConfig())
+    leased = leased_scheduler.submit(
+        "alpha",
+        messages=[{"role": "user", "content": "finish while leased"}],
+        native_model_turn=True,
+    )
+    leased_scheduler.next_request()
+    leased_response = {
+        "turn_id": leased.turn_id,
+        "status": "completed",
+        "message": {"role": "assistant", "content": "done"},
+    }
+    leased_scheduler.report_worker_turn_completed(
+        leased.request_id, leased.turn_id, leased_response
+    )
+    leased_completed = leased_scheduler.complete(
+        leased.request_id, model_turn_leased=True
+    )
+    assert leased_completed.post_completion_action == "keep_awake"
