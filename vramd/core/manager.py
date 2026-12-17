@@ -2277,6 +2277,9 @@ class VRAMdManager:
                 should_sleep = completed_request.post_completion_action in {
                     "sleep", "sleep_then_dispatch"
                 }
+                retain_model_for_queued_work = completed_request.post_completion_action in {
+                    "dispatch_next", "keep_awake"
+                }
             if should_sleep:
                 sleep_released = False
                 try:
