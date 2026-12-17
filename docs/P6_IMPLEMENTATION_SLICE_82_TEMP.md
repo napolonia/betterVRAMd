@@ -30,4 +30,4 @@ No timeouts, new limits, or security work were added.
 .venv/bin/python -m compileall -q vramd/core/scheduler.py vramd/core/manager.py vramd/core/lifecycle.py
 ```
 
-User validation is pending.
+User validation passed: **32 tests passed** in the focused Scheduler and Manager suites.
