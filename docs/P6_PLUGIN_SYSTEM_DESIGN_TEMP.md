@@ -1560,6 +1560,8 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Resume point: Slice 67 should define the logical-turn command/event contract and correlated Tool-result/approval resume command before implementation.
 
 
+### Slice 67 reconciliation: define Worker logical-turn IPC contract
+
 - Defined the long-running `model_turn` command and distinct IPC request, logical `turn_id`, and per-invocation `tool_call_id` correlation.
 - Defined typed turn events for text/reasoning deltas, Worker status, and complete structured Tool calls.
 - Defined the separate `tool_result` command with completed, denied, and failed outcomes. The Worker owns Tool-message insertion and inference continuation; the application relays events, handles approval/Toolbox execution, and returns outcomes only.
