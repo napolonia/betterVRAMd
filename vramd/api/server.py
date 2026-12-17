@@ -2864,6 +2864,9 @@ class BetterVRAMdAPI:
                         getattr(completed, "error", None) or "Inference request failed."
                     )
         finally:
+            turn_id = getattr(request, "turn_id", None)
+            if isinstance(turn_id, str) and turn_id:
+                self._live_worker_turns.unregister_turn(turn_id)
             self._remove_stream_subscriber(request.request_id)
             # Keep the bounded conversation-selection snapshot after completion
             # so the queue panel can retry this request in its original context.
@@ -7464,6 +7467,18 @@ class BetterVRAMdAPI:
                             {"type": "delta", "channel": channel, "token": token},
                         )
 
+                def register_live_turn(
+                    turn_id: str,
+                    submit_tool_result: Any,
+                ) -> None:
+                    if active_request_id is None:
+                        raise RuntimeError("Native Worker turn started before its request was registered.")
+                    self._live_worker_turns.register_turn(
+                        request_id=str(active_request_id),
+                        turn_id=turn_id,
+                        submit_tool_result=submit_tool_result,
+                    )
+
                 def emit_turn_event(event: dict[str, Any]) -> None:
                     # This callback is invoked by the IPC reader. Only enqueue;
                     # the stream consumer is a separate application thread.
@@ -7478,6 +7493,7 @@ class BetterVRAMdAPI:
                         on_token=emit_token,
                         on_event=emit_event,
                         on_turn_event=emit_turn_event,
+                        on_turn_started=register_live_turn,
                         on_request_started=request_started,
                         prepare_request=self._prepare_queued_conversation_context,
                     )

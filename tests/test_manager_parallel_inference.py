@@ -384,12 +384,21 @@ def test_manager_relays_typed_native_turn_events_to_separate_consumer():
         native_model_turn=True,
     )
 
+    delivered_results = []
+    backend.submit_tool_result = lambda payload: delivered_results.append(payload) or {"accepted": True}
+    registered_turns = []
+
     completed = manager.execute_next(
         request_id=request.request_id,
         on_turn_event=lambda event: received_events.append(event),
+        on_turn_started=lambda turn_id, submit: registered_turns.append((turn_id, submit)),
     )
 
     assert completed.status == RequestStatus.COMPLETED
+    assert len(registered_turns) == 1
+    assert registered_turns[0][0] == request.turn_id
+    registered_turns[0][1]({"turn_id": request.turn_id, "tool_call_id": "call-1", "status": "completed", "content": "{}"})
+    assert delivered_results == [{"turn_id": request.turn_id, "tool_call_id": "call-1", "status": "completed", "content": "{}"}]
     assert len(received_events) == 1
     assert received_events[0]["type"] == "tool_call"
     assert received_events[0]["turn_id"] == request.turn_id

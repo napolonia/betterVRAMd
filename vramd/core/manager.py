@@ -1122,6 +1122,7 @@ class VRAMdManager:
         on_token: Callable[[str], None] | None = None,
         on_event: Callable[[str, str], None] | None = None,
         on_turn_event: Callable[[dict[str, Any]], None] | None = None,
+        on_turn_started: Callable[[str, Callable[[dict[str, Any]], Any]], None] | None = None,
         on_request_started: Callable[[int], None] | None = None,
         on_progress: Callable[[str, str], None] | None = None,
     ) -> InferenceResult:
@@ -1403,6 +1404,8 @@ class VRAMdManager:
             raise TypeError("on_event must be callable.")
         if on_turn_event is not None and not callable(on_turn_event):
             raise TypeError("on_turn_event must be callable.")
+        if on_turn_started is not None and not callable(on_turn_started):
+            raise TypeError("on_turn_started must be callable.")
         if on_request_started is not None and not callable(on_request_started):
             raise TypeError("on_request_started must be callable.")
         if prepare_request is not None and not callable(prepare_request):
@@ -1757,6 +1760,11 @@ class VRAMdManager:
                 turn_id = request.turn_id
                 if not isinstance(turn_id, str) or not turn_id:
                     raise RuntimeError("Native model-turn request has no turn ID.")
+                submit_tool_result = getattr(backend, "submit_tool_result", None)
+                if on_turn_started is not None:
+                    if not callable(submit_tool_result):
+                        raise RuntimeError("The active inference backend cannot receive native Tool results.")
+                    on_turn_started(turn_id, submit_tool_result)
                 generation = {
                     "max_tokens": request.max_tokens,
                     "temperature": request.temperature,

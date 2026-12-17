@@ -1701,3 +1701,7 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Native chat activation and Tool-call dispatch/approval/result delivery are intentionally not enabled in this phase; doing so before the consumer is connected would leave a Worker waiting for a Tool result.
 - Focused Manager regression test covers Tool-call event delivery to the separate consumer callback.
 - Slice 77A is a transport sub-step, not completion of Slice 77 or the Addendum.
+
+### Slice 77B-1 reconciliation: register the original live Worker turn
+
+The API queue worker now registers each native Worker turn before run_model_turn begins, capturing the backend's independent submit_tool_result operation. The original request stream unregisters the turn after completion or termination. This establishes the destination required for approval outcomes without moving inference continuation into the API. Tool-call dispatch and approval-result delivery remain the next integration step; native chat activation remains off until that bridge is complete.
