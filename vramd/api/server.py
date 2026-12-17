@@ -4603,6 +4603,15 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(405, "Method not allowed.")
                     self._send(200, result)
                 except ApiRequestError as exc:
+                    if exc.status >= 400:
+                        logger.warning(
+                            "API request rejected (method=%s path=%s status=%s code=%s): %s",
+                            self.command,
+                            urlsplit(self.path).path,
+                            exc.status,
+                            exc.code,
+                            str(exc),
+                        )
                     self._send(
                         exc.status,
                         _api_error_payload(exc.status, str(exc), exc.code),
