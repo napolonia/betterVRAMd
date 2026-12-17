@@ -429,7 +429,8 @@ def test_scheduler_resolves_model_worker_before_dispatch_handoff():
 
     assert result == "done"
     assert resolved == ["alpha"]
-    assert dispatched == [(dispatched[0][0], worker)]
+    assert len(dispatched) == 1
+    assert dispatched[0][1] is worker
     assert dispatched[0][0].request_id == request.request_id
     assert dispatched[0][0].status == RequestStatus.RUNNING
 
