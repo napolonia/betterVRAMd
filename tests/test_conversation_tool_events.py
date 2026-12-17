@@ -37,7 +37,7 @@ def test_tool_event_schema_migrates_and_conversation_history_includes_events(tmp
     restored = ConversationDatabase(database.database_file).get_conversation(conversation_id)
     assert restored["tool_events"] == [event]
     with sqlite3.connect(database.database_file) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 11
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 12
         assert connection.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name='tool_events'"
         ).fetchone() is not None
