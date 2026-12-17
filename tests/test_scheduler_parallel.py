@@ -413,3 +413,22 @@ def test_scheduler_dispatches_claimed_request_to_registered_execution_owner():
     assert received[0].request_id == request.request_id
     assert received[0].status == RequestStatus.RUNNING
     assert scheduler.get_request(request.request_id).status == RequestStatus.RUNNING
+
+
+def test_scheduler_resolves_model_worker_before_dispatch_handoff():
+    scheduler = InferenceScheduler(VRAMdConfig())
+    request = scheduler.submit("alpha", "dispatch to selected Worker")
+    worker = object()
+    resolved = []
+    dispatched = []
+
+    result = scheduler.dispatch_next(
+        lambda claimed, selected: dispatched.append((claimed, selected)) or "done",
+        worker_resolver=lambda model_name: resolved.append(model_name) or worker,
+    )
+
+    assert result == "done"
+    assert resolved == ["alpha"]
+    assert dispatched == [(dispatched[0][0], worker)]
+    assert dispatched[0][0].request_id == request.request_id
+    assert dispatched[0][0].status == RequestStatus.RUNNING
