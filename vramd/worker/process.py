@@ -475,6 +475,26 @@ class WorkerProcess:
         self._model_state = "awake"
         logger.info("Worker state changed to awake; retained llama.cpp process reused")
 
+    def run_model_turn(self, payload, *, on_event=None, request_tag=None):
+        """Dispatch one complete logical model turn to this owned Worker."""
+        backend = self._backend
+        if not self.is_running or backend is None or not backend.is_ready():
+            raise WorkerProcessError("Cannot dispatch a model turn to an inactive Worker.")
+        dispatch = getattr(backend, "run_model_turn", None)
+        if not callable(dispatch):
+            raise WorkerProcessError("The Worker backend does not support logical model turns.")
+        return dispatch(payload, on_event=on_event, request_tag=request_tag)
+
+    def submit_tool_result(self, payload):
+        """Deliver a Toolbox outcome to the logical turn running in this Worker."""
+        backend = self._backend
+        if not self.is_running or backend is None or not backend.is_ready():
+            raise WorkerProcessError("Cannot deliver a Tool result to an inactive Worker.")
+        submit = getattr(backend, "submit_tool_result", None)
+        if not callable(submit):
+            raise WorkerProcessError("The Worker backend cannot receive Tool results.")
+        return submit(payload)
+
     def stop(self) -> None:
         """Ask the worker to stop, then verify its entire process group exits."""
         process = self._process
