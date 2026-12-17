@@ -614,3 +614,27 @@ def test_native_turn_completion_sleeps_before_dispatch_when_fair_policy_switches
     scheduler.report_worker_turn_completed(active.request_id, active.turn_id, response)
     completed = scheduler.complete(active.request_id)
     assert completed.post_completion_action == "sleep_then_dispatch"
+
+
+def test_scheduler_selects_post_completion_sleep_for_non_native_inference():
+    scheduler = InferenceScheduler(VRAMdConfig())
+    request = scheduler.submit("alpha", "ordinary inference")
+    claimed = scheduler.next_request()
+    assert claimed.request_id == request.request_id
+
+    completed = scheduler.complete(request.request_id, result="answer")
+
+    assert completed.status == RequestStatus.COMPLETED
+    assert completed.post_completion_action == "sleep"
+
+
+def test_scheduler_keeps_non_native_worker_awake_for_queued_same_model_work():
+    scheduler = InferenceScheduler(VRAMdConfig())
+    first = scheduler.submit("alpha", "first")
+    second = scheduler.submit("alpha", "second")
+    scheduler.next_request()
+
+    completed = scheduler.complete(first.request_id)
+
+    assert completed.post_completion_action == "dispatch_next"
+    assert scheduler.get_request(second.request_id).status == RequestStatus.QUEUED
