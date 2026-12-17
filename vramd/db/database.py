@@ -524,8 +524,8 @@ class ConversationDatabase:
         """Validate and serialize the native Tool-call exchange for one assistant answer."""
         if messages is None:
             return None
-        if not isinstance(messages, list) or len(messages) > 256:
-            raise ValueError("Tool protocol must be a bounded list of messages.")
+        if not isinstance(messages, list):
+            raise TypeError("Tool protocol must be a list of messages.")
         normalized: list[dict[str, Any]] = []
         for message in messages:
             if not isinstance(message, dict) or message.get("role") not in {"assistant", "tool"}:
