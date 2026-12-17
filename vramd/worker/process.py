@@ -476,7 +476,9 @@ class WorkerProcess:
         logger.info("Worker state changed to awake; retained llama.cpp process reused")
 
     def run_model_turn(self, payload, *, on_event=None, request_tag=None):
-        """Dispatch one complete logical model turn to this owned Worker."""
+        """Wake this model-owning Worker when needed, then dispatch its logical turn."""
+        if self.is_running and self.is_asleep:
+            self.wake_model()
         backend = self._backend
         if not self.is_running or backend is None or not backend.is_ready():
             raise WorkerProcessError("Cannot dispatch a model turn to an inactive Worker.")
