@@ -213,6 +213,50 @@ class LlamaCppBackend(InferenceBackend):
             )
         return result
 
+    def run_model_turn(
+        self,
+        payload: Mapping[str, object],
+        *,
+        on_event: Callable[[dict], None],
+        request_tag: int | None = None,
+    ) -> dict:
+        """Submit one Worker-owned logical turn and relay its typed events."""
+        if self.ipc_client is None:
+            raise BackendUnavailableError("Worker IPC channel is not configured.")
+        try:
+            return self.ipc_client.request_model_turn(
+                payload,
+                on_event=on_event,
+                request_tag=request_tag,
+            )
+        except WorkerIPCRemoteError as exc:
+            if exc.code == "cancelled":
+                raise InferenceCancelledError(
+                    "Inference request was cancelled by the user."
+                ) from exc
+            raise InferenceRequestError(
+                f"llama.cpp Worker model turn failed: {exc}"
+            ) from exc
+        except WorkerIPCError as exc:
+            raise BackendUnavailableError(
+                f"Could not communicate with the llama.cpp Worker: {exc}"
+            ) from exc
+
+    def submit_tool_result(self, payload: Mapping[str, object]) -> dict:
+        """Send a Toolbox outcome independently while model_turn remains pending."""
+        if self.ipc_client is None:
+            raise BackendUnavailableError("Worker IPC channel is not configured.")
+        try:
+            return self.ipc_client.send_tool_result(payload)
+        except WorkerIPCRemoteError as exc:
+            raise InferenceRequestError(
+                f"llama.cpp Worker rejected the Tool result: {exc}"
+            ) from exc
+        except WorkerIPCError as exc:
+            raise BackendUnavailableError(
+                f"Could not deliver a Tool result to the llama.cpp Worker: {exc}"
+            ) from exc
+
     def release_request(self, request_id: int) -> None:
         """Release cancellation state for a completed scheduler request."""
         if self.ipc_client is not None:
