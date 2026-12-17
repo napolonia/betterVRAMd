@@ -257,3 +257,10 @@ Persistent queued chat requests now select the native Worker-owned logical-turn 
 ## Slice 78C implementation note: retire API continuation for persistent chats
 
 Persistent queued chats no longer enter the API server's legacy iterative model/Tool continuation loop after native Worker dispatch. The API remains the stream and Toolbox transport boundary: it relays Worker events, dispatches Toolbox requests, and returns outcomes to the pending Worker turn. The Demo functional-test path and non-queued compatibility path retain the legacy loop. See `docs/P6_IMPLEMENTATION_SLICE_78C_TEMP.md`.
+
+
+## Slice 79 implementation note: Scheduler-owned completion and Sleep decision
+
+The Scheduler now exposes the single queue-policy decision for whether a model Worker should Sleep after its logical turn. It considers queued work for the same model, competing queued models under the configured fair policy, active sibling requests, and an active model-turn lease. Manager uses this decision when releasing an idle model and after native Worker-owned turns.
+
+For a successful native model turn, Manager defers the Sleep operation until after the Scheduler has recorded the completed request. It then asks the Scheduler whether the Worker should Sleep and performs the requested Worker-side operation. When same-model work remains under the active scheduling policy, the Worker stays awake for the next dispatch. This keeps the Scheduler responsible for the decision and the Manager/Worker path responsible for carrying it out.
