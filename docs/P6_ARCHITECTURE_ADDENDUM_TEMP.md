@@ -247,3 +247,8 @@ Tick each item only when the implementation and its focused verification are com
 The API's durable Tool-event adapter sits between `ActionAuthorizationService` and `PluginRuntimeService`. The authorization service still carries a legacy `timeout` keyword, but the runtime service's `invoke_action` contract intentionally accepts only the plugin, component, action, and arguments. The adapter must not forward that unrelated keyword into the runtime. The host action request remains unbounded (`timeout=None`), consistent with the agreed Worker/Tool flow and the rule against adding execution limits in this architecture correction.
 
 Slice 78A's focused mock-model integration tests cover direct Tool execution, approval resume, ordered multi-call batches, and multi-round continuation. All must pass before treating native Worker-turn activation as validated.
+
+
+## Slice 78B implementation note: persistent chat activation
+
+Persistent queued chat requests now select the native Worker-owned logical-turn path whether or not a request-scoped Tool catalog is present. Tool definitions remain optional inputs; they no longer determine turn ownership. The separate Demo functional-test path and prompt/completion requests remain unchanged. Slice details and focused validation are recorded in `docs/P6_IMPLEMENTATION_SLICE_78B_TEMP.md`.
