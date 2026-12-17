@@ -1796,6 +1796,25 @@ class VRAMdManager:
                 if backend is None or not backend.is_ready():
                     raise RuntimeError("The active inference backend is unavailable.")
 
+                # Model preparation may unload and replace a retained Worker
+                # when its launch-time settings or placement no longer match.
+                # The Scheduler's pre-preparation selection can therefore be
+                # stale. Refresh the model-owned Worker after preparation so
+                # native turn dispatch and its cleanup use the current owner.
+                worker_getter = getattr(
+                    self.lifecycle, "get_worker_for_model", None
+                )
+                if not callable(worker_getter):
+                    worker_getter = getattr(
+                        self.lifecycle, "_worker_for", None
+                    )
+                if callable(worker_getter):
+                    current_worker = worker_getter(
+                        request.model_name, create=False
+                    )
+                    if current_worker is not None:
+                        _selected_worker = current_worker
+
                 safe_to_sleep_after_error = True
                 self._refresh_chat_capabilities(request.model_name, backend)
                 self._refresh_tool_capabilities(request.model_name, backend)
