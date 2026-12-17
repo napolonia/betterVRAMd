@@ -27,3 +27,7 @@ No timeout, new limit, or security behavior is added.
 .venv/bin/python -m pytest -q tests/test_manager_parallel_inference.py
 .venv/bin/python -m compileall -q vramd/core/manager.py vramd/api/server.py
 ```
+
+## Follow-up fixture correction
+
+The native-turn event regression test uses a lightweight manager built with `VRAMdManager.__new__()`. Its shared fixture now initializes `_tool_call_observed_models`, matching the field initialized by the production constructor. This keeps the test focused on typed event relay rather than failing on incomplete mock-manager state.

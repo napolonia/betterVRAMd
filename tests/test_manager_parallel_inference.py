@@ -113,6 +113,7 @@ def _manager_for_parallel_test():
     manager._synchronous_request_id = None
     manager._active_model_abort_reason = None
     manager._model_turn_leases = {}
+    manager._tool_call_observed_models = set()
     manager.scheduler = InferenceScheduler(config)
     manager.lifecycle = lifecycle
     manager.model_registry = SimpleNamespace(
