@@ -162,7 +162,7 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | E-001 | 2 | Qwen Instruct | Generic response to natural prompt; asks user to supply Tool name/parameters on explicit prompt | Conversations `3e58635126ae4e599e359fac7910a45a`, `c9e26b6146664bb6a49d4908dd465037`; request IDs `3831071572492288`, `3831071572492289` | Tool catalog delivery, prompt construction, model template/backend tool support | Open |
 | E-002 | 2 | Qwen Coder | Emits fabricated JSON-like Tool descriptions as ordinary text, not native Tool calls | Conversations `2ab96f81f23d4dbc8d94f9b1ac11d781`, `bb1320d1efda4c2b8467729b92a51213`; request IDs `3831071572492291`, `3831071572492290` | Chat template/native Tool-call formatting and Tool catalog delivery | Open |
-| E-003 | 1 | Mock Test Tool | Plugin host reports unexpected process exit code -9 shortly after start attempts, despite start helper reporting runtime running | `~/.local/share/vramd/logs/vramd.log`, timestamps around 14:10–14:11 UTC | Plugin host/runtime lifecycle; reason not yet established | Open |
+| E-003 | 1 | Mock Test Tool | Plugin host reported exit code -9 shortly after a successful start response | Full `strace` showed the HTTP handler thread exiting immediately before Bubblewrap received its configured `PR_SET_PDEATHSIG` signal; libseccomp loaded and initialize RPC succeeded | Bubblewrap creator-thread lifetime was incorrectly tied to one HTTP request | Resolved in code; live persistence and graceful stop passed |
 
 Add new issues in order. Do not collapse distinct symptoms into one issue without evidence.
 
@@ -199,3 +199,13 @@ Add new issues in order. Do not collapse distinct symptoms into one issue withou
 - User confirmed the known Instruct prompt must be explicit and reported that the fixture can exit unexpectedly between model switches. The revised plan now uses the previously reported instruction pattern and requires a fresh fixture health/availability check before each model run and model switch.
 - Diagnostic instrumentation has been added on `vmm-sleep-wake` (latest relevant commit `87a2ea10c997eb14dffe76543b555c0844526e98`) and the matching `bettervramd-vmm` llama.cpp fork (latest relevant commit `07ebd6ce68dcebf4a06d3146b7d10243ed75c33f`). It has not yet been pulled or validated on the user's PC. No new live-model tests were run during this implementation.
 - The previous Phase 2 outcomes remain historical observations, not the final conclusion about model tool-call support. Re-run Phase 2 after pulling both branches and verifying the fixture.
+
+
+## Follow-up: fixture lifetime root cause and fix
+
+- A full `strace -ff -e trace=all` capture identified the exact sequence: the API HTTP handler thread created Bubblewrap; the plugin completed JSON-RPC `initialize`; the API sent HTTP 200; the handler thread exited; Bubblewrap received `SIGKILL` via `PR_SET_PDEATHSIG` immediately afterward. Its PID-namespace child and plugin bootstrap then exited.
+- `libseccomp.so.2` was opened successfully, and the plugin read and answered the initialize request. The missing `ldconfig`/development-linker lookup was a `ctypes.util.find_library` discovery fallback, not the cause of the runtime exit.
+- `vramd/plugins/linux_launcher.py` now creates Bubblewrap from a dedicated daemon parent-guard thread that remains alive while the Bubblewrap process runs. This preserves `--die-with-parent` for API-process lifetime while decoupling the plugin from an individual HTTP handler.
+- Live validation after API restart: fixture start returned `running`; after the helper and HTTP handler completed and a further 6-second wait, runtime still reported `running` with PID 14891. Explicit `/stop` returned `stopped`, exit code 0, and no plugin processes remained.
+- Focused validation: 70 tests passed across Linux launcher, sandbox launcher, host, runtime service, mock runtime integration and process connection.
+- API is currently running as PID 14844. The fixture was deliberately stopped after validation. The model Tool-call campaign has not yet resumed; Phase 2 remains the next real-model test.

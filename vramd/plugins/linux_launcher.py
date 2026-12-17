@@ -17,7 +17,9 @@ import os
 import select
 import subprocess
 import tempfile
+import threading
 import time
+from queue import Queue
 from collections.abc import Callable, Sequence
 from typing import Any
 
@@ -45,6 +47,7 @@ class LinuxPluginProcess:
     resource_scope: CgroupV2ResourceScope | None = None
     status_fd: int = -1
     diagnostic_stream: Any = None
+    parent_guard_thread: threading.Thread | None = None
 
     def diagnostics(self) -> str:
         if self.diagnostic_stream is None or self.diagnostic_stream.closed:
@@ -108,6 +111,49 @@ def _stop_failed_child(process: Any, *, timeout: float, plugin_id: str) -> None:
         # The caller still receives a launch failure. A process handle is never
         # returned for an unauthenticated child.
         pass
+
+
+def _spawn_with_parent_guard(
+    popen_factory: Callable[..., Any],
+    command: Sequence[str],
+    **popen_kwargs: Any,
+) -> tuple[Any, threading.Thread]:
+    """Spawn from a thread that remains alive for the child process lifetime.
+
+    Bubblewrap's --die-with-parent uses PR_SET_PDEATHSIG. Linux associates
+    that signal with the thread that created the child, so spawning directly
+    in a short-lived HTTP handler would kill the sandbox when that handler
+    returns. Keep this dedicated creator thread blocked in wait() until the
+    Bubblewrap process exits; API shutdown still terminates it through the
+    normal plugin host lifecycle.
+    """
+    result: Queue[tuple[bool, Any]] = Queue(maxsize=1)
+
+    def spawn_and_reap() -> None:
+        try:
+            process = popen_factory(command, **popen_kwargs)
+        except BaseException as exc:
+            result.put((False, exc))
+            return
+        result.put((True, process))
+        try:
+            process.wait()
+        except BaseException:
+            # The process handle remains owned by the normal host connection.
+            # If waiting fails, ending this thread also ends the PDEATHSIG scope.
+            return
+
+    guard = threading.Thread(
+        target=spawn_and_reap,
+        name="bettervramd-plugin-parent-guard",
+        daemon=True,
+    )
+    guard.start()
+    succeeded, value = result.get()
+    if not succeeded:
+        guard.join()
+        raise value
+    return value, guard
 
 
 def spawn_bubblewrap_plugin(
@@ -186,7 +232,8 @@ def spawn_bubblewrap_plugin(
                 cgroup_procs_fd=resource_scope.procs_fd,
             )
             inherited_fds.append(resource_scope.procs_fd)
-        process = popen_factory(
+        process, parent_guard_thread = _spawn_with_parent_guard(
+            popen_factory,
             spawn_command,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -234,7 +281,8 @@ def spawn_bubblewrap_plugin(
         if process.poll() is not None:
             raise LinuxPluginLaunchError("Sandbox process exited during credential authentication.")
         launched = LinuxPluginProcess(
-            process, channel, plugin_pid, resource_scope, status_read_fd, diagnostic_stream
+            process, channel, plugin_pid, resource_scope, status_read_fd,
+            diagnostic_stream, parent_guard_thread,
         )
         status_read_fd = -1
         return launched

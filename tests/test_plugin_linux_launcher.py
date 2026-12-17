@@ -1,16 +1,74 @@
 from __future__ import annotations
 
 import os
+import subprocess
 from pathlib import Path
 import sys
+import threading
+from queue import Queue
 
 import pytest
 
 from vramd.plugins.cgroup_v2 import CgroupV2ResourceScope
 from vramd.plugins.linux_launcher import (
     LinuxPluginLaunchError,
+    _spawn_with_parent_guard,
     spawn_bubblewrap_plugin,
 )
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux parent-death signal required")
+def test_parent_guard_survives_short_lived_http_handler_thread():
+    source = (
+        "import ctypes, signal, time; "
+        "assert ctypes.CDLL(None).prctl(1, signal.SIGKILL, 0, 0, 0) == 0; "
+        "time.sleep(0.5)"
+    )
+    result = Queue()
+
+    def http_handler():
+        process, guard = _spawn_with_parent_guard(
+            subprocess.Popen, (sys.executable, "-c", source)
+        )
+        result.put((process, guard))
+
+    handler = threading.Thread(target=http_handler)
+    handler.start()
+    handler.join(timeout=1)
+    assert not handler.is_alive()
+    process, guard = result.get(timeout=1)
+    assert process.wait(timeout=2) == 0
+    guard.join(timeout=1)
+    assert not guard.is_alive()
+
+
+def test_parent_guard_keeps_process_creator_thread_alive_until_child_exits():
+    started = threading.Event()
+    release = threading.Event()
+    creator_threads = []
+
+    class FakeProcess:
+        def wait(self):
+            started.set()
+            assert release.wait(timeout=2)
+            return 0
+
+    process = FakeProcess()
+
+    def popen_factory(command, **kwargs):
+        creator_threads.append(threading.current_thread())
+        return process
+
+    spawned, guard = _spawn_with_parent_guard(popen_factory, ("/usr/bin/bwrap",))
+    try:
+        assert spawned is process
+        assert started.wait(timeout=1)
+        assert creator_threads == [guard]
+        assert guard.is_alive()
+    finally:
+        release.set()
+        guard.join(timeout=1)
+    assert not guard.is_alive()
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux Unix credential transport required")

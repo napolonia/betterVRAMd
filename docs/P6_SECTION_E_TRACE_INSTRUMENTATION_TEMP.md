@@ -61,3 +61,18 @@ The live test plan now requires checking the mock fixture's runtime and conversa
 7. Re-run Phase 2 using the revised explicit Instruct prompt, then diagnose the first boundary where Tool definitions or structured calls disappear.
 
 **Important:** Logging prompt messages, Tool schemas, arguments and results can expose conversation content in the terminal. Use only the dedicated test conversation during this diagnostic run. No secrets or credentials should be entered into that conversation.
+
+
+## Plugin lifetime follow-up: HTTP handler parent-death signal
+
+The mock fixture was being killed immediately after a successful `/start` response. A full `strace -ff -e trace=all` capture established the cause:
+
+- The API's short-lived HTTP handler thread creates the Bubblewrap process.
+- Bubblewrap sets `PR_SET_PDEATHSIG` to `SIGKILL` for its supervised process tree via `--die-with-parent`.
+- The plugin completes JSON-RPC `initialize`, and the API sends HTTP 200.
+- The handler thread exits; Bubblewrap receives `SIGKILL` immediately afterward, then its sandbox child exits.
+- `libseccomp.so.2` is opened successfully and the plugin's initialize request is read and answered. The library is not the cause.
+
+`vramd/plugins/linux_launcher.py` now creates Bubblewrap from a dedicated daemon guard thread. That creator thread remains blocked in `Popen.wait()` for the Bubblewrap process lifetime, preserving the intended `--die-with-parent` behavior without tying the plugin to an individual HTTP request. Normal plugin host shutdown still terminates and reaps the process. Focused launcher tests verify that the creator thread remains alive until the child exits and that a child using `PR_SET_PDEATHSIG` survives the short-lived HTTP handler thread.
+
+**Validation:** 70 focused launcher, sandbox-launcher, host, runtime-service, mock-runtime integration and process-connection tests passed. On the live API, the fixture remained `running` with a PID after the start request and its HTTP handler had completed; explicit `/stop` returned `stopped` with exit code 0 and no plugin processes remained.
