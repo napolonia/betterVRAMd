@@ -471,6 +471,7 @@ def test_manager_dispatches_native_model_turn_through_queued_worker_path():
     assert completed.result.text == "answer"
     assert completed.result.reasoning_text == "thinking "
     assert completed.worker_turn_completed is True
+    assert completed.post_completion_action == "sleep"
     assert received["payload"]["turn_id"] == request.turn_id
     assert received["payload"]["messages"] == list(request.structured_messages)
     assert received["payload"]["tools"] == list(request.tools)
@@ -509,11 +510,13 @@ def test_native_logical_turn_sleeps_only_after_scheduler_completion_decision():
 
     first_result = manager.execute_next(request_id=first.request_id)
     assert first_result.status == RequestStatus.COMPLETED
+    assert first_result.post_completion_action == "dispatch_next"
     assert lifecycle.sleep_calls == 0
     assert manager._active_inference_model == "alpha"
 
     second_result = manager.execute_next(request_id=second.request_id)
     assert second_result.status == RequestStatus.COMPLETED
+    assert second_result.post_completion_action == "sleep"
     assert lifecycle.sleep_calls == 1
     assert lifecycle.sleeping is True
     assert manager._active_inference_model is None
