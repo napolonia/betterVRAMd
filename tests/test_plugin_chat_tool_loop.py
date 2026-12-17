@@ -392,6 +392,41 @@ def test_paused_real_model_continuation_carries_awake_lease_ownership():
     )
 
 
+def test_failed_continuation_storage_does_not_leave_model_lease_retained():
+    class Continuations:
+        def create(self, _conversation_id, _snapshot):
+            raise RuntimeError("continuation store unavailable")
+
+    api = _api()
+    api._chat_continuations = Continuations()
+    api._queued_tool_catalogs = {}
+    api._build_chat_tool_catalog = lambda _conversation_id: _Catalog("fresh_tool")
+    api.dispatch_model_tool_calls = lambda _request_id, calls: [{
+        "tool_call_id": calls[0].id,
+        "status": "awaiting_approval",
+        "tool_event_id": "event-123",
+        "approval_request": {"request_id": "approval-123"},
+    }]
+
+    _result, _rounds, status, _usage, _elapsed = api._run_chat_tool_loop(
+        result=InferenceResult(text="", tool_calls=(_call(),)),
+        messages=[{"role": "user", "content": "Use the Tool."}],
+        model_name="real-model",
+        options={},
+        priority=0,
+        conversation_context={"conversation_id": "chat-123", "base_message_count": 1},
+        on_request_started=lambda _request_id: None,
+        get_request_id=lambda: 81,
+        on_event=lambda *_args: None,
+        on_progress=lambda *_args: None,
+        is_disconnected=lambda: False,
+        write_keepalive=lambda: True,
+        write_submitted=lambda _request_id: True,
+    )
+
+    assert status == "rejected"
+
+
 def test_paused_demo_continuation_does_not_claim_a_model_lease():
     class Continuations:
         def __init__(self):
