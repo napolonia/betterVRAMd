@@ -839,12 +839,9 @@ def test_tool_protocol_is_restored_with_its_completed_assistant_turn(tmp_path: P
         "tool-current",
     )
 
-    assert [item["role"] for item in context] == [
-        "user", "assistant", "tool", "assistant", "user",
-    ]
-    assert context[1]["tool_calls"][0]["id"] == "call-71"
-    assert context[2]["tool_call_id"] == "call-71"
-    assert context[3]["content"] == "Echo returned hello."
+    assert [item["role"] for item in context] == ["user", "assistant", "user"]
+    assert context[1]["tool_protocol"] == protocol
+    assert context[1]["content"] == "Echo returned hello."
     assert context[-1]["id"] == current["id"]
     restored = ConversationDatabase(
         tmp_path / "tool-protocol.sqlite3"
