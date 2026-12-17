@@ -64,6 +64,12 @@ class _ParallelLifecycle:
         self.worker = SimpleNamespace(
             is_asleep=False,
             sleep_model=self._sleep_worker,
+            run_model_turn=lambda payload, **options: self._backend.run_model_turn(
+                payload, **options
+            ),
+            submit_tool_result=lambda payload: self._backend.submit_tool_result(
+                payload
+            ),
         )
 
     def _sleep_worker(self):
@@ -150,9 +156,9 @@ def test_manager_dispatch_next_uses_scheduler_dispatch_handoff():
     dispatched = []
 
     def observe_dispatch(dispatcher, request_id=None, **options):
-        def capture(claimed):
+        def capture(claimed, selected_worker=None):
             dispatched.append((claimed.request_id, claimed.status))
-            return dispatcher(claimed)
+            return dispatcher(claimed, selected_worker)
         return original_dispatch(capture, request_id=request_id, **options)
 
     manager.scheduler.dispatch_next = observe_dispatch
