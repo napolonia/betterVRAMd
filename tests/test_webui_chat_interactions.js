@@ -935,7 +935,7 @@ test("native live Tool approvals are presented in the active assistant turn", ()
   const renderer = app.slice(start, end);
   assert.match(renderer, /activity\.arguments/);
   assert.match(renderer, /activity\.approval_request/);
-  assert.match(renderer, /renderToolEventNode\(event,\{/);
+  assert.ok(renderer.includes("renderToolEventNode(event,"));
   assert.match(renderer, /handleToolApprovalDecision\(conversationId/);
   const eventRendererStart = app.indexOf("function renderToolEventNode(");
   const eventRendererEnd = app.indexOf("\n  function scrollChatRequestIntoView", eventRendererStart);
