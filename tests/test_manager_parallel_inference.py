@@ -470,6 +470,7 @@ def test_manager_dispatches_native_model_turn_through_queued_worker_path():
     assert completed.status == RequestStatus.COMPLETED
     assert completed.result.text == "answer"
     assert completed.result.reasoning_text == "thinking "
+    assert completed.worker_turn_completed is True
     assert received["payload"]["turn_id"] == request.turn_id
     assert received["payload"]["messages"] == list(request.structured_messages)
     assert received["payload"]["tools"] == list(request.tools)
