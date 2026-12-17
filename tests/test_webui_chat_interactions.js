@@ -869,6 +869,13 @@ test("saved Tool events render as collapsed, text-only activity in chat and Hist
   assert.match(css, /\.chat-tool-event-json\s*\{[^}]*max-height: 220px;/);
 });
 
+test("streaming keeps the active Tool card in view instead of scrolling past it", () => {
+  assert.match(app, /function scrollChatRequestIntoView\\(/);
+  assert.match(app, /querySelectorAll\\("\.chat-tool-event\\[data-request-id\\]"\\)/);
+  assert.match(app, /scrollChatRequestIntoView\\(area, assistantNodes\\.node, request\\.requestId\\)/);
+  assert.match(app, /block: toolCard \? "center" : "end"/);
+});
+
 test("terminal live Tool activity refreshes the same card from the persisted event immediately", () => {
   const liveStart = app.indexOf("function renderLiveToolActivity(");
   const liveEnd = app.indexOf("\n  async function refreshLiveToolEventFromConversation", liveStart);
