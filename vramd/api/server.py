@@ -2938,6 +2938,44 @@ class BetterVRAMdAPI:
             else None
         )
 
+    def _refresh_streamed_conversation_messages(
+        self,
+        messages: list[dict[str, Any]] | None,
+        conversation_context: dict[str, Any] | None,
+    ) -> list[dict[str, Any]] | None:
+        """Resolve persistent chat history before a streamed request is submitted."""
+        if (
+            not isinstance(conversation_context, dict)
+            or conversation_context.get("functional_test_mode") is True
+        ):
+            return messages
+
+        context_request_id = f"stream-context-{uuid.uuid4().hex}"
+        initial_messages = tuple(
+            (item.get("role"), item.get("content"))
+            for item in (messages or [])
+            if isinstance(item, dict) and isinstance(item.get("role"), str)
+        )
+        context_request = SimpleNamespace(
+            request_id=context_request_id,
+            messages=initial_messages,
+            structured_messages=tuple(
+                {"role": role, "content": content}
+                for role, content in initial_messages
+            ),
+        )
+        with self._queued_conversation_contexts_lock:
+            self._queued_conversation_contexts[context_request_id] = conversation_context
+        try:
+            self._prepare_queued_conversation_context(context_request)
+        finally:
+            with self._queued_conversation_contexts_lock:
+                self._queued_conversation_contexts.pop(context_request_id, None)
+        return [
+            {"role": role, "content": content}
+            for role, content in context_request.messages
+        ]
+
     def _run_queued_stream(
         self,
         *,
@@ -2958,6 +2996,10 @@ class BetterVRAMdAPI:
         write_submitted: Any,
     ) -> Any:
         """Submit a streamed completion to the scheduler and relay its events."""
+        messages = self._refresh_streamed_conversation_messages(
+            messages,
+            conversation_context,
+        )
         events: queue.Queue = queue.Queue()
 
         submitted_request_id: int | None = None
