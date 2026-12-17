@@ -1791,7 +1791,7 @@ class VRAMdManager:
                         "generation": generation,
                     },
                     on_event=relay_turn_event,
-                    request_tag=(request.request_id if isinstance(backend, LlamaCppBackend) else None),
+                    request_tag=request.request_id,
                 )
                 if not isinstance(native_response, Mapping):
                     raise RuntimeError("Native Worker returned an invalid model-turn response.")
