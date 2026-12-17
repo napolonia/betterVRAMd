@@ -1558,3 +1558,13 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - No production code changed and no tests/builds were run.
 - Slice log: `docs/P6_IMPLEMENTATION_SLICE_66_TEMP.md`.
 - Resume point: Slice 67 should define the logical-turn command/event contract and correlated Tool-result/approval resume command before implementation.
+
+
+- Defined the long-running `model_turn` command and distinct IPC request, logical `turn_id`, and per-invocation `tool_call_id` correlation.
+- Defined typed turn events for text/reasoning deltas, Worker status, and complete structured Tool calls.
+- Defined the separate `tool_result` command with completed, denied, and failed outcomes. The Worker owns Tool-message insertion and inference continuation; the application relays events, handles approval/Toolbox execution, and returns outcomes only.
+- Multiple Tool calls in one model response are independently correlated; the Worker resumes after all outcomes for that emitted batch arrive. Results may arrive independently.
+- The original `model_turn` request has one terminal response only after final model completion. Approval and Tool execution waits do not finish the turn.
+- Cancellation remains tied to the original IPC request ID. Worker cancellation/shutdown wakes pending Tool-result waits. No new timeout, expiry, or approval deadline is introduced.
+- Slice log: `docs/P6_IMPLEMENTATION_SLICE_67_TEMP.md`. Contract only; no production code or tests changed.
+- Resume point: implement the native IPC pending-turn state and result-delivery foundation in Slice 68.
