@@ -1507,3 +1507,13 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - The chat UI now surfaces the safe API error message in its notice rather than hiding the reason behind a generic continuation failure.
 - Added an API regression test proving that the exact expected handoff payload passes route validation and reaches the single-use continuation store, plus a browser-source assertion for visible failure details.
 - Slice 61's real-model acceptance is **not passed** until this 400 is resolved and the full Allow → Tool result → same-model follow-up → final answer → Sleep sequence succeeds.
+
+
+### Slice 62: bounded cleanup for abandoned awake Tool-turn leases
+
+- Slice 61 exposed a failure mode in the lease transfer: if the browser's continuation request is rejected before the resumed stream adopts the inherited lease, the initial stream has already transferred ownership and its normal `finally` block correctly does not release it. Without a fallback owner, the model can remain awake indefinitely.
+- Added a server-side expiry guard for each real-model approval continuation. It matches the continuation store's 300-second approval lifetime. When the user resolves approval, the guard is shortened to 15 seconds while the continuation request is being admitted. Successful stream admission cancels the guard and transfers responsibility to the resumed stream's normal finalizer. If admission fails or the browser never resumes, the guard releases the lease and discards the stale continuation.
+- Added regression tests for expiry release and successful resume cancellation. API request rejections now log their precise status, code, path, and safe message, so a future continuation rejection is diagnosable rather than appearing as an unexplained HTTP 400.
+- This is a safety net, not a substitute for diagnosing the specific HTTP 400 observed during the real-model test. The next real-model run should capture the new `API request rejected` log line if the handoff still fails.
+
+**Acceptance:** Focused automated tests and real-model verification are pending.
