@@ -1,7 +1,7 @@
 # P6 Section E: Live-model acceptance results
 
-**Status:** Revised Phase 6 executed (FAIL overall: multiple Tool calls, approval, execution, and result correlation worked; final assistant answer misreported the second Tool result). Phase 5 protocol reconstruction also passed its sub-check, but Phase 5 overall failed on Turn 2 Tool selection. Earlier pre-reset Phase 2+ entries remain historical observations under the superseded plan and do not count as results for the revised sequence.
-**Current next phase:** Phase 7, queue continuation and Sleep ordering.
+**Status:** Revised Phase 7 executed (PASS for Scheduler sequencing and post-final-answer Sleep; model response accuracy defects recorded). Phase 5 and Phase 6 remain overall FAIL for their respective Tool-selection/reporting criteria. Earlier pre-reset Phase 2+ entries remain historical observations under the superseded plan and do not count as results for the revised sequence.
+**Current next phase:** Phase 8, WebUI and CLI Worker-turn parity.
 **Plan:** docs/P6_SECTION_E_LIVE_TEST_PLAN_TEMP.md
 **Branch:** vmm-sleep-wake
 **Rule:** This file records observed results only. Do not copy expected outcomes here as if they occurred.
@@ -12,7 +12,7 @@
 
 - **Date/time:** 2026-12-17 18:31:52.
 - **Model:** `qwen2.5-0.5b-instruct-q4_k_m`.
-- **Repeated observations:** 2026-12-17 20:10:28 and 20:14:06 for Qwen Instruct; 20:28:25 and 20:29:24 for Qwen Coder; 20:40:22 after revised Phase 3 request `1655046550847494`; 20:53:31 after Phase 4 Deny request `1655046550847495`; 20:54:51 after Phase 4 controlled-failure request `1655046550847496`; 20:58:26 after Phase 5 Turn 1 request `1655046550847497`; and 20:59:16 after Phase 5 Turn 2 request `1655046550847498`; and 21:03:02 after Phase 6 request `1655046550847499`. Each warning was associated with a Worker log confirming the CPU-only model was marked sleeping and remained resident in RAM; API state also reported the Worker sleeping.
+- **Repeated observations:** 2026-12-17 20:10:28 and 20:14:06 for Qwen Instruct; 20:28:25 and 20:29:24 for Qwen Coder; 20:40:22 after revised Phase 3 request `1655046550847494`; 20:53:31 after Phase 4 Deny request `1655046550847495`; 20:54:51 after Phase 4 controlled-failure request `1655046550847496`; 20:58:26 after Phase 5 Turn 1 request `1655046550847497`; and 20:59:16 after Phase 5 Turn 2 request `1655046550847498`; and 21:03:02 after Phase 6 request `1655046550847499`; and 21:05:07 after the denied Tool call in Phase 7A's first attempt request `1655046550847500`. No matching Manager warning appeared after the clean no-Tool Phase 7A request or after the Phase 7B queue completed. Each warning was associated with a Worker log confirming the CPU-only model was marked sleeping and remained resident in RAM; API state also reported the Worker sleeping.
 - **Additional model:** `qwen2.5-coder-3b-instruct-q4_k_m`.
 - **Manager warning:**
   ```text
@@ -61,7 +61,7 @@ At the time of the reset, no revised phase was marked passed. Subsequent revised
 | 4. Deny and controlled Tool-failure continuation | PASS | Both Deny and actual fixture-controlled failure continued the same Qwen Instruct Worker turn and produced one final answer each. |
 | 5. Repeated Tool use across separate turns in the same conversation | FAIL overall; Turn 1 PASS, Turn 2 wrong Tool selected | Turn 2's full first-turn assistant Tool-call/result protocol was reconstructed correctly in order; Qwen selected controlled_failure instead of the requested Echo action. Full evidence below. |
 | 6. Multiple Tool calls in one logical turn | FAIL overall; execution/correlation PASS, final answer inaccurate | Two native calls executed in sequence in one turn; both Tool results persisted against the correct IDs. The final assistant answer incorrectly attributed the Echo message to the controlled-failure result. |
-| 7. Queue continuation and Sleep ordering | NOT RUN under revised plan | — |
+| 7. Queue continuation and Sleep ordering | PASS for sequencing/Sleep; response accuracy defects | Clean no-Tool WebUI turn completed then slept. Two API requests ran sequentially on the same Worker without Sleep between them; Worker slept after the final request. Model outputs did not honor the exact-identifier prompts. |
 | 8. WebUI and CLI Worker-turn parity | NOT RUN under revised plan | — |
 | 9. Restore/reload and historical Tool activity | NOT RUN under revised plan | — |
 | 10. Final cleanup and acceptance review | NOT RUN under revised plan | — |
@@ -249,7 +249,7 @@ Add new issues in order. Do not collapse distinct symptoms into one issue withou
 
 | Criterion | Result | Evidence / phase |
 | --- | --- | --- |
-| Normal text final answer then empty-queue Sleep | NOT RUN | Revised Phase 7A |
+| Normal text final answer then empty-queue Sleep | PASS with response mismatch | Revised Phase 7A clean no-Tool WebUI request produced one final text answer and Worker Sleep; model omitted the requested identifier prefix. |
 | Allow and same-turn continuation | PASS | Revised Phases 3, 4B, and Phase 5 Turn 1 |
 | Deny and same-turn continuation | PASS | Revised Phase 4A; Phase 5 Turn 2's incorrect action was also denied and continued |
 | Tool execution failure and same-turn continuation | PASS | Revised Phase 4B |
@@ -257,8 +257,8 @@ Add new issues in order. Do not collapse distinct symptoms into one issue withou
 | Multiple Tool calls in one turn | FAIL overall; call/result correlation PASS, assistant reporting FAIL | Revised Phase 6: two native calls executed in one turn with matching Tool-result IDs; final answer copied the first result into its description of the second failure. |
 | Worker stays active during approval | PASS | Revised Phases 3 and 4; live approval cards appeared while the Worker was awake |
 | No duplicate/premature assistant completion | PASS for completed tested turns | Revised Phases 3–5: one final assistant message per completed request; Phase 5 Turn 2 continued after denial |
-| Queued follow-up without unnecessary Sleep | NOT RUN | Revised Phase 7B |
-| Sleep after final answer | PASS with deferred Manager warning | Revised Phases 3–5: Worker logged Sleep after final completion and API reported sleeping; Manager warning remains inconsistent |
+| Queued follow-up without unnecessary Sleep | PASS for Scheduler ordering; response accuracy failed | Revised Phase 7B: request 7502 completed before 7503 started; same Worker stayed awake between them and slept after 7503. Both generated responses were malformed/repetitive rather than the requested identifiers. |
+| Sleep after final answer | PASS with deferred Tool-turn Manager warning | Revised Phases 3–7: Worker logged Sleep after final completion and API reported sleeping. The Manager warning recurred after the denied Tool call in Phase 7A, but not after clean no-Tool or queue completion. |
 | WebUI/CLI Worker-turn parity | NOT RUN | Revised Phase 8 |
 | Targeted automated boundary coverage reviewed | NOT RUN | Separate review |
 | Complete real-model end-to-end acceptance | NOT COMPLETE | Revised Phase 5 overall failed; Phases 6–9 remain unrun |
@@ -960,3 +960,52 @@ This later entry supersedes the earlier Phase 2 disposition immediately above, w
 - **Final result reporting: FAIL.** The assistant attributed the Echo message to the controlled-failure result and contradicted itself about whether the second call failed.
 - **Phase 6 overall: FAIL against the full expected outcome.** The native multi-call lifecycle and persisted result correlation worked, but the assistant's final summary did not accurately report the second Tool result.
 - **Phase 7 is next:** queue continuation and Sleep ordering. The session-only gpu_offload=off remains active; reapply and verify it if the API restarts before any model load.
+
+
+## Revised Phase 7: queue continuation and Sleep ordering (2026-12-17)
+
+### Runtime and CPU-only policy
+
+- API PID 2651 remained healthy. GET /v1/config reported session-only gpu_offload="off". Retained Qwen Instruct Worker PID 5834 continued using gpu_layers=0 and gpu_policy="off".
+- The mock-test-tool fixture remained installed and was not stopped or uninstalled.
+- Chrome Headless used the verified Chrome for Testing 158.0.8127.91 binary. It was closed after Phase 7 evidence capture.
+- The model/template has no separate Thinking channel or toggle.
+
+### Scenario A: ordinary text turn, empty queue
+
+**Initial attempt with Tools available (not counted as the clean plain-text run):**
+- Conversation 7cd28acfea6f4e5cbf75a97496b171f9, request 1655046550847500, Worker turn turn-XHpnQGTnDB3umLOTQY-rxu-e.
+- Prompt: "Reply with the exact identifier section-e-sleep-01 and nothing else."
+- With both fixture Tools available, Qwen unexpectedly emitted a native controlled_failure call ID ZdPrbisnnPV4bu5U9BMh8YHjBESpdeWo, function tool_fd2c35b8a8d732a199b5d139, arguments {"reason":"The sleep command is not supported by the current environment"}. Durable event 35cd2b35c71746bda4276c48c45573f0 was denied through the WebUI. No fixture action executed. The same turn completed with a response describing the denied "sleep" action rather than the requested identifier.
+- Worker logged Sleep at 21:05:07, immediately followed by the deferred Manager warning. This first attempt is recorded as an unexpected Tool-selection observation, not as the ordinary-text acceptance run.
+
+**Clean ordinary-text run with Tools unavailable:**
+- To isolate the normal text path, global mock-test-tool availability was disabled and the conversation override was explicitly set inactive. API confirmed global_enabled=false, chat_override=false, available=false. The fixture itself remained installed.
+- Fresh dedicated conversation be4295cb76c94a4292e00bc65fa00b7f, title "Section E Phase 7A | Qwen Instruct | Plain Text Only".
+- Prompt: "Reply with the exact identifier section-e-sleep-02 and nothing else."
+- Request ID 1655046550847501; Worker turn ID turn-_rnhG2H4tT7DYU7u6LfMbkJL; user message ID 3193e9a7c3784928b35283e4cac31488; assistant message ID 2d85cd7d5ac042cc8ea4a8d7fb7e6deb.
+- The actual request and backend trace both had tools=[]; no Tool event was created. Request completed successfully with exactly one assistant final message. Response text was "e-sleep-02", omitting the requested "section-" prefix. This is a response-accuracy defect, not a lifecycle failure.
+- At 21:06:39 the Worker logged CPU-only Sleep after the final assistant answer. API reported the same retained Worker PID 5834 sleeping, gpu_layers=0, gpu_policy="off"; queue was empty. No Manager Sleep warning followed this ordinary-text turn.
+
+### Scenario B: two queued API requests
+
+- Tools remained unavailable for these plain-text queue requests (both request records had tools=[]).
+- Two POST /v1/requests submissions were made in close succession for model qwen2.5-0.5b-instruct-q4_k_m:
+  1. Request 1655046550847502, prompt "section-e-queue-01: Reply with this exact identifier."
+  2. Request 1655046550847503, prompt "section-e-queue-02: Reply with this exact identifier."
+- Immediately after submission, queue snapshot showed one running and one queued request. The API initially returned queued status for both submissions before Scheduler dispatch.
+- Request 1655046550847502 started at 21:06:56 and completed at 21:07:01. Its response was 64 tokens and did not match the requested identifier; it repeated fragments about "02: Reply with this exact identifier" and "This is an example of how to reply with this exact identifier." It finished with EOS after 4.89 seconds.
+- Request 1655046550847503 started at 21:07:01, immediately after request 7502 completed, and completed at 21:07:42. Its response used the full 512-token budget and repeated "# Reply with this exact identifier." throughout, without returning "section-e-queue-02". Finish reason was "limit" after 41.35 seconds.
+- Scheduler ordering was correct: request 7502 completed before request 7503 started. Both used the same retained Worker PID 5834. Worker remained awake between the two requests; no Sleep was logged between them.
+- After request 7503 completed and the queue became empty, Worker logged CPU-only Sleep at 21:07:42. API then reported the Worker sleeping, retained, gpu_layers=0, gpu_policy="off"; queue had zero running and zero queued. No Manager Sleep warning followed this queue completion.
+- Both API requests completed without API/Worker errors and each has its own result record. The model's generated content did not satisfy either exact-identifier prompt. The 512-token repetition on request 7503 is recorded as a model response-quality issue, not a Scheduler ordering failure.
+- Final telemetry after Phase 7: GPU 290 MiB used / 3718 MiB free; queue completed=14, failed=2, cancelled=0, running=0, queued=0.
+
+### Revised Phase 7 disposition
+
+- **Scenario A lifecycle: PASS.** The clean no-Tool WebUI request produced one final assistant text message, then the retained CPU-only Worker Slept with an empty queue. The model omitted the requested identifier prefix. The earlier Tools-enabled attempt unexpectedly selected controlled_failure and was denied; it is retained as a separate observation.
+- **Scenario B Scheduler/Sleep ordering: PASS.** The two API requests ran sequentially on the same Worker, without Sleep between them. The Worker Slept only after the second request completed and the queue was empty.
+- **Scenario B response accuracy: FAIL.** Neither response returned its requested exact identifier; the second exhausted the 512-token budget in repetitive output.
+- **Phase 7 overall: PASS for the targeted Scheduler and Sleep lifecycle criteria, with model response-accuracy defects recorded.** The exact-identifier output quality is not counted as a Scheduler/Sleep failure.
+- Chrome Headless was closed. API PID 2651 remains healthy; Worker PID 5834 remains retained and sleeping. Global Tool availability is currently disabled for the clean plain-text checks; the fixture remains installed and running. Restore global Tool availability before any later phase that explicitly requires live Tools.
+- **Phase 8 is next:** WebUI and CLI Worker-turn parity. The session-only gpu_offload=off remains active; reapply and verify it if the API restarts before any model load.
