@@ -60,6 +60,7 @@ class _ParallelLifecycle:
         self.sleeping = False
         self.prepare_calls = 0
         self.sleep_calls = 0
+        self.sleep_wrapper_calls = 0
         self.worker = SimpleNamespace(
             is_asleep=False,
             sleep_model=self._sleep_worker,
@@ -77,6 +78,7 @@ class _ParallelLifecycle:
 
     def sleep_model(self, name):
         assert name == self.active_model
+        self.sleep_wrapper_calls += 1
         self.worker.sleep_model()
         return True
 
@@ -390,6 +392,7 @@ def test_model_turn_lease_keeps_worker_awake_between_tool_rounds():
     manager.release_model_turn_lease("alpha")
 
     assert lifecycle.sleep_calls == 1
+    assert lifecycle.sleep_wrapper_calls == 0
     assert lifecycle.sleeping is True
     assert manager._active_inference_model is None
 
@@ -486,6 +489,7 @@ def test_manager_dispatches_native_model_turn_through_queued_worker_path():
     assert completed.result.reasoning_text == "thinking "
     assert completed.worker_turn_completed is True
     assert completed.post_completion_action == "sleep"
+    assert lifecycle.sleep_wrapper_calls == 0
     assert received["payload"]["turn_id"] == request.turn_id
     assert received["payload"]["messages"] == list(request.structured_messages)
     assert received["payload"]["tools"] == list(request.tools)
