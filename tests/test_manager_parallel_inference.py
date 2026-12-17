@@ -743,23 +743,38 @@ def test_native_logical_turn_sleeps_only_after_scheduler_completion_decision():
 def test_scheduler_selected_worker_receives_native_model_turn():
     manager, lifecycle, backend = _manager_for_parallel_test()
     received = {}
+    handoff_order = []
+
+    def run_model_turn(payload, *, on_event, request_tag=None):
+        handoff_order.append("worker_start")
+        received.update(payload=payload, request_tag=request_tag)
+        return {
+            "turn_id": payload["turn_id"],
+            "status": "completed",
+            "message": {"role": "assistant", "content": "worker answer"},
+        }
+
     worker = SimpleNamespace(
         is_asleep=False,
         sleep_model=lambda: received.update(sleep_called=True),
-        run_model_turn=lambda payload, *, on_event, request_tag=None: (
-            received.update(payload=payload, request_tag=request_tag)
-            or {
-                "turn_id": payload["turn_id"],
-                "status": "completed",
-                "message": {"role": "assistant", "content": "worker answer"},
-            }
-        ),
+        run_model_turn=run_model_turn,
         submit_tool_result=lambda payload: {"accepted": True},
     )
-    selected = []
-    lifecycle.get_worker_for_model = (
-        lambda model_name, create=True: selected.append((model_name, create)) or worker
-    )
+
+    def resolve_worker(model_name, create=True):
+        handoff_order.append("scheduler_select")
+        received["selected_model"] = model_name
+        received["create"] = create
+        return worker
+
+    lifecycle.get_worker_for_model = resolve_worker
+    original_prepare = lifecycle.prepare_model_for_inference
+
+    def prepare_model(**options):
+        handoff_order.append("manager_prepare")
+        return original_prepare(**options)
+
+    lifecycle.prepare_model_for_inference = prepare_model
     request = manager.submit_request(
         model_name="alpha",
         messages=[{"role": "user", "content": "Use selected Worker."}],
@@ -771,7 +786,9 @@ def test_scheduler_selected_worker_receives_native_model_turn():
     assert completed.request_id == request.request_id
     assert completed.status == RequestStatus.COMPLETED
     assert completed.result.text == "worker answer"
-    assert selected == [("alpha", True)]
+    assert handoff_order == ["scheduler_select", "manager_prepare", "worker_start"]
+    assert received["selected_model"] == "alpha"
+    assert received["create"] is True
     assert received["payload"]["turn_id"] == request.turn_id
     assert received["request_tag"] == request.request_id
     assert received["sleep_called"] is True
