@@ -241,3 +241,9 @@ Tick each item only when the implementation and its focused verification are com
 - [ ] Real-model acceptance confirms the complete flow end to end.
 
 **Completion rule:** Check an item only after its behavior exists and the relevant focused test or real-model acceptance has passed. Keep unfinished items visible; do not mark architectural intentions as completed.
+
+## Slice 78A implementation note: authorization/runtime contract
+
+The API's durable Tool-event adapter sits between `ActionAuthorizationService` and `PluginRuntimeService`. The authorization service still carries a legacy `timeout` keyword, but the runtime service's `invoke_action` contract intentionally accepts only the plugin, component, action, and arguments. The adapter must not forward that unrelated keyword into the runtime. The host action request remains unbounded (`timeout=None`), consistent with the agreed Worker/Tool flow and the rule against adding execution limits in this architecture correction.
+
+Slice 78A's focused mock-model integration tests cover direct Tool execution, approval resume, ordered multi-call batches, and multi-round continuation. All must pass before treating native Worker-turn activation as validated.
