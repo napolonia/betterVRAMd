@@ -216,7 +216,7 @@ Tick each item only when the implementation and its focused verification are com
 
 ### D. Restore Scheduler-owned queue and Sleep decisions
 
-- [x] Ensure Manager submits messages to Scheduler rather than orchestrating individual inference rounds. Manager submission remains queue-only; Slice 81 routes the API queue consumer through the Scheduler dispatch entry point.
+- [ ] Ensure Manager submits messages to Scheduler rather than orchestrating individual inference rounds. Manager submission remains queue-only; Slice 81 routes the API queue consumer through the Scheduler dispatch entry point. Focused validation of the new handoff is pending.
 - [ ] Ensure Scheduler selects the Worker for the target model and dispatches the message.
 - [ ] Provide Scheduler with an unambiguous logical-turn completion signal from Worker.
 - [ ] Do not report completion when inference merely yields a Tool call.
