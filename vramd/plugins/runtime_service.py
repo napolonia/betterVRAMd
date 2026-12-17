@@ -30,8 +30,6 @@ from .sandbox_policy import SandboxPolicy, default_sandbox_policy
 from .config_schema import ConfigSchemaError, validate_integration_config
 
 logger = logging.getLogger(__name__)
-ACTION_TIMEOUT_SECONDS = 30.0
-MAX_ACTION_TIMEOUT_SECONDS = 120.0
 MAX_ACTION_ARGUMENT_BYTES = 256 * 1024
 MAX_ACTION_RESULT_BYTES = 1024 * 1024
 MAX_ACTION_JSON_DEPTH = 32
@@ -323,8 +321,6 @@ class PluginRuntimeService:
         component_id: str,
         action_id: str,
         arguments: dict[str, Any],
-        *,
-        timeout: float = ACTION_TIMEOUT_SECONDS,
     ) -> dict[str, Any]:
         """Invoke a manifest-declared Tool action on an already-running plugin."""
         self._validate_plugin_id(plugin_id)
@@ -334,11 +330,6 @@ class PluginRuntimeService:
             raise PluginRuntimeServiceError("Invalid action id.", code="invalid_action_id")
         if not isinstance(arguments, dict):
             raise PluginRuntimeServiceError("Action arguments must be a JSON object.", code="invalid_action_arguments")
-        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not 0 < timeout <= MAX_ACTION_TIMEOUT_SECONDS:
-            raise PluginRuntimeServiceError(
-                f"Action timeout must be greater than zero and no more than {MAX_ACTION_TIMEOUT_SECONDS:g} seconds.",
-                code="invalid_action_timeout",
-            )
         self._bounded_json_size(arguments, limit=MAX_ACTION_ARGUMENT_BYTES, label="arguments")
 
         with self._lock:
@@ -384,7 +375,7 @@ class PluginRuntimeService:
                     ) from exc
 
                 response = host.call_action(
-                    component_id, action_id, arguments, timeout=float(timeout)
+                    component_id, action_id, arguments
                 )
                 self._bounded_json_size(response, limit=MAX_ACTION_RESULT_BYTES, label="result")
                 if not isinstance(response, dict) or set(response) not in (
@@ -419,16 +410,6 @@ class PluginRuntimeService:
                 }
             except PluginRuntimeServiceError:
                 raise
-            except TimeoutError as exc:
-                logger.warning("Plugin %s action %s/%s timed out", plugin_id, component_id, action_id)
-                try:
-                    host.stop()
-                except Exception:
-                    logger.exception("Plugin %s failed cleanup after action timeout", plugin_id)
-                raise PluginRuntimeServiceError(
-                    "Plugin action timed out and the process connection was discarded.",
-                    code="plugin_action_timeout",
-                ) from exc
             except Exception as exc:
                 logger.exception("Plugin %s action %s/%s failed", plugin_id, component_id, action_id)
                 raise PluginRuntimeServiceError(
