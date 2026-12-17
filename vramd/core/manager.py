@@ -3,6 +3,7 @@
 import copy
 import hashlib
 import logging
+import json
 import os
 import tempfile
 import threading
@@ -1916,6 +1917,13 @@ class VRAMdManager:
                     if on_turn_event is not None:
                         on_turn_event(dict(event))
                     event_type = event.get("type")
+                    if event_type in {"status", "tool_call"}:
+                        logger.debug(
+                            "[CHAT_TRACE request=%s turn=%s stage=worker_event] %s",
+                            request.request_id,
+                            turn_id,
+                            json.dumps(event, ensure_ascii=False, default=str),
+                        )
                     if event_type == "text_delta":
                         text = event.get("text")
                         if isinstance(text, str) and text:
@@ -1931,13 +1939,24 @@ class VRAMdManager:
                         if isinstance(status, str):
                             report_progress(status, status.replace("_", " ").capitalize())
 
+                native_payload = {
+                    "turn_id": turn_id,
+                    "messages": copy.deepcopy(list(request.structured_messages or ())),
+                    "tools": copy.deepcopy(list(request.tools)),
+                    "generation": generation,
+                }
+                logger.debug(
+                    "[CHAT_TRACE request=%s turn=%s stage=manager_to_worker] "
+                    "model=%s messages=%s tools=%s generation=%s",
+                    request.request_id,
+                    turn_id,
+                    request.model_name,
+                    json.dumps(native_payload["messages"], ensure_ascii=False, default=str),
+                    json.dumps(native_payload["tools"], ensure_ascii=False, default=str),
+                    json.dumps(native_payload["generation"], ensure_ascii=False, default=str),
+                )
                 native_response = run_model_turn(
-                    {
-                        "turn_id": turn_id,
-                        "messages": copy.deepcopy(list(request.structured_messages or ())),
-                        "tools": copy.deepcopy(list(request.tools)),
-                        "generation": generation,
-                    },
+                    native_payload,
                     on_event=relay_turn_event,
                     request_tag=request.request_id,
                 )
@@ -1946,6 +1965,12 @@ class VRAMdManager:
                 final_message = native_response.get("message")
                 if not isinstance(final_message, Mapping):
                     raise RuntimeError("Native Worker model turn returned no final assistant message.")
+                logger.debug(
+                    "[CHAT_TRACE request=%s turn=%s stage=worker_final] %s",
+                    request.request_id,
+                    turn_id,
+                    json.dumps(dict(native_response), ensure_ascii=False, default=str),
+                )
                 final_text = final_message.get("content", "")
                 if not isinstance(final_text, str):
                     raise RuntimeError("Native Worker final assistant content is not text.")
