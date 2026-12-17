@@ -118,6 +118,9 @@ This split is not the agreed target. In particular, the API server's ownership o
 
 ## 6. Implementation direction
 
+The model-owning Worker is currently the separate native `napolonia/llama.cpp` process. Therefore, implementing the Worker responsibilities in this addendum requires changes in that native repository as well as in betterVRAMd's Python IPC/backend and application transport. The native fork is part of this architecture's implementation, not a change to the architecture or a move of Tool execution into llama.cpp. llama.cpp owns inference rounds and continuation; betterVRAMd's separate Toolbox still executes Tools and returns outcomes through IPC.
+
+
 Refactor the boundary so the Worker owns the complete inference turn and Tool-result continuation. The Toolbox remains a separate execution service. The application/API layer remains responsible for presenting streams and approval prompts and relaying the user's decision, but it must provide the Worker with the Tool outcome rather than taking ownership of the inference loop.
 
 The Worker-to-Toolbox request/result and approval relay contract must be designed as part of that refactor. Do not assume the Worker can directly call API-server functions; define the actual IPC/event boundary required to preserve streaming and approval.
