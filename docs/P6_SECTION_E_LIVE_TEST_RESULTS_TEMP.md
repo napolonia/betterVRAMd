@@ -109,7 +109,7 @@
 
 ### Phase 3. Real-model Allow and same-turn continuation
 
-- Status: NOT RUN as the planned WebUI acceptance scenario. A separate API-stream diagnostic produced a pending approval request after the Phase 2 follow-up, but it was not submitted through the browser-owned WebUI stream. No approval decision was made and no same-turn continuation was verified. See the follow-up record below.
+- Status: BLOCKED before scenario start. The API health check refused the connection on 2026-12-17; [api].enabled = false in the active local config, and vramd/api/__main__.py explicitly refuses startup while disabled. The prior API-stream diagnostic approval therefore could not be inspected. No model was loaded and no Phase 3 prompt was submitted. The separate API-stream diagnostic remains non-acceptance evidence as recorded below.
 - Model/prompt/approval/Worker/Tool result/final answer/IDs/logs for the planned WebUI scenario: NOT RUN.
 
 ### Phase 4. Real-model Deny and Tool-failure continuation
@@ -186,7 +186,7 @@ Add new issues in order. Do not collapse distinct symptoms into one issue withou
 ## Handover notes
 
 - Last completed planned phase: Phase 0. Phase 1 remains inconclusive. Phase 2 has initial failed attempts plus a later successful native-call observation for Qwen Instruct after the local message-handoff fix.
-- Next planned phase: Phase 3, using the WebUI scenario exactly as written in the plan. The API-stream diagnostic below is not a substitute and did not complete Phase 3.
+- Next planned phase: Phase 3, using the WebUI scenario exactly as written in the plan. The 2026-12-17 preflight was blocked because the API is disabled and stopped; see the preflight interruption record. The API-stream diagnostic below is not a substitute and did not complete Phase 3.
 - Historical state at the earlier Phase 2 snapshot: API PID 10239; both Qwen workers reported sleeping; queue empty with 4 completed and 0 failed requests; GPU reported 123 MiB used / 3885 MiB free. This snapshot predates the later Bubblewrap repair and native-call diagnostic and is not a statement of current runtime state.
 - Local diagnostic configuration: `config/default.toml` retains local changes (`debug = true`, `plugins.runtime_enabled = true`); these remain separate from implementation commits.
 - Superseded next-action note: the fixture exit cause was subsequently traced and fixed as documented below. The current handover at the end of this file governs the next action.
@@ -210,6 +210,17 @@ Add new issues in order. Do not collapse distinct symptoms into one issue withou
 - Focused validation: 70 tests passed across Linux launcher, sandbox launcher, host, runtime service, mock runtime integration and process connection.
 - API is currently running as PID 14844. The fixture was deliberately stopped after validation. The model Tool-call campaign has not yet resumed; Phase 2 remains the next real-model test.
 
+
+## Phase 3 preflight interruption: 2026-12-17
+
+- Phase 3 was requested for execution, but its WebUI scenario did not start.
+- Read-only preflight confirmed branch vmm-sleep-wake, HEAD ae3c9416, and only the previously preserved local config/default.toml modification.
+- The API health check and the status, queue, requests, and plugins endpoints all refused the connection. No vramd.api, llama-server, plugin-host, or mock fixture process was present.
+- The active config has [api].enabled = false. vramd/api/__main__.py explicitly exits with an API-disabled message when this value is false. Per the plan, no API instance was started and no config was changed.
+- No model was loaded, no inference was submitted, and no approval decision was made.
+- The prior pending approval and fixture availability remain unverified until the API can be started under the intended configuration.
+- Browser discovery from the WSL Commander shell found no google-chrome, Chromium, Edge, or Playwright/Selenium/Pyppeteer installation. Windows where chrome.exe and where msedge.exe returned no path in this shell. This does not establish that the user's separate Commander Chrome capability is unavailable; it remains to be located before the WebUI scenario.
+- Next action: confirm whether [api].enabled may be set to true for this campaign. Then start the API using the documented command, inspect the pending approval/fixture state, and use the browser-owned WebUI flow for the exact Phase 3 prompt. Do not start a model until the prior pending state and fixture availability have been checked.
 
 ## Follow-up: structured-message handoff recovery and interrupted native-call attempt
 
