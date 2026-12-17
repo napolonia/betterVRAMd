@@ -881,13 +881,18 @@ test("live approval cards require the matching Tool event and request and expose
   assert.match(app, /actions\.dataset\.busy = "true"/);
 });
 
-test("approved Tool actions resume only through the opaque continuation stream", () => {
-  assert.match(app, /typeof handle !== "string" \|\| !handle/);
-  assert.match(app, /continuation_handle: handle/);
-  assert.match(app, /\/v1\/chat\/continuations\/stream/);
-  assert.match(app, /Do not submit this decision again/);
-  assert.match(app, /if \(approval\.decision === "deny"\)[\s\S]*?return;/);
-  assert.match(apiServer, /path == "\/v1\/chat\/continuations\/stream"/);
+test("native Tool approvals resume the live turn, with opaque continuation as fallback", () => {
+  const start = app.indexOf("async function handleToolApprovalDecision(");
+  const end = app.indexOf("\\n  function ", start + 1);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const handler = app.slice(start, end);
+  assert.match(handler, /if \\(resolved\\.worker_turn_resumed === true\\)[\\s\\S]*?return;/);
+  assert.match(handler, /typeof handle !== "string" \\|\\| !handle/);
+  assert.match(handler, /continuation_handle: handle/);
+  assert.match(handler, /\\/v1\\/chat\\/continuations\\/stream/);
+  assert.match(handler, /Do not submit this decision again/);
+  assert.match(apiServer, /path == "\\/v1\\/chat\\/continuations\\/stream"/);
 });
 
 
