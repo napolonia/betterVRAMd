@@ -2238,20 +2238,59 @@ class VRAMdManager:
                 reasoning_text=partial_reasoning,
             )
 
+        def sleep_after_terminal_request():
+            # Cancellation and interruption also end a request. Once Scheduler
+            # has terminalized it, apply the same no-remaining-work Sleep rule.
+            should_sleep = self.scheduler.should_sleep_model(
+                request.model_name,
+                model_turn_leased=(
+                    self._model_turn_leases.get(request.model_name, 0) > 0
+                ),
+            )
+            if not should_sleep:
+                return
+            with self._operation_lock:
+                if self.lifecycle.active_model != request.model_name:
+                    return
+                worker = _selected_worker
+                if worker is None:
+                    worker_getter = getattr(
+                        self.lifecycle, "get_worker_for_model", None
+                    )
+                    if callable(worker_getter):
+                        worker = worker_getter(request.model_name, create=False)
+                if worker is None:
+                    logger.warning(
+                        "Scheduler selected Sleep after cancellation for %s, "
+                        "but its Worker is unavailable",
+                        request.model_name,
+                    )
+                    return
+                if not bool(getattr(worker, "is_asleep", False)):
+                    worker.sleep_model()
+                report_progress(
+                    "sleeping",
+                    "Request ended; no queued work remains, so the Worker is sleeping.",
+                )
+
         try:
             if interrupted:
                 self.scheduler.mark_cancelled(
                     request.request_id,
                     **({"result": partial_result} if partial_result is not None else {}),
                 )
+                sleep_after_terminal_request()
                 raise KeyboardInterrupt
             if cancelled and execution_error is None and cleanup_error is None:
                 if partial_result is not None:
-                    return self.scheduler.mark_cancelled(
+                    cancelled_request = self.scheduler.mark_cancelled(
                         request.request_id,
                         result=partial_result,
                     )
-                return self.scheduler.mark_cancelled(request.request_id)
+                else:
+                    cancelled_request = self.scheduler.mark_cancelled(request.request_id)
+                sleep_after_terminal_request()
+                return cancelled_request
             if execution_error is not None:
                 failure_options = {"failure_phase": failure_phase}
                 if partial_result is not None:
