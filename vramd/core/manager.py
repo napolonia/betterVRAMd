@@ -1356,7 +1356,10 @@ class VRAMdManager:
                 and not self._inference_transition
             ):
                 with self._submission_lock:
-                    should_sleep = not self.scheduler.has_queued_for_model(model_name)
+                    should_sleep = self.scheduler.should_sleep_model(
+                        model_name,
+                        model_turn_leased=False,
+                    )
                 if should_sleep:
                     self._inference_transition = True
         if not should_sleep:
