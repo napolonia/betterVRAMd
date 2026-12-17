@@ -520,6 +520,27 @@ class InferenceScheduler:
 
             return claim(selected) if selected is not None else None
 
+    def release_claimed_request(self, request_id: int) -> bool:
+        """Return an unstarted RUNNING claim to the queue."""
+        with self._lock:
+            request = self._get_request_unlocked(request_id)
+            if request.status != RequestStatus.RUNNING:
+                return False
+            request.status = RequestStatus.QUEUED
+            request.phase = "queued"
+            request.started_at = None
+            request.phase_updated_at = time.time()
+            if self._active_model_batch == request.model_name:
+                self._active_model_batch_claimed = max(
+                    0, self._active_model_batch_claimed - 1
+                )
+            sequence = next(self._sequence)
+            heapq.heappush(
+                self._queue,
+                (-request.priority, sequence, request.request_id),
+            )
+            return True
+
     def dispatch_next(
         self,
         dispatcher: Any,
@@ -546,10 +567,18 @@ class InferenceScheduler:
         )
         if request is None:
             return None
-        if worker_resolver is None:
-            return dispatcher(request)
-        worker = worker_resolver(request.model_name)
-        return dispatcher(request, worker)
+        try:
+            if worker_resolver is None:
+                result = dispatcher(request)
+            else:
+                worker = worker_resolver(request.model_name)
+                result = dispatcher(request, worker)
+        except BaseException:
+            self.release_claimed_request(request.request_id)
+            raise
+        if result is None:
+            self.release_claimed_request(request.request_id)
+        return result
 
     def has_queued_for_model(self, model_name: str) -> bool:
         """Return whether a queued request exists for the given model."""
