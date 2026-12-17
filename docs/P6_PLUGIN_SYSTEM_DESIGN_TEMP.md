@@ -1630,3 +1630,12 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Added focused socket-pair tests for concurrent Tool-result delivery and turn-event correlation.
 - User validation is pending. The API approval/Toolbox event handler and Scheduler integration are not connected by this slice.
 - Slice log: `docs/P6_IMPLEMENTATION_SLICE_72_TEMP.md`.
+
+
+### Slice 72 reconciliation: Python Worker model-turn IPC transport validated
+
+- User ran the focused Worker IPC tests: **34 passed** across `tests/test_worker_turn_ipc.py` and `tests/test_worker_ipc.py`.
+- Python compileall for `vramd/worker/ipc.py` and `vramd/inference/llama_cpp.py` completed successfully.
+- The Python transport now supports a long-running correlated `model_turn`, typed Worker turn events, and independent `tool_result` requests. Both turn and Tool-result waits have no client-side deadline.
+- This validates transport only. API approval/Toolbox event handling and Scheduler ownership are not yet migrated.
+- Slice log: `docs/P6_IMPLEMENTATION_SLICE_72_TEMP.md`.
