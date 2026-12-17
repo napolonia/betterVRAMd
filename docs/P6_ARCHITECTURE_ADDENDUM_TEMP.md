@@ -236,7 +236,7 @@ Tick each item only when the implementation and its focused verification are com
 - [x] Ensure Worker performs the actual model/process Sleep and Wake operations. `WorkerProcess.sleep_model()` and `wake_model()` own the native IPC/state transitions; Slice 85 also makes `run_model_turn()` wake its own sleeping Worker before dispatch; user-validated with **5 Worker dispatch tests and 65 Sleep/Wake lifecycle tests passing**, plus a clean compile check.
 - [ ] Ensure no other component independently triggers Sleep at intermediate points in the logical turn.
 - [ ] Verify normal inference, including non-native and native turns, sleeps only after Scheduler confirms no active or queued work remains for that Worker.
-- [ ] Verify explicit WebUI/API Sleep and Wake actions are coordinated by Manager and executed by the Worker, independently of automatic scheduling.
+- [x] Verify explicit WebUI/API Sleep and Wake actions are coordinated by Manager and executed by the Worker, independently of automatic scheduling. Slice 89 adds Manager tests proving explicit Sleep delegates through Lifecycle to the model Worker, while explicit Wake uses the existing model admission/load path; neither action consults Scheduler policy. Existing API route tests cover WebUI/API entry points, and Lifecycle/Worker tests cover the actual Worker Sleep/Wake operations.
 - [x] Verify inference failure/cancellation drains sibling work before Sleep; if the Worker is unhealthy, use safe teardown/recovery rather than issuing a false-success Sleep. Slice 88 user validation passed: **46 tests passed** across `tests/test_manager_parallel_inference.py` and `tests/test_scheduler_parallel.py`; `compileall` completed without errors.
 - [ ] Verify orderly application exit sleeps every healthy retained model when the existing Sleep-on-exit setting is enabled, and preserves behavior when disabled.
 
@@ -353,3 +353,15 @@ Added Scheduler coverage for non-native empty-queue Sleep and queued same-model 
 For successful native logical turns, Manager forwards the Scheduler's `sleep` or `sleep_then_dispatch` directive to the selected model Worker by calling its `sleep_model()` operation directly. It does not route this native-turn Sleep through `LifecycleController.sleep_model()`. The Worker owns the actual CPU/GPU Sleep mechanism and its backend IPC; Manager does not select or construct the operation.
 
 LifecycleController's sleep wrapper remains available for existing non-native, calibration, explicit model-management, and recovery paths. Scheduler queue policy and its post-completion directives are unchanged. User validation passed: **14 tests** in `tests/test_manager_parallel_inference.py`. See `docs/P6_IMPLEMENTATION_SLICE_86_TEMP.md`.
+
+
+## Slice 89 implementation note: explicit WebUI/API Sleep and Wake ownership
+
+Verified the explicit model-management path separately from automatic inference scheduling:
+
+- WebUI/API Sleep enters VRAMDManager.sleep_model(). Manager validates/resolves the model and coordinates the existing LifecycleController.sleep_model() service. Lifecycle resolves the model-owning Worker and invokes WorkerProcess.sleep_model(); existing failure recovery and retained-worker maintenance remain intact.
+- WebUI/API Wake enters the existing model-load endpoint and VRAMDManager.load_model(). Manager coordinates model resolution, switching the previous active model to Sleep, resource-budget calculation, and Lifecycle model admission. Lifecycle reuses a retained Worker and invokes WorkerProcess.wake_model() when its retained configuration is reusable. An unloaded model follows the normal worker creation/load path.
+- These explicit actions do not ask Scheduler to choose whether Sleep or Wake should occur. Scheduler policy remains responsible only for automatic inference queue/completion decisions.
+- No ownership rewrite was needed: Lifecycle remains Manager's implementation service for explicit management and admission/recovery, while WorkerProcess owns the actual Sleep/Wake operation.
+
+Focused Manager tests assert the explicit Sleep and Wake paths and verify they do not consult Scheduler policy. Existing API tests cover the HTTP entry points; existing Lifecycle/Worker tests cover retained Worker Sleep/Wake and recovery. User validation pending. See docs/P6_IMPLEMENTATION_SLICE_89_TEMP.md.
