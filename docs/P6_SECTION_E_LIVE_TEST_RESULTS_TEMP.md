@@ -438,3 +438,67 @@ This is consistent with the previously deferred discrepancy (recorded at 18:31:5
 - Reason: the local application checkout is behind the current remote `vmm-sleep-wake` branch by the observed commit refs, and its local plan/results files are stale relative to the revised documents. Running Phase 2 now would test the wrong application revision.
 - Phase 1 remains incomplete: the fixture is installed, but its runtime was not running during this preflight; chat-specific availability, Echo, and controlled-failure actions remain unverified.
 - Next action: update the local `vmm-sleep-wake` checkout to the current remote branch while preserving the local `config/default.toml` change. Then repeat the no-inference Phase 0/Phase 1 fixture preflight and complete the live Worker template inspection before Prompt A. Do not proceed to Phase 3.
+
+
+## Follow-up: synchronized checkout, live template inspection, and Qwen Instruct Prompt A (2026-12-17)
+
+This follow-up supersedes the earlier Phase 2 preparation disposition that identified the stale local checkout as a blocker. It records the subsequent fast-forward and first live attempt. No application code or inference settings were changed.
+
+### Checkout synchronization
+
+- The local branch was fast-forwarded from `72d06d74` to `2b9abc7035f6dc80b2156ec732fe72db2aecec18`.
+- Inspection of the intervening diff showed only the two Section E plan/results documents had changed. No application source or runtime code changed in the fast-forward.
+- The existing local `M config/default.toml` change remained intact. No reset, stash, config edit, or code edit was performed.
+- The local plan/results files now match the revised branch documents.
+
+### Live Qwen Instruct template/runtime inspection
+
+- API started from the synchronized checkout at 19:24:25; four registered models were restored, with no active worker and an empty queue.
+- Loaded exact registry entry `qwen2.5-0.5b-instruct-q4_k_m` using `POST /v1/models/load` solely for runtime inspection. Load completed at 19:25:27; owned Worker PID 5485 was ready and awake. No inference was submitted during the load.
+- Exact model path: `/home/hramos/models-tmp/qwen2.5-0.5b-instruct-q4_k_m.gguf`.
+- Effective worker launch arguments observed from the live process: `--ctx-size 2048`, `--n-gpu-layers 25`, `--threads 4`, `--parallel 1`, `--cache-type-k f16`, `--cache-type-v f16`, `--kv-offload`, `--no-kv-unified`, `--jinja`, `--no-webui`, `--verbose`. No explicit `--chat-template` or `--chat-template-file` override was supplied.
+- Worker stdout confirms llama.cpp initialized a chat template and emitted the Qwen-format example prompt using `<|im_start|>` / `<|im_end|>` markers. It reported `thinking = 0` and `preserve_reasoning kwarg: not supported by template`.
+- Runtime resource snapshot after load: GTX 1050, 532 MiB used / 3476 MiB free. The Worker remained awake and healthy; no inference request had yet run.
+- The application calls the Worker `props` operation and caches Tool capabilities internally during model load. However, `GET /v1/models` exposes `tool_capabilities: null`; no current public API exposes the Manager's runtime-only `_tool_capabilities` cache. The live log confirms template initialization but does not print the full selected template or its runtime hash/capability flags.
+- Therefore the GGUF template metadata/hash is captured above, and the live Jinja/template initialization is confirmed, but the exact runtime `props.chat_template` hash and `chat_template_caps` values remain **not directly observable through the current API/log output**. This gap is recorded as required by the plan; no template or code change was made.
+
+### Fixture action baseline
+
+- `mock-test-tool` v1.0.0 was installed. Runtime started and remained running as PID 5634.
+- A dedicated saved conversation `7bb04ca8b0bd478cb320f0609832d4a8` was created and the fixture was activated there. The API confirmed global enablement, chat activation, availability, and dependency readiness.
+- The WebUI's Tools → Mock-test page uses `POST /v1/plugins/actions/invoke` followed by `POST /v1/plugins/approvals/resolve`. Source inspection confirms this is an isolated mock-test workspace (`toolbox-mock-test-workspace`), independent of the selected chat; it retains authorization, approval, and sandbox dispatch but deliberately skips the normal chat-availability gate.
+- The same API action/approval path was exercised directly (not through browser clicks):
+  - Echo arguments: `message="section-e-echo-02"`, `label="phase1-api-check"`. Approval request `UP25YAkISvv4mLQRrRY3SeAMtNg01pKJ` was resolved with `allow_once`. Durable event `2767a692683b4684b64d8b21d819ee5e` completed and returned the exact message and label.
+  - Controlled failure arguments: `reason="section-e-controlled-failure-02"`. Approval request `f45ntbU2h7oXvK774T3U7oimcfmO2QFO` was resolved with `allow_once`. Durable event `003a99be1cd54b7db6ef8ca953968cd3` ended `failed` with expected code `mock_test_failure`.
+- Both events were confirmed in SQLite under conversation `toolbox-mock-test-workspace`. That workspace already contained older mock-test events; the two new unique events are distinguishable by their arguments and IDs.
+- Chat availability was separately enabled and confirmed for `toolbox-mock-test-workspace` and the new Phase 2 conversation. The action endpoint itself does not prove chat-scoped availability because it intentionally bypasses that gate.
+- **UI limitation:** no browser/CDP control was available in this session. The action results and approvals above are backend/API evidence; the visual approval card and post-reload history rendering were not observed in the browser. The plan's selected-conversation/history criterion is therefore not claimed as a UI pass.
+
+### Phase 2 Prompt A: Qwen Instruct, natural request
+
+- Dedicated fresh conversation: `2865ff11870941f8ac45025e4cb941dc`, title `Section E Phase 2 | Qwen Instruct | Prompt A natural`.
+- Immediately before submission, fixture runtime was `running` (PID 5634), and the conversation's Tool availability response was `available=true`, `chat_override=true`, `dependencies_ready=true`.
+- Exact prompt:
+  ```text
+  I need you to echo the value section-e-natural-02 using the available Echo test input tool. Return the tool result in your answer.
+  ```
+- Submitted to the streaming chat endpoint with model `qwen2.5-0.5b-instruct-q4_k_m`; effective request settings: `max_tokens=512`, `temperature=0.7`, `top_p=0.95`, `reasoning_budget_tokens=256`, `thinking=null`, `priority=0`.
+- Request ID: `67850654973952`.
+- Worker turn ID: `turn-mFi4usneHmr2ypa7QSydrf_5`.
+- User message ID: `e6450e378ba74941a012629d5852c1a5`.
+- Native Tool-call ID: `2yQGA5XIZY0yok3s31DSJPEIP9tciETg`.
+- Durable Tool-event ID: `5de6f9781cd6476daa732950877480f7`.
+- Approval request ID: `PnnyE48konGNYBXgJt3llekl0QOK3ZH0`.
+- The Worker emitted a genuine structured native call mapped to `mock-test-tool/test_tool/echo`; this was not JSON/XML-like assistant text.
+- Actual arguments: `message="value section-e-natural-02"`, `label="no label"`. The requested value was `section-e-natural-02`; the model prepended `value `, so the argument does **not** exactly match the requested value. Record this as a native-call selection success with an argument-accuracy mismatch, not a full Prompt A pass.
+- The Tool event is `awaiting_approval`. No approval decision, fixture invocation, result, or final assistant response has occurred yet.
+- At the approval wait, the request remained running, the scheduler reported one running request and no queued requests, and the Qwen Instruct Worker remained awake and non-quarantined.
+- **Current stop point:** do not submit Prompt B or switch models until this Prompt A approval is resolved and its result/final answer are recorded. The approval must be completed in the WebUI as required by the plan; do not resolve it through the API as a substitute.
+
+### Current runtime state at handoff
+
+- API process PID 5380 is running.
+- Mock fixture PID 5634 is running.
+- Qwen Instruct Worker PID 5485 is awake.
+- Prompt A request `67850654973952` is waiting on approval request `PnnyE48konGNYBXgJt3llekl0QOK3ZH0` in conversation `2865ff11870941f8ac45025e4cb941dc`.
+- No application code or inference settings were changed.
