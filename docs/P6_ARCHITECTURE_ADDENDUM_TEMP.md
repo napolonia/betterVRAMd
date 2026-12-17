@@ -252,3 +252,8 @@ Slice 78A's focused mock-model integration tests cover direct Tool execution, ap
 ## Slice 78B implementation note: persistent chat activation
 
 Persistent queued chat requests now select the native Worker-owned logical-turn path whether or not a request-scoped Tool catalog is present. Tool definitions remain optional inputs; they no longer determine turn ownership. The separate Demo functional-test path and prompt/completion requests remain unchanged. Slice details and focused validation are recorded in `docs/P6_IMPLEMENTATION_SLICE_78B_TEMP.md`.
+
+
+## Slice 78C implementation note: retire API continuation for persistent chats
+
+Persistent queued chats no longer enter the API server's legacy iterative model/Tool continuation loop after native Worker dispatch. The API remains the stream and Toolbox transport boundary: it relays Worker events, dispatches Toolbox requests, and returns outcomes to the pending Worker turn. The Demo functional-test path and non-queued compatibility path retain the legacy loop. See `docs/P6_IMPLEMENTATION_SLICE_78C_TEMP.md`.
