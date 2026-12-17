@@ -147,8 +147,17 @@ class WorkerProcess:
             )
 
             server_log = None
+            llama_console_output = (
+                self.config.logging_enabled
+                and self.config.console_logging
+            )
+            capture_llama_file = (
+                self.config.logging_enabled
+                and self.config.file_logging
+                and not (self.config.debug and llama_console_output)
+            )
             try:
-                if self.config.logging_enabled and self.config.file_logging:
+                if capture_llama_file:
                     self.config.log_directory.mkdir(
                         parents=True,
                         exist_ok=True,
@@ -174,11 +183,15 @@ class WorkerProcess:
                     stdout=(
                         server_log
                         if server_log is not None
-                        else subprocess.DEVNULL
+                        else (
+                            None
+                            if llama_console_output
+                            else subprocess.DEVNULL
+                        )
                     ),
                     stderr=(
                         subprocess.STDOUT
-                        if server_log is not None
+                        if server_log is not None or llama_console_output
                         else subprocess.DEVNULL
                     ),
                     close_fds=True,
