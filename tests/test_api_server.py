@@ -21,7 +21,7 @@ import pytest
 
 from vramd.api.server import BetterVRAMdAPI, _continuation_generation_options
 from vramd.core.config import load_config
-from vramd.inference.base import InferenceCancelledError, InferenceResult
+from vramd.inference.base import InferenceCancelledError, InferenceResult, InferenceToolCall
 from vramd.core.scheduler import InferenceRequest, RequestStatus
 from vramd.db import ConversationDatabase
 from vramd.plugins import PluginConfigStore, PluginRegistry
@@ -1358,6 +1358,38 @@ def test_request_cancellation_route_reports_active_cancellation_request(api_serv
     assert status == 200
     assert payload == {"cancellation_requested": 42}
     assert manager.cancelled == 42
+
+
+def test_tool_call_request_is_not_persisted_as_an_incomplete_assistant_answer(api_server, tmp_path):
+    manager, api, _base = api_server
+    database = ConversationDatabase(tmp_path / "tool-intermediate.sqlite3")
+    manager.conversation_database = database
+    conversation = database.create_conversation("Tool continuation")
+    user_message = database.append_message(
+        conversation["id"], "user", "Use the echo tool",
+        client_message_id="tool-turn-user",
+    )
+    database.link_message_to_request(conversation["id"], user_message["id"], 420)
+
+    api._persist_conversation_request(
+        InferenceRequest(
+            request_id=420,
+            model_name="test-model",
+            status=RequestStatus.COMPLETED,
+            result=InferenceResult(
+                text="",
+                finish_reason="tool_calls",
+                tool_calls=(
+                    InferenceToolCall(
+                        id="call-1", name="test_tool.echo", arguments={"message": "hello"}
+                    ),
+                ),
+            ),
+        )
+    )
+
+    saved = database.get_conversation(conversation["id"])["messages"]
+    assert [message["role"] for message in saved] == ["user"]
 
 
 def test_request_retry_route_requeues_existing_request(api_server):
