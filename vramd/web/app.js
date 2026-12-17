@@ -4662,6 +4662,33 @@
     }
   }
 
+  function insertToolEventNode(area, node, ownerMessage, anchorNode = null, requestId = "") {
+    // Regenerated answers are individual attempt panels inside a shared frame.
+    // Keep each Tool card inside its owning panel so the attempt selector hides
+    // and shows the answer and its Tool activity as one unit.
+    if (ownerMessage?.closest(".chat-attempt-frame")) {
+      ownerMessage.appendChild(node);
+      return;
+    }
+    const anchor = ownerMessage || (
+      anchorNode?.isConnected && anchorNode.parentElement === area ? anchorNode : null
+    );
+    if (!anchor) {
+      area.appendChild(node);
+      return;
+    }
+    let last = anchor;
+    for (
+      let sibling = last.nextElementSibling;
+      sibling?.classList.contains("chat-tool-event")
+        && (!requestId || sibling.dataset.requestId === requestId);
+      sibling = last.nextElementSibling
+    ) {
+      last = sibling;
+    }
+    last.after(node);
+  }
+
   function renderLiveToolActivity(area, activity, anchorNode = null, conversationId = null) {
     if (
       !area || !activity || typeof activity !== "object"
@@ -4713,23 +4740,7 @@
       ? [...area.querySelectorAll(".chat-message.assistant[data-request-id]")]
         .find((message) => message.dataset.requestId === requestId)
       : null;
-    const anchor = ownerMessage || (
-      anchorNode?.isConnected && anchorNode.parentElement === area ? anchorNode : null
-    );
-    if (anchor) {
-      let last = anchor;
-      for (
-        let sibling = last.nextElementSibling;
-        sibling?.classList.contains("chat-tool-event")
-          && (!requestId || sibling.dataset.requestId === requestId);
-        sibling = last.nextElementSibling
-      ) {
-        last = sibling;
-      }
-      last.after(node);
-    } else {
-      area.appendChild(node);
-    }
+    insertToolEventNode(area, node, ownerMessage, anchorNode, requestId);
     if (canDecide) {
       node.querySelector(".chat-tool-approval-actions")?.scrollIntoView({
         behavior: "smooth",
@@ -4815,14 +4826,7 @@
         ? [...area.querySelectorAll(".chat-message.assistant[data-request-id]")]
           .find((message) => message.dataset.requestId === requestId)
         : null;
-      if (ownerMessage) {
-        let anchor = ownerMessage;
-        for (let sibling = anchor.nextElementSibling; sibling?.classList.contains("chat-tool-event")
-          && sibling.dataset.requestId === requestId; sibling = anchor.nextElementSibling) {
-          anchor = sibling;
-        }
-        anchor.after(node);
-      } else area.appendChild(node);
+      insertToolEventNode(area, node, ownerMessage, null, requestId);
       if (event.status === "awaiting_approval") {
         node.querySelector(".chat-tool-approval-actions")?.scrollIntoView({
           behavior: "smooth",
