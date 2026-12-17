@@ -270,3 +270,11 @@ For a successful native model turn, Manager defers the Sleep operation until aft
 ## Slice 79 user validation
 
 The focused Scheduler and Manager parallel-inference suites passed in the user's environment: **27 passed**. Slice 79 is validated. The overall Worker-owned-turn architecture remains in progress; this result does not imply completion of the remaining end-to-end acceptance criteria.
+
+
+## Slice 80 implementation progress
+
+- Added logical-turn dispatch methods to the model-owned `WorkerProcess`: `run_model_turn` and `submit_tool_result`. Both verify that the owned process and IPC backend are active before forwarding the operation.
+- Updated Manager's native-turn path to dispatch through the model's `WorkerProcess` when available, rather than calling the backend as the application-level dispatch surface. The backend remains the Worker-owned IPC transport.
+- Added focused WorkerProcess dispatch tests in `tests/test_worker_turn_dispatch.py`.
+- This is an incremental Worker dispatch boundary, not completion of Scheduler-owned dispatch. The Scheduler → Worker dispatch checklist remains open until the Scheduler actually selects and dispatches work without the API queue thread driving `Manager.execute_next()`.
