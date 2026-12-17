@@ -4210,3 +4210,50 @@ def test_chat_continuation_stream_accepts_exact_handoff_payload(api_server):
 
     assert status == 409
     assert error["error"]["code"] == "chat_continuation_unavailable"
+
+
+def test_expired_paused_tool_continuation_releases_its_awake_model_lease(api_server):
+    _, api, _ = api_server
+    released = []
+    api.manager.release_model_turn_lease = released.append
+    handle = "h" * 43
+
+    api._bind_chat_continuation(
+        "approval-lease-test",
+        "tool-event-lease-test",
+        handle,
+        model_name="leased-model",
+    )
+    timer, token, _model_name = api._chat_continuation_lease_timers[handle]
+    timer.cancel()
+
+    api._expire_chat_continuation_lease(handle, token)
+
+    assert released == ["leased-model"]
+    assert handle not in api._chat_continuation_lease_timers
+    assert api._take_chat_continuation(
+        "approval-lease-test", "tool-event-lease-test"
+    ) is None
+
+
+def test_claimed_tool_continuation_cancels_expiry_guard_after_resume_admission(api_server):
+    _, api, _ = api_server
+    released = []
+    api.manager.release_model_turn_lease = released.append
+    handle = "h" * 43
+
+    api._bind_chat_continuation(
+        "approval-lease-resume-test",
+        "tool-event-resume-test",
+        handle,
+        model_name="leased-model",
+    )
+    assert api._take_chat_continuation(
+        "approval-lease-resume-test", "tool-event-resume-test"
+    ) == handle
+    assert api._chat_continuation_lease_timers[handle][0].is_alive()
+
+    api._cancel_chat_continuation_lease_expiry(handle)
+
+    assert handle not in api._chat_continuation_lease_timers
+    assert released == []
