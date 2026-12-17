@@ -1,6 +1,6 @@
 # P6 Implementation Slice 90: Sleep retained Workers on orderly exit
 
-**Status:** Implemented; focused user validation pending.  
+**Status:** Validated by user.  
 **Branch:** `vmm-sleep-wake`
 
 ## Scope
@@ -30,6 +30,6 @@ Run:
 } | wl-copy
 ```
 
-## Acceptance
+## Validation result
 
-Do not mark Section D's orderly-exit item complete until the focused tests pass in the user's environment.
+User ran the focused shutdown tests: **2 passed**. The complete `tests/test_sleep_wake_lifecycle.py` suite passed: **67 passed**. The user also ran `compileall` successfully. Section D's orderly-exit checklist item is complete.
