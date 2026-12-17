@@ -935,9 +935,15 @@ test("native live Tool approvals are presented in the active assistant turn", ()
   const renderer = app.slice(start, end);
   assert.match(renderer, /activity\.arguments/);
   assert.match(renderer, /activity\.approval_request/);
-  assert.match(renderer, /"Allow once"/);
-  assert.match(renderer, /"Always allow in this chat"/);
-  assert.match(renderer, /"Deny"/);
+  assert.match(renderer, /renderToolEventNode\(event,\{/);
   assert.match(renderer, /handleToolApprovalDecision\(conversationId/);
+  const eventRendererStart = app.indexOf("function renderToolEventNode(");
+  const eventRendererEnd = app.indexOf("\n  function scrollChatRequestIntoView", eventRendererStart);
+  assert.notEqual(eventRendererStart, -1);
+  assert.notEqual(eventRendererEnd, -1);
+  const eventRenderer = app.slice(eventRendererStart, eventRendererEnd);
+  assert.match(eventRenderer, /"Allow once"/);
+  assert.match(eventRenderer, /"Always allow in this chat"/);
+  assert.match(eventRenderer, /"Deny"/);
   assert.match(app, /resolved\.worker_turn_resumed === true[\s\S]*?Continuing after Tool outcome/);
 });
