@@ -360,8 +360,8 @@ def test_scheduler_sleep_decision_ignores_only_the_request_being_completed():
     scheduler = InferenceScheduler(VRAMdConfig())
     first = scheduler.submit("alpha", "first")
     second = scheduler.submit("alpha", "second")
-    scheduler.next_request()
-    scheduler.next_request(active_model="alpha")
+    scheduler.next_request(max_running=2)
+    scheduler.next_request(active_model="alpha", max_running=2)
 
     assert scheduler.should_sleep_model(
         "alpha",
