@@ -9,6 +9,7 @@ import logging
 import subprocess
 from queue import Empty, Queue
 import threading
+import time
 from typing import Any
 
 from .linux_launcher import LinuxPluginProcess
@@ -124,6 +125,7 @@ class LinuxPluginRPCConnection:
         # Action calls have no deadline: poll the child process while waiting so
         # SIGKILL/exit is returned immediately even if a descendant inherited
         # the stdout pipe and keeps the reader thread from seeing EOF.
+        deadline = time.monotonic() + float(timeout) if timeout is not None else None
         with self._request_lock:
             request_id = self._next_id
             self._next_id += 1
@@ -135,16 +137,26 @@ class LinuxPluginRPCConnection:
             })
             while True:
                 try:
-                    message = self._messages.get(timeout=0.1)
+                    wait_interval = 0.1
+                    if deadline is not None:
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            raise TimeoutError(
+                                f"Plugin RPC request {method!r} timed out."
+                            ) from None
+                        wait_interval = min(wait_interval, remaining)
+                    message = self._messages.get(timeout=wait_interval)
                 except Empty:
                     exit_code = self._process.poll()
-                    if timeout is None:
-                        if exit_code is not None:
-                            raise PluginRPCError(
-                                f"Plugin process exited during RPC request with code {exit_code}."
-                            )
-                        continue
-                    raise TimeoutError(f"Plugin RPC request {method!r} timed out.") from None
+                    if exit_code is not None:
+                        raise PluginRPCError(
+                            f"Plugin process exited during RPC request with code {exit_code}."
+                        )
+                    if deadline is not None and time.monotonic() >= deadline:
+                        raise TimeoutError(
+                            f"Plugin RPC request {method!r} timed out."
+                        ) from None
+                    continue
                 if message is _EOF:
                     detail = self._reader_error
                     if detail is not None:
