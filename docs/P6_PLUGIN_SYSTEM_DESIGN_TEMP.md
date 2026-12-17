@@ -1639,3 +1639,13 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - The Python transport now supports a long-running correlated `model_turn`, typed Worker turn events, and independent `tool_result` requests. Both turn and Tool-result waits have no client-side deadline.
 - This validates transport only. API approval/Toolbox event handling and Scheduler ownership are not yet migrated.
 - Slice log: `docs/P6_IMPLEMENTATION_SLICE_72_TEMP.md`.
+
+
+### Slice 73 reconciliation: API approval and Worker-turn handoff investigated
+
+- Verified that the current API `_run_chat_tool_loop()` owns iterative inference, Tool protocol message insertion, and Manager follow-up submissions.
+- Verified that approval currently pauses by storing a continuation snapshot, returning a paused response, resolving approval through `/v1/plugins/approvals/resolve`, and starting a separate `/v1/chat/continuations/stream` request.
+- This existing two-request approval flow cannot be reused unchanged: the native Worker logical turn must remain pending and receive the approved/denied/failed result through `tool_result`, without a new inference request.
+- Next slice should implement a focused live-turn registry mapping approval/event identity to the still-running Worker turn and pending Tool call. API must remain a transport/Toolbox bridge, not own model-message insertion or inference continuation.
+- No production code changed and no tests run in this investigation slice.
+- Slice log: `docs/P6_IMPLEMENTATION_SLICE_73_TEMP.md`.
