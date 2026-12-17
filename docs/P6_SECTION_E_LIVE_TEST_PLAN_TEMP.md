@@ -1,6 +1,6 @@
 # P6 Section E: Live-model acceptance test plan
 
-**Status:** Revised Phase 7 executed (PASS for queue sequencing and Sleep ordering; response-accuracy defects recorded); Phase 8 is next. Phases 5–7 evidence is recorded in the results file. CPU-only session policy is active in the current API process; reapply and verify it if the API restarts.
+**Status:** Revised Phase 8 executed (PASS with process-isolation note); Phase 9 is next. Phases 5–8 evidence is recorded in the results file. CPU-only session policy is active in the current API process; the standalone CLI test used a process-scoped VRAMD_GPU_OFFLOAD=off override.
 **Branch:** `vmm-sleep-wake`  
 **Architecture reference:** `docs/P6_ARCHITECTURE_ADDENDUM_TEMP.md` Section E  
 **Results record:** `docs/P6_SECTION_E_LIVE_TEST_RESULTS_TEMP.md`  
