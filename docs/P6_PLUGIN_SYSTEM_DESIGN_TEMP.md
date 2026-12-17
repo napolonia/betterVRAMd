@@ -1649,3 +1649,13 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Next slice should implement a focused live-turn registry mapping approval/event identity to the still-running Worker turn and pending Tool call. API must remain a transport/Toolbox bridge, not own model-message insertion or inference continuation.
 - No production code changed and no tests run in this investigation slice.
 - Slice log: `docs/P6_IMPLEMENTATION_SLICE_73_TEMP.md`.
+
+
+### Slice 74 reconciliation: live Worker-turn approval handoff primitive
+
+- Added `LiveWorkerTurnRegistry` in `vramd/worker/turn_registry.py`. It maps a live native turn to its originating request and maps exact approval/event identities to pending Worker Tool-call IDs.
+- Approval outcomes can be delivered as completed/denied/failed `tool_result` payloads to the original turn. Concurrent duplicate resolution is prevented; failed IPC submission restores the mapping for retry; turn cleanup removes its approval mappings.
+- `BetterVRAMdAPI` now owns the registry instance. Chat stream registration and approval-resolution integration are deliberately deferred to Slice 75.
+- Added focused tests in `tests/test_worker_turn_registry.py`; user validation is pending.
+- No inference continuation or Tool protocol message construction was added to Python. No timeouts, limits, or security behavior added.
+- Slice log: `docs/P6_IMPLEMENTATION_SLICE_74_TEMP.md`.
