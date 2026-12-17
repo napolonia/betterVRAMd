@@ -217,7 +217,7 @@ Tick each item only when the implementation and its focused verification are com
 ### C. Keep the application boundary as transport and presentation
 
 - [x] Keep WebUI and CLI message submission through Manager. Slice 96 verifies CLI `run` and interactive `chat` each call `VRAMDManager.run()` with the user message; the WebUI queued chat route already has `test_streaming_chat_submits_to_scheduler_and_relays_worker_events`, which verifies `manager.submit_request()` and confirms it does not use the synchronous `manager.run()` path.
-- [ ] Keep streaming display in the application clients.
+- [x] Keep streaming display in the application clients. Slice 97 verifies the existing client-owned display paths: CLI `InferenceStream` renders incremental answer and reasoning events; WebUI `streaming.js` consumes SSE and forwards reasoning/content/progress/Tool activity to `app.js`; API tests verify SSE chunking and separate reasoning/answer deltas. No runtime change was needed.
 - [x] Keep approval prompts and Allow / Not Allow controls in the application clients.
 - [x] Relay approval decisions to the pending Worker/Toolbox operation without taking over inference orchestration.
 - [ ] Remove or retire the API server's duplicate iterative model Tool-call loop once Worker ownership is active.
@@ -385,3 +385,8 @@ The Scheduler dispatch path now has focused regression coverage for the full pro
 ## Slice 96 implementation note: CLI and WebUI submission enter Manager
 
 Verified the two application entry paths for user chat messages. CLI `run` and interactive `chat` call `VRAMDManager.run()` with the message payload; Manager resolves the model, submits the request to Scheduler, and executes the request through its inference path. WebUI queued chat submits through `VRAMDManager.submit_request()`; the existing API regression test `test_streaming_chat_submits_to_scheduler_and_relays_worker_events` verifies Scheduler submission, request lifecycle events, and that the synchronous Manager `run()` path is not used. No runtime change was needed. Slice 96 adds explicit CLI regression assertions for both commands. User validation pending. See `docs/P6_IMPLEMENTATION_SLICE_96_TEMP.md`.
+
+
+## Slice 97 implementation note: streaming remains client-rendered
+
+Reviewed the CLI, API SSE, and WebUI stream-consumer paths. CLI `handle_run()` and `handle_chat()` pass event callbacks to Manager and render the received events through `InferenceStream`. The API serializes request progress, reasoning, answer, and Tool activity as SSE; the WebUI `streaming.js` parser forwards those events to the application client callbacks, while `app.js` owns the chat display. No inference or presentation responsibility needed to move. Existing coverage includes `test_cli_run_prints_incremental_output`, `test_cli_chat_prints_incremental_output_and_keeps_final_transcript`, `test_cli_chat_separates_model_emitted_reasoning_from_answer`, `test_streaming_completion_emits_sse_chunks`, `test_chat_completion_sse_keeps_reasoning_and_answer_deltas_separate`, and the `tests/test_streaming.js` SSE consumer suite. User validation pending. See `docs/P6_IMPLEMENTATION_SLICE_97_TEMP.md`.
