@@ -1338,7 +1338,7 @@ class VRAMdManager:
             self._inference_condition.notify_all()
 
     def release_model_turn_lease(self, model_name: str) -> None:
-        """Release a Tool-turn lease and sleep only after the whole turn has ended."""
+        """Release a Tool-turn lease and let Scheduler decide Worker residency."""
         if not isinstance(model_name, str) or not model_name.strip():
             raise ValueError("model_name must be a non-empty string.")
         should_sleep = False
@@ -1372,12 +1372,36 @@ class VRAMdManager:
                     self.lifecycle.active_model == model_name
                     and self.lifecycle.backend is not None
                 ):
-                    slept = self.lifecycle.sleep_model(model_name)
+                    worker_getter = getattr(
+                        self.lifecycle, "get_worker_for_model", None
+                    )
+                    if not callable(worker_getter):
+                        worker_getter = getattr(self.lifecycle, "_worker_for", None)
+                    worker = (
+                        worker_getter(model_name, create=False)
+                        if callable(worker_getter)
+                        else None
+                    )
+                    sleep_worker = getattr(worker, "sleep_model", None)
+                    if worker is not None and callable(sleep_worker):
+                        slept = (
+                            True
+                            if bool(getattr(worker, "is_asleep", False))
+                            else sleep_worker()
+                        )
+                    else:
+                        slept = False
                     if not slept:
                         logger.warning(
                             "Could not sleep model %s after its Tool turn lease ended",
                             model_name,
                         )
+                    else:
+                        enforce_retained_limit = getattr(
+                            self.lifecycle, "_enforce_retained_worker_limit", None
+                        )
+                        if callable(enforce_retained_limit):
+                            enforce_retained_limit(model_name)
         finally:
             with self._inference_condition:
                 if (
