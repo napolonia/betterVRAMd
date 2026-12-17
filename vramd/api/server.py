@@ -2036,6 +2036,9 @@ class BetterVRAMdAPI:
                 ):
                     continuation_snapshot = {
                         "version": 1,
+                        # Real-model Tool turns carry their manager lease across
+                        # approval streams. Demo requests never own a model lease.
+                        "model_turn_lease": model_name != _DEMO_MODEL_NAME,
                         "conversation_id": conversation_id,
                         "approval_request_id": approval_id,
                         "tool_event_id": event_id,
