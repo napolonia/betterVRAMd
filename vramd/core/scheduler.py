@@ -57,6 +57,7 @@ class InferenceRequest:
     tools: tuple[dict[str, Any], ...] = ()
     native_model_turn: bool = False
     turn_id: str | None = None
+    worker_turn_completed: bool = False
 
 
 class InferenceScheduler:
@@ -670,6 +671,48 @@ class InferenceScheduler:
         if has_queued:
             self._model_turn_order.append(model_name)
 
+    def report_worker_turn_completed(
+        self,
+        request_id: int,
+        turn_id: str,
+        response: Mapping[str, Any],
+    ) -> InferenceRequest:
+        """Record the model Worker's terminal signal for one native logical turn.
+
+        Intermediate inference rounds and Tool-call events do not satisfy this
+        contract. The Worker must return a completed response for the exact
+        turn, including its final assistant message, before Scheduler completion.
+        """
+        if not isinstance(turn_id, str) or not turn_id:
+            raise ValueError("Worker turn completion requires a valid turn ID.")
+        if not isinstance(response, Mapping):
+            raise TypeError("Worker turn completion response must be a mapping.")
+        if response.get("status") != "completed":
+            raise RuntimeError("Worker has not reported a completed logical turn.")
+        if response.get("turn_id") != turn_id:
+            raise RuntimeError("Worker completion turn ID does not match the request.")
+        message = response.get("message")
+        if (
+            not isinstance(message, Mapping)
+            or message.get("role") != "assistant"
+            or not isinstance(message.get("content", ""), str)
+        ):
+            raise RuntimeError("Worker completion must include a final assistant message.")
+
+        with self._lock:
+            request = self._get_request_unlocked(request_id)
+            self._require_running(request)
+            if not request.native_model_turn:
+                raise RuntimeError("Worker turn completion applies only to native model turns.")
+            if request.turn_id != turn_id:
+                raise RuntimeError("Worker completion turn ID does not match the scheduled turn.")
+            request.worker_turn_completed = True
+            return replace(
+                request,
+                messages=copy.deepcopy(request.messages),
+                structured_messages=copy.deepcopy(request.structured_messages),
+            )
+
     def complete(
         self, request_id: int, result: Any = None
     ) -> InferenceRequest:
@@ -677,6 +720,10 @@ class InferenceScheduler:
         with self._lock:
             request = self._get_request_unlocked(request_id)
             self._require_running(request)
+            if request.native_model_turn and not request.worker_turn_completed:
+                raise RuntimeError(
+                    "Cannot complete a native model turn before Worker completion is reported."
+                )
 
             request.result = result
             request.status = RequestStatus.COMPLETED
