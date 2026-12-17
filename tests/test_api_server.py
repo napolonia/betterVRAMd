@@ -4345,3 +4345,15 @@ def test_native_worker_tool_call_registers_pending_approval(api_server, monkeypa
     assert activity[0][0] == "tool_activity"
     assert activity[0][1]["status"] == "awaiting_approval"
     assert activity[0][1]["approval_request"] == approval
+    assert api._live_worker_turns.deliver_approval_result(
+        request_id="approval-42",
+        tool_event_id="b" * 32,
+        status="completed",
+        content='{"ok":true}',
+    )
+    assert submitted == [{
+        "turn_id": "turn-native-42",
+        "tool_call_id": "call-approved",
+        "status": "completed",
+        "content": '{"ok":true}',
+    }]

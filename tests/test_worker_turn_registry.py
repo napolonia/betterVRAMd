@@ -21,6 +21,7 @@ def test_approval_result_is_delivered_to_original_turn_and_tool_call():
         tool_event_id="event-7",
         turn_id="turn-7",
         tool_call_id="call-7",
+        approval_request_id="request-7",
     )
 
     assert registry.deliver_approval_result(
@@ -56,6 +57,7 @@ def test_approval_identity_cannot_cross_request_or_turn():
             tool_event_id="event-1",
             turn_id="turn-1",
             tool_call_id="call-1",
+        approval_request_id="request-2",
         )
     with pytest.raises(ValueError):
         registry.register_approval(
@@ -63,6 +65,7 @@ def test_approval_identity_cannot_cross_request_or_turn():
             tool_event_id="event-1",
             turn_id="missing",
             tool_call_id="call-1",
+        approval_request_id="request-1",
         )
 
 
@@ -80,6 +83,7 @@ def test_denial_and_failure_are_forwarded_as_worker_results(status):
         tool_event_id="event-1",
         turn_id="turn-1",
         tool_call_id="call-1",
+        approval_request_id="request-1",
     )
 
     assert registry.deliver_approval_result(
@@ -103,6 +107,7 @@ def test_unregister_turn_removes_its_pending_approvals():
         tool_event_id="event-1",
         turn_id="turn-1",
         tool_call_id="call-1",
+        approval_request_id="request-1",
     )
 
     assert registry.pending_approval_count("turn-1") == 1
@@ -137,6 +142,7 @@ def test_concurrent_resolution_submits_only_one_result():
         tool_event_id="event-1",
         turn_id="turn-1",
         tool_call_id="call-1",
+        approval_request_id="request-1",
     )
     outcomes = []
 
@@ -183,6 +189,7 @@ def test_failed_ipc_submission_restores_approval_for_retry():
         tool_event_id="event-1",
         turn_id="turn-1",
         tool_call_id="call-1",
+        approval_request_id="request-1",
     )
     with pytest.raises(RuntimeError, match="IPC unavailable"):
         registry.deliver_approval_result(

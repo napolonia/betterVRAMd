@@ -21,6 +21,7 @@ class _LiveTurn:
 @dataclass(frozen=True)
 class _PendingApproval:
     request_id: str
+    approval_request_id: str
     tool_event_id: str
     turn_id: str
     tool_call_id: str
@@ -65,11 +66,13 @@ class LiveWorkerTurnRegistry:
         tool_event_id: str,
         turn_id: str,
         tool_call_id: str,
+        approval_request_id: str | None = None,
     ) -> None:
-        values = (request_id, tool_event_id, turn_id, tool_call_id)
+        approval_request_id = approval_request_id or request_id
+        values = (request_id, approval_request_id, tool_event_id, turn_id, tool_call_id)
         if any(not isinstance(value, str) or not value for value in values):
             raise ValueError("approval identity fields must be non-empty strings")
-        key = (request_id, tool_event_id)
+        key = (approval_request_id, tool_event_id)
         with self._lock:
             turn = self._turns.get(turn_id)
             if turn is None or turn.request_id != request_id:
@@ -78,6 +81,7 @@ class LiveWorkerTurnRegistry:
                 raise ValueError("approval is already registered")
             self._approvals[key] = _PendingApproval(
                 request_id=request_id,
+                approval_request_id=approval_request_id,
                 tool_event_id=tool_event_id,
                 turn_id=turn_id,
                 tool_call_id=tool_call_id,

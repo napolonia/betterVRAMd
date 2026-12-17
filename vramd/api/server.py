@@ -1350,6 +1350,51 @@ class BetterVRAMdAPI:
             raise ActionAuthorizationError(
                 "Approval decision is invalid.", code="approval_decision_invalid"
             )
+        def finish_resolution(resolved: dict[str, Any]) -> dict[str, Any]:
+            outcome = resolved.get("outcome")
+            if not isinstance(outcome, dict):
+                return finish_resolution(resolved)
+            outcome_status = outcome.get("status")
+            if outcome_status == "completed":
+                result_status = "completed"
+                content_value = outcome.get("result")
+            elif outcome_status == "cancelled":
+                result_status = "denied"
+                content_value = {"error": outcome.get("error", {
+                    "code": "user_denied",
+                    "message": "The user denied this Tool action.",
+                })}
+            else:
+                result_status = "failed"
+                content_value = {"error": outcome.get("error", {
+                    "code": "tool_action_failed",
+                    "message": "Tool action failed.",
+                })}
+            try:
+                content = json.dumps(
+                    content_value,
+                    ensure_ascii=False,
+                    allow_nan=False,
+                    separators=(",", ":"),
+                )
+            except (TypeError, ValueError, UnicodeError, RecursionError):
+                result_status = "failed"
+                content = json.dumps({
+                    "error": {
+                        "code": "tool_result_serialization_failed",
+                        "message": "Tool result could not be transferred to the model.",
+                    }
+                }, separators=(",", ":"))
+            # Legacy approvals have no live Worker mapping; their existing
+            # continuation handle remains available in the returned response.
+            self._live_worker_turns.deliver_approval_result(
+                request_id=request_id,
+                tool_event_id=tool_event_id,
+                status=result_status,
+                content=content,
+            )
+            return finish_resolution(resolved)
+
         database = getattr(self.manager, "conversation_database", None)
         if database is None:
             raise ActionAuthorizationError(
@@ -1425,7 +1470,7 @@ class BetterVRAMdAPI:
             )
             if continuation_handle is not None:
                 resolved["continuation_handle"] = continuation_handle
-            return resolved
+            return finish_resolution(resolved)
 
         # Ordinary chat approvals recheck current Tool availability. The
         # isolated Mock-test workspace intentionally bypasses chat/global
@@ -1496,7 +1541,7 @@ class BetterVRAMdAPI:
             )
             if continuation_handle is not None:
                 resolved["continuation_handle"] = continuation_handle
-            return resolved
+            return finish_resolution(resolved)
         except Exception:
             logger.exception(
                 "Approved Tool action failed for event %s", tool_event_id
@@ -1536,7 +1581,7 @@ class BetterVRAMdAPI:
             )
             if continuation_handle is not None:
                 resolved["continuation_handle"] = continuation_handle
-            return resolved
+            return finish_resolution(resolved)
         updated_event = database.get_tool_event(tool_event_id)
         safe_outcome = {
             "ok": outcome.get("ok") is True,
@@ -1568,7 +1613,7 @@ class BetterVRAMdAPI:
             )
             if continuation_handle is not None:
                 resolved["continuation_handle"] = continuation_handle
-        return resolved
+        return finish_resolution(resolved)
 
     def _handle_native_worker_tool_call(
         self,
@@ -1669,6 +1714,7 @@ class BetterVRAMdAPI:
             else:
                 self._live_worker_turns.register_approval(
                     request_id=str(request_id),
+                    approval_request_id=approval["request_id"],
                     tool_event_id=tool_event_id,
                     turn_id=turn_id,
                     tool_call_id=tool_call_id,
