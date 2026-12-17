@@ -1,6 +1,6 @@
 # P6 Implementation Slice 72: Python Worker model-turn IPC transport
 
-**Status:** Implemented; focused Python tests pending user validation.  
+**Status:** Implemented and user-validated.  
 **Repository/branch:** `napolonia/betterVRAMd` / `vmm-sleep-wake`  
 **Native protocol:** `napolonia/llama.cpp` / `bettervramd-vmm`  
 **Architecture reference:** `docs/P6_ARCHITECTURE_ADDENDUM_TEMP.md`
@@ -28,14 +28,11 @@ Connect the Python IPC client to the native `model_turn` and `tool_result` comma
 
 ## Validation
 
-Run:
+User validation completed successfully:
 
-```bash
-{
-cd ~/projects/betterVRAMd
-.venv/bin/python -m pytest -q tests/test_worker_turn_ipc.py tests/test_worker_ipc.py
-.venv/bin/python -m compileall -q vramd/worker/ipc.py vramd/inference/llama_cpp.py
-} | wl-copy
+```text
+pytest tests/test_worker_turn_ipc.py tests/test_worker_ipc.py: 34 passed
+compileall vramd/worker/ipc.py vramd/inference/llama_cpp.py: successful
 ```
 
 ## Resume point
