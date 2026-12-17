@@ -869,6 +869,19 @@ test("saved Tool events render as collapsed, text-only activity in chat and Hist
   assert.match(css, /\.chat-tool-event-json\s*\{[^}]*max-height: 220px;/);
 });
 
+test("terminal live Tool activity refreshes the same card from the persisted event immediately", () => {
+  const liveStart = app.indexOf("function renderLiveToolActivity(");
+  const liveEnd = app.indexOf("\\n  async function refreshLiveToolEventFromConversation", liveStart);
+  assert.notEqual(liveStart, -1);
+  assert.notEqual(liveEnd, -1);
+  const liveRenderer = app.slice(liveStart, liveEnd);
+  assert.match(liveRenderer, /state !== "running"/);
+  assert.match(liveRenderer, /refreshLiveToolEventFromConversation\\(/);
+  assert.match(app, /async function refreshLiveToolEventFromConversation\\(/);
+  assert.match(app, /response\\.data\\?\\.tool_events \\|\\| \\[\\]/);
+  assert.match(app, /renderConversationToolEvents\\(area, \\[event\\]/);
+});
+
 test("live approval cards require the matching Tool event and request and expose scoped decisions", () => {
   assert.match(app, /approvalRequest\.tool_event_id === event\.id/);
   assert.match(app, /approvalRequest\.request_id/);
