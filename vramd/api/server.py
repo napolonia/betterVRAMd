@@ -3769,8 +3769,13 @@ class BetterVRAMdAPI:
                     if (
                         queued_execution
                         and response_model != _DEMO_MODEL_NAME
-                        and tool_catalog is not None
-                        and tool_catalog.definitions
+                        and (
+                            (tool_catalog is not None and tool_catalog.definitions)
+                            or (
+                                isinstance(continuation_snapshot, dict)
+                                and continuation_snapshot.get("model_turn_lease") is True
+                            )
+                        )
                     ):
                         inherited_turn_lease = (
                             isinstance(continuation_snapshot, dict)
