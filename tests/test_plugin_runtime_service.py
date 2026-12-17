@@ -448,6 +448,7 @@ def test_invoke_action_requires_running_plugin_and_waits_without_deadline(launch
     observed_timeouts = []
 
     def action_request(method, params, *, timeout):
+        connection.requests.append(method)
         observed_timeouts.append(timeout)
         return {"ok": True, "result": {"message": "done"}} if method == "tools/call" else {}
 
