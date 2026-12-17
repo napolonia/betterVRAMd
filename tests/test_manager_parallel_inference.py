@@ -513,6 +513,42 @@ def test_keyboard_interrupt_terminalizes_request_after_worker_cleanup():
 
 
 
+def test_releasing_tool_turn_lease_cannot_sleep_worker_while_request_is_running():
+    manager, lifecycle, backend = _manager_for_parallel_test()
+    backend.hold_call_number = 1
+    manager.acquire_model_turn_lease("alpha")
+    request = manager.submit_request(model_name="alpha", prompt="approval continuation")
+
+    results = []
+    errors = []
+
+    def execute():
+        try:
+            results.append(manager.execute_next(request_id=request.request_id))
+        except Exception as exc:
+            errors.append(exc)
+
+    thread = threading.Thread(target=execute)
+    thread.start()
+    assert backend.hold_entered.wait(timeout=3)
+
+    # Lease release is not permission to Sleep while the Scheduler still
+    # considers the logical inference request active.
+    manager.release_model_turn_lease("alpha")
+    assert lifecycle.sleep_calls == 0
+    assert manager.scheduler.get_request(request.request_id).status == RequestStatus.RUNNING
+
+    backend.release_hold.set()
+    thread.join(timeout=5)
+
+    assert not thread.is_alive()
+    assert not errors
+    assert len(results) == 1
+    assert results[0].status == RequestStatus.COMPLETED
+    assert lifecycle.sleep_calls == 1
+    assert lifecycle.worker.is_asleep is True
+
+
 def test_model_turn_lease_keeps_worker_awake_between_tool_rounds():
     manager, lifecycle, backend = _manager_for_parallel_test()
     # This is a single-request lifecycle test, not the parallel barrier test.
