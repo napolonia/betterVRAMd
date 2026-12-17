@@ -1428,7 +1428,10 @@ class VRAMdManager:
 
         dispatch_started = False
 
-        def dispatch_claimed(request: InferenceRequest) -> InferenceRequest | None:
+        def dispatch_claimed(
+            request: InferenceRequest,
+            selected_worker: Any = None,
+        ) -> InferenceRequest | None:
             nonlocal dispatch_started
             dispatch_started = True
             return self.execute_next(
@@ -1441,13 +1444,16 @@ class VRAMdManager:
                 prepare_request=prepare_request,
                 on_progress=on_progress,
                 _claimed_request=request,
+                _selected_worker=selected_worker,
             )
 
+        worker_resolver = getattr(self.lifecycle, "get_worker_for_model", None)
         dispatched = self.scheduler.dispatch_next(
             dispatch_claimed,
             request_id=request_id,
             active_model=active_model,
             max_running=max_running,
+            worker_resolver=worker_resolver if callable(worker_resolver) else None,
         )
         if dispatch_started:
             return dispatched
@@ -1477,6 +1483,7 @@ class VRAMdManager:
         prepare_request: Callable[[InferenceRequest], None] | None = None,
         on_progress: Callable[[str, str], None] | None = None,
         _claimed_request: InferenceRequest | None = None,
+        _selected_worker: Any = None,
     ) -> InferenceRequest | None:
         """Execute one request, sharing one prepared model up to its slot capacity."""
 
@@ -1838,15 +1845,18 @@ class VRAMdManager:
                 generation_options["request_tag"] = request.request_id
 
             if request.native_model_turn:
-                worker_getter = getattr(self.lifecycle, "_worker_for", None)
-                worker = (
-                    worker_getter(request.model_name, create=False)
-                    if callable(worker_getter)
-                    else None
-                )
-                # Native logical turns are dispatched through the model-owned
-                # WorkerProcess. The backend remains the IPC transport owned by
-                # that process, not the application-level dispatch surface.
+                worker = _selected_worker
+                if worker is None:
+                    worker_getter = getattr(self.lifecycle, "get_worker_for_model", None)
+                    if not callable(worker_getter):
+                        worker_getter = getattr(self.lifecycle, "_worker_for", None)
+                    worker = (
+                        worker_getter(request.model_name, create=False)
+                        if callable(worker_getter)
+                        else None
+                    )
+                # Scheduler selected this model-owned Worker before handing
+                # over the request. The backend remains its IPC transport.
                 turn_dispatcher = worker if worker is not None else backend
                 run_model_turn = getattr(turn_dispatcher, "run_model_turn", None)
                 if not callable(run_model_turn):
