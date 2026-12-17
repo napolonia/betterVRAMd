@@ -1162,3 +1162,40 @@ This later entry supersedes the earlier Phase 2 disposition immediately above, w
 - No source-code change is justified by the Phase 5/6 evidence reviewed so far. The observed failures are model selection and model final-answer accuracy failures; the application-side action binding and result correlation behaved correctly.
 - Preserve both failed conversations. Do not retry them. Any further live comparison must use a fresh conversation and capture the exact Tool catalog, model/template capability snapshot, template identifier, generation settings, native calls, and final result.
 - Phase 5/6 remain failed for acceptance purposes. This investigation does not change the overall Section E status: **NOT COMPLETE**.
+
+
+## Phase 5 stronger-model rerun: Qwen3-VL (2026-12-17)
+
+This is a fresh Phase 5 attempt, separate from the preserved failed campaign conversation. The user is reporting each step individually; do not mark the phase passed until both turns and protocol-history evidence have been checked.
+
+### Setup and Turn 1
+
+- Model: Qwen3-VL.
+- Loading configuration: GPU auto.
+- Initial state reported by user: model loaded and asleep; Echo Tool available and enabled; a new conversation was created.
+- Turn 1 exact prompt:
+  ```text
+  Call the available Echo test input tool. Set message to "section-e-repeat-turn-01" and label to "first". You must call the tool now, not describe JSON or XML. After the tool returns, tell me exactly what it returned.
+  ```
+- Native approval card appeared: `test_tool · echo`.
+- Arguments were exact: `message="section-e-repeat-turn-01"`, `label="first"`.
+- User selected **Allow once**.
+- Tool event reached terminal status **completed**.
+- Exact Tool result:
+  ```json
+  {
+    "message": "section-e-repeat-turn-01",
+    "label": "first",
+    "fixture": "mock-test-tool",
+    "note": "This result was generated locally by the harmless test fixture."
+  }
+  ```
+- Assistant final answer accurately reported the returned JSON.
+- WebUI displayed Message ID `d696cd2feb964872b2560fae3574fbeb` for the user prompt and `ac58ea091d7246e78aca46b5e4e043ad` for the completed assistant response. Scheduler Request ID: `2852388580884483`.
+- Conversation ID, Worker turn ID, native Tool-call ID, and durable Tool-event ID were not exposed in the user's report; capture them from the application/database/logs if available during final evidence review.
+- **Turn 1: PASS** for native Echo selection, exact arguments, approval, execution, result, and final-answer accuracy.
+- Phase 5 remains in progress. Turn 2 must be performed as a new user message in this same conversation, only after Turn 1 completion (satisfied).
+
+### Next action
+
+Continue with Turn 2 in the same conversation using the exact prompt specified in the Phase 5 plan. Do not create a new conversation, switch models, or retry Turn 1.
