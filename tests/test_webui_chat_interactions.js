@@ -891,7 +891,8 @@ test("native Tool approvals resume the live turn, with opaque continuation as fa
   assert.ok(handler.includes('typeof handle !== "string" || !handle'));
   assert.ok(handler.includes("continuation_handle: handle"));
   assert.ok(handler.includes('"/v1/chat/continuations/stream"'));
-  assert.ok(handler.includes("Do not submit this decision again"));
+  assert.ok(handler.includes("chat-tool-continuation-unavailable"));
+  assert.ok(handler.includes("paused model turn is no longer available"));
   assert.match(apiServer, /path == "\/v1\/chat\/continuations\/stream"/);
 });
 
