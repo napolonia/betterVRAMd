@@ -2208,14 +2208,10 @@ class VRAMdManager:
                                         reason,
                                     )
                                     self.lifecycle.quarantine_model(active_model, reason)
-                        elif (
-                            cleanup_model is not None
-                            and self.lifecycle.active_model == cleanup_model
-                        ):
-                            # Failure cleanup is deferred until the request has
-                            # been terminalized in Scheduler. The final drained
-                            # request then asks Scheduler whether the Worker may
-                            # Sleep; Manager only performs the selected Worker action.
+                        # Failure cleanup is deferred until the request has
+                        # been terminalized in Scheduler. The final drained
+                        # request then asks Scheduler whether the Worker may
+                        # Sleep; Manager only performs the selected Worker action.
                 except Exception as cleanup_exception:
                     cleanup_error = cleanup_exception
                     if execution_error is None:
