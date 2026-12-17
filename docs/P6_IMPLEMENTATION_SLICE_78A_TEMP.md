@@ -29,3 +29,8 @@ The reported six integration failures all stemmed from this one mismatch, includ
 .venv/bin/python -m compileall -q vramd/api/server.py
 ```
 
+## Follow-up validation result
+
+The runtime contract fix clears the original dispatch failures. The subsequent focused run reports 10/11 integration tests passing, with the remaining failure isolated to a stale expectation in the first-turn New Chat regression: it expected zero durable Tool events even though this test uses a persistent conversation and the normal trusted dispatch path. The separate Demo functional-test path continues to bypass durable chat Tool events. The regression now asserts that the first-turn New Chat creates one completed event for the correct conversation and action.
+
+The companion delivery suite passed (2 tests), the authorization suite passed (14 tests), and compileall completed successfully. Re-run the integration suite to validate the corrected assertion.
