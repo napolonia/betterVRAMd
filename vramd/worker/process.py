@@ -124,6 +124,8 @@ class WorkerProcess:
                 gpu_layers=gpu_layers,
                 mmproj_path=mmproj_path,
             )
+            if self.config.debug and "--verbose" not in command:
+                command.append("--verbose")
 
             logger.info(
                 "Starting owned llama.cpp worker with private IPC "
