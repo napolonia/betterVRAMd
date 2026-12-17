@@ -1570,3 +1570,15 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Cancellation remains tied to the original IPC request ID. Worker cancellation/shutdown wakes pending Tool-result waits. No new timeout, expiry, or approval deadline is introduced.
 - Slice log: `docs/P6_IMPLEMENTATION_SLICE_67_TEMP.md`. Contract only; no production code or tests changed.
 - Resume point: implement the native IPC pending-turn state and result-delivery foundation in Slice 68.
+
+### Slice 68 reconciliation: native IPC pending-turn foundation
+
+- Added native pending-turn state keyed by logical turn ID and associated with the original IPC request ID.
+- Added registration of unique Tool-call IDs, batch waiting, ordered result collection, and explicit turn cleanup.
+- Added the `tool_result` IPC command with completed, denied, and failed outcomes. It acknowledges accepted outcomes independently and rejects malformed, unknown, and duplicate results.
+- Cancellation of the originating request and Worker stop/shutdown wake pending Tool-result waits. No new timeout or expiry behavior was introduced.
+- Added native IPC tests for reverse-order result arrival, waiting for the whole batch, result ordering, unknown/duplicate rejection, denial retention, cancellation wake, and shutdown wake.
+- This is not yet a complete logical-turn path: no `model_turn` dispatcher currently creates/uses the state, emits turn events, or performs inference continuation. Existing `chat_completion` and Python/API orchestration remain unchanged.
+- Native build and focused test execution are pending user validation.
+- Slice log: `docs/P6_IMPLEMENTATION_SLICE_68_TEMP.md`.
+- Resume point: connect this state to a native `model_turn` dispatcher and correlated event stream in Slice 69.
