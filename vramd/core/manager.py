@@ -1400,10 +1400,10 @@ class VRAMdManager:
         prepare_request: Callable[[InferenceRequest], None] | None = None,
         on_progress: Callable[[str, str], None] | None = None,
     ) -> InferenceRequest | None:
-        """Let the Scheduler select and dispatch one request to its Worker.
+        """Let the Scheduler select a request and hand it to model execution.
 
-        Manager supplies the model-specific Worker execution callback, while
-        the Scheduler owns queue selection and the claimed-request handoff.
+        Manager supplies the model-specific preparation/Worker callback; the
+        Scheduler owns queue selection and the claimed-request handoff.
         """
         with self._inference_condition:
             if self.state != ManagerState.RUNNING:
