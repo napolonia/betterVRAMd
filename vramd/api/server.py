@@ -1403,6 +1403,9 @@ class BetterVRAMdAPI:
                 content=content,
             )
             if worker_turn_resumed:
+                self._complete_pending_native_tool_protocol_call(
+                    event, tool_event_id, content
+                )
                 resolved["worker_turn_resumed"] = True
             return resolved
 
@@ -1626,6 +1629,111 @@ class BetterVRAMdAPI:
                 resolved["continuation_handle"] = continuation_handle
         return finish_resolution(resolved)
 
+    def _record_native_tool_protocol_call(
+        self,
+        request_id: int,
+        call: InferenceToolCall,
+        result_content: str,
+    ) -> None:
+        """Keep the exact native call/result pair for the durable assistant turn."""
+        with self._queued_conversation_contexts_lock:
+            context = self._queued_conversation_contexts.get(request_id)
+            if not isinstance(context, dict):
+                return
+            protocol = context.setdefault("completed_tool_protocol_messages", [])
+            if not isinstance(protocol, list):
+                raise RuntimeError("Native Tool protocol accumulator is invalid.")
+            protocol.extend([
+                {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [{
+                        "id": call.id,
+                        "type": "function",
+                        "function": {
+                            "name": call.name,
+                            "arguments": json.dumps(
+                                dict(call.arguments),
+                                ensure_ascii=False,
+                                allow_nan=False,
+                                separators=(",", ":"),
+                            ),
+                        },
+                    }],
+                },
+                {
+                    "role": "tool",
+                    "tool_call_id": call.id,
+                    "content": result_content,
+                },
+            ])
+
+    def _record_pending_native_tool_protocol_call(
+        self,
+        request_id: int,
+        tool_event_id: str,
+        call: InferenceToolCall,
+    ) -> None:
+        with self._queued_conversation_contexts_lock:
+            context = self._queued_conversation_contexts.get(request_id)
+            if not isinstance(context, dict):
+                return
+            pending = context.setdefault("pending_native_tool_protocol_calls", {})
+            if not isinstance(pending, dict):
+                raise RuntimeError("Pending native Tool protocol accumulator is invalid.")
+            pending[tool_event_id] = {
+                "id": call.id,
+                "name": call.name,
+                "arguments": dict(call.arguments),
+            }
+
+    def _complete_pending_native_tool_protocol_call(
+        self,
+        event: dict[str, Any],
+        tool_event_id: str,
+        result_content: str,
+    ) -> None:
+        raw_request_id = event.get("request_id")
+        try:
+            request_id = int(raw_request_id)
+        except (TypeError, ValueError):
+            return
+        with self._queued_conversation_contexts_lock:
+            context = self._queued_conversation_contexts.get(request_id)
+            if not isinstance(context, dict):
+                return
+            pending = context.setdefault("pending_native_tool_protocol_calls", {})
+            call_data = pending.pop(tool_event_id, None) if isinstance(pending, dict) else None
+            if not isinstance(call_data, dict):
+                return
+            protocol = context.setdefault("completed_tool_protocol_messages", [])
+            if not isinstance(protocol, list):
+                raise RuntimeError("Native Tool protocol accumulator is invalid.")
+            protocol.extend([
+                {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [{
+                        "id": call_data["id"],
+                        "type": "function",
+                        "function": {
+                            "name": call_data["name"],
+                            "arguments": json.dumps(
+                                call_data["arguments"],
+                                ensure_ascii=False,
+                                allow_nan=False,
+                                separators=(",", ":"),
+                            ),
+                        },
+                    }],
+                },
+                {
+                    "role": "tool",
+                    "tool_call_id": call_data["id"],
+                    "content": result_content,
+                },
+            ])
+
     def _handle_native_worker_tool_call(
         self,
         request_id: int,
@@ -1739,6 +1847,9 @@ class BetterVRAMdAPI:
                 }
                 activity["status"] = status
             else:
+                self._record_pending_native_tool_protocol_call(
+                    request_id, tool_event_id, call
+                )
                 self._live_worker_turns.register_approval(
                     request_id=str(request_id),
                     approval_request_id=approval["request_id"],
@@ -1788,6 +1899,7 @@ class BetterVRAMdAPI:
                 "message": "Tool result could not be transferred to the model.",
             }
 
+        self._record_native_tool_protocol_call(request_id, call, content)
         logger.debug(
             "[CHAT_TRACE request=%s turn=%s stage=api_to_worker_tool_result] "
             "tool_call_id=%s status=%s content=%s",
@@ -2878,6 +2990,7 @@ class BetterVRAMdAPI:
         image_state = {"count": 0, "total_bytes": 0}
         document_state = {"count": 0, "total_bytes": 0}
         prepared_messages: list[tuple[str, Any]] = []
+        prepared_structured_messages: list[dict[str, Any]] = []
         for message in messages:
             role = message["role"]
             content = message["content"]
@@ -2894,7 +3007,22 @@ class BetterVRAMdAPI:
                     document_state=document_state,
                     allow_library_snapshots=True,
                 )
+            elif role == "assistant":
+                saved_tool_protocol = message.get("tool_protocol")
+                if isinstance(saved_tool_protocol, list):
+                    for protocol_message in saved_tool_protocol:
+                        if (
+                            not isinstance(protocol_message, dict)
+                            or protocol_message.get("role") not in {"assistant", "tool"}
+                        ):
+                            raise RuntimeError("Persisted Tool protocol context is invalid.")
+                        prepared_structured_messages.append(copy.deepcopy(protocol_message))
+                        prepared_messages.append((
+                            protocol_message["role"],
+                            protocol_message.get("content"),
+                        ))
             prepared_messages.append((role, content))
+            prepared_structured_messages.append({"role": role, "content": content})
 
         # Tool protocol messages are transient model context, not conversation
         # history. Restore only the server-owned tail captured with the approved
@@ -2914,6 +3042,10 @@ class BetterVRAMdAPI:
             for role, content in (request.messages or ())
             if role in {"system", "developer"}
         ]
+        system_structured_messages = [
+            {"role": role, "content": content}
+            for role, content in system_messages
+        ]
         request.messages = tuple(
             system_messages
             + prepared_messages
@@ -2923,10 +3055,8 @@ class BetterVRAMdAPI:
             ]
         )
         structured_message_snapshot = tuple(
-            [
-                {"role": role, "content": content}
-                for role, content in system_messages + prepared_messages
-            ]
+            system_structured_messages
+            + prepared_structured_messages
             + protocol_messages
         )
         # Native Worker turns consume structured_messages even when this is
@@ -2972,8 +3102,8 @@ class BetterVRAMdAPI:
             with self._queued_conversation_contexts_lock:
                 self._queued_conversation_contexts.pop(context_request_id, None)
         return [
-            {"role": role, "content": content}
-            for role, content in context_request.messages
+            copy.deepcopy(item)
+            for item in (context_request.structured_messages or ())
         ]
 
     def _run_queued_stream(
@@ -3023,6 +3153,8 @@ class BetterVRAMdAPI:
                 # Demo is a functional integration path, not a production chat
                 # authorization test. Its dispatch must not depend on a saved chat.
                 request_context["functional_test_mode"] = True
+            request_context.setdefault("completed_tool_protocol_messages", [])
+            request_context.setdefault("pending_native_tool_protocol_calls", {})
             if request_context:
                 with self._queued_conversation_contexts_lock:
                     self._queued_conversation_contexts[request.request_id] = request_context
@@ -7728,6 +7860,13 @@ class BetterVRAMdAPI:
                     "partial_text": result_text,
                     "reasoning_content": reasoning_text,
                 }
+            with self._queued_conversation_contexts_lock:
+                request_context = self._queued_conversation_contexts.get(request_id)
+                tool_protocol = (
+                    list(request_context.get("completed_tool_protocol_messages", []))
+                    if isinstance(request_context, dict)
+                    else []
+                )
             append_response = getattr(database, "append_assistant_response", None)
             if callable(append_response):
                 append_response(
@@ -7736,6 +7875,7 @@ class BetterVRAMdAPI:
                     request_id=request_id,
                     client_message_id=f"assistant-request-{request_id}",
                     generation_metadata=generation_metadata,
+                    tool_protocol=tool_protocol or None,
                 )
             else:
                 database.append_message(
