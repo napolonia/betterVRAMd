@@ -337,7 +337,7 @@ Successful non-native inference previously entered the lifecycle Sleep path befo
 
 The successful-request cleanup path now retains the active Worker until Scheduler.complete() records completion and inspects the queue for both native and non-native requests. Scheduler assigns the same sleep, keep_awake, dispatch_next, or sleep_then_dispatch directive to either request type. Manager forwards a Sleep directive directly to the selected model Worker; it no longer calls the Lifecycle Sleep wrapper for successful normal inference. Native turns still require the explicit terminal Worker completion handshake. Calibration, explicit management, application shutdown, and failure cleanup remain separate paths.
 
-Added Scheduler coverage for non-native empty-queue Sleep and queued same-model continuation, plus Manager coverage that confirms ordinary inference uses the Scheduler directive and Worker Sleep operation. Focused validation is pending. See docs/P6_IMPLEMENTATION_SLICE_87_TEMP.md.
+Added Scheduler coverage for non-native empty-queue Sleep and queued same-model continuation, plus Manager coverage that confirms ordinary inference uses the Scheduler directive and Worker Sleep operation. User validation passed: **40 tests passed** across `tests/test_manager_parallel_inference.py` and `tests/test_scheduler_parallel.py`; `compileall` completed without errors. A follow-up also ensures KeyboardInterrupt and explicit cancellation terminalize in Scheduler before Manager forwards Sleep when no active/queued work or model-turn lease remains. The same 40-test focused suite passed after that fix. See docs/P6_IMPLEMENTATION_SLICE_87_TEMP.md.
 
 ## Slice 86 implementation note: Scheduler-directed Sleep executes at Worker
 
