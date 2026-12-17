@@ -6551,3 +6551,82 @@ def test_lifecycle_accepts_cpu_only_sleep_without_unloading(controller):
     controller.worker.sleep_model.assert_called_once_with()
     controller.worker.stop.assert_not_called()
     assert controller.worker.is_quarantined is False
+
+
+
+def _shutdown_lifecycle_with_workers(workers, *, sleep_before_unload):
+    from threading import RLock
+    from vramd.core.lifecycle import LifecycleController
+
+    lifecycle = LifecycleController.__new__(LifecycleController)
+    lifecycle._lock = RLock()
+    lifecycle.config = SimpleNamespace(sleep_before_unload=sleep_before_unload)
+    lifecycle.worker_pool = Mock()
+    lifecycle.worker_pool.items.return_value = list(workers.items())
+    lifecycle.worker_pool.shutdown_all = Mock()
+    lifecycle.worker_pool.remove = Mock()
+    lifecycle.worker = None
+    lifecycle._active_model = None
+    lifecycle._active_gpu_layers = None
+    lifecycle._active_gpu_policy = None
+    lifecycle._model_gpu_layers = {}
+    lifecycle._model_gpu_policy = {}
+    lifecycle._model_multimodal_admission = {}
+    lifecycle._model_last_used = {}
+    lifecycle.cache = Mock()
+    return lifecycle
+
+
+def _shutdown_worker(*, gpu_layers=0, asleep=False, quarantined=False, running=True):
+    worker = SimpleNamespace(
+        process=object() if running else None,
+        is_running=running,
+        is_asleep=asleep,
+        is_quarantined=quarantined,
+        sleep_model=Mock(),
+        gpu_layers=gpu_layers,
+    )
+    return worker
+
+
+def test_shutdown_sleeps_every_healthy_retained_worker_when_enabled():
+    cpu_worker = _shutdown_worker(gpu_layers=0)
+    gpu_worker = _shutdown_worker(gpu_layers=4)
+    already_asleep = _shutdown_worker(asleep=True)
+    quarantined = _shutdown_worker(quarantined=True)
+    stopped = _shutdown_worker(running=False)
+    lifecycle = _shutdown_lifecycle_with_workers(
+        {
+            "cpu": cpu_worker,
+            "gpu": gpu_worker,
+            "asleep": already_asleep,
+            "quarantined": quarantined,
+            "stopped": stopped,
+        },
+        sleep_before_unload=True,
+    )
+
+    lifecycle.shutdown()
+
+    cpu_worker.sleep_model.assert_called_once_with()
+    gpu_worker.sleep_model.assert_called_once_with()
+    already_asleep.sleep_model.assert_not_called()
+    quarantined.sleep_model.assert_not_called()
+    stopped.sleep_model.assert_not_called()
+    lifecycle.worker_pool.shutdown_all.assert_called_once_with()
+    lifecycle.cache.clear.assert_called_once_with()
+
+
+def test_shutdown_preserves_configured_behavior_when_sleep_before_unload_disabled():
+    cpu_worker = _shutdown_worker(gpu_layers=0)
+    gpu_worker = _shutdown_worker(gpu_layers=4)
+    lifecycle = _shutdown_lifecycle_with_workers(
+        {"cpu": cpu_worker, "gpu": gpu_worker},
+        sleep_before_unload=False,
+    )
+
+    lifecycle.shutdown()
+
+    cpu_worker.sleep_model.assert_not_called()
+    gpu_worker.sleep_model.assert_not_called()
+    lifecycle.worker_pool.shutdown_all.assert_called_once_with()
