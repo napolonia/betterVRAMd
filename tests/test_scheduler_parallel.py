@@ -396,3 +396,20 @@ def test_scheduler_sleep_decision_respects_fair_model_turns_and_running_work():
 
     assert alpha_first.request_id != alpha_second.request_id
     assert scheduler.should_sleep_model("alpha", model_turn_leased=True) is False
+
+
+
+def test_scheduler_dispatches_claimed_request_to_registered_execution_owner():
+    scheduler = InferenceScheduler(VRAMdConfig())
+    request = scheduler.submit("alpha", "dispatch me")
+    received = []
+
+    result = scheduler.dispatch_next(
+        lambda claimed: received.append(claimed) or "worker-result"
+    )
+
+    assert result == "worker-result"
+    assert len(received) == 1
+    assert received[0].request_id == request.request_id
+    assert received[0].status == RequestStatus.RUNNING
+    assert scheduler.get_request(request.request_id).status == RequestStatus.RUNNING
