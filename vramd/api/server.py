@@ -2543,7 +2543,7 @@ class BetterVRAMdAPI:
                 lease_timer = self._chat_continuation_lease_timers.get(handle)
             if lease_timer is not None:
                 self._schedule_chat_continuation_lease_expiry(
-                    handle, lease_timer[2], 60.0
+                    handle, lease_timer[2], 15.0
                 )
             return handle
         return None
