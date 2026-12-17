@@ -1199,3 +1199,32 @@ This is a fresh Phase 5 attempt, separate from the preserved failed campaign con
 ### Next action
 
 Continue with Turn 2 in the same conversation using the exact prompt specified in the Phase 5 plan. Do not create a new conversation, switch models, or retry Turn 1.
+
+
+### Turn 2
+
+- Same conversation and same Qwen3-VL model as Turn 1.
+- User reports lifecycle sequence: model started asleep, awoke, inference began, native Tool call was made, result was shown, and model returned to sleep.
+- Exact Turn 2 prompt:
+  ```text
+  Call the available Echo test input tool again. Set message to "section-e-repeat-turn-02" and label to "second". You must make a new native Tool call now. Do not repeat or describe the previous call. After the tool returns, tell me exactly what it returned.
+  ```
+- Native approval card appeared: `test_tool · echo`.
+- Arguments were exact: `message="section-e-repeat-turn-02"`, `label="second"`.
+- User reports selecting **Allow once**; Tool event reached terminal status **completed**.
+- Exact Tool result:
+  ```json
+  {
+    "message": "section-e-repeat-turn-02",
+    "label": "second",
+    "fixture": "mock-test-tool",
+    "note": "This result was generated locally by the harmless test fixture."
+  }
+  ```
+- Assistant final answer accurately reported the returned JSON.
+- WebUI displayed Message ID `472ec8fe9695453e8a8685291c7efb50` for the user prompt and `3ebccf56365f4d2ab5b3948721f667aa` for the completed assistant response. Scheduler Request ID: `2852388580884484`.
+- User reports the same sleep → wake → inference → Tool call → result → sleep lifecycle for Turn 2.
+- Conversation ID, Worker turn IDs, native Tool-call IDs, and durable Tool-event IDs were not exposed in the user's report. The exact pre-Turn-2 reconstructed structured message sequence and persisted protocol pair have not yet been independently inspected.
+- **Turn 2: PASS** for native Echo selection, exact arguments, approval, execution, result, final-answer accuracy, and reported lifecycle.
+- **Phase 5 live behavioral scenario: PASS** based on both reported turns in the same conversation, with correct distinct arguments and successful completion.
+- **Protocol-history evidence review: PENDING.** Before closing Phase 5 as fully evidenced, inspect persisted history and, if available, request/turn/event records to confirm Turn 1's assistant Tool-call and matching Tool result were reconstructed exactly once and in order before Turn 2, and verify distinct correlation IDs. Do not rerun either turn.
