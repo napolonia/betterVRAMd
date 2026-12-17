@@ -1,7 +1,7 @@
 # P6 Section E: Live-model acceptance results
 
-**Status:** Revised Phase 7 executed (PASS for Scheduler sequencing and post-final-answer Sleep; model response accuracy defects recorded). Phase 5 and Phase 6 remain overall FAIL for their respective Tool-selection/reporting criteria. Earlier pre-reset Phase 2+ entries remain historical observations under the superseded plan and do not count as results for the revised sequence.
-**Current next phase:** Phase 8, WebUI and CLI Worker-turn parity.
+**Status:** Revised Phase 8 executed (PASS: CLI and WebUI both route through Manager/Scheduler/Worker-owned inference; standalone CLI uses its own process-scoped Manager/Worker and cleans it up). Phase 5 and Phase 6 remain overall FAIL for their respective Tool-selection/reporting criteria; Phase 7 Scheduler/Sleep criteria passed with response-quality observations. Earlier pre-reset Phase 2+ entries remain historical observations under the superseded plan and do not count as results for the revised sequence.
+**Current next phase:** Phase 9, restore/reload and historical Tool activity.
 **Plan:** docs/P6_SECTION_E_LIVE_TEST_PLAN_TEMP.md
 **Branch:** vmm-sleep-wake
 **Rule:** This file records observed results only. Do not copy expected outcomes here as if they occurred.
@@ -259,7 +259,7 @@ Add new issues in order. Do not collapse distinct symptoms into one issue withou
 | No duplicate/premature assistant completion | PASS for completed tested turns | Revised Phases 3–5: one final assistant message per completed request; Phase 5 Turn 2 continued after denial |
 | Queued follow-up without unnecessary Sleep | PASS for Scheduler ordering; response accuracy failed | Revised Phase 7B: request 7502 completed before 7503 started; same Worker stayed awake between them and slept after 7503. Both generated responses were malformed/repetitive rather than the requested identifiers. |
 | Sleep after final answer | PASS with deferred Tool-turn Manager warning | Revised Phases 3–7: Worker logged Sleep after final completion and API reported sleeping. The Manager warning recurred after the denied Tool call in Phase 7A, but not after clean no-Tool or queue completion. |
-| WebUI/CLI Worker-turn parity | NOT RUN | Revised Phase 8 |
+| WebUI/CLI Worker-turn parity | PASS with process-isolation note | Revised Phase 8: CLI run uses the same Manager/Scheduler/Worker lifecycle implementation, but starts a separate Manager/Worker process and stops it after the one-shot run; API Worker remains sleeping. |
 | Targeted automated boundary coverage reviewed | NOT RUN | Separate review |
 | Complete real-model end-to-end acceptance | NOT COMPLETE | Revised Phase 5 overall failed; Phases 6–9 remain unrun |
 
@@ -1009,3 +1009,46 @@ This later entry supersedes the earlier Phase 2 disposition immediately above, w
 - **Phase 7 overall: PASS for the targeted Scheduler and Sleep lifecycle criteria, with model response-accuracy defects recorded.** The exact-identifier output quality is not counted as a Scheduler/Sleep failure.
 - Chrome Headless was closed. API PID 2651 remains healthy; Worker PID 5834 remains retained and sleeping. Global Tool availability is currently disabled for the clean plain-text checks; the fixture remains installed and running. Restore global Tool availability before any later phase that explicitly requires live Tools.
 - **Phase 8 is next:** WebUI and CLI Worker-turn parity. The session-only gpu_offload=off remains active; reapply and verify it if the API restarts before any model load.
+
+
+## Revised Phase 8: WebUI and CLI Worker-turn parity (2026-12-17)
+
+### CLI discovery and safe runtime configuration
+
+- CLI help confirmed the supported one-shot inference command: vramd run with a required positional prompt, -m/--model, -n/--predict, --quiet, and --no-color.
+- Inspection of vramd/cli/inference.py, vramd/cli/execution.py, vramd/cli/main.py, and vramd/main.py confirmed the CLI handler calls VRAMdManager.run through run_with_manager. The standalone command creates its own application Manager, and the outer run_with_manager stops it after the command. It does not attach to the already-running API Manager instance.
+- The effective persistent CLI config was gpu_offload="auto", while the live API Manager had the session-only gpu_offload="off". To keep the test CPU-only without editing TOML or the user's config-overrides.json, the CLI process was launched with the supported process-scoped environment override VRAMD_GPU_OFFLOAD=off. A no-start config check confirmed the CLI process would load gpu_offload="off".
+- The API's retained Worker PID 5834 was sleeping before the CLI run. Available system memory was approximately 8260 MiB; the CLI would create a separate Worker while the API Worker remained asleep.
+
+### Executed CLI turn
+
+- Exact command:
+  `VRAMD_GPU_OFFLOAD=off .venv/bin/python -m vramd run -m qwen2.5-0.5b-instruct-q4_k_m -n 64 --quiet --no-color 'Reply exactly with: section-e-cli-01'`
+- CLI Manager request ID 4207218099486720; model qwen2.5-0.5b-instruct-q4_k_m.
+- CLI Manager startup completed at 21:09:56. It loaded the same four-model registry and metadata cache. The request entered Manager inference and the owned Worker lifecycle.
+- CLI-owned llama.cpp Worker PID 10629 started at 21:10:02 and was ready at 21:10:04. Its actual command included --n-gpu-layers 0. During the CLI run, the API still reported its own Worker PID 5834 sleeping and retained with gpu_layers=0, gpu_policy="off". Thus there was one awake Worker; the second process was the API's sleeping retained Worker.
+- CLI inference completed at 21:10:08. The CLI Worker logged CPU-only Sleep, then the CLI Manager stopped Worker PID 10629 and logged "Owned llama.cpp worker process group stopped." The CLI Manager then stopped. No CLI-owned Worker remained.
+- CLI output:
+  "Here is the response for section-e-cli-01:
+
+  I'm ready to assist you with any questions or topics you have. Please let me know how I can help you today."
+- The output included the requested identifier but added generic assistant text, so it did not obey the exact-output wording. The one-shot request nevertheless completed successfully with a final text result.
+
+### WebUI/CLI lifecycle comparison
+
+- WebUI request 1655046550847501 used the API Manager, which reused retained Worker PID 5834, completed one request, and retained that Worker sleeping in RAM.
+- CLI request 4207218099486720 used a separate standalone CLI Manager and owned Worker PID 10629. It entered Manager inference, used the owned Worker over private IPC, completed, requested Sleep, and then stopped its Worker and Manager.
+- Both entry points therefore use the same Manager/Scheduler/Worker-owned inference lifecycle implementation rather than calling llama.cpp directly from the UI/CLI surface.
+- The standalone CLI is intentionally process-scoped: it does not reuse the API Manager instance or API Worker PID. The separate Worker was CPU-only and stopped cleanly after its turn; the API Worker remained sleeping throughout.
+- No config TOML or config-overrides.json file was modified. VRAMD_GPU_OFFLOAD=off applied only to the CLI process. The API's session-only gpu_offload=off remained active.
+- After CLI completion, API health remained OK; API Worker PID 5834 remained sleeping and retained with gpu_layers=0, gpu_policy="off"; API queue remained empty; no CLI Worker process remained. GPU telemetry after the CLI run: 376 MiB used / 3632 MiB free.
+- The pre-existing local M config/default.toml change was preserved. No source code or runtime behavior was changed during acceptance testing.
+
+### Revised Phase 8 disposition
+
+- **CLI command discovery: PASS.** The documented vramd run command and its supported arguments were confirmed through CLI help.
+- **CLI Worker-turn path: PASS.** The CLI used VRAMdManager.run, Manager inference, an owned Worker over private IPC, CPU-only execution, post-turn Sleep, and process cleanup.
+- **WebUI/CLI lifecycle parity: PASS with process-isolation note.** Both entry points use the same Manager/Scheduler/Worker lifecycle implementation. The API and standalone CLI have independent Manager instances and Worker PIDs; the CLI Worker is stopped after the one-shot command, while the API Worker remains retained and sleeping.
+- **Response exactness: OBSERVATION.** CLI output included the requested identifier but added unrelated generic text.
+- **Phase 8 overall: PASS for the lifecycle parity criterion.**
+- **Phase 9 is next:** reload the browser and verify historical Tool activity remains attached to its originating assistant attempt, terminal cards stay display-only, and no Tool re-executes. Global Tool availability is currently disabled after Phase 7's clean plain-text tests; Phase 9 requires no live Tool execution. Re-enable it only if a later phase explicitly needs live Tools. The session-only API gpu_offload=off remains active.
