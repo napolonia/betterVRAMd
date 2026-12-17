@@ -1614,3 +1614,19 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Build and focused test execution remain pending user validation. Slice 70's SSE accumulator is exercised by the same native test target and also remains unverified until that run passes.
 - The Python IPC client/backend and application transport have not yet been connected to `model_turn`; the previous API Tool loop remains active until subsequent slices complete that migration.
 - Slice log: `docs/P6_IMPLEMENTATION_SLICE_71_TEMP.md`.
+
+
+### Slice 71 reconciliation: native Worker-owned model-turn dispatcher validated
+
+- User configured and built the native `test-server-ipc` target successfully and confirmed **1/1 test passed** (2.93 seconds).
+- This run validates the Slice 70 SSE accumulator and Slice 71 native `model_turn` dispatcher tests, including Tool-result continuation.
+- The native Worker side is verified; the Python IPC/backend and application transport were still outstanding at the start of Slice 72.
+- Slice log: `docs/P6_IMPLEMENTATION_SLICE_71_TEMP.md`.
+
+### Slice 72 reconciliation: Python model-turn IPC transport
+
+- Added typed `turn_event` dispatch correlated to the long-running `model_turn` IPC request.
+- Added indefinite-wait `request_model_turn` and independent `send_tool_result` methods, plus backend wrappers. Neither operation has a client-side deadline.
+- Added focused socket-pair tests for concurrent Tool-result delivery and turn-event correlation.
+- User validation is pending. The API approval/Toolbox event handler and Scheduler integration are not connected by this slice.
+- Slice log: `docs/P6_IMPLEMENTATION_SLICE_72_TEMP.md`.
