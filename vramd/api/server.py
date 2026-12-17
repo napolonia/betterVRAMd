@@ -4232,42 +4232,56 @@ class BetterVRAMdAPI:
                                 **followup_options,
                             )
 
-                        (
-                            result,
-                            tool_rounds,
-                            tool_loop_status,
-                            tool_usage_totals,
-                            tool_loop_elapsed,
-                        ) = owner._run_chat_tool_loop(
-                            result=result,
-                            messages=messages,
-                            model_name=response_model,
-                            options=options,
-                            priority=priority,
-                            conversation_context=conversation_context,
-                            on_request_started=request_started,
-                            get_request_id=lambda: state.get("request_id"),
-                            on_event=emit_event,
-                            on_progress=emit_progress,
-                            is_disconnected=lambda: state["disconnected"],
-                            write_keepalive=write_keepalive,
-                            write_submitted=write_submitted,
-                            submit_followup=(
-                                (
-                                    lambda followup_messages, followup_options, on_submitted, _on_progress:
-                                    owner._submit_demo_request(
-                                        followup_messages,
-                                        followup_options.get("tools", ()),
-                                        on_submitted,
+                        if queued_execution and response_model != _DEMO_MODEL_NAME:
+                            # Persistent chat inference, Tool round-trips, approval
+                            # waits, and continuation are owned by the native Worker.
+                            # The API stream consumer only relays Worker events and
+                            # dispatches Toolbox requests from those events.
+                            tool_rounds = []
+                            tool_loop_status = None
+                            tool_usage_totals = {
+                                "prompt_tokens": getattr(result, "prompt_tokens", None),
+                                "completion_tokens": getattr(result, "completion_tokens", None),
+                            }
+                            tool_loop_elapsed = 0.0
+                        else:
+                            (
+                                result,
+                                tool_rounds,
+                                tool_loop_status,
+                                tool_usage_totals,
+                                tool_loop_elapsed,
+                            ) = owner._run_chat_tool_loop(
+                                result=result,
+                                messages=messages,
+                                model_name=response_model,
+                                options=options,
+                                priority=priority,
+                                conversation_context=conversation_context,
+                                on_request_started=request_started,
+                                get_request_id=lambda: state.get("request_id"),
+                                on_event=emit_event,
+                                on_progress=emit_progress,
+                                is_disconnected=lambda: state["disconnected"],
+                                write_keepalive=write_keepalive,
+                                write_submitted=write_submitted,
+                                submit_followup=(
+                                    (
+                                        lambda followup_messages, followup_options, on_submitted, _on_progress:
+                                        owner._submit_demo_request(
+                                            followup_messages,
+                                            followup_options.get("tools", ()),
+                                            on_submitted,
+                                        )
                                     )
-                                )
-                                if response_model == _DEMO_MODEL_NAME
-                                else (
-                                    submit_tool_followup
-                                )
-                            ),
-                            continuation_state=continuation_snapshot,
-                        )
+                                    if response_model == _DEMO_MODEL_NAME
+                                    else (
+                                        submit_tool_followup
+                                    )
+                                ),
+                                continuation_state=continuation_snapshot,
+                            )
+    
                         if (
                             tool_loop_status == "awaiting_approval"
                             and turn_lease["acquired"]
