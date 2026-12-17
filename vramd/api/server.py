@@ -3172,33 +3172,48 @@ class BetterVRAMdAPI:
                             409, "The saved chat continuation is incomplete.",
                             "chat_continuation_unavailable",
                         )
-                    model = saved_model
-                    options = _continuation_generation_options(saved_options)
-                    original_context = dict(saved_context)
-                    original_context["base_message_count"] = continuation_snapshot.get(
-                        "base_message_count"
-                    )
-                    original_context["tool_protocol_messages"] = continuation_snapshot.get(
-                        "tool_protocol_messages", []
-                    )
-                    database = getattr(owner.manager, "conversation_database", None)
-                    if database is None:
-                        raise ApiRequestError(503, "Persistent conversations are unavailable.")
-                    conversation = database.get_conversation(continuation_conversation_id)
-                    current_client_message_id = saved_context.get("current_client_message_id")
-                    original_user_message = next(
-                        (
-                            item for item in conversation.get("messages", [])
-                            if item.get("role") == "user"
-                            and item.get("client_message_id") == current_client_message_id
-                        ),
-                        None,
-                    )
-                    if original_user_message is None:
-                        raise ApiRequestError(
-                            409, "The original conversation turn is no longer available.",
-                            "chat_continuation_unavailable",
+                    try:
+                        model = saved_model
+                        options = _continuation_generation_options(saved_options)
+                        original_context = dict(saved_context)
+                        original_context["base_message_count"] = continuation_snapshot.get(
+                            "base_message_count"
                         )
+                        original_context["tool_protocol_messages"] = continuation_snapshot.get(
+                            "tool_protocol_messages", []
+                        )
+                        database = getattr(owner.manager, "conversation_database", None)
+                        if database is None:
+                            raise ApiRequestError(503, "Persistent conversations are unavailable.")
+                        conversation = database.get_conversation(continuation_conversation_id)
+                        current_client_message_id = saved_context.get("current_client_message_id")
+                        original_user_message = next(
+                            (
+                                item for item in conversation.get("messages", [])
+                                if item.get("role") == "user"
+                                and item.get("client_message_id") == current_client_message_id
+                            ),
+                            None,
+                        )
+                        if original_user_message is None:
+                            raise ApiRequestError(
+                                409, "The original conversation turn is no longer available.",
+                                "chat_continuation_unavailable",
+                            )
+                    except Exception:
+                        if continuation_snapshot.get("model_turn_lease") is True:
+                            release_lease = getattr(
+                                owner.manager, "release_model_turn_lease", None
+                            )
+                            if callable(release_lease):
+                                try:
+                                    release_lease(saved_model)
+                                except Exception:
+                                    logger.exception(
+                                        "Could not release model-turn lease after continuation setup failure for %s",
+                                        saved_model,
+                                    )
+                        raise
                 stream = payload.get("stream", False)
                 if not isinstance(stream, bool):
                     raise ApiRequestError(400, "'stream' must be a boolean.")
