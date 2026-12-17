@@ -4829,12 +4829,15 @@
         if (requestStatus) requestStatus.textContent = "Completed";
         if (thinkingDetails && thinking) thinkingDetails.open = false;
       }
-    } catch {
+    } catch (error) {
+      const detail = error instanceof Error && error.message
+        ? " (" + error.message.slice(0, 240) + ")"
+        : "";
       markdownNode.textContent = answer
         ? answer + "\\n\\nThe Tool outcome was recorded, but the follow-up response could not be confirmed. You can continue with a new message."
         : "The Tool outcome was recorded, but the follow-up response could not be confirmed. You can continue with a new message.";
       if (requestStatus) requestStatus.textContent = "Continuation unavailable";
-      notice("The Tool outcome was recorded, but its follow-up response could not be confirmed. Do not repeat the Tool action.");
+      notice("The Tool outcome was recorded, but its follow-up response could not be confirmed" + detail + ". Do not repeat the Tool action.");
     }
     if (activeConversationId === conversationId) {
       await loadSavedConversation(conversationId, false, "replace");
