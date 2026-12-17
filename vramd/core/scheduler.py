@@ -55,6 +55,8 @@ class InferenceRequest:
     reasoning_budget_tokens: int | None = None
     force: bool = False
     tools: tuple[dict[str, Any], ...] = ()
+    native_model_turn: bool = False
+    turn_id: str | None = None
 
 
 class InferenceScheduler:
@@ -106,6 +108,7 @@ class InferenceScheduler:
         reasoning_budget_tokens: int | None = None,
         force: bool = False,
         tools: Sequence[Mapping[str, Any]] | None = None,
+        native_model_turn: bool = False,
     ) -> InferenceRequest:
         """Register and enqueue an inference request."""
         with self._lock:
@@ -117,6 +120,10 @@ class InferenceScheduler:
 
             if (prompt is None) == (messages is None):
                 raise ValueError("Provide exactly one of prompt or messages.")
+            if not isinstance(native_model_turn, bool):
+                raise TypeError("native_model_turn must be a boolean.")
+            if native_model_turn and messages is None:
+                raise ValueError("Native model turns require chat messages.")
             if thinking is not None and type(thinking) is not bool:
                 raise TypeError("thinking must be a boolean or None.")
             if thinking is not None and messages is None:
@@ -354,6 +361,8 @@ class InferenceScheduler:
                 reasoning_budget_tokens=reasoning_budget_tokens,
                 force=force,
                 tools=normalized_tools,
+                native_model_turn=native_model_turn,
+                turn_id=(f"turn-{secrets.token_urlsafe(18)}" if native_model_turn else None),
             )
 
             sequence = next(self._sequence)

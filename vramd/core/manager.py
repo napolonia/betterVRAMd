@@ -1743,7 +1743,74 @@ class VRAMdManager:
             if isinstance(backend, LlamaCppBackend):
                 generation_options["request_tag"] = request.request_id
 
-            if request.messages is not None:
+            if request.native_model_turn:
+                run_model_turn = getattr(backend, "run_model_turn", None)
+                if not callable(run_model_turn):
+                    raise RuntimeError(
+                        "The active inference backend does not support native model turns."
+                    )
+                turn_id = request.turn_id
+                if not isinstance(turn_id, str) or not turn_id:
+                    raise RuntimeError("Native model-turn request has no turn ID.")
+                generation = {
+                    "max_tokens": request.max_tokens,
+                    "temperature": request.temperature,
+                    "top_p": request.top_p,
+                }
+                if request.stop is not None:
+                    generation["stop"] = list(request.stop)
+                if request.thinking is not None:
+                    generation["thinking"] = request.thinking
+                if request.reasoning_budget_tokens is not None:
+                    generation["reasoning_budget_tokens"] = request.reasoning_budget_tokens
+                saw_tool_call = False
+
+                def relay_turn_event(event: dict) -> None:
+                    nonlocal saw_tool_call
+                    event_type = event.get("type")
+                    if event_type == "text_delta":
+                        text = event.get("text")
+                        if isinstance(text, str) and text:
+                            emit_partial_event("content", text)
+                    elif event_type == "reasoning_delta":
+                        text = event.get("text")
+                        if isinstance(text, str) and text:
+                            emit_partial_event("thinking", text)
+                    elif event_type == "tool_call":
+                        saw_tool_call = True
+                    elif event_type == "status":
+                        status = event.get("status")
+                        if isinstance(status, str):
+                            report_progress(status, status.replace("_", " ").capitalize())
+
+                native_response = run_model_turn(
+                    {
+                        "turn_id": turn_id,
+                        "messages": copy.deepcopy(request.structured_messages),
+                        "tools": copy.deepcopy(request.tools),
+                        "generation": generation,
+                    },
+                    on_event=relay_turn_event,
+                    request_tag=(request.request_id if isinstance(backend, LlamaCppBackend) else None),
+                )
+                if not isinstance(native_response, Mapping):
+                    raise RuntimeError("Native Worker returned an invalid model-turn response.")
+                final_message = native_response.get("message")
+                if not isinstance(final_message, Mapping):
+                    raise RuntimeError("Native Worker model turn returned no final assistant message.")
+                final_text = final_message.get("content", "")
+                if not isinstance(final_text, str):
+                    raise RuntimeError("Native Worker final assistant content is not text.")
+                final_reasoning = final_message.get("reasoning_content", "")
+                if not isinstance(final_reasoning, str):
+                    final_reasoning = ""
+                result = InferenceResult(
+                    text=partial_text or final_text,
+                    reasoning_text=partial_reasoning or final_reasoning,
+                )
+                if saw_tool_call:
+                    self._tool_call_observed_models.add(request.model_name)
+            elif request.messages is not None:
                 generation_options["thinking"] = request.thinking
                 generation_options["reasoning_channel"] = reasoning_channel
                 if (
