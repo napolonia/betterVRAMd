@@ -109,7 +109,7 @@
 
 ### Phase 3. Real-model Allow and same-turn continuation
 
-- Status: BLOCKED before scenario start. The API health check refused the connection on 2026-12-17; [api].enabled = false in the active local config, and vramd/api/__main__.py explicitly refuses startup while disabled. The prior API-stream diagnostic approval therefore could not be inspected. No model was loaded and no Phase 3 prompt was submitted. The separate API-stream diagnostic remains non-acceptance evidence as recorded below.
+- Status: NOT YET STARTED. The initial preflight found the API stopped, but incorrectly inspected config/default.toml instead of the active user override. The effective ~/.config/bettervramd/config-overrides.json explicitly has api_enabled=true. The earlier conclusion that startup was disabled was incorrect and is superseded by the corrected preflight below. No model was loaded and no Phase 3 prompt was submitted during that mistaken check. The separate API-stream diagnostic remains non-acceptance evidence as recorded below.
 - Model/prompt/approval/Worker/Tool result/final answer/IDs/logs for the planned WebUI scenario: NOT RUN.
 
 ### Phase 4. Real-model Deny and Tool-failure continuation
@@ -216,11 +216,11 @@ Add new issues in order. Do not collapse distinct symptoms into one issue withou
 - Phase 3 was requested for execution, but its WebUI scenario did not start.
 - Read-only preflight confirmed branch vmm-sleep-wake, HEAD ae3c9416, and only the previously preserved local config/default.toml modification.
 - The API health check and the status, queue, requests, and plugins endpoints all refused the connection. No vramd.api, llama-server, plugin-host, or mock fixture process was present.
-- The active config has [api].enabled = false. vramd/api/__main__.py explicitly exits with an API-disabled message when this value is false. Per the plan, no API instance was started and no config was changed.
+- The initial check incorrectly read config/default.toml and missed the effective user override. The actual ~/.config/bettervramd/config-overrides.json contains api_enabled=true. The claim that the active API configuration was disabled was wrong and is superseded by the corrected preflight. No config was changed.
 - No model was loaded, no inference was submitted, and no approval decision was made.
 - The prior pending approval and fixture availability remain unverified until the API can be started under the intended configuration.
 - Browser discovery from the WSL Commander shell found no google-chrome, Chromium, Edge, or Playwright/Selenium/Pyppeteer installation. Windows where chrome.exe and where msedge.exe returned no path in this shell. This does not establish that the user's separate Commander Chrome capability is unavailable; it remains to be located before the WebUI scenario.
-- Next action: confirm whether [api].enabled may be set to true for this campaign. Then start the API using the documented command, inspect the pending approval/fixture state, and use the browser-owned WebUI flow for the exact Phase 3 prompt. Do not start a model until the prior pending state and fixture availability have been checked.
+- Corrected next action: API startup is already enabled in the user's effective config. Start the API using the documented command, inspect the pending approval/fixture state, and use the browser-owned WebUI flow for the exact Phase 3 prompt. Do not start a model until the prior pending state and fixture availability have been checked.
 
 ## Follow-up: structured-message handoff recovery and interrupted native-call attempt
 
@@ -268,3 +268,10 @@ This follow-up records work performed after the Bubblewrap lifetime repair. It d
 - Phase 2 now has one observed native structured call from Qwen Instruct. Qwen Coder's JSON-as-text behavior remains unresolved.
 - Phase 3 has not passed. Resume with the exact Phase 3 WebUI scenario only after the user confirms the PC/runtime is stable and the interrupted pending-approval state is understood. Do not replay the API-stream diagnostic or repeat completed baseline attempts.
 - The test plan file remains unchanged; this results file records the interruption and the new evidence.
+
+## Correction: effective API configuration checked
+
+- The preceding 2026-12-17 preflight incorrectly treated config/default.toml as the active configuration. That was an error.
+- The effective user override is ~/.config/bettervramd/config-overrides.json. Its current contents include api_enabled=true, debug=true, and the user's existing runtime settings.
+- API startup is enabled. The API process was simply not running at the time of the preflight.
+- No setting was changed. The earlier statement that Phase 3 was blocked by API configuration is withdrawn.
