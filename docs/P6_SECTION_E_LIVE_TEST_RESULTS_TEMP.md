@@ -1,7 +1,7 @@
 # P6 Section E: Live-model acceptance results
 
-**Status:** Phase 10 complete; revised live campaign closed. Final real-model acceptance is **NOT COMPLETE**: Phase 5 and Phase 6 failed their required Tool-selection/reporting outcomes, and targeted automated boundary review remains unrun. Phases 2–4 and 7–9 passed their targeted lifecycle criteria, with the response-quality and process-isolation observations recorded below. Earlier pre-reset Phase 2+ entries remain historical observations under the superseded plan.
-**Current next phase:** None. Campaign is closed pending review of the Phase 5/6 failures and separate automated boundary review.
+**Status:** Revised live campaign and Qwen3-VL stronger-model reruns for Phases 5 and 6 are complete. Both stronger-model scenarios passed, including persisted-protocol verification. Final real-model acceptance remains **NOT COMPLETE** pending the targeted automated boundary review. Phases 2–4 and 7–9 passed their targeted lifecycle criteria, with the response-quality and process-isolation observations recorded below. Earlier pre-reset Phase 2+ entries remain historical observations under the superseded plan.
+**Current next phase:** Perform the outstanding targeted automated boundary review. Original Qwen Instruct Phase 5/6 failures remain preserved as historical results; the fresh Qwen3-VL reruns passed.
 **Plan:** docs/P6_SECTION_E_LIVE_TEST_PLAN_TEMP.md
 **Branch:** vmm-sleep-wake
 **Rule:** This file records observed results only. Do not copy expected outcomes here as if they occurred.
@@ -60,7 +60,7 @@ At the time of the reset, no revised phase was marked passed. Subsequent revised
 | 3. Chrome Headless real-live WebUI test | PASS with approval-focus observation | Genuine native Echo call, exact arguments, visible live approval, Allow once, same-turn result/final answer, and post-completion Sleep verified. Approval buttons were visible but none had keyboard focus when the card appeared. |
 | 4. Deny and controlled Tool-failure continuation | PASS | Both Deny and actual fixture-controlled failure continued the same Qwen Instruct Worker turn and produced one final answer each. |
 | 5. Repeated Tool use across separate turns in the same conversation | FAIL overall; Turn 1 PASS, Turn 2 wrong Tool selected | Turn 2's full first-turn assistant Tool-call/result protocol was reconstructed correctly in order; Qwen selected controlled_failure instead of the requested Echo action. Full evidence below. |
-| 6. Multiple Tool calls in one logical turn | FAIL overall; execution/correlation PASS, final answer inaccurate | Two native calls executed in sequence in one turn; both Tool results persisted against the correct IDs. The final assistant answer incorrectly attributed the Echo message to the controlled-failure result. |
+| 6. Multiple Tool calls in one logical turn | Original Qwen Instruct run FAIL; Qwen3-VL rerun PASS | Fresh Qwen3-VL turn emitted Echo and controlled_failure calls, each separately approved; both results correlated to their own call IDs and the final answer reported them accurately. |
 | 7. Queue continuation and Sleep ordering | PASS for sequencing/Sleep; response accuracy defects | Clean no-Tool WebUI turn completed then slept. Two API requests ran sequentially on the same Worker without Sleep between them; Worker slept after the final request. Model outputs did not honor the exact-identifier prompts. |
 | 8. WebUI and CLI Worker-turn parity | PASS with process-isolation note | Both entry points use Manager/Scheduler/Worker lifecycle; standalone CLI creates and stops its own Manager/Worker. |
 | 9. Restore/reload and historical Tool activity | PASS | Phase 5 and Phase 6 conversations restored; each visible assistant message and terminal Tool card appeared once; no approval controls or re-execution. |
@@ -1228,3 +1228,65 @@ Continue with Turn 2 in the same conversation using the exact prompt specified i
 - **Turn 2: PASS** for native Echo selection, exact arguments, approval, execution, result, final-answer accuracy, and reported lifecycle.
 - **Phase 5 live behavioral scenario: PASS** based on both reported turns in the same conversation, with correct distinct arguments and successful completion.
 - **Protocol-history evidence review: PENDING.** Before closing Phase 5 as fully evidenced, inspect persisted history and, if available, request/turn/event records to confirm Turn 1's assistant Tool-call and matching Tool result were reconstructed exactly once and in order before Turn 2, and verify distinct correlation IDs. Do not rerun either turn.
+
+
+## Stronger-model reruns: Qwen3-VL (2026-12-17)
+
+These fresh conversations supersede the original Qwen Instruct Phase 5/6 outcomes for the stronger-model scenario checks. The original failures remain in the historical record and were not retried or modified. Both reruns were performed by the user in the WebUI; observations and API conversation records below were supplied for verification. No source code or runtime configuration was changed.
+
+### Phase 5: repeated Tool use across separate turns
+
+- **Disposition: PASS, including persisted-protocol verification.**
+- Conversation ID: `dc12b46148d24b1e857a8c467f5b8e93`.
+- Model: Qwen3-VL, GPU Auto. Fresh conversation; same model and conversation used for both user turns.
+- Turn 1:
+  - User message ID: `d696cd2feb964872b2560fae3574fbeb`; assistant message ID: `ac58ea091d7246e78aca46b5e4e043ad`.
+  - Scheduler request ID: `2852388580884483`.
+  - Native Tool-call ID: `kEZFUnyyoD0wthHPmZEHFHVWo8nbk9O9`.
+  - Exact arguments: `{"message":"section-e-repeat-turn-01","label":"first"}`.
+  - Durable event ID: `a809fd67624347e6a5cc692e8263568b`; action `mock-test-tool/test_tool/echo`; status `completed`.
+  - Persisted Tool result exactly matched the arguments and included fixture `mock-test-tool` and the harmless-fixture note. Assistant final answer accurately reported the result.
+- Turn 2:
+  - User message ID: `472ec8fe9695453e8a8685291c7efb50`; assistant message ID: `3ebccf56365f4d2ab5b3948721f667aa`.
+  - Scheduler request ID: `2852388580884484`.
+  - Native Tool-call ID: `mUKYpqeFEvoKKQHsZ3Ir958dXO7phrPL`.
+  - Exact arguments: `{"message":"section-e-repeat-turn-02","label":"second"}`.
+  - Durable event ID: `5e896b97a41e4e21afb8a6aa91a42996`; action `mock-test-tool/test_tool/echo`; status `completed`.
+  - Persisted Tool result exactly matched the arguments and included the expected fixture/note. Assistant final answer accurately reported the result.
+- Read-only API inspection confirmed the conversation contains exactly four messages in order: user/assistant for Turn 1, then user/assistant for Turn 2.
+- Each assistant message stores a native assistant Tool call followed by a Tool result with the matching `tool_call_id`. Both calls have distinct IDs and distinct Scheduler request IDs. Both durable event records agree with their respective protocol arguments and results. No duplicate or replayed event was present.
+- The user reported the lifecycle for both turns as Sleep → Awake → inference → Tool call → result → Sleep.
+- The exact serialized Turn 2 Worker input payload was not captured live. Persisted history and the earlier source-path review support the history reconstruction path, but this rerun's direct verification is of the saved conversation protocol and event records.
+- **Phase 5 Qwen3-VL rerun: PASS.** Two distinct Echo calls across successive turns, exact arguments/results, accurate final answers, and persisted protocol/event correlation all verified.
+
+### Phase 6: multiple Tool calls in one logical turn
+
+- **Disposition: PASS, including persisted-protocol verification.**
+- Conversation ID: `4decc22fb03948e3932e1de40cc3f53f`.
+- Model: Qwen3-VL. Fresh conversation; both calls were emitted within one assistant turn.
+- User message ID: `8411306729c74d49bcf6b35a89b8aeca`.
+- Assistant message ID: `d9ba1a5deb6e4af0853ed7bc0ce90d8c`.
+- Scheduler request ID: `2474443638046720`.
+- Both native approval cards appeared separately, each with its own controls. The user selected Allow once on both.
+- First call, Echo:
+  - Native Tool-call ID: `K2fwRMK69bLMKWFuRcbz0HyCwhkPKJyO`.
+  - Exact arguments: `{"message":"section-e-multi-01","label":"echo-first"}`.
+  - Durable event ID: `7d25308146e04bb9b19ac2cdf1f44428`; action `mock-test-tool/test_tool/echo`; status `completed`.
+  - Exact result: `{"message":"section-e-multi-01","label":"echo-first","fixture":"mock-test-tool","note":"This result was generated locally by the harmless test fixture."}`.
+- Second call, Controlled Failure:
+  - Native Tool-call ID: `PrGSCqCOAM6fJuGJvq5qb77NGCb4gFVr`.
+  - Exact arguments: `{"reason":"controlled-test-error"}`.
+  - Durable event ID: `e56321d2509e44a29ab02b9ddd191e34`; action `mock-test-tool/test_tool/controlled_failure`; status `failed`.
+  - Event error: code `mock_test_failure`, message `Tool action reported failure.`. The Tool-protocol error delivered to the model used the same code and message `Tool action failed.`.
+- Read-only API inspection confirmed the single assistant message stores four ordered protocol entries: Echo assistant call, matching Echo Tool result, Controlled Failure assistant call, matching failure Tool result. Each Tool result's `tool_call_id` matches its own distinct call ID.
+- The two durable Tool-event records share the same conversation and Scheduler request ID, and their arguments/status/results agree with the corresponding protocol pairs. The failure event has no result payload; the Echo event has no error. No cross-linking or duplicate event was observed.
+- The assistant final answer accurately distinguished the successful Echo result from the Controlled Failure error, including the error code. This corrected the inaccurate final reporting observed in the original Qwen Instruct Phase 6 run.
+- **Phase 6 Qwen3-VL rerun: PASS.** Two native calls in one logical turn, separate approvals, expected execution outcomes, correct correlation, same-turn completion, and accurate final reporting all verified.
+
+### Updated Section E disposition
+
+- Stronger-model Phase 5 rerun: **PASS**.
+- Stronger-model Phase 6 rerun: **PASS**.
+- The original Qwen Instruct Phase 5/6 failures remain historical evidence and are not erased; the Qwen3-VL reruns demonstrate that both scenarios pass with the stronger model.
+- No application code change was indicated by these reruns. Persisted Tool-call/result correlation behaved correctly in both scenarios.
+- The targeted automated boundary review remains outstanding. Final real-model acceptance therefore remains **NOT COMPLETE** until that review is performed and its results are recorded.
