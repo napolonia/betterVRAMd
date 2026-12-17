@@ -4190,3 +4190,23 @@ def test_chat_continuation_stream_rejects_client_supplied_context(api_server):
 
     assert status == 400
     assert "requires only" in error["error"]["message"]
+
+
+def test_chat_continuation_stream_accepts_exact_handoff_payload(api_server):
+    _, api, base = api_server
+    # Exercise the route's real request-shape checks, then let the missing
+    # single-use handle fail at the continuation store boundary.
+    api._worker_enabled = True
+
+    status, error = request_json(
+        base + "/v1/chat/continuations/stream",
+        method="POST",
+        payload={
+            "continuation_handle": "h" * 43,
+            "conversation_id": "conversation-a",
+            "stream": True,
+        },
+    )
+
+    assert status == 409
+    assert error["error"]["code"] == "chat_continuation_unavailable"
