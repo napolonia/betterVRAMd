@@ -89,6 +89,7 @@ from vramd.plugins.chat_continuations import (
     ChatContinuationError,
     ChatContinuationStore,
 )
+from vramd.worker.turn_registry import LiveWorkerTurnRegistry
 from vramd.plugins.model_tool_catalog import (
     ModelToolCatalog,
     ModelToolCatalogError,
@@ -984,6 +985,9 @@ class BetterVRAMdAPI:
         # Executable continuation state is intentionally ephemeral and never
         # persisted alongside conversation or approval records.
         self._chat_continuations = ChatContinuationStore()
+        # Approval outcomes for native Worker turns are routed back to the
+        # original pending turn, never through a new inference submission.
+        self._live_worker_turns = LiveWorkerTurnRegistry()
         self._chat_continuation_bindings: dict[tuple[str, str], str] = {}
         self._chat_continuation_bindings_lock = threading.RLock()
         self._lifecycle_lock = threading.RLock()
