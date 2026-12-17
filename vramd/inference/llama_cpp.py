@@ -223,12 +223,37 @@ class LlamaCppBackend(InferenceBackend):
         """Submit one Worker-owned logical turn and relay its typed events."""
         if self.ipc_client is None:
             raise BackendUnavailableError("Worker IPC channel is not configured.")
+        turn_id = payload.get("turn_id")
+        logger.debug(
+            "[CHAT_TRACE request=%s turn=%s stage=backend_to_llama_ipc] payload=%s",
+            request_tag,
+            turn_id,
+            json.dumps(dict(payload), ensure_ascii=False, default=str),
+        )
+
+        def trace_event(event: dict) -> None:
+            if event.get("type") in {"status", "tool_call"}:
+                logger.debug(
+                    "[CHAT_TRACE request=%s turn=%s stage=llama_ipc_event] %s",
+                    request_tag,
+                    turn_id,
+                    json.dumps(event, ensure_ascii=False, default=str),
+                )
+            on_event(event)
+
         try:
-            return self.ipc_client.request_model_turn(
+            result = self.ipc_client.request_model_turn(
                 payload,
-                on_event=on_event,
+                on_event=trace_event,
                 request_tag=request_tag,
             )
+            logger.debug(
+                "[CHAT_TRACE request=%s turn=%s stage=backend_from_llama_ipc] result=%s",
+                request_tag,
+                turn_id,
+                json.dumps(result, ensure_ascii=False, default=str),
+            )
+            return result
         except WorkerIPCRemoteError as exc:
             if exc.code == "cancelled":
                 raise InferenceCancelledError(
