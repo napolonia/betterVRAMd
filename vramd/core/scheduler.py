@@ -527,15 +527,18 @@ class InferenceScheduler:
         *,
         active_model: str | None = None,
         max_running: int = 1,
+        worker_resolver: Any = None,
     ) -> Any:
-        """Select and dispatch the next queued request through its owner.
+        """Select a request and its model-owning Worker before handoff.
 
-        Queue selection and the handoff are one Scheduler operation. The
-        dispatcher receives a request already claimed as RUNNING and performs
-        the model-specific preparation and Worker handoff.
+        The request is claimed as RUNNING before the model's Worker is
+        resolved. When supplied, worker_resolver receives the target model
+        name and the dispatcher receives both the request and Worker.
         """
         if not callable(dispatcher):
             raise TypeError("dispatcher must be callable.")
+        if worker_resolver is not None and not callable(worker_resolver):
+            raise TypeError("worker_resolver must be callable.")
         request = self.next_request(
             request_id=request_id,
             active_model=active_model,
@@ -543,7 +546,10 @@ class InferenceScheduler:
         )
         if request is None:
             return None
-        return dispatcher(request)
+        if worker_resolver is None:
+            return dispatcher(request)
+        worker = worker_resolver(request.model_name)
+        return dispatcher(request, worker)
 
     def has_queued_for_model(self, model_name: str) -> bool:
         """Return whether a queued request exists for the given model."""
