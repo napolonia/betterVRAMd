@@ -1,6 +1,6 @@
 # P6 Implementation Slice 96: CLI and WebUI submission through Manager
 
-**Status:** Implemented; focused user validation pending.  
+**Status:** Validated by user.  
 **Branch:** `vmm-sleep-wake`  
 **Architecture reference:** `docs/P6_ARCHITECTURE_ADDENDUM_TEMP.md`
 
