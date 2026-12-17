@@ -19,7 +19,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from vramd.api.server import BetterVRAMdAPI
+from vramd.api.server import BetterVRAMdAPI, _continuation_generation_options
 from vramd.core.config import load_config
 from vramd.inference.base import InferenceCancelledError, InferenceResult
 from vramd.core.scheduler import InferenceRequest, RequestStatus
@@ -877,6 +877,21 @@ def test_completion_rejects_invalid_generation_options(api_server, option, value
     assert status == 400
     assert error_fragment in payload["error"]["message"]
     assert api_server[0].run_calls == []
+
+
+def test_saved_continuation_options_accept_unset_thinking_preference():
+    options = _continuation_generation_options({
+        "max_tokens": 64,
+        "temperature": 0.7,
+        "top_p": 0.95,
+        "stop": None,
+        "timeout": None,
+        "force": False,
+        "thinking": None,
+    })
+
+    assert options["max_tokens"] == 64
+    assert options["thinking"] is None
 
 
 def test_unknown_endpoint_returns_not_found(api_server):
