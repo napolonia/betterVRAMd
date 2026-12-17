@@ -307,13 +307,13 @@ def test_host_dispatches_only_the_fixed_action_rpc_shape():
     host = PluginProcessHost("example.plugin", FakeLauncher(connection))
     host.start()
 
-    result = host.call_action("search", "query", {"query": "hello"}, timeout=12)
+    result = host.call_action("search", "query", {"query": "hello"})
 
     assert result == {}
     assert connection.requests[-1] == (
         "tools/call",
         {"componentId": "search", "actionId": "query", "arguments": {"query": "hello"}},
-        12.0,
+        None,
     )
 
 
