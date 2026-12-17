@@ -551,3 +551,72 @@ Read-only SQLite inspection confirmed:
 - The persisted Tool activity card rendered "test_tool · echo" with status "Interrupted"; its DOM status attribute was data-tool-event-status="interrupted". No approval controls were present.
 - This confirms the WebUI history reload reflects the durable interrupted state after restart. It does not complete the pending approval/Tool operation and does not count as a fresh live inference attempt.
 - Chrome and API are running headlessly for this read-only verification. No model Worker was loaded; GPU use remained near baseline.
+
+## Phase 2 fresh baseline attempt: Qwen Instruct Prompt A (2026-12-17, CPU-only)
+
+This is the first fresh attempt under the revised Phase 2 sequence. It is a partial native-call selection observation, not a completed Prompt A pass. No code, model files, global configuration, or inference settings were changed.
+
+### Current environment and fixture preflight
+
+- Checkout: branch vmm-sleep-wake, commit d3352d9f1a5dead53fb293ca780ead89b59e488a. The existing local M config/default.toml modification was preserved.
+- Runtime: Python 3.14.4, Node v22.22.1. API was already healthy at http://127.0.0.1:8765/; initial status showed four registered models, no active/retained model Worker, and an empty scheduler queue.
+- Effective global config still reports gpu_offload=auto. CPU-only placement was applied as a per-load override (gpu: "off") to avoid changing the global setting or the user's local config.
+- New dedicated Prompt A conversation: a69140dbf463443ab26fabe7b3b7511b, title "Section E Phase 2 | Qwen Instruct | Prompt A fresh".
+- mock-test-tool v1.0.0 was started and activated for that exact conversation. Runtime PID 1645 reported running; /v1/plugins/tools?conversation_id=a69140dbf463443ab26fabe7b3b7511b reported available=true, chat_override=true, and dependencies_ready=true.
+- Chrome Headless binary was verified at /home/hramos/.cache/puppeteer/chrome/linux-158.0.8127.91/chrome-linux64/chrome; version output: Google Chrome for Testing 158.0.8127.91.
+- The WebUI Toolbox → Mock-test page was exercised through Chrome, not direct API calls:
+  - Echo arguments: message="section-e-phase2-fixture-echo-03", label="phase2-preflight". Approval choice: Allow once. Durable event bf6da3630d544a1aa16847a0c7508cd1 completed and returned both exact values.
+  - Controlled failure arguments: reason="section-e-phase2-fixture-failure-03". Approval choice: Allow once. Durable event b53bb615f03a47a09c216a5f01afa93f failed with expected mock_test_failure.
+- These two fixture actions were recorded in the isolated toolbox-mock-test-workspace; the separate chat-scoped availability check above confirms the fixture was also enabled for the fresh Prompt A conversation.
+
+### Qwen Instruct CPU-only load and template inspection
+
+- Exact registry name: qwen2.5-0.5b-instruct-q4_k_m.
+- GGUF path: /home/hramos/models-tmp/qwen2.5-0.5b-instruct-q4_k_m.gguf.
+- GGUF general.name: qwen2.5-0.5b-instruct; architecture: qwen2.
+- /v1/models/{name}/estimate?gpu=off returned mode=cpu, gpu_layers=0, total_layers=25, context_size=2048, parallel_requests=1, estimated_ram_mb=495, feasible=true.
+- Loaded using POST /v1/models/load with {"name":"qwen2.5-0.5b-instruct-q4_k_m","gpu":"off","context_size":2048,"parallel_requests":1}. API returned HTTP 200.
+- Actual Worker PID 2205 launch arguments included --n-gpu-layers 0, --ctx-size 2048, --threads 4, --parallel 1, --jinja, and no explicit --chat-template or --chat-template-file. /v1/models reported gpu_layers=0, gpu_policy="off", worker_quarantined=false, and state awake. This verifies CPU-only model-weight placement for the test.
+- GPU query before load: 221 MiB used / 3787 MiB free. After load: 319 MiB used / 3689 MiB free. The Worker had zero GPU layers; the small telemetry change is recorded, not interpreted as GPU model offload.
+- Current GGUF metadata values:
+  - tokenizer.chat_template length: 2509 characters.
+  - Template SHA-256: d5495a1e5db0611132a97e46a65dbb64a642a499421228b9c8b93229097fa9a4.
+  - Template contains if tools, <tool_call>, and <tool_response>.
+  - Tokenizer model: gpt2; tokenizer.ggml.add_bos_token=false.
+- The live Worker used --jinja and no template override, so llama.cpp was configured to use model metadata. However, the actual runtime props.chat_template string/hash and chat_template_caps are not exposed by the current public API. The Manager caches Tool capability values internally, but its model-list API exposes only reasoning-related chat_capabilities; /v1/models does not expose the cached Tool capability object. Therefore the exact runtime-selected template hash and positive/negative Tool capability flags remain NOT DIRECTLY VERIFIED. No code or template changes were made to work around this observability gap.
+
+### Prompt A: natural request, API-stream diagnostic
+
+- Exact prompt:
+  I need you to echo the value section-e-natural-02 using the available Echo test input tool. Return the tool result in your answer.
+- A first submission containing thinking: null was rejected with HTTP 400 ('thinking' must be a boolean when supplied.). It was rejected before request admission and did not create a conversation message or inference attempt. The valid submission omitted thinking.
+- Valid submission used model qwen2.5-0.5b-instruct-q4_k_m, max_tokens=512, temperature=0.7, top_p=0.95, reasoning_budget_tokens=256, priority=0, stream=true.
+- Conversation ID: a69140dbf463443ab26fabe7b3b7511b.
+- Client message ID: 78a6dc2ad2314e05b0c82b9f1e9ba687.
+- Persisted user message ID: f1bd3375750d491bb7cec6e180f59d8b.
+- Request ID: 778544914366464.
+- Worker turn ID: turn-Hpcmk5pJoKggMT4VXOWOwwBT.
+- Native Tool-call ID: hZsBEIHD3imCefJe6Bsg6XfOFW6AOwzJ.
+- Durable Tool-event ID: 1ccbf47737c44ea9a875075214f8d476.
+- Live approval request ID from the SSE tool_activity event: VO43pk3uRavIb_5YzZjgYFlL0OI63vOz.
+- The Worker emitted a genuine structured native call mapped to mock-test-tool/test_tool/echo; this was not JSON/XML-like assistant text.
+- Actual arguments: message="value section-e-natural-02", label="Echo test input". The requested message was section-e-natural-02, so the model prepended value and did not match the requested value exactly. This is native-call selection success with an argument-accuracy mismatch, not a full Prompt A pass.
+- The Tool event entered awaiting_approval; no action execution, result, or final assistant answer occurred.
+- The API SSE stream did include the live approval request object. However, this attempt was submitted by a direct API streaming client, not the browser-owned WebUI stream. After selecting the saved conversation in Chrome, the WebUI rendered the persisted test_tool · echo card with Awaiting Approval, but no Allow once or Deny controls. The GET /v1/plugins/approvals?scope_type=chat&scope_id=... endpoint returned an empty list because it lists remembered grants, not transient pending approvals. The conversation reload contains the durable Tool event but not the transient approval request object needed by the UI renderer.
+- Approval was deliberately not resolved through the API. The plan requires the approval to be completed in the WebUI; resolving the request through the API would bypass that acceptance criterion. This is a test-path/approval-visibility blocker, not evidence that the native Tool call failed.
+
+### Safe stop and recovery
+
+- The API was stopped with SIGTERM to avoid leaving the CPU-only Worker awake while the approval path was unresolved. The API process exited, but Worker PID 2205 remained orphaned; it was then stopped with SIGTERM. The fixture sandbox processes also exited. No model or plugin process remained.
+- The API was restarted from the same checkout as PID 2651. Startup recovery changed Tool event 1ccbf47737c44ea9a875075214f8d476 from awaiting_approval to interrupted, with error {"code":"interrupted","message":"Application stopped before the Tool operation completed."}. No Tool action was executed and no inference resumed.
+- Chrome Headless was closed after inspection.
+- Final runtime state: API healthy; no llama-server Worker, plugin host, fixture sandbox, or Chrome process running. GPU telemetry: 209 MiB used / 3799 MiB free. The existing local config modification remains untouched.
+
+### Disposition and next action
+
+- Phase 1 action-level fixture checks are now PASS for Echo and controlled failure through the actual WebUI Mock-test flow. Chat-scoped fixture availability for the fresh conversation was also verified.
+- Qwen Instruct Prompt A is INTERRUPTED after native-call selection; argument accuracy is a mismatch; approval/result/final-answer continuation remains untested.
+- CPU-only loading is VERIFIED for this model: the actual Worker command used --n-gpu-layers 0.
+- Runtime-selected template/tool capability introspection remains an explicit evidence gap.
+- Do not proceed to Prompt B, switch models, or Phase 3 yet. Resolve the approval-path mismatch by arranging the next native-call attempt through a browser-owned WebUI stream so the live approval card and its Allow/Deny controls are present. Use a new dedicated conversation for that new attempt. Do not resolve the interrupted event through the API.
+- API is left running without a model Worker or fixture runtime. Chrome is closed. No Phase 3 scenario was started.
