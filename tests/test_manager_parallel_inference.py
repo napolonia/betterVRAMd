@@ -354,3 +354,60 @@ def test_model_turn_lease_keeps_worker_awake_between_tool_rounds():
     assert lifecycle.sleep_calls == 1
     assert lifecycle.sleeping is True
     assert manager._active_inference_model is None
+
+
+
+def test_manager_dispatches_native_model_turn_through_queued_worker_path():
+    manager, _lifecycle, backend = _manager_for_parallel_test()
+    received = {}
+
+    def run_model_turn(payload, *, on_event, request_tag=None):
+        received["payload"] = payload
+        received["request_tag"] = request_tag
+        on_event({"type": "status", "turn_id": payload["turn_id"], "status": "inference"})
+        on_event({"type": "reasoning_delta", "turn_id": payload["turn_id"], "text": "thinking "})
+        on_event({"type": "text_delta", "turn_id": payload["turn_id"], "text": "answer"})
+        return {
+            "turn_id": payload["turn_id"],
+            "status": "completed",
+            "message": {"role": "assistant", "content": "answer"},
+        }
+
+    backend.run_model_turn = run_model_turn
+    events = []
+    request = manager.submit_request(
+        model_name="alpha",
+        messages=[{"role": "user", "content": "Use native turn."}],
+        tools=[{
+            "type": "function",
+            "function": {
+                "name": "lookup",
+                "description": "Look something up.",
+                "parameters": {"type": "object", "properties": {}},
+            },
+        }],
+        max_tokens=96,
+        temperature=0.25,
+        top_p=0.8,
+        native_model_turn=True,
+        on_progress=lambda stage, message: events.append((stage, message)),
+    )
+
+    completed = manager.execute_next(request_id=request.request_id)
+
+    assert completed.request_id == request.request_id
+    assert completed.status == RequestStatus.COMPLETED
+    assert completed.result.text == "answer"
+    assert completed.result.reasoning_text == "thinking "
+    assert received["payload"]["turn_id"] == request.turn_id
+    assert received["payload"]["messages"] == list(request.structured_messages)
+    assert received["payload"]["tools"] == list(request.tools)
+    assert received["payload"]["generation"] == {
+        "max_tokens": 96,
+        "temperature": 0.25,
+        "top_p": 0.8,
+        "reasoning_budget_tokens": request.reasoning_budget_tokens,
+    }
+    assert received["request_tag"] == request.request_id
+    assert any(stage == "inference" for stage, _message in events)
+    assert manager._active_inference_count == 0

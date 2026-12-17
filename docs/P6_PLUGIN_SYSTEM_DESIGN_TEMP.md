@@ -1677,3 +1677,16 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - No production code or tests changed in this investigation slice.
 - Slice log: `docs/P6_IMPLEMENTATION_SLICE_75_TEMP.md`.
 - Resume point: Slice 76 implements the minimal Scheduler/Manager request-kind seam for native logical turns, before connecting the API Tool-event and approval bridge.
+
+
+### Slice 76 reconciliation: Scheduler/Manager native model-turn execution seam
+
+- Added an explicit `native_model_turn` request kind to `InferenceRequest`. Scheduler validates that native turns are chat requests and creates a distinct logical `turn_id` while retaining the ordinary Scheduler request ID and queue ordering.
+- Manager now dispatches marked requests through the active backend's `run_model_turn()` after the normal queued claim, model preparation, generation admission, cancellation setup, and lifecycle ownership.
+- The Worker payload contains the Scheduler-owned structured message snapshot, Tool definitions, logical turn ID, and generation settings. The native terminal assistant message is adapted to the existing `InferenceResult` and the normal Scheduler completion/cleanup path.
+- Native text/reasoning deltas and status events are adapted to the existing Manager callbacks. Tool-call event dispatch and approval delivery remain the next API bridge slice; this seam does not yet activate native turns from chat API requests.
+- Ordinary chat requests continue through `generate_messages()`; prompt requests continue through `generate()`.
+- Added focused Scheduler validation and Manager dispatch tests in `tests/test_scheduler_thinking.py` and `tests/test_manager_parallel_inference.py`.
+- User validation is pending. No new timeout, deadline, limit, or security behavior added.
+- Slice log: `docs/P6_IMPLEMENTATION_SLICE_76_TEMP.md`.
+- Resume point: Slice 77 connects the API chat stream to this Scheduler request kind, consumes Worker Tool-call events on a separate event consumer, and registers the live turn/approval mappings without blocking the IPC reader thread.
