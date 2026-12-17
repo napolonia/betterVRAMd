@@ -244,7 +244,7 @@ Tick each item only when the implementation and its focused verification are com
 
 Inference failure cleanup no longer unconditionally aborts and unloads the model. The final request in the active batch first terminalizes its Scheduler request, then asks Scheduler whether failure cleanup may Sleep the model Worker. Scheduler waits until no same-model request remains RUNNING and no model-turn lease remains; queued requests do not keep a failed batch's Worker awake because later dispatch can Wake it again.
 
-Manager checks the selected Worker and its backend health. A healthy, non-quarantined running Worker receives the actual Sleep operation directly. If the Worker is stopped, quarantined, backend-unready, health cannot be established, or Sleep itself fails, Manager uses the existing Lifecycle abort/teardown path. An earlier failing request does not Sleep or tear down a Worker while sibling requests remain active; the last sibling's terminal path performs cleanup.
+Manager checks the selected Worker and its backend health. A healthy, non-quarantined running Worker receives the actual Sleep operation directly. If the Worker is stopped, quarantined, backend-unready, health cannot be established, or Sleep itself fails, Manager uses the existing Lifecycle abort/teardown path. An earlier failing request does not Sleep or tear down a Worker while sibling requests remain active; the last sibling's terminal path performs cleanup. Calibration continues to use its separate existing cleanup path.
 
 Focused tests cover healthy failure Sleep, unhealthy Worker teardown, parallel sibling drain, Scheduler sibling/queue policy, and model-turn lease retention. User validation pending. See docs/P6_IMPLEMENTATION_SLICE_88_TEMP.md.
 
