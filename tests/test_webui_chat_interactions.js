@@ -946,4 +946,12 @@ test("native live Tool approvals are presented in the active assistant turn", ()
   assert.match(eventRenderer, /"Always allow in this chat"/);
   assert.match(eventRenderer, /"Deny"/);
   assert.match(app, /resolved\.worker_turn_resumed === true[\s\S]*?Continuing after Tool outcome/);
+  const approvalStart = app.indexOf("async function handleToolApprovalDecision(");
+  const approvalEnd = app.indexOf("\n  function appendMessage(", approvalStart);
+  const approvalHandler = app.slice(approvalStart, approvalEnd);
+  assert.ok(approvalHandler.includes("const resolvedEvent = resolved.tool_event"));
+  assert.ok(approvalHandler.includes("renderConversationToolEvents(area, [resolvedEvent], {readOnly: true})"));
+  assert.ok(!approvalHandler.includes('status.textContent = approval.decision === "deny"'));
+  assert.ok(renderer.includes('node.querySelector(".chat-tool-approval-actions")?.scrollIntoView'));
+  assert.ok(app.includes('const approvalActions = toolCard?.querySelector(".chat-tool-approval-actions")'));
 });
