@@ -98,6 +98,10 @@ class LifecycleController:
                 worker = pool.get_or_create(name)
         return worker
 
+    def get_worker_for_model(self, name: str, *, create: bool = True):
+        """Return the Worker owned by a model for Scheduler dispatch."""
+        return self._worker_for(name, create=create)
+
     @property
     def active_model(self) -> str | None:
         """Return the currently active model name."""
