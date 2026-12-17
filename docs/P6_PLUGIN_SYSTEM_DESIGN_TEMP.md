@@ -1500,20 +1500,14 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 **Acceptance:** Focused automated tests and real-model verification are pending. The real-model test must confirm the worker remains awake while the approval card is waiting, Allow executes the Tool and submits a follow-up request containing the Tool result, the model produces its own final answer, and normal Sleep occurs only after that final answer. Also verify Deny and repeated approval pauses.
 
 
-### Slice 62: diagnose and expose rejected continuation handoffs
 
-- Real-model verification of Slice 61 exposed an HTTP 400 on `POST /v1/chat/continuations/stream` after the approval-resolution endpoint had returned HTTP 200. This means the Tool approval/execution step completed, but the model-resume request was rejected before inference.
-- Added safe server-side diagnostics for the two early continuation-dispatch validation gates. Logs report payload key names, field types/lengths, scheduler-worker availability, and conversation presence without logging the bearer continuation handle.
-- The chat UI now surfaces the safe API error message in its notice rather than hiding the reason behind a generic continuation failure.
-- Added an API regression test proving that the exact expected handoff payload passes route validation and reaches the single-use continuation store, plus a browser-source assertion for visible failure details.
-- Slice 61's real-model acceptance is **not passed** until this 400 is resolved and the full Allow → Tool result → same-model follow-up → final answer → Sleep sequence succeeds.
+### Slice 62: diagnose continuation rejection and guarantee abandoned-lease cleanup
 
+- Real-model verification of Slice 61 exposed an HTTP 400 on `POST /v1/chat/continuations/stream` after the approval-resolution endpoint returned HTTP 200. Approval and Tool execution completed, but the model-resume request was rejected before inference. Slice 61's real-model acceptance remains open.
+- Added safe diagnostics for continuation-dispatch validation and all API request rejections. Logs report method, path, status, code, payload key names, safe field types/lengths, scheduler-worker availability, and conversation presence. The bearer continuation handle is never logged. The chat UI surfaces the safe API error message.
+- Added a server-side expiry guard for each real-model approval continuation. It matches the continuation store's 300-second approval lifetime. When approval is resolved, the guard is shortened to 15 seconds while the continuation request is admitted.
+- Once the resumed stream adopts the inherited lease, it cancels the guard and owns release through its normal finalizer. If the browser never resumes or continuation admission fails before adoption, the guard discards the stale continuation and releases the manager lease, allowing normal Sleep.
+- Added regression coverage for exact continuation request shape, visible rejection details, expired-lease release, and guard cancellation after successful resume admission.
+- Implementation commits: `fc187a5`, `26841d6`, `db359b5`, `ea6dcf6`, `451f9fe`, `7e06774`, `f3c6556`, `a9b8f4b`, `1e25e8f`, `966af7f`, `2ac1920`.
 
-### Slice 62: bounded cleanup for abandoned awake Tool-turn leases
-
-- Slice 61 exposed a failure mode in the lease transfer: if the browser's continuation request is rejected before the resumed stream adopts the inherited lease, the initial stream has already transferred ownership and its normal `finally` block correctly does not release it. Without a fallback owner, the model can remain awake indefinitely.
-- Added a server-side expiry guard for each real-model approval continuation. It matches the continuation store's 300-second approval lifetime. When the user resolves approval, the guard is shortened to 15 seconds while the continuation request is being admitted. Successful stream admission cancels the guard and transfers responsibility to the resumed stream's normal finalizer. If admission fails or the browser never resumes, the guard releases the lease and discards the stale continuation.
-- Added regression tests for expiry release and successful resume cancellation. API request rejections now log their precise status, code, path, and safe message, so a future continuation rejection is diagnosable rather than appearing as an unexplained HTTP 400.
-- This is a safety net, not a substitute for diagnosing the specific HTTP 400 observed during the real-model test. The next real-model run should capture the new `API request rejected` log line if the handoff still fails.
-
-**Acceptance:** Focused automated tests and real-model verification are pending.
+**Acceptance:** Focused automated validation and real-model verification are pending. The next real-model run must establish why the continuation request returned HTTP 400, then verify Allow → Tool result → same-model follow-up → final answer → Sleep. The expiry guard must also be confirmed to release the lease if admission fails.
