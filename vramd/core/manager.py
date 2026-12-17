@@ -2017,6 +2017,7 @@ class VRAMdManager:
                                     model_turn_leased=(
                                         self._model_turn_leases.get(cleanup_model, 0) > 0
                                     ),
+                                    completing_request_id=request.request_id,
                                 )
                             )
                     self._inference_transition = True
