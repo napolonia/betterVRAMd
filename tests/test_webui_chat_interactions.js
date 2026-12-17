@@ -885,7 +885,7 @@ test("approved Tool actions resume only through the opaque continuation stream",
   assert.match(app, /typeof handle !== "string" \|\| !handle/);
   assert.match(app, /continuation_handle: handle/);
   assert.match(app, /\/v1\/chat\/continuations\/stream/);
-  assert.match(app, /Do not retry the approval/);
+  assert.match(app, /Do not submit this decision again/);
   assert.match(app, /if \(approval\.decision === "deny"\)[\s\S]*?return;/);
   assert.match(apiServer, /path == "\/v1\/chat\/continuations\/stream"/);
 });

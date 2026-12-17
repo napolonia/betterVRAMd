@@ -4487,8 +4487,8 @@
     renderImageContextPicker();
     activeConversationId = null;
     activeConversationTitle = null;
-    activeConversationHasBackup = false;
     updateChatHeader();
+    activeConversationHasBackup = false;
     updateChatRequestActivity();
     replaceWebNavigationState("chat");
     chatOmittedMessageCount = 0;
