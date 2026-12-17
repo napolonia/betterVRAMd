@@ -55,6 +55,7 @@ class _PendingRequest:
     command: str
     on_event: Callable[[str], None] | None
     on_diagnostic: Callable[[dict[str, Any]], None] | None = None
+    on_turn_event: Callable[[dict[str, Any]], None] | None = None
     request_tag: int | None = None
     completed: threading.Event = field(default_factory=threading.Event)
     result: dict[str, Any] | None = None
@@ -165,10 +166,11 @@ class WorkerIPCClient:
         command: str,
         payload: Mapping[str, Any] | None = None,
         *,
-        timeout: float,
+        timeout: float | None = None,
         wait_for_channel: bool = True,
         on_event: Callable[[str], None] | None = None,
         on_diagnostic: Callable[[dict[str, Any]], None] | None = None,
+        on_turn_event: Callable[[dict[str, Any]], None] | None = None,
         request_tag: int | None = None,
     ) -> dict[str, Any]:
         """Send a request and wait for its correlated response.
@@ -184,13 +186,15 @@ class WorkerIPCClient:
             raise TypeError("on_event must be callable")
         if on_diagnostic is not None and not callable(on_diagnostic):
             raise TypeError("on_diagnostic must be callable")
+        if on_turn_event is not None and not callable(on_turn_event):
+            raise TypeError("on_turn_event must be callable")
         if request_tag is not None and (
             isinstance(request_tag, bool) or not isinstance(request_tag, int) or request_tag < 0
         ):
             raise ValueError("request_tag must be a non-negative integer or None")
         if type(wait_for_channel) is not bool:
             raise TypeError("wait_for_channel must be a boolean")
-        deadline = self._make_deadline(timeout)
+        deadline = None if timeout is None else self._make_deadline(timeout)
 
         with self._state_lock:
             if self._closed:
@@ -205,6 +209,7 @@ class WorkerIPCClient:
                 command=command,
                 on_event=on_event,
                 on_diagnostic=on_diagnostic,
+                on_turn_event=on_turn_event,
                 request_tag=request_tag,
             )
             self._pending[request_id] = pending
@@ -227,26 +232,29 @@ class WorkerIPCClient:
             self._abort()
             raise
 
-        remaining = deadline - time.monotonic()
-        if remaining <= 0 or not pending.completed.wait(remaining):
-            error = WorkerIPCTimeout(
+        if deadline is None:
+            pending.completed.wait()
+        else:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not pending.completed.wait(remaining):
+                error = WorkerIPCTimeout(
                 f"Worker IPC request {request_id} ({command}) timed out."
             )
             cancellation_sent = False
-            if command in {"completion", "chat_completion"}:
-                try:
-                    cancellation_sent = self.cancel_request(request_id)
-                except WorkerIPCError:
-                    cancellation_sent = False
-            if cancellation_sent and pending.completed.wait(1.0):
-                # The timed-out stream has been drained and its final frame
-                # consumed, so other concurrent requests can keep using IPC.
-                with self._pending_condition:
-                    self._pending.pop(request_id, None)
-                    self._pending_condition.notify_all()
+                if command in {"completion", "chat_completion", "model_turn"}:
+                    try:
+                        cancellation_sent = self.cancel_request(request_id)
+                    except WorkerIPCError:
+                        cancellation_sent = False
+                if cancellation_sent and pending.completed.wait(1.0):
+                    # The timed-out stream has been drained and its final frame
+                    # consumed, so other concurrent requests can keep using IPC.
+                    with self._pending_condition:
+                        self._pending.pop(request_id, None)
+                        self._pending_condition.notify_all()
+                    raise error
+                self._abort(error)
                 raise error
-            self._abort(error)
-            raise error
 
         with self._pending_condition:
             self._pending.pop(request_id, None)
@@ -269,6 +277,7 @@ class WorkerIPCClient:
         wait_for_channel: bool = True,
         request_tag: int | None = None,
         on_diagnostic: Callable[[dict[str, Any]], None] | None = None,
+        on_turn_event: Callable[[dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
         """Consume a stream and optional typed diagnostics for one request."""
         if not callable(on_chunk):
@@ -280,8 +289,31 @@ class WorkerIPCClient:
             wait_for_channel=wait_for_channel,
             on_event=on_chunk,
             on_diagnostic=on_diagnostic,
+            on_turn_event=on_turn_event,
             request_tag=request_tag,
         )
+
+    def request_model_turn(
+        self,
+        payload: Mapping[str, Any],
+        *,
+        on_event: Callable[[dict[str, Any]], None],
+        request_tag: int | None = None,
+    ) -> dict[str, Any]:
+        """Run one complete Worker-owned model turn without a client deadline."""
+        if not callable(on_event):
+            raise TypeError("on_event must be callable")
+        return self.request(
+            "model_turn",
+            payload,
+            timeout=None,
+            on_turn_event=on_event,
+            request_tag=request_tag,
+        )
+
+    def send_tool_result(self, payload: Mapping[str, Any]) -> dict[str, Any]:
+        """Deliver one Toolbox outcome to a still-running model turn."""
+        return self.request("tool_result", payload, timeout=30.0)
 
     def cancel_request(self, request_id: int) -> bool:
         """Signal cancellation for one request over the independent control socket."""
@@ -378,6 +410,43 @@ class WorkerIPCClient:
                 if pending.callback_error is None:
                     try:
                         pending.on_event(message["data"])
+                    except BaseException as exc:
+                        pending.callback_error = exc
+                return
+            if event == "turn_event":
+                data = message.get("data")
+                if pending.command != "model_turn" or not isinstance(data, dict):
+                    raise WorkerIPCProtocolError(
+                        "Worker turn event is not attached to a model_turn request."
+                    )
+                event_type = data.get("type")
+                turn_id = data.get("turn_id")
+                sequence = data.get("sequence")
+                if (
+                    event_type not in {"status", "text_delta", "reasoning_delta", "tool_call"}
+                    or not isinstance(turn_id, str) or not turn_id
+                    or isinstance(sequence, bool) or not isinstance(sequence, int)
+                    or sequence < 1
+                ):
+                    raise WorkerIPCProtocolError("Worker turn event has an invalid envelope.")
+                if event_type in {"text_delta", "reasoning_delta"} and not isinstance(data.get("text"), str):
+                    raise WorkerIPCProtocolError("Worker text event has invalid text.")
+                if event_type == "status" and not isinstance(data.get("status"), str):
+                    raise WorkerIPCProtocolError("Worker status event has invalid status.")
+                if event_type == "tool_call" and (
+                    not isinstance(data.get("tool_call_id"), str)
+                    or not data["tool_call_id"]
+                    or not isinstance(data.get("name"), str)
+                    or not isinstance(data.get("arguments"), dict)
+                ):
+                    raise WorkerIPCProtocolError("Worker Tool-call event is invalid.")
+                if pending.on_turn_event is None:
+                    raise WorkerIPCProtocolError(
+                        "Worker sent a turn event without a turn-event consumer."
+                    )
+                if pending.callback_error is None:
+                    try:
+                        pending.on_turn_event(dict(data))
                     except BaseException as exc:
                         pending.callback_error = exc
                 return
@@ -489,7 +558,7 @@ class WorkerIPCClient:
             raise ValueError("timeout must be a positive finite number")
         return time.monotonic() + timeout_value
 
-    def _write_frame(self, message: dict[str, Any], deadline: float) -> None:
+    def _write_frame(self, message: dict[str, Any], deadline: float | None) -> None:
         try:
             encoded = json.dumps(
                 message,
@@ -505,10 +574,13 @@ class WorkerIPCClient:
             )
         try:
             with self._write_lock:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    raise WorkerIPCTimeout("Worker IPC send timed out.")
-                self._channel.settimeout(remaining)
+                if deadline is not None:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise WorkerIPCTimeout("Worker IPC send timed out.")
+                    self._channel.settimeout(remaining)
+                else:
+                    self._channel.settimeout(None)
                 try:
                     self._channel.sendall(_HEADER.pack(len(encoded)) + encoded)
                 finally:
