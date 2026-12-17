@@ -1,4 +1,4 @@
-"""Short-lived, single-use server-side chat continuation state."""
+"""Single-use server-side chat continuation state."""
 
 from __future__ import annotations
 
@@ -6,13 +6,11 @@ import hashlib
 import json
 import secrets
 import threading
-import time
 from typing import Any
 
 
 MAX_CONTINUATIONS = 128
 MAX_CONTINUATION_BYTES = 1024 * 1024
-CONTINUATION_TTL_SECONDS = 300.0
 
 
 class ChatContinuationError(RuntimeError):
@@ -33,37 +31,21 @@ class ChatContinuationStore:
     def __init__(
         self,
         *,
-        clock: Any = time.monotonic,
         max_entries: int = MAX_CONTINUATIONS,
-        ttl_seconds: float = CONTINUATION_TTL_SECONDS,
         max_snapshot_bytes: int = MAX_CONTINUATION_BYTES,
     ) -> None:
-        if not callable(clock):
-            raise TypeError("clock must be callable.")
         if isinstance(max_entries, bool) or not isinstance(max_entries, int) or max_entries < 1:
             raise ValueError("max_entries must be a positive integer.")
-        if isinstance(ttl_seconds, bool) or not isinstance(ttl_seconds, (int, float)) or ttl_seconds <= 0:
-            raise ValueError("ttl_seconds must be positive.")
         if isinstance(max_snapshot_bytes, bool) or not isinstance(max_snapshot_bytes, int) or max_snapshot_bytes < 1:
             raise ValueError("max_snapshot_bytes must be a positive integer.")
-        self._clock = clock
         self._max_entries = max_entries
-        self._ttl_seconds = float(ttl_seconds)
         self._max_snapshot_bytes = max_snapshot_bytes
         self._lock = threading.RLock()
-        self._entries: dict[str, tuple[float, str, dict[str, Any]]] = {}
+        self._entries: dict[str, tuple[str, dict[str, Any]]] = {}
 
     @staticmethod
     def _digest(handle: str) -> str:
         return hashlib.sha256(handle.encode("ascii")).hexdigest()
-
-    def _expire(self, now: float) -> None:
-        expired = [
-            key for key, (expires_at, _scope, _snapshot) in self._entries.items()
-            if expires_at <= now
-        ]
-        for key in expired:
-            self._entries.pop(key, None)
 
     def create(self, scope_id: str, snapshot: dict[str, Any]) -> str:
         if not isinstance(scope_id, str) or not scope_id or len(scope_id) > 128:
@@ -82,9 +64,7 @@ class ChatContinuationStore:
         # Round-trip isolates the store from later mutation by the caller and
         # rejects custom objects that could execute code during continuation.
         isolated = json.loads(encoded.decode("utf-8"))
-        now = self._clock()
         with self._lock:
-            self._expire(now)
             if len(self._entries) >= self._max_entries:
                 raise ChatContinuationError(
                     "Too many pending chat continuations.", code="continuation_capacity"
@@ -94,9 +74,7 @@ class ChatContinuationStore:
             while digest in self._entries:
                 handle = secrets.token_urlsafe(32)
                 digest = self._digest(handle)
-            self._entries[digest] = (
-                now + self._ttl_seconds, scope_id, isolated
-            )
+            self._entries[digest] = (scope_id, isolated)
         return handle
 
     def claim(self, handle: str, scope_id: str) -> dict[str, Any]:
@@ -109,19 +87,15 @@ class ChatContinuationStore:
             digest = self._digest(handle)
         except UnicodeEncodeError as exc:
             raise ChatContinuationError() from exc
-        now = self._clock()
         with self._lock:
-            self._expire(now)
             entry = self._entries.get(digest)
             if entry is None:
                 raise ChatContinuationError()
-            expires_at, stored_scope, snapshot = entry
+            stored_scope, snapshot = entry
             if stored_scope != scope_id:
                 raise ChatContinuationError()
             # Consume while holding the lock: concurrent claims have one winner.
             self._entries.pop(digest, None)
-        if expires_at <= now:
-            raise ChatContinuationError()
         return snapshot
 
     def discard(self, handle: str) -> bool:
@@ -134,14 +108,6 @@ class ChatContinuationStore:
         with self._lock:
             return self._entries.pop(digest, None) is not None
 
-    def expire(self) -> int:
-        """Remove expired entries and return the number removed."""
-        with self._lock:
-            before = len(self._entries)
-            self._expire(self._clock())
-            return before - len(self._entries)
-
     def __len__(self) -> int:
         with self._lock:
-            self._expire(self._clock())
             return len(self._entries)
