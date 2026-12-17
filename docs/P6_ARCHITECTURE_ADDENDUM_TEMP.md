@@ -237,7 +237,7 @@ Tick each item only when the implementation and its focused verification are com
 - [ ] Ensure no other component independently triggers Sleep at intermediate points in the logical turn.
 - [ ] Verify normal inference, including non-native and native turns, sleeps only after Scheduler confirms no active or queued work remains for that Worker.
 - [ ] Verify explicit WebUI/API Sleep and Wake actions are coordinated by Manager and executed by the Worker, independently of automatic scheduling.
-- [ ] Verify inference failure/cancellation drains sibling work before Sleep; if the Worker is unhealthy, use safe teardown/recovery rather than issuing a false-success Sleep.
+- [x] Verify inference failure/cancellation drains sibling work before Sleep; if the Worker is unhealthy, use safe teardown/recovery rather than issuing a false-success Sleep. Slice 88 user validation passed: **46 tests passed** across `tests/test_manager_parallel_inference.py` and `tests/test_scheduler_parallel.py`; `compileall` completed without errors.
 - [ ] Verify orderly application exit sleeps every healthy retained model when the existing Sleep-on-exit setting is enabled, and preserves behavior when disabled.
 
 ## Slice 88 implementation note: Sleep healthy Workers after failed batches drain
