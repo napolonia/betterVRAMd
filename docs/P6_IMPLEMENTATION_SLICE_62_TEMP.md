@@ -42,34 +42,20 @@ Pending user run:
 
 Repeat one Allow-once Tool call. If the continuation still fails, capture the new `Rejected chat continuation` warning and the UI notice. These identify which validation field is failing without exposing the opaque handle. Do not repeat the Tool action if the approval event already shows completed.
 
-## Additional correction: abandoned awake lease cleanup
+## Lease ownership correction
 
-- Added a server-side expiry guard for each real-model approval continuation. It matches the continuation store's 300-second approval lifetime.
-- When approval is resolved, the guard is shortened to 15 seconds while the continuation request is admitted.
-- Once the resumed stream adopts the inherited lease, it cancels the guard and owns release through its normal finalizer.
-- If the browser never resumes, or continuation admission fails before adoption, the guard discards the stale continuation and releases the manager lease. Normal Sleep can then occur.
-- Added regression tests for expiry release and guard cancellation after resume admission.
-- API request rejections now log their precise method, path, status, code, and safe message.
+The continuation retains the model-turn lease for the full approval pause. No additional lease timer, post-approval deadline, or automatic lease-expiry behavior is part of this slice. The resumed stream adopts the same lease and the normal logical-turn completion path releases it.
 
-Additional implementation commits:
-- `7e06774`: add expiry safety for abandoned awake Tool-turn leases
-- `f3c6556`: log precise continuation rejection and protect awake lease expiry
-- `a9b8f4b`: test cleanup of expired Tool-turn awake leases
-- `1e25e8f`: shorten failed continuation cleanup window after approval
-- `966af7f`: update canonical design record
+The HTTP 400 root cause remains open. The next real-model check should use the surfaced API rejection detail to identify the failing continuation handoff condition before changing the continuation flow.
 
-Additional focused validation pending:
+Focused validation:
 
 ```bash
 {
-  .venv/bin/python -m pytest -q tests/test_api_server.py -k 'continuation or awake_model_lease'
+  .venv/bin/python -m pytest -q tests/test_api_server.py -k 'continuation_stream'
   .venv/bin/python -m pytest -q tests/test_plugin_chat_tool_loop.py
   node --test tests/test_toolbox_navigation.js
   .venv/bin/python -m compileall -q vramd/api/server.py
   node --check vramd/web/app.js
 } | wl-copy
 ```
-
-## Status
-
-Diagnostics and lease-expiry safety committed. Root cause of the observed HTTP 400 remains to be identified from the new safe validation details. The full logical-turn acceptance remains open.
