@@ -1,0 +1,68 @@
+from __future__ import annotations
+
+from vramd.worker.process import WorkerProcess
+
+
+class _Process:
+    def poll(self):
+        return None
+
+
+class _Backend:
+    def __init__(self):
+        self.calls = []
+
+    def is_ready(self):
+        return True
+
+    def run_model_turn(self, payload, *, on_event=None, request_tag=None):
+        self.calls.append(("turn", payload, on_event, request_tag))
+        return {"status": "completed"}
+
+    def submit_tool_result(self, payload):
+        self.calls.append(("tool_result", payload))
+        return {"accepted": True}
+
+
+def _worker():
+    worker = WorkerProcess.__new__(WorkerProcess)
+    worker._process = _Process()
+    worker._backend = _Backend()
+    return worker
+
+
+def test_worker_process_dispatches_complete_model_turn_to_its_backend():
+    worker = _worker()
+    events = []
+    payload = {"turn_id": "turn-1", "messages": [], "tools": []}
+
+    result = worker.run_model_turn(
+        payload,
+        on_event=events.append,
+        request_tag=42,
+    )
+
+    assert result == {"status": "completed"}
+    assert worker.backend.calls == [("turn", payload, events.append, 42)]
+
+
+def test_worker_process_delivers_tool_outcome_to_same_owned_backend():
+    worker = _worker()
+    payload = {"turn_id": "turn-1", "tool_call_id": "call-1", "status": "completed"}
+
+    result = worker.submit_tool_result(payload)
+
+    assert result == {"accepted": True}
+    assert worker.backend.calls == [("tool_result", payload)]
+
+
+def test_worker_process_rejects_turn_dispatch_when_worker_is_not_running():
+    worker = _worker()
+    worker._process = None
+
+    try:
+        worker.run_model_turn({"turn_id": "turn-1"})
+    except RuntimeError as exc:
+        assert "inactive Worker" in str(exc)
+    else:
+        raise AssertionError("Expected inactive Worker dispatch to fail")
