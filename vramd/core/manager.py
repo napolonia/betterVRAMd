@@ -2160,13 +2160,20 @@ class VRAMdManager:
                     )
                 )
             if should_sleep:
+                sleep_released = False
                 try:
                     with self._operation_lock:
                         if (
-                            self.lifecycle.active_model == request.model_name
-                            and self.lifecycle.backend is not None
+                            self.lifecycle.active_model != request.model_name
+                            or self.lifecycle.backend is None
                         ):
+                            sleep_released = True
+                        else:
                             slept = self.lifecycle.sleep_model(request.model_name)
+                            sleep_released = bool(slept) or (
+                                self.lifecycle.active_model != request.model_name
+                                or self.lifecycle.backend is None
+                            )
                             if slept:
                                 report_progress(
                                     "sleeping",
@@ -2178,10 +2185,16 @@ class VRAMdManager:
                                     "could not enter the sleeping state",
                                     request.model_name,
                                 )
+                except Exception:
+                    logger.exception(
+                        "Scheduler selected Sleep for model %s, but Worker Sleep failed",
+                        request.model_name,
+                    )
                 finally:
                     with self._inference_condition:
                         if (
-                            self._active_inference_count == 0
+                            sleep_released
+                            and self._active_inference_count == 0
                             and self._active_inference_model == request.model_name
                         ):
                             self._active_inference_model = None
