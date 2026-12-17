@@ -1498,3 +1498,12 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Implementation commits: `d71617c`, `5e3bfdd`, `2a05379`, `4e22dc1`, `3a8ef7e`.
 
 **Acceptance:** Focused automated tests and real-model verification are pending. The real-model test must confirm the worker remains awake while the approval card is waiting, Allow executes the Tool and submits a follow-up request containing the Tool result, the model produces its own final answer, and normal Sleep occurs only after that final answer. Also verify Deny and repeated approval pauses.
+
+
+### Slice 62: diagnose and expose rejected continuation handoffs
+
+- Real-model verification of Slice 61 exposed an HTTP 400 on `POST /v1/chat/continuations/stream` after the approval-resolution endpoint had returned HTTP 200. This means the Tool approval/execution step completed, but the model-resume request was rejected before inference.
+- Added safe server-side diagnostics for the two early continuation-dispatch validation gates. Logs report payload key names, field types/lengths, scheduler-worker availability, and conversation presence without logging the bearer continuation handle.
+- The chat UI now surfaces the safe API error message in its notice rather than hiding the reason behind a generic continuation failure.
+- Added an API regression test proving that the exact expected handoff payload passes route validation and reaches the single-use continuation store, plus a browser-source assertion for visible failure details.
+- Slice 61's real-model acceptance is **not passed** until this 400 is resolved and the full Allow → Tool result → same-model follow-up → final answer → Sleep sequence succeeds.
