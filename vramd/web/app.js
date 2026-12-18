@@ -1297,10 +1297,15 @@
         updateInput.type = "file";
         updateInput.accept = ".bvrplugin,application/octet-stream";
         updateInput.hidden = true;
-        updateInput.addEventListener("change", () => void updateToolboxPlugin(plugin.id, updateInput));
         const updateButton = toolboxElement("button", "button secondary compact-button", "Update");
         updateButton.type = "button";
-        updateButton.disabled = !["stopped", "failed"].includes(runtime.state) || runtime.cleanup_pending;
+        updateButton.disabled = transitioning || runtime.cleanup_pending;
+        updateInput.addEventListener("change", () => {
+          updateButton.disabled = true;
+          void updateToolboxPlugin(plugin.id, updateInput).finally(() => {
+            updateButton.disabled = transitioning || runtime.cleanup_pending;
+          });
+        });
         updateButton.addEventListener("click", () => updateInput.click());
         actions.append(updateButton, updateInput);
         const removeButton = toolboxElement("button", "button danger compact-button", "Uninstall");
