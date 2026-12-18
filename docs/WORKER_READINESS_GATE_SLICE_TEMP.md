@@ -32,3 +32,7 @@ User WSL validation is pending. No claim of passing tests until run in that envi
 ## Scope
 
 The readiness guarantee applies to CPU-only and GPU-backed models through the shared Worker lifecycle and inference dispatch boundary. This correction preserves the retained process across Sleep/Wake; it does not change model placement or Sleep 2.0 memory behaviour.
+
+## Retained CPU-only worker reuse with automatic inference policy
+
+A retained worker launched with explicit GPU policy `off` and zero GPU layers is a valid placement for an inference request using policy `auto`. The automatic request policy is permissive and must wake the already-admitted worker rather than replacing it. Explicit non-`auto` policy changes remain strict and may rebuild the worker. Regression coverage: `test_auto_policy_wakes_retained_cpu_only_worker`.
