@@ -447,6 +447,9 @@ def test_switching_back_wakes_retained_model_after_sleeping_current_one():
         context_size=2048,
         parallel_requests=1,
         safety_margin=1.15,
+        estimate=Mock(
+            return_value=SimpleNamespace(feasible=True, gpu_layers=4)
+        ),
     )
     controller.layer_selector.select.return_value = SimpleNamespace(
         feasible=True,
