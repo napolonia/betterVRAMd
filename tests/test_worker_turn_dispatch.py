@@ -69,7 +69,7 @@ def test_worker_process_rejects_turn_dispatch_when_worker_is_not_running():
     try:
         worker.run_model_turn({"turn_id": "turn-1"})
     except RuntimeError as exc:
-        assert "inactive Worker" in str(exc)
+        assert "inactive or unready Worker" in str(exc)
     else:
         raise AssertionError("Expected inactive Worker dispatch to fail")
 
