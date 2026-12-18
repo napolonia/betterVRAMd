@@ -155,7 +155,7 @@ P6 is documented within the Toolbox architecture and its companion design and im
 - **Toolbox Architecture:** [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md) is the single architectural authority for package, component, Integration, runtime, authorization, sandbox, model-facing Tool, and Worker-owned model-turn contracts. Toolbox remains an independent application subsystem, not part of the Worker.
 - **Toolbox Design and Implementation:** The companion documents describe the user experience and current repository implementation: [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md), [Toolbox Design](TOOLBOX/TOOLBOX_DESIGN.md), and [Toolbox Implementation](TOOLBOX/TOOLBOX_IMPLEMENTATION.md).
 
-The permanent Architecture, Design, and Implementation documents have been reconciled section by section from the temporary P6 design, architecture addendum, implementation slices, and Section E evidence. All 109 numbered implementation slice records have been reconciled against the permanent Toolbox documents and retired, including the final Integration/sandbox contracts and the resolved WebSocket-parent/SIGKILL lifecycle issue. The temporary master design, architecture addendum, and Section E plan/results/trace records remain as separate historical/audit sources.
+Implementation and acceptance evidence have been consolidated into the permanent Toolbox documents. Completed temporary records have been retired. The active Toolbox backlog is maintained in [Toolbox Next Tasks](TOOLBOX_NEXT_TASKS_TEMP.md); the Architecture document describes implemented architecture only.
 
 ### Implemented foundation
 
@@ -177,7 +177,7 @@ The permanent Architecture, Design, and Implementation documents have been recon
 - Additional integrated acceptance for MCP/non-MCP Integrations, initial Tools, cancellation, and VRAM-intensive Tool flows.
 - Model-specific native Tool-call compatibility remains a compatibility caveat; see [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn) and [Toolbox Implementation](TOOLBOX/TOOLBOX_IMPLEMENTATION.md#9-tests-and-acceptance-evidence).
 
-The section-by-section documentation reconciliation is the current documentation task. It does not silently authorize implementation of the remaining scope.
+Work on the remaining scope should be taken from [Toolbox Next Tasks](TOOLBOX_NEXT_TASKS_TEMP.md) and implemented in bounded steps. Once accepted, update the permanent Toolbox documentation and remove the completed item from the backlog.
 
 ## Priority 7 — Library document capabilities
 
