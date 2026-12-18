@@ -572,7 +572,48 @@ Passing a package, runtime, API, UI, fake-model, or protocol-adapter test proves
 
 ## 10. Known gaps and deferred work
 
-> [Placeholder: MCP management UI, connection adapters, sandbox controls, cancellation, CLI parity, and other remaining scope.]
+### Incomplete first-milestone capabilities
+
+The plugin foundation and tested native Worker path are implemented, but the broader agreed first milestone is not complete. The following capabilities remain open:
+
+- **Integration connection implementations:** built-in, direct HTTP/API, and MCP-backed adapters; actual connection lifecycle; MCP server connections; and mapping Integration capabilities into the common Tool/action model.
+- **Integration configuration experience:** Toolbox UI for creating/configuring Integration instances and connections, selecting among multiple eligible instances, and field-level chat-specific configuration overlays. Chat-specific Integration instance selection is implemented; configuration-value overlays are not.
+- **Initial Web Search Tool and Integration:** implement and verify the end-to-end chat path. Its narrow application-owned automatic-approval exception must not be generalized to other actions.
+- **Workspace-restricted read-only Files Tool:** implement and verify access restricted to the betterVRAMd workspace. Broader folder selection and write/delete access are not part of this initial capability.
+- **Dependency and effective-policy explanation:** make component dependency readiness and effective sandbox permissions understandable in Manage/Settings. Runtime dependency/readiness data exists, but the complete explanation and persistent sandbox controls do not.
+- **Operation cancellation and Force Quit:** complete user-facing controls and the operation-level cancellation/cleanup contract. This is separate from plugin component/package shutdown.
+- **Component Force Shutdown:** complete the explicit dependent-operation interruption flow, confirmation, event outcomes, and cleanup/error behavior. Normal shutdown remains blocked while active-use leases exist.
+- **CLI interaction parity:** complete interactive Tool selection, approval, activity/result, cancellation, and Force Quit behavior. CLI submission and streaming through Manager are verified, but full interactive Tool parity is not.
+- **VRAM-intensive Tool coordination:** implement the application-owned Sleep → resource grant/Tool execution/release → Wake coordinator, including failure, cancellation, and same-turn continuation. VRAM-intensive Tools remain unsupported until this exists and is accepted.
+
+### Platform and security validation gaps
+
+- Real memory and process-count enforcement through a writable delegated cgroup v2 subtree has not been demonstrated in the user's WSL environment. Fixture tests and controller discovery are not equivalent to actual kernel enforcement.
+- CPU percentage/quota enforcement is not implemented. `RLIMIT_CPU` provides cumulative CPU time, not a scheduler quota.
+- Windows plugin sandbox enforcement and protected process-bound credential delivery are not implemented. AppContainer, ACL, Job Object, and named-pipe approaches remain design direction.
+- Persistent global sandbox defaults and per-plugin policy overrides, with their Manage/Settings controls, remain unfinished.
+- Broad cross-platform sandbox acceptance remains open.
+
+The current production plugin runtime is Linux-only and fails closed when its required sandbox prerequisites are unavailable. There is no unrestricted fallback.
+
+### Model/backend compatibility qualifications
+
+The live native acceptance campaign applies to the tested llama.cpp/Qwen3-VL path and scenarios. Qwen Coder native Tool-call compatibility remains model-specific/open; the exact runtime-selected chat-template identity remains an evidence gap (E-006). Neither qualification should be misreported as a general application dispatch failure or as universal model support.
+
+### Deferred work and parked investigations
+
+The following are intentionally deferred or explicitly parked:
+
+- Online package catalogue/download distribution, publisher identity verification, package signing/provenance, and update trust infrastructure.
+- Agent-specific availability, permissions, settings, and approval review. A chat-created agent remains bounded by its parent chat.
+- Capability-based matching across different Integration components beyond exact manifest v1 component references.
+- General filesystem access beyond the initial workspace-restricted read-only Files capability.
+- VRAM-intensive Tool execution before the application-owned resource coordinator is implemented and accepted.
+- The historical plugin SIGKILL investigation in Slice 47 remains parked and is not a P6 closeout blocker.
+
+### Closeout rule
+
+Do not delete or summarize away temporary P6 records while they still contain unique implementation evidence, unresolved Integration/sandbox contracts, the detailed Worker architecture addendum, or the parked investigation. The permanent Architecture, Design, and Implementation documents must first contain all still-relevant decisions and evidence, and every temporary-file reference must be replaced or deliberately retired. Only then can the temporary records be removed safely.
 
 ## 11. Related documents
 
