@@ -25,7 +25,7 @@ User execution pending. The intended focused checks are:
 - `node --test tests/test_toolbox_navigation.js`
 - `node --check vramd/web/app.js`
 - `.venv/bin/python -m pytest tests/test_plugin_chat_tool_loop_integration.py -q`
-- `.venv/bin/python -m pytest tests/test_api_server.py -k "application_startup_auto or manager_owned_startup" -q`
+- `.venv/bin/python -m pytest tests/test_api_server.py -k "retired_direct_plugin_invocation_endpoint or plugin_action_dispatch_checks_tool_availability_before_approval or application_startup_auto or manager_owned_startup" -q`
 
 ## Exit criteria
 
