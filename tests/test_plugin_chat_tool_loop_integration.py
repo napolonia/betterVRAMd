@@ -5,13 +5,14 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import sys
+import zipfile
+from io import BytesIO
 import time
 from types import SimpleNamespace
 import urllib.request
 
 import pytest
 
-from scripts.install_mock_test_tool import build_package
 from vramd.api.server import BetterVRAMdAPI
 from vramd.db import ConversationDatabase
 from vramd.db.attachments import AttachmentStore
@@ -31,6 +32,15 @@ from vramd.plugins.tool_availability import (
     ToolAvailabilityStore,
 )
 from vramd.plugins.linux_sandbox import probe_linux_sandbox
+
+
+def build_package() -> bytes:
+    fixture = Path(__file__).parent / "fixtures" / "mock_test_tool"
+    output = BytesIO()
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name in ("manifest.json", "plugin.py"):
+            archive.writestr(name, (fixture / name).read_bytes())
+    return output.getvalue()
 
 
 class DeterministicFakeModelManager:
