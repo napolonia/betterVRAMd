@@ -1713,6 +1713,19 @@ The API queue worker now registers each native Worker turn before run_model_turn
 
 ---
 
+## Consolidated slice reconciliation — 2026-12-18
+
+The numbered slice documents were reviewed against this master design, the Worker architecture addendum, and Section E live results. The master checklist above is the current status authority. Key corrections from the review:
+
+- Slices 01–25 establish the package, registry, plugin runtime, Linux sandbox, Integration configuration/credential contracts, and bounded action invocation. Their implementation decisions and qualifications are reflected in the foundation and security sections above. The real delegated-cgroup v2 WSL acceptance gap remains open.
+- Slices 26–39 implement action authorization, scoped approvals, global/chat availability, durable Tool events, structured model calls, trusted dispatch, and the initial application-owned model/Tool loop. Slice 39's mock-model/runtime acceptance was user-validated; later Worker-owned architecture supersedes the earlier API-owned continuation implementation for persistent real-model chats.
+- Slices 40–49 implement the Toolbox and chat UX: Manage, Settings, per-chat selection, Tool activity/approval, remembered-approval review/revocation, and picker behavior. Slice 42's earlier pending-validation label is superseded by later user validation. Slice 47's plugin SIGKILL investigation was explicitly parked and is not a closeout blocker.
+- Slices 50–64 correct first-turn New Chat dispatch, Demo-model HTTP integration, Tool activity, approval continuation, and one-assistant-turn persistence. The Demo model remains a deterministic no-GPU test path. The dedicated Mock-test page and direct invocation bypass from Slices 45–46 were retired in Slice 102; only the test fixture remains.
+- Slices 65–99 are consolidated in the P6 architecture addendum. Worker-owned logical turns, native Tool-result handoff, client approval relay, Scheduler dispatch/completion, Sleep/Wake ownership, failure cleanup, and live Tool activity are implemented and user-validated. Section E's revised Phases 0–10 are complete; the real native Worker path is accepted for the tested models/scenarios. The optional combined automated native Worker-to-Toolbox regression is not a live-acceptance prerequisite.
+- Slices 100–102 complete the global Auto-start preference, manager-owned startup orchestration, and retirement of the Mock-test product surface. Auto-start was user-verified in WSL; focused Mock-test retirement/integration checks passed.
+
+The slice files remain temporarily available as detailed audit records while their cross-references are removed. They must not be deleted until the remaining documents no longer depend on them and any unique evidence has been retained here or in the relevant acceptance/architecture record.
+
 ## Post-acceptance Toolbox improvements backlog
 
 The live-model native Tool-call acceptance campaign is complete. The following items were identified during actual application use and are follow-up product/UI work, not missing acceptance coverage. Implement them one at a time, keeping this section as the scope checklist.
@@ -1744,14 +1757,14 @@ The live-model native Tool-call acceptance campaign is complete. The following i
 - Preserved existing package installation, update, uninstall confirmation, configuration persistence, and runtime API behavior.
 
 ### 3. Toolbox → Settings: global settings and visual refresh
-**Status: implementation committed; focused automated validation passed; browser appearance confirmation pending.**
+**Status: implementation committed, focused automated validation passed, and the user confirmed the Settings fields render correctly in the browser.**
 - Redesigned the page around collapsed-by-default per-Tool settings sections, matching the existing palette and compact list treatment.
 - Added a persistent global Auto-start master switch, disabled by default, stored in the existing application-owned Tool availability SQLite database.
 - Added `GET/POST /v1/plugins/settings` for the master preference. The API accepts only a strict boolean.
 - Each Tool section exposes its existing global availability switch and its independent Auto-start preference. Per-component preferences remain in the host-managed plugin configuration under `bettervramd_auto_start_tools`.
 - Availability, per-Tool Auto-start preference, global Auto-start master, and runtime state remain separate. This slice stores settings only; it does not start or stop plugins.
 - Focused validation passed: `node --test tests/test_toolbox_navigation.js` (**16/16**), `tests/test_plugin_tool_availability.py` (**17 passed**), and `tests/test_api_server.py -k "toolbox_auto_start_settings_api"` (**1 passed, 206 deselected**). `node --check vramd/web/app.js` also completed without errors.
-- The user has confirmed the Manage redesign in the browser. Settings browser appearance/persistence confirmation is not yet recorded.
+- The user confirmed the Manage redesign and the Tool-declared Settings fields in the browser.
 
 ### 4. Application startup behavior
 **Status: implemented and user-verified in WSL; focused manager-owned startup tests passed (2/2).**
@@ -1772,7 +1785,7 @@ The live-model native Tool-call acceptance campaign is complete. The following i
 - User validation passed: fake-model/runtime integration **11/11**, Toolbox navigation and cleanup regressions **19/19**, frontend syntax check passed, and focused API lifecycle/availability tests **4 passed**.
 
 ### Implementation order
-Work one item at a time. Item 1 (Chat Tool selector toggles) and item 2 (Toolbox → Manage) are complete and user-verified. Item 3 (Toolbox → Settings) is implemented and its focused automated validation has passed; browser confirmation of the visual work remains unrecorded. Item 4 (application startup orchestration) is implemented and user-verified in WSL, including master-off, Tool Auto-start-off, and successful automatic startup. Item 5 (Mock-test fixture cleanup) is implemented in Slice 102 and user-validated; complete.
+Work one item at a time. Item 1 (Chat Tool selector toggles) and item 2 (Toolbox → Manage) are complete and user-verified. Item 3 (Toolbox → Settings) is implemented, focused automated validation passed, and the user confirmed the rendered settings fields in the browser. Item 4 (application startup orchestration) is implemented and user-verified in WSL, including master-off, Tool Auto-start-off, and successful automatic startup. Item 5 (Mock-test fixture cleanup) is implemented in Slice 102 and user-validated; complete.
 
 
 ## Automated plugin settings fixture — 2026-12-18
