@@ -3218,7 +3218,7 @@
           if (channel === "progress") {
             const stage = typeof token?.stage === "string" ? token.stage : "";
             const message = typeof token?.message === "string" ? token.message : "";
-            request.progressStage = stage;
+          request.progressStage = stage;
             const status = ["generating", "cleaning_up", "sleeping"].includes(stage)
               ? "running" : "preparing";
             if (request.status !== "cancelling") {
