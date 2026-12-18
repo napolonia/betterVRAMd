@@ -1754,10 +1754,13 @@ class VRAMdManager:
                     self.lifecycle.active_model != request.model_name
                     or not backend_ready
                 ):
-                    if (
-                        self.lifecycle.get_model_state(request.model_name)
-                        == "cleanup_required"
-                    ):
+                    retained_state = self.lifecycle.get_model_state(request.model_name)
+                    if retained_state == "cleanup_required":
+                        logger.warning(
+                            "Inference preparation is unloading %s because its lifecycle "
+                            "state is cleanup_required",
+                            request.model_name,
+                        )
                         self.lifecycle.unload_model(request.model_name)
 
                     report_progress(
