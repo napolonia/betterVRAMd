@@ -458,7 +458,53 @@ The Architecture document owns the full data-boundary and secret-handling requir
 
 ## 8. API and frontend contracts
 
-> [Placeholder.]
+### API ownership
+
+The Toolbox HTTP API is implemented in `vramd/api/server.py` and is exposed by the existing application API server. It delegates to the plugin domain services and conversation database; it does not duplicate package validation, runtime supervision, authorization, or persistence logic in route handlers.
+
+The primary plugin/Tool endpoints are:
+
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/v1/plugins` | Discover registered packages and report orphan directories separately. |
+| GET | `/v1/plugins/{plugin_id}` | Read one registered package's manifest and discovery state. |
+| POST | `/v1/plugins/install` | Install a validated local `.bvrplugin` upload. |
+| PUT | `/v1/plugins/{plugin_id}/package` | Update a package under the runtime mutation guard. |
+| DELETE | `/v1/plugins/{plugin_id}` | Uninstall with retain/delete data policy. |
+| GET | `/v1/plugins/runtime` | Read the package runtime snapshot. |
+| GET | `/v1/plugins/{plugin_id}/runtime` | Read one package runtime state. |
+| POST | `/v1/plugins/{plugin_id}/start` | Start the package runtime. |
+| POST | `/v1/plugins/{plugin_id}/stop` | Stop the package runtime. |
+| GET / PUT | `/v1/plugins/{plugin_id}/config` | Read or replace the full non-secret plugin configuration object. |
+| GET | `/v1/plugins/settings` | Read the global Toolbox Auto-start master preference. |
+| POST | `/v1/plugins/settings` | Update the strict boolean global Auto-start master. |
+| GET | `/v1/plugins/tools` | Read the live installed Tool inventory; optional `conversation_id` returns chat-specific state. |
+| POST | `/v1/plugins/tools/availability` | Update either global Tool availability or one chat's activation. |
+| GET | `/v1/plugins/approvals` | List remembered approvals for an existing chat scope. |
+| POST | `/v1/plugins/approvals/resolve` | Resolve the exact pending Tool event/request with allow-once, remember, or deny. |
+| POST | `/v1/plugins/approvals/revoke` | Revoke a remembered grant by exact action and scope identity. |
+
+Legacy approval helper routes `/v1/plugins/approvals/approve-once` and `/v1/plugins/approvals/remember` remain in the API implementation; the live chat approval relay uses the exact event-correlated `/resolve` path. Approval review currently accepts chat scope only.
+
+Route handlers validate method-specific payload shape and strict types, delegate to the corresponding service, and translate known domain errors into stable HTTP status/error responses. Unexpected failures are logged and returned as safe operation errors. Client-provided plugin/action identities never replace the trusted installed manifest or request catalogue.
+
+### Frontend page and navigation contract
+
+`vramd/web/index.html` provides the Toolbox navigation entry and the Manage/Settings page shells. `vramd/web/app.js` owns page activation, history/title/active navigation state, data refresh, and user interactions. The Toolbox navigation exposes Manage and Settings and defaults to Manage. The former Mock-test product surface and its direct invocation path have been removed.
+
+The frontend uses the same API contracts for both Toolbox management and chat Tool use. It does not import plugin modules, execute plugin code, parse model output into Tool calls, or independently authorize actions. It renders application-provided inventory, runtime, availability, approval, and event state.
+
+### Chat transport and event contract
+
+The chat submission/streaming path carries model output and application Tool activity through the existing API/Worker transport. Structured Tool calls are normalized by the inference adapter and resolved against the private request catalogue on the application side. The frontend receives activity/approval state for display; user approval decisions are sent back with the exact request and Tool event identities.
+
+For native Worker turns, approval resolution is relayed to the existing live Worker turn through `LiveWorkerTurnRegistry`. It is not submitted as a new inference request and does not create a second client-side Tool loop. The Worker owns continuation; the API transports the event and decision.
+
+### Frontend regression coverage
+
+`tests/test_toolbox_navigation.js` checks the Toolbox page shells, navigation/default destination, global settings group exposure, Manage/Settings rendering contracts, removal of the Mock-test page, and the live chat selector/Configure/activity contracts. Additional chat interaction tests cover popover focus/dismissal, approval UI, streamed Tool outcomes, and native Worker-turn behavior.
+
+API and frontend tests are not interchangeable: source/DOM contract tests do not prove package runtime enforcement or live native model compatibility. Those require the focused backend/runtime tests and the user-validated end-to-end scenarios recorded in Section 9.
 
 ## 9. Tests and acceptance evidence
 
