@@ -32,7 +32,7 @@ The user ran the focused startup tests after the manager-lifecycle correction: *
 ## Test command
 
 ```bash
-.venv/bin/python -m pytest tests/test_api_server.py -k "application_startup_auto" -q
+.venv/bin/python -m pytest tests/test_api_server.py -k "application_startup_auto or manager_owned_startup" -q
 ```
 
 ## Exit criteria
@@ -42,7 +42,7 @@ The user ran the focused startup tests after the manager-lifecycle correction: *
 - [x] Each plugin runtime is started at most once per application startup.
 - [x] Startup failures are isolated per plugin.
 - [x] Manual Start/Stop API and UI paths are unchanged.
-- [x] User runs focused API tests (1 passed, 208 deselected).
+- [x] User runs focused API tests (2 passed, 208 deselected).
 - [x] User confirms expected startup behavior in the application.
 
 ## Notes
@@ -54,7 +54,7 @@ This slice does not change Tool availability, chat activation, dependency semant
 
 - User confirmed `plugin_runtime_enabled = true`, but Auto-start did not start the configured plugin and no startup messages were visible in the terminal.
 - Added INFO-level checkpoints for the global master switch, runtime availability, installed-plugin discovery count/root, eligible Tool components, enabled per-Tool preferences, already-active skips, successful starts, and final counts. Runtime unavailability now includes its reported reason.
-- This makes every intentional skip observable in the application log. User validation is pending after pulling commit `77d0ae646334bd5312fc070fbcad02df8ae4fecf` and restarting the API.
+- This makes every intentional skip observable in the application log. The user later confirmed the startup diagnostics in WSL on 2026-12-18. Manager lifecycle ownership was subsequently corrected and verified; see the final user verification above.
 
 
 ### Follow-up: expose plugin runtime settings in Advanced Configuration
