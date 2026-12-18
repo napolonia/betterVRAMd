@@ -1725,7 +1725,7 @@ The numbered slice documents were reviewed against this master design, the Worke
 - Slices 65–99 are consolidated in the P6 architecture addendum. Worker-owned logical turns, native Tool-result handoff, client approval relay, Scheduler dispatch/completion, Sleep/Wake ownership, failure cleanup, and live Tool activity are implemented and user-validated. Section E's revised Phases 0–10 are complete; the real native Worker path is accepted for the tested models/scenarios. The optional combined automated native Worker-to-Toolbox regression is not a live-acceptance prerequisite.
 - Slices 100–102 complete the global Auto-start preference, manager-owned startup orchestration, and retirement of the Mock-test product surface. Auto-start was user-verified in WSL; focused Mock-test retirement/integration checks passed.
 
-The slice files remain temporarily available as detailed audit records while their cross-references are removed. They must not be deleted until the remaining documents no longer depend on them and any unique evidence has been retained here or in the relevant acceptance/architecture record.
+The 109 numbered slice files remain temporarily available as detailed audit records. The master design still contains 56 slice-file references and the architecture addendum contains 18; deleting them now would leave broken references. Some also retain detail needed by open Integration/sandbox work (notably Slices 13–23) or the explicitly parked SIGKILL investigation (Slice 47). Remove or replace those references and preserve any still-needed contract/evidence before deleting only the superseded records.
 
 ## Post-acceptance Toolbox improvements backlog
 
