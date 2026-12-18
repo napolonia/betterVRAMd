@@ -407,106 +407,72 @@ A model may use only the Tools that are installed, globally available/enabled, d
 This is the working checklist for the major P6 tasks. Check items off when the work is actually complete. These groups are organisational guides, not strict milestone gates; tasks may be reordered, combined, partially completed, or deferred as the project evolves. Keep individual implementation subtasks in focused plans when needed rather than turning this list into a giant ticket backlog.
 
 ### Design closure
-- [x] Resolve Integration selection when multiple compatible instances exist. Slice 13 defines global defaults, chat overrides, automatic selection for one candidate, and explicit selection for multiple candidates. Other design-closure questions remain open.
-- [x] Define the complete plugin package/manifest contract. (Manifest v1 validation is complete in Slice 01; the ZIP-based `.bvrplugin` container, root-manifest rule, archive/path safety policy, resource limits, deterministic inventory, and package integrity inspection are complete in Slice 02. Installation remains a separate task.)
-- [x] Define action argument validation, result/error contract, and execution limits. Slice 25 establishes the manifest schema, fixed `tools/call` contract, bounded payloads, timeout behavior, and safe result/error handling.
-- [ ] Consolidate the permission and sandbox rules into an implementable policy.
-- [ ] Define acceptance scenarios for the complete user-to-Tool-to-conversation flow.
-- [x] Record the WebUI Toolbox information architecture and interaction decisions. The active Toolbox pages are Manage and Settings; the former Mock-test page was retired in Slice 102. Chat Tools/Configure behavior; startup initialization/readiness; popover focus behavior; and `--debug` diagnostics are recorded in “Cross-layer Tool integration design”.
-- [x] Approve the current cross-layer model/inference, shared orchestration, WebUI, CLI, and acceptance-test architecture baseline for sliced implementation. CLI interaction details and final visual layouts are explicitly deferred; backend/model protocol validation remains a gate for the relevant inference slice.
-- [x] Approve the current P6 architecture baseline for sliced implementation. Remaining permission/sandbox consolidation, acceptance coverage, backend protocol validation, CLI details, and visual layouts remain explicit work items rather than reasons to restart the overall design.
+- [x] Define the plugin package/manifest contract, action schema, result/error boundary, and execution bounds (Slices 01–02, 25).
+- [x] Define the component/dependency model and Integration instance-selection rules (Slices 12–19).
+- [x] Consolidate the permission and Linux sandbox rules into an implementable policy (Slices 20–24). Persistent global/per-plugin policy settings and Windows enforcement remain open implementation work.
+- [x] Define acceptance scenarios for the user-to-Tool-to-conversation flow (cross-layer design and Section E Phases 0–10).
+- [x] Record and approve the cross-layer architecture and Toolbox information architecture. The live native Worker architecture is now implemented; see the P6 architecture addendum.
 
 ### Plugin foundation
-- [x] Define and implement the plugin package format, manifest validation, safe inspection, and local installation. Manifest v1, non-extracting `.bvrplugin` inspection, and staged installation into the managed plugin directory are complete in Slices 01–03.
-- [x] Implement the installed-plugin registry and transactional install-and-register operation. Slice 04 adds strict atomic registry persistence, registered/broken/orphan discovery, rollback-safe installation plus registration, and minimal API listing/lookup/install endpoints. User validation: 94 core tests passed and 3 focused API tests passed. The old descriptor catalog was removed; Toolbox UI remains deferred.
-- [x] Implement safe package uninstallation. Slice 05 adds a quarantine-based uninstall transaction, shared install/uninstall lock, safe rollback on registry failure, explicit cleanup-pending/recovery states, quarantine discovery, and `DELETE /v1/plugins/{plugin_id}`. User validation: 106 focused foundation/service tests and 4 focused plugin API tests passed.
-- [x] Implement ordinary per-plugin configuration storage. Slice 06 adds isolated JSON files outside the package/registry, strict bounded JSON validation, atomic writes, private permissions, safe path checks, and `GET`/`PUT /v1/plugins/{plugin_id}/config`. Configuration is retained when a plugin is uninstalled; this is ordinary non-secret configuration only, not credential storage. User validation: 16 configuration-store tests and 6 focused plugin API tests passed.
-- [x] Implement plugin configuration storage, safe package removal, and explicit retained-data choices. Slices 05, 06, and 08 cover package uninstall, ordinary configuration persistence, and post-uninstall retain/delete behavior respectively. Plugin package updates are complete in Slice 09 and preserve configuration/credentials; configuration schema/migration remains outstanding.
-- [x] Implement the Linux plugin process boundary and application-owned lifecycle management. Slices 21–24 define the process contract, sandbox enforcement path, supervised host, and application runtime/API integration; Windows sandboxing remains future platform work.
-- [x] Implement bounded plugin action invocation, argument/result validation, and execution limits. Slice 25 is implemented and user-validated: **98 passed in 0.94s**.
-- [ ] Complete component discovery, dependency resolution, and shared Integration lifecycle. Slices 11–12 provide the plugin host lifecycle contract and component dependency resolver; Slice 13 adds Integration instance selection and active-use tracking; Slice 14 adds persistent instance configuration and global/chat selection storage. Production process launch, sandbox enforcement, and actual connection lifecycle remain outstanding.
-- [ ] Implement the common betterVRAMd plugin contract for first-party and third-party plugins.
+- [x] Manifest, safe package inspection, local install, registry/discovery, transactional registration, safe update/uninstall, and retained-data choices (Slices 01–09).
+- [x] Plugin process protocol, host lifecycle, component discovery/dependency resolution, Integration instance/configuration schemas, schema migration, credential binding, and private credential delivery (Slices 10–19).
+- [x] Linux plugin process isolation, sandbox launcher, and application runtime integration (Slices 20–24). Real delegated-cgroup v2 enforcement on WSL remains unverified; Windows sandboxing is future platform work.
+- [x] Common betterVRAMd plugin runtime contract for installed first-party/third-party packages: manifest, JSON-RPC lifecycle, declared actions, trusted invocation, and isolated process boundary (Slices 01, 10–12, 21–25). MCP is an adapter capability, not a requirement imposed on plugins.
+- [x] Bounded action invocation, argument/result validation, and safe failure handling (Slice 25).
 
 ### Integrations and MCP
-- [ ] Complete the Integration abstraction and configuration/instance management. Slices 13–14 define non-secret instance identity, deterministic selection, shared-use tracking, persistence, and global/chat selection storage. Slice 15 defines Draft 2020-12 Integration configuration schemas and a reusable value validator (49 focused tests passed). Slice 16 applies schemas to persisted instances and explicit defaults, while preserving invalid stored configurations on schema drift. Slice 17 now tracks schema fingerprints and provides explicit migration without automatic rewriting; user validation passed: 55 focused tests. Per-chat configuration-value overlays, credential delivery into plugin processes, and connection adapters remain outstanding.
+- [ ] Complete Integration connection lifecycle and configuration overlays. Instance identity, dependency selection, persistence, schemas, explicit migration, credential binding, and private credential delivery are implemented (Slices 13–19). Chat-specific configuration-value overlays and actual connection adapters remain open.
 - [ ] Implement the native MCP backend adapter and server connection infrastructure.
 - [ ] Map MCP capabilities into betterVRAMd Integration and Tool definitions.
-- [ ] Implement direct HTTP/API and built-in Integration paths as needed by initial Tools.
+- [ ] Implement direct HTTP/API and built-in Integration paths required by initial Tools.
 - [ ] Add Toolbox UI for MCP server configuration/management when appropriate.
 
 ### Security and permissions
-- [ ] Implement application-controlled plugin isolation and sandbox enforcement.
-- [ ] Implement global sandbox defaults and per-plugin overrides.
-- [ ] Implement resource-scope enforcement independently from action permissions.
-- [ ] Implement action-level permission declarations, approval prompts, and scoped remembered approvals.
-- [x] Implement secure cross-platform credential storage with no plaintext fallback. Slice 07 implements the platform-independent service, Windows Credential Manager adapter, and Linux Secret Service adapter; fake-backend validation passed 17 tests. Native-store integration remains host-dependent.
-- [ ] Implement component shutdown, operation cancellation, and Force Quit safeguards.
+- [x] Implement Linux application-controlled plugin isolation and OS sandbox enforcement (Slices 22–24). Delegated cgroup v2 resource enforcement still needs a real WSL acceptance run; Windows enforcement remains future platform work.
+- [ ] Persist and expose global sandbox defaults and per-plugin overrides. The policy model/resolution and launcher handoff exist (Slice 20), but persistence and user-facing controls remain open.
+- [x] Enforce resource scopes independently from action approvals on Linux through the sandbox policy, Landlock, seccomp, and filesystem/network/process restrictions (Slices 20–24). Cgroup memory/process limits and Windows coverage remain qualified gaps.
+- [x] Implement action-level permission declarations, approval prompts, and chat-scoped remembered approvals/revocation (Slices 01, 26, 35–37, 48, 60, 74, 77C).
+- [x] Implement the secure credential abstraction and private delivery to the owning plugin process (Slices 07, 18–19). Native Windows/Linux secure-store integration remains host-dependent.
+- [ ] Complete component shutdown safeguards plus graceful operation cancellation and Force Quit. Process shutdown escalation exists; user-facing per-operation cancellation/Force Quit and dependent-component force-shutdown behavior remain open.
 
 ### Initial Tools and chat flow
-- [ ] Implement the initial web-search Tool and its Integration.
-- [ ] Implement workspace-restricted read-only file access.
-- [ ] Implement global Tool availability and per-chat activation through the chat Tools controls.
-- [ ] Implement model-driven Tool invocation through the shared invocation path. Slice 30 implements structured model Tool-call transport; subsequent orchestration must route calls through the existing trusted dispatch path.
-- [ ] Implement approval handling and enforcement before protected actions execute.
-- [ ] Display Tool activity and expandable raw results as first-class conversation events.
-- [x] Persist Tool events and handle restart/interruption without automatic re-execution. Slice 28 adds bounded lifecycle persistence and startup interruption recovery; Slice 29 wires event creation and lifecycle updates around trusted action dispatch; model-driven orchestration remains outstanding.
+- [ ] Implement the initial Web Search Tool and its Integration.
+- [ ] Implement workspace-restricted read-only Files access.
+- [x] Implement global Tool availability and per-chat activation (Slices 27, 42, 44).
+- [x] Implement model-driven Tool invocation through the trusted shared path (Slices 30–39 and native Worker Slices 71–78C).
+- [x] Implement approval enforcement, Allow/Deny delivery, and scoped remembered approvals (Slices 26, 35–37, 48, 60, 74, 77C).
+- [x] Display live and historical Tool activity with expandable arguments/results and terminal status (Slices 37, 57, 99).
+- [x] Persist Tool events and recover pending/running events as interrupted without automatic re-execution (Slices 28–29 and native Worker event/history work).
+- [ ] Complete full CLI Tool activity/approval interaction parity. CLI submission and streaming through Manager are verified (Slices 96–97); Section E Phase 8 verified lifecycle parity, not a complete interactive CLI Tool approval experience.
 
 ### Toolbox and user experience
-- [ ] Implement plugin discovery, installation, and management in Toolbox.
-- [ ] Implement global Tool and Integration configuration.
-- [ ] Make component dependencies, readiness, and effective permissions understandable.
-- [ ] Implement review and revocation of remembered approvals.
-- [ ] Add clear handling for unavailable dependencies, failed operations, and forced shutdown.
+- [x] Implement plugin discovery, package installation/update/removal, runtime status, and Start/Stop in Toolbox Manage (Slices 40–43).
+- [x] Implement global Tool availability and per-Tool configuration/Auto-start preferences in Settings (Slices 44, 100–101). Integration instance/connection configuration UI remains open.
+- [ ] Make component dependencies, readiness, and effective sandbox permissions fully understandable in Manage/Settings. Runtime readiness and dependency states exist; the requested simple-list row with collapsible Advanced component/plugin details still needs final implementation/browser validation.
+- [x] Implement review and revocation of remembered chat-scoped approvals (Slice 48).
+- [ ] Complete user-facing handling for unavailable dependencies, failed operations, component force shutdown, and operation cancellation.
 
-
-
-### Model/Tool integration and residency acceptance tests
-
-Testing must distinguish the Tool implementation from the integration between inference and Tools. A passing mock Tool test does not prove that a model can call it, and a passing model-protocol test does not prove that the Tool runtime works.
-
-**A. Mock Tool tests (Tool in isolation, no model required)**
-
-- Invoke the mock Echo Tool directly through the trusted Tool invocation path and verify argument validation, execution, result shape, and event lifecycle.
-- Include deterministic success and controlled-failure actions.
-- Exercise authorization, approval, denial, timeout, cancellation, output limits, and safe error reporting as applicable.
-- Verify that the Tool can be tested independently of any inference backend.
-
-**B. Mock model + mock Tool integration tests**
-
-- Use a deterministic fake inference backend/model that receives the request and available Tool definitions and emits structured Tool calls through the same internal contract as real inference adapters.
-- Verify the full sequence: model Tool call → application validation/authorization → mock Tool execution → correctly correlated Tool result → model follow-up request → final answer.
-- Cover multiple Tool calls/rounds, malformed calls, unknown Tool names, Tool failures, approval pause and continuation, cancellation, request ownership, and loop/resource limits.
-- Verify that ordinary text or JSON-looking/fenced text is not treated as an executable structured Tool call.
-- Verify that the same application-owned orchestration is used regardless of whether the request originates in WebUI or CLI.
-
-**C. Inference protocol compatibility tests**
-
-- Test each supported inference adapter's translation between the internal structured Tool-call representation and the model/backend's actual native protocol.
-- Verify genuine structured calls, argument extraction, call IDs, Tool-result messages, continuation, and final-answer handling.
-- Verify unsupported model protocols fail clearly and safely rather than relying on improvised text parsing or injecting unsupported Tool schemas into prompts.
-
-**D. Model residency coordination tests**
-
-- **Non-VRAM mock Echo:** execute the Tool while the model is awake; assert that no Sleep or Wake operation is requested and that the model continues with the Tool result.
-- **VRAM-requiring mock Tool:** assert the sequence Sleep model → grant Tool resource access/execute → release Tool resources → Wake model → continue inference with the Tool result.
-- Verify that a Tool which does not request VRAM leaves model residency unchanged.
-- Verify failed resource acquisition does not run the Tool and does not leave the model asleep.
-- Verify Tool failure, cancellation, and shutdown release resources and leave model residency in a safe, accurately reported state.
-- Verify the application enforces the one-model-awake rule and that plugins cannot directly bypass residency coordination.
-
-These test groups must be reported separately so failures identify whether the problem is in the Tool itself, model/Tool orchestration, a model-specific inference adapter, or the resource/residency coordinator.
+### Model/Tool integration and residency acceptance
+- [x] Mock Tool runtime tests cover deterministic Echo success, controlled failure, protocol, lifecycle, and sandboxed execution. The dedicated Mock-test product page was intentionally retired in Slice 102; the fixture remains test-only.
+- [x] Deterministic fake-model + mock-runtime HTTP integration covers structured calls, execution, result handoff, follow-up answer, first-turn New Chat, and persisted conversation contract (Slices 39, 50–56, 102).
+- [x] Focused tests cover native Worker IPC, Toolbox dispatch/approval handoff, Scheduler ownership, event correlation, and client transport (Slices 68–99). A single combined automated native Worker-to-Toolbox-to-Worker regression remains optional follow-up, not a live-acceptance blocker.
+- [x] Live native model acceptance passed for the tested llama.cpp/Qwen3-VL path, including approval/denial, failure, repeated calls, multi-call turns, history restoration, and queue/Sleep ordering. Qwen Coder native Tool-call compatibility remains model-specific/open.
+- [x] Non-VRAM Echo Tool behavior leaves the model Worker active during execution/approval and returns the result to the same Worker turn; Scheduler then applies the Sleep decision.
+- [ ] Implement application-managed resource coordination for VRAM-intensive Tools (Sleep → resource grant/Tool execution/release → Wake). Such Tools remain unsupported until this exists.
 
 ### Verification and closeout
-- [ ] Verify installation, update, removal, and configuration-retention flows.
-- [ ] Verify plugin isolation, sandbox boundaries, and permission enforcement.
+- [x] Verify package install, update, removal, and configuration/credential retention behavior through focused tests and user validation (Slices 03–09 and Toolbox Manage).
+- [ ] Complete sandbox acceptance across delegated cgroup v2 on WSL and supported Windows environments. Bubblewrap/Landlock/seccomp real WSL acceptance passed; delegated cgroup enforcement was fixture-tested but not exercised against a real delegated WSL subtree.
 - [ ] Verify MCP-backed and non-MCP-backed Integrations through the same Tool interface.
-- [ ] Verify web search and read-only file access end to end in a chat.
-- [ ] Verify Tool event persistence, restart behavior, cancellation, and no unintended re-execution.
-- [ ] Test the mock Tool independently of inference, including success, controlled failure, authorization, limits, and lifecycle.
-- [ ] Test the mock model + mock Tool integration through structured call, execution, result return, and final model answer.
-- [ ] Test supported inference adapters against their native structured Tool-call protocols.
-- [ ] Verify non-VRAM Tools leave the model awake, while VRAM-requiring Tools use application-managed Sleep → execute → Wake coordination.
-- [ ] Review documentation and reconcile/remove temporary P6 design notes when the design and implementation are settled.
+- [ ] Verify Web Search and workspace-restricted read-only Files end to end in chat.
+- [x] Verify Tool event persistence, restart interruption, history restoration, and no automatic replay (Slices 28–29, 99, Section E).
+- [ ] Complete operation-cancellation and Force Quit acceptance.
+- [x] Verify deterministic mock Tool and fake-model + runtime integration paths (Slices 39, 50–56, 102).
+- [x] Verify the supported llama.cpp structured Tool-call adapter and native Worker path with live model scenarios. Model-specific Qwen Coder behavior is retained as a compatibility caveat.
+- [x] Verify non-VRAM Tools preserve model residency and Scheduler controls post-turn Sleep.
+- [ ] Verify VRAM-intensive Tool resource coordination.
+- [ ] Complete the requested Manage simple-list/Advanced component-list presentation and browser validation.
+- [ ] Reconcile the remaining P6 documentation and remove temporary slice records only after their unique evidence has been transferred.
 
 ## Open design topics
 
