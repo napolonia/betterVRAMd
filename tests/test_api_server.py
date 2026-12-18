@@ -4699,7 +4699,7 @@ def test_application_startup_autostarts_each_eligible_plugin_once_and_continues_
     api.plugin_config_store = ConfigStore()
     api.plugin_runtime_service = runtime
 
-    api._start_auto_start_plugins()
+    api.start_auto_start_tools()
 
     assert runtime.started == ["first.plugin", "failing.plugin", "last.plugin"]
 
@@ -4716,4 +4716,4 @@ def test_application_startup_skips_plugins_when_global_autostart_is_disabled(api
 
     monkeypatch.setattr("vramd.api.server.discover_installed_plugins", unexpected_discovery)
     api.plugin_tool_availability_store = SettingsStore()
-    api._start_auto_start_plugins()
+    api.start_auto_start_tools()
