@@ -146,7 +146,48 @@ Detailed lifecycle states, dependency resolution, and enforcement rules are defi
 
 ## 5. Settings page
 
-> [Placeholder: global settings, per-Tool settings sections, availability, auto-start, and defaults.]
+### Page structure
+
+Toolbox **Settings** presents global Toolbox behavior first, followed by a compact list of installed Tools. Each Tool has its own settings section, collapsed by default. Keep the existing betterVRAMd visual system and compact list treatment consistent with Manage.
+
+### Global Auto-start master
+
+- Provide one clearly labelled global **Auto-start** master switch.
+- It is disabled by default.
+- When disabled, application startup does not automatically start plugin runtimes for Tool Auto-start preferences.
+- When enabled, application startup may start a package runtime if at least one declared Tool in that package has its own Auto-start preference enabled.
+- The master switch is a saved preference for application startup. Changing it in the Settings page does not immediately start or stop a plugin.
+- Manual package Start/Stop in Manage remains independent of this setting.
+
+### Per-Tool settings sections
+
+Each Tool section exposes the settings relevant to that Tool, including:
+
+- **Global availability:** whether the Tool is enabled for potential use in chats. This is separate from selecting the Tool in an individual conversation.
+- **Auto-start:** whether this Tool makes its containing package eligible for automatic startup when the global master switch is enabled.
+- **Tool-declared configuration:** fields described by the Tool component's manifest `config_schema`, rendered from the declared schema rather than hardcoded per-Tool UI.
+
+Tool-declared fields should support the schema types and constraints the application accepts. The implementation has exercised toggle, text, enum-choice, and bounded-integer fields; future supported schema controls should follow the same schema-driven contract. Invalid values must be rejected by the application rather than silently coerced by the UI.
+
+Each Tool section is collapsed by default. Expanding one reveals that Tool's controls and declared settings without forcing every Tool's settings onto the page at once. Tools without a settings schema remain valid and should not display an empty or misleading settings form.
+
+### Independent settings and persistence
+
+The following values must remain visibly and behaviorally distinct:
+
+- Global Tool availability.
+- Per-Tool Auto-start preference.
+- Global Auto-start master.
+- Actual package runtime state.
+- Per-chat activation, which is controlled from the chat and is not edited here.
+
+Changing a setting updates its own persisted value only. In particular, changing availability or Auto-start preferences does not itself start or stop the package runtime. The global master and per-Tool Auto-start preferences are evaluated together by manager-owned application startup orchestration; multiple Auto-start Tools in one package still result in one package runtime start.
+
+Tool configuration fields are stored through the plugin configuration path and validated against the Tool's declared schema. Auto-start uses its reserved host-managed preference and must not overwrite unrelated plugin configuration. Integration instance configuration and credentials are separate concerns, not ordinary Tool settings; their full configuration UI remains part of the unfinished Integration experience.
+
+### Scope boundary
+
+Settings configures global Toolbox and Tool preferences. It does not replace Manage's package lifecycle actions, expose per-chat activation, grant action approvals, or provide unrestricted sandbox-policy editing. Lower-level plugin runtime settings exposed through **Application Settings → Advanced Configuration → Plugins** remain separate, as described in Section 2.
 
 ## 6. Startup and runtime feedback
 
