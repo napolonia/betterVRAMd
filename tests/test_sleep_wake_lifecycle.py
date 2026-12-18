@@ -211,6 +211,42 @@ def test_prepare_same_retained_cpu_only_model_reuses_worker_without_reload(contr
 
 
 
+def test_sleeping_worker_is_woken_before_backend_readiness_probe(controller):
+    configure_retained_wake_admission(controller)
+    worker = controller.worker
+    worker.config = SimpleNamespace(
+        gpu_offload="auto",
+        context_size=2048,
+        worker_max_parallel_requests=1,
+        threads=4,
+    )
+    worker._gpu_layers = 4
+    worker.is_running = True
+    worker.is_asleep = True
+    worker.is_quarantined = False
+    worker.process = object()
+    worker.backend = Mock()
+    worker.backend.is_ready.return_value = False
+    worker.wake_model.side_effect = lambda: setattr(worker, "is_asleep", False)
+    worker.stop = Mock()
+    controller._model_gpu_layers = {"example": 4}
+    controller._model_gpu_policy = {"example": "auto"}
+    controller._active_gpu_layers = 4
+    controller._active_gpu_policy = "auto"
+    controller._load_with_recovery = Mock()
+
+    backend = controller.prepare_model_for_inference(
+        "example", _budget(), gpu="auto"
+    )
+
+    assert backend is worker.backend
+    worker.backend.is_ready.assert_not_called()
+    worker.wake_model.assert_called_once_with()
+    worker.stop.assert_not_called()
+    controller._load_with_recovery.assert_not_called()
+    assert worker.is_asleep is False
+
+
 def test_gpu_retained_worker_keeps_gpu_placement_after_cpu_only_model_was_active(
     controller,
 ):
