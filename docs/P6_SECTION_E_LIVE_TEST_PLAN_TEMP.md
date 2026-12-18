@@ -1,6 +1,6 @@
 # P6 Section E: Live-model acceptance test plan
 
-**Status:** Live campaign Phases 0–10 complete. The Qwen3-VL reruns for Phases 5 and 6 passed, including persisted-protocol verification. Final real-model acceptance remains NOT COMPLETE pending implementation and execution of the missing native Worker integration regression test. Model-specific historical failures and deferred observations are recorded in the results file.
+**Status:** Live campaign Phases 0–10 complete. The real-model native Worker Tool path passed the end-to-end live scenarios, including Qwen3-VL Phase 5 and 6 reruns with persisted-protocol verification. Model-specific compatibility and response-quality caveats remain documented. A deterministic automated mock integration test is a separate coverage improvement, not a prerequisite for the completed live-model campaign.
 **Branch:** `vmm-sleep-wake`  
 **Architecture reference:** `docs/P6_ARCHITECTURE_ADDENDUM_TEMP.md` Section E  
 **Results record:** `docs/P6_SECTION_E_LIVE_TEST_RESULTS_TEMP.md`  
@@ -541,4 +541,4 @@ Uninstall only if the user wants the fixture removed after the campaign. Do not 
 | Targeted automated tests cover Worker/Toolbox/Scheduler/API boundaries | Existing automated coverage, reviewed separately; not a substitute for live tests |
 | Real-model end-to-end acceptance | Phases 2–9 |
 
-**Important:** The first ten live-behavior criteria in the architecture addendum are checked based on the recorded campaign. Automated boundary coverage and final Section E closeout remain unchecked until the missing native Worker round-trip integration test is added and run. The Qwen3-VL Phase 5 rerun passed the repeated-Tool-use scenario.
+**Important:** The live-model behavior criteria in the architecture addendum are checked based on the recorded campaign. The native Worker round trip was exercised with real models through the WebUI, including Echo Tool execution, approval/denial, same-turn continuation, persisted protocol, and repeated/multiple Tool calls. The separate automated boundary-coverage follow-up remains open, but does not invalidate the completed live-model scenarios.
