@@ -63,7 +63,45 @@ The existing application-wide **Settings → Advanced Configuration → Plugins*
 
 ## 3. Manage page
 
-> [Placeholder: simple-list presentation, package rows, collapsed Advanced component list, package Start/Stop, Update/Uninstall.]
+### Package list presentation
+
+Manage uses a compact **simple-list** layout with one top-level row/card for each installed plugin package. The layout reference is [`docs/simple-list.png`](../simple-list.png). The image communicates the list structure only: retain the existing betterVRAMd color scheme, typography, and established controls rather than copying the illustration's temporary Paint styling.
+
+Each package row presents the information and package-level actions together:
+
+- Package name, plugin identifier, and version.
+- Short package description.
+- Actual package runtime status.
+- **Start / Stop**, **Update**, and **Uninstall** actions.
+
+The list is package-oriented, not a permanently expanded inventory of every component. Avoid turning each Tool or Integration into a separate top-level card or duplicating package lifecycle actions on component rows.
+
+### Package-level Start and Stop
+
+- **Start** starts the plugin runtime for the package, including all runtime components belonging to that package.
+- **Stop** stops that package runtime and its runtime components as one package-level operation.
+- The displayed status reflects the actual runtime state; it must not be inferred from global Tool availability or Auto-start preferences.
+- Start/Stop is independent of each Tool's Auto-start preference. A manual Start remains available even when Auto-start is disabled, and changing an Auto-start preference does not itself start or stop a package.
+
+### Advanced component disclosure
+
+Each package row contains a collapsed-by-default **Advanced** disclosure. Expanding it reveals the components declared by that package, including each component's name and description. This is where component-specific details and preferences belong; the default list remains compact.
+
+- Show Tools and Integrations as independently identifiable components.
+- Each Tool component has its own **Auto-start** preference.
+- A Tool's Auto-start preference is persisted independently in the host-managed plugin configuration under the reserved `bettervramd_auto_start_tools` key. Updating it must preserve the plugin's other configuration fields.
+- The preference is per Tool component, not per package. A package runtime is started once at application startup if at least one of its declared Tool components is configured for Auto-start and the global Auto-start master is enabled.
+- Do not imply that a component's Auto-start setting controls global chat availability. Availability, Auto-start preference, and actual package runtime state are separate.
+
+### Update and uninstall
+
+**Update** and **Uninstall** remain package-level actions aligned with the package heading, not repeated inside the Advanced component list.
+
+Uninstall presents explicit data-retention choices: **Keep data**, **Delete data**, or **Cancel**. The user must be able to understand that retained configuration/credentials are distinct from removing the installed package. The underlying package validation, transactional update/uninstall, and retention behavior remain application-owned; the UI must not introduce a weaker lifecycle path.
+
+### Scope boundary
+
+Manage presents the installed package inventory and its lifecycle. It does not expose direct Tool invocation, a Mock-test page, or per-chat activation. Chat selection and action approval remain in the chat experience; global Tool settings are described in Section 5.
 
 ## 4. Component-level presentation
 
