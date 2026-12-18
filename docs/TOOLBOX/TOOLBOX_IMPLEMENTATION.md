@@ -146,7 +146,50 @@ Online catalogues/download distribution, publisher identity, package signing/pro
 
 ## 3. Manage implementation
 
-> [Placeholder: package list, component expansion, status, Start/Stop, Update/Uninstall.]
+### Frontend implementation
+
+The Manage page is rendered in `vramd/web/app.js` by the Toolbox Manage renderer and its package-operation handlers. The page uses one package card per registered plugin:
+
+- Manifest package name and description.
+- Plugin ID and installed version.
+- Runtime status from the runtime service.
+- Package-level Start/Stop, Update, and Uninstall controls.
+- A collapsed native `<details>` disclosure labelled **Advanced**, containing the manifest-declared component list.
+
+The Advanced list shows each component's name and description. Tool components receive an independent Auto-start switch; Integration components do not. The page does not create separate top-level component cards or component-level runtime Start/Stop controls.
+
+Broken registered packages can display their discovery error. Orphan directories are reported separately with a warning that they are not adopted or executed automatically. Runtime failure/cleanup details are surfaced on the relevant package row.
+
+### Data loading and runtime status
+
+`refreshToolboxManage()` loads the installed package inventory from `GET /v1/plugins` and package runtime snapshot from `GET /v1/plugins/runtime`. It then reads each package's host-managed configuration to obtain the reserved `bettervramd_auto_start_tools` preference map before rendering the list.
+
+The runtime state shown on the package row comes from the runtime snapshot, not from Tool availability or Auto-start preferences. The Start/Stop button is disabled when the runtime service is unavailable, the package is not in the valid installed state, cleanup is pending, or the runtime is already transitioning. The Update action is disabled during a transition or pending cleanup, but remains available while the package is running or stopped. The backend mutation guard performs the orderly stop before package replacement. Uninstall is disabled unless the runtime is stopped and cleanup is not pending.
+
+### Package actions
+
+- **Start / Stop:** `setToolboxPluginRuntime()` calls `POST /v1/plugins/{plugin_id}/start` or `POST /v1/plugins/{plugin_id}/stop`, then refreshes the Manage inventory/runtime state.
+- **Update:** the file picker accepts a local `.bvrplugin`; the selected file is read as Base64 and sent through `PUT /v1/plugins/{plugin_id}/package`. The backend performs the runtime mutation guard and package update transaction. The UI refreshes after success and reports failure without optimistically changing the package version.
+- **Uninstall:** the custom confirmation dialog offers **Keep data**, **Delete data**, and **Cancel**. The chosen policy is sent as `data_policy: "retain"` or `"delete"` to `DELETE /v1/plugins/{plugin_id}`. On success, Manage and the chat Tool selector are refreshed.
+- **Install:** the Add/Install form accepts a local `.bvrplugin`, reads it as Base64, and sends `POST /v1/plugins/install`. On success, Manage and the chat Tool selector are refreshed.
+
+The handlers show operation success/error notices and refresh the package inventory after runtime and package lifecycle actions. They do not execute plugin code directly.
+
+### Auto-start preference persistence
+
+The Advanced Tool switch updates only that Tool component's preference. The frontend first reads the existing plugin configuration, updates the reserved `bettervramd_auto_start_tools` object, and writes the full configuration through `PUT /v1/plugins/{plugin_id}/config`. This preserves unrelated plugin configuration fields. The preference is stored per Tool component, while the actual runtime remains package-level.
+
+### Focused UI coverage
+
+`tests/test_toolbox_navigation.js` includes source/contract tests for:
+
+- Toolbox navigation and Manage/Settings page shells, with Manage as the default destination.
+- The package-row layout and collapsed Advanced component list.
+- Package-level Start/Stop, Update, and Uninstall actions.
+- Independent per-Tool Auto-start controls.
+- Removal of the retired Mock-test page and direct-invocation surface.
+
+The Manage design and simple-list presentation were confirmed by the user in the browser. The design reference is `docs/simple-list.png`; it defines the list structure, while the implementation retains the existing betterVRAMd visual system.
 
 ## 4. Settings implementation
 
