@@ -50,3 +50,10 @@ Added manifest-driven settings coverage using the Mock-test plugin. The Mock-tes
 ## Follow-up validation correction — 2026-12-18
 
 The first local validation run exposed two stale assertions after the Tool settings schema became supported: the Toolbox copy assertion still expected the previous wording, and the config-schema test still asserted that Tools must reject `config_schema`. Updated the UI assertion to the current copy and replaced the obsolete rejection test with acceptance/preservation plus invalid-schema rejection coverage. User rerun pending.
+
+
+## Update lifecycle refinement — 2026-12-18
+
+The Toolbox Update action now requests an orderly runtime stop as part of the backend package-mutation guard. Shutdown and package replacement are serialized under the runtime service lock, preventing a concurrent start from racing between stop and update. If shutdown cannot reap the process, the update is rejected and package files remain untouched. Uninstall retains its existing explicit-stop requirement.
+
+Focused regression coverage verifies automatic shutdown for update mutations and preserves the default guard behavior for other package mutations. User validation pending.
