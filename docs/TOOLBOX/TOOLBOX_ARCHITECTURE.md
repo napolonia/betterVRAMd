@@ -1,6 +1,6 @@
 # Toolbox Architecture
 
-**Status:** Reconciled permanent architecture. The architecture addendum, P6 master design, implementation slices, and acceptance records have been consolidated section by section. The 97 superseded numbered slices have been retired; Slices 13–23 and 47 remain intentionally available for open Integration/sandbox work and the parked investigation.
+**Status:** Reconciled permanent architecture. The architecture addendum, P6 master design, all 109 numbered implementation slices, and acceptance records have been reconciled section by section. All numbered slice records have been retired; the permanent Toolbox documents are the source of truth.
 
 This is the single permanent architecture document for the Toolbox subsystem and its plugin/Tool execution architecture. It includes the Worker-owned model-turn boundary because that design is an integration contract of Toolbox, not a separate P6 architecture document. Toolbox remains application-owned and is not part of the model Worker.
 
@@ -572,7 +572,7 @@ Each installed plugin has at most one application-supervised process host. The h
 
 The process protocol is JSON-RPC 2.0 over bounded newline-delimited messages on dedicated standard-input and standard-output pipes. Standard output is protocol-only; standard error is kept separate for diagnostics. Requests and responses are correlated, payloads and outstanding work are bounded, and malformed frames, mismatched IDs, remote errors, process exit, or transport failure are surfaced as controlled runtime failures. The host does not accept arbitrary commands or method names from API callers: it invokes only actions declared by the currently installed manifest through the application-owned invocation path.
 
-The runtime service owns process supervision and shutdown. It permits one host per plugin, refreshes state after unexpected exit, and does not silently restart a failed plugin. Shutdown attempts graceful protocol shutdown, then termination, then forced process-tree cleanup. If the process cannot be confirmed exited, the service blocks restart and package mutation rather than assuming the process is gone. API shutdown closes request admission, drains in-flight requests, and then stops plugin hosts.
+The runtime service owns process supervision and shutdown. It permits one host per plugin, refreshes state after unexpected exit, and does not silently restart a failed plugin. The Bubblewrap launcher is started and supervised from the main application process, not from a WebSocket-bound thread; closing a WebSocket therefore does not terminate the launcher’s parent or implicitly own the sandbox process lifetime. Shutdown attempts graceful protocol shutdown, then termination, then forced process-tree cleanup. If the process cannot be confirmed exited, the service blocks restart and package mutation rather than assuming the process is gone. API shutdown closes request admission, drains in-flight requests, and then stops plugin hosts.
 
 ### Application-owned sandbox policy
 
@@ -1233,9 +1233,9 @@ These deferrals do not imply that the architecture has no future extension path;
 
 The permanent Toolbox Architecture, Design, and Implementation documents have been reconciled section by section. The Worker-owned model-turn material from the architecture addendum is preserved in this document, the user-facing decisions from the master P6 design are consolidated in Toolbox Design, and repository behavior/test evidence is consolidated in Toolbox Implementation.
 
-The 97 superseded numbered slice records have been retired and their former references redirected to the permanent documents. Twelve slice records remain intentionally: Slices 13–23 preserve detailed Integration configuration/credential and sandbox contracts needed by open work, and Slice 47 preserves the explicitly parked SIGKILL investigation. The temporary master design, architecture addendum, and Section E records remain as audit sources; they are not numbered implementation slices and were not part of this retirement.
+All 109 numbered implementation slices have been reconciled against the permanent Architecture, Design, and Implementation documents and retired. This includes the Integration configuration/credential contracts, sandbox policy and enforcement work, and the now-resolved WebSocket-parent/SIGKILL lifecycle investigation. The temporary P6 master design, architecture addendum, and Section E plan/results/trace records remain separate historical/audit documents; they are not numbered implementation slices.
 
-P6 foundation implementation and the tested native Worker acceptance campaign are substantially complete. The broader first-milestone capability scope remains open as listed above. Permanent documentation reconciliation and superseded-slice retirement are complete; the 12 retained records should be reconsidered only when their associated open work or parked investigation is resolved.
+P6 foundation implementation and the tested native Worker acceptance campaign are substantially complete. The broader first-milestone capability scope remains open as listed above. The permanent Toolbox documents are now the sole maintained source of truth for current architecture, design, implementation, acceptance evidence, and remaining work.
 
 ## 17. Related documents
 
