@@ -50,7 +50,85 @@ This section defines the product and subsystem boundary. Detailed package, execu
 
 ## 2. Terminology and domain model
 
-> [Placeholder: plugin packages, Tools, Integrations, components, actions, dependencies, instances, availability, and chat activation.]
+The terms in this section describe distinct domain objects and states. They must not be used interchangeably: in particular, a plugin is a package, a Tool or Integration is a component provided by that package, an action is an operation exposed by a Tool, and an Integration instance is a configured use of an Integration component.
+
+### Plugin package
+
+A **plugin** is an installable, versioned package managed by Toolbox. Its package metadata identifies the plugin and declares the components it provides. A package may provide Tools, Integrations, or both. The package is the unit of distribution and installation; it is not itself a Tool, Integration, or running process.
+
+The architecture must allow packages from trusted built-in sources and, in a future supported distribution model, third parties. That extensibility does not imply that arbitrary third-party packages are currently supported or trusted.
+
+### Component
+
+A **component** is an independently identifiable capability declared by a plugin package. The two component types are **Tool** and **Integration**. Components have their own identity, enablement, dependency requirements, readiness, and lifecycle state, even when they are distributed together in one package.
+
+A package's components must not be treated as one indivisible enablement or dependency unit. A component may have no dependencies or may depend on one or more other components, including components of the other type. The package declares these relationships; users do not manually construct the functional dependency graph.
+
+### Tool
+
+A **Tool** is a component that exposes executable capabilities to the application and, when eligible and selected, to a model during a conversation. A Tool is the model-facing capability boundary, not the package that contains it and not necessarily the process that executes it.
+
+A Tool defines one or more **actions**. The application exposes only the eligible Tool definitions in the trusted catalogue for a particular inference request. The model can request an action through the supported structured Tool-call protocol, but the request is untrusted and does not itself grant permission to execute it.
+
+### Action
+
+An **action** is a named operation exposed by a Tool. Each action has a defined input contract and result/error contract, with validation and applicable execution limits. Authorization and approval are evaluated at the action level, rather than assuming that enabling or selecting a Tool automatically authorizes everything it can do.
+
+A Tool may expose actions with materially different effects and risk. For example, a Files Tool could expose separate read, write, and delete actions, each subject to its own policy. The model-facing function name and arguments identify a requested operation; they are not executable authority and must be resolved against the trusted catalogue belonging to the current request.
+
+### Integration
+
+An **Integration** is a component that provides a connection to, or capability from, an external service or system. It may supply functionality used by a Tool, or depend on another component itself. The architecture must not impose a one-way rule that Integrations can only be dependencies of Tools.
+
+An Integration component describes the integration capability and its requirements. It is distinct from any particular configured account, endpoint, workspace, or connection.
+
+### Integration instance
+
+An **Integration instance** is a configured, identifiable use of an Integration component. An instance holds the non-secret configuration and securely scoped references to credentials needed for that configured connection. Secret values are managed through the credential boundary and must not be treated as ordinary configuration.
+
+A component may support multiple instances where its contract permits them. Instance configuration and lifecycle must remain distinguishable from the package's installation state and the component's global enablement. Exact instance cardinality and configuration schemas belong to the Integration contract, not to this glossary.
+
+### Dependency
+
+A **dependency** is a declared requirement from one component to another component or supported runtime capability. Dependencies are declared per component by the plugin package, can point between either component type, and are evaluated independently for each dependent component.
+
+A dependency affects whether its dependent component can become ready and available. It does not automatically disable unrelated components in the same package. A Tool with a missing, disabled, or unready required Integration is unavailable; another Tool in that package with no such dependency can remain usable.
+
+### Installation, enablement, readiness, and runtime state
+
+These are separate lifecycle concepts:
+
+- **Installed** means the package is present and registered with Toolbox.
+- **Enabled** means the relevant package or component is permitted by global configuration to participate in its configured role. Component-level enablement is authoritative for component availability.
+- **Initialized** means application startup/preflight and component initialization have completed sufficiently to establish its operational state.
+- **Running** means a required managed runtime process is currently active. Not every component requires a separate process.
+- **Dependency-ready** means all declared requirements for that component are currently satisfied.
+- **Ready** means the component has passed the applicable initialization and operational checks and can perform its role.
+- **Available** means the component is currently eligible for the relevant use after considering installation, enablement, readiness, dependencies, and applicable policy.
+
+A running process alone does not make a Tool available. These states must be represented and reported distinctly; a failure in one component must not make unrelated ready components unavailable.
+
+### Global availability and chat activation
+
+**Global availability** is the application-wide eligibility boundary. It determines which installed Tools may be offered for use, subject to current readiness, dependencies, and policy. Installing or globally enabling a Tool makes it eligible for selection in new and existing chats; it does not automatically activate it in any conversation.
+
+**Chat activation** is the explicit per-conversation selection of one or more globally available Tools through that chat's Tools control. Each conversation maintains its own selection. This selection is evaluated against the current live catalogue, not a frozen inventory from the time the conversation was created. Newly installed or enabled Tools can therefore become selectable in existing chats, while globally disabled, removed, unavailable, or prohibited Tools cannot remain executable merely because they were previously selected.
+
+Per-chat settings may override supported global defaults for that conversation only. Changing a chat selection or override must not change global Toolbox settings or another conversation.
+
+### Authorization and approval
+
+**Authorization** determines whether a particular action may execute in its current context. It is separate from global Tool availability and chat activation: a Tool can be available and selected while a requested action still requires authorization or user approval.
+
+An **approval** is a user decision for a specific requested action, with an explicit scope such as one invocation or a remembered grant limited to the current chat (or, when supported in a separately configured agent context, that agent). Approval is not global by default and must not spread to other conversations. Remembered approvals must be reviewable and revocable.
+
+### Request-scoped Tool catalogue
+
+A **request-scoped Tool catalogue** is the trusted set of Tool and action definitions constructed by the application for one inference request. It contains only Tools selected for that chat and currently eligible under global availability, dependency readiness, and policy. The client cannot supply or replace these executable definitions.
+
+The catalogue is the resolution boundary for structured model Tool calls. A returned call must be validated and resolved against the exact catalogue snapshot used for that request; ordinary assistant text or JSON-looking content is not a Tool call. The inference adapter translates protocol formats, while application orchestration remains responsible for authorization and dispatch.
+
+These definitions establish the domain vocabulary. Package schemas, component manifests, dependency resolution, Integration instance contracts, action schemas, lifecycle transitions, and authorization mechanics are specified in their respective sections.
 
 ## 3. System boundaries and ownership
 
