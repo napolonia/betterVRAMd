@@ -1,5 +1,7 @@
 # betterVRAMd P6 Implementation Slice 46: Standalone Mock-test Execution Scope
 
+> **Retired by Slice 102 (2026-12-18):** This is a historical implementation record, not current product guidance. The Mock-test Toolbox page, direct-invocation API route, hidden conversation/approval scope, and availability bypass have been removed. The harmless plugin runtime now exists only as an automated test fixture under `tests/fixtures/mock_test_tool`. Do not follow the old manual UI/API test steps below.
+
 **Status:** Implemented; focused automated validation pending user execution  
 **Branch:** `vmm-sleep-wake`  
 **Predecessor:** Slice 45, Isolated Mock-test Action Runner  
