@@ -379,7 +379,82 @@ The revised live acceptance campaign was completed and user-accepted for the tes
 
 ## 7. Configuration, credentials, and persistence
 
-> [Placeholder.]
+### Ordinary plugin configuration
+
+`vramd/plugins/configuration.py` implements `PluginConfigStore` for bounded, non-secret per-plugin configuration. The default root is:
+
+- Linux: `$XDG_CONFIG_HOME/bettervramd/plugin-config/<plugin-id>/config.json`, falling back to `~/.config/bettervramd/plugin-config/<plugin-id>/config.json`.
+- Windows: `%APPDATA%/betterVRAMd/plugin-config/<plugin-id>/config.json`.
+
+The store requires the plugin to be registered, accepts only a JSON object, limits each configuration to 256 KiB and nesting depth 32, rejects duplicate keys/non-standard constants/non-finite values, and rejects unsafe linked or special files. Writes use a private per-plugin directory and atomic replacement. Missing configuration reads as an empty object; corrupt or unsafe data returns an error rather than being silently replaced. The API uses full-object GET/PUT, not a partial merge.
+
+Tool component `config_schema` is validated by `vramd/plugins/config_schema.py` using JSON Schema Draft 2020-12. The Tool settings UI reads the schema from the installed manifest and persists non-secret values through this store. Auto-start uses a reserved host-managed key in the same object and the UI preserves other fields when updating it.
+
+### Integration instances and configuration
+
+`vramd/plugins/integrations.py` defines component/instance identities, validates instance records, resolves selections, and tracks active use. `IntegrationUsageTracker` provides acquire/release leases and blocks normal instance removal while an operation is using that instance.
+
+`vramd/plugins/integration_config.py` implements `IntegrationConfigStore`. Its default path is `integrations.json` alongside the installed-plugin registry under the platform application configuration directory. The store is bounded to 1 MiB and 256 instances, uses strict JSON parsing, rejects duplicate keys and non-standard constants, and persists through an atomic write path with private POSIX permissions. Symlink/reparse-point and special-file paths are rejected.
+
+Stored instance records include the exact plugin/component/instance reference, Integration type, enabled state, non-secret configuration, schema fingerprint, and opaque credential bindings. The store rejects secret-looking configuration keys/values; secret values belong only in the native credential store.
+
+Selection precedence is chat-specific override, then global default, then automatic selection only when exactly one eligible enabled instance exists. Missing, disabled, stale, invalid, or ambiguous explicit selection fails closed. Chat-specific instance selection is implemented. Field-level chat configuration-value overlays and complete Integration/MCP connection management UI remain open.
+
+Integration configuration schemas use JSON Schema Draft 2020-12. Defaults are applied only during explicit writes or migration, not silently on reads. The store fingerprints the normalized schema; a changed/missing fingerprint requires an explicit migration even if existing values still validate. Migration is blocked while the instance is in use, and failed migration preserves the prior record. Plugin-supplied migration code is not executed.
+
+### Native credential store
+
+`vramd/plugins/credentials.py` implements `PluginCredentialStore` over approved native OS credential backends:
+
+- Linux: Secret Service through `credential_linux.py`.
+- Windows: Windows Credential Manager through `credential_windows.py`.
+
+There is no generic keyring or plaintext-file fallback. An unavailable or locked native store is reported as unavailable; the application does not silently weaken credential storage.
+
+Credential references are opaque, versioned identifiers (currently `bvr1_`-prefixed) scoped to the owning plugin. Integration instances bind named credential references to their configuration. Ordinary configuration stores only references, never secret values. Credentials are excluded from manifests, model context, conversation history, logs, command-line arguments, environment variables, and ordinary plugin files.
+
+### Private credential delivery
+
+The application resolves the credentials required for an Integration instance only for the authorized invocation. `ResolvedIntegrationCredentials` exposes short-lived values through read-only memory views and is explicitly closed after use.
+
+The private frame contract is implemented in `credential_channel.py` and the Linux transport in `unix_credential_channel.py`:
+
+- Maximum 64 credentials per delivery.
+- Maximum 2500 bytes per credential value.
+- Maximum 256 KiB per frame.
+- Bounded delivery timeout.
+- Frame identity binds delivery to the intended plugin; Linux peer authentication verifies the launched process identity using kernel peer credentials.
+- The Linux launcher uses an inherited Unix-domain socket pair. The private channel is separate from plugin JSON-RPC/stdin/stdout and must not be replaced with secrets in environment variables, arguments, or ordinary files.
+
+The Linux private channel is implemented and covered by focused tests. Windows Credential Manager storage exists, but Windows sandbox enforcement and protected process-bound credential delivery are not yet implemented as a complete supported runtime path.
+
+### Approval and availability persistence
+
+Remembered action approvals are stored separately from conversations in `action-approvals.sqlite3`, implemented by `ActionApprovalStore` in `vramd/plugins/action_authorization.py`. Records are scoped to exact plugin/component/action identity and chat/agent scope, and include a permission fingerprint. Current live behavior is chat-scoped; agent identity/UX remains deferred.
+
+Pending approval requests and Allow-once tokens are in-memory, bounded, and expiring. They are not restored after restart. A remembered grant does not make an old invocation runnable and cannot authorize replay of a historical Tool event.
+
+Global Tool availability, chat overrides, and the global Auto-start master are persisted separately in `tool-availability.sqlite3` by `ToolAvailabilityStore`, as described in Section 4. Per-Tool Auto-start and ordinary Tool configuration remain in the plugin's host-managed `config.json`.
+
+### Durable conversation Tool events
+
+`vramd/db/database.py` implements Tool event persistence in the conversation database through `create_tool_event()`, `update_tool_event()`, `get_tool_event()`, `list_tool_events()`, and `mark_incomplete_tool_events_interrupted()`.
+
+The database enforces forward-only lifecycle transitions. Stored statuses are `pending`, `awaiting_approval`, `running`, `completed`, `failed`, `cancelled`, and `interrupted`. A user denial is persisted as a `cancelled` event with the `user_denied` error code; the approval/Worker continuation layer translates that into a denied outcome for the model. The event status must not be confused with the model-facing Tool outcome label.
+
+Event data is bounded: arguments up to 256 KiB, results up to 1 MiB, and errors up to 16 KiB. Events are tied to a conversation and update its activity timestamp. On startup, pending, awaiting-approval, and running events are marked interrupted. Completed events remain historical; no event is resumed or automatically re-executed.
+
+### Focused test coverage
+
+Relevant persistence and credential coverage includes:
+
+- `tests/test_plugin_configuration.py` and `tests/test_plugin_config_schema.py`.
+- `tests/test_plugin_integration_config.py` and `tests/test_plugin_integrations.py`.
+- `tests/test_plugin_credentials.py`, `tests/test_plugin_credential_channel.py`, and `tests/test_plugin_unix_credential_channel.py`.
+- `tests/test_plugin_tool_availability.py`, `tests/test_plugin_action_authorization.py`, and `tests/test_plugin_invocation_events.py`.
+- `tests/test_conversation_tool_events.py` and `tests/test_conversation_database.py`.
+
+The Architecture document owns the full data-boundary and secret-handling requirements. This section records the concrete stores and current implementation limits.
 
 ## 8. API and frontend contracts
 
