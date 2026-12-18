@@ -498,7 +498,67 @@ The Worker owns inference rounds and Tool-result continuation; the application/A
 
 ## 8. Authorization, approvals, and audit events
 
-> [Placeholder: global availability, chat activation, scoped grants, approval flow, durable events, and correlation.]
+Authorization is an application-owned decision made for each action invocation. Package metadata, model output, Tool selection, plugin code, and client requests are inputs to that decision; none of them can grant themselves authority. The application evaluates authorization immediately before dispatch and preserves the decision and operation lifecycle as conversation events.
+
+### Independent access gates
+
+A Tool action is eligible to execute only when all relevant gates are satisfied. These gates are distinct and must not be collapsed into one enabled/approved flag:
+
+1. **Installed and registered:** the plugin package is managed by the application and its manifest is validated.
+2. **Globally available:** the component is globally enabled for chat use and its runtime and dependencies are ready.
+3. **Activated for the conversation:** the Tool is explicitly selected for the current chat. Global enablement makes it eligible for selection; it does not automatically activate it in chats.
+4. **Action authorized:** the exact action is permitted by the application policy and any required approval has been granted in the current execution context.
+5. **Resource scope satisfied:** the action remains within the independently enforced filesystem, network, process, and other resource boundaries.
+
+A per-chat selection cannot override global disablement, missing dependencies, failed readiness, or security restrictions. Likewise, selecting a Tool does not authorize all of its actions. Action permissions are declared per action, and enabling a Tool never creates a blanket grant. Resource scope is enforced separately: an action approval cannot widen sandbox access or grant access to resources outside the configured scope.
+
+### Action policy and approval defaults
+
+The application owns the permission vocabulary and policy interpretation. Permission identifiers in the manifest are declarations, not grants. The authorization layer resolves the action identity and permission declaration from the currently installed manifest; it does not trust a model-supplied identity, plugin-provided approval flag, or caller-supplied approval boolean. Unknown or invalid permission declarations fail closed.
+
+The default policy requires user approval for ordinary actions, including actions whose declared permission list is empty. An empty list is not an implicit authorization. The agreed Web Search exception is narrowly application-controlled: a trusted application-owned allowlist may designate the specific Web Search action for automatic approval once Web Search is enabled in the chat. A plugin cannot declare itself auto-approved, and no manifest field can create this exception. Until the application registers a trusted action in that allowlist, the default remains approval-required.
+
+Destructive or otherwise sensitive actions remain subject to the same application policy. A remembered approval is an explicit user choice, not a plugin or model decision. There is no global “Always allow” grant and no blanket grant for every action in a Tool or plugin.
+
+### Approval decisions and scope
+
+When an action requires approval, the application creates a bounded pending request for the exact invocation. The prompt identifies the Tool and Action and presents the requested arguments in an expandable, initially collapsed view. The user can choose:
+
+- **Allow once:** authorize only this exact pending invocation.
+- **Always allow:** remember approval for this exact action within the current chat, or within a specific configured agent when agent identity support exists.
+- **Deny:** do not execute the pending action.
+
+Remembered approvals are bound to the exact action identity (plugin, component, action, scope type, and scope ID) and to a fingerprint of the normalized permission declaration. A change to the action's permission declaration invalidates the remembered grant. Grants do not transfer between chats or agents, do not become global, and do not authorize sibling actions. The application provides review and exact-action revocation of remembered grants.
+
+Pending approval requests and Allow-once tokens are bounded, expiring, in-memory state. They are not restored after application restart. Remembered approvals are persisted separately from conversation records in a dedicated approval store, so deleting, branching, or restoring a conversation does not silently erase, copy, or transfer an authorization grant. The application validates the trusted chat/agent identity; the model, plugin, and client cannot choose an arbitrary scope identity.
+
+Agent-scoped records are part of the authorization identity model, but agent-specific availability, management UI, and approval review remain deferred until a trusted configured-agent identity and agent feature exist. Current behavior is chat-based.
+
+A denial prevents dispatch and does not resume or retry the denied action. The denial outcome may be relayed to the originating Worker as the result of that call so the model can continue the same logical turn and explain or adapt. This is not permission to execute the denied action, nor does it restart the pending action. The Worker-owned continuation and approval relay are described in the architecture addendum and Section 11.
+
+### Durable Tool activity and audit history
+
+Tool calls and outcomes are first-class conversation events, not transient UI decorations. The event record preserves the relationship between the user request, logical Worker turn, model Tool call, application invocation, and any approval request. The application owns event identity and state transitions; clients render and relay decisions but cannot create trusted execution records or change authorization state directly.
+
+The event lifecycle distinguishes approval waiting, execution, and terminal outcomes. Depending on the path, records represent pending approval, running, completed, denied, failed, or interrupted work. The same activity identity is updated as an operation moves through its lifecycle so that a live approval or terminal result remains attached to the original Tool call. Raw arguments and results are hidden by default in the conversation UI and may be expanded for inspection. Secrets and credential material are excluded from conversation history and ordinary logs; only bounded, appropriately sanitized information is retained for model continuation and user visibility.
+
+Event correlation must remain exact across API transport and Worker IPC. The approval request maps to the originating request, native Worker turn, durable Tool event, and model Tool-call identifier. Resolving an approval can deliver an outcome only to that original pending invocation and turn. Duplicate or stale resolutions are rejected; one pending action cannot be used to resolve another call. The API transports events and user decisions, while the Worker owns the logical inference turn and receives the correlated Tool outcome.
+
+### Restart, recovery, and replay safety
+
+Conversation history preserves completed Tool activity and its result, but restoring history never re-executes an action. A pending approval is not carried across restart and must be requested again if the user later explicitly initiates the operation. An operation that was running when the application stopped is marked interrupted; it is not resumed or automatically retried. No operation is silently retried after a timeout, transport failure, denial, or uncertain dispatch outcome.
+
+Remembered approval grants survive restart in their separate store, subject to current action identity and permission-fingerprint validation. They do not make a pending operation durable or authorize replay of a historical Tool call. Explicit user intent is required to run an action again.
+
+### Ownership and enforcement invariants
+
+- The application authorization service is the sole authority for action approval and dispatch eligibility.
+- The plugin runtime receives an invocation only after application checks succeed; it cannot approve itself or expand its effective permissions.
+- The sandbox independently enforces resource boundaries, even after an action has been approved.
+- WebUI and CLI use the same authorization and invocation path. A client only presents approval controls and relays the user's decision.
+- The Worker remains in the same logical turn while approval is pending or a Tool is executing. A Tool call, approval wait, denial outcome, or Tool result is not by itself logical-turn completion.
+- The Scheduler makes the automatic Sleep decision only after the Worker reports logical-turn completion and queued/active work has drained.
+
 
 ## 9. Plugin process and sandbox architecture
 
