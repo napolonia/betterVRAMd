@@ -4646,6 +4646,11 @@ def test_application_startup_autostarts_each_eligible_plugin_once_and_continues_
             manifest={"components": [{"id": "last.tool", "type": "tool"}]},
         ),
         SimpleNamespace(
+            status="installed",
+            entry=SimpleNamespace(plugin_id="idle.plugin"),
+            manifest={"components": [{"id": "idle.tool", "type": "tool"}]},
+        ),
+        SimpleNamespace(
             status="broken",
             entry=SimpleNamespace(plugin_id="broken.plugin"),
             manifest={"components": [{"id": "broken.tool", "type": "tool"}]},
@@ -4667,6 +4672,7 @@ def test_application_startup_autostarts_each_eligible_plugin_once_and_continues_
             }},
             "failing.plugin": {"bettervramd_auto_start_tools": {"failing.tool": True}},
             "last.plugin": {"bettervramd_auto_start_tools": {"last.tool": True}},
+            "idle.plugin": {"bettervramd_auto_start_tools": {"idle.tool": False}},
             "broken.plugin": {"bettervramd_auto_start_tools": {"broken.tool": True}},
         }
 
