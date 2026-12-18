@@ -345,7 +345,7 @@ The API exposes approval resolution and review/revocation routes. The WebUI rend
 
 ### Durable Tool activity and Worker handoff
 
-Tool activity is persisted as conversation events and correlated with the originating request, native Worker turn, model Tool-call ID, and approval request. The API transports events and user decisions; it does not own the native model turn.
+Tool activity is persisted as conversation events and correlated with the originating request, native Worker turn, model Tool-call ID, and approval request. Persisted event states include pending, awaiting approval, running, completed, failed, cancelled, and interrupted; a user denial is a cancelled event whose model-facing outcome is denied. The API transports events and user decisions; it does not own the native model turn.
 
 For native inference:
 
