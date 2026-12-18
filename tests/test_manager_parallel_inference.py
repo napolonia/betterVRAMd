@@ -862,6 +862,7 @@ def test_scheduler_selected_worker_receives_native_model_turn():
     manager, lifecycle, backend = _manager_for_parallel_test()
     received = {}
     handoff_order = []
+    worker_lookup_create_flags = []
 
     def run_model_turn(payload, *, on_event, request_tag=None):
         handoff_order.append("worker_start")
@@ -881,6 +882,7 @@ def test_scheduler_selected_worker_receives_native_model_turn():
 
     def resolve_worker(model_name, create=True):
         handoff_order.append("scheduler_select")
+        worker_lookup_create_flags.append(create)
         received["selected_model"] = model_name
         received["create"] = create
         return worker
@@ -914,8 +916,8 @@ def test_scheduler_selected_worker_receives_native_model_turn():
         "worker_start",
     ]
     assert received["selected_model"] == "alpha"
-    assert lifecycle.get_worker_for_model.call_args_list[0].kwargs["create"] is True
-    assert lifecycle.get_worker_for_model.call_args_list[-1].kwargs["create"] is False
+    assert worker_lookup_create_flags[0] is True
+    assert worker_lookup_create_flags[-1] is False
     assert received["payload"]["turn_id"] == request.turn_id
     assert received["request_tag"] == request.request_id
     assert received["sleep_called"] is True
