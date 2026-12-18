@@ -2381,3 +2381,13 @@ footer { max-width: 1160px; margin: 0 auto; }
 .toolbox-global-toggle { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-size: 11px; font-weight: 600; cursor: pointer; }
 .toolbox-global-toggle input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .toolbox-global-toggle input:disabled { cursor: not-allowed; opacity: .5; }
+
+/* Manifest-declared plugin settings shown inside each Tool disclosure. */
+.toolbox-plugin-settings { display: grid; gap: 10px; margin: 8px 14px 14px; padding: 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-raised); }
+.toolbox-plugin-settings h4 { margin: 0; font-size: 12px; }
+.toolbox-plugin-settings > p { margin: -5px 0 0; }
+.toolbox-plugin-setting { display: grid; gap: 5px; color: var(--text); font-size: 11px; font-weight: 600; }
+.toolbox-plugin-setting-title { color: var(--text); }
+.toolbox-plugin-setting input:not([type="checkbox"]), .toolbox-plugin-setting select { width: min(100%, 360px); min-height: 32px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--text); font: inherit; }
+.toolbox-plugin-setting input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent); }
+.toolbox-plugin-setting small { font-weight: 400; }
