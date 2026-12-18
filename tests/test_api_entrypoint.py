@@ -51,9 +51,8 @@ def test_repeated_sigint_is_ignored_before_api_and_manager_cleanup(monkeypatch):
     api.stop.side_effect = stop_api
     manager.stop.side_effect = stop_manager
     monkeypatch.setattr(api_main, "load_config", lambda: config)
-    monkeypatch.setattr(api_main, "create_application", lambda config: manager)
+    monkeypatch.setattr(api_main, "VRAMdManager", lambda config: manager)
     monkeypatch.setattr(api_main, "BetterVRAMdAPI", lambda manager, config: api)
-    monkeypatch.setattr(api_main.threading, "Event", InterruptingEvent)
     monkeypatch.setattr(api_main.signal, "signal", record_signal)
 
     assert api_main.main() == 0
