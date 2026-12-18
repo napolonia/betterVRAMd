@@ -139,7 +139,7 @@ test("Toolbox Settings separates the global auto-start master from per-Tool sett
 
 test("Toolbox Settings renders manifest-declared plugin settings with persisted values", () => {
   assert.match(app, /toolboxSettingsSchemas/);
-  assert.match(app, /component\.type === "integration" && component\.config_schema/);
+  assert.match(app, /component\.type === "tool" && component\.config_schema/);
   assert.match(app, /toolbox-plugin-settings/);
   assert.match(app, /input\.dataset\.toolboxPluginSetting = "true"/);
   assert.match(app, /saveToolboxPluginSetting/);
