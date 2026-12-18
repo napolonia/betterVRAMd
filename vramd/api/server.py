@@ -3056,7 +3056,15 @@ class BetterVRAMdAPI:
             # Keep the original selection metadata for a later explicit Retry.
             # The scheduler request history is bounded, so this cache is too.
             context = self._queued_conversation_contexts.get(request_id)
-        if context is None:
+        if (
+            not isinstance(context, dict)
+            or not isinstance(context.get("conversation_id"), str)
+            or not context.get("conversation_id")
+            or not isinstance(context.get("current_client_message_id"), str)
+            or not context.get("current_client_message_id")
+        ):
+            # Tool-protocol bookkeeping also uses this bounded cache, but it
+            # does not imply that the request has a persistent conversation.
             return
 
         database = getattr(self.manager, "conversation_database", None)
