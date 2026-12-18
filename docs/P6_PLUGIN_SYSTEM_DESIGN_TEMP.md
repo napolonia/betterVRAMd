@@ -1,6 +1,6 @@
 # P6 — Toolbox Design (Temporary)
 
-**Status:** Architecture baseline approved. Implementation is reconciled through Slice 100; remaining work is listed explicitly in the post-acceptance backlog. Real model/backend Tool-protocol compatibility and the remaining product follow-ups are separate acceptance items.  
+**Status:** Architecture baseline approved. Implementation is reconciled through Slice 101; remaining work is listed explicitly in the post-acceptance backlog. Real model/backend Tool-protocol compatibility and the remaining product follow-ups are separate acceptance items.  
 **Branch:** `vmm-sleep-wake`  
 **Created:** 2026-12-14
 
@@ -1795,6 +1795,7 @@ The live-model native Tool-call acceptance campaign is complete. The following i
 - Start a plugin runtime once when at least one of its declared Tool components has an exact boolean `true` Auto-start preference. Multiple eligible Tools in one plugin still produce one package-level runtime start.
 - Ignore disabled preferences, non-Tool components, and broken/unregistered installations.
 - A preference read or plugin startup failure is logged and skipped; it must not prevent the application or other eligible plugins from starting.
+- If the plugin runtime is disabled or unavailable, automatic startup is skipped without affecting application startup.
 - Manual package Start/Stop remains available independently of Auto-start preferences.
 
 ### 5. Mock-test fixture cleanup
@@ -1803,7 +1804,7 @@ The live-model native Tool-call acceptance campaign is complete. The following i
 - Do not remove ordinary automated test doubles/mocks used by the regression suite. The cleanup target is the shipped/dedicated Mock-test fixture, not test infrastructure.
 
 ### Implementation order
-Work one item at a time. Item 1 (Chat Tool selector toggles) and item 2 (Toolbox → Manage) are complete and user-verified. Item 3 (Toolbox → Settings) is implemented and its focused automated validation has passed; record browser confirmation before treating the visual work as fully closed. Application startup orchestration and Mock-test fixture cleanup remain separate, not-yet-started backlog items.
+Work one item at a time. Item 1 (Chat Tool selector toggles) and item 2 (Toolbox → Manage) are complete and user-verified. Item 3 (Toolbox → Settings) is implemented and its focused automated validation has passed; record browser confirmation before treating the visual work as fully closed. Item 4 (application startup orchestration) is implemented with focused API coverage; user validation is pending. Item 5 (Mock-test fixture cleanup) is the next unstarted backlog item.
 
 
 ## Mock-test settings fixture — 2026-12-18
@@ -1818,6 +1819,7 @@ The Mock-test plugin now declares settings on its `test_tool` Tool component wit
 - A package is started once if any declared Tool component has its preference set to the strict boolean `true`; duplicate eligible Tools do not trigger duplicate starts.
 - Broken installations, disabled preferences, and non-Tool components are ignored.
 - Configuration/discovery/start failures are logged and isolated so one plugin cannot block the API or other eligible plugins.
+- If the plugin runtime is disabled or unavailable, automatic startup is skipped without affecting API startup.
 - The API startup call runs after the HTTP server and queue workers have started. The feature does not alter manual Start/Stop behavior.
 - Focused tests cover master-off behavior, per-component filtering, one start per package, broken-installation skipping, and continuation after an individual start failure.
 - Slice log: `docs/P6_IMPLEMENTATION_SLICE_101_TEMP.md`.
