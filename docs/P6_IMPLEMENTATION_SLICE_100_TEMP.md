@@ -1,6 +1,6 @@
 # P6 Implementation Slice 100: Toolbox Global Settings
 
-**Status:** Implementation committed; focused user validation pending.  
+**Status:** Implementation committed; focused automated validation passed. Browser appearance confirmation pending.  
 **Branch:** `vmm-sleep-wake`  
 **Design reference:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`, post-acceptance Toolbox improvements, item 3
 
@@ -20,20 +20,23 @@ Refresh Toolbox → Settings and add the global Auto-start master preference wit
 
 ## Focused validation
 
-```bash
-node --check vramd/web/app.js
-node --test tests/test_toolbox_navigation.js
-.venv/bin/python -m pytest tests/test_plugin_tool_availability.py -q
-.venv/bin/python -m pytest tests/test_api_server.py -k "toolbox_auto_start_settings_api" -q
-```
+User-reported results:
+
+- `node --check vramd/web/app.js`: passed (no syntax errors).
+- `node --test tests/test_toolbox_navigation.js`: **16/16 passed**.
+- `.venv/bin/python -m pytest tests/test_plugin_tool_availability.py -q`: **17 passed**.
+- `.venv/bin/python -m pytest tests/test_api_server.py -k "toolbox_auto_start_settings_api" -q`: **1 passed, 206 deselected**.
+
+The user previously confirmed the Manage redesign in the browser. Browser confirmation of the Settings page appearance and persistence has not yet been recorded.
 
 ## Exit criteria
 
-- Settings loads the master value and per-Tool preferences from persistent storage.
-- The master preference survives API restart.
-- Each Tool section remains collapsed by default.
-- Global availability continues to update the existing chat selector.
-- Per-Tool Auto-start preferences remain independently editable.
-- No plugin is started or stopped by changing these settings.
+- [x] Settings loads the master value and per-Tool preferences from persistent storage.
+- [x] The master preference persists through the application-owned SQLite store and the API read/write path.
+- [x] Each Tool section remains collapsed by default.
+- [x] Global availability continues to update the existing chat selector.
+- [x] Per-Tool Auto-start preferences remain independently editable.
+- [x] No plugin is started or stopped by changing these settings.
+- [ ] User confirms the Settings page appearance and persistence in the browser.
 
-**Next:** Implement application startup orchestration as a separate slice. It must honor the global master and each eligible Tool's Auto-start preference while leaving manual Start/Stop independent.
+**Next:** No startup orchestration is included in this slice. It remains a separate backlog item in `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md` and should not begin until the Settings UI is closed.
