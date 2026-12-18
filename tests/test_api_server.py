@@ -4621,3 +4621,90 @@ def test_toolbox_auto_start_settings_api_reads_and_persists_master_switch(api_se
     )
     assert status == 400
     assert "boolean" in error["error"]["message"]
+
+
+def test_application_startup_autostarts_each_eligible_plugin_once_and_continues_after_failure(api_server, monkeypatch):
+    _manager, api, _base = api_server
+    plugins = (
+        SimpleNamespace(
+            status="installed",
+            entry=SimpleNamespace(plugin_id="first.plugin"),
+            manifest={"components": [
+                {"id": "first.tool", "type": "tool"},
+                {"id": "second.tool", "type": "tool"},
+                {"id": "first.integration", "type": "integration"},
+            ]},
+        ),
+        SimpleNamespace(
+            status="installed",
+            entry=SimpleNamespace(plugin_id="failing.plugin"),
+            manifest={"components": [{"id": "failing.tool", "type": "tool"}]},
+        ),
+        SimpleNamespace(
+            status="installed",
+            entry=SimpleNamespace(plugin_id="last.plugin"),
+            manifest={"components": [{"id": "last.tool", "type": "tool"}]},
+        ),
+        SimpleNamespace(
+            status="broken",
+            entry=SimpleNamespace(plugin_id="broken.plugin"),
+            manifest={"components": [{"id": "broken.tool", "type": "tool"}]},
+        ),
+    )
+    monkeypatch.setattr(
+        "vramd.api.server.discover_installed_plugins",
+        lambda *_args: SimpleNamespace(plugins=plugins),
+    )
+
+    class SettingsStore:
+        def get_auto_start_enabled(self):
+            return True
+
+    class ConfigStore:
+        configs = {
+            "first.plugin": {"bettervramd_auto_start_tools": {
+                "first.tool": True, "second.tool": True,
+            }},
+            "failing.plugin": {"bettervramd_auto_start_tools": {"failing.tool": True}},
+            "last.plugin": {"bettervramd_auto_start_tools": {"last.tool": True}},
+            "broken.plugin": {"bettervramd_auto_start_tools": {"broken.tool": True}},
+        }
+
+        def get_config(self, plugin_id):
+            return self.configs[plugin_id]
+
+    class Runtime:
+        def __init__(self):
+            self.started = []
+
+        def is_active(self, _plugin_id):
+            return False
+
+        def start(self, plugin_id):
+            self.started.append(plugin_id)
+            if plugin_id == "failing.plugin":
+                raise RuntimeError("fixture startup failure")
+
+    runtime = Runtime()
+    api.plugin_tool_availability_store = SettingsStore()
+    api.plugin_config_store = ConfigStore()
+    api.plugin_runtime_service = runtime
+
+    api._start_auto_start_plugins()
+
+    assert runtime.started == ["first.plugin", "failing.plugin", "last.plugin"]
+
+
+def test_application_startup_skips_plugins_when_global_autostart_is_disabled(api_server, monkeypatch):
+    _manager, api, _base = api_server
+
+    class SettingsStore:
+        def get_auto_start_enabled(self):
+            return False
+
+    def unexpected_discovery(*_args):
+        raise AssertionError("plugin discovery must not run while Auto-start is disabled")
+
+    monkeypatch.setattr("vramd.api.server.discover_installed_plugins", unexpected_discovery)
+    api.plugin_tool_availability_store = SettingsStore()
+    api._start_auto_start_plugins()
