@@ -1812,7 +1812,16 @@ class LifecycleController:
             # responsive. A stale backend must go through the existing
             # replacement path, whose WorkerProcess.start() performs a fresh
             # readiness handshake before it can be returned to inference.
-            if worker is not None and worker.is_running and not worker.is_quarantined:
+            if (
+                worker is not None
+                and worker.is_running
+                and not worker.is_quarantined
+                and not worker.is_asleep
+            ):
+                # A sleeping Worker must be woken before probing its IPC
+                # readiness. Sleep 2.0 may temporarily make the backend's
+                # readiness probe fail even though the retained process and
+                # IPC channel are valid and can accept WAKE.
                 retained_backend = worker.backend
                 try:
                     backend_ready = (
