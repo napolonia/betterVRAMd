@@ -36,3 +36,7 @@ The readiness guarantee applies to CPU-only and GPU-backed models through the sh
 ## Retained CPU-only worker reuse with automatic inference policy
 
 A retained worker launched with explicit GPU policy `off` and zero GPU layers is a valid placement for an inference request using policy `auto`. The automatic request policy is permissive and must wake the already-admitted worker rather than replacing it. Explicit non-`auto` policy changes remain strict and may rebuild the worker. Regression coverage: `test_auto_policy_wakes_retained_cpu_only_worker`.
+
+## Chat inference uses retained model launch settings
+
+When Chat prepares a registered model that already has a healthy retained Worker, inference preparation now uses that Worker's launch configuration (GPU offload policy, context size, parallel request capacity, and threads). Application-wide configuration remains the fallback when no healthy retained Worker exists. This prevents selecting a model in Chat from overriding its Manage Advanced launch settings. Regression coverage: `test_inference_preparation_uses_retained_model_launch_settings`.
