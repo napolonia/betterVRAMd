@@ -31,4 +31,4 @@ node --test tests/test_webui_chat_interactions.js
 .venv/bin/python -m compileall -q vramd/api/server.py
 ```
 
-The Section C item remains open until focused validation confirms the lifecycle and persistence/UI regression coverage together.
+User-run focused validation completed: 3 native API Tool-call/approval tests, 8 conversation Tool-event tests, and 64 WebUI interaction tests passed; `compileall` for `vramd/api/server.py` succeeded. The Section C item is validated and closed.
