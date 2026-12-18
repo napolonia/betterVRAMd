@@ -159,7 +159,8 @@ def test_wake_reuses_retained_gpu_layers_and_worker_configuration_without_resele
     controller._worker_for = lambda name, create=False: worker
     controller._touch_model = lambda name: None
 
-    def select(**kwargs):
+    def select(*args, **kwargs):
+        calls["admission_args"] = args
         calls["admission"] = kwargs
         return SimpleNamespace(feasible=True, gpu_layers=4)
 
