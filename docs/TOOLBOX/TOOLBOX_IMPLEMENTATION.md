@@ -630,7 +630,7 @@ The following 12 slice records are intentionally retained as working references 
 - Slices 13–23: Integration configuration/credentials and sandbox policy/enforcement detail.
 - Slice 47: the historical plugin SIGKILL investigation, explicitly parked.
 
-The other 97 numbered slice records are superseded by the consolidated permanent documentation and the reconciled master/addendum summaries. Their links in the temporary master design and architecture addendum must be redirected to the permanent section references before those superseded files are deleted. The three Section E plan/results/trace documents are separate records and are not part of this numbered-slice retirement.
+The other 97 numbered slice records have been retired after their references in the temporary master design and architecture addendum were redirected to the permanent section references. The 12 retained records are intentionally kept for still-open Integration/sandbox work and the parked investigation. The three Section E plan/results/trace documents are separate records and are not part of this numbered-slice retirement.
 
 ### Closeout rule
 
