@@ -1660,6 +1660,12 @@ class BetterVRAMdAPI:
                     tool_event_id,
                 )
             updated_event = database.get_tool_event(tool_event_id)
+            # If availability changes after approval but at the final invocation
+            # gate, surface the rejection to the caller. The durable event is
+            # already closed as failed above, and the consumed approval cannot
+            # be replayed. A pre-gate unavailable Tool remains retryable.
+            if exc.code == "tool_not_available":
+                raise
             resolved = {
                 "status": "failed",
                 "outcome": {
