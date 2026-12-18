@@ -45,3 +45,8 @@ The user previously confirmed the Manage redesign in the browser. Browser confir
 ## Follow-up fixture update — 2026-12-18
 
 Added manifest-driven settings coverage using the Mock-test plugin. The Mock-test `test_tool` Tool declares a toggle, text field, enum choice, and bounded integer. The Settings UI renders declared schema fields and persists edits through the existing plugin config endpoint. This is a UI fixture only; the settings do not affect Tool execution, and production Tools are not required to declare settings.
+
+
+## Follow-up validation correction — 2026-12-18
+
+The first local validation run exposed two stale assertions after the Tool settings schema became supported: the Toolbox copy assertion still expected the previous wording, and the config-schema test still asserted that Tools must reject `config_schema`. Updated the UI assertion to the current copy and replaced the obsolete rejection test with acceptance/preservation plus invalid-schema rejection coverage. User rerun pending.
