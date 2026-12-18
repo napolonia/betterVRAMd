@@ -1798,14 +1798,15 @@ The live-model native Tool-call acceptance campaign is complete. The following i
 - Manual package Start/Stop remains available independently of Auto-start preferences.
 
 ### 5. Mock-test fixture cleanup
-**Status: implemented in Slice 102; focused user validation pending.**
+**Status: implemented in Slice 102 and user-validated; complete.**
 - Removed the user-facing Mock-test Toolbox page, navigation entry, frontend runner, and dedicated styles.
 - Removed the direct-invocation API route, hidden diagnostic conversation/approval scope, and the availability bypass that existed only for that route. Normal Tool invocation and approval always recheck current availability.
 - Removed the manual installer/activation scripts and user-facing example README.
 - Retained the harmless runtime plugin as a test-only fixture under `tests/fixtures/mock_test_tool`, preserving real sandbox/JSON-RPC integration coverage and manifest-declared settings regression coverage.
+- User validation passed: fake-model/runtime integration **11/11**, Toolbox navigation and cleanup regressions **19/19**, frontend syntax check passed, and focused API lifecycle/availability tests **4 passed**.
 
 ### Implementation order
-Work one item at a time. Item 1 (Chat Tool selector toggles) and item 2 (Toolbox → Manage) are complete and user-verified. Item 3 (Toolbox → Settings) is implemented and its focused automated validation has passed; browser confirmation of the visual work remains unrecorded. Item 4 (application startup orchestration) is implemented and user-verified in WSL, including master-off, Tool Auto-start-off, and successful automatic startup. Item 5 (Mock-test fixture cleanup) is implemented in Slice 102; focused user validation is pending.
+Work one item at a time. Item 1 (Chat Tool selector toggles) and item 2 (Toolbox → Manage) are complete and user-verified. Item 3 (Toolbox → Settings) is implemented and its focused automated validation has passed; browser confirmation of the visual work remains unrecorded. Item 4 (application startup orchestration) is implemented and user-verified in WSL, including master-off, Tool Auto-start-off, and successful automatic startup. Item 5 (Mock-test fixture cleanup) is implemented in Slice 102 and user-validated; complete.
 
 
 ## Automated plugin settings fixture — 2026-12-18
@@ -1824,3 +1825,8 @@ The test-only plugin fixture declares settings on its `test_tool` component with
 - `BetterVRAMdAPI` registers the Auto-start adapter with `VRAMdManager` before manager startup. The manager invokes it in its normal component lifecycle before the HTTP listener starts. The feature does not alter manual Start/Stop behavior.
 - Focused tests cover master-off behavior, per-component filtering, one start per package, broken-installation skipping, and continuation after an individual start failure.
 - Slice log: `docs/P6_IMPLEMENTATION_SLICE_101_TEMP.md`.
+
+
+## Slice 102 validation reconciliation — 2026-12-18
+
+Slice 102 is closed. The user ran the focused validation after the synthetic-turn persistence correction: `tests/test_plugin_chat_tool_loop_integration.py` passed **11/11**; `tests/test_toolbox_navigation.js` passed **19/19**; `node --check vramd/web/app.js` passed; and the focused `tests/test_api_server.py` selection passed **4 tests** (206 deselected). The direct-call tests now persist their synthetic user turns before queue execution, matching the production API contract. Strict selected-context ownership validation remains unchanged. See `docs/P6_IMPLEMENTATION_SLICE_102_TEMP.md`.
