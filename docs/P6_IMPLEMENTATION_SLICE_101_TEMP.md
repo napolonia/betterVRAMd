@@ -48,3 +48,10 @@ Focused automated validation passed on the user's WSL environment: `1 passed, 20
 ## Notes
 
 This slice does not change Tool availability, chat activation, dependency semantics, or the plugin package Start/Stop controls. Auto-start preferences remain independent from global chat availability.
+
+
+### Follow-up: startup diagnostics
+
+- User confirmed `plugin_runtime_enabled = true`, but Auto-start did not start the configured plugin and no startup messages were visible in the terminal.
+- Added INFO-level checkpoints for the global master switch, runtime availability, installed-plugin discovery count/root, eligible Tool components, enabled per-Tool preferences, already-active skips, successful starts, and final counts. Runtime unavailability now includes its reported reason.
+- This makes every intentional skip observable in the application log. User validation is pending after pulling commit `77d0ae646334bd5312fc070fbcad02df8ae4fecf` and restarting the API.
