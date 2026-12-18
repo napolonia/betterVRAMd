@@ -2303,8 +2303,9 @@ footer { max-width: 1160px; margin: 0 auto; }
 .toolbox-plugin-advanced .toolbox-manage-tool-row:last-child { border-bottom: 0; }
 .toolbox-plugin-runtime { display: none; }
 @media (min-width: 720px) {
-  .toolbox-plugin-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; }
-  .toolbox-plugin-actions { order: initial; justify-content: flex-end; }
+  .toolbox-plugin-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .toolbox-plugin-heading > .toolbox-plugin-state { margin-left: 0; }
+  .toolbox-plugin-actions { grid-column: 1 / -1; order: initial; justify-content: flex-end; }
 }
 
 .toolbox-plugin-card { display: grid; gap: 9px; padding: 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface, #111923); }
