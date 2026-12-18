@@ -1779,6 +1779,14 @@ class LifecycleController:
                     )
                 )
             ):
+                logger.warning(
+                    "Retained worker for %s cannot be reused before inference: "
+                    "running=%s asleep=%s quarantined=%s process_tracked=%s "
+                    "backend_present=%s model_state=%s; unloading",
+                    name, worker.is_running, worker.is_asleep,
+                    worker.is_quarantined, worker.process is not None,
+                    worker.backend is not None, worker.model_state,
+                )
                 self._unload_model(name)
                 worker = None
 
@@ -1877,6 +1885,19 @@ class LifecycleController:
                     and (effective_parallel_requests is None or effective_parallel_requests == retained_parallel_requests)
                     and (effective_threads is None or effective_threads == retained_threads)
                 )
+                logger.info(
+                    "Retained worker reuse check for %s: running=%s asleep=%s "
+                    "quarantined=%s backend_present=%s gpu_policy(retained/request)=%r/%r "
+                    "gpu_layers=%r context(retained/request)=%r/%r "
+                    "parallel(retained/request)=%r/%r threads(retained/request)=%r/%r "
+                    "settings_match=%s wake_failed=%s",
+                    name, worker.is_running, worker.is_asleep,
+                    worker.is_quarantined, worker.backend is not None,
+                    retained_policy, gpu, retained_layers,
+                    retained_context, effective_context_size,
+                    retained_parallel_requests, effective_parallel_requests,
+                    retained_threads, effective_threads, settings_match, wake_failed,
+                )
                 if (
                     settings_match
                     and retained_policy == gpu
@@ -1971,6 +1992,17 @@ class LifecycleController:
                 effective_threads if effective_threads is not None
                 else getattr(self.config, "threads", 4)
             )
+            if worker is not None:
+                logger.warning(
+                    "Retained worker for %s is falling through to replacement: "
+                    "running=%s asleep=%s quarantined=%s backend_present=%s "
+                    "model_state=%s wake_failed=%s retained_layers=%r "
+                    "retained_policy=%r request_policy=%r",
+                    name, worker.is_running, worker.is_asleep,
+                    worker.is_quarantined, worker.backend is not None,
+                    worker.model_state, wake_failed, retained_layers,
+                    retained_policy, gpu,
+                )
             estimate = self.select_model_configuration(**estimate_options)
             if not estimate.feasible:
                 raise RuntimeError(
