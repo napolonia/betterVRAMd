@@ -162,6 +162,15 @@ class LinuxPluginRPCConnection:
                     if detail is not None:
                         raise PluginRPCError(f"Plugin RPC reader failed: {detail}") from detail
                     exit_code = self._process.poll()
+                    if exit_code is None:
+                        # EOF can reach the reader thread just before the OS
+                        # makes the child's exit status observable via poll().
+                        # Reap briefly so a just-killed child is reported as
+                        # an exit, not as an ordinary early pipe closure.
+                        try:
+                            exit_code = self._process.wait(timeout=0.1)
+                        except subprocess.TimeoutExpired:
+                            exit_code = None
                     if exit_code is not None:
                         raise PluginRPCError(
                             f"Plugin process exited during RPC request with code {exit_code}."
