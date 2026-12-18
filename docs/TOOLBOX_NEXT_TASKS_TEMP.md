@@ -55,7 +55,14 @@
 - Keep Qwen Coder native Tool-call behavior as a model-specific compatibility observation unless new evidence demonstrates an application defect. The tested Qwen Instruct and Qwen3-VL paths passed their accepted scenarios.
 - A combined deterministic automated Worker IPC → Manager/Scheduler → API/Toolbox → Worker Tool-result → final-completion regression is optional follow-up coverage. Focused boundary tests and the accepted real-model campaign already exist; this is not a live-acceptance blocker.
 
-## 4. Explicitly deferred scope
+## 4. WebUI conversation editing regression
+
+- Reproduce and fix the Edit-message submission failure reported during browser use: `Request failed: Check the submitted values and try again. Client message ID was already used for different content. Review the highlighted fields or request parameters.`
+- Reported request ID: `0462aff9fe7240419140283ac26a0473`.
+- Trace the edit/branch submission and client-message idempotency flow. Preserve strict rejection when an ID is genuinely reused with different content; the fix must ensure the browser submits the intended persisted branch message/content identity rather than weakening server-side idempotency.
+- Add focused API and browser-source regression coverage, then verify Edit end-to-end in the WebUI.
+
+## 5. Explicitly deferred scope
 
 These items are not current first-milestone commitments unless the user reprioritizes them:
 - Online package catalogue/download distribution, publisher identity verification, package signing/provenance, and update trust infrastructure.
@@ -64,7 +71,7 @@ These items are not current first-milestone commitments unless the user repriori
 - General filesystem access beyond the initial workspace-restricted read-only Files capability.
 - VRAM-intensive Tool execution until the application-owned resource coordinator is implemented and accepted.
 
-## 5. Completed items removed from this backlog
+## 6. Completed items removed from this backlog
 
 - Numbered P6 implementation slices: reconciled into permanent Toolbox documents and deleted.
 - Chat Tool selector: compact per-chat switches and runtime-aware start confirmation implemented, focused tests passed, and browser behavior user-verified.
