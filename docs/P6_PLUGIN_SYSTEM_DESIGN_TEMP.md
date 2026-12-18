@@ -493,7 +493,7 @@ Agreed first-milestone direction:- Deliver the general-purpose plugin foundation
 Questions still open:
 - What acceptance scenarios demonstrate that the foundation and model-driven execution work end to end?
 
-**Status:** Partially decided: general-purpose plugin foundation plus two initial test capabilities, web search and read-only file access. Broader capabilities follow after the foundation is working.
+**Status:** Scope is agreed, but the two initial demonstrator Tools (Web Search and workspace-restricted read-only Files) have not yet been implemented. The plugin foundation and native model/Tool path are in place; these Tools remain product-scope work.
 
 ### 2. Integration model
 
@@ -531,7 +531,7 @@ Questions:
 - What configuration and lifecycle should Toolbox expose for user-added MCP servers?
 - How should capability-based matching across different Integration components work if manifest dependencies later move beyond exact component references?
 
-**Status:** Partially decided: hybrid architecture and Tool/Integration separation agreed. The application and plugin/integration runtime are local; a Tool may connect directly to remote services as its endpoint. MCP support is built in, with user-managed MCP server connections in Toolbox; its internal implementation may remain a separate modular subsystem. MCP capabilities are exposed to the model through betterVRAMd Tool definitions, not directly as an uncontrolled MCP interface. Integrations may be shared across plugins and remain available while any enabled Tool depends on them. Multiple instances may coexist for different configurations or credentials, with global defaults and chat-specific settings/overrides that inherit global values for fields not overridden. Credentials are supplied when adding/configuring the relevant plugin and consumed by its Tools through the Integration. A plugin may request further credentials later when a new Integration requires them; the user supplies them before use. Initial protocol scope, capability-based matching across different Integration components, and the later MCP server-management UI remain open. Slice 13 resolves instance selection for manifest v1 exact dependencies: a single enabled instance is automatic; multiple instances require explicit selection; chat overrides take precedence over global defaults; invalid explicit selections fail closed. Active-use tracking prevents normal removal while operations still hold a shared instance. The manifest v1 and local ZIP package inspection contracts are complete in P6 Slices 01–02; package signing and payload hash declarations are deferred. Backend MCP adapter and connection support are included in the first milestone.
+**Status:** Architecture decisions are settled: the plugin/Integration boundary is MCP-independent; built-in, MCP, and direct HTTP/API integrations may coexist; MCP is a native adapter subsystem; and Tools consume shared Integration instances through application-owned Tool definitions. Slices 13–19 implement instance identity/selection, active-use leases, persistence, JSON Schema validation/defaults, explicit schema migration, credential bindings, and private credential delivery. Actual connection adapters/lifecycle, chat-specific configuration-value overlays, the native MCP adapter/server connections, capability mapping, and MCP management UI remain unimplemented. Package signing and payload hashes remain deferred.
 
 ### 3. Tool execution and model interaction
 
@@ -567,7 +567,7 @@ Questions still open:
 - If an operation does not respond to cancellation or must be stopped immediately, provide a separate **Force Quit** escalation where technically possible.
 - Cancellation/Force Quit of an operation is distinct from shutting down its Tool or Integration component. The existing component Force Shutdown behavior remains a separate lifecycle action.
 
-**Status:** Decided: user-directed requests and model-initiated Tool use share one invocation path. The model may choose not to use an available Tool when it already has sufficient information from training or the conversation; an explicit user request to use a Tool directs it to do so. Chat-level Tool availability gates use. Web search runs automatically once enabled in the chat. Other Tool actions require user approval by default unless an applicable Always allow approval exists for that chat or configured agent. Resource scopes remain independently enforced. Tool activity is visible, raw results are expandable, and tool calls/results are first-class conversation events. Running operations should support graceful Cancel where possible, with Force Quit as a separate escalation; both are distinct from component Force Shutdown. Initial Tools are created and maintained by the betterVRAMd developers, who control their implementation and success/failure reporting. The model interprets results and decides how to proceed. betterVRAMd enforces execution safeguards (including time/resource limits, cancellation, permission/scope checks, and safe interruption handling) without adding a separate result-interpretation or reasoning layer.
+**Status:** The model/Tool execution contract is implemented for persistent WebUI chats: user-directed and model-initiated use share the trusted path; global availability and chat activation gate access; protected actions use approval/remembered scopes; activity and results are visible and durable; the native Worker owns continuation. The initial Web Search and read-only Files Tools are not implemented. Full CLI Tool interaction and operation-level Cancel/Force Quit remain open. The live non-VRAM Echo path is accepted; VRAM-intensive Tool resource coordination is not implemented.
 ### 4. Permissions and security boundaries
 
 Agreed plugin isolation direction:
@@ -618,7 +618,7 @@ Agreed sandboxing and access configuration:
 - How are untrusted tool descriptions and results handled?
 - How are global defaults, chat-specific overrides, one-time approvals, and remembered always-allow decisions represented and reconciled?
 
-**Status:** Partially decided: betterVRAMd owns and enforces sandboxing. Global sandbox settings provide defaults inherited by each plugin; users may set plugin-specific overrides during installation or later. Users may explicitly grant broad/full access, with the reduced isolation made clear. An initial practical permission baseline covers filesystem, network, process execution, environment variables, system information, device/hardware, clipboard, desktop automation, credentials, and resource usage. The list is deliberately non-exhaustive and may be expanded, reduced, or made more granular during implementation. Platform mechanisms and enforcement details remain open.
+**Status:** The Linux policy model and launcher enforcement path are implemented through Slices 20–24 using Bubblewrap, Landlock, seccomp, and resource limits. The effective-policy model supports restrictive defaults and per-plugin overrides, but persistent global defaults/per-plugin override storage and user-facing controls remain open. Real delegated-cgroup v2 enforcement on WSL has not been validated; Windows enforcement remains future platform work.
 ### 5. Discovery, installation, and lifecycle
 
 - Initial plugin installation is from local packages/files.
@@ -631,7 +631,7 @@ Agreed sandboxing and access configuration:
 - How are versions, compatibility, dependencies, and failures represented?
 - Should components be available immediately or require an application restart?
 
-**Status:** Partially decided: begin with local plugin installation. Validate and obtain user confirmation before copying packages into betterVRAMd's managed plugin directory; run installed plugins from there and leave source packages untouched. Updates preserve existing configuration and credentials automatically. On removal, let the user choose whether to retain or delete the plugin's configuration and credentials. Revisit catalog/online distribution after the rest of the plugin system is designed.
+**Status:** Local package lifecycle is implemented: validated install, registry/discovery, safe update, uninstall with explicit retain/delete, and application-owned runtime lifecycle are covered by Slices 01–24 and Toolbox Manage. Online catalog/distribution and package signing/provenance remain deferred. Operation-level cancellation and dependent-component force-shutdown behavior remain open.
 
 ### 6. User experience
 
@@ -647,7 +647,7 @@ Agreed sandboxing and access configuration:
 - betterVRAMd must still enforce execution safeguards, such as time/resource limits, cancellation and force-quit handling, permission and scope checks, and safe handling of failed or interrupted execution. These safeguards protect the application; they do not take over the model's reasoning.
 - How are tool calls and results represented in chat and history?
 
-**Status:** Open
+**Status:** The baseline Manage and Settings pages, chat Tool selector/Configure controls, live activity/approval cards, and remembered-approval review are implemented. The requested simple-list Manage row with collapsible Advanced component/plugin details, full readiness/effective-permission explanation, Integration/MCP configuration UI, and full CLI Tool interaction remain open.
 
 ### 7. API, configuration, and persistence
 
@@ -664,7 +664,7 @@ Agreed persistence behavior:
 - How are credentials kept separate from ordinary configuration and logs?
 - What happens to conversations and history if a component is removed?
 - How are interrupted or in-progress tool calls recovered?
-**Status:** Open
+**Status:** Plugin configuration, credentials, Integration instance/configuration storage and migration, Tool availability, approvals, and durable Tool events are implemented. Chat-specific Integration value overlays, persistent sandbox defaults/overrides, and MCP server configuration/persistence remain open.
 
 ### 8. Implementation stages and acceptance
 
@@ -672,7 +672,7 @@ Agreed persistence behavior:
 - Which foundations can be implemented without enabling arbitrary code execution?- What automated, security, and browser acceptance is required at each stage?
 - What must be demonstrated before model-initiated tool execution is enabled?
 
-**Status:** Open
+**Status:** The Worker-owned model/Tool turn and revised Section E live acceptance are complete for the tested native llama.cpp path. P6's full agreed first-milestone product scope remains open until MCP/Integration connections, initial Web Search and Files Tools, VRAM resource coordination, cancellation/Force Quit, CLI Tool parity, and remaining sandbox/platform validation are addressed.
 
 ## Non-goals and guardrails
 
