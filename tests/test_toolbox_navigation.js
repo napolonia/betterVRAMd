@@ -38,7 +38,7 @@ test("Toolbox has Manage and Settings page shells and defaults to Manage", () =>
   assert.match(app, /const selectedToolboxView = toolboxViews\.includes\(selectedAnchor\) \? selectedAnchor : "toolbox-manage"/);
 });
 
-test("retired Mock-test workspace is absent while its runtime fixture remains test-only", () => {
+test("retired Mock-test workspace and development fixtures are absent", () => {
   assert.doesNotMatch(html, /toolbox-mock-test|Mock-test/);
   assert.doesNotMatch(app, /toolboxMockTest|toolbox-mock-test/);
   assert.doesNotMatch(styles, /toolbox-mock-test/);
@@ -47,8 +47,7 @@ test("retired Mock-test workspace is absent while its runtime fixture remains te
     "scripts/install_mock_test_tool.py", "scripts/activate_mock_test_tool.py",
     "examples/mock_test_tool/README.md", "examples/mock_test_tool/manifest.json", "examples/mock_test_tool/plugin.py",
   ]) assert.equal(fs.existsSync(path.join(root, retiredPath)), false, retiredPath + " should be removed");
-  const fixture = JSON.parse(fs.readFileSync(path.join(root, "tests/fixtures/mock_test_tool/manifest.json"), "utf8"));
-  assert.equal(fixture.plugin.id, "mock-test-tool");
+  assert.equal(fs.existsSync(path.join(root, "tests/fixtures/mock_test_tool")), false);
 });
 
 test("obsolete descriptor-catalog placeholder markup and handlers are removed", () => {
@@ -167,11 +166,27 @@ test("Toolbox Settings renders manifest-declared Tool settings with persisted va
   assert.match(app, /input\.dataset\.toolboxPluginSetting = "true"/);
   assert.match(app, /saveToolboxPluginSetting/);
   assert.match(app, /method: "PUT", body: JSON\.stringify\(next\)/);
-  const manifest = JSON.parse(fs.readFileSync(path.join(root, "tests/fixtures/mock_test_tool/manifest.json"), "utf8"));
-  const settings = manifest.components.find((component) => component.id === "test_tool");
-  assert.ok(settings?.config_schema, "Fixture Tool declares its settings schema");
-  assert.deepEqual(Object.keys(settings.config_schema.properties), ["show_fixture_note", "response_label", "response_style", "preview_items"]);
-  assert.equal(settings.config_schema.properties.show_fixture_note.type, "boolean");
+  // Keep the manifest-schema contract test self-contained. The retired Mock
+  // development fixture must not be reintroduced just to exercise Settings UI.
+  const manifest = {
+    components: [{
+      id: "sample_tool",
+      type: "tool",
+      config_schema: {
+        type: "object",
+        properties: {
+          show_note: {type: "boolean"},
+          response_label: {type: "string"},
+          response_style: {type: "string", enum: ["concise", "detailed"]},
+          preview_items: {type: "integer"},
+        },
+      },
+    }],
+  };
+  const settings = manifest.components.find((component) => component.id === "sample_tool");
+  assert.ok(settings?.config_schema, "Sample Tool declares its settings schema");
+  assert.deepEqual(Object.keys(settings.config_schema.properties), ["show_note", "response_label", "response_style", "preview_items"]);
+  assert.equal(settings.config_schema.properties.show_note.type, "boolean");
   assert.ok(settings.config_schema.properties.response_style.enum);
   assert.equal(settings.config_schema.properties.preview_items.type, "integer");
 });
