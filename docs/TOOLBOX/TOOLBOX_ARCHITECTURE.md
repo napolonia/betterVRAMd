@@ -286,7 +286,68 @@ Package signing/provenance, online catalog and download distribution, manifest-d
 
 ## 5. Components, dependencies, and lifecycle
 
-> [Placeholder: component inventory, dependency resolution, readiness, lifecycle, shared dependencies, and failure isolation.]
+### Component identity and independent management
+
+A plugin package declares one or more independently identifiable **components**. The initial component types are **Tool** and **Integration**. A plugin may provide either type or both; neither type is a subtype of the other, and the architecture does not impose a one-way dependency hierarchy.
+
+A component is identified by the pair `(plugin_id, component_id)`. Its declared dependencies belong to that component, not to the plugin as a whole. Components without dependencies declare an empty dependency list. Users manage package installation and package runtime controls in Toolbox Manage, while component availability and supported component settings are managed independently where appropriate.
+
+The package-level runtime boundary is intentional: a plugin's Start/Stop control starts or stops the complete runtime for that package. Its declared components are shown within the package's collapsed **Advanced** disclosure. Each Tool component has its own Auto-start preference; that preference does not turn package Start/Stop into a per-component process control.
+
+### Dependency declarations and resolution
+
+Dependencies are declared by the plugin manifest at component level. Each dependency identifies an exact target using both `plugin_id` and `component_id`. Dependencies may connect Tool and Integration components in either direction. A component may depend on zero, one, or multiple other components.
+
+The application builds a deterministic component catalogue from installed packages with validated manifests and resolves dependency readiness against an explicit enabled-component state. An enabled component is dependency-ready only when every declared dependency is present, enabled, and itself ready. Missing, disabled, unavailable, or otherwise blocked dependencies make the dependent component unavailable. Dependency cycles are identified explicitly; cycle members are marked as cyclic and their dependants are blocked through normal readiness propagation.
+
+Resolution is per component, not per plugin. For example, if Tool A depends on Integration C while Tool B has no dependency on C, disabling C makes A unavailable but does not prevent B from being used. The application must not disable unrelated components merely because another component in the same package has an unresolved dependency.
+
+A Tool may depend on an Integration shared with Tools from other plugins. Disabling or removing one plugin must not disable a shared Integration while another enabled Tool still depends on it. The application owns the shared dependency lifecycle and keeps each dependent Tool's readiness accurate.
+
+Where a Tool depends on an Integration component that has multiple enabled instances, instance selection is explicit: a chat-specific selection takes precedence over the global default; absent either, the application may select automatically only when exactly one enabled instance is eligible. Multiple enabled instances without a configured selection remain unresolved and require user selection. An invalid explicit selection fails closed; the application must not guess or silently fall back. Under manifest v1, the dependency names the exact Integration component, not a general capability matched across different Integration components.
+
+### Distinct lifecycle and availability states
+
+The following states are related but must not be collapsed into a single enabled/running flag:
+
+- **Installed:** the package is registered and its manifest and package identity have passed discovery validation.
+- **Globally enabled:** the component is permitted to be considered for use under global Toolbox settings.
+- **Initialized:** application startup/preflight and component initialization have completed for that component.
+- **Runtime state:** the package runtime is stopped, starting, running, stopping, or in a reported failure state, as applicable.
+- **Dependency-ready:** all declared component dependencies are present, enabled, and ready, including any required Integration instance selection.
+- **Effectively available:** the Tool is currently eligible for a chat or other supported context after global settings, runtime/readiness, dependency, and security-policy checks.
+- **Per-chat activated:** the user explicitly selected the eligible Tool for that conversation. This does not change global availability or authorize every action.
+
+A running plugin process alone does not make every Tool in the package available. Likewise, installing or globally enabling a Tool makes it eligible for selection in existing and new chats but does not silently activate it in any chat. Per-chat selection is evaluated against the live catalogue and cannot override global disablement, unresolved dependencies, failed readiness, or security restrictions.
+
+### Startup preflight and Auto-start
+
+Application startup performs a pre-initialization pass over installed packages: discover and validate packages and manifests, build the component inventory, resolve declared dependencies, and check required host/runtime and sandbox prerequisites. Initialization failures are reported against the affected plugin or component and isolated; they must not prevent the main application from starting or make unrelated ready components unavailable.
+
+Auto-start is controlled by two separate settings:
+
+1. A global Auto-start master switch, disabled by default.
+2. An independent Auto-start preference for each Tool component.
+
+When the master switch is disabled, startup does not start plugin runtimes for Auto-start. When enabled, startup considers only validated installed packages and their host-managed Tool Auto-start preferences. A package runtime is started once when at least one of its declared Tool components has an exact boolean `true` Auto-start preference. Multiple eligible Tools in the same package still produce one package-level runtime start. Manual package Start/Stop remains available independently of Auto-start preferences.
+
+Auto-start preference, global Tool availability, global Auto-start master state, and actual runtime state remain separate. A Tool may be globally available without being configured for Auto-start, and Auto-start does not itself select the Tool in any chat.
+
+Startup reporting should expose clear preflight and initialization stages, per-plugin/component progress, failures, and the final Toolbox readiness result. Installed but globally disabled Tools remain installed and discoverable but are not automatically started for chat use.
+
+### Start, stop, disable, and in-use behavior
+
+Toolbox Manage provides package-level Start/Stop controls. Starting a package starts the runtime components belonging to that package together; stopping it stops that package runtime. These controls are distinct from package installation, update, and uninstall operations, and from each Tool's Auto-start preference.
+
+A component must not be normally disabled or shut down while another component is actively using it for an execution. The normal action is blocked until active use completes. The user may explicitly choose **Force Shutdown** to terminate dependent active operation(s) before shutting down the component. The exact confirmation and cleanup/error presentation remains a user-facing implementation concern; the architectural requirement is that interruption is explicit and the affected operations receive accurate terminal outcomes.
+
+Component Force Shutdown is not the same as cancelling or force-quitting an individual Tool operation. Operation cancellation and Force Quit are separate controls and lifecycle paths. Neither a component shutdown nor an operation-control request may silently retry work.
+
+### Failure isolation and recovery
+
+Readiness and runtime failures are reported at the narrowest affected component or package boundary. A broken package, failed component initialization, unavailable dependency, or failed runtime must not silently become available and must not disable unrelated components. The application preserves actionable status/error information and recomputes dependent readiness when component state changes.
+
+The application owns startup, dependency resolution, package runtime orchestration, and shutdown. Plugin code cannot rewrite the dependency graph, mark itself ready, or grant itself availability. A component becomes eligible only through application-validated package metadata, current managed state, dependency resolution, runtime/readiness checks, and applicable policy.
 
 ## 6. Integration architecture
 
