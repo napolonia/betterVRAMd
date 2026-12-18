@@ -25,6 +25,7 @@ test("Toolbox navigation exposes Manage and Settings", () => {
   assert.ok(nav, "Toolbox submenu exists");
   assert.match(nav[1], /data-view-anchor="toolbox-manage">Manage<\/button>/);
   assert.match(nav[1], /data-view-anchor="toolbox-settings">Settings<\/button>/);
+  assert.doesNotMatch(nav[1], /Mock-test|toolbox-mock-test/);
   assert.doesNotMatch(nav[1], /tools-discover|tools-registry|tools-manage/);
   assert.match(html, /<span>Toolbox<\/span>/);
 });
@@ -34,6 +35,14 @@ test("Toolbox has Manage and Settings page shells and defaults to Manage", () =>
   assert.match(html, /<section id="toolbox-settings"[^>]*data-toolbox-subview="toolbox-settings" hidden>/);
   assert.match(html, /<h2 id="tools-page-title">Manage<\/h2>/);
   assert.match(app, /const selectedToolboxView = toolboxViews\.includes\(selectedAnchor\) \? selectedAnchor : "toolbox-manage"/);
+});
+
+test("retired Mock-test workspace is absent while its runtime fixture remains test-only", () => {
+  assert.doesNotMatch(html, /toolbox-mock-test|Mock-test/);
+  assert.doesNotMatch(app, /toolboxMockTest|toolbox-mock-test/);
+  assert.doesNotMatch(server, /_MOCK_TEST_CONVERSATION_ID|toolbox-mock-test-workspace|\/v1\/plugins\/actions\/invoke|require_availability/);
+  const fixture = JSON.parse(fs.readFileSync(path.join(root, "tests/fixtures/mock_test_tool/manifest.json"), "utf8"));
+  assert.equal(fixture.plugin.id, "mock-test-tool");
 });
 
 test("obsolete descriptor-catalog placeholder markup and handlers are removed", () => {
