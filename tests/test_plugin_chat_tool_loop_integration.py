@@ -34,6 +34,18 @@ from vramd.plugins.tool_availability import (
 from vramd.plugins.linux_sandbox import probe_linux_sandbox
 
 
+def _function_with_argument(definitions, argument_name):
+    return next(
+        item["function"]
+        for item in definitions
+        if argument_name in (
+            item.get("function", {})
+            .get("parameters", {})
+            .get("properties", {})
+        )
+    )
+
+
 def build_package() -> bytes:
     # Keep the integration package self-contained. It is generated inside the
     # test instead of depending on the retired shared mock-tool fixture.
@@ -196,12 +208,9 @@ class DeterministicFakeModelManager:
             ]
             outcomes = [json.loads(item["content"]) for item in tool_messages]
             if self.action_id == "multi_round" and len(assistant_turns) == 1:
-                failure = next(
-                    item for item in kwargs.get("tools") or ()
-                    if item["function"]["description"].startswith(
-                        "Return a controlled test failure:"
-                    )
-                )["function"]
+                failure = _function_with_argument(
+                    kwargs.get("tools") or (), "reason"
+                )
                 result = InferenceResult(
                     text="",
                     prompt_tokens=6,
@@ -274,16 +283,8 @@ class DeterministicFakeModelManager:
             else:
                 assert len(definitions) == 2
                 if self.action_id == "both":
-                    echo = next(
-                        item for item in definitions
-                        if item["function"]["description"].startswith("Echo test input:")
-                    )["function"]
-                    failure = next(
-                        item for item in definitions
-                        if item["function"]["description"].startswith(
-                            "Return a controlled test failure:"
-                        )
-                    )["function"]
+                    echo = _function_with_argument(definitions, "message")
+                    failure = _function_with_argument(definitions, "reason")
                     calls = (
                         InferenceToolCall(
                             id="fake-call-echo",
@@ -300,14 +301,11 @@ class DeterministicFakeModelManager:
                         ),
                     )
                 else:
-                    selected = next(
-                        item for item in definitions
-                        if item["function"]["description"].startswith(
-                            "Echo test input:" if self.action_id in {"echo", "multi_round"}
-                            else "Return a controlled test failure:"
-                        )
+                    function = _function_with_argument(
+                        definitions,
+                        "message" if self.action_id in {"echo", "multi_round"}
+                        else "reason",
                     )
-                    function = selected["function"]
                     arguments = (
                         {
                             "message": "hello from deterministic fake model",
