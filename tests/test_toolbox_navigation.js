@@ -20,20 +20,18 @@ test("Advanced Configuration includes the Plugins settings group", () => {
   assert.match(renderer, /advancedGroups\.has\(field\.group\)/);
 });
 
-test("Toolbox navigation exposes only Manage, Settings, and Mock-test", () => {
+test("Toolbox navigation exposes Manage and Settings", () => {
   const nav = html.match(/<div class="sidebar-nav-submenu" id="tools-submenu" hidden>([\s\S]*?)<\/div>/);
   assert.ok(nav, "Toolbox submenu exists");
   assert.match(nav[1], /data-view-anchor="toolbox-manage">Manage<\/button>/);
   assert.match(nav[1], /data-view-anchor="toolbox-settings">Settings<\/button>/);
-  assert.match(nav[1], /data-view-anchor="toolbox-mock-test">Mock-test<\/button>/);
   assert.doesNotMatch(nav[1], /tools-discover|tools-registry|tools-manage/);
   assert.match(html, /<span>Toolbox<\/span>/);
 });
 
-test("Toolbox has three distinct page shells and defaults to Manage", () => {
+test("Toolbox has Manage and Settings page shells and defaults to Manage", () => {
   assert.match(html, /<section id="toolbox-manage"[^>]*data-toolbox-subview="toolbox-manage">/);
   assert.match(html, /<section id="toolbox-settings"[^>]*data-toolbox-subview="toolbox-settings" hidden>/);
-  assert.match(html, /<section id="toolbox-mock-test"[^>]*data-toolbox-subview="toolbox-mock-test" hidden>/);
   assert.match(html, /<h2 id="tools-page-title">Manage<\/h2>/);
   assert.match(app, /const selectedToolboxView = toolboxViews\.includes\(selectedAnchor\) \? selectedAnchor : "toolbox-manage"/);
 });
@@ -49,11 +47,10 @@ test("obsolete descriptor-catalog placeholder markup and handlers are removed", 
 });
 
 test("Toolbox route activation updates its visible shell, title, active state, and browser history", () => {
-  assert.match(app, /const toolboxViews = \["toolbox-manage", "toolbox-settings", "toolbox-mock-test"\]/);
+  assert.match(app, /const toolboxViews = \["toolbox-manage", "toolbox-settings"\]/);
   assert.match(app, /panel\.hidden = panel\.dataset\.toolboxSubview !== selectedToolboxView/);
   assert.match(app, /"toolbox-manage": "Manage"/);
   assert.match(app, /"toolbox-settings": "Settings"/);
-  assert.match(app, /"toolbox-mock-test": "Mock-test"/);
   assert.match(app, /window\.addEventListener\("popstate"/);
   assert.match(app, /button\.setAttribute\("aria-current", "page"\)/);
 });
@@ -148,51 +145,20 @@ test("Toolbox Settings separates the global auto-start master from per-Tool sett
 });
 
 
-test("Toolbox Settings renders manifest-declared plugin settings with persisted values", () => {
+test("Toolbox Settings renders manifest-declared Tool settings with persisted values", () => {
   assert.match(app, /toolboxSettingsSchemas/);
   assert.match(app, /component\.type === "tool" && component\.config_schema/);
   assert.match(app, /toolbox-plugin-settings/);
   assert.match(app, /input\.dataset\.toolboxPluginSetting = "true"/);
   assert.match(app, /saveToolboxPluginSetting/);
   assert.match(app, /method: "PUT", body: JSON\.stringify\(next\)/);
-  const manifest = JSON.parse(fs.readFileSync(path.join(root, "examples/mock_test_tool/manifest.json"), "utf8"));
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, "tests/fixtures/mock_test_tool/manifest.json"), "utf8"));
   const settings = manifest.components.find((component) => component.id === "test_tool");
   assert.ok(settings?.config_schema, "Mock-test Tool declares its settings schema");
   assert.deepEqual(Object.keys(settings.config_schema.properties), ["show_fixture_note", "response_label", "response_style", "preview_items"]);
   assert.equal(settings.config_schema.properties.show_fixture_note.type, "boolean");
   assert.ok(settings.config_schema.properties.response_style.enum);
   assert.equal(settings.config_schema.properties.preview_items.type, "integer");
-});
-
-test("Mock-test is an isolated direct action runner using the trusted invocation and approval APIs", () => {
-  for (const id of [
-    "toolbox-mock-test-context", "toolbox-mock-test-refresh", "toolbox-mock-test-form",
-    "toolbox-mock-test-plugin", "toolbox-mock-test-component", "toolbox-mock-test-action",
-    "toolbox-mock-test-arguments", "toolbox-mock-test-run", "toolbox-mock-test-result",
-  ]) assert.match(html, new RegExp('id="' + id + '"'));
-  assert.doesNotMatch(html, /isolated test workflow is not implemented/);
-  assert.match(app, /function refreshToolboxMockTest/);
-  assert.match(app, /function toolboxMockTestComponents/);
-  assert.match(app, /api\("\/v1\/plugins\/actions\/invoke"/);
-  assert.match(app, /api\("\/v1\/plugins\/approvals\/resolve"/);
-  assert.match(app, /"allow_once"/);
-  assert.match(app, /"remember"/);
-  assert.match(app, /"deny"/);
-  assert.doesNotMatch(app, /tool\?\.global_enabled === true/);
-  assert.doesNotMatch(app, /tool\?\.dependencies_ready === true/);
-  assert.doesNotMatch(app, /tool\?\.available === true/);
-  const mockTestStart = app.indexOf("let toolboxMockTestPlugins");
-  const mockTestEnd = app.indexOf('byId("toolbox-mock-test-refresh")?.addEventListener', mockTestStart);
-  assert.ok(mockTestStart >= 0 && mockTestEnd > mockTestStart, "Mock-test source section is present");
-  const mockTest = app.slice(mockTestStart, mockTestEnd);
-  assert.doesNotMatch(mockTest, /activeConversationId/);
-  assert.doesNotMatch(mockTest, /conversation_id/);
-  assert.match(mockTest, /process\?\.state === "running"/);
-  assert.match(server, /require_availability=False/);
-  assert.match(server, /_MOCK_TEST_CONVERSATION_ID/);
-  assert.match(app, /selectedToolboxView === "toolbox-mock-test"\) void refreshToolboxMockTest\(\)/);
-  assert.match(server, /if path == "\/v1\/plugins\/actions\/invoke":/);
-  assert.match(server, /owner\.invoke_plugin_action\(/);
 });
 
 test("chat renders request-scoped Tool activity independently of approval events", () => {
