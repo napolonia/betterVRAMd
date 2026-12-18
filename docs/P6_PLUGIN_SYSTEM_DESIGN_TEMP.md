@@ -1789,7 +1789,7 @@ The live-model native Tool-call acceptance campaign is complete. The following i
 - The user has confirmed the Manage redesign in the browser. Settings browser appearance/persistence confirmation is not yet recorded.
 
 ### 4. Application startup behavior
-**Status: implementation committed; focused API tests added, user validation pending.**
+**Status: implementation committed; focused API startup test passed (1/1); application startup behavior confirmation pending.**
 - On application startup, read the global Auto-start master switch. If it is disabled, do not discover or start plugins for this purpose.
 - When enabled, inspect only validated installed plugin manifests and each plugin's host-managed `bettervramd_auto_start_tools` configuration.
 - Start a plugin runtime once when at least one of its declared Tool components has an exact boolean `true` Auto-start preference. Multiple eligible Tools in one plugin still produce one package-level runtime start.
@@ -1804,7 +1804,7 @@ The live-model native Tool-call acceptance campaign is complete. The following i
 - Do not remove ordinary automated test doubles/mocks used by the regression suite. The cleanup target is the shipped/dedicated Mock-test fixture, not test infrastructure.
 
 ### Implementation order
-Work one item at a time. Item 1 (Chat Tool selector toggles) and item 2 (Toolbox → Manage) are complete and user-verified. Item 3 (Toolbox → Settings) is implemented and its focused automated validation has passed; record browser confirmation before treating the visual work as fully closed. Item 4 (application startup orchestration) is implemented with focused API coverage; user validation is pending. Item 5 (Mock-test fixture cleanup) is the next unstarted backlog item.
+Work one item at a time. Item 1 (Chat Tool selector toggles) and item 2 (Toolbox → Manage) are complete and user-verified. Item 3 (Toolbox → Settings) is implemented and its focused automated validation has passed; record browser confirmation before treating the visual work as fully closed. Item 4 (application startup orchestration) is implemented and its focused API test passed (1/1); confirmation in the running application is pending. Item 5 (Mock-test fixture cleanup) is the next unstarted backlog item.
 
 
 ## Mock-test settings fixture — 2026-12-18
