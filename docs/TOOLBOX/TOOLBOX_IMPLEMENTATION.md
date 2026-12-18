@@ -301,7 +301,81 @@ Terminal INFO diagnostics showed the expected decisions and completion messages.
 
 ## 6. Chat and Tool integration
 
-> [Placeholder: availability, activation, Tool selection, approvals, activity events, and Worker transport.]
+### Tool inventory, availability, and chat activation
+
+The application builds Tool inventory from validated installed manifests and the application-owned availability service.
+
+- `GET /v1/plugins/tools` returns declared Tool components from registered, valid installations. It excludes broken/unregistered packages and non-Tool components.
+- The optional `conversation_id` query resolves chat-specific activation state and validates that the conversation exists.
+- `ToolAvailabilityService` and `ToolAvailabilityStore` in `vramd/plugins/tool_availability.py` keep global availability and per-chat activation separate. Persistent keys include plugin ID, component ID, installation identity, and, for chat overrides, conversation ID.
+- `POST /v1/plugins/tools/availability` accepts a global update using `enabled`, or a chat-scoped update using `conversation_id` and `active`. The API rejects mixed/unsupported fields.
+- A chat cannot enable a globally disabled Tool or bypass dependency readiness. New chats can hold pending client-side selection overrides before a conversation ID exists; the UI applies them after the first message creates the conversation and before dispatch.
+
+The live model catalogue is assembled by `build_model_tool_catalog()` in `vramd/plugins/model_tool_catalog.py`. It includes only installed Tools that pass the application availability check for the current conversation. Each exposed function name is an ephemeral random lookup key privately bound to the exact installed plugin/component/action identity. The model and client never provide that trusted identity.
+
+### Chat selector and start-on-activation behavior
+
+The chat Tools selector and Configure summary are rendered in `vramd/web/app.js`. They use the live Tool inventory and runtime snapshot. A Tool is shown OFF when its package runtime is stopped, even if a prior chat selection exists.
+
+When a user switches on a Tool whose package is stopped but which is globally enabled and dependency-ready, the UI asks for confirmation to start the package globally and enable that Tool in the current chat. Confirming calls the package Start route and then persists the chat activation; cancelling changes neither. Globally disabled or dependency-blocked Tools remain disabled and do not offer a start prompt.
+
+Chat-specific remembered-approval review is a separate Configure surface. It requires a saved conversation ID but does not gate Tool inventory, selection, the first message in a new chat, or model-driven Tool execution.
+
+### Structured model Tool protocol
+
+`vramd/inference/tool_adapters.py` defines a backend/protocol adapter registry and common structured Tool-call representation. The production native path uses the OpenAI Chat Completions structured `tool_calls` adapter for the supported llama.cpp backend/protocol combination.
+
+The adapter owns native call normalization and reverse continuation encoding. It does not own the trusted catalogue, authorization, approval, execution, or conversation state. Ordinary assistant prose or JSON-looking content is never parsed as an executable Tool call. Unsupported backend/model/template combinations do not receive a heuristic text fallback.
+
+The request catalogue is attached to the originating scheduled request and its logical turn. The application validates the complete returned call batch, resolves each ephemeral function name against that exact catalogue, validates JSON-object arguments against the trusted action schema, and rechecks current availability before dispatch.
+
+### Authorization and approval
+
+`vramd/plugins/action_authorization.py` implements `ActionAuthorizationService` and `ActionApprovalStore`.
+
+- Action identity and permission declarations are resolved from the currently installed manifest, not from model or client input.
+- The trusted execution context includes the chat scope and the Tool's global/per-chat availability state.
+- Ordinary actions require approval by default, including actions with an empty permission list. The narrowly scoped Web Search auto-approval exception is supplied only by trusted application policy; a plugin cannot declare itself auto-approved.
+- **Allow once** applies to the exact pending invocation. Pending approvals and one-time tokens are bounded, expiring in-memory records.
+- **Always allow** stores an exact action grant for the current chat, bound to the normalized permission fingerprint. A changed permission declaration invalidates the remembered grant.
+- **Deny** prevents dispatch. The denial outcome can be returned to the originating Worker turn so the model can continue without executing the denied action.
+- Remembered approvals are persisted in the separate `action-approvals.sqlite3` store, can be listed by scope and revoked by exact action identity, and do not authorize replay of historical events.
+
+The API exposes approval resolution and review/revocation routes. The WebUI renders the Tool and Action identity, a collapsed Tool-call argument disclosure, Allow once/Always allow/Deny, and chat-scoped remembered-approval review. Agent-scoped availability and approval review remain deferred.
+
+### Durable Tool activity and Worker handoff
+
+Tool activity is persisted as conversation events and correlated with the originating request, native Worker turn, model Tool-call ID, and approval request. The API transports events and user decisions; it does not own the native model turn.
+
+For native inference:
+
+- `vramd/worker/turn_registry.py` provides `LiveWorkerTurnRegistry`, binding approval/event identities to the still-running Worker turn.
+- `vramd/worker/` owns Worker IPC and process/pool lifecycle.
+- `vramd/core/scheduler.py` owns request queueing, terminal logical-turn completion, and the automatic Sleep/dispatch decision.
+- The Worker owns inference rounds, streaming, Tool-call handoff, approval waits, Tool-result/failure receipt, and continuation until the final assistant response.
+- Toolbox remains the separate application-owned action execution boundary. Plugin execution never runs inside the model Worker.
+
+A Tool result or denial is submitted to the original live Worker turn. The Worker continues that same turn with the correlated Tool outcome. Intermediate Tool calls, approval waits, and executions do not complete the request or trigger automatic Sleep. After the Worker reports terminal turn completion, the Scheduler applies the queue/Sleep policy and the Worker performs actual Sleep when instructed.
+
+The Worker-owned architecture and full Mermaid turn-flow are documented in Section 11 of the Toolbox Architecture document and were reconciled from the architecture addendum.
+
+### Conversation history and restart behavior
+
+Tool events retain their lifecycle in conversation history: pending approval, running, completed, denied, failed, or interrupted. Raw arguments and results are collapsed by default in the WebUI. Completed events remain historical and are not re-executed when history is restored.
+
+On application startup, pending approvals and running Tool events are marked interrupted according to the recovery contract. Pending approvals are not restored as executable requests, running operations are not resumed or retried, and remembered approvals remain separate persistent grants subject to current action/fingerprint validation.
+
+### Focused test and live acceptance surface
+
+Relevant coverage includes:
+
+- `tests/test_plugin_tool_availability.py`, `test_plugin_model_tool_catalog.py`, and `test_plugin_model_tool_dispatch.py`.
+- `tests/test_plugin_action_authorization.py`, `test_plugin_approval_resolution.py`, and `test_plugin_invocation_events.py`.
+- Chat continuation, Tool delivery, Tool loop, and fake-model/runtime integration tests.
+- `tests/test_tool_protocol_adapters.py`, Worker IPC/turn tests, Scheduler tests, and `tests/test_api_server.py`.
+- `tests/test_toolbox_navigation.js` and focused WebUI chat interaction tests.
+
+The revised live acceptance campaign was completed and user-accepted for the tested native llama.cpp path, including approval and denial, Tool failures, repeated Tool use, multiple calls in one turn, history restoration, and queue/Sleep ordering. The tested Qwen3-VL path passed repeated-call and multi-call reruns. This acceptance must not be generalized to every model/template/backend. Qwen Coder remains a model-specific compatibility caveat, and the exact runtime-selected chat-template identity remains an evidence gap. Full interactive CLI Tool approval/activity parity remains incomplete.
 
 ## 7. Configuration, credentials, and persistence
 
