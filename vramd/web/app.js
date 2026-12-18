@@ -3821,6 +3821,7 @@
       "Worker lifecycle",
       "Scheduler and queue",
       "Model registry",
+      "Plugins",
       "Logging",
     ]);
     const advancedInventory = (inventory || []).filter((field) =>
