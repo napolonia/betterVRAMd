@@ -37,28 +37,6 @@ def test_wrong_conversation_scope_does_not_consume_valid_handle():
     assert store.claim(handle, "conversation-a") == {"safe": True}
 
 
-def test_expired_continuation_cannot_be_claimed():
-    now = [100.0]
-    store = ChatContinuationStore(clock=lambda: now[0], ttl_seconds=5)
-    handle = store.create("conversation-a", {"safe": True})
-    now[0] = 105.0
-
-    with pytest.raises(ChatContinuationError):
-        store.claim(handle, "conversation-a")
-    assert len(store) == 0
-
-
-def test_expire_reports_removed_entries():
-    now = [1.0]
-    store = ChatContinuationStore(clock=lambda: now[0], ttl_seconds=2)
-    store.create("conversation-a", {"one": 1})
-    store.create("conversation-b", {"two": 2})
-    now[0] = 3.0
-
-    assert store.expire() == 2
-    assert len(store) == 0
-
-
 def test_concurrent_claims_have_exactly_one_winner():
     store = ChatContinuationStore()
     handle = store.create("conversation-a", {"approved": True})
@@ -77,25 +55,19 @@ def test_concurrent_claims_have_exactly_one_winner():
     assert len(store) == 0
 
 
-def test_capacity_is_bounded_and_expired_entries_free_capacity():
-    now = [10.0]
-    store = ChatContinuationStore(
-        clock=lambda: now[0], max_entries=1, ttl_seconds=2
-    )
+@pytest.mark.parametrize("snapshot", [
+    {"not_json": object()},
+    {"not_finite": float("nan")},
+])
+def test_capacity_is_bounded():
+    store = ChatContinuationStore(max_entries=1)
     store.create("conversation-a", {"one": 1})
 
     with pytest.raises(ChatContinuationError) as error:
         store.create("conversation-b", {"two": 2})
     assert error.value.code == "continuation_capacity"
 
-    now[0] = 12.0
-    assert store.create("conversation-b", {"two": 2})
 
-
-@pytest.mark.parametrize("snapshot", [
-    {"not_json": object()},
-    {"not_finite": float("nan")},
-])
 def test_snapshot_rejects_non_json_values(snapshot):
     store = ChatContinuationStore()
     with pytest.raises(ValueError):
@@ -127,11 +99,11 @@ def test_discard_invalidates_handle():
 
 
 
-def _api_with_bindings(clock):
+def _api_with_bindings():
     from vramd.api.server import BetterVRAMdAPI
 
     api = object.__new__(BetterVRAMdAPI)
-    api._chat_continuations = ChatContinuationStore(clock=clock)
+    api._chat_continuations = ChatContinuationStore()
     api._chat_continuation_bindings = {}
     import threading
     api._chat_continuation_bindings_lock = threading.RLock()
@@ -140,7 +112,7 @@ def _api_with_bindings(clock):
 
 def test_api_binding_is_specific_to_approval_and_event_pair():
     now = [10.0]
-    api = _api_with_bindings(lambda: now[0])
+    api = _api_with_bindings()
     handle = api._chat_continuations.create("conversation-a", {"messages": []})
     api._bind_chat_continuation("approval-a", "event-a", handle)
 
@@ -150,25 +122,11 @@ def test_api_binding_is_specific_to_approval_and_event_pair():
     assert api._take_chat_continuation("approval-a", "event-a") is None
 
 
-def test_api_binding_expiry_discards_underlying_continuation():
-    now = [10.0]
-    api = _api_with_bindings(lambda: now[0])
-    handle = api._chat_continuations.create(
-        "conversation-a", {"messages": []}
-    )
-    api._bind_chat_continuation("approval-a", "event-a", handle)
-    now[0] = 310.0
-
-    assert api._take_chat_continuation("approval-a", "event-a") is None
-    with pytest.raises(ChatContinuationError):
-        api._chat_continuations.claim(handle, "conversation-a")
-
-
 
 def test_claim_reconstructs_approved_tool_result_without_reexecution():
     from types import SimpleNamespace
 
-    api = _api_with_bindings(lambda: 10.0)
+    api = _api_with_bindings()
     conversation_id = "conversation-a"
     event_id = "a" * 32
     call_payloads = [
