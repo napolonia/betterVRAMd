@@ -95,7 +95,7 @@ test("Toolbox Manage uses compact per-Tool auto-start controls and package-level
   assert.match(app, /\/v1\/plugins\/install/);
   assert.match(app, /\/package", \{method: "PUT"/);
   assert.match(app, /function renderToolboxManage/);
-  assert.match(app, /data-toolbox-auto-start/);
+  assert.match(app, /input\.dataset\.toolboxAutoStart = "true"/);
   assert.match(app, /bettervramd_auto_start_tools/);
   assert.match(app, /method: "PUT"/);
   assert.match(app, /JSON\.stringify\(config\)/);
@@ -162,7 +162,8 @@ test("chat renders request-scoped Tool activity independently of approval events
   assert.match(streaming, /payload\?\.type === "tool_activity"/);
   assert.match(streaming, /onEvent\("tool_activity", payload\.activity\)/);
   assert.match(app, /function renderLiveToolActivity\(/);
-  assert.match(app, /"Using Tool: " \+ activity\.name/);
+  assert.match(app, /component_id: activity\.name/);
+  assert.match(app, /renderToolEventNode\(event/);
   assert.match(app, /channel === "tool_activity"/);
   assert.match(app, /chat-tool-activity-output/);
 });
@@ -228,6 +229,6 @@ test("real-model Tool turns retain their awake lease through approval and submit
 
 
 test("continuation rejection details are surfaced instead of hidden behind a generic failure", () => {
-  assert.match(app, /The follow-up response could not be confirmed/);
+  assert.match(app, /follow-up response could not be confirmed/);
   assert.match(app, /error\.message\.slice\(0, 240\)/);
 });
