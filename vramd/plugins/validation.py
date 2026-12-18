@@ -165,7 +165,7 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
         component_type = raw.get("type")
         common = {"id", "type", "name", "description", "dependencies"}
         if component_type == "tool":
-            allowed = common | {"actions"}
+            allowed = common | {"actions", "config_schema"}
         elif component_type == "integration":
             allowed = common | {"integration_type", "config_schema"}
         else:
@@ -270,6 +270,13 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
                     "input_schema": input_schema,
                 })
             normalized["actions"] = normalized_actions
+            if "config_schema" in raw:
+                try:
+                    normalized["config_schema"] = validate_config_schema(raw["config_schema"])
+                except ConfigSchemaError as exc:
+                    for schema_issue in exc.issues:
+                        suffix = schema_issue.path[1:] if schema_issue.path.startswith("$") else "." + schema_issue.path
+                        issues.append(ManifestIssue(f"{path}.config_schema{suffix}", schema_issue.message))
         elif component_type == "integration":
             integration_type = _required_text(raw, "integration_type", path, issues, maximum=80)
             if integration_type is not None and not _IDENTIFIER.fullmatch(integration_type):
