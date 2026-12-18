@@ -1,6 +1,6 @@
 # P6 Implementation Slice 101: Toolbox Automatic Startup
 
-**Status:** Implementation committed; focused API test passed (1/1); application startup behavior confirmation pending.  
+**Status:** Implemented and user-verified in WSL.  
 **Branch:** `vmm-sleep-wake`  
 **Design reference:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`, post-acceptance Toolbox improvements, item 4
 
@@ -27,7 +27,7 @@ Added API tests covering:
 - False preference and broken installation: no start.
 - One plugin startup failure: later eligible plugins are still started.
 
-Focused automated validation passed on the user's WSL environment: `1 passed, 208 deselected in 1.43s`. Application startup behavior confirmation is still pending.
+The user ran the focused startup tests after the manager-lifecycle correction: **2 passed, 208 deselected in 5.43s**. The user also confirmed the live WSL startup behavior in all three cases: master switch enabled with a Tool Auto-start preference starts the plugin; master switch disabled skips all startup; master enabled with the individual Tool Auto-start preference disabled does not start the plugin. Terminal INFO logs showed the expected decision and completion messages.
 
 ## Test command
 
@@ -43,7 +43,7 @@ Focused automated validation passed on the user's WSL environment: `1 passed, 20
 - [x] Startup failures are isolated per plugin.
 - [x] Manual Start/Stop API and UI paths are unchanged.
 - [x] User runs focused API tests (1 passed, 208 deselected).
-- [ ] User confirms expected startup behavior in the application.
+- [x] User confirms expected startup behavior in the application.
 
 ## Notes
 
@@ -76,3 +76,12 @@ This slice does not change Tool availability, chat activation, dependency semant
 - WSL validation pending.
 
 - Manager ownership correction commits: `440e931e9214db0ba465b633ce58c629c59ad1a3` (managed component registration), `dc8f9d565aec3f51d9446fe35946a1c3f26a5106` (manager-first entry point), plus the manager-ownership regression test.
+
+
+## Final user verification — 2026-12-18
+
+- Focused manager-owned startup tests: **2 passed, 208 deselected in 5.43s**.
+- Live WSL startup confirmed successful package startup when both master and per-Tool Auto-start are enabled.
+- Live WSL startup confirmed no discovery/start when the global master switch is disabled.
+- Live WSL startup confirmed no package start when the master is enabled but no Tool component has Auto-start enabled.
+- Slice 101 is closed.
