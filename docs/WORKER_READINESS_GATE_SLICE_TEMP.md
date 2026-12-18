@@ -16,6 +16,8 @@ Do not dispatch inference to a Worker merely because its process object exists o
 - **Corrected retained-worker wake ordering:** do not probe IPC readiness while a Worker is asleep. Sleep 2.0 can leave the backend readiness probe unavailable until WAKE is issued. The previous check incorrectly marked the sleeping Worker unhealthy, unloaded it, and started a replacement before attempting WAKE. Sleeping Workers now enter the normal wake path first; the final manager readiness gate validates the awake Worker before inference.
 - **Corrected Tool-turn Sleep acknowledgement:** `WorkerProcess.sleep_model()` signals success through its state transition and returns `None`. The Manager previously treated that return value as failure and emitted a false warning even though the Worker had entered `sleeping`. The Manager now verifies the resulting Worker state.
 
+ - **Corrected GPU-backed retained wake selection:** the previous path re-ran GPU-layer selection against the post-sleep resource snapshot and only sent WAKE if the new estimate reproduced the original layer count. If the estimate differed or became infeasible, control fell through to the unload path and a fresh worker was started. This violated the retained Sleep/Wake contract. When runtime settings and GPU policy still match, the retained worker's launch-time layer placement is now authoritative and the lifecycle sends WAKE directly. Replacement remains a recovery path only when WAKE itself fails. A multimodal admission profile still verifies the retained layer count against its validated profile.
+
 ## Regression coverage added
 
 - A sleeping retained Worker whose backend readiness probe returns false is woken without probing readiness first or replacing the process.
