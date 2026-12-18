@@ -25,6 +25,7 @@ from vramd.inference.base import InferenceCancelledError, InferenceResult, Infer
 from vramd.core.scheduler import InferenceRequest, RequestStatus
 from vramd.db import ConversationDatabase
 from vramd.plugins import PluginConfigStore, PluginRegistry
+from vramd.plugins.tool_availability import ToolAvailabilityStore
 from vramd.plugins.runtime_service import PluginRuntimeServiceError
 
 
@@ -218,9 +219,11 @@ class FakeManager:
 
 
 @pytest.fixture
-def api_server():
+def api_server(tmp_path):
     manager = FakeManager()
     api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    # Keep API tests isolated from the developer's real Toolbox preferences.
+    api.plugin_tool_availability_store = ToolAvailabilityStore(tmp_path / "tool-availability.sqlite3")
     api.start()
     host, port = api.address
     yield manager, api, f"http://{host}:{port}"
