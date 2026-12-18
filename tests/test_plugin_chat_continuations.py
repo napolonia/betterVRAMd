@@ -196,7 +196,7 @@ def test_claim_reconstructs_approved_tool_result_without_reexecution():
 def test_claim_rejects_uncompleted_or_cross_conversation_tool_event():
     from types import SimpleNamespace
 
-    api = _api_with_bindings(lambda: 10.0)
+    api = _api_with_bindings()
     conversation_id = "conversation-a"
     event_id = "b" * 32
     snapshot = {
@@ -230,7 +230,7 @@ def test_claim_rejects_uncompleted_or_cross_conversation_tool_event():
 def test_resumed_tool_loop_preserves_prior_rounds_usage_and_budgets():
     from types import SimpleNamespace
 
-    api = _api_with_bindings(lambda: 10.0)
+    api = _api_with_bindings()
     prior_round = {
         "tool_calls": [{"id": "call-approved"}],
         "tool_results": [{
