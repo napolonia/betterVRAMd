@@ -108,12 +108,17 @@
       running: "Generating…",
       cancelling: "Cancelling request…",
     })[current.status] || "Working…";
-    if (current.status === "preparing") {
-      const activeModelMatches = !current.modelName || !latestStatus.active_model
-        || current.modelName === latestStatus.active_model;
-      const modelState = String(latestStatus.model_state || "").toLowerCase();
-      if (activeModelMatches && /sleep|wake/.test(modelState)) label = "Awakening model…";
-      else if (activeModelMatches && /load|prepar|worker|gpu/.test(modelState)) label = "Loading model…";
+    const progressLabels = {
+      preparing_gpu: "Preparing model…",
+      starting_worker: "Starting model worker…",
+      loading_model: "Loading model…",
+      waking_model: "Waking model…",
+      generating: "Generating…",
+      cleaning_up: "Finishing response…",
+      sleeping: "Putting model to sleep…",
+    };
+    if (current.progressStage && progressLabels[current.progressStage]) {
+      label = progressLabels[current.progressStage];
     }
     progress.textContent = label;
     progress.hidden = false;
@@ -3213,6 +3218,7 @@
           if (channel === "progress") {
             const stage = typeof token?.stage === "string" ? token.stage : "";
             const message = typeof token?.message === "string" ? token.message : "";
+            request.progressStage = stage;
             const status = ["generating", "cleaning_up", "sleeping"].includes(stage)
               ? "running" : "preparing";
             if (request.status !== "cancelling") {
@@ -8439,6 +8445,7 @@
         if (channel === "progress") {
           const stage = typeof token?.stage === "string" ? token.stage : "";
           const message = typeof token?.message === "string" ? token.message : "";
+            request.progressStage = stage;
           const status = ["generating", "cleaning_up", "sleeping"].includes(stage)
             ? "running"
             : "preparing";
