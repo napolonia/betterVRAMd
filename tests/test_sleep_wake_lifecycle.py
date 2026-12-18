@@ -306,8 +306,12 @@ def test_prepare_same_retained_model_wakes_worker_without_reload(controller):
     configure_retained_wake_admission(controller)
     controller.shutdown = Mock()
     controller._load_with_recovery = Mock()
-    estimate = SimpleNamespace(estimated_vram_mb=500, feasible=True)
-    controller.layer_selector.estimator.estimate.return_value = estimate
+    # A fresh estimate can differ from the placement already owned by this
+    # sleeping Worker. It must not veto WAKE and trigger replacement.
+    controller.select_model_configuration = Mock(return_value=SimpleNamespace(
+        feasible=False,
+        gpu_layers=0,
+    ))
     budget = SimpleNamespace(gpu_allowed=True, allocatable_vram_mb=700)
 
     backend = controller.prepare_model_for_inference(
@@ -315,6 +319,7 @@ def test_prepare_same_retained_model_wakes_worker_without_reload(controller):
     )
 
     assert backend is controller.worker.backend
+    controller.select_model_configuration.assert_not_called()
     controller.worker.wake_model.assert_called_once_with()
     controller.shutdown.assert_not_called()
     controller._load_with_recovery.assert_not_called()
