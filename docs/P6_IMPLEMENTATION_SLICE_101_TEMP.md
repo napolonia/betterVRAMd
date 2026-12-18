@@ -16,6 +16,7 @@ Connect the saved global Auto-start master and per-Tool Auto-start preferences t
 - A plugin runtime starts once if one or more declared Tool components have an exact boolean `true` preference. Multiple eligible Tools in one package never cause duplicate package starts.
 - Non-Tool components, false/missing preferences, and broken installations are ignored.
 - Configuration reads and individual plugin start failures are logged and isolated. One bad plugin does not prevent other eligible plugins or the API from starting.
+- If the plugin runtime is disabled or unavailable, automatic startup is skipped without affecting API startup.
 - The orchestration runs after the API server and queue workers have started. Manual package Start/Stop behavior is unchanged.
 
 ## Focused validation
