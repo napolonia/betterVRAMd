@@ -1609,10 +1609,12 @@ class BetterVRAMdAPI:
             return finish_resolution(resolved)
 
         # Recheck current Tool availability before honoring an approval.
+        # If it is already unavailable, leave both the pending approval and
+        # durable event untouched so the user can retry after restoring it.
+        self.plugin_tool_availability.require_available(
+            plugin_id, component_id, conversation_id
+        )
         try:
-            self.plugin_tool_availability.require_available(
-                plugin_id, component_id, conversation_id
-            )
             approval_token = None
             if decision == "allow_once":
                 approval_token = self.plugin_action_authorization.approve_once_for_context(
@@ -1633,6 +1635,10 @@ class BetterVRAMdAPI:
                 request_id=event.get("request_id"),
             )
         except ActionAuthorizationError as exc:
+            # A request/event mismatch is not a resolution. Preserve the
+            # original pending approval and both durable events unchanged.
+            if exc.code == "approval_request_mismatch":
+                raise
             # An approval decision resolves the Tool call even if execution is
             # no longer authorized or the Tool became unavailable. Return that
             # failure to the paused model instead of abandoning its turn.
