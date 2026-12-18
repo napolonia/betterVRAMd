@@ -27,6 +27,7 @@ def manager():
     instance._synchronous_execution = False
     instance._synchronous_request_id = None
     instance._active_model_abort_reason = None
+    instance._model_turn_leases = {}
     instance._active_cancel_lock = RLock()
     instance._active_cancel_callbacks = {}
     instance._request_progress_callbacks = {}
