@@ -1,6 +1,6 @@
 # P6 Architecture Addendum: Worker-Owned Model Turn
 
-**Status:** Partially implemented; Sections A and the Worker-owned Tool loop in B are implemented. Scheduler dispatch and Worker-side Sleep execution are implemented; end-to-end acceptance remains in progress.  
+**Status:** Core Worker-owned Tool architecture and live end-to-end model path are implemented and exercised. The Section E live campaign is complete for the tested models/scenarios, with model-specific caveats recorded. A deterministic automated integration regression test remains a separate coverage follow-up.  
 **Branch:** `vmm-sleep-wake`  
 **Purpose:** Preserve the agreed ownership boundary for model inference, Tool round-trips, streaming, and Sleep/Wake so subsequent P6 slices do not continue patching the current split lifecycle.
 
@@ -266,7 +266,7 @@ Focused tests cover healthy failure Sleep, unhealthy Worker teardown, parallel s
 
 **Completion rule:** Check an item only after its behavior exists and the relevant focused test or real-model acceptance has passed. Keep unfinished items visible; do not mark architectural intentions as completed.
 
-**Section E live-test status (2026-12-18):** The staged live campaign is complete. Qwen3-VL reruns for repeated Tool use across turns and multiple Tool calls in one turn passed, including persisted-protocol verification. The original Qwen Instruct failures remain historical, and Qwen Coder native Tool-call compatibility remains model-specific/open. The targeted source review identified one remaining coverage gap: an integrated mock test spanning native Worker IPC, Manager/Scheduler dispatch, API Toolbox dispatch/approval, Tool-result delivery, and final Worker completion is still missing. See `docs/P6_SECTION_E_LIVE_TEST_RESULTS_TEMP.md`.
+**Section E live-test status (2026-12-18):** The staged live campaign is complete. Real-model WebUI scenarios exercised the native Worker Tool path end to end, including Echo Tool execution, approval/denial, same-turn continuation, Tool-result correlation/persistence, repeated Tool use across turns, and multiple Tool calls in one turn. Qwen3-VL reruns for Phases 5 and 6 passed. Earlier Qwen Instruct failures remain historical; Qwen Coder native Tool-call compatibility remains model-specific/open. The source review identified a separate automated-coverage gap: a deterministic mock integration test spanning the same boundaries is not yet present. This does not mean the live end-to-end test was not performed. See `docs/P6_SECTION_E_LIVE_TEST_RESULTS_TEMP.md`.
 
 ## Slice 78A implementation note: authorization/runtime contract
 
