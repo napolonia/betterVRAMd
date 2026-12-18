@@ -55,3 +55,13 @@ This slice does not change Tool availability, chat activation, dependency semant
 - User confirmed `plugin_runtime_enabled = true`, but Auto-start did not start the configured plugin and no startup messages were visible in the terminal.
 - Added INFO-level checkpoints for the global master switch, runtime availability, installed-plugin discovery count/root, eligible Tool components, enabled per-Tool preferences, already-active skips, successful starts, and final counts. Runtime unavailability now includes its reported reason.
 - This makes every intentional skip observable in the application log. User validation is pending after pulling commit `77d0ae646334bd5312fc070fbcad02df8ae4fecf` and restarting the API.
+
+
+### Follow-up: expose plugin runtime settings in Advanced Configuration
+
+- User reported that Main menu Settings → Advanced Configuration did not show plugin settings.
+- Root cause: `renderAdvancedConfig()` filters the configuration schema to a fixed allowlist of specialist groups, and `Plugins` was absent.
+- Added `Plugins` to the allowlist so the existing schema-driven controls expose the plugin runtime settings without duplicating their definitions.
+- Added a source-level regression test in `tests/test_toolbox_navigation.js`.
+- Commits: `10b9ea938c65da86a571144fb3b21bf31551439b` (UI), `c9ac8acc9baab08fb07f035f4fe0766e5d16baa2` (test).
+- WSL validation pending.
