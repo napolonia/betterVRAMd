@@ -1,6 +1,6 @@
 # P6 Architecture Addendum: Worker-Owned Model Turn
 
-**Status:** Core Worker-owned Tool architecture and live end-to-end model path are implemented and exercised. The Section E live campaign is complete for the tested models/scenarios, with model-specific caveats recorded. A deterministic automated integration regression test remains a separate coverage follow-up.  
+**Status:** Core Worker-owned Tool architecture and the revised Section E live end-to-end model campaign are complete and user-accepted for the tested native llama.cpp models/scenarios. Focused automated tests cover native IPC, Toolbox dispatch/approval handoff, Scheduler ownership, event correlation, and client transport. A single combined automated native Worker-to-Toolbox-to-Worker regression remains optional follow-up, not an acceptance prerequisite. Qwen Coder native Tool-call compatibility remains model-specific/open; the tested Qwen3-VL repeated-call and multi-call reruns passed.  
 **Branch:** `vmm-sleep-wake`  
 **Purpose:** Preserve the agreed ownership boundary for model inference, Tool round-trips, streaming, and Sleep/Wake so subsequent P6 slices do not continue patching the current split lifecycle.
 
@@ -212,14 +212,14 @@ Tick each item only when the implementation and its focused verification are com
 - [x] Ensure the model produces its own final answer after Tool outcomes. The Worker returns its terminal response only after a round completes without Tool calls.
 - [x] Ensure intermediate Tool-call rounds do not create duplicate or empty assistant answers. The native turn emits one terminal final message after continuation; persistent chats no longer run the API's duplicate continuation loop.
 
-**Section B status:** Complete. The Worker-owned inference/Tool loop was validated in native Slice 71 (native `test-server-ipc`: 1/1 passed); the Scheduler-to-Worker dispatch handoff was validated in Slice 95 (**1 Manager test and 2 Scheduler tests**, plus `compileall`). Application-boundary work remains in Section C, and end-to-end real-model acceptance remains tracked in Section E.
+**Section B status:** Complete. The Worker-owned inference/Tool loop was validated in native Slice 71 (native `test-server-ipc`: 1/1 passed); the Scheduler-to-Worker dispatch handoff was validated in Slice 95 (**1 Manager test and 2 Scheduler tests**, plus `compileall`). Section C's WebUI transport/presentation boundary is complete. CLI submission and streaming lifecycle are verified, but full CLI Tool activity/approval interaction parity remains outside the accepted WebUI path. Section E live acceptance is complete for the tested native Worker scenarios.
 
 ### C. Keep the application boundary as transport and presentation
 
 - [x] Keep WebUI and CLI message submission through Manager. Slice 96 verifies CLI `run` and interactive `chat` each call `VRAMDManager.run()` with the user message; the WebUI queued chat route already has `test_streaming_chat_submits_to_scheduler_and_relays_worker_events`, which verifies `manager.submit_request()` and confirms it does not use the synchronous `manager.run()` path.
 - [x] Keep streaming display in the application clients. Slice 97 verifies the existing client-owned display paths: CLI `InferenceStream` renders incremental answer and reasoning events; WebUI `streaming.js` consumes SSE and forwards reasoning/content/progress/Tool activity to `app.js`; API tests verify SSE chunking and separate reasoning/answer deltas. No runtime change was needed.
-- [x] Keep approval prompts and Allow / Not Allow controls in the application clients.
-- [x] Relay approval decisions to the pending Worker/Toolbox operation without taking over inference orchestration.
+- [x] Keep approval prompts and Allow / Not Allow controls in the WebUI application client.
+- [x] Relay WebUI approval decisions to the pending Worker/Toolbox operation without taking over inference orchestration. Full CLI Tool approval/activity interaction remains a separate open compatibility item.
 - [x] Remove or retire the API server's duplicate iterative model Tool-call loop once Worker ownership is active. Slice 78C routes persistent queued model chats through the Worker-owned turn and bypasses `_run_chat_tool_loop`; current call-site review confirms the remaining loop is used only by the deterministic Demo-model functional-test path, not by real-model inference. Slice 98 records this boundary. User validation passed: **3 Demo integration tests**, plus API server `compileall`.
 - [x] Preserve conversation history, event correlation, and visible Tool status across the complete turn. Slice 99 closes a live-display gap: native Worker Tool activity now emits `running` before Toolbox dispatch and updates the same activity ID with approval/terminal status. User validation passed: **3 native API Tool-call/approval tests, 8 conversation Tool-event tests, and 64 WebUI interaction tests**; `compileall` succeeded. The conversation Tool-event test was corrected to expect the current schema version **12**. See `docs/P6_IMPLEMENTATION_SLICE_99_TEMP.md`.
 
@@ -246,7 +246,7 @@ Inference failure cleanup no longer unconditionally aborts and unloads the model
 
 Manager checks the selected Worker and its backend health. A healthy, non-quarantined running Worker receives the actual Sleep operation directly. If the Worker is stopped, quarantined, backend-unready, health cannot be established, or Sleep itself fails, Manager uses the existing Lifecycle abort/teardown path. An earlier failing request does not Sleep or tear down a Worker while sibling requests remain active; the last sibling's terminal path performs cleanup. Calibration continues to use its separate existing cleanup path.
 
-Focused tests cover healthy failure Sleep, unhealthy Worker teardown, parallel sibling drain, Scheduler sibling/queue policy, and model-turn lease retention. User validation pending. See docs/P6_IMPLEMENTATION_SLICE_88_TEMP.md.
+Focused tests cover healthy failure Sleep, unhealthy Worker teardown, parallel sibling drain, Scheduler sibling/queue policy, and model-turn lease retention. User validation passed: 46 tests across `tests/test_manager_parallel_inference.py` and `tests/test_scheduler_parallel.py`; compileall completed without errors. See docs/P6_IMPLEMENTATION_SLICE_88_TEMP.md.
 
 
 ### E. Focused verification and acceptance
@@ -261,8 +261,8 @@ Focused tests cover healthy failure Sleep, unhealthy Worker teardown, parallel s
 - [x] A queued message is processed after the current logical turn without an unnecessary Sleep.
 - [x] With no queued messages, Sleep occurs after the final answer, not before.
 - [x] WebUI and CLI both use the same Worker-owned turn lifecycle.
-- [ ] Targeted automated tests cover the new Worker, Toolbox, Scheduler, and API transport boundaries.
-- [ ] Real-model acceptance confirms the complete flow end to end.
+- [x] Targeted automated tests cover the Worker, Toolbox, Scheduler, and API transport boundaries. Focused suites were user-validated across Slices 68–99; a single combined native Worker-to-Toolbox regression is optional follow-up.
+- [x] Real-model acceptance confirms the complete flow end to end for the tested native llama.cpp path. Revised Section E Phases 0–10 are complete; Qwen3-VL Phase 5 and 6 reruns passed. Qwen Coder compatibility and model response-quality caveats remain recorded.
 
 **Completion rule:** Check an item only after its behavior exists and the relevant focused test or real-model acceptance has passed. Keep unfinished items visible; do not mark architectural intentions as completed.
 
@@ -295,7 +295,7 @@ For a successful native model turn, Manager defers the Sleep operation until aft
 
 ## Slice 79 user validation
 
-The focused Scheduler and Manager parallel-inference suites passed in the user's environment: **27 passed**. Slice 79 is validated. The overall Worker-owned-turn architecture remains in progress; this result does not imply completion of the remaining end-to-end acceptance criteria.
+The focused Scheduler and Manager parallel-inference suites passed in the user's environment: **27 passed**. Slice 79 is validated. At the time of this Slice 79 checkpoint, the broader Worker-owned-turn architecture and end-to-end acceptance were still in progress; later Slices 80–99 and the revised Section E campaign closed those items.
 
 
 ## Slice 80 implementation progress
