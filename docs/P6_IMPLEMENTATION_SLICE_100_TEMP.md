@@ -40,3 +40,8 @@ The user previously confirmed the Manage redesign in the browser. Browser confir
 - [ ] User confirms the Settings page appearance and persistence in the browser.
 
 **Next:** No startup orchestration is included in this slice. It remains a separate backlog item in `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md` and should not begin until the Settings UI is closed.
+
+
+## Follow-up fixture update — 2026-12-18
+
+Added manifest-driven settings coverage using the Mock-test plugin. Its `mock_settings` Integration declares a toggle, text field, enum choice, and bounded integer. The Settings UI renders declared schema fields and persists edits through the existing plugin config endpoint. This is a UI fixture only; the settings do not affect Tool execution, and production Tools are not required to declare settings.
