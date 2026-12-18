@@ -243,6 +243,8 @@ The historical Phase 2–9 sections below are retained as an audit trail. Their 
 | E-001 | 2 | Qwen Instruct | Initial attempts lacked native calls; later native call succeeded after structured-message handoff fix | Initial conversations and requests above; follow-up request `3652905088319488`, event `1bb4bdc0242749a0b00d9f93b2911ae4` | Structured-message handoff from API to Worker | Locally resolved; focused regression test passed; committed in this update |
 | E-002 | 2 | Qwen Coder | Emits fabricated JSON-like Tool descriptions as ordinary text, not native Tool calls | Conversations `2ab96f81f23d4dbc8d94f9b1ac11d781`, `bb1320d1efda4c2b8467729b92a51213`; request IDs `3831071572492291`, `3831071572492290` | Chat template/native Tool-call formatting and Tool catalog delivery | Open |
 | E-003 | 1 | Mock Test Tool | Plugin host reported exit code -9 shortly after a successful start response | Full `strace` showed the HTTP handler thread exiting immediately before Bubblewrap received its configured `PR_SET_PDEATHSIG` signal; libseccomp loaded and initialize RPC succeeded | Bubblewrap creator-thread lifetime was incorrectly tied to one HTTP request | Resolved in code; live persistence and graceful stop passed |
+| E-004 | 3 | Qwen Instruct | Initial Phase 3 attempt returned ordinary text instead of a native Tool call | Initial request `895203033481216`; both Tool definitions reached the backend | Model selection/formatting for that attempt | Superseded by the later revised Phase 3 browser-owned Allow-once PASS; retained as historical evidence |
+| E-005 | Tool-turn cleanup | Qwen Instruct / other tested models | Manager warns Sleep failed although Worker and API report the model sleeping | Repeated Worker `sleeping` confirmations paired with Manager warning after Tool-turn lease release | Manager interpreted `WorkerProcess.sleep_model()` returning `None` as failure | Deferred; fix implemented, user WSL validation pending |
 
 Add new issues in order. Do not collapse distinct symptoms into one issue without evidence.
 
@@ -250,30 +252,33 @@ Add new issues in order. Do not collapse distinct symptoms into one issue withou
 
 | Criterion | Result | Evidence / phase |
 | --- | --- | --- |
-| Normal text final answer then empty-queue Sleep | PASS with response mismatch | Revised Phase 7A clean no-Tool WebUI request produced one final text answer and Worker Sleep; model omitted the requested identifier prefix. |
-| Allow and same-turn continuation | PASS | Revised Phases 3, 4B, and Phase 5 Turn 1 |
-| Deny and same-turn continuation | PASS | Revised Phase 4A; Phase 5 Turn 2's incorrect action was also denied and continued |
-| Tool execution failure and same-turn continuation | PASS | Revised Phase 4B |
-| Repeated Tool use across separate turns in one conversation | FAIL overall | Revised Phase 5: Turn 1 passed; Turn 2 selected controlled_failure instead of the requested Echo action. Persisted protocol reconstruction itself was correct. |
-| Multiple Tool calls in one turn | FAIL overall; call/result correlation PASS, assistant reporting FAIL | Revised Phase 6: two native calls executed in one turn with matching Tool-result IDs; final answer copied the first result into its description of the second failure. |
-| Worker stays active during approval | PASS | Revised Phases 3 and 4; live approval cards appeared while the Worker was awake |
-| No duplicate/premature assistant completion | PASS for completed tested turns | Revised Phases 3–5: one final assistant message per completed request; Phase 5 Turn 2 continued after denial |
-| Queued follow-up without unnecessary Sleep | PASS for Scheduler ordering; response accuracy failed | Revised Phase 7B: request 7502 completed before 7503 started; same Worker stayed awake between them and slept after 7503. Both generated responses were malformed/repetitive rather than the requested identifiers. |
-| Sleep after final answer | PASS with deferred Tool-turn Manager warning | Revised Phases 3–7: Worker logged Sleep after final completion and API reported sleeping. The Manager warning recurred after the denied Tool call in Phase 7A, but not after clean no-Tool or queue completion. |
-| WebUI/CLI Worker-turn parity | PASS with process-isolation note | Revised Phase 8: CLI run uses the same Manager/Scheduler/Worker lifecycle implementation, but starts a separate Manager/Worker process and stops it after the one-shot run; API Worker remains sleeping. |
-| Restore/reload and historical Tool activity | PASS | Revised Phase 9: Phase 5 and Phase 6 conversations restored with one visible copy of each message/card, terminal statuses, no approval controls, and no re-execution. |
-| Targeted automated boundary coverage reviewed | NOT RUN | Separate review remains outstanding |
-| Final cleanup and acceptance review | PASS | Revised Phase 10: no active requests or pending approvals; queue empty; Worker sleeping; fixture preserved; Chrome/CLI Worker cleaned up; docs synced to local branch. |
-| Complete real-model end-to-end acceptance | NOT COMPLETE | Revised Phase 5 and Phase 6 overall failed their required model Tool-selection/reporting outcomes; targeted automated boundary review remains unrun. |
+| Normal text final answer then empty-queue Sleep | PASS for lifecycle; response-quality observation remains | Revised Phase 7A completed and slept; the model omitted the requested identifier prefix. |
+| Allow and same-turn continuation | PASS | Revised Phases 3 and 5 Turn 1. |
+| Deny and same-turn continuation | PASS | Revised Phase 4A and the denied Phase 5 Turn 2 attempt. |
+| Tool execution failure and same-turn continuation | PASS | Revised Phase 4B. |
+| Repeated Tool use across separate turns in one conversation | PASS on Qwen3-VL; original Qwen Instruct attempt failed | Stronger-model Phase 5 rerun passed both turns with exact arguments/results and persisted protocol correlation. |
+| Multiple Tool calls in one logical turn | PASS on Qwen3-VL; original Qwen Instruct attempt failed | Stronger-model Phase 6 rerun passed both calls, approvals, event correlation, and final reporting. |
+| Worker stays active during approval | PASS | Revised Phases 3 and 4; live approval cards appeared while the Worker was awake. |
+| No duplicate/premature assistant completion | PASS for completed tested turns | Revised Phases 3–6; persisted histories contain one completed assistant turn per request. |
+| Queued follow-up without unnecessary Sleep | PASS for Scheduler ordering; response-quality observation remains | Revised Phase 7B: both requests ran sequentially on the same awake Worker, which slept after the final request. Model outputs did not honor the exact-identifier prompts. |
+| Sleep after final answer | PASS for Worker/API state; false Manager warning remains deferred | Worker and API reported sleeping. The Manager warning's root cause was identified and a fix implemented; user WSL validation remains pending. |
+| WebUI/CLI Worker-turn parity | PASS for shared lifecycle implementation | Revised Phase 8; CLI uses a separate one-shot Manager/Worker process rather than sharing the API process. |
+| Restore/reload and historical Tool activity | PASS | Revised Phase 9; messages/events restored once, terminal statuses shown, no approval controls or re-execution. |
+| Targeted automated boundary coverage reviewed | NOT RUN | This is the remaining Section E verification task. |
+| Final cleanup and acceptance review | PASS | Revised Phase 10: no active requests or pending approvals; queue empty; Worker sleeping; fixture preserved; browser/CLI Worker cleaned up. |
+| Complete real-model end-to-end acceptance | NOT COMPLETE | The targeted automated boundary review remains outstanding. Qwen Coder's native Tool-call compatibility issue and response-quality observations remain documented separately. |
 
 ## Handover notes
 
-- Last completed planned phase: Phase 0. Phase 1 remains inconclusive. Phase 2 has initial failed attempts plus a later successful native-call observation for Qwen Instruct after the local message-handoff fix.
-- Phase 3 was executed once through browser-owned WebUI on 2026-12-17 and failed because Qwen Instruct returned ordinary assistant text despite receiving both Tool definitions. Per the plan's stop condition, stop this live campaign here; do not proceed to Phase 4 or repeat Phase 3 without a separately reviewed change to the test setup or model/tool-call handling.
-- Historical state at the earlier Phase 2 snapshot: API PID 10239; both Qwen workers reported sleeping; queue empty with 4 completed and 0 failed requests; GPU reported 123 MiB used / 3885 MiB free. This snapshot predates the later Bubblewrap repair and native-call diagnostic and is not a statement of current runtime state.
-- The working-tree diff in `config/default.toml` is separate from the effective user override `~/.config/bettervramd/config-overrides.json`. Both files were preserved; no config was changed during this campaign.
-- Superseded next-action note: the fixture exit cause was subsequently traced and fixed as documented below. The current handover at the end of this file governs the next action.
-
+- Revised live campaign Phases 0–10 are complete. Do not repeat the live scenarios simply to overwrite historical failures.
+- Qwen3-VL Phase 5 and Phase 6 reruns both passed, including persisted Tool-call/result history and event-correlation verification. The original Qwen Instruct failures remain historical evidence.
+- Phase 2 produced a genuine native Tool call with Qwen Instruct Prompt B. Qwen Coder emitted JSON-like Tool descriptions as ordinary text in both tested prompts; issue E-002 remains open and model-specific.
+- The initial Phase 3 native-call failure (issue E-004) was superseded by the later revised browser-owned Qwen Instruct Phase 3 PASS. Keep the initial attempt in the history, but do not treat it as the current Phase 3 disposition.
+- Phase 7 verified Scheduler ordering and Sleep behavior, but the model did not reliably follow exact-identifier prompts. This is recorded as response-quality evidence, not an application dispatch/correlation failure.
+- Phase 8 verified the same Worker-turn lifecycle implementation from WebUI and CLI. CLI starts a separate Manager/Worker process for its one-shot run; this is not same-process sharing.
+- The outstanding Section E task is the targeted automated boundary review across Worker, Toolbox, Scheduler, and API transport. Review the existing focused tests and identify any missing assertions; do not broaden into a full-suite run.
+- The false Manager Sleep warning is separately deferred. Its root cause and code fix are recorded above; user WSL validation is still pending.
+- No current API, Worker, fixture, or GPU process state is asserted by this document. Perform a fresh baseline only if a new live run is explicitly started.
 
 ## Follow-up: diagnostic implementation and application shutdown
 
@@ -384,7 +389,7 @@ This is the actual planned Phase 3 attempt. It supersedes the earlier preflight-
 - Symptom: Exact Phase 3 WebUI prompt returned ordinary assistant text rather than a structured native Tool call, although both Tool definitions and the prompt reached the backend.
 - Evidence: Request 895203033481216; Worker turn turn-703UyvjEpXecs7TAHlKFI4K_; log trace stages manager_to_worker and backend_to_llama_ipc include both Tools; worker_final has ordinary assistant content; request result tool_calls=[].
 - Suspected boundary: Model selection/formatting of native Tool calls given the conversation history and available Tool catalog. No root cause established.
-- Status: Open. Live campaign stopped at the Phase 3 plan stop condition.
+- Status: Superseded by the later revised Phase 3 browser-owned Qwen Instruct Allow-once PASS. Retain this initial failed attempt as historical evidence; it is not the current Phase 3 disposition.
 
 
 ## Phase 2 preparation: environment and GGUF template inspection (2026-12-17)
