@@ -140,6 +140,40 @@ def test_start_builds_restrictive_policy_and_reports_only_safe_process_state(lau
     assert "plugin_package" not in str(service.snapshot())
 
 
+def test_update_mutation_guard_stops_running_plugin_before_package_change(launch_context):
+    launcher = FakeLauncher()
+    service = PluginRuntimeService(
+        enabled=True,
+        resolver=lambda plugin_id: launch_context,
+        launcher=launcher,
+    )
+    service.start("example.plugin")
+
+    with service.mutation_guard("example.plugin", stop_if_active=True):
+        assert service.status("example.plugin")["state"] == PluginProcessState.STOPPED.value
+        assert launcher.connections[0].requests == ["initialize", "shutdown"]
+
+    assert service.status("example.plugin")["state"] == PluginProcessState.STOPPED.value
+    assert launcher.connections[0].closed is True
+
+
+def test_default_mutation_guard_still_rejects_running_plugin(launch_context):
+    launcher = FakeLauncher()
+    service = PluginRuntimeService(
+        enabled=True,
+        resolver=lambda plugin_id: launch_context,
+        launcher=launcher,
+    )
+    service.start("example.plugin")
+
+    with pytest.raises(PluginRuntimeServiceError) as error:
+        with service.mutation_guard("example.plugin"):
+            pass
+
+    assert error.value.code == "plugin_active"
+    assert service.status("example.plugin")["state"] == PluginProcessState.RUNNING.value
+
+
 def test_stop_and_close_reap_owned_plugin_hosts(launch_context):
     launcher = FakeLauncher()
     service = PluginRuntimeService(
