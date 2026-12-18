@@ -351,7 +351,67 @@ The application owns startup, dependency resolution, package runtime orchestrati
 
 ## 6. Integration architecture
 
-> [Placeholder: built-in, direct HTTP/API, and MCP adapter boundaries; Integration instances, configuration, credentials, and lifecycle.]
+### Integration implementation strategies
+
+The betterVRAMd Integration model is independent of any one connection protocol. A Tool depends on an Integration component through the declared component dependency contract; the application resolves the appropriate configured Integration instance and supplies the capability through the trusted Tool invocation path.
+
+The architecture supports three implementation strategies that may coexist:
+
+- **Built-in Integrations:** maintained by betterVRAMd for capabilities whose implementation and lifecycle should be controlled directly by the application.
+- **Direct HTTP/API Integrations:** connect to external services where a direct protocol is appropriate or no suitable MCP server exists.
+- **MCP-backed Integrations:** use betterVRAMd's native MCP adapter and server-connection subsystem to connect to MCP-compatible servers.
+
+MCP is a native betterVRAMd capability, not a requirement imposed on plugins and not an installable plugin users must add to obtain MCP support. The MCP subsystem may be internally modular or plugin-like, but it is not thereby a user-installed plugin package. First-party and third-party plugins use the same betterVRAMd plugin contract; neither is required to implement or expose an MCP server.
+
+The application and plugin/Integration runtime are local. An Integration may connect to a remote service when that is its purpose; the remote endpoint is the service being accessed, not a separately hosted betterVRAMd Integration runtime.
+
+### Stable Tool interface and MCP adaptation
+
+Tools must not depend on the implementation strategy behind an Integration. For example, a Web Search Tool can present the same betterVRAMd Tool/action contract whether its service access is implemented by a built-in adapter, a direct provider API, or an MCP server.
+
+MCP server capabilities are not exposed directly to the model as an uncontrolled collection of remote operations. The adapter maps discovered MCP capabilities into betterVRAMd's Integration and Tool model. The application wraps or maps operations through its own Tool definitions, so model-facing schemas, action invocation, availability, authorization, approval, and event handling remain governed by the same trusted application path used by built-in and direct-API-backed Tools.
+
+The MCP adapter is a connection and capability-translation boundary. It is not the plugin execution authority, Tool authorization service, or model-facing protocol. The model receives only the eligible betterVRAMd Tool definitions selected for its current chat, not raw server capabilities or Integration ownership details.
+
+The first milestone includes backend MCP adapter and server-connection support, including mapping MCP capabilities into the betterVRAMd Integration/Tool model. The complete Toolbox UI for adding and managing MCP servers may follow later. Direct HTTP/API and built-in Integration paths are also required for the initial Tools. Additional connection mechanisms may be added without redesigning the Tool interface.
+
+### Integration components and instances
+
+An Integration component is the manifest-declared capability boundary and may have multiple configured **Integration instances**. Each instance has a stable instance ID scoped to its exact Integration component reference, together with enabled state, non-secret configuration, and credential bindings. Multiple instances of the same component may coexist when different contexts require separate service endpoints, configuration, or credentials.
+
+A Tool declares its dependency on an exact Integration component reference under manifest v1. The application resolves the Tool's instance selection using this precedence:
+
+1. A valid per-chat instance-selection override.
+2. A valid global default selection.
+3. Automatic selection only when exactly one enabled, dependency-ready instance exists.
+
+If no enabled instance exists, the dependency is unavailable. If multiple eligible instances exist and neither a chat override nor global default selects one, the dependency remains unresolved and requires an explicit selection. An invalid, disabled, stale, or otherwise unavailable explicit selection fails closed; the application must not silently choose another instance. Capability-based matching across different Integration components is deferred beyond manifest v1.
+
+An Integration may be shared by Tools from different plugins. The application owns the shared connection and instance lifecycle. Disabling or removing one plugin must not make an Integration unavailable while another enabled Tool still depends on it. The shared instance remains in use until its final active operation releases its usage lease. Normal removal is blocked while active-use leases remain; forced interruption or shutdown is a separate explicit lifecycle operation.
+
+### Configuration, defaults, and schema evolution
+
+Integration instance configuration is application-owned, JSON-compatible, and separate from Tool component settings. A component may declare an optional JSON Schema Draft 2020-12 `config_schema` describing each Integration instance's non-secret configuration. Schema declarations are bounded and validated; remote schema references are rejected and local references must resolve. A component without a schema remains valid.
+
+Configuration is validated against the current declared schema before it is persisted or selected. Declared defaults may be applied explicitly to a copy of the candidate configuration; defaults are not silently injected during reads and must not overwrite existing values. A later schema change that invalidates saved values does not rewrite or discard them. Such a configuration is marked invalid or requiring migration and cannot be selected until the user or application performs an explicit, successful migration. Migration is not run from plugin-supplied code and is not automatic. Failed migration leaves the original saved configuration intact.
+
+Global Integration configuration values and chat-specific configuration-value overlays are intended to be separate scopes: a chat inherits global values for fields it has not overridden, and a chat override must not mutate global defaults or another conversation. The persisted chat-specific Integration configuration-value overlay and merge behavior remain open implementation work. This is distinct from the already-defined chat-specific Integration *instance selection* override.
+
+### Credentials and private delivery
+
+Credentials are configured as part of adding or configuring the plugin/Integration that requires them. The Tool does not collect duplicate credentials of its own; it consumes the Integration capability configured for its dependency. A plugin may request additional credentials when a newly added or enabled Integration requires them, and that Integration remains unavailable until the user supplies them.
+
+The application stores secrets in the native credential store and persists only opaque, versioned credential references in Integration configuration. References are scoped to the owning plugin and checked for ownership during binding and resolution. Ordinary configuration values, logs, API responses, and JSON-RPC messages must not contain secret material. Removing an Integration instance removes its bindings but does not implicitly delete the underlying credential; credential retention/removal is an explicit lifecycle decision.
+
+Resolved credentials are short-lived and held in a scoped bundle associated with the Integration usage lease. Secret material is delivered only through a dedicated private binary channel bound to the owning plugin and exact child process. It must never be passed through plugin stdio/JSON-RPC, command-line arguments, environment variables, ordinary files, or logs. Temporary buffers are cleared and leases/channels are released on every success and failure path.
+
+The credential store, Integration credential binding/resolution, and private delivery contract are implemented. The private channel contract does not by itself prove a concrete OS endpoint is secure; credential delivery must remain gated on the actual sandboxed launcher creating and binding a protected endpoint to the exact child process.
+
+### Current implementation boundary
+
+The current foundation includes Integration component identity, dependency resolution, instance identity and deterministic selection, active-use leases, application-owned persistence, schema validation/default application, explicit schema migration, credential references, native credential storage, and the private credential-delivery contract.
+
+The broader Integration system is not yet complete. Actual built-in, direct HTTP/API, and MCP connection adapters and their connection lifecycle remain open, as do the native MCP server-connection infrastructure, capability mapping, chat-specific configuration-value overlays, and the appropriate Toolbox UI for managing MCP connections. The initial Web Search Tool and its Integration are also still open. These gaps must remain visible; the existing instance/configuration foundation must not be described as proof that external Integration connections are already operational.
 
 ## 7. Tool definition and invocation contract
 
