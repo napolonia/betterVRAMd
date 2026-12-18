@@ -1249,6 +1249,9 @@
     return element;
   }
 
+  const toolboxAutoStartKey = "bettervramd_auto_start_tools";
+  let toolboxPluginPreferences = {};
+
   function renderToolboxManage() {
     const list = byId("toolbox-plugin-list");
     const status = byId("toolbox-plugin-status");
@@ -1272,6 +1275,7 @@
     for (const plugin of toolboxPluginRows) {
       const manifest = plugin.manifest || {};
       const metadata = manifest.plugin || {};
+      const runtime = toolboxRuntime.plugins?.[plugin.id] || {state: "stopped"};
       const card = toolboxElement("article", "toolbox-plugin-card");
       const heading = toolboxElement("div", "toolbox-plugin-heading");
       const identity = toolboxElement("div", "toolbox-plugin-identity");
@@ -1279,22 +1283,48 @@
         toolboxElement("strong", "", metadata.name || plugin.id),
         toolboxElement("small", "", plugin.id + " · v" + (plugin.version || metadata.version || "unknown"))
       );
-      heading.append(identity, toolboxElement("span", "toolbox-plugin-state " + (plugin.status === "installed" ? "is-ready" : "is-error"), plugin.status));
+      const runtimeState = toolboxElement("span", "toolbox-plugin-state " + (runtime.state === "running" ? "is-ready" : (plugin.status === "installed" ? "" : "is-error")), runtime.state || plugin.status);
+      heading.append(identity, runtimeState);
       card.append(heading);
       if (plugin.error) card.append(toolboxElement("p", "toolbox-plugin-error", plugin.error));
       if (plugin.status === "installed") {
-        if (metadata.description) card.append(toolboxElement("p", "muted compact", metadata.description));
-        const components = Array.isArray(manifest.components) ? manifest.components : [];
-        const summary = components.map((item) => (item.name || item.id) + " (" + item.type + ")").join(" · ");
-        card.append(toolboxElement("p", "toolbox-plugin-components", summary || "No components declared."));
-        const runtime = toolboxRuntime.plugins?.[plugin.id] || {state: "stopped"};
+        if (metadata.description) card.append(toolboxElement("p", "toolbox-plugin-description muted compact", metadata.description));
+        const components = Array.isArray(manifest.components) ? manifest.components.filter((item) => item?.type === "tool") : [];
+        const preferences = toolboxPluginPreferences[plugin.id] || {};
+        const toolList = toolboxElement("div", "toolbox-manage-tools");
+        if (!components.length) {
+          toolList.append(toolboxElement("p", "toolbox-plugin-components", "No Tool components declared."));
+        }
+        for (const component of components) {
+          const row = toolboxElement("div", "toolbox-manage-tool-row");
+          const detail = toolboxElement("div", "toolbox-manage-tool-detail");
+          detail.append(
+            toolboxElement("strong", "", component.name || component.id),
+            toolboxElement("small", "", component.description || component.id)
+          );
+          const label = toolboxElement("label", "toolbox-auto-start-toggle");
+          const input = document.createElement("input");
+          input.type = "checkbox";
+          input.checked = preferences[component.id] === true;
+          input.dataset.toolboxAutoStart = "true";
+          input.dataset.pluginId = plugin.id;
+          input.dataset.componentId = component.id;
+          input.setAttribute("role", "switch");
+          input.setAttribute("aria-label", "Auto-start " + (component.name || component.id));
+          input.addEventListener("change", () => void setToolboxToolAutoStart(plugin.id, component.id, input.checked, input));
+          label.append(input, toolboxElement("span", "", "Auto-start"));
+          row.append(detail, label);
+          toolList.append(row);
+        }
+        card.append(toolList);
         card.append(toolboxElement("p", "toolbox-plugin-runtime", "Runtime: " + runtime.state + (runtime.pid ? " · PID " + runtime.pid : "")));
         if (runtime.failure || runtime.cleanup_pending) card.append(toolboxElement("p", "toolbox-plugin-error", runtime.failure || "Process cleanup is pending."));
         const actions = toolboxElement("div", "toolbox-plugin-actions");
-        const running = ["running", "starting", "stopping"].includes(runtime.state);
+        const running = runtime.state === "running";
+        const transitioning = ["starting", "stopping"].includes(runtime.state);
         const runtimeButton = toolboxElement("button", "button secondary compact-button", running ? "Stop" : "Start");
         runtimeButton.type = "button";
-        runtimeButton.disabled = !toolboxRuntime.available || runtime.cleanup_pending || ["starting", "stopping"].includes(runtime.state);
+        runtimeButton.disabled = !toolboxRuntime.available || runtime.cleanup_pending || transitioning || plugin.status !== "installed";
         runtimeButton.addEventListener("click", () => void setToolboxPluginRuntime(plugin.id, !running));
         actions.append(runtimeButton);
         const updateInput = toolboxElement("input", "toolbox-plugin-file");
@@ -1302,20 +1332,16 @@
         updateInput.accept = ".bvrplugin,application/octet-stream";
         updateInput.hidden = true;
         updateInput.addEventListener("change", () => void updateToolboxPlugin(plugin.id, updateInput));
-        const updateButton = toolboxElement("button", "button secondary compact-button", "Update package");
+        const updateButton = toolboxElement("button", "button secondary compact-button", "Update");
         updateButton.type = "button";
         updateButton.disabled = runtime.state !== "stopped" || runtime.cleanup_pending;
         updateButton.addEventListener("click", () => updateInput.click());
         actions.append(updateButton, updateInput);
-        const removeButton = toolboxElement("button", "button secondary compact-button", "Uninstall (keep data)");
+        const removeButton = toolboxElement("button", "button danger compact-button", "Uninstall");
         removeButton.type = "button";
         removeButton.disabled = runtime.state !== "stopped" || runtime.cleanup_pending;
-        removeButton.addEventListener("click", () => void uninstallToolboxPlugin(plugin.id, "retain"));
-        const removeDataButton = toolboxElement("button", "button danger compact-button", "Uninstall + delete data");
-        removeDataButton.type = "button";
-        removeDataButton.disabled = runtime.state !== "stopped" || runtime.cleanup_pending;
-        removeDataButton.addEventListener("click", () => void uninstallToolboxPlugin(plugin.id, "delete"));
-        actions.append(removeButton, removeDataButton);
+        removeButton.addEventListener("click", () => void uninstallToolboxPlugin(plugin.id));
+        actions.append(removeButton);
         card.append(actions);
       }
       list.append(card);
@@ -1333,6 +1359,17 @@
       if (sequence !== toolboxRefreshSequence) return;
       toolboxPluginRows = Array.isArray(plugins.data) ? plugins.data : [];
       toolboxRuntime = runtime.data || toolboxRuntime;
+      const preferenceRows = await Promise.all(toolboxPluginRows.map(async (plugin) => {
+        try {
+          const config = await api("/v1/plugins/" + encodeURIComponent(plugin.id) + "/config");
+          const preferences = config.data?.[toolboxAutoStartKey];
+          return [plugin.id, preferences && typeof preferences === "object" && !Array.isArray(preferences) ? preferences : {}];
+        } catch {
+          return [plugin.id, {}];
+        }
+      }));
+      if (sequence !== toolboxRefreshSequence) return;
+      toolboxPluginPreferences = Object.fromEntries(preferenceRows);
       renderToolboxManage();
       const warning = byId("toolbox-orphan-status");
       const count = Array.isArray(plugins.orphans) ? plugins.orphans.length : 0;
@@ -1341,6 +1378,29 @@
       if (sequence !== toolboxRefreshSequence) return;
       if (status) status.textContent = "Could not load installed plugins: " + formatError(error);
       if (refresh) refresh.disabled = false;
+    }
+  }
+
+  async function setToolboxToolAutoStart(pluginId, componentId, enabled, input) {
+    if (input) input.disabled = true;
+    const current = toolboxPluginPreferences[pluginId] || {};
+    const next = {...current, [componentId]: enabled};
+    try {
+      const configResponse = await api("/v1/plugins/" + encodeURIComponent(pluginId) + "/config");
+      const config = configResponse.data && typeof configResponse.data === "object" ? configResponse.data : {};
+      config[toolboxAutoStartKey] = next;
+      await api("/v1/plugins/" + encodeURIComponent(pluginId) + "/config", {
+        method: "PUT",
+        body: JSON.stringify(config),
+      });
+      toolboxPluginPreferences[pluginId] = next;
+      if (input) input.disabled = false;
+    } catch (error) {
+      if (input) {
+        input.checked = !enabled;
+        input.disabled = false;
+      }
+      notice("Could not update Tool auto-start preference: " + formatError(error));
     }
   }
 
@@ -1371,15 +1431,22 @@
     }
   }
 
-  async function uninstallToolboxPlugin(pluginId, dataPolicy = "retain") {
-    const deleteData = dataPolicy === "delete";
-    const prompt = deleteData
-      ? "Uninstall " + pluginId + " and permanently delete its configuration and stored credentials?"
-      : "Uninstall " + pluginId + "? Its configuration and credentials will be retained.";
-    if (!await window.betterVRAMdConfirmation.confirm(prompt, {confirmLabel: deleteData ? "Uninstall + delete data" : "Uninstall", tone: "danger"})) return;
+  async function uninstallToolboxPlugin(pluginId) {
+    const choice = await window.betterVRAMdConfirmation.choose(
+      "Choose what to do with " + pluginId + "'s saved configuration and credentials.",
+      {
+        title: "Uninstall plugin",
+        confirmLabel: "Keep data",
+        alternateLabel: "Delete data",
+        alternateTone: "danger",
+        cancelLabel: "Cancel",
+      }
+    );
+    if (!choice) return;
+    const dataPolicy = choice === "clear" ? "delete" : "retain";
     try {
       await api("/v1/plugins/" + encodeURIComponent(pluginId), {method: "DELETE", body: JSON.stringify({data_policy: dataPolicy})});
-      notice(deleteData
+      notice(dataPolicy === "delete"
         ? "Plugin uninstalled. Configuration and credentials were scheduled for deletion."
         : "Plugin uninstalled. Configuration and credentials were retained.");
       await refreshToolboxManage();
