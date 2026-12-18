@@ -60,7 +60,89 @@ The following sections describe the current implementation contracts and accepta
 
 ## 2. Package discovery and lifecycle
 
-> [Placeholder: registry, validation, installation, update, removal, and data-retention behavior.]
+### Implemented modules
+
+Package lifecycle is implemented in the following modules:
+
+- `vramd/plugins/manifest.py` and `validation.py`: strict manifest loading and manifest v1 validation.
+- `package.py`: read-only `.bvrplugin` ZIP inspection and validated package inventory.
+- `discovery.py`: registry-backed installed-package discovery, manifest revalidation, and orphan reporting.
+- `registry.py`: persistent installed-package registry.
+- `installation.py`: managed-root preparation, private staging, safe package materialization, and filesystem commit.
+- `transaction.py`: installation plus registry registration as one application-level transaction with identity-checked rollback.
+- `updates.py`: validated package replacement, version checks, quarantine/restore behavior, and registry update.
+- `uninstallation.py`: package removal, registry update, optional configuration/credential cleanup, and recovery reporting.
+
+### Package inspection and manifest validation
+
+A package is a `.bvrplugin` ZIP containing a root `manifest.json` and declared payload files. Inspection is read-only: it does not extract files into the managed plugin directory or execute plugin code. Manifest parsing rejects duplicate JSON keys, non-standard constants, unknown/invalid fields, and excessive nesting. Package identity and version are derived from the validated manifest, never from the source filename.
+
+The inspector validates the archive inventory, normalized relative paths, regular-file types, CRC values, and bounded sizes before installation. Current limits include:
+
+- 256 ZIP entries.
+- 64 MiB maximum compressed archive size.
+- 16 MiB maximum individual file and 64 MiB maximum total uncompressed content.
+- 256 KiB maximum manifest and maximum JSON nesting depth 32.
+- 100:1 maximum compression ratio.
+- 1024-character maximum path and 255-character maximum path segment.
+
+Only supported ZIP storage/deflate compression methods are accepted. Unsafe paths, links/special entries, duplicate normalized paths, malformed archives, and CRC/size mismatches fail validation. The inspector returns a normalized inventory used by the installer; it does not trust archive paths as destination paths.
+
+### Managed installation and registry
+
+The managed plugin root defaults to:
+
+- Linux: `$XDG_DATA_HOME/bettervramd/plugins`, falling back to `~/.local/share/bettervramd/plugins`.
+- Windows: `%LOCALAPPDATA%/betterVRAMd/plugins`.
+
+The registry is separate from plugin payloads:
+
+- Linux: `$XDG_CONFIG_HOME/bettervramd/installed_plugins.json`, falling back to `~/.config/bettervramd/installed_plugins.json`.
+- Windows: `%APPDATA%/betterVRAMd/installed_plugins.json`.
+
+Registry schema v1 records plugin ID, installed version, validated relative installation directory, and UTC installation timestamp. The manifest is authoritative for display metadata and component declarations; the registry is authoritative for whether an installation is registered and managed.
+
+Installation materializes the validated inventory into a private staging directory under the managed root. Destination containment and parent paths are checked independently, files are created exclusively, unsafe links/reparse points are rejected, and a per-root lock serializes cooperating package operations. The completed package is committed by same-volume directory rename. The transaction then registers the installation. Success is reported only after both filesystem commit and registry persistence succeed. If registration fails, rollback removes only the exact directory created by that transaction.
+
+The HTTP upload route has a separate 16 MiB package-body limit. This transport limit is stricter than the package inspector's 64 MiB compressed archive ceiling; the inspector limits still apply to every accepted upload.
+
+### Discovery and broken/orphaned states
+
+`GET /v1/plugins` returns registered package records with validated manifest data and discovery status, plus a separate orphan list. `GET /v1/plugins/{plugin_id}` returns one registered package record.
+
+Discovery revalidates the installed manifest and compares its identity with the registry. A registered package with a missing or invalid installation is reported as broken. A plugin directory without a registry entry is reported as an orphan and is not automatically adopted, executed, or deleted. Discovery is observational; it does not silently repair or clean up package state.
+
+### API lifecycle surface
+
+The current package routes in `vramd/api/server.py` are:
+
+| Operation | Route | Behavior |
+|---|---|---|
+| List installed packages | `GET /v1/plugins` | Returns registered packages and orphan summaries. |
+| Inspect one package | `GET /v1/plugins/{plugin_id}` | Returns the registered package's manifest and discovery status. |
+| Install package | `POST /v1/plugins/install` | Accepts a Base64-encoded local package upload and calls `install_and_register()`. |
+| Start package runtime | `POST /v1/plugins/{plugin_id}/start` | Starts the application-supervised package runtime. |
+| Stop package runtime | `POST /v1/plugins/{plugin_id}/stop` | Stops the package runtime. |
+| Update package | `PUT /v1/plugins/{plugin_id}/package` | Validates and transactionally replaces the package. |
+| Uninstall package | `DELETE /v1/plugins/{plugin_id}` | Removes the package; `data_policy` is `retain` by default or `delete`. |
+
+The API install/update upload accepts a Base64 body up to the transport cap, decodes it, writes a temporary package file, and delegates to the same package inspection and transaction functions. Temporary uploads are removed after the operation where possible. API handlers translate known validation/lifecycle failures into bounded status/error responses; unexpected filesystem/registry failures are logged and surfaced as safe operation failures.
+
+### Update behavior
+
+Update is package-level and requires the replacement manifest to identify the same plugin. The replacement version must satisfy the update version policy. The operation validates and stages the replacement before committing it, uses a same-root lock/quarantine strategy, and preserves the prior valid installation on pre-commit failure. Existing plugin configuration and credentials are preserved.
+
+The API wraps update in `PluginRuntimeService.mutation_guard(plugin_id, stop_if_active=True)`. This serializes package mutation with runtime start/stop and requests an orderly stop before replacement. If the process cannot be confirmed stopped/reaped, the update is rejected and package files remain untouched. Update remains available from the UI while the package is running or stopped; the backend performs the guarded stop.
+
+### Uninstall and data retention
+
+Uninstall is package-level and serialized with runtime/package mutation. The API accepts `data_policy="retain"` by default or `"delete"`. Retain removes the installed package while preserving its associated configuration and credentials. Delete removes those data stores as part of the application-owned cleanup path.
+
+The uninstall implementation quarantines the package tree before committing registry removal. If registry persistence fails, it attempts identity-checked restoration. After registry removal commits, cleanup failures are reported as `removed_cleanup_pending` rather than pretending the package is still registered. Unregistered/orphan directories are not silently removed by normal discovery.
+
+### Deferred package capabilities
+
+Online catalogues/download distribution, publisher identity, package signing/provenance, payload-hash manifests, package-defined runtime entrypoints beyond the current supported contract, and automatic orphan/staging recovery remain deferred. The current implementation is a validated local-package lifecycle, not a trusted online marketplace.
 
 ## 3. Manage implementation
 
