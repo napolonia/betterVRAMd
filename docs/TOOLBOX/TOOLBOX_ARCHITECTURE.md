@@ -208,7 +208,81 @@ Full CLI Tool approval/activity interaction parity remains open implementation s
 
 ## 4. Package and manifest architecture
 
-> [Placeholder: package format, manifest contract, validation, identity, versioning, installation, update, and removal.]
+### Package format and contents
+
+A plugin is distributed as a local **.bvrplugin** package. The container is a platform-neutral ZIP archive; the extension is a naming convention, not proof of file type or validity. The archive contains exactly one authoritative **manifest.json** at its root and zero or more payload files at normalized relative paths.
+
+The package is a data container. Inspection and installation do not run setup scripts, hooks, install-time commands, or executable entrypoints. Payload files are implementation resources whose runtime use is governed by the separately defined plugin host and component contracts. Nested files named manifest.json are ordinary payload; only the root manifest declares the package.
+
+The initial workflow is local-file based. Online catalog/distribution, download integrity metadata, signing, signature verification, and provenance infrastructure are deferred. A local package is still untrusted input and local origin is not a trust grant.
+
+### Manifest contract
+
+Each plugin package has one versioned, machine-readable UTF-8 JSON manifest. The initial contract uses **manifest_version: 1** and contains:
+
+- **Plugin metadata:** a stable plugin identifier, display name, semantic version, and optional description and publisher/author metadata.
+- **Component inventory:** one root **components** array describing every Tool and Integration supplied by the package.
+- **Component identity:** a stable component identifier unique within the plugin, a component type (**tool** or **integration**), human-readable name and non-empty description, and an explicit dependency array.
+- **Tool declarations:** a model-facing Tool identity and one or more individually identified actions. Each action declares its stable identifier, name, description, and permission/policy requirement identifiers.
+- **Integration declarations:** an implementation-neutral **integration_type** capability identifier. The manifest does not make MCP a component type or require an Integration to use MCP.
+- **Dependencies:** explicit references containing both **plugin_id** and **component_id**. Dependencies belong to individual components and may connect Tools and Integrations in either direction.
+
+A component with no dependencies declares an empty dependency array. References to components in the same plugin must resolve within the manifest. References to another plugin remain explicit external references for package-level dependency resolution; they must not be silently treated as local or discarded.
+
+The manifest is declarative metadata, not executable authority. Permission identifiers describe requirements for later application policy evaluation; they do not grant permissions, create remembered approvals, or override resource scopes. The package cannot define the application's authorization decision.
+
+### Manifest parsing and validation
+
+Manifest parsing and validation are a deterministic, side-effect-free contract boundary. It validates supported schema version, required fields and types, identifier syntax and uniqueness, semantic-version syntax, component types and type-specific structure, action declarations, permission requirement declarations, dependency reference shape and consistency, and rejection of unknown or malformed security-sensitive fields.
+
+The parser rejects duplicate JSON object keys and non-standard JSON constants. Validation enforces bounded input size and nesting depth (initially 256 KiB and depth 32), field/identifier constraints, and actionable errors identifying the affected field or component. It does not import or execute plugin code, access credentials, connect to services, modify the registry, or perform cross-plugin runtime resolution.
+
+Action argument schemas and final invocation/result schemas, Integration configuration schemas, and runtime selection of multiple Integration instances were deliberately deferred from manifest v1 to their respective contracts. They must not be inferred from permission identifiers or invented as manifest behavior.
+
+### Package inspection
+
+Before installation, Toolbox inspects the complete archive read-only and returns a validated manifest plus a deterministic inventory of regular payload files. Each inventory entry records a normalized archive-relative POSIX path, uncompressed size, and CRC-32. Archive-controlled paths are descriptive metadata, never trusted destination filesystem paths.
+
+Inspection rejects invalid or corrupt ZIP data, encrypted members, unsupported compression, duplicate member names, unsafe or platform-ambiguous paths, symbolic links and special file types, file/directory conflicts, missing or misplaced root manifests, and resource-exhaustion conditions. It reads every regular member in bounded chunks to verify decompression and CRC integrity without extracting the archive or executing its contents.
+
+Initial centralized limits are 256 archive entries, 64 MiB compressed archive size, 16 MiB per regular file, 64 MiB total uncompressed payload, 256 KiB manifest size, a maximum 100:1 compression ratio, 1,024 characters per normalized path, and 255 characters per path segment. ZIP_STORED and ZIP_DEFLATED are the supported initial compression methods. Paths use forward slashes, are normalized to Unicode NFC, and are checked for duplicates using Unicode case-folding. Empty directories are not part of the installed file inventory.
+
+### Installation and managed storage
+
+Installation is a user-approved application operation. The caller obtains user confirmation before invoking the installer; the installer itself does not display UI or assume approval. It reopens the selected source package once, validates and materializes from that same open handle, and derives plugin identity and version only from the validated manifest. The original source package remains untouched.
+
+The validated regular-file inventory is written beneath an application-controlled managed plugin root using a private staging directory. Destination paths are independently checked for containment. Files are created exclusively, unsafe links/reparse points are rejected, archive ownership/permissions/timestamps/executable bits are not preserved, and written sizes/CRC values are checked. A per-managed-root exclusive lock serializes cooperating installers. The completed staging directory is committed by same-volume directory rename.
+
+The managed layout is:
+
+```text
+<managed-plugin-root>/
+  <plugin-id>/
+    manifest.json
+    <payload files...>
+```
+
+The platform defaults are **%LOCALAPPDATA%/betterVRAMd/plugins** on Windows and **$XDG_DATA_HOME/bettervramd/plugins** on Linux, falling back to **~/.local/share/bettervramd/plugins**. The managed root is application-owned and restricted to the current user where supported.
+
+### Registry and source of truth
+
+The installed-plugin registry records which packages are registered as managed installations and where their directories reside. It is not a second editable copy of manifest metadata, an authorization database, or a runtime-state store.
+
+The registry is an application-owned JSON file, separate from plugin payloads and the managed plugin directory: **%APPDATA%/betterVRAMd/installed_plugins.json** on Windows, or **$XDG_CONFIG_HOME/bettervramd/installed_plugins.json** on Linux, falling back to **~/.config/bettervramd/installed_plugins.json**. Its initial independent schema version is **1**; each record stores plugin ID, installed package version, validated relative installation directory, and UTC installation timestamp. Records are unique by plugin ID and written in deterministic order using strict parsing and atomic persistence.
+
+The installed manifest is authoritative for plugin display metadata and component declarations. The registry is authoritative for whether an installation is registered and managed. Discovery revalidates the installed manifest and checks it against the registry record. A registered entry with a missing or invalid directory/manifest is reported as broken; an installed directory without a registry entry is an orphan and must not be automatically adopted or executed. Registry paths are relative and checked for containment and unsafe filesystem objects.
+
+### Transactional install, update, and removal
+
+A user-facing install is one application-level transaction: inspect and validate the source, reject an already registered/installed plugin ID, materialize the package, then register the committed installation. Success is reported only after both filesystem installation and registry persistence succeed. If registration fails, rollback removes only the exact installation directory created by that transaction. Existing installations, registry records, unrelated files, and the original source are never overwritten or removed.
+
+There is no claim of a single portable atomic transaction across the plugin filesystem and registry file. A crash between filesystem commit and registry commit can leave a detectable orphan; a registry record without a valid installation is detectable as broken. Discovery reports these states without silently deleting, adopting, or repairing them.
+
+Updates are package-level operations. They validate the replacement package and preserve existing plugin configuration and credentials automatically, unless a future explicitly designed migration requires user input. An update must not expose a partially written installation or lose the prior valid package on failure. Uninstall is also package-level and offers an explicit choice to retain or delete associated configuration and credentials. Component Start/Stop and per-Tool Auto-start preferences are not package installation operations.
+
+### Explicitly deferred package concerns
+
+Package signing/provenance, online catalog and download distribution, manifest-declared payload hashes, package-defined runtime entrypoints, and automatic orphan/staging recovery remain deferred. Cross-platform filesystem behavior and supported-platform enforcement require their own validation; the package contract must not imply acceptance beyond the environments actually tested.
 
 ## 5. Components, dependencies, and lifecycle
 
