@@ -54,7 +54,7 @@ The focused test surface is distributed across:
 - Worker, Scheduler, and protocol integration: Worker IPC/turn/pool tests, Scheduler tests, and `tests/test_tool_protocol_adapters.py`.
 - WebUI contract: `tests/test_toolbox_navigation.js` and the focused WebUI chat interaction tests.
 
-The deterministic mock runtime/model integration is test-only under `tests/fixtures/mock_test_tool/`. It is not a user-facing Toolbox page or a production direct-invocation path.
+The former Mock-test page, direct-invocation path, disposable mock runtime harness, and dedicated mock Tool fixture have been removed. The accepted live-model campaign remains historical acceptance evidence; it does not depend on retaining those development tools.
 
 The following sections describe the current implementation contracts and acceptance evidence in more detail. Open scope and unverified platform behavior are explicitly identified rather than inferred from the presence of these modules.
 
@@ -548,7 +548,7 @@ The user validated the conversation activity and approval UI, including history 
 
 ### Native model and Worker acceptance
 
-The deterministic fake-model/runtime integration verifies the application orchestration boundary without requiring a live model. It is test coverage, not a production Mock-test page or direct invocation feature. The user-facing Mock-test page and direct invocation surface were removed; the fixture remains under `tests/fixtures/mock_test_tool/`.
+The deterministic mock-runtime harness and its dedicated tests were development tooling, not production behavior. They have been removed now that the Mock-test feature and its supporting harness are retired. Generic dependency-injection seams and focused tests for production components remain.
 
 The native Worker path has focused coverage across Worker IPC, turn dispatch/registry, Scheduler completion/Sleep decisions, API event transport, and approval handoff. The revised live campaign was user-accepted for the tested native llama.cpp path, including:
 
@@ -567,7 +567,7 @@ The accepted live campaign covered all planned phases:
 | Phase | Scenario | Accepted result |
 |---|---|---|
 | 0 | Environment and baseline inventory | PASS; baseline captured |
-| 1 | Mock fixture and Tool availability | PASS for runtime and availability baseline |
+| 1 | Tool availability baseline (originally exercised with a disposable mock fixture) | PASS; historical campaign evidence |
 | 2 | Real-model native Tool-call selection and formatting | PASS overall; Qwen Instruct produced a genuine native call. Qwen Coder emitted JSON-like ordinary text and remains a model-specific caveat. |
 | 3 | Browser-owned WebUI Allow and same-turn continuation | PASS |
 | 4 | Denial and controlled Tool-execution failure continuation | PASS |
