@@ -1283,50 +1283,16 @@
         toolboxElement("strong", "", metadata.name || plugin.id),
         toolboxElement("small", "", plugin.id + " · v" + (plugin.version || metadata.version || "unknown"))
       );
-      const runtimeState = toolboxElement("span", "toolbox-plugin-state " + (runtime.state === "running" ? "is-ready" : (plugin.status === "installed" ? "" : "is-error")), runtime.state || plugin.status);
-      heading.append(identity, runtimeState);
-      card.append(heading);
-      if (plugin.error) card.append(toolboxElement("p", "toolbox-plugin-error", plugin.error));
+      const running = runtime.state === "running";
+      const transitioning = ["starting", "stopping"].includes(runtime.state);
+      const runtimeState = toolboxElement("span", "toolbox-plugin-state " + (running ? "is-ready" : (plugin.status === "installed" ? "" : "is-error")), runtime.state || plugin.status);
+      const actions = toolboxElement("div", "toolbox-plugin-actions");
+      const runtimeButton = toolboxElement("button", "button primary compact-button", running ? "Stop" : "Start");
+      runtimeButton.type = "button";
+      runtimeButton.disabled = !toolboxRuntime.available || runtime.cleanup_pending || transitioning || plugin.status !== "installed";
+      runtimeButton.addEventListener("click", () => void setToolboxPluginRuntime(plugin.id, !running));
+      actions.append(runtimeButton);
       if (plugin.status === "installed") {
-        if (metadata.description) card.append(toolboxElement("p", "toolbox-plugin-description muted compact", metadata.description));
-        const components = Array.isArray(manifest.components) ? manifest.components.filter((item) => item?.type === "tool") : [];
-        const preferences = toolboxPluginPreferences[plugin.id] || {};
-        const toolList = toolboxElement("div", "toolbox-manage-tools");
-        if (!components.length) {
-          toolList.append(toolboxElement("p", "toolbox-plugin-components", "No Tool components declared."));
-        }
-        for (const component of components) {
-          const row = toolboxElement("div", "toolbox-manage-tool-row");
-          const detail = toolboxElement("div", "toolbox-manage-tool-detail");
-          detail.append(
-            toolboxElement("strong", "", component.name || component.id),
-            toolboxElement("small", "", component.description || component.id)
-          );
-          const label = toolboxElement("label", "toolbox-auto-start-toggle");
-          const input = document.createElement("input");
-          input.type = "checkbox";
-          input.checked = preferences[component.id] === true;
-          input.dataset.toolboxAutoStart = "true";
-          input.dataset.pluginId = plugin.id;
-          input.dataset.componentId = component.id;
-          input.setAttribute("role", "switch");
-          input.setAttribute("aria-label", "Auto-start " + (component.name || component.id));
-          input.addEventListener("change", () => void setToolboxToolAutoStart(plugin.id, component.id, input.checked, input));
-          label.append(input, toolboxElement("span", "", "Auto-start"));
-          row.append(detail, label);
-          toolList.append(row);
-        }
-        card.append(toolList);
-        card.append(toolboxElement("p", "toolbox-plugin-runtime", "Runtime: " + runtime.state + (runtime.pid ? " · PID " + runtime.pid : "")));
-        if (runtime.failure || runtime.cleanup_pending) card.append(toolboxElement("p", "toolbox-plugin-error", runtime.failure || "Process cleanup is pending."));
-        const actions = toolboxElement("div", "toolbox-plugin-actions");
-        const running = runtime.state === "running";
-        const transitioning = ["starting", "stopping"].includes(runtime.state);
-        const runtimeButton = toolboxElement("button", "button secondary compact-button", running ? "Stop" : "Start");
-        runtimeButton.type = "button";
-        runtimeButton.disabled = !toolboxRuntime.available || runtime.cleanup_pending || transitioning || plugin.status !== "installed";
-        runtimeButton.addEventListener("click", () => void setToolboxPluginRuntime(plugin.id, !running));
-        actions.append(runtimeButton);
         const updateInput = toolboxElement("input", "toolbox-plugin-file");
         updateInput.type = "file";
         updateInput.accept = ".bvrplugin,application/octet-stream";
@@ -1334,7 +1300,7 @@
         updateInput.addEventListener("change", () => void updateToolboxPlugin(plugin.id, updateInput));
         const updateButton = toolboxElement("button", "button secondary compact-button", "Update");
         updateButton.type = "button";
-        updateButton.disabled = runtime.state !== "stopped" || runtime.cleanup_pending;
+        updateButton.disabled = !["stopped", "failed"].includes(runtime.state) || runtime.cleanup_pending;
         updateButton.addEventListener("click", () => updateInput.click());
         actions.append(updateButton, updateInput);
         const removeButton = toolboxElement("button", "button danger compact-button", "Uninstall");
@@ -1342,8 +1308,50 @@
         removeButton.disabled = runtime.state !== "stopped" || runtime.cleanup_pending;
         removeButton.addEventListener("click", () => void uninstallToolboxPlugin(plugin.id));
         actions.append(removeButton);
-        card.append(actions);
       }
+      heading.append(identity, runtimeState, actions);
+      card.append(heading);
+      if (metadata.description) card.append(toolboxElement("p", "toolbox-plugin-description muted compact", metadata.description));
+      if (plugin.error) card.append(toolboxElement("p", "toolbox-plugin-error", plugin.error));
+      if (plugin.status === "installed") {
+        const components = Array.isArray(manifest.components) ? manifest.components.filter((item) => item && item.id) : [];
+        const advanced = document.createElement("details");
+        advanced.className = "toolbox-plugin-advanced";
+        const summary = toolboxElement("summary", "", "Advanced");
+        advanced.append(summary);
+        const toolList = toolboxElement("div", "toolbox-manage-tools");
+        if (!components.length) {
+          toolList.append(toolboxElement("p", "toolbox-plugin-components", "No components declared."));
+        }
+        const preferences = toolboxPluginPreferences[plugin.id] || {};
+        for (const component of components) {
+          const row = toolboxElement("div", "toolbox-manage-tool-row");
+          const detail = toolboxElement("div", "toolbox-manage-tool-detail");
+          detail.append(
+            toolboxElement("strong", "", component.name || component.id),
+            toolboxElement("small", "", component.description || component.id)
+          );
+          row.append(detail);
+          if (component.type === "tool") {
+            const label = toolboxElement("label", "toolbox-auto-start-toggle");
+            const input = document.createElement("input");
+            input.type = "checkbox";
+            input.checked = preferences[component.id] === true;
+            input.dataset.toolboxAutoStart = "true";
+            input.dataset.pluginId = plugin.id;
+            input.dataset.componentId = component.id;
+            input.setAttribute("role", "switch");
+            input.setAttribute("aria-label", "Auto-start " + (component.name || component.id));
+            input.addEventListener("change", () => void setToolboxToolAutoStart(plugin.id, component.id, input.checked, input));
+            label.append(input, toolboxElement("span", "", "Auto-start"));
+            row.append(label);
+          }
+          toolList.append(row);
+        }
+        advanced.append(toolList);
+        card.append(advanced);
+      }
+      if (runtime.failure || runtime.cleanup_pending) card.append(toolboxElement("p", "toolbox-plugin-error", runtime.failure || "Process cleanup is pending."));
       list.append(card);
     }
   }
