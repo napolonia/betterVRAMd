@@ -191,7 +191,49 @@ Settings configures global Toolbox and Tool preferences. It does not replace Man
 
 ## 6. Startup and runtime feedback
 
-> [Placeholder: loading, starting, stopping, ready, unavailable, failed, and recovery states.]
+### Startup progress
+
+Application startup performs package discovery and preflight before starting eligible runtimes. Terminal output should make the stages understandable:
+
+1. Toolbox preflight begins.
+2. Installed packages and manifests are discovered and validated.
+3. Component inventory and dependency readiness are evaluated.
+4. Required host, runtime, and sandbox prerequisites are checked.
+5. The global Auto-start master and per-Tool Auto-start preferences are evaluated.
+6. Eligible package runtimes are started, with per-package outcomes reported.
+7. A final Toolbox readiness summary is emitted.
+
+The global Auto-start master being disabled is an intentional skip, not a startup failure. Likewise, a package with no Tool component configured for Auto-start is not an error. Startup failures should identify the affected package/component and reason, while allowing the main application and unrelated eligible packages to continue.
+
+### Runtime status
+
+Manage displays the actual package runtime state on each package row. Component-level readiness and availability belong in the expanded Advanced disclosure. Keep these concepts distinct in labels and status presentation:
+
+- **Stopped**, **Starting**, **Running**, and **Stopping** describe package runtime lifecycle.
+- **Failed** indicates a reported package/runtime or component initialization failure.
+- **Dependency blocked** indicates that a declared dependency is missing, disabled, unavailable, or not ready.
+- **Ready** indicates the component has passed its applicable initialization and readiness checks.
+- **Unavailable** indicates the component cannot currently be used, even if its package runtime is running.
+- **Auto-start enabled/disabled** describes a saved startup preference, not the current runtime state.
+
+Use concise, user-readable status text. Where a component is blocked, show the affected component and the known reason rather than presenting the whole package as broken. A failure in one package or component must not obscure the state of unrelated packages.
+
+### Operation feedback
+
+Package Start, Stop, Update, and Uninstall actions provide clear progress and terminal feedback. The interface should distinguish an operation in progress from the resulting runtime state; a request to start is not proof that the package is running. Errors should identify the failed operation and preserve enough context for the user to understand what happened without exposing secrets or raw internal tracebacks.
+
+Update must remain available for a running or stopped package. The application performs an orderly runtime stop under its package-mutation guard before replacing package files. If the process cannot be confirmed stopped/reaped, the update is rejected and the installed package remains untouched. Uninstall retains its explicit data-retention choice and stop requirement.
+
+### Recovery and failure behavior
+
+- Broken or unregistered package directories are reported as such; they are not silently adopted, executed, or deleted.
+- A failed package/component initialization is isolated and reported. The application itself should still start when an individual plugin fails.
+- Unexpected plugin process exit is visible as a failure. Do not imply that the application automatically restarts a failed plugin.
+- If process termination/reaping cannot be confirmed, report the failure and block package mutation or restart until the process state is safe.
+- Interrupted Tool operations and approval recovery are shown in conversation activity, not disguised as successful package/runtime status. Historical Tool events are not automatically replayed after restart.
+- Do not claim that full dependency explanations, effective sandbox-policy explanations, or persistent sandbox controls are already available. Their user-facing treatment remains incomplete and is tracked in the Architecture/Implementation documents.
+
+The detailed lifecycle and recovery contracts belong to the Architecture document. This section defines the feedback users should receive and the distinctions the interface must preserve.
 
 ## 7. Install, update, and uninstall interactions
 
