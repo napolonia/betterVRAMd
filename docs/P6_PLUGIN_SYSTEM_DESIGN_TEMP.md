@@ -1745,3 +1745,40 @@ The API queue worker now registers each native Worker turn before run_model_turn
 - Chats without active Tool definitions do not opt into native model turns.
 - A focused delivery test verifies that the admitted Tool catalog and native-turn selection reach the Scheduler submission together.
 - Slice log: `docs/P6_IMPLEMENTATION_SLICE_78A_TEMP.md`.
+
+---
+
+## Post-acceptance Toolbox improvements backlog
+
+The live-model native Tool-call acceptance campaign is complete. The following items were identified during actual application use and are follow-up product/UI work, not missing acceptance coverage. Implement them one at a time, keeping this section as the scope checklist.
+
+### 1. Chat Tool selector
+- In Chat → Tool button → Tool list, replace each checkbox with a clear on/off toggle switch.
+- Preserve the existing per-chat availability behavior and persistence semantics. This is a presentation/control change, not a change to Tool authorization or global availability.
+- This is the first implementation item.
+
+### 2. Toolbox → Manage: installed Tool rows
+- Replace the current Tool list presentation with a compact, readable row/card per installed plugin, showing the plugin name and Tool description.
+- Each Tool gets an individual Auto-start on/off switch.
+- Provide a Start/Stop control reflecting the plugin runtime's actual state.
+- Provide an Uninstall action that opens a popup presenting the supported uninstall choices.
+- Keep plugin-package/runtime level distinct from individual Tool-component settings: a plugin may declare multiple Tools, while auto-start preference belongs to each Tool and Start/Stop/Uninstall operate on the plugin runtime/package as appropriate.
+
+### 3. Toolbox → Settings: global settings and visual refresh
+- Give the Toolbox Settings page a visual refresh.
+- Show each installed Tool with its own collapsed-by-default settings section. These are global Tool settings, not per-chat overrides.
+- Add a global Auto-start master switch. Individual Tool Auto-start preferences are honored only when this master switch is enabled.
+- Preserve the separate existing global Tool availability setting. Availability, auto-start preference, and runtime state are three distinct concepts.
+
+### 4. Application startup behavior
+- Implement the previously discussed but not yet implemented automatic Tool startup.
+- On application startup, start only Tools whose individual Auto-start preference is enabled and only when the global Auto-start master switch is enabled.
+- Startup failures for one Tool must not prevent the application or other eligible Tools from starting.
+- Manual Start/Stop remains available independently of auto-start preferences.
+
+### 5. Mock-test fixture cleanup
+- Remove the user-facing Mock-test Tool fixture and its dedicated UI/navigation and helper scripts, once references and dependencies have been checked.
+- Do not remove ordinary automated test doubles/mocks used by the regression suite. The cleanup target is the shipped/dedicated Mock-test fixture, not test infrastructure.
+
+### Implementation order
+Work one item at a time. Begin with item 1 (Chat Tool selector toggles). Do not combine the Manage redesign, Settings redesign, startup implementation, or fixture cleanup into that first slice.
