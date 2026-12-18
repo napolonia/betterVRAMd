@@ -822,6 +822,39 @@ def test_native_logical_turn_sleeps_only_after_scheduler_completion_decision():
     assert manager._active_inference_model is None
 
 
+def test_inference_preparation_uses_retained_model_launch_settings():
+    manager, lifecycle, _backend = _manager_for_parallel_test()
+    model_config = VRAMdConfig(
+        gpu_offload="off",
+        context_size=4096,
+        worker_max_parallel_requests=1,
+        threads=3,
+    )
+    lifecycle.active_model = "alpha"
+    lifecycle.sleeping = True
+    lifecycle.worker.config = model_config
+    captured = {}
+    original_prepare = lifecycle.prepare_model_for_inference
+
+    def capture_prepare(**options):
+        captured.update(options)
+        return original_prepare(**options)
+
+    lifecycle.prepare_model_for_inference = capture_prepare
+    request = manager.submit_request(
+        model_name="alpha",
+        messages=[{"role": "user", "content": "Use model-specific settings."}],
+    )
+
+    completed = manager.dispatch_next()
+
+    assert completed.request_id == request.request_id
+    assert captured["gpu"] == "off"
+    assert captured["context_size"] == 4096
+    assert captured["parallel_requests"] == 1
+    assert captured["threads"] == 3
+
+
 def test_scheduler_selected_worker_receives_native_model_turn():
     manager, lifecycle, backend = _manager_for_parallel_test()
     received = {}
