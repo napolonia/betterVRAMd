@@ -602,7 +602,7 @@ def test_execute_request_unloads_instead_of_sleeping_when_generation_fails(manag
     manager.scheduler.complete.assert_not_called()
 
 
-def test_execute_request_logs_cleanup_failure_after_generation_failure(manager, caplog):
+def test_execute_request_reports_cleanup_failure_after_generation_failure(manager, caplog):
     manager.lifecycle.backend.generate.side_effect = TimeoutError("request timed out")
     manager.lifecycle.abort_model.side_effect = RuntimeError(
         "worker quarantined; shutdown incomplete"
@@ -620,6 +620,9 @@ def test_execute_request_logs_cleanup_failure_after_generation_failure(manager, 
     manager.lifecycle.sleep_model.assert_not_called()
     manager.scheduler.fail.assert_called_once_with(
         7, "request timed out", failure_phase="generating"
+    )
+    manager.scheduler.record_cleanup_error.assert_called_once_with(
+        7, "worker quarantined; shutdown incomplete"
     )
     assert "Worker teardown remains incomplete after inference failure" in caplog.text
 
