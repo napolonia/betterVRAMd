@@ -81,7 +81,7 @@ def test_remote_schema_references_are_rejected_without_fetching():
         })))
 
 
-def test_tool_cannot_declare_integration_configuration_schema():
+def test_tool_can_declare_and_preserve_its_own_configuration_schema():
     tool = {
         "id": "lookup",
         "type": "tool",
@@ -96,7 +96,26 @@ def test_tool_cannot_declare_integration_configuration_schema():
         }],
         "config_schema": schema(),
     }
-    with pytest.raises(ManifestValidationError, match="unknown field"):
+    parsed = parse_manifest(manifest(tool))
+    assert parsed["components"][0]["config_schema"] == schema()
+
+
+def test_invalid_tool_configuration_schema_is_rejected():
+    tool = {
+        "id": "lookup",
+        "type": "tool",
+        "name": "Lookup",
+        "description": "Look things up",
+        "dependencies": [],
+        "actions": [{
+            "id": "run",
+            "name": "Run",
+            "description": "Run lookup",
+            "permissions": [],
+        }],
+        "config_schema": {"type": "made-up"},
+    }
+    with pytest.raises(ManifestValidationError, match="config_schema"):
         parse_manifest(manifest(tool))
 
 
