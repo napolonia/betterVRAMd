@@ -1360,9 +1360,9 @@ See “Reference implementation review — 2026-12-16” below for the original 
 
 Slice 40 established the Toolbox navigation shell with Manage, Settings and Mock-test destinations. Slice 41 removed the obsolete metadata-only descriptor catalog and all associated compatibility markup/handlers; no old catalog implementation is retained. The user validated Slice 41 navigation/cleanup tests: **4/4 passed**.
 
-Slice 42 connected the chat Tools selector to the installed Tool inventory and existing conversation-scoped availability API. It supports unsaved New Chat deactivation overrides and saved-chat selection. User validation: \`tests/test_toolbox_navigation.js\` **5/5 passed**. The user observed the installed Test Tool in the selector; this is expected because the selector reflects the real installed inventory, not a hardcoded sample.
+Slice 42 connected the chat Tools selector to the installed Tool inventory and existing conversation-scoped availability API. It supports unsaved New Chat deactivation overrides and saved-chat selection. User validation: `tests/test_toolbox_navigation.js` **5/5 passed**. The user observed the installed Test Tool in the selector; this is expected because the selector reflects the real installed inventory, not a hardcoded sample.
 
-Slice 43 replaces the Toolbox Manage placeholder with the registered-plugin inventory, validated package installation/update/uninstall flows, application-owned runtime status and Start/Stop controls. Unregistered plugin directories are reported but never adopted automatically. Focused user validation pending. Plan: \`docs/P6_IMPLEMENTATION_SLICE_43_TEMP.md\`.
+Slice 43 replaces the Toolbox Manage placeholder with the registered-plugin inventory, validated package installation/update/uninstall flows, application-owned runtime status and Start/Stop controls. Unregistered plugin directories are reported but never adopted automatically. Focused user validation pending. Plan: `docs/P6_IMPLEMENTATION_SLICE_43_TEMP.md`.
 
 Toolbox Settings owns global Tool availability and plugin-level defaults, independently from per-chat selection. Mock-test remains an isolated workflow and is not conflated with ordinary chat.
 
@@ -1773,7 +1773,7 @@ The live-model native Tool-call acceptance campaign is complete. The following i
 - The global Auto-start master switch and startup orchestration are separate follow-on items; this Manage slice only stores and displays each component's preference.
 
 **Item 2: implementation committed and user-verified in the browser.**
-- Replaced the always-expanded component rows and compact per-component presentation with a simple package-level list matching \`docs/simple-list.png\`.
+- Replaced the always-expanded component rows and compact per-component presentation with a simple package-level list matching `docs/simple-list.png`.
 - Moved declared components into a collapsed **Advanced** section. Each Tool component retains its independent Auto-start switch.
 - Aligned Start/Stop, Update, and Uninstall with the package heading; Start/Stop controls the complete plugin runtime.
 - Preserved existing package installation, update, uninstall confirmation, configuration persistence, and runtime API behavior.
@@ -1782,8 +1782,8 @@ The live-model native Tool-call acceptance campaign is complete. The following i
 **Status: implementation committed; focused validation pending.**
 - Redesigned the page around collapsed-by-default per-Tool settings sections, matching the existing palette and compact list treatment.
 - Added a persistent global Auto-start master switch, disabled by default, stored in the existing application-owned Tool availability SQLite database.
-- Added \`GET/POST /v1/plugins/settings\` for the master preference. The API accepts only a strict boolean.
-- Each Tool section exposes its existing global availability switch and its independent Auto-start preference. Per-component preferences remain in the host-managed plugin configuration under \`bettervramd_auto_start_tools\`.
+- Added `GET/POST /v1/plugins/settings` for the master preference. The API accepts only a strict boolean.
+- Each Tool section exposes its existing global availability switch and its independent Auto-start preference. Per-component preferences remain in the host-managed plugin configuration under `bettervramd_auto_start_tools`.
 - Availability, per-Tool Auto-start preference, global Auto-start master, and runtime state remain separate. This slice stores settings only; application-start orchestration is the next item.
 
 ### 4. Application startup behavior
