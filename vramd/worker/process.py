@@ -124,7 +124,7 @@ class WorkerProcess:
                 gpu_layers=gpu_layers,
                 mmproj_path=mmproj_path,
             )
-            if self.config.debug and "--verbose" not in command:
+            if getattr(self.config, "debug", False) and "--verbose" not in command:
                 command.append("--verbose")
 
             logger.info(
@@ -154,7 +154,7 @@ class WorkerProcess:
             capture_llama_file = (
                 self.config.logging_enabled
                 and self.config.file_logging
-                and not (self.config.debug and llama_console_output)
+                and not (getattr(self.config, "debug", False) and llama_console_output)
             )
             try:
                 if capture_llama_file:
