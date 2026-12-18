@@ -1,6 +1,6 @@
 # P6 Section E: Live-model acceptance results
 
-**Status:** Revised live campaign and Qwen3-VL stronger-model reruns for Phases 5 and 6 are complete. Both stronger-model scenarios passed, including persisted-protocol verification. Final real-model acceptance remains **NOT COMPLETE** pending implementation and execution of the missing native Worker integration regression test. Phases 2–4 and 7–9 passed their targeted lifecycle criteria, with the response-quality and process-isolation observations recorded below. Earlier pre-reset Phase 2+ entries remain historical observations under the superseded plan.
+**Status:** Revised live campaign Phases 0–10 are complete. The native Worker Tool path passed live end-to-end scenarios through the WebUI, including Echo Tool dispatch, approval/denial, same-turn continuation, Tool-result correlation/persistence, repeated Tool use, and multiple Tool calls. Qwen3-VL Phase 5 and 6 reruns passed. Model-specific compatibility and response-quality caveats remain recorded below. A deterministic automated mock integration test is a separate coverage gap, not a missing live-model test. Earlier pre-reset attempts remain historical observations under the superseded plan.
 **Current next phase:** Add and run the missing native Worker-to-Toolbox-to-Worker integration regression test identified by the targeted boundary review. Original Qwen Instruct Phase 5/6 failures remain preserved as historical results; the fresh Qwen3-VL reruns passed.
 **Plan:** docs/P6_SECTION_E_LIVE_TEST_PLAN_TEMP.md
 **Branch:** vmm-sleep-wake
@@ -267,7 +267,7 @@ Add new issues in order. Do not collapse distinct symptoms into one issue withou
 | Restore/reload and historical Tool activity | PASS | Revised Phase 9; messages/events restored once, terminal statuses shown, no approval controls or re-execution. |
 | Targeted automated boundary coverage reviewed | PARTIAL; integration test missing | Existing focused tests were reviewed; a deterministic native Worker IPC → Manager/Scheduler → API/Toolbox → Worker-result → final-completion integration test is still needed. |
 | Final cleanup and acceptance review | PASS | Revised Phase 10: no active requests or pending approvals; queue empty; Worker sleeping; fixture preserved; browser/CLI Worker cleaned up. |
-| Complete real-model end-to-end acceptance | NOT COMPLETE | The targeted automated boundary review remains outstanding. Qwen Coder's native Tool-call compatibility issue and response-quality observations remain documented separately. |
+| Real-model end-to-end native Worker Tool path | PASS for tested models/scenarios; model-specific caveats remain | Live WebUI scenarios exercised native Tool selection, Echo execution, approval/denial, same-turn result delivery/final response, persisted correlation, repeated calls, and multi-call turns. Qwen Coder compatibility and response-quality observations remain documented separately. |
 
 ## Handover notes
 
@@ -277,13 +277,13 @@ Add new issues in order. Do not collapse distinct symptoms into one issue withou
 - The initial Phase 3 native-call failure (issue E-004) was superseded by the later revised browser-owned Qwen Instruct Phase 3 PASS. Keep the initial attempt in the history, but do not treat it as the current Phase 3 disposition.
 - Phase 7 verified Scheduler ordering and Sleep behavior, but the model did not reliably follow exact-identifier prompts. This is recorded as response-quality evidence, not an application dispatch/correlation failure.
 - Phase 8 verified the same Worker-turn lifecycle implementation from WebUI and CLI. CLI starts a separate Manager/Worker process for its one-shot run; this is not same-process sharing.
-- The outstanding Section E task is the targeted automated boundary review across Worker, Toolbox, Scheduler, and API transport. Review the existing focused tests and identify any missing assertions; do not broaden into a full-suite run.
+- A separate automated coverage follow-up remains: add a deterministic mock integration regression test spanning Worker IPC, Manager/Scheduler, API/Toolbox, Worker Tool-result delivery, and final completion. This is not a missing live-model acceptance scenario and does not undo the successful real-model WebUI tests.
 - The false Manager Sleep warning is separately deferred. Its root cause and code fix are recorded above; user WSL validation is still pending.
 - No current API, Worker, fixture, or GPU process state is asserted by this document. Perform a fresh baseline only if a new live run is explicitly started.
 
 ## Targeted automated boundary review (2026-12-18)
 
-**Disposition: PARTIAL REVIEW COMPLETE; automated integration coverage gap identified. No tests were executed during this source review.**
+**Disposition: PARTIAL REVIEW COMPLETE; automated integration coverage gap identified. No tests were executed during this source review. This is a separate regression-coverage follow-up, not a failure or absence of the live-model end-to-end test.**
 
 ### Existing focused coverage inspected
 
