@@ -473,7 +473,7 @@ This is the working checklist for the major P6 tasks. Check items off when the w
 - [x] Verify non-VRAM Tools preserve model residency and Scheduler controls post-turn Sleep.
 - [ ] Verify VRAM-intensive Tool resource coordination.
 - [x] Complete the requested Manage simple-list/Advanced component-list presentation and browser validation. The user confirmed the package-level Start/Stop row and collapsed Advanced component list in the browser.
-- [ ] Reconcile the remaining P6 documentation and remove temporary slice records only after their unique evidence has been transferred.
+- [x] Reconcile the permanent Toolbox documents and retire the 97 superseded implementation slices. Retain Slices 13–23 for still-open Integration/sandbox work and Slice 47 for the explicitly parked SIGKILL investigation.
 
 ## Open design topics
 
