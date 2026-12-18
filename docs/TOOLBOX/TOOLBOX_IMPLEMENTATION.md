@@ -1,6 +1,6 @@
 # Toolbox Implementation
 
-**Status:** Reconciled permanent implementation record. Repository module mapping, package and runtime contracts, Toolbox UI/API behavior, persistence, Worker integration, and current acceptance evidence have been consolidated from the P6 design, architecture addendum, implementation slices, and user validation. All 109 numbered implementation slices have been reconciled and retired; the permanent Toolbox documents are the maintained source of truth.
+**Status:** Permanent implementation record. Repository module mapping, package and runtime contracts, Toolbox UI/API behavior, persistence, Worker integration, and current acceptance evidence are maintained here. This document describes implemented behavior and its evidence; the active future-work backlog is maintained separately in [Toolbox Next Tasks](../TOOLBOX_NEXT_TASKS_TEMP.md).
 
 This document is the implementation record for the Toolbox subsystem. It describes what exists in the repository, where it lives, its API and persistence contracts, and the evidence and limitations of the implemented behavior.
 
@@ -562,6 +562,20 @@ The native Worker path has focused coverage across Worker IPC, turn dispatch/reg
 
 The tested Qwen3-VL path passed repeated-call and multi-call reruns. This is not a blanket claim for all models, templates, backends, or operating systems. Qwen Coder native Tool-call compatibility remains model-specific/open, and the exact runtime-selected chat-template identity remains an evidence gap (E-006). A single combined automated native Worker-to-Toolbox-to-Worker regression remains optional follow-up; focused boundary tests and live acceptance are already present.
 
+### Worker readiness and retained Sleep/Wake acceptance
+
+The Worker readiness gate is implemented and user-validated. Inference is dispatched only when the Worker is tracked and alive, running, not quarantined, awake, and connected to a ready backend. The final Manager-side gate and native model-turn dispatch both enforce this readiness contract.
+
+The related retained-worker corrections are also complete and user-validated:
+
+- A sleeping Worker enters the normal WAKE path before any backend readiness probe; an unavailable asleep-state probe must not trigger unload/replacement.
+- Once runtime settings and GPU policy still match, a retained GPU-backed Worker's launch-time layer placement remains authoritative for WAKE. Replacement is a recovery path only when WAKE itself fails; multimodal admission still checks its validated profile.
+- A retained CPU-only Worker launched with GPU policy `off` remains reusable for a later permissive `auto` inference request rather than being unnecessarily replaced.
+- Chat inference preparation reuses a healthy retained Worker's launch settings (GPU policy, context size, parallel capacity, and threads) instead of overriding Manage Advanced settings with application-wide defaults.
+- Tool-turn lease release verifies the Worker's resulting `sleeping` state rather than treating the successful `None` return from `sleep_model()` as failure. Retained-worker limit enforcement is invoked using its correct no-argument contract.
+
+Focused regression coverage includes `WorkerProcess.is_ready_for_inference()`, wake-before-readiness-probe behavior, CPU-only retained reuse, retained launch-setting reuse, Tool-turn Sleep acknowledgement, and retained-limit enforcement. The user confirmed the readiness-gate work and its validation complete. This supersedes the stale temporary note that validation was pending.
+
 ### Integration and sandbox foundation acceptance
 
 The Integration configuration and credential foundation was user-validated through the following focused runs:
@@ -618,6 +632,8 @@ The live native acceptance campaign applies to the tested llama.cpp/Qwen3-VL pat
 
 ### Deferred work and parked investigations
 
+Actionable next tasks and deferred priorities are tracked separately in [Toolbox Next Tasks](../TOOLBOX_NEXT_TASKS_TEMP.md).
+
 The following are intentionally deferred or explicitly parked:
 
 - Online package catalogue/download distribution, publisher identity verification, package signing/provenance, and update trust infrastructure.
@@ -625,27 +641,7 @@ The following are intentionally deferred or explicitly parked:
 - Capability-based matching across different Integration components beyond exact manifest v1 component references.
 - General filesystem access beyond the initial workspace-restricted read-only Files capability.
 - VRAM-intensive Tool execution before the application-owned resource coordinator is implemented and accepted.
-- The historical plugin SIGKILL symptom is resolved: Bubblewrap had been launched from a WebSocket-bound thread, so closing the WebSocket killed its parent. Launch ownership was moved to the main application process. This was a process-lifecycle ownership defect, not an unexplained kernel/OOM kill; no investigation remains parked.
-
-### Slice reconciliation and retirement
-
-All 109 numbered implementation records were reviewed against the temporary P6 master design, Worker architecture addendum, Section E live results, repository implementation, and permanent Toolbox documents. Their implementation decisions, current status, and acceptance evidence are consolidated as follows:
-
-| Slice range | Reconciled subject | Permanent destination |
-|---|---|---|
-| 01–12 and 24–25 | Manifest/package lifecycle, registry, plugin runtime, sandbox launcher, bounded invocation | Sections 1–2 and 9; Architecture Sections 4, 5, and 9 |
-| 13–23 | Integration configuration, credentials, sandbox policy/enforcement details | Architecture Sections 6, 9, and 13; Implementation Sections 1 and 7 |
-| 26–39 | Authorization, approvals, availability, durable events, structured model calls, trusted dispatch, initial orchestration | Sections 6–7 and 9; Architecture Sections 7–10 |
-| 40–49 | Toolbox Manage/Settings, chat selector, activity/approval UX, remembered approval review | Sections 3–8 and 9; Design Sections 2–8 |
-| 50–64 | First-turn dispatch, deterministic Demo/fake-model integration, approval continuation, activity/history behavior | Sections 6 and 9; Architecture Sections 7–11 |
-| 65–99 | Worker-owned turns, native Tool-result handoff, client approval relay, Scheduler dispatch/completion, Sleep/Wake, failure cleanup, live activity | Architecture Section 11 and Sections 3, 8, 12, and 14; Implementation Sections 6 and 9 |
-| 100–102 | Global Auto-start, manager-owned startup, Mock-test page/direct-invocation retirement | Sections 3–5 and 9 |
-
-The final 12 records (Slices 13–23 and 47) have now also been reconciled and retired. Their unique Integration configuration, schema migration, credential, sandbox policy, runtime-entrypoint, Linux enforcement, and process-lifecycle details are captured in Architecture Sections 6, 9, and 13 and Implementation Sections 7, 9, and 10. The three Section E plan/results/trace documents are separate historical acceptance records and are not numbered implementation slices.
-
-### Closeout rule
-
-All 109 numbered implementation slice records have been reconciled and retired. Do not recreate temporary slice records as a parallel source of truth; update the permanent Toolbox Architecture, Design, and Implementation documents directly. The temporary master design, Worker architecture addendum, and Section E plan/results/trace records remain separate historical/audit material.
+- The historical plugin SIGKILL symptom is resolved: Bubblewrap launch ownership is held by the main application process, independent of WebSocket-bound thread lifetime. This was a process-lifecycle ownership defect, not an unexplained kernel/OOM kill.
 
 ## 11. Related documents
 
