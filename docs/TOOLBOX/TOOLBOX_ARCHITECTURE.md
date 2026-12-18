@@ -562,7 +562,61 @@ Remembered approval grants survive restart in their separate store, subject to c
 
 ## 9. Plugin process and sandbox architecture
 
-> [Placeholder: process protocol, host lifecycle, platform enforcement, filesystem/network/resource policy, and credential isolation.]
+Plugin code executes outside the betterVRAMd application process. This boundary applies to first-party and any future third-party plugins alike: a plugin crash, hang, or termination must not take down the application or give plugin code authority over application state. Process separation is necessary but is not itself a permission system. The application owns the effective sandbox policy and must enforce it before plugin code runs.
+
+### Process and runtime contract
+
+A plugin package may declare an optional manifest runtime entrypoint. The currently supported process runtime is Python; the manifest may identify a package-relative Python file but cannot choose the interpreter, command-line arguments, working directory, environment, handles, or operating-system permissions. Declarative-only packages remain valid but cannot be started as processes. The application resolves the entrypoint from the authoritative installed-plugin registry, validates the installed path and its components, and supplies the trusted interpreter and runtime roots.
+
+Each installed plugin has at most one application-supervised process host. The host owns initialization, action invocation, status, shutdown, and connection cleanup for that plugin. Runtime startup is transactional: the host is not reported as running until the sandbox has started, the private credential channel has authenticated the child, and the plugin protocol initialization has succeeded. Concurrent start/stop and package mutation are serialized. Updates and uninstall must not race a live process.
+
+The process protocol is JSON-RPC 2.0 over bounded newline-delimited messages on dedicated standard-input and standard-output pipes. Standard output is protocol-only; standard error is kept separate for diagnostics. Requests and responses are correlated, payloads and outstanding work are bounded, and malformed frames, mismatched IDs, remote errors, process exit, or transport failure are surfaced as controlled runtime failures. The host does not accept arbitrary commands or method names from API callers: it invokes only actions declared by the currently installed manifest through the application-owned invocation path.
+
+The runtime service owns process supervision and shutdown. It permits one host per plugin, refreshes state after unexpected exit, and does not silently restart a failed plugin. Shutdown attempts graceful protocol shutdown, then termination, then forced process-tree cleanup. If the process cannot be confirmed exited, the service blocks restart and package mutation rather than assuming the process is gone. API shutdown closes request admission, drains in-flight requests, and then stops plugin hosts.
+
+### Application-owned sandbox policy
+
+The effective policy is resolved by betterVRAMd, not by plugin metadata or plugin code. It consists of filesystem grants and explicit capability decisions for network, process execution, environment variables, system information, device/hardware access, clipboard, desktop automation, and resource limits. A plugin cannot request or expand its own effective permissions at runtime.
+
+The restrictive baseline provides read-only access to the installed package and trusted runtime, and read/write access only to that plugin's private data and workspace. Application workspace and other host paths are not granted by default. Network, child-process execution, environment variables, system information, device access, clipboard, and desktop automation are denied by default. Additional filesystem access or other capabilities require explicit application/user policy. Broad or full-access overrides must be presented honestly as relaxing the corresponding isolation; removing a per-plugin override returns that setting to the current global default.
+
+The policy model supports global defaults and per-plugin overrides, with an explicit override distinguished from inheritance. However, persistent global policy storage, persistent per-plugin overrides, and their complete Manage/Settings controls remain unfinished. The current runtime integration uses an application-owned restrictive policy and a disabled-by-default runtime switch; do not imply that the complete user-configurable policy surface is already delivered.
+
+### Linux enforcement and resource limits
+
+The implemented Linux backend composes several independent controls before plugin code is imported or executed:
+
+- **Bubblewrap** constructs a minimal filesystem and namespace view, including user, PID, IPC, UTS, and mount isolation. Network namespace isolation is applied when network access is denied. The installed package and trusted runtime are mounted read-only; only the plugin's private data/workspace and explicit grants are writable.
+- **Landlock** applies an additional monotonic filesystem restriction using descriptor-relative, no-follow path handling. It does not widen Bubblewrap mounts or grants.
+- **seccomp** denies dangerous kernel interfaces and applies policy-specific network and process-creation restrictions. It is a capability-denial filter, not a complete syscall allowlist, and is used alongside the other controls.
+- **no_new_privs**, a cleared/minimal process environment, and tightly controlled inherited descriptors reduce privilege and ambient host access.
+- A trusted application-owned bootstrap applies Landlock and seccomp before importing plugin code, authenticates the private credential endpoint, and runs the declared entrypoint in-process. The launcher validates Bubblewrap and the required kernel/library capabilities at runtime rather than inferring support from a kernel version.
+
+Resource limits must be described by the mechanism that actually enforces them. The Linux launcher applies configured CPU-time and open-file limits through `RLIMIT_CPU` and `RLIMIT_NOFILE` before plugin code starts. `cpu_seconds` is a cumulative CPU-time budget, not a CPU percentage or scheduler quota. A CPU-share/quota control is not currently implemented. Per-plugin memory and process-count caps use a delegated cgroup v2 leaf with `memory.max` and `pids.max`; the application does not create delegation or enable controllers outside the explicitly configured delegated root. The launcher places the process into that leaf before Bubblewrap and plugin code start, and uses `cgroup.kill` for process-tree termination where available. It deliberately does not pretend that `RLIMIT_AS` is a hard memory cap or that `RLIMIT_NPROC` is a per-plugin process cap.
+
+Configured limits are mandatory: if the required mechanism or delegated controller is unavailable, launch fails closed. An unset optional limit is different from a configured limit that the platform cannot enforce. The Linux capability probe and real Bubblewrap acceptance were user-validated on WSL, including filesystem/network/process denial, credential authentication, and process-tree cleanup. Cgroup v2 limit application, placement, and cleanup have focused tests using controlled fixtures, but a real writable delegated cgroup v2 subtree and actual kernel memory/process enforcement have not been demonstrated in the user's WSL environment. The presence of a `cpu` controller in the probe is not evidence that a CPU quota is applied.
+
+### Credentials and private channels
+
+Secrets remain in the application's credential store and are separate from ordinary plugin configuration. The model, conversation history, logs, process arguments, and environment variables must never receive credential values. A plugin receives only the credentials required for an authorized Integration/action through a private, bounded, process-bound channel.
+
+The implemented Linux channel uses an inherited private Unix-domain socket pair. The host authenticates the plugin-side sender using kernel-supplied peer credentials and verifies the expected process identity before delivering a bounded credential frame. The launcher passes only the intended child endpoint, not the host endpoint, and the trusted bootstrap binds the channel to the authenticated sandbox process. The channel is not ordinary JSON-RPC and must not be replaced with secrets in stdio, environment variables, command-line arguments, or files accessible to the plugin.
+
+The credential abstraction is intended to use native secure stores on supported operating systems (Windows Credential Manager; Linux Secret Service or KWallet where available). If a secure store is unavailable or cannot be unlocked, the application must report that secure credential handling is unavailable rather than falling back to plaintext. The Linux private-channel implementation is present; a Windows sandbox and corresponding protected credential transport are not implemented.
+
+### Platform support and fail-closed behavior
+
+The production runtime service currently constructs the Bubblewrap launcher only on supported Linux environments and only when plugin runtime execution is explicitly enabled. Runtime execution is disabled by default. Missing Bubblewrap, failed namespace preflight, unsupported Landlock/seccomp requirements, invalid policy or paths, unavailable configured cgroup enforcement, or credential/protocol handshake failure prevents launch. There is no direct-subprocess or reduced-isolation fallback.
+
+Windows enforcement remains future work. The agreed design direction is a native AppContainer process, explicit filesystem ACLs, Job Object containment and supported resource limits, a minimal environment/handle list, and a named credential pipe restricted to the application and exact AppContainer identity. This is a design direction, not implemented platform support. Other operating systems and additional plugin runtimes likewise require their own explicit, reviewed enforcement contracts.
+
+### Current implementation boundary
+
+Implemented and focused-test/user-validated foundations include the Linux Bubblewrap/Landlock/seccomp launch path, registry-backed runtime resolution, the authenticated private credential channel, bounded JSON-RPC process connection, one-host-per-plugin runtime service, API lifecycle operations, and graceful-to-forced process cleanup. Real WSL acceptance verifies the integrated Linux sandbox denials and process-tree cleanup.
+
+The following remain explicit gaps rather than implied capabilities: real delegated-cgroup v2 memory/process enforcement on WSL; persistent global and per-plugin sandbox settings and complete UI; Windows sandbox and credential-channel enforcement; a CPU quota/percentage control; and broader platform acceptance. The historical intermittent plugin SIGKILL investigation was explicitly parked and must not be used to justify speculative limit changes. These gaps do not permit an unsandboxed fallback.
+
+This section describes plugin process isolation only. It does not move model inference, logical-turn ownership, Tool-call continuation, authorization, or Sleep/Wake into the plugin host; those boundaries remain as defined in Sections 3, 7, 8, and 11.
 
 ## 10. Model-facing Tool protocol
 
