@@ -85,7 +85,7 @@ test("New Chat can select Tools without a saved conversation", () => {
   assert.doesNotMatch(toggle, /throw new Error|return false/);
 });
 
-test("Toolbox Manage is connected to installed-plugin, package and runtime APIs", () => {
+test("Toolbox Manage uses compact per-Tool auto-start controls and package-level runtime actions", () => {
   for (const id of [
     "toolbox-plugin-refresh", "toolbox-plugin-status", "toolbox-runtime-status",
     "toolbox-plugin-install-form", "toolbox-plugin-package", "toolbox-plugin-list",
@@ -94,10 +94,15 @@ test("Toolbox Manage is connected to installed-plugin, package and runtime APIs"
   assert.match(app, /api\("\/v1\/plugins\/runtime"\)/);
   assert.match(app, /\/v1\/plugins\/install/);
   assert.match(app, /\/package", \{method: "PUT"/);
-  assert.match(app, /uninstallToolboxPlugin\(plugin\.id, "retain"\)/);
-  assert.match(app, /uninstallToolboxPlugin\(plugin\.id, "delete"\)/);
-  assert.match(app, /JSON\.stringify\(\{data_policy: dataPolicy\}\)/);
+  assert.match(app, /function renderToolboxManage/);
+  assert.match(app, /data-toolbox-auto-start/);
+  assert.match(app, /bettervramd_auto_start_tools/);
+  assert.match(app, /method: "PUT",[\\s\\S]*JSON\.stringify\(config\)/);
+  assert.match(app, /window\.betterVRAMdConfirmation\.choose/);
+  assert.match(app, /alternateLabel: "Delete data"/);
+  assert.match(app, /data_policy: dataPolicy/);
   assert.match(app, /function setToolboxPluginRuntime/);
+  assert.match(app, /runtime\.state === "running"/);
   assert.match(app, /function readPluginPackageBase64/);
   assert.match(app, /if \(selectedToolboxView === "toolbox-manage"\) void refreshToolboxManage\(\)/);
   assert.match(app, /unregistered plugin folder/);
