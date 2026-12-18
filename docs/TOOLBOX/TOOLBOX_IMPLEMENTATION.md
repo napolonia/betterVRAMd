@@ -599,7 +599,7 @@ Focused regression coverage includes `WorkerProcess.is_ready_for_inference()`, w
 The Integration configuration and credential foundation was user-validated through the following focused runs:
 
 | Implemented capability | User-run result |
-|---|---|---:|
+|---|---|
 | Integration instance identity, deterministic selection, and active-use leases | 13 passed |
 | Persistent instances, global defaults, chat selection overrides, strict/atomic storage | 20 passed |
 | Draft 2020-12 Integration schema validation and bounded local references | 49 passed |
@@ -608,7 +608,7 @@ The Integration configuration and credential foundation was user-validated throu
 | Plugin-scoped credential bindings and short-lived resolution bundles | 52 passed |
 | Bounded private credential frame and process-bound channel contract | 64 passed |
 | Immutable sandbox policy and global/per-plugin resolution semantics | 39 passed |
-| 21 | Strict Python runtime entrypoint and trusted launch-spec resolution | 84 passed |
+| Strict Python runtime entrypoint and trusted launch-spec resolution | 84 passed |
 
 The cross-platform enforcement design was consolidated in Architecture. The Linux enforcement implementation: WSL Bubblewrap acceptance passed **25 tests**, including real filesystem/network/process denials, credential authentication, and process-tree cleanup; focused delegated-cgroup/launcher tests passed **26 tests**; registry-backed resolver/launcher tests passed **54 tests**. Earlier focused runs also validated the capability probe (21), Landlock/seccomp (33/38), private credential transport (37), process connection (52), and Bubblewrap command construction (9). These are separate focused runs, not one aggregate suite.
 
