@@ -122,7 +122,7 @@ The optional application API provides model/resource inspection, registration, p
 
 Browser chat supports incremental SSE for text-only conversations. Image-bearing conversations use the non-streaming chat route. Local JPEG/PNG/WebP attachments are previewed in the page and sent as bounded base64 data URLs; the API validates and stages them as temporary files. Raw image bytes are not retained in scheduler history. Image-bearing history cannot be restored after a page reload because the payload bytes are intentionally not persisted.
 
-Remote image URLs, image streaming, audio/video input, and tool/function calling are not part of the current application API slice.
+Remote image URLs, image streaming, and audio/video input are not part of the current application API slice. Permissioned Tool/function calling is supported through Toolbox for the tested native llama.cpp model/template path; the application validates structured calls through its trusted catalogue, and the model Worker owns the complete logical turn. This support is model/template-specific, not a claim of universal backend compatibility. See [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md) and [Toolbox Implementation](TOOLBOX/TOOLBOX_IMPLEMENTATION.md).
 
 ## 8. Safety invariants
 
