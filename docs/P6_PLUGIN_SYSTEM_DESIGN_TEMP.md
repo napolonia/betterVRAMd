@@ -364,7 +364,7 @@ Implications for betterVRAMd:
 - JSON arguments are normal within a structured Tool call. JSON appearing only as ordinary assistant content is not a Tool invocation. betterVRAMd must not execute it through a generic text/JSON heuristic.
 - Still unverified: the exact active GGUF template and llama.cpp chat-format handler used by the user's real model, and whether the model's generated Tool syntax is returned as structured `tool_calls` or ordinary content. Slice 59 records the required DEBUG evidence and real-model acceptance steps. Do not mark real-model compatibility complete until structured call parsing and approval/resumption are validated end-to-end.
 
-Slice 59 implementation record: `docs/P6_IMPLEMENTATION_SLICE_59_TEMP.md`.
+Slice 59 implementation record: `TOOLBOX/TOOLBOX_IMPLEMENTATION.md#6-chat-and-tool-integration`.
 
 ### Revised betterVRAMd boundary
 
@@ -824,7 +824,7 @@ Slice 08 is complete and user-validated on `vmm-sleep-wake`.
 - Ordinary configuration cleanup rejects linked/special filesystem entries and is idempotent.
 - Credential cleanup is scoped to the exact application namespace and plugin ID in Windows Credential Manager and Linux Secret Service. The post-uninstall bypass methods are private to the application lifecycle; normal plugin credential/config access still requires a registered plugin.
 - The DELETE API accepts an optional JSON body and reports cleanup state without exposing secret values, references, native identifiers, or raw backend errors.
-- Focused validation commands and implementation details are recorded in `docs/P6_IMPLEMENTATION_SLICE_08_TEMP.md`.
+- Focused validation commands and implementation details are recorded in `TOOLBOX/TOOLBOX_IMPLEMENTATION.md#2-package-discovery-and-lifecycle`.
 
 User-run validation on 2026-12-15: **52 passed in 0.27s** across credential, configuration, and uninstallation tests; **8 passed, 173 deselected in 8.30s** for focused plugin API tests. The symlink-safety regression test initially failed because its setup omitted creation of the parent configuration directory; the test setup was corrected and the complete focused suite then passed. Native Windows Credential Manager and Linux Secret Service integration remains host-dependent and has not been validated on both operating systems. No plugin code execution or activation has been introduced.
 
@@ -836,7 +836,7 @@ Slice 08 closes the agreed plugin-removal data-retention requirement: uninstall 
 
 Slice 09 is complete, user-validated, and reconciled. The package update service uses the shared install/uninstall lock, SemVer precedence, safe staging and quarantine, guarded rollback, and post-commit cleanup reporting. Registry updates preserve the original `installed_at` and do not change schema version 1. The API endpoint is `PUT /v1/plugins/{plugin_id}/package`, with strict Base64 payload validation and the existing 16 MiB decoded upload limit. The update service has no configuration or credential-store dependency, so both stores remain untouched and are preserved across updates. No plugin code is imported, activated, launched, or executed.
 
-User-run validation on 2026-12-15: **50 passed in 0.24s** across update, installation, registry, and uninstallation service tests; **11 passed, 173 deselected in 6.14s** for focused plugin API tests. The initial validation run exposed a missing outer exception handler in `updates.py`; the syntax error was corrected and both focused suites then passed. See `docs/P6_IMPLEMENTATION_SLICE_09_TEMP.md` for the full implementation contract and commands.
+User-run validation on 2026-12-15: **50 passed in 0.24s** across update, installation, registry, and uninstallation service tests; **11 passed, 173 deselected in 6.14s** for focused plugin API tests. The initial validation run exposed a missing outer exception handler in `updates.py`; the syntax error was corrected and both focused suites then passed. See `TOOLBOX/TOOLBOX_IMPLEMENTATION.md#2-package-discovery-and-lifecycle` for the full implementation contract and commands.
 
 Package installation, registration, uninstallation with explicit retained-data policy, credential storage, and package updates now form a validated non-executing plugin-management foundation. Process isolation/lifecycle, component discovery and dependency management, Integration/MCP infrastructure, permission/sandbox enforcement, Toolbox UI, and end-to-end chat execution remain outstanding.
 
@@ -1118,7 +1118,7 @@ The cgroup suite uses controlled fixtures. It does **not** establish that the cu
 
 The resulting Linux launcher composes the application-owned registry resolver, Bubblewrap namespaces/filesystem view, trusted Landlock/seccomp bootstrap, PID-authenticated private Unix credential channel, JSON-RPC process connection, and optional delegated cgroup v2 resource scope. The launcher is not yet wired into application lifecycle management. Plugin execution must remain unavailable by default, with no unsandboxed fallback.
 
-Application composition, disabled-by-default runtime configuration, per-plugin host ownership, API lifecycle routes, and deterministic API-shutdown cleanup are assigned to **Slice 24**, tracked in `docs/P6_IMPLEMENTATION_SLICE_24_TEMP.md`.
+Application composition, disabled-by-default runtime configuration, per-plugin host ownership, API lifecycle routes, and deterministic API-shutdown cleanup are assigned to **Slice 24**, tracked in `TOOLBOX/TOOLBOX_IMPLEMENTATION.md#2-package-discovery-and-lifecycle`.
 
 
 ### Slice 24 reconciliation: application plugin runtime integration (user-validated)
@@ -1221,7 +1221,7 @@ Slice 28 adds the conversation-history persistence foundation for Tool activity.
 - Focused user validation on 2026-12-15: `tests/test_inference_tool_calls.py -q` — **7 passed in 0.18s**. The initial streaming-fragment regression was fixed by normalizing the assembled calls to the standard nested function structure before parsing.
 - This slice does not assemble Tool definitions from the installed registry, expose them through public chat requests, execute model-returned calls, or add approval/activity UI. Structured model output remains untrusted and must be mapped and routed through the existing availability, authorization, and event-recording path by the next orchestration slice.
 
-Tracked in `docs/P6_IMPLEMENTATION_SLICE_30_TEMP.md`. Status: implemented and user-validated.
+Tracked in `TOOLBOX/TOOLBOX_IMPLEMENTATION.md#6-chat-and-tool-integration`. Status: implemented and user-validated.
 
 ### Slice 31 reconciliation: trusted model Tool catalog (user-validated)
 
@@ -1233,7 +1233,7 @@ Tracked in `docs/P6_IMPLEMENTATION_SLICE_30_TEMP.md`. Status: implemented and us
 - Focused user validation on 2026-12-15: `tests/test_plugin_model_tool_catalog.py -q` — **6 passed in 0.69s**. The compileall command was not included in the reported result.
 - This slice does not wire the catalog into public chat requests, execute returned calls, implement the model/tool multi-turn loop, start plugin runtimes, or add approval/activity UI. Catalog entries are definitions and temporary identity mappings only; they grant no authority.
 
-Tracked in `docs/P6_IMPLEMENTATION_SLICE_31_TEMP.md`. Status: implemented and user-validated.
+Tracked in `TOOLBOX/TOOLBOX_IMPLEMENTATION.md#6-chat-and-tool-integration`. Status: implemented and user-validated.
 
 ### Slice 32 reconciliation: chat-turn Tool catalog delivery (user-validated)
 
@@ -1276,7 +1276,7 @@ Tracked in `docs/P6_IMPLEMENTATION_SLICE_31_TEMP.md`. Status: implemented and us
 
 ### Slice 35 plan: approval-gated Tool continuation
 
-Slice 35 will connect explicit user decisions to the durable `awaiting_approval` Tool event. The API will accept only the approval request ID, event ID, and decision; action identity and arguments must be derived from the event. It will verify request/event pairing before consuming or remembering approval, then execute Allow once or Remember through the existing trusted invocation path, or cancel the event on Deny. Availability is rechecked and decisions are single-use. The model loop remains paused after action completion; model-response resumption and WebUI approval/activity rendering are explicit later work. Plan: `docs/P6_IMPLEMENTATION_SLICE_35_TEMP.md`.
+Slice 35 will connect explicit user decisions to the durable `awaiting_approval` Tool event. The API will accept only the approval request ID, event ID, and decision; action identity and arguments must be derived from the event. It will verify request/event pairing before consuming or remembering approval, then execute Allow once or Remember through the existing trusted invocation path, or cancel the event on Deny. Availability is rechecked and decisions are single-use. The model loop remains paused after action completion; model-response resumption and WebUI approval/activity rendering are explicit later work. Plan: `TOOLBOX/TOOLBOX_IMPLEMENTATION.md#6-chat-and-tool-integration`.
 
 
 ### Slice 35 reconciliation: approval-gated Tool continuation (user-validated)
@@ -1293,7 +1293,7 @@ Slice 35 will connect explicit user decisions to the durable `awaiting_approval`
 
 ### Slice 36 plan: resume chat after Tool approval
 
-Slice 36 captures the exact server-owned loop state when a Tool call pauses for approval. Allow once or Remember will resolve the exact durable Tool event and return an opaque, single-use continuation handle. A dedicated streaming continuation endpoint will claim that handle, append the approved Tool result to the original assistant Tool-call protocol message, build a fresh Tool catalog/request snapshot, and resume the same bounded turn. Deny never resumes. Continuation state is bounded and expiring in memory; process restart invalidates it rather than reconstructing executable state from client input. Full plan: `docs/P6_IMPLEMENTATION_SLICE_36_TEMP.md`.
+Slice 36 captures the exact server-owned loop state when a Tool call pauses for approval. Allow once or Remember will resolve the exact durable Tool event and return an opaque, single-use continuation handle. A dedicated streaming continuation endpoint will claim that handle, append the approved Tool result to the original assistant Tool-call protocol message, build a fresh Tool catalog/request snapshot, and resume the same bounded turn. Deny never resumes. Continuation state is bounded and expiring in memory; process restart invalidates it rather than reconstructing executable state from client input. Full plan: `TOOLBOX/TOOLBOX_IMPLEMENTATION.md#6-chat-and-tool-integration`.
 
 
 ### Inference Tool-protocol status correction (2026-12-16)
@@ -1302,7 +1302,7 @@ The earlier temporary Qwen-specific prompt/parser adapter was rolled back after 
 
 The original source audit found that `vramd/inference/tool_protocols.py` contained dormant Qwen2.5-Coder prompt/parser helpers. The user ran a repository-wide `rg` reference audit excluding that file; the only matches were historical documentation references, with no source or test consumers. The helper file was therefore deleted. The live llama.cpp path selects `OpenAIChatCompletionsAdapter` from an explicit backend/protocol/active-template capability record. Do not restore the filename-based Qwen detection or text-envelope parser. Real-model/backend acceptance remains outstanding.
 
-The Slice 38 implementation and validation record is maintained in `docs/P6_IMPLEMENTATION_SLICE_38_TEMP.md`. The later application-loop connection remains a separate slice.
+The Slice 38 implementation and validation record is maintained in `TOOLBOX/TOOLBOX_IMPLEMENTATION.md#6-chat-and-tool-integration`. The later application-loop connection remains a separate slice.
 
 See “Reference implementation review — 2026-12-16” below for the original comparison and revised design implications.
 
@@ -1316,7 +1316,7 @@ See “Reference implementation review — 2026-12-16” below for the original 
 - Connected the scheduler-owned chat Tool definitions through `VRAMdManager.execute_next` to the backend generation options. The manager forwards a detached copy only for chat requests with Tools; ordinary chat receives no Tool option. Backend capability checks remain authoritative.
 - The application Tool loop is validated end-to-end with deterministic structured fake-model responses and the actual installed mock Tool runtime, including Linux Bubblewrap sandbox and JSON-RPC host. User validation: `tests/test_plugin_chat_tool_loop_integration.py` **7 passed in 20.39s**; manager/delivery regressions **10 passed**.
 - Integrated scenarios cover Echo success, controlled failure, Allow once and continuation resume, Deny/cancellation, single-use continuation replay rejection, no-Tool chat, same-round multi-call execution, and separate multi-round execution with ordered correlated history and durable events. Non-VRAM Tools leave model residency unchanged.
-- Existing focused suites were audited for dispatch fail-closed behavior, catalogue boundaries, limits/disconnect, continuation scope/expiry/concurrency/replay, durable-event restart recovery, and authorization/revocation. See `docs/P6_IMPLEMENTATION_SLICE_39_TEMP.md` for the detailed test inventory and commit history.
+- Existing focused suites were audited for dispatch fail-closed behavior, catalogue boundaries, limits/disconnect, continuation scope/expiry/concurrency/replay, durable-event restart recovery, and authorization/revocation. See `TOOLBOX/TOOLBOX_IMPLEMENTATION.md#6-chat-and-tool-integration` for the detailed test inventory and commit history.
 - **Not implemented:** application-owned VRAM/resource acquisition and release coordination. No VRAM-intensive Tool is supported by this reconciliation; plugins must never control model Sleep/Wake directly. This remains a prerequisite for future VRAM-requiring Tools.
 - **Next:** Toolbox WebUI design and implementation (Manage, Settings, Mock-test, new/existing chat Tool selection/configuration, activity and approval UX). CLI integration remains deferred until the WebUI workflow is implemented and user-validated. Real-model/backend compatibility remains separately outstanding.
 
@@ -1328,7 +1328,7 @@ Slice 40 originally established the Toolbox navigation shell with Manage, Settin
 
 Slice 42 connected the chat Tools selector to the installed Tool inventory and existing conversation-scoped availability API. It supports unsaved New Chat deactivation overrides and saved-chat selection. User validation: `tests/test_toolbox_navigation.js` **5/5 passed**. The user observed the installed Test Tool in the selector; this is expected because the selector reflects the real installed inventory, not a hardcoded sample.
 
-Slice 43 replaces the Toolbox Manage placeholder with the registered-plugin inventory, validated package installation/update/uninstall flows, application-owned runtime status and Start/Stop controls. Unregistered plugin directories are reported but never adopted automatically. Focused user validation pending. Plan: `docs/P6_IMPLEMENTATION_SLICE_43_TEMP.md`.
+Slice 43 replaces the Toolbox Manage placeholder with the registered-plugin inventory, validated package installation/update/uninstall flows, application-owned runtime status and Start/Stop controls. Unregistered plugin directories are reported but never adopted automatically. Focused user validation pending. Plan: `TOOLBOX/TOOLBOX_DESIGN.md#3-manage-page`.
 
 Toolbox Settings owns global Tool availability and plugin-level defaults, independently from per-chat selection. The former Mock-test workflow has been retired; test-only mock packages remain isolated under `tests/fixtures`.
 
@@ -1342,9 +1342,9 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 
 **Slice 48 implemented:** Chat Configure → Tools lists remembered approvals for the active saved chat and supports exact chat-scoped revocation. The unsaved-chat state is limited to this review/revocation panel; it does not restrict Tool selection or use. The former internal Mock-test approval scope was excluded at the time and was removed in Slice 102.
 
-**Slice 49 implemented:** Reworded the unsaved-chat approval-review state to explicitly say that Tool use does not require a saved conversation and that saving is needed only to review or revoke remembered approvals. Added regression coverage for pre-save Tool inventory and selection. The initial test run found a malformed source-layout regex in that new test; corrected without changing application behavior (commit `e262c42e`). See `docs/P6_IMPLEMENTATION_SLICE_49_TEMP.md`.
+**Slice 49 implemented:** Reworded the unsaved-chat approval-review state to explicitly say that Tool use does not require a saved conversation and that saving is needed only to review or revoke remembered approvals. Added regression coverage for pre-save Tool inventory and selection. The initial test run found a malformed source-layout regex in that new test; corrected without changing application behavior (commit `e262c42e`). See `TOOLBOX/TOOLBOX_DESIGN.md#8-chat-tools-and-configuration-experience`.
 
-**Slice 50 implemented:** Fixed the first-turn dispatch boundary exposed by real-model acceptance. The initial streamed request and Tool-loop context now retain the automatically created conversation scope even when the user has not selected any prior-message/history context. Explicit history-context selection is optional and cannot gate model Tool dispatch or durable event recording. Added a deterministic fake-model + real mock-runtime round-trip regression for a brand-new conversation with no history-context IDs. See `docs/P6_IMPLEMENTATION_SLICE_50_TEMP.md`. Real Qwen acceptance is still pending user retest.
+**Slice 50 implemented:** Fixed the first-turn dispatch boundary exposed by real-model acceptance. The initial streamed request and Tool-loop context now retain the automatically created conversation scope even when the user has not selected any prior-message/history context. Explicit history-context selection is optional and cannot gate model Tool dispatch or durable event recording. Added a deterministic fake-model + real mock-runtime round-trip regression for a brand-new conversation with no history-context IDs. See `TOOLBOX/TOOLBOX_IMPLEMENTATION.md#6-chat-and-tool-integration`. Real Qwen acceptance is still pending user retest.
 
 **Historical next-step note:** Slice 50 validation and real-model/backend compatibility were tracked separately. The dedicated Mock-test acceptance/UI work was retired in Slice 102; normal model-driven Tool use continues to use the ordinary chat-scoped availability and authorization path.
 
@@ -1370,7 +1370,7 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - The integration fixture now uses a real temporary `AttachmentStore` bound to its conversation database, so persistent-turn admission follows the same contract as the WebUI.
 - The regression checks Demo request admission, structured Tool dispatch, Tool-result handoff, final streamed answer, durable completed Tool event, and absence of inference-manager/GPU lifecycle requests.
 - This closes the gap between direct orchestration-method tests and the actual HTTP request handler. Real Qwen/backend structured-call behavior remains unvalidated until a real-model test.
-- Slice document: `docs/P6_IMPLEMENTATION_SLICE_52_TEMP.md`. Focused validation pending.
+- Slice document: `TOOLBOX/TOOLBOX_IMPLEMENTATION.md#6-chat-and-tool-integration`. Focused validation pending.
 
 - Slice 52 endpoint-test follow-up: the first real HTTP Demo Tool round-trip exposed an `UnboundLocalError` because `priority` was initialized only in the queued-worker branch but referenced by the Demo Tool-loop callback. Priority is now initialized and validated before the Demo/queued execution split; the endpoint regression supplies a non-default priority (`2`). Focused validation remains pending.
 
@@ -1379,13 +1379,13 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Fixed the HTTP stream handler so a persistent user-message claim is linked to the first inference request only. Tool follow-up inference requests remain part of the same application-owned turn and no longer attempt to consume the already-linked claim a second time.
 - The Slice 52 endpoint regression exposed this after the first structured Tool call successfully reached the shared Tool loop: the follow-up Demo request invoked the same request-start callback, which attempted to link the original user-message claim again and raised `ConversationNotFoundError`.
 - This was a turn/request association bug, not a Tool schema, Demo dispatch, or Tool-result parsing failure.
-- Slice document: `docs/P6_IMPLEMENTATION_SLICE_53_TEMP.md`. User validation pending.
+- Slice document: `TOOLBOX/TOOLBOX_IMPLEMENTATION.md#6-chat-and-tool-integration`. User validation pending.
 
 **Slice 54 reconciliation: Demo request ID assertion**
 
 - Corrected the Slice 52 HTTP endpoint regression to match the actual synthetic Demo request-ID format. Demo request IDs are integer IDs in a reserved high range (for example, `1000000003`), not strings prefixed with `demo-`.
 - The preceding endpoint run passed the final streamed Tool-round-trip answer and failed only this overly specific assertion. The test now verifies a submitted request event with a numeric ID in the Demo-reserved range, while also checking that the inference manager received no requests and performed no Sleep operations.
-- Slice document: `docs/P6_IMPLEMENTATION_SLICE_54_TEMP.md`. Focused validation pending.
+- Slice document: `TOOLBOX/TOOLBOX_IMPLEMENTATION.md#6-chat-and-tool-integration`. Focused validation pending.
 
 **Slice 55: Demo functional dispatch without chat security gates**
 
@@ -1394,7 +1394,7 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Demo dispatch retains request/catalogue identity checks and full call/argument structural validation, then invokes the already-running installed Tool through the application plugin runtime directly. It bypasses chat availability rechecks, approval policy, saved-conversation lookup, and durable Tool-event storage during this functional test pass.
 - The normal model-driven chat path is unchanged and continues to use the existing authorization/approval/durable-event path. Security work is deferred rather than removed from the product design.
 - Demo still exercises structured interception, runtime execution, Tool-result handoff, follow-up inference, and final answer streaming. It remains GPU-free and does not change model residency. The plugin itself must already be running.
-- Added a focused dispatch regression proving that Demo can invoke the runtime without a saved conversation or approval flow. Slice document: `docs/P6_IMPLEMENTATION_SLICE_55_TEMP.md`.
+- Added a focused dispatch regression proving that Demo can invoke the runtime without a saved conversation or approval flow. Slice document: `TOOLBOX/TOOLBOX_IMPLEMENTATION.md#6-chat-and-tool-integration`.
 - Commits: `a1e8a10` (Demo dispatch path), `57e9cc2` and `b496e1a` (dispatch regression), `034dd02` (Slice 55 documentation). Focused test validation pending.
 - Slice 55 validation reconciliation: the HTTP Demo endpoint regression's old assertion that one durable Tool event must be stored was stale. Demo functional-test mode explicitly bypasses durable event storage, so the test now asserts an empty durable event list while still requiring a completed model/tool/model round-trip and no manager/Sleep activity. Test correction: `0e88ece`; Slice 55 doc reconciliation: `29bb0e3`. Focused rerun pending.
 
@@ -1407,7 +1407,7 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - The regression verifies the Demo model completes the Tool round-trip, while no VRAMDManager inference request, Sleep operation, or durable Demo Tool event is created.
 - The existing browser test covers local pre-conversation deselection overrides; this integration test covers the backend inventory-to-first-turn path.
 - Implementation/test commit: `7c5b3b3`; Demo endpoint assertion reconciliation: `7e6ac2c`.
-- Focused user validation pending. See `docs/P6_IMPLEMENTATION_SLICE_56_TEMP.md`.
+- Focused user validation pending. See `TOOLBOX/TOOLBOX_IMPLEMENTATION.md#6-chat-and-tool-integration`.
 
 **Slice 56 validation:** User reported the new-chat integration test passed, while the existing Demo endpoint test still failed on its old durable-event assertion. Inspection found that stale assertion remained at the endpoint test's final lines despite the earlier attempted replacement. Commit b31db08 corrects the exact assertion to expect no durable Demo Tool events. The new-chat integration test passed; browser navigation tests passed. Focused rerun of the corrected endpoint test is pending.
 
@@ -1421,7 +1421,7 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - When a normal-model activity has a durable Tool-event ID, the live card is replaced by the existing durable card after the response, preserving approval controls without duplicates. Demo has no durable ID, so its transient activity card remains.
 - Regression coverage now checks the SSE parser, static WebUI wiring, and Demo HTTP endpoint event ordering/result payload.
 - Implementation commits: `074e50a`, `d0d38d4`, `93b6bc4`, `990266b`, with follow-up test/style/docs commits on the same branch.
-- Focused validation by the user is pending. See `docs/P6_IMPLEMENTATION_SLICE_57_TEMP.md`.
+- Focused validation by the user is pending. See `TOOLBOX/TOOLBOX_IMPLEMENTATION.md#6-chat-and-tool-integration`.
 
 
 ### Slice 58 reconciliation: chat composer picker dismissal
@@ -1430,7 +1430,7 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - An outside pointer press also closes either picker, including when the clicked page area is not focusable. This prevents either panel from lingering over the message input.
 - The behavior is limited to the chat composer pickers; Tool availability, Library attachment semantics, and Toolbox workflows are unchanged.
 - Added a focused regression in `tests/test_toolbox_navigation.js`. User validation: **12/12 passed**; the user confirmed the corrected interaction works, including retaining the picker during internal checkbox selection. Slice 58 is complete.
-- Slice record: `docs/P6_IMPLEMENTATION_SLICE_58_TEMP.md`.
+- Slice record: `TOOLBOX/TOOLBOX_IMPLEMENTATION.md#6-chat-and-tool-integration`.
 
 
 ### Slice 58 follow-up: preserve picker during internal selection
@@ -1485,7 +1485,7 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Removed the five-minute continuation-store TTL and the separate five-minute approval-to-continuation binding expiry. A paused approval remains resumable until claimed, explicitly discarded/replaced, or the API process exits. No approval wait deadline or model-lease expiry is introduced.
 - Continuation setup now releases the inherited model-turn lease if setup fails after claiming the snapshot but before the resumed stream starts. Once streaming starts, the stream's normal finalization releases the lease after completion or incomplete/failure; an approval pause transfers ownership onward.
 - Added tests for saved `thinking: None` restoration and non-expiring, single-use, conversation-scoped continuation handles.
-- Slice document: `docs/P6_IMPLEMENTATION_SLICE_63_TEMP.md`. Focused validation and real-model acceptance are pending.
+- Slice document: `TOOLBOX/TOOLBOX_IMPLEMENTATION.md#6-chat-and-tool-integration`. Focused validation and real-model acceptance are pending.
 - Implementation commits: `de7f0b6`, `19a0669`, `54cf633`, `aa7be41`, `cbafb16`, `1dc0424`, `6a8871b`.
 
 ### Slice 64 reconciliation: preserve one assistant turn and continue after Tool process exit
@@ -1495,7 +1495,7 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Process/RPC failure is converted by the runtime into a failed Tool outcome. The model Tool loop returns that outcome as a role=tool message and submits follow-up inference instead of treating the plugin crash as an inference failure.
 - Fixed a lease-transfer edge case: an approval pause transfers the model-turn lease only if its continuation snapshot was stored and bound successfully. If preservation fails, the stream ends incomplete/rejected and the normal finalizer releases the lease.
 - Added regressions for intermediate Tool-call persistence, unbounded action RPC and SIGKILL detection, failed Tool-result handoff/follow-up, and continuation-storage failure cleanup.
-- Slice document: docs/P6_IMPLEMENTATION_SLICE_64_TEMP.md. Focused automated validation and real-model acceptance are pending.
+- Slice document: TOOLBOX/TOOLBOX_IMPLEMENTATION.md#6-chat-and-tool-integration. Focused automated validation and real-model acceptance are pending.
 - Implementation commits: 1f9d21f, 3312c33, b0bec39, 0ec0319, 03716ad, 6ca5741, e0e3a3a, f4a65cc, bcc92ba, 8644995, d53742b, 53cfb2f, fc9ef26, e2b8eb2, 049985a, 0823d83, 419a1bc.
 
 **Status:** Implementation committed. User validation pending.
@@ -1508,7 +1508,7 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - This is an actual mismatch with the agreed Worker-owned logical-turn architecture. Existing implementation is not treated as satisfying the target merely because it exists.
 - The repository contains Python Worker process/IPC management but not the native C++ command-dispatch source described by the IPC documentation. That native source/build integration must be located and inspected before implementing a complete-turn command.
 - No production code changed and no tests were run in this investigation slice.
-- Slice log: `docs/P6_IMPLEMENTATION_SLICE_65_TEMP.md`.
+- Slice log: `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 - Resume point: locate/inspect the native llama.cpp worker command dispatcher, then finalize the minimal logical-turn command/request contract before implementing it.
 
 
@@ -1522,7 +1522,7 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Managed IPC mode explicitly rejects llama.cpp server Tools/MCP. This matches the target where betterVRAMd Toolbox remains the separate Tool executor; the Worker needs a Tool request/result relay, not native plugin execution.
 - The backend currently starts llama.cpp with `--sleep-idle-seconds -1`, leaving idle Sleep policy to betterVRAMd rather than native autonomous idle Sleep.
 - No production code changed and no tests/builds were run.
-- Slice log: `docs/P6_IMPLEMENTATION_SLICE_66_TEMP.md`.
+- Slice log: `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 - Resume point: Slice 67 should define the logical-turn command/event contract and correlated Tool-result/approval resume command before implementation.
 
 
@@ -1534,7 +1534,7 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Multiple Tool calls in one model response are independently correlated; the Worker resumes after all outcomes for that emitted batch arrive. Results may arrive independently.
 - The original `model_turn` request has one terminal response only after final model completion. Approval and Tool execution waits do not finish the turn.
 - Cancellation remains tied to the original IPC request ID. Worker cancellation/shutdown wakes pending Tool-result waits. No new timeout, expiry, or approval deadline is introduced.
-- Slice log: `docs/P6_IMPLEMENTATION_SLICE_67_TEMP.md`. Contract only; no production code or tests changed.
+- Slice log: `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`. Contract only; no production code or tests changed.
 - Resume point: implement the native IPC pending-turn state and result-delivery foundation in Slice 68.
 
 ### Slice 68 reconciliation: native IPC pending-turn foundation
@@ -1546,7 +1546,7 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Added native IPC tests for reverse-order result arrival, waiting for the whole batch, result ordering, unknown/duplicate rejection, denial retention, cancellation wake, and shutdown wake.
 - This is not yet a complete logical-turn path: no `model_turn` dispatcher currently creates/uses the state, emits turn events, or performs inference continuation. Existing `chat_completion` and Python/API orchestration remain unchanged.
 - Native build and focused test execution are pending user validation.
-- Slice log: `docs/P6_IMPLEMENTATION_SLICE_68_TEMP.md`.
+- Slice log: `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 - Resume point: connect this state to a native `model_turn` dispatcher and correlated event stream in Slice 69.
 
 
@@ -1557,7 +1557,7 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Confirmed that native route streaming is OpenAI SSE, with Tool-call deltas potentially fragmented across chunks. A native accumulator must reconstruct complete Tool-call batches before registration/emission.
 - The IPC reader's independent command dispatch allows `tool_result` to be received while the original `model_turn` command waits.
 - No production code changed in Slice 69. The next implementation step is Slice 70: a native SSE-to-turn-event accumulator and focused parser tests, followed by integration into the Worker-owned `model_turn` loop.
-- Slice log: `docs/P6_IMPLEMENTATION_SLICE_69_TEMP.md`.
+- Slice log: `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 
 ### Slice 70 reconciliation: native chat SSE accumulator implemented
@@ -1567,7 +1567,7 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Added focused tests for fragmented SSE transport, CRLF/LF handling, Tool-call name/argument reassembly, event ordering, and malformed Tool arguments.
 - Added the new parser source/header to the native server implementation CMake target.
 - Native build and focused test execution are pending user validation. This parser is not yet connected to a `model_turn` dispatcher; no inference-turn ownership behavior is claimed complete.
-- Slice log: `docs/P6_IMPLEMENTATION_SLICE_70_TEMP.md`.
+- Slice log: `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 
 ### Slice 71 reconciliation: native Worker-owned model-turn dispatcher implemented
@@ -1579,7 +1579,7 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Added native IPC tests for text-only completion and Tool-result continuation.
 - Build and focused test execution remain pending user validation. Slice 70's SSE accumulator is exercised by the same native test target and also remains unverified until that run passes.
 - The Python IPC client/backend and application transport have not yet been connected to `model_turn`; the previous API Tool loop remains active until subsequent slices complete that migration.
-- Slice log: `docs/P6_IMPLEMENTATION_SLICE_71_TEMP.md`.
+- Slice log: `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 
 ### Slice 71 reconciliation: native Worker-owned model-turn dispatcher validated
@@ -1587,7 +1587,7 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - User configured and built the native `test-server-ipc` target successfully and confirmed **1/1 test passed** (2.93 seconds).
 - This run validates the Slice 70 SSE accumulator and Slice 71 native `model_turn` dispatcher tests, including Tool-result continuation.
 - The native Worker side is verified; the Python IPC/backend and application transport were still outstanding at the start of Slice 72.
-- Slice log: `docs/P6_IMPLEMENTATION_SLICE_71_TEMP.md`.
+- Slice log: `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 ### Slice 72 reconciliation: Python model-turn IPC transport
 
@@ -1595,7 +1595,7 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Added indefinite-wait `request_model_turn` and independent `send_tool_result` methods, plus backend wrappers. Neither operation has a client-side deadline.
 - Added focused socket-pair tests for concurrent Tool-result delivery and turn-event correlation.
 - User validation is pending. The API approval/Toolbox event handler and Scheduler integration are not connected by this slice.
-- Slice log: `docs/P6_IMPLEMENTATION_SLICE_72_TEMP.md`.
+- Slice log: `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 
 ### Slice 72 reconciliation: Python Worker model-turn IPC transport validated
@@ -1604,7 +1604,7 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Python compileall for `vramd/worker/ipc.py` and `vramd/inference/llama_cpp.py` completed successfully.
 - The Python transport now supports a long-running correlated `model_turn`, typed Worker turn events, and independent `tool_result` requests. Both turn and Tool-result waits have no client-side deadline.
 - This validates transport only. API approval/Toolbox event handling and Scheduler ownership are not yet migrated.
-- Slice log: `docs/P6_IMPLEMENTATION_SLICE_72_TEMP.md`.
+- Slice log: `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 
 ### Slice 73 reconciliation: API approval and Worker-turn handoff investigated
@@ -1614,7 +1614,7 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - This existing two-request approval flow cannot be reused unchanged: the native Worker logical turn must remain pending and receive the approved/denied/failed result through `tool_result`, without a new inference request.
 - Next slice should implement a focused live-turn registry mapping approval/event identity to the still-running Worker turn and pending Tool call. API must remain a transport/Toolbox bridge, not own model-message insertion or inference continuation.
 - No production code changed and no tests run in this investigation slice.
-- Slice log: `docs/P6_IMPLEMENTATION_SLICE_73_TEMP.md`.
+- Slice log: `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 
 ### Slice 74 reconciliation: live Worker-turn approval handoff primitive
@@ -1624,7 +1624,7 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - `BetterVRAMdAPI` now owns the registry instance. Chat stream registration and approval-resolution integration are deliberately deferred to Slice 75.
 - Added focused tests in `tests/test_worker_turn_registry.py`; user validation is pending.
 - No inference continuation or Tool protocol message construction was added to Python. No timeouts, limits, or security behavior added.
-- Slice log: `docs/P6_IMPLEMENTATION_SLICE_74_TEMP.md`.
+- Slice log: `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 
 ### Slice 74 reconciliation: live Worker-turn approval handoff validated
@@ -1632,7 +1632,7 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - User pulled the latest branch and ran `tests/test_worker_turn_registry.py`: **8 passed**.
 - The registry primitive is validated. It maps approval/event identity to the original native turn and delivers completed/denied/failed outcomes through the independent `tool_result` IPC callback.
 - The registry is still not connected to chat stream registration or `resolve_plugin_approval()`; the legacy API-owned Tool loop remains active.
-- Slice log: `docs/P6_IMPLEMENTATION_SLICE_74_TEMP.md`.
+- Slice log: `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 ### Slice 75 reconciliation: verify the native Worker-turn integration seam
 
@@ -1641,7 +1641,7 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Confirmed the IPC turn-event callback runs synchronously on the IPC reader thread. It must enqueue events and return; Toolbox dispatch and `tool_result` submission must run on a separate consumer to avoid blocking the reader before its acknowledgement can be received.
 - Confirmed the current browser approval handler expects a continuation handle. Native Worker approvals need a distinct response state indicating that the result was delivered to the still-running original turn; no second inference request should be started.
 - No production code or tests changed in this investigation slice.
-- Slice log: `docs/P6_IMPLEMENTATION_SLICE_75_TEMP.md`.
+- Slice log: `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 - Resume point: Slice 76 implements the minimal Scheduler/Manager request-kind seam for native logical turns, before connecting the API Tool-event and approval bridge.
 
 
@@ -1654,7 +1654,7 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - Ordinary chat requests continue through `generate_messages()`; prompt requests continue through `generate()`.
 - Added focused Scheduler validation and Manager dispatch tests in `tests/test_scheduler_thinking.py` and `tests/test_manager_parallel_inference.py`.
 - User validation is pending. No new timeout, deadline, limit, or security behavior added.
-- Slice log: `docs/P6_IMPLEMENTATION_SLICE_76_TEMP.md`.
+- Slice log: `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 - Resume point: Slice 77 connects the API chat stream to this Scheduler request kind, consumes Worker Tool-call events on a separate event consumer, and registers the live turn/approval mappings without blocking the IPC reader thread.
 
 
@@ -1678,7 +1678,7 @@ The API queue worker now registers each native Worker turn before run_model_turn
 - Completed and failed Toolbox results can now be sent through the registered independent `tool_result` callback without involving approval state or creating a second inference request.
 - Added focused tests for completed/failed delivery and rejection of mismatched or missing live-turn identities.
 - This is the result-delivery primitive only. API native Tool-call dispatch, approval presentation/resolution, and native chat activation remain outstanding.
-- Slice log: `docs/P6_IMPLEMENTATION_SLICE_77B_2_TEMP.md`.
+- Slice log: `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 ### Slice 77B-3 reconciliation: API stream-consumer Toolbox dispatch
 
@@ -1686,14 +1686,14 @@ The API queue worker now registers each native Worker turn before run_model_turn
 - Immediate completed/failed outcomes are serialized and delivered to the exact registered Worker turn through the independent `tool_result` channel. The IPC reader callback remains enqueue-only.
 - Approval-required outcomes are correlated in the live-turn registry and emitted as `tool_activity` events carrying the approval request. The client approval presentation/resolution bridge remains a follow-up; native chat activation remains disabled.
 - Added API tests for immediate result delivery and pending-approval registration.
-- Slice log: `docs/P6_IMPLEMENTATION_SLICE_77B_3_TEMP.md`.
+- Slice log: `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 ### Slice 77B-4 reconciliation: approval decision to live Worker turn
 
 - Approval correlation distinguishes the Scheduler request identity from the approval-request identity returned to the client. The live registry keys pending approvals by approval request ID plus Tool event ID while retaining the originating Worker request/turn mapping.
 - The existing approval-resolution API forwards completed, denied, and failed outcomes to the matching live Worker turn through the independent Tool-result channel. Legacy approvals without a live Worker mapping retain their existing continuation response behavior.
 - The native approval registration test resolves using a deliberately different approval ID and verifies delivery to the original Worker turn.
-- Slice log: `docs/P6_IMPLEMENTATION_SLICE_77B_4_TEMP.md`.
+- Slice log: `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 ### Slice 77C: live Worker approval presentation and resume
 
@@ -1702,7 +1702,7 @@ The API queue worker now registers each native Worker turn before run_model_turn
 - Approval resolution reports `worker_turn_resumed` when the result is delivered to the original live Worker turn. The WebUI keeps the original stream in place and shows that the model is continuing, instead of opening a second continuation stream.
 - The approval-resolution finalizer returns the resolved response rather than recursively calling itself.
 - Focused tests cover live approval result delivery and the WebUI's native approval presentation path.
-- Slice log: `docs/P6_IMPLEMENTATION_SLICE_77C_TEMP.md`.
+- Slice log: `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 ### Slice 78A: activate native Worker turns for Tool-enabled chats
 
@@ -1710,7 +1710,7 @@ The API queue worker now registers each native Worker turn before run_model_turn
 - The selection is made before either ordinary queued submission or retry submission, so retries with a fresh Tool catalog follow the same ownership boundary.
 - Chats without active Tool definitions do not opt into native model turns.
 - A focused delivery test verifies that the admitted Tool catalog and native-turn selection reach the Scheduler submission together.
-- Slice log: `docs/P6_IMPLEMENTATION_SLICE_78A_TEMP.md`.
+- Slice log: `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 ---
 
@@ -1804,9 +1804,9 @@ The test-only plugin fixture declares settings on its `test_tool` component with
 - If the plugin runtime is disabled or unavailable, automatic startup is skipped without affecting API startup.
 - `BetterVRAMdAPI` registers the Auto-start adapter with `VRAMdManager` before manager startup. The manager invokes it in its normal component lifecycle before the HTTP listener starts. The feature does not alter manual Start/Stop behavior.
 - Focused tests cover master-off behavior, per-component filtering, one start per package, broken-installation skipping, and continuation after an individual start failure.
-- Slice log: `docs/P6_IMPLEMENTATION_SLICE_101_TEMP.md`.
+- Slice log: `TOOLBOX/TOOLBOX_IMPLEMENTATION.md#5-startup-auto-start-orchestration`.
 
 
 ## Slice 102 validation reconciliation — 2026-12-18
 
-Slice 102 is closed. The user ran the focused validation after the synthetic-turn persistence correction: `tests/test_plugin_chat_tool_loop_integration.py` passed **11/11**; `tests/test_toolbox_navigation.js` passed **19/19**; `node --check vramd/web/app.js` passed; and the focused `tests/test_api_server.py` selection passed **4 tests** (206 deselected). The direct-call tests now persist their synthetic user turns before queue execution, matching the production API contract. Strict selected-context ownership validation remains unchanged. See `docs/P6_IMPLEMENTATION_SLICE_102_TEMP.md`.
+Slice 102 is closed. The user ran the focused validation after the synthetic-turn persistence correction: `tests/test_plugin_chat_tool_loop_integration.py` passed **11/11**; `tests/test_toolbox_navigation.js` passed **19/19**; `node --check vramd/web/app.js` passed; and the focused `tests/test_api_server.py` selection passed **4 tests** (206 deselected). The direct-call tests now persist their synthetic user turns before queue execution, matching the production API contract. Strict selected-context ownership validation remains unchanged. See `TOOLBOX/TOOLBOX_IMPLEMENTATION.md#9-tests-and-acceptance-evidence`.
