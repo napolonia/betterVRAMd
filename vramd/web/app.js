@@ -1104,11 +1104,31 @@
     return parts.join(" ");
   }
 
+  let noticeDismissTimeout = null;
+
   function notice(message) {
     const node = byId("notice");
-    node.textContent = message && typeof message === "object"
+    const text = message && typeof message === "object"
       ? formatError(message) : String(message || "");
-    node.hidden = !node.textContent;
+    node.textContent = text;
+    node.hidden = !text;
+    if (noticeDismissTimeout !== null) {
+      window.clearTimeout(noticeDismissTimeout);
+      noticeDismissTimeout = null;
+    }
+    if (!text) return;
+
+    // Keep operation feedback readable without allowing an old dismissal
+    // timer to hide a newer message.
+    const isError = /failed|could not|cannot|error|denied/i.test(text);
+    const duration = isError ? 12000 : 8000;
+    noticeDismissTimeout = window.setTimeout(() => {
+      if (node.textContent === text) {
+        node.textContent = "";
+        node.hidden = true;
+      }
+      noticeDismissTimeout = null;
+    }, duration);
   }
 
   function showModelOperationFeedback(message, isError = false) {
