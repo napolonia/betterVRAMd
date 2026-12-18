@@ -1489,6 +1489,8 @@
   let toolboxSettingsRows = [];
   let toolboxSettingsSequence = 0;
   let toolboxAutoStartEnabled = false;
+  let toolboxSettingsSchemas = {};
+  let toolboxSettingsConfigs = {};
 
   function renderToolboxSettings() {
     const list = byId("toolbox-global-tool-list");
@@ -1546,7 +1548,86 @@
       } else {
         details.append(toolboxElement("p", "muted compact", "Global availability is separate from per-chat selection and runtime state."));
       }
+      const pluginSettings = toolboxSettingsSchemas[tool.plugin_id] || [];
+      for (const integration of pluginSettings) {
+        const schema = integration.config_schema || {};
+        const properties = schema.properties && typeof schema.properties === "object" ? schema.properties : {};
+        const entries = Object.entries(properties);
+        if (!entries.length) continue;
+        const section = toolboxElement("section", "toolbox-plugin-settings");
+        section.append(toolboxElement("h4", "", integration.name || "Tool settings"));
+        if (integration.description) section.append(toolboxElement("p", "muted compact", integration.description));
+        const currentConfig = toolboxSettingsConfigs[tool.plugin_id] || {};
+        for (const [key, property] of entries) {
+          if (!property || typeof property !== "object") continue;
+          const label = toolboxElement("label", "toolbox-plugin-setting");
+          label.append(toolboxElement("span", "toolbox-plugin-setting-title", property.title || key));
+          let input;
+          if (property.type === "boolean") {
+            input = document.createElement("input");
+            input.type = "checkbox";
+            input.checked = Object.prototype.hasOwnProperty.call(currentConfig, key)
+              ? currentConfig[key] === true : property.default === true;
+          } else if (Array.isArray(property.enum) && property.enum.length) {
+            input = document.createElement("select");
+            for (const choice of property.enum) {
+              const option = document.createElement("option");
+              option.value = String(choice);
+              option.textContent = String(choice);
+              input.append(option);
+            }
+            const selected = Object.prototype.hasOwnProperty.call(currentConfig, key) ? currentConfig[key] : property.default;
+            if (selected !== undefined) input.value = String(selected);
+          } else {
+            input = document.createElement("input");
+            input.type = property.type === "integer" || property.type === "number" ? "number" : "text";
+            if (input.type === "number") {
+              if (property.type === "integer") input.step = "1";
+              if (typeof property.minimum === "number") input.min = String(property.minimum);
+              if (typeof property.maximum === "number") input.max = String(property.maximum);
+            }
+            const value = Object.prototype.hasOwnProperty.call(currentConfig, key) ? currentConfig[key] : property.default;
+            if (value !== undefined) input.value = String(value);
+          }
+          input.dataset.toolboxPluginSetting = "true";
+          input.dataset.pluginId = tool.plugin_id;
+          input.dataset.settingKey = key;
+          input.addEventListener("change", () => {
+            let value;
+            if (input.type === "checkbox") value = input.checked;
+            else if (input.type === "number") value = input.value === "" ? null : Number(input.value);
+            else if (Array.isArray(property.enum)) {
+              value = property.enum.find((choice) => String(choice) === input.value);
+            } else value = input.value;
+            void saveToolboxPluginSetting(tool.plugin_id, key, value, input);
+          });
+          label.append(input);
+          if (property.description) label.append(toolboxElement("small", "muted compact", property.description));
+          section.append(label);
+        }
+        details.append(section);
+      }
       list.append(details);
+    }
+  }
+
+  async function saveToolboxPluginSetting(pluginId, key, value, input) {
+    const previous = toolboxSettingsConfigs[pluginId] || {};
+    const next = {...previous, [key]: value};
+    input.disabled = true;
+    try {
+      await api("/v1/plugins/" + encodeURIComponent(pluginId) + "/config", {
+        method: "PUT", body: JSON.stringify(next),
+      });
+      toolboxSettingsConfigs[pluginId] = next;
+      const status = byId("toolbox-settings-status");
+      if (status) status.textContent = "Saved " + key + " for " + pluginId + ".";
+    } catch (error) {
+      if (input.type === "checkbox") input.checked = previous[key] === true;
+      else if (previous[key] !== undefined) input.value = String(previous[key]);
+      notice("Could not save Tool setting: " + formatError(error));
+    } finally {
+      input.disabled = false;
     }
   }
 
@@ -1557,20 +1638,31 @@
     if (status) status.textContent = "Loading global Tool settings…";
     if (refresh) refresh.disabled = true;
     try {
-      const [settings, tools] = await Promise.all([
+      const [settings, tools, plugins] = await Promise.all([
         api("/v1/plugins/settings"),
         api("/v1/plugins/tools"),
+        api("/v1/plugins"),
       ]);
       if (sequence !== toolboxSettingsSequence) return;
       toolboxAutoStartEnabled = settings.data?.auto_start_enabled === true;
       toolboxSettingsRows = Array.isArray(tools.data) ? tools.data : [];
+      const pluginRows = Array.isArray(plugins.data) ? plugins.data : [];
+      toolboxSettingsSchemas = Object.fromEntries(pluginRows.map((plugin) => [
+        plugin.id,
+        (plugin.manifest?.components || []).filter((component) =>
+          component.type === "integration" && component.config_schema && typeof component.config_schema === "object"
+        ),
+      ]));
       const pluginIds = [...new Set(toolboxSettingsRows.map((tool) => tool.plugin_id).filter(Boolean))];
       const preferenceRows = await Promise.all(pluginIds.map(async (pluginId) => {
         try {
           const config = await api("/v1/plugins/" + encodeURIComponent(pluginId) + "/config");
-          const preferences = config.data?.[toolboxAutoStartKey];
+          const stored = config.data && typeof config.data === "object" && !Array.isArray(config.data) ? config.data : {};
+          const preferences = stored[toolboxAutoStartKey];
+          toolboxSettingsConfigs[pluginId] = stored;
           return [pluginId, preferences && typeof preferences === "object" && !Array.isArray(preferences) ? preferences : {}];
         } catch {
+          toolboxSettingsConfigs[pluginId] = {};
           return [pluginId, {}];
         }
       }));
