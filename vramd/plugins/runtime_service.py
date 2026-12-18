@@ -204,16 +204,36 @@ class PluginRuntimeService:
             return host is not None and self._host_may_be_alive(host)
 
     @contextmanager
-    def mutation_guard(self, plugin_id: str) -> Iterator[None]:
-        """Serialize package update/uninstall against plugin start and stop."""
+    def mutation_guard(
+        self, plugin_id: str, *, stop_if_active: bool = False
+    ) -> Iterator[None]:
+        """Serialize package mutation against runtime start and stop.
+
+        Updates may request an orderly stop while holding the same lock, so a
+        concurrent start cannot race between shutdown and package replacement.
+        """
         self._validate_plugin_id(plugin_id)
         with self._lock:
             host = self._hosts.get(plugin_id)
             if host is not None and self._host_may_be_alive(host):
-                raise PluginRuntimeServiceError(
-                    "Stop the plugin before changing its installed package.",
-                    code="plugin_active",
-                )
+                if not stop_if_active:
+                    raise PluginRuntimeServiceError(
+                        "Stop the plugin before changing its installed package.",
+                        code="plugin_active",
+                    )
+                try:
+                    host.stop()
+                except (PluginShutdownError, PluginHostError) as exc:
+                    logger.exception("Plugin %s could not be stopped before package mutation", plugin_id)
+                    raise PluginRuntimeServiceError(
+                        "Plugin process could not be reaped before its package was updated.",
+                        code="plugin_shutdown_failed",
+                    ) from exc
+                if self._host_may_be_alive(host):
+                    raise PluginRuntimeServiceError(
+                        "Plugin process may still be active; package update was not started.",
+                        code="plugin_process_unreaped",
+                    )
             yield
 
     def status(self, plugin_id: str) -> dict[str, Any]:
