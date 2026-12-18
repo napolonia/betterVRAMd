@@ -25,6 +25,8 @@ def main() -> int:
     api = None
     try:
         api = BetterVRAMdAPI(manager, config)
+        # Toolbox Tools are part of application startup, not HTTP server startup.
+        api.start_auto_start_tools()
         api.start()
         host, port = api.address
         print(f"betterVRAMd API listening on http://{host}:{port}")
