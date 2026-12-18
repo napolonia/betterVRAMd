@@ -171,10 +171,12 @@ def test_wake_reuses_retained_gpu_layers_and_worker_configuration_without_resele
     )
 
     assert result is worker.backend
-    # The retained Worker already passed admission at launch. Re-running
-    # placement selection here could reject or change a placement that is
-    # still resident; WAKE reuses that exact admitted configuration.
-    assert "admission" not in calls
+    # Re-admit the exact retained placement against the current budget,
+    # using the launch-time Worker configuration. Do not select new layers.
+    assert calls["admission"]["exact_gpu_layers"] == 4
+    assert calls["admission"]["threads"] == 8
+    assert calls["admission"]["context_size"] == 2048
+    assert calls["admission"]["parallel_requests"] == 1
     assert calls["woke"] is True
     assert controller.active_model == "model"
     assert controller._active_gpu_layers == 4
