@@ -1,0 +1,49 @@
+# P6 Implementation Slice 101: Toolbox Automatic Startup
+
+**Status:** Implementation committed; focused automated validation pending user run.  
+**Branch:** `vmm-sleep-wake`  
+**Design reference:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`, post-acceptance Toolbox improvements, item 4
+
+## Goal
+
+Connect the saved global Auto-start master and per-Tool Auto-start preferences to application startup.
+
+## Implementation
+
+- API startup reads the global Auto-start master preference. When disabled, it skips plugin discovery and starts nothing automatically.
+- When enabled, startup inspects validated installed plugin records and their manifests.
+- For each installed plugin, startup reads the existing host-managed `bettervramd_auto_start_tools` preference map.
+- A plugin runtime starts once if one or more declared Tool components have an exact boolean `true` preference. Multiple eligible Tools in one package never cause duplicate package starts.
+- Non-Tool components, false/missing preferences, and broken installations are ignored.
+- Configuration reads and individual plugin start failures are logged and isolated. One bad plugin does not prevent other eligible plugins or the API from starting.
+- The orchestration runs after the API server and queue workers have started. Manual package Start/Stop behavior is unchanged.
+
+## Focused validation
+
+Added API tests covering:
+- Global master disabled: discovery is not attempted.
+- Multiple Auto-start Tools in one package: the package is started once.
+- False preference and broken installation: no start.
+- One plugin startup failure: later eligible plugins are still started.
+
+User validation is pending.
+
+## Test command
+
+```bash
+.venv/bin/python -m pytest tests/test_api_server.py -k "application_startup_auto" -q
+```
+
+## Exit criteria
+
+- [x] Global master preference gates automatic startup.
+- [x] Only installed plugins with at least one Auto-start Tool are started.
+- [x] Each plugin runtime is started at most once per application startup.
+- [x] Startup failures are isolated per plugin.
+- [x] Manual Start/Stop API and UI paths are unchanged.
+- [ ] User runs focused API tests.
+- [ ] User confirms expected startup behavior in the application.
+
+## Notes
+
+This slice does not change Tool availability, chat activation, dependency semantics, or the plugin package Start/Stop controls. Auto-start preferences remain independent from global chat availability.
