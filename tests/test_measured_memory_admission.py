@@ -118,7 +118,7 @@ def test_model_memory_estimate_keeps_legacy_positional_constructor_shape():
     assert estimate.llama_cpp is None
 
 
-def test_wake_rechecks_retained_gpu_layers_with_retained_worker_threads():
+def test_wake_reuses_retained_gpu_layers_and_worker_configuration_without_reselection():
     from threading import RLock
 
     calls = {}
@@ -171,7 +171,11 @@ def test_wake_rechecks_retained_gpu_layers_with_retained_worker_threads():
     )
 
     assert result is worker.backend
-    assert calls["admission"]["threads"] == 8
-    assert calls["admission"]["context_size"] == 2048
-    assert calls["admission"]["parallel_requests"] == 1
+    # The retained Worker already passed admission at launch. Re-running
+    # placement selection here could reject or change a placement that is
+    # still resident; WAKE reuses that exact admitted configuration.
+    assert "admission" not in calls
     assert calls["woke"] is True
+    assert controller.active_model == "model"
+    assert controller._active_gpu_layers == 4
+    assert controller._active_gpu_policy == "auto"
