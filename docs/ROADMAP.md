@@ -150,10 +150,10 @@ No additional P5 validation task remains for the current build/configuration. Pr
 
 **Status:** The plugin foundation, trusted Tool execution path, Worker-owned model-turn integration, and core Toolbox Manage/Settings surfaces are implemented. The tested native llama.cpp Worker path and revised Section E live acceptance campaign were user-accepted. P6's broader first-milestone scope is not complete; remaining work is explicitly tracked below and must not be inferred as delivered.
 
-P6 is now documented as two related but distinct areas:
+P6 is documented within the Toolbox architecture and its companion design and implementation records:
 
-- **Plugin and Tool execution architecture:** [P6 Architecture](P6_ARCHITECTURE.md) defines package, component, Integration, runtime, authorization, sandbox, and model-facing Tool contracts. [P6 Architecture Addendum](P6_ARCHITECTURE_ADDENDUM.md) defines Worker-owned logical-turn and Scheduler/Sleep-Wake ownership.
-- **Toolbox subsystem:** Toolbox is an independent application subsystem, not merely a page within the plugin runtime. Its responsibilities, user experience, and current implementation have separate permanent documents: [Toolbox Architecture](TOOLBOX_ARCHITECTURE.md), [Toolbox Design](TOOLBOX_DESIGN.md), and [Toolbox Implementation](TOOLBOX_IMPLEMENTATION.md).
+- **Toolbox Architecture:** [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md) is the single architectural authority for package, component, Integration, runtime, authorization, sandbox, model-facing Tool, and Worker-owned model-turn contracts. Toolbox remains an independent application subsystem, not part of the Worker.
+- **Toolbox Design and Implementation:** The companion documents describe the user experience and current repository implementation: [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md), [Toolbox Design](TOOLBOX/TOOLBOX_DESIGN.md), and [Toolbox Implementation](TOOLBOX/TOOLBOX_IMPLEMENTATION.md).
 
 The permanent documents are being populated section by section from the temporary P6 design, implementation slices, and Section E evidence. Temporary source documents remain in place until their unique decisions, implementation details, and validation evidence have been reconciled. Do not delete them as part of this structural setup.
 
