@@ -1761,7 +1761,7 @@ The live-model native Tool-call acceptance campaign is complete. The following i
 - Chat Tool refresh now reads the plugin runtime snapshot as well as Tool availability. Regression coverage checks the custom confirmation, global start route, runtime-aware OFF state, and preserved per-chat update path.
 - Original commits: `4f23dcb` (renderer), `bd1f849` (switch styling), `beec9c4` (regression test). Follow-up implementation commit recorded below.
 - Follow-up commits: `99bf1fe` (runtime-aware switch and custom start confirmation), `fc8b0f5` (initial OFF-after-start behavior), and the follow-up correction below.
-- Automated targeted validation passed: `node --test tests/test_webui_chat_interactions.js` (69/69). User confirmed the UI works, then identified that confirming plugin start should also enable the Tool. Follow-up correction now persists ON for the active chat and clears the new-chat OFF override. Retest this correction before proceeding to item 2.
+- Automated targeted validation passed after the follow-up correction: `node --check vramd/web/app.js` and `node --test tests/test_webui_chat_interactions.js` (69/69). User previously confirmed the base UI behavior; runtime confirmation of the corrected start-and-enable interaction is still pending. Do not proceed to item 2 until that interaction is confirmed.
 
 ### 2. Toolbox → Manage: installed Tool rows
 - Replace the current Tool list presentation with a compact, readable row/card per installed plugin, showing the plugin name and Tool description.
