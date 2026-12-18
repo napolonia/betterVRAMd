@@ -317,7 +317,8 @@ def test_dashboard_composer_settings_rows_and_model_discovery_controls():
     assert 'id="chat-thinking-wrap"' in html
     assert html.index('id="chat-thinking-wrap"') > html.index('id="chat-form"')
     assert 'class="composer-tools-menu"' in html
-    assert "No executable tools are available yet" in html
+    assert 'id="chat-tools-list"' in html
+    assert 'Loading installed Tools…' in html
     assert 'class="config-list"' in html
     assert html.count('class="setting-row"') >= 10
     for setting_id in (
@@ -550,16 +551,17 @@ def test_saved_branch_prompt_restores_as_pending_turn_after_reload():
     assert "branchTurn.message.savedContent" in submit
 
 
-def test_plugin_add_form_keeps_form_reference_across_async_submission():
+def test_plugin_install_form_disables_submit_during_async_package_install():
     app = (
         Path(__file__).parents[1] / "vramd" / "web" / "app.js"
     ).read_text(encoding="utf-8")
 
-    assert 'const form = event.currentTarget;' in app
-    assert 'const button = form.querySelector("button[type=\'submit\']");' in app
-    assert 'form.querySelectorAll("input[name=\'plugin-permission\']:checked")' in app
-    assert '      form.reset();' in app
-    assert '      event.currentTarget.reset();' not in app
+    assert 'byId("toolbox-plugin-install-form")?.addEventListener("submit", async (event) => {' in app
+    assert 'const input = byId("toolbox-plugin-package");' in app
+    assert 'const button = byId("toolbox-plugin-install");' in app
+    assert "button.disabled = true;" in app
+    assert "const package_base64 = await readPluginPackageBase64(file);" in app
+    assert "button.disabled = false;" in app
 
 
 
@@ -720,8 +722,9 @@ def test_gpu_budget_overcommit_is_explicit_and_available_in_runtime_settings():
     assert "gpu_overcommit_available" in estimator
     assert 'getattr(self.config, "gpu_enabled", False)' in lifecycle
     assert "budget.total_vram_mb > 0" in lifecycle
-    assert "current_estimate.feasible" in lifecycle
-    assert "current_estimate.gpu_layers == retained_layers" in lifecycle
+    assert "if not estimate.feasible:" in lifecycle
+    assert 'and (retained_policy == gpu or gpu == "auto")' in lifecycle
+    assert "and retained_layers is not None" in lifecycle
 
 
 def test_chat_model_fallback_prefers_active_worker_before_default():
