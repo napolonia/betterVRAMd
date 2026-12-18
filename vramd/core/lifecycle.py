@@ -1072,10 +1072,19 @@ class LifecycleController:
                 effective_context_size != original_estimator.context_size
                 or effective_parallel_requests != original_estimator.parallel_requests
             ):
+                safety_margin = getattr(
+                    original_estimator, "safety_margin", 1.15
+                )
+                if (
+                    isinstance(safety_margin, bool)
+                    or not isinstance(safety_margin, (int, float))
+                    or safety_margin <= 0
+                ):
+                    safety_margin = 1.15
                 selector.estimator = ModelMemoryEstimator(
                     context_size=effective_context_size,
                     parallel_requests=effective_parallel_requests,
-                    safety_margin=original_estimator.safety_margin,
+                    safety_margin=float(safety_margin),
                 )
             try:
                 allow_gpu_overcommit = bool(
