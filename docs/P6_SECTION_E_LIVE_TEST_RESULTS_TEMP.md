@@ -1,7 +1,7 @@
 # P6 Section E: Live-model acceptance results
 
-**Status:** Revised live campaign and Qwen3-VL stronger-model reruns for Phases 5 and 6 are complete. Both stronger-model scenarios passed, including persisted-protocol verification. Final real-model acceptance remains **NOT COMPLETE** pending the targeted automated boundary review. Phases 2–4 and 7–9 passed their targeted lifecycle criteria, with the response-quality and process-isolation observations recorded below. Earlier pre-reset Phase 2+ entries remain historical observations under the superseded plan.
-**Current next phase:** Perform the outstanding targeted automated boundary review. Original Qwen Instruct Phase 5/6 failures remain preserved as historical results; the fresh Qwen3-VL reruns passed.
+**Status:** Revised live campaign and Qwen3-VL stronger-model reruns for Phases 5 and 6 are complete. Both stronger-model scenarios passed, including persisted-protocol verification. Final real-model acceptance remains **NOT COMPLETE** pending implementation and execution of the missing native Worker integration regression test. Phases 2–4 and 7–9 passed their targeted lifecycle criteria, with the response-quality and process-isolation observations recorded below. Earlier pre-reset Phase 2+ entries remain historical observations under the superseded plan.
+**Current next phase:** Add and run the missing native Worker-to-Toolbox-to-Worker integration regression test identified by the targeted boundary review. Original Qwen Instruct Phase 5/6 failures remain preserved as historical results; the fresh Qwen3-VL reruns passed.
 **Plan:** docs/P6_SECTION_E_LIVE_TEST_PLAN_TEMP.md
 **Branch:** vmm-sleep-wake
 **Rule:** This file records observed results only. Do not copy expected outcomes here as if they occurred.
@@ -265,7 +265,7 @@ Add new issues in order. Do not collapse distinct symptoms into one issue withou
 | Sleep after final answer | PASS for Worker/API state; false Manager warning remains deferred | Worker and API reported sleeping. The Manager warning's root cause was identified and a fix implemented; user WSL validation remains pending. |
 | WebUI/CLI Worker-turn parity | PASS for shared lifecycle implementation | Revised Phase 8; CLI uses a separate one-shot Manager/Worker process rather than sharing the API process. |
 | Restore/reload and historical Tool activity | PASS | Revised Phase 9; messages/events restored once, terminal statuses shown, no approval controls or re-execution. |
-| Targeted automated boundary coverage reviewed | NOT RUN | This is the remaining Section E verification task. |
+| Targeted automated boundary coverage reviewed | PARTIAL; integration test missing | Existing focused tests were reviewed; a deterministic native Worker IPC → Manager/Scheduler → API/Toolbox → Worker-result → final-completion integration test is still needed. |
 | Final cleanup and acceptance review | PASS | Revised Phase 10: no active requests or pending approvals; queue empty; Worker sleeping; fixture preserved; browser/CLI Worker cleaned up. |
 | Complete real-model end-to-end acceptance | NOT COMPLETE | The targeted automated boundary review remains outstanding. Qwen Coder's native Tool-call compatibility issue and response-quality observations remain documented separately. |
 
