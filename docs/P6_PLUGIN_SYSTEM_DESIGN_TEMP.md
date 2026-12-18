@@ -1753,7 +1753,7 @@ The API queue worker now registers each native Worker turn before run_model_turn
 The live-model native Tool-call acceptance campaign is complete. The following items were identified during actual application use and are follow-up product/UI work, not missing acceptance coverage. Implement them one at a time, keeping this section as the scope checklist.
 
 ### 1. Chat Tool selector
-<badge>Implementation committed, awaiting user validation</badge>
+**Status: implementation committed, awaiting user validation.**
 - Replaced each checkbox with a compact on/off switch in both Chat → Tool button → Tool list and the chat configuration Tool summary.
 - Kept the native checkbox input semantics and per-chat availability API, including disabled states, pending choices for a new chat, and persisted choices for an existing chat.
 - Added a regression test for switch rendering, accessibility role, disabled-state handling, and preservation of the existing per-chat update path.
