@@ -508,7 +508,67 @@ API and frontend tests are not interchangeable: source/DOM contract tests do not
 
 ## 9. Tests and acceptance evidence
 
-> [Placeholder: focused automated tests and user-validated browser/runtime behavior.]
+### Package and plugin foundation
+
+Focused automated coverage exists for the package lifecycle and plugin runtime boundaries:
+
+- Manifest validation and bounded ZIP inspection: `tests/test_plugin_manifest.py`, `test_plugin_package.py`.
+- Discovery, registry, installation, transactions, update, and uninstall: `test_plugin_discovery.py`, `test_plugin_registry.py`, `test_plugin_installation.py`, `test_plugin_transaction.py`, `test_plugin_updates.py`, and `test_plugin_uninstallation.py`.
+- Component catalog and dependency readiness: `test_plugin_components.py`.
+- Runtime host, JSON-RPC, process connection, and lifecycle: `test_plugin_host.py`, `test_plugin_rpc.py`, `test_plugin_process_connection.py`, `test_plugin_runtime.py`, and `test_plugin_runtime_service.py`.
+- Linux sandbox launch and enforcement: Bubblewrap, Landlock, seccomp, cgroup v2, launcher, bootstrap, and credential-channel test modules.
+- Configuration, Integration instances, and credentials: plugin configuration/schema, Integration config, Integration selection/leases, native credential store, and private credential-channel suites.
+
+The user ran focused package, runtime, configuration, credential, API, authorization, and sandbox suites throughout the implementation slices. The detailed per-slice results remain in the temporary records until final documentation closeout.
+
+### Toolbox Manage and Settings
+
+The user confirmed the Manage simple-list presentation in the browser: one package row, package-level Start/Stop, Update and Uninstall, and a collapsed Advanced component list with independent per-Tool Auto-start.
+
+The user also confirmed the Toolbox Settings fields in the browser, including collapsed Tool settings sections, global availability, per-Tool Auto-start, and Tool-declared schema settings. The global Auto-start master is disabled by default and manager-owned startup orchestration was subsequently verified.
+
+Relevant frontend coverage is in `tests/test_toolbox_navigation.js`; API/configuration coverage is in `tests/test_plugin_tool_availability.py`, `test_plugin_config_schema.py`, `test_plugin_configuration.py`, and `tests/test_api_server.py`. The user also verified JavaScript syntax with `node --check vramd/web/app.js`.
+
+### Automatic startup acceptance
+
+Slice 101 records the final manager-owned startup integration. The focused user-run API tests passed: **2 passed, 208 deselected**. Live WSL checks confirmed all three expected cases: master plus per-Tool Auto-start enabled starts the package; master disabled skips startup; master enabled with no Tool preference enabled does not start the package. Startup diagnostics reported the decisions and final result.
+
+### Authorization, activity, and persistence
+
+Focused tests cover global/chat availability, action-level authorization, Allow once/remember/deny, exact approval resolution/revocation, durable event transitions, restart interruption, and no replay. Relevant suites include:
+
+- `tests/test_plugin_action_authorization.py`
+- `tests/test_plugin_approval_resolution.py`
+- `tests/test_plugin_invocation_events.py`
+- `tests/test_conversation_tool_events.py`
+- `tests/test_plugin_chat_tool_delivery.py`
+- `tests/test_plugin_chat_continuations.py`
+
+The user validated the conversation activity and approval UI, including history restoration and exact correlation of approval outcomes with the original Tool event/Worker turn.
+
+### Native model and Worker acceptance
+
+The deterministic fake-model/runtime integration verifies the application orchestration boundary without requiring a live model. It is test coverage, not a production Mock-test page or direct invocation feature. Slice 102 removed that user-facing surface and retained the fixture under `tests/fixtures/mock_test_tool/`.
+
+The native Worker path has focused coverage across Worker IPC, turn dispatch/registry, Scheduler completion/Sleep decisions, API event transport, and approval handoff. The revised live campaign was user-accepted for the tested native llama.cpp path, including:
+
+- Structured Tool request and result continuation in the same logical Worker turn.
+- Allow, Deny, and Tool execution failure outcomes.
+- Repeated Tool use across turns and multiple Tool calls in one turn.
+- Worker remains awake during approval and Tool execution.
+- Conversation history restoration and durable Tool event correlation.
+- Queue dispatch and post-turn Sleep ordering.
+- Non-VRAM Tool execution leaves model residency unchanged until Scheduler's terminal decision.
+
+The tested Qwen3-VL path passed repeated-call and multi-call reruns. This is not a blanket claim for all models, templates, backends, or operating systems. Qwen Coder native Tool-call compatibility remains model-specific/open, and the exact runtime-selected chat-template identity remains an evidence gap (E-006). A single combined automated native Worker-to-Toolbox-to-Worker regression remains optional follow-up; focused boundary tests and live acceptance are already present.
+
+### Linux sandbox acceptance and limits
+
+Real WSL acceptance verified the integrated Bubblewrap/Landlock/seccomp isolation path, filesystem/network/process restrictions, credential endpoint authentication, and process-tree cleanup. Focused fixture tests cover cgroup v2 configuration and lifecycle, but a real writable delegated cgroup v2 subtree and actual kernel memory/process enforcement have not been demonstrated in WSL. CPU quota/percentage enforcement is not provided by `RLIMIT_CPU`. Windows sandbox and protected credential delivery remain unimplemented.
+
+### Acceptance boundary
+
+Passing a package, runtime, API, UI, fake-model, or protocol-adapter test proves only that boundary. The real-model native acceptance applies only to the tested llama.cpp/Qwen3-VL scenarios. It does not close the still-open Integration adapters/MCP, Web Search, workspace-restricted Files, full CLI interaction, cancellation/Force Quit, persistent sandbox controls, delegated cgroup acceptance, Windows sandbox, or VRAM-intensive Tool coordination scope.
 
 ## 10. Known gaps and deferred work
 
