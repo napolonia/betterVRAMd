@@ -1327,4 +1327,13 @@ These fresh conversations supersede the original Qwen Instruct Phase 5/6 outcome
 - Stronger-model Phase 6 rerun: **PASS**.
 - The original Qwen Instruct Phase 5/6 failures remain historical evidence and are not erased; the Qwen3-VL reruns demonstrate that both scenarios pass with the stronger model.
 - No application code change was indicated by these reruns. Persisted Tool-call/result correlation behaved correctly in both scenarios.
-- The source review is partially complete and identified a missing integrated native Worker-to-Toolbox-to-Worker regression test. Final real-model acceptance remains **NOT COMPLETE** until that test is implemented, run, and its result is recorded.
+- The live-model native Worker-to-Toolbox-to-Worker acceptance campaign is **COMPLETE**. The user confirmed that the Echo Tool exercise covered the full path; the simplicity of the Echo action does not reduce the end-to-end coverage. A separate deterministic automated integration test may be added later as optional regression coverage, but it is not an acceptance prerequisite.
+
+## Post-campaign issue disposition and follow-up scope
+
+- **E-005 false Sleep warning: RESOLVED.** The subsequent CPU-only lifecycle changes also removed the warning in the user's runtime. It is no longer an outstanding issue.
+- **E-002 Qwen Coder Tool-call behavior: NOT TREATED AS AN APPLICATION DEFECT.** The user suspects model-side reliability/hallucination. Other tested models, including Qwen Instruct and heavier models, produced working native Tool calls. Keep this as a model-specific compatibility observation unless new evidence demonstrates an application defect; do not block P6 close-out on it.
+- **E-006 runtime-selected chat-template identity: OPEN EVIDENCE GAP.** The exact runtime-selected template identity was not captured. This is not a demonstrated Tool-dispatch failure.
+- **Live native Tool-call path: ACCEPTED.** The real-model Echo Tool test exercised the complete path, including native call generation, dispatch, approval/denial, execution, result delivery to the same Worker turn, model continuation, persisted history/correlation, and cleanup. No duplicate live test is required merely because the fixture action is simple.
+- **Automated integrated mock regression test: OPTIONAL FOLLOW-UP.** It is distinct from live-model acceptance and is not required to close the campaign.
+- **Toolbox product improvements:** tracked in the Post-acceptance Toolbox improvements backlog in the P6 design document. Implement one item at a time, starting with Chat Tool selector toggles.
