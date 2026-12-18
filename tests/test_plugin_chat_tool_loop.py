@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from vramd.api.server import BetterVRAMdAPI
 from vramd.inference.base import InferenceCancelledError, InferenceResult, InferenceToolCall
 from vramd.plugins.model_tool_catalog import ModelToolBinding, ModelToolCatalog
+from vramd.plugins.chat_continuations import ChatContinuationStore
 
 
 class _Catalog:
@@ -14,6 +15,12 @@ class _Catalog:
 def _api():
     api = object.__new__(BetterVRAMdAPI)
     api._queued_conversation_contexts_lock = RLock()
+    api._chat_continuations = ChatContinuationStore()
+    api._chat_continuation_bindings_lock = RLock()
+    api._chat_continuation_bindings = {}
+    api._bind_chat_continuation = BetterVRAMdAPI._bind_chat_continuation.__get__(
+        api, BetterVRAMdAPI
+    )
     return api
 
 
@@ -387,7 +394,7 @@ def test_paused_real_model_continuation_carries_awake_lease_ownership():
 
     assert status == "awaiting_approval"
     assert api._chat_continuations.snapshot["model_turn_lease"] is True
-    assert api._chat_continuation_bindings[("approval-123", "event-123")][1] == (
+    assert api._chat_continuation_bindings[("approval-123", "event-123")] == (
         "opaque-continuation-handle"
     )
 
