@@ -43,6 +43,18 @@ def manager():
     instance.lifecycle = Mock()
     instance.lifecycle.active_model = "example"
     instance.lifecycle.get_model_state.return_value = "awake"
+    # Model lifecycle cleanup is Worker-owned. Use an explicit awake Worker
+    # rather than Mock's truthy, auto-created is_asleep attribute.
+    worker = SimpleNamespace(
+        is_asleep=False,
+        is_running=False,
+        is_quarantined=False,
+        sleep_model=Mock(
+            side_effect=lambda: instance.lifecycle.sleep_model("example")
+        ),
+    )
+    instance.lifecycle.get_worker_for_model.return_value = worker
+    instance.lifecycle.backend.get_tool_capabilities.return_value = None
     instance.lifecycle.get_parallel_capacity.side_effect = (
         lambda _name: instance.config.worker_max_parallel_requests
     )
@@ -134,7 +146,9 @@ def test_retained_drain_model_is_slept_after_its_queued_work_is_cancelled(manage
     result = manager.execute_next()
 
     assert result is None
-    manager.scheduler.has_queued_for_model.assert_called_once_with("example")
+    manager.scheduler.should_sleep_model.assert_called_once_with(
+        "example", model_turn_leased=False
+    )
     manager.lifecycle.sleep_model.assert_called_once_with("example")
     with manager._inference_condition:
         assert manager._active_inference_count == 0
@@ -177,7 +191,7 @@ def test_last_request_keeps_model_awake_when_drain_policy_has_queued_work(manage
     completed = manager.execute_next()
 
     assert completed.status == RequestStatus.COMPLETED
-    manager.scheduler.has_queued_for_model.assert_called_once_with("example")
+    manager.scheduler.complete.assert_called_once()
     manager.lifecycle.sleep_model.assert_not_called()
     with manager._inference_condition:
         assert manager._active_inference_count == 0
@@ -205,7 +219,7 @@ def test_last_request_releases_model_for_fair_rotation_when_other_models_wait(ma
     completed = manager.execute_next()
 
     assert completed.status == RequestStatus.COMPLETED
-    manager.scheduler.has_queued_for_other_models.assert_called_once_with("example")
+    manager.scheduler.complete.assert_called_once()
     manager.lifecycle.sleep_model.assert_called_once_with("example")
     with manager._inference_condition:
         assert manager._active_inference_count == 0
@@ -537,7 +551,9 @@ def test_execute_request_prepares_then_generates_then_sleeps(manager):
         call.generate("hello", max_tokens=512, temperature=0.7, top_p=0.95, stop=None, timeout=None),
         call.sleep("example"),
     ]
-    manager.scheduler.complete.assert_called_once_with(7, result)
+    manager.scheduler.complete.assert_called_once_with(
+        7, result, model_turn_leased=False
+    )
     manager.scheduler.set_phase.assert_has_calls([
         call(7, "generating"),
         call(7, "cleaning_up"),
@@ -557,7 +573,9 @@ def test_phase_diagnostics_failure_does_not_interrupt_inference_or_cleanup(manag
     assert returned is completed
     manager.lifecycle.backend.generate.assert_called_once()
     manager.lifecycle.sleep_model.assert_called_once_with("example")
-    manager.scheduler.complete.assert_called_once_with(7, result)
+    manager.scheduler.complete.assert_called_once_with(
+        7, result, model_turn_leased=False
+    )
 
 
 
@@ -632,29 +650,31 @@ def test_recovered_sleep_failure_preserves_completed_inference(manager):
 
     assert returned is completed
     manager.scheduler.complete.assert_called_once_with(
-        7, manager.lifecycle.backend.generate.return_value
+        7,
+        manager.lifecycle.backend.generate.return_value,
+        model_turn_leased=False,
     )
     manager.scheduler.fail.assert_not_called()
 
 
-def test_cleanup_exception_fails_request_even_after_generation(manager):
+def test_worker_sleep_exception_unloads_worker_without_rewriting_completed_inference(manager):
     manager.lifecycle.backend.generate.return_value = object()
     manager.lifecycle.sleep_model.side_effect = RuntimeError(
         "sleep failed and worker cleanup failed"
     )
-    failed = object()
-    manager.scheduler.fail.return_value = failed
+    completed = SimpleNamespace(post_completion_action="sleep")
+    manager.scheduler.complete.return_value = completed
 
     returned = manager.execute_next()
 
-    assert returned is failed
-    manager.scheduler.complete.assert_not_called()
-    manager.scheduler.fail.assert_called_once_with(
-        7, "sleep failed and worker cleanup failed",
-        cleanup_error="sleep failed and worker cleanup failed",
-        failure_phase="cleaning_up",
-        result=manager.lifecycle.backend.generate.return_value,
+    assert returned is completed
+    manager.scheduler.complete.assert_called_once_with(
+        7,
+        manager.lifecycle.backend.generate.return_value,
+        model_turn_leased=False,
     )
+    manager.scheduler.fail.assert_not_called()
+    manager.lifecycle.unload_model.assert_called_once_with("example")
 
 
 
@@ -672,6 +692,7 @@ def test_consecutive_manager_requests_sleep_then_wake_retained_worker(manager):
     worker.config = SimpleNamespace(
         shutdown_timeout_seconds=0.1,
         force_termination=False,
+        gpu_offload="auto",
         context_size=2048,
         threads=4,
         worker_max_parallel_requests=1,
@@ -797,6 +818,7 @@ def test_load_model_delegates_to_lifecycle_without_inference(manager):
             force=False,
         ),
         call.load().get_chat_capabilities(),
+        call.load().get_tool_capabilities(),
     ]
     manager.lifecycle.backend.generate.assert_not_called()
 
@@ -1861,6 +1883,7 @@ def test_newly_discovered_unsupported_toggle_sleeps_healthy_worker(manager):
             "supports_reasoning_budget": False,
         }),
     ]
+    manager.lifecycle.backend.get_tool_capabilities.return_value = None
     manager.lifecycle.backend.get_chat_capabilities.return_value = {
         "supports_reasoning_channel": True,
         "supports_thinking_toggle": False,
