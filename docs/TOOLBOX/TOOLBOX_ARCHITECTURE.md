@@ -614,7 +614,7 @@ Windows enforcement remains future work. The agreed design direction is a native
 
 Implemented and focused-test/user-validated foundations include the Linux Bubblewrap/Landlock/seccomp launch path, registry-backed runtime resolution, the authenticated private credential channel, bounded JSON-RPC process connection, one-host-per-plugin runtime service, API lifecycle operations, and graceful-to-forced process cleanup. Real WSL acceptance verifies the integrated Linux sandbox denials and process-tree cleanup.
 
-The following remain explicit gaps rather than implied capabilities: real delegated-cgroup v2 memory/process enforcement on WSL; persistent global and per-plugin sandbox settings and complete UI; Windows sandbox and credential-channel enforcement; a CPU quota/percentage control; and broader platform acceptance. The historical intermittent plugin SIGKILL investigation was explicitly parked and must not be used to justify speculative limit changes. These gaps do not permit an unsandboxed fallback.
+The following remain explicit gaps rather than implied capabilities: real delegated-cgroup v2 memory/process enforcement on WSL; persistent global and per-plugin sandbox settings and complete UI; Windows sandbox and credential-channel enforcement; a CPU quota/percentage control; and broader platform acceptance. The historical intermittent plugin SIGKILL was resolved as a process-lifecycle ownership defect: Bubblewrap had been launched from a WebSocket-bound thread, and launch ownership was moved to the main application process. These gaps do not permit an unsandboxed fallback.
 
 This section describes plugin process isolation only. It does not move model inference, logical-turn ownership, Tool-call continuation, authorization, or Sleep/Wake into the plugin host; those boundaries remain as defined in Sections 3, 7, 8, and 11.
 
@@ -1225,7 +1225,7 @@ The following are deliberately deferred or outside the current milestone:
 - Capability-based matching across different Integration components beyond the exact component references in manifest v1.
 - General filesystem access beyond the initial workspace-restricted read-only Files capability.
 - VRAM-intensive Tool execution before application-owned resource coordination is implemented and accepted.
-- The historical plugin SIGKILL investigation recorded in Slice 47 remains parked and is not a P6 closeout blocker.
+- The historical plugin SIGKILL was resolved by moving Bubblewrap launch ownership to the main application process, independent of WebSocket lifetime. No SIGKILL investigation remains parked.
 
 These deferrals do not imply that the architecture has no future extension path; they mean the corresponding behavior must not be represented as currently delivered.
 
