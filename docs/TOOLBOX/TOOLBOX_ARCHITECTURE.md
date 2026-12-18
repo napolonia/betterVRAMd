@@ -132,7 +132,79 @@ These definitions establish the domain vocabulary. Package schemas, component ma
 
 ## 3. System boundaries and ownership
 
-> [Placeholder: application, Toolbox, plugin runtime, Manager, Scheduler, Worker, API, WebUI, CLI, external services, and persistence.]
+The architecture separates package and component management, model inference, request orchestration, execution, transport, and presentation. These responsibilities cooperate through explicit contracts; none of the client, model, or plugin runtime boundaries may silently assume another layer's authority.
+
+### Application boundary
+
+The **betterVRAMd application** is the coordinating authority. It receives user requests, manages model Workers and scheduling, owns Toolbox configuration and package/component lifecycle, constructs trusted Tool catalogues, enforces availability and action policy, coordinates approvals, persists conversation and Tool activity, and exposes the supported API/client interfaces.
+
+Application ownership does not mean every responsibility belongs in one Manager or API module. The boundaries below are logical contracts and should remain distinct even if implementation modules are reorganized.
+
+### Toolbox and plugin runtime
+
+**Toolbox** is the application-owned subsystem for package discovery and lifecycle, component inventory and lifecycle, Integration instances, configuration and credential references, global availability, and trusted Tool execution dispatch.
+
+The **plugin runtime/host** is the controlled execution environment for plugin-provided code or processes. It starts, communicates with, monitors, and stops managed plugin components according to application policy. It is not the Toolbox itself and does not own application policy, model state, conversation state, or user approvals.
+
+The plugin runtime receives only the operation and bounded context authorized for that invocation. It returns a bounded result or a defined failure. It cannot alter the trusted catalogue, grant itself permissions, make global availability decisions, approve its own actions, or directly control model loading and Sleep/Wake. External services are reached through configured Integration boundaries and their credential/policy controls, not through an implicit grant of unrestricted application authority.
+
+### Manager
+
+The **Manager** is the application-facing entry point for work and explicit model-management coordination. It receives user messages from WebUI, CLI, or another supported interface, applies application-level coordination, and submits inference work to the Scheduler.
+
+The Manager does not own the iterative inference/Tool-call loop and does not independently decide when a Worker should Sleep after ordinary queued work. Explicit user-directed model Sleep/Wake, application shutdown coordination, and failure/recovery coordination remain Manager/application responsibilities; the model-owning Worker performs the actual model lifecycle operation.
+
+### Scheduler
+
+The **Scheduler** owns request queueing, admission/dispatch decisions, Worker selection, and sequencing of work for each Worker. It tracks logical-turn completion and determines whether more work remains for that Worker.
+
+After a complete logical turn, the Scheduler checks queued and active work. It dispatches subsequent work when work remains and requests Sleep only when the Worker is drained. A Tool call, Tool execution, or pending approval is an intermediate state within the same logical turn, not a reason to mark the turn complete or automatically Sleep the Worker.
+
+The Scheduler owns the automatic post-work Sleep decision. It does not execute the model lifecycle operation itself; the Worker does.
+
+### Model Worker
+
+The **Worker** is the process that owns a loaded model and its inference lifecycle. It owns the complete logical model turn: inference rounds, streaming, structured Tool-call handoff, waiting for approval outcomes, receiving Tool results or failures, and continuing inference until a final answer or another defined terminal state.
+
+The Worker requests Tool execution through the separate application-owned Toolbox boundary. It does not execute plugin code itself, authorize actions, or let model output bypass application validation and policy. The Worker reports logical-turn completion to the Scheduler and performs actual model Sleep/Wake operations when instructed by the Scheduler or coordinated application management.
+
+A Tool result, including a Tool-level failure or denial outcome, is returned to the Worker for the model to process. A Tool failure does not by itself mean the inference turn has failed.
+
+### Inference protocol adapter
+
+The **inference protocol layer** is the adapter boundary between a backend/model/template's native structured Tool-call format and betterVRAMd's common internal Tool-call representation. It handles protocol-specific formatting, extraction, correlation, and Tool-result continuation representation.
+
+The adapter does not own the trusted Tool catalogue, package/component lifecycle, authorization, approval, execution, or conversation policy. It must not infer executable calls from ordinary prose, fenced code, or JSON-looking assistant text. A backend/model/template combination without a verified supported protocol must fail clearly or run without Tool support.
+
+### API and transport boundary
+
+The **API/transport layer** carries user submissions, Worker streaming events, Tool activity, approval requests and decisions, and Tool outcomes between application services and clients. It provides correlation and delivery but does not become the owner of the logical model turn or implement a second Tool orchestration loop.
+
+For native Worker inference, the API transports the Worker-owned turn's Tool requests and outcomes through the application execution/approval path. It must preserve event and request identity so the Worker can resume the correct pending operation.
+
+### WebUI and CLI clients
+
+The **WebUI** and **CLI** are presentation and interaction clients. They submit user messages, expose per-chat Tool selection and supported configuration, display streaming output and durable Tool activity, and relay user approval or operation-control decisions.
+
+Clients do not define or replace trusted Tool schemas, parse model output into executable calls, resolve plugin identities, authorize actions, or dispatch plugin execution. Both clients use the same application-owned catalogue, orchestration, authorization, persistence, and invocation path. Differences in presentation or interaction capabilities do not create different security or execution semantics.
+
+Full CLI Tool approval/activity interaction parity remains open implementation scope; the shared application boundary is nevertheless the architectural requirement.
+
+### External services and persistence
+
+**External services** are systems reached through configured Integrations. They remain outside the application's trust boundary. Network access, credentials, endpoint selection, and returned data are mediated by the Integration and application policy; a service response is untrusted input and does not acquire application authority.
+
+**Persistence** is application-owned. It stores the authoritative package/registry and component configuration, Integration instance configuration and credential references, global and per-chat Tool settings, scoped authorization decisions, conversation state, and durable Tool lifecycle events as applicable. Secret material is handled by the dedicated credential mechanism rather than ordinary configuration or conversation records. Plugin processes and clients are not authoritative stores and cannot rewrite persisted policy or event history.
+
+### Ownership invariants
+
+- Toolbox and the plugin runtime are separate from the model Worker.
+- The Worker owns the full logical inference turn; a Tool round-trip does not transfer turn ownership to the API or client.
+- The Scheduler owns queue dispatch and automatic post-turn Sleep decisions; the Worker performs Sleep/Wake.
+- The application owns Tool catalogue construction, authorization, approval coordination, invocation policy, and durable event records.
+- The inference adapter owns protocol translation only; it neither authorizes nor executes.
+- WebUI and CLI share the same trusted application path and cannot elevate access through client-supplied definitions or state.
+- Plugins, external services, and model-generated Tool requests are untrusted with respect to application authority.
 
 ## 4. Package and manifest architecture
 
