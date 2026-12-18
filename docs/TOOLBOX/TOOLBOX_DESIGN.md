@@ -105,7 +105,44 @@ Manage presents the installed package inventory and its lifecycle. It does not e
 
 ## 4. Component-level presentation
 
-> [Placeholder: component types, readiness/status, dependencies, auto-start behavior, and expanded details.]
+### Where components appear
+
+Tools and Integrations are shown as components within their owning plugin package's **Advanced** disclosure on Manage. The disclosure is collapsed by default so the main package list remains compact. Components are not separate top-level package rows and do not receive duplicate package Start/Stop, Update, or Uninstall controls.
+
+Each component entry should identify:
+
+- Component name.
+- Component type: **Tool** or **Integration**.
+- Its short manifest-provided description.
+- Its current component-level state where the application has meaningful status to show.
+- Any component-specific preference supported by that component, including the independent Auto-start switch for Tool components.
+
+Keep the component's identity and state distinct from the containing package's runtime state. A package can be running while one of its components is unavailable because it is disabled, uninitialized, blocked by a dependency, or otherwise not ready.
+
+### State and readiness presentation
+
+The UI must not reduce component state to a single enabled/running indicator. Where relevant, distinguish:
+
+- **Globally enabled:** permitted for application use under Toolbox settings.
+- **Initialized / ready:** required initialization and operational checks have succeeded.
+- **Dependency-ready:** all declared component dependencies are currently satisfied.
+- **Available:** eligible for selection/use after global settings, runtime, readiness, dependencies, and policy are considered.
+- **Auto-start:** whether this Tool component is a candidate for package startup when the global Auto-start master is enabled.
+
+A running package process does not imply that every component is ready or available. Likewise, Auto-start does not mean globally enabled, and neither state means the Tool has been activated in a chat.
+
+When a component is unavailable because of a dependency, the interface should identify the affected component and, where available, the missing, disabled, or unready dependency. Do not mark unrelated components in the same package unavailable merely because one component is blocked. Dependency relationships are declared by packages and evaluated by the application; users do not manually construct the dependency graph in Manage.
+
+### Component relationships and controls
+
+- Components remain independently identifiable even though package runtime Start/Stop controls the complete package runtime.
+- Dependencies may connect Tool and Integration components in either direction. The UI should not imply that Integrations can only be dependencies of Tools.
+- A Tool component exposes its own Auto-start preference inside Advanced. Integration components do not receive a Tool Auto-start control.
+- The Tool Auto-start preference is independent of global Tool availability and chat activation.
+- Do not expose a component-level process Start/Stop control where the runtime contract is package-scoped.
+- Normal disable/shutdown of a component in active use is blocked. Any future Force Shutdown affordance must be an explicit, clearly distinguished interruption action; it is not the same as cancelling an individual Tool operation.
+
+Detailed lifecycle states, dependency resolution, and enforcement rules are defined in the Architecture document. The Manage UI should present those states accurately without exposing internal implementation details as user-facing controls.
 
 ## 5. Settings page
 
