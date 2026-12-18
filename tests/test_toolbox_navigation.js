@@ -165,7 +165,7 @@ test("chat renders request-scoped Tool activity independently of approval events
   assert.match(app, /component_id: activity\.name/);
   assert.match(app, /renderToolEventNode\(event/);
   assert.match(app, /channel === "tool_activity"/);
-  assert.match(app, /chat-tool-activity-output/);
+  assert.match(app, /chat-tool-event-json/);
 });
 
 test("chat Configure exposes chat-scoped remembered approval review and exact revocation", () => {
