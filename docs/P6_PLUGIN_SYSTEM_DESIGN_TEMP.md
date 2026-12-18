@@ -1772,17 +1772,19 @@ The live-model native Tool-call acceptance campaign is complete. The following i
 - Keep package runtime state/actions distinct from component auto-start preferences. Update and Uninstall remain package-level actions. Uninstall offers Keep data, Delete data, or Cancel.
 - The global Auto-start master switch and startup orchestration are separate follow-on items; this Manage slice only stores and displays each component's preference.
 
-**Item 2 revised implementation committed; targeted validation pending.**
-- Replaced the always-expanded component rows and compact per-component presentation with a simple package-level list matching `docs/simple-list.png`.
+**Item 2: implementation committed and user-verified in the browser.**
+- Replaced the always-expanded component rows and compact per-component presentation with a simple package-level list matching \`docs/simple-list.png\`.
 - Moved declared components into a collapsed **Advanced** section. Each Tool component retains its independent Auto-start switch.
 - Aligned Start/Stop, Update, and Uninstall with the package heading; Start/Stop controls the complete plugin runtime.
 - Preserved existing package installation, update, uninstall confirmation, configuration persistence, and runtime API behavior.
 
 ### 3. Toolbox → Settings: global settings and visual refresh
-- Give the Toolbox Settings page a visual refresh.
-- Show each installed Tool with its own collapsed-by-default settings section. These are global Tool settings, not per-chat overrides.
-- Add a global Auto-start master switch. Individual Tool Auto-start preferences are honored only when this master switch is enabled.
-- Preserve the separate existing global Tool availability setting. Availability, auto-start preference, and runtime state are three distinct concepts.
+**Status: implementation committed; focused validation pending.**
+- Redesigned the page around collapsed-by-default per-Tool settings sections, matching the existing palette and compact list treatment.
+- Added a persistent global Auto-start master switch, disabled by default, stored in the existing application-owned Tool availability SQLite database.
+- Added \`GET/POST /v1/plugins/settings\` for the master preference. The API accepts only a strict boolean.
+- Each Tool section exposes its existing global availability switch and its independent Auto-start preference. Per-component preferences remain in the host-managed plugin configuration under \`bettervramd_auto_start_tools\`.
+- Availability, per-Tool Auto-start preference, global Auto-start master, and runtime state remain separate. This slice stores settings only; application-start orchestration is the next item.
 
 ### 4. Application startup behavior
 - Implement the previously discussed but not yet implemented automatic Tool startup.
@@ -1795,4 +1797,4 @@ The live-model native Tool-call acceptance campaign is complete. The following i
 - Do not remove ordinary automated test doubles/mocks used by the regression suite. The cleanup target is the shipped/dedicated Mock-test fixture, not test infrastructure.
 
 ### Implementation order
-Work one item at a time. Item 1 (Chat Tool selector toggles) is complete. Proceed with item 2 (Toolbox → Manage) as its own slice. Do not combine the Settings redesign, startup implementation, or fixture cleanup into item 2.
+Work one item at a time. Item 1 (Chat Tool selector toggles) and item 2 (Toolbox → Manage) are complete. Item 3 (Toolbox → Settings) is implemented and awaiting focused validation. Proceed with item 4 (application startup orchestration) only after item 3 is validated. Keep Mock-test fixture cleanup separate.
