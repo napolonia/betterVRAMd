@@ -237,7 +237,56 @@ The detailed lifecycle and recovery contracts belong to the Architecture documen
 
 ## 7. Install, update, and uninstall interactions
 
-> [Placeholder: local package selection, validation feedback, retention choices, confirmation, and errors.]
+### Install a local package
+
+The current package acquisition flow is local-file based. Manage provides an **Add / Install plugin** action that opens the user's file picker for a `.bvrplugin` package. Online catalogues and in-app package discovery/download are deferred and must not be implied by the current UI.
+
+The interaction should:
+
+1. Let the user choose a local `.bvrplugin` file.
+2. Present the selected package and begin the application-owned inspection/validation flow only after the user confirms installation.
+3. Show clear progress while the package is inspected, validated, materialized, and registered.
+4. Add the package to the Manage list only after installation and registry persistence both succeed.
+5. On failure, explain that installation did not complete and leave the source file and any prior valid installation untouched.
+
+The UI must use the existing application package pipeline. It must not unpack archives itself, execute package code during inspection, derive trusted identity from the filename, or provide a weaker alternate installation route.
+
+Validation feedback should distinguish at least an unsupported/invalid package, an already installed plugin identity, an unsafe or malformed archive, and a filesystem/registration failure. Keep low-level paths and diagnostics out of the primary message; expose safe actionable detail where available.
+
+### Update an installed package
+
+Update is a package-level action on the package row. It uses the same local package selection and validation rules as installation and must verify that the replacement package is the intended plugin identity.
+
+- Keep Update available whether the package is currently running or stopped.
+- During file selection/upload, prevent duplicate Update submissions for that package.
+- The application coordinates an orderly runtime stop under the package-mutation guard before replacing package files.
+- If the runtime cannot be confirmed stopped and reaped, reject the update and preserve the existing installed package.
+- Preserve the package's configuration and credentials across updates unless a separately designed migration explicitly requires user input.
+- Report success only after the replacement package is committed and registered. On failure, clearly distinguish a rejected update from a completed update with a cleanup warning.
+
+Do not expose component-level Update actions. Updating a package updates the package, not an individual Tool or Integration.
+
+### Uninstall and retained data
+
+Uninstall is a package-level action. Before committing removal, present three explicit choices:
+
+- **Keep data:** remove the installed package while retaining its associated configuration and credentials.
+- **Delete data:** remove the installed package and its associated configuration and credentials.
+- **Cancel:** leave the package and its data unchanged.
+
+The dialog must make clear that Keep data is the default retention-safe choice and that Delete data is destructive. Do not silently delete configuration or credentials as a side effect of removing the package.
+
+The application owns the uninstall transaction and runtime guard. The UI must report whether package removal succeeded, whether retained data remains, and whether post-commit cleanup is still pending. It must not imply that a failed cleanup restored an already committed package registration.
+
+### General interaction rules
+
+- Disable or guard duplicate submissions while the same package operation is in progress.
+- Preserve the package row and its last known truthful state while an operation is pending; do not optimistically report success.
+- Show a clear success or error notification when the operation reaches a terminal result.
+- Keep package operations separate from Tool availability, per-Tool Auto-start, and per-chat activation.
+- Broken/orphaned installations may be reported for diagnosis, but the UI must not silently adopt or delete them.
+
+The Architecture document owns the transactional, filesystem, registry, and process-safety contracts. This section specifies the user-facing flow and feedback.
 
 ## 8. Chat Tools and configuration experience
 
