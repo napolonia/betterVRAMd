@@ -670,27 +670,160 @@ Unsupported backend/model/template combinations remain unsupported until a match
 
 ## 11. Worker-owned model turn
 
-> [Placeholder: accepted ownership decision, turn lifecycle, inference rounds, Tool calls, approvals, results, continuation, and completion.]
+### Core ownership decision
+
+The model-owning Worker owns one complete logical model turn, from the first inference round through every structured Tool-call round-trip and follow-up inference, until it emits a terminal answer or the turn otherwise terminates. A Tool call, an approval wait, Tool execution, or a Tool-level failure is an intermediate state inside that turn, not completion.
+
+The ownership boundaries are:
+
+- **Manager** receives and prepares application requests, coordinates model admission and explicit model-management actions, and submits work to the Scheduler. It does not own the iterative inference/Tool loop.
+- **Scheduler** owns queued-request selection, dispatch policy, logical-turn completion handling, and the decision whether a Worker should continue or Sleep after work drains.
+- **Worker** owns the loaded model, inference rounds, streaming, structured Tool-call detection, Tool-result continuation, and actual model Sleep/Wake operations.
+- **Toolbox** is a separate application service that validates and executes authorized Tool invocations and returns correlated outcomes. It does not own inference or model-turn continuation.
+- **API and clients** transport events, approvals, and user-visible output. They do not independently parse model output into executable calls or orchestrate persistent model turns.
+
+This is the target architecture for persistent model-backed chat. The deterministic Demo-model functional-test path may retain its separate application-side simulated Tool loop; that exception is not the production real-model path.
 
 ### 11.1 Manager responsibilities
 
-> [Placeholder.]
+Manager is the application-facing coordination layer between clients, Scheduler, model lifecycle services, and the selected model Worker.
+
+Manager:
+
+- Receives user messages from WebUI, CLI, or another supported application interface and validates the application-level request.
+- Resolves the requested model and performs required admission, preparation, readiness, and Wake coordination before execution.
+- Submits user work to the Scheduler. It must not bypass Scheduler queue ownership by dispatching individual inference rounds itself.
+- Supplies the execution handoff for the Worker selected by Scheduler, preserving the request and logical-turn correlation.
+- Coordinates explicit user-directed Sleep and Wake operations and application-level failure cleanup or shutdown. Explicit management is distinct from automatic post-turn Sleep policy.
+- Relays application transport and Toolbox outcomes to the pending Worker turn through the defined Worker/application boundary.
+
+Manager does not run the persistent model's iterative Tool loop, decide that an intermediate inference round completes a request, or independently apply automatic Sleep policy while Scheduler still owns queued or active work. Lifecycle services may implement explicit management and recovery on Manager's behalf, but may not override Scheduler's normal queue policy.
 
 ### 11.2 Scheduler responsibilities
 
-> [Placeholder: queue ownership, admission, Sleep/Wake decisions, readiness, and request sequencing.]
+Scheduler owns the request queue and the decision about which model Worker receives each request.
+
+For a logical turn, Scheduler:
+
+1. Claims the next eligible request under the configured model-selection and queue policy.
+2. Resolves/selects the Worker that owns the target model and dispatches the request through the Manager execution handoff.
+3. Keeps the request active until it receives a valid terminal logical-turn completion, correlated to the expected request and turn.
+4. Does not treat an inference-round result containing Tool calls, an approval wait, or an executing Tool as terminal completion.
+5. After terminal completion, evaluates queued work, active sibling requests, and active model-turn leases for that Worker.
+6. Returns the appropriate next action: dispatch further eligible work, retain the Worker, or request Sleep when no queued or active work requires it.
+
+The completion contract must reject a purported terminal response that still contains unresolved assistant Tool calls. A Worker must not report completion while a Tool call is pending approval or execution.
+
+**Automatic Sleep policy belongs to Scheduler.** A same-model queued request, active sibling request, pending Tool continuation, approval wait, or active turn lease prevents normal post-work Sleep. If work remains, Scheduler dispatches according to its queue policy without an unnecessary Sleep/Wake cycle. If no work remains, Scheduler requests Sleep and the Worker performs it.
+
+Scheduler does not implement model Sleep/Wake mechanics. It issues the scheduling decision and relies on the selected Worker to perform the requested operation.
 
 ### 11.3 Worker responsibilities
 
-> [Placeholder: logical-turn execution, inference state, correlated events, and Worker/application protocol.]
+The Worker is the process that owns the loaded model (currently the native llama.cpp Worker). It owns the complete inference lifecycle for a dispatched logical turn.
+
+For each turn, the Worker:
+
+- Accepts one logical-turn dispatch and starts or resumes inference for that request.
+- Streams reasoning, answer content, progress, and structured Tool-call events through the Worker/application transport.
+- Detects only structured Tool calls recognized by the active, verified inference protocol. It does not treat ordinary assistant prose or JSON-looking content as executable Tool requests.
+- Emits complete, correlated Tool-call requests to the application boundary and waits for their outcomes without ending the turn or releasing the model's active state.
+- Receives each correlated Tool outcome, including success, denial, or Tool-level failure, and supplies it to the same model conversation using the active protocol adapter's continuation format.
+- Continues inference after the outcome and handles further Tool-call rounds in the same logical turn.
+- Emits the terminal assistant response and reports logical-turn completion only when the model turn has actually finished.
+
+A denial or Tool execution failure is a result for the model to interpret, not an instruction to retry or execute the denied/failed action. The Worker does not authorize actions, execute plugin code, grant permissions, or decide whether automatic post-work Sleep is appropriate.
+
+The Worker also owns the actual model/process Sleep and Wake mechanisms when instructed by the appropriate application owner. It must not move Scheduler's automatic Sleep policy into the Worker.
+
+#### Image-bearing turns
+
+The turn lifecycle is modality-neutral. A text-only message and an image-bearing message both enter the same Manager → Scheduler → Worker path. Image inference does not create a separate Worker, Tool loop, or Sleep policy.
+
+For an image-bearing turn, the original image-bearing message content remains part of the model conversation on the initial inference and any follow-up inference after Tool outcomes. The protocol adapter must preserve that multimodal content while adding the supported structured Tool definitions and correlated Tool-call/result continuation context. If the model emits a supported structured Tool call, it follows the same Toolbox, authorization, approval, execution, and result path as a text-originated call. Image content itself is not converted into a Tool request by the application.
 
 ### 11.4 Toolbox responsibilities during a model turn
 
-> [Placeholder: independent Tool execution service and Worker-facing boundary.]
+Toolbox remains a separate application service from the model-owning Worker. It receives the Worker-originated, correlated Tool request through the application/API boundary and applies the trusted invocation contract defined in Sections 7 and 8.
+
+For each request, the application-owned Toolbox path:
+
+- Resolves the call only against the request-owned trusted Tool catalogue and its declared action schema.
+- Rechecks current Tool availability, dependency readiness, authorization, resource scope, approval requirements, and applicable execution policy.
+- Records and updates the durable Tool activity using the established request, turn, call, and event correlation.
+- Presents or awaits the required user approval through the application-facing transport. An approval wait does not complete the Worker turn.
+- Executes only an authorized and approved action, or returns a denial outcome without executing it.
+- Returns a bounded, correlated success or failure outcome to the pending Worker turn.
+
+Toolbox does not call model inference, append a separate assistant answer, decide when the logical turn is complete, or control automatic model Sleep. Tool execution failure is returned as a Tool-level outcome so the model can continue where the turn remains viable. Application/Worker transport failure is handled as an application or turn failure, not disguised as a Tool result.
 
 ### 11.5 API and client transport
 
-> [Placeholder: event and approval transport without taking ownership of the logical turn.]
+The API is the transport boundary between clients, Manager/Scheduler/Worker, and Toolbox. It may coordinate the delivery of Worker events to clients and the dispatch of Worker-originated Tool requests to Toolbox, but this transport role does not make the API the owner of the logical model turn.
+
+The API and clients:
+
+- Submit user messages through the application path that reaches Manager and Scheduler.
+- Stream reasoning, answer deltas, progress, and Tool activity to the client without changing the Worker-owned turn lifecycle.
+- Present pending approval requests and Allow / Not Allow controls in the WebUI, then relay the user's decision to the exact pending operation and Worker turn.
+- Relay Toolbox success, denial, and failure outcomes to the pending Worker through the defined command/IPC boundary.
+- Preserve request, turn, model Tool-call, and durable Tool-event correlation across streaming and approval transitions.
+
+WebUI and CLI render events; neither parses model prose into Tool calls, supplies trusted Tool definitions, authorizes actions, executes plugin code, nor implements a second continuation loop. The WebUI streaming and approval path is implemented and accepted for the tested native Worker scenarios. CLI message submission and streaming use the same Manager/Worker lifecycle, but full CLI Tool activity and approval interaction parity remains open.
+
+The production persistent-chat path uses the Worker-owned turn. The remaining API-side iterative Tool loop is restricted to the deterministic Demo-model functional-test path; it is not the real-model inference path.
+
+### 11.6 End-to-end turn and transport flow
+
+The following flow is the modality-neutral architecture. A text-only or image-bearing user message enters the same path. For image-bearing requests, the original image content remains in the Worker/backend conversation on the initial and follow-up inference rounds; any structured Tool calls use the same Toolbox branch shown here.
+
+```mermaid
+flowchart TD
+    U["User: WebUI / CLI"] --> M["Manager<br/>Receive message and submit"]
+    M --> S["Scheduler<br/>Queue, select Worker, dispatch"]
+    S --> W["Model Worker<br/>Owns complete logical model turn"]
+    W --> I["Run inference and stream events"]
+    I --> D{"Model requested a Tool?"}
+    D -- "No" --> F["Stream final answer"]
+    D -- "Yes" --> T["Toolbox<br/>Separate Tool execution service"]
+    T --> A["Approval presented to user<br/>Allow / Not Allow"]
+    A --> X{"Allowed?"}
+    X -- "Allow" --> E["Execute Tool"]
+    X -- "Not Allow" --> R["Create denial result"]
+    E --> O["Return Tool result or Tool failure"]
+    R --> O
+    O --> C["Worker feeds outcome to same model turn"]
+    C --> I
+    F --> Z["Worker reports logical turn complete"]
+    Z --> Q{"Scheduler: more messages queued?"}
+    Q -- "Yes" --> N["Dispatch next message"]
+    N --> W
+    Q -- "No" --> SL["Scheduler requests Sleep"]
+    SL --> SP["Worker performs actual model Sleep"]
+```
+
+The inference → Tool request → approval/execution → outcome → inference loop remains within one logical Worker-owned turn. The API transports stream and approval events; it does not own or repeat that loop.
+
+### 11.7 Sleep/Wake ownership across turn states
+
+The ownership split remains explicit in every lifecycle situation:
+
+- **Normal drained work:** after a terminal logical-turn report, Scheduler checks queued and active work for the Worker. Only Scheduler decides whether automatic post-work Sleep is appropriate; Worker performs the actual Sleep.
+- **Intermediate Tool activity:** a Tool call, pending approval, Tool execution, or queued Tool continuation is not turn completion and must not trigger Sleep.
+- **Other work for the same Worker:** a queued request, active sibling request, or active model-turn lease prevents a normal post-work Sleep. A failure in one request must not Sleep a Worker still serving sibling work.
+- **Explicit model management:** Manager coordinates explicit WebUI/API Sleep and Wake requests; Worker performs the actual operation. These user-directed actions do not consult or replace Scheduler's automatic queue policy.
+- **Inference failure or unexpected stop:** failure handling first drains affected work and checks sibling activity. A healthy retained Worker may be put to Sleep only when safe; an unhealthy, quarantined, or unresponsive Worker must use the existing safe teardown/recovery path rather than report a false-success Sleep.
+- **Application exit:** when the existing Sleep-on-exit setting is enabled, orderly shutdown requests Sleep for each healthy retained model before Worker teardown. When disabled, existing configured shutdown behavior is preserved. No duplicate setting is introduced.
+
+Manager may coordinate explicit management, failure cleanup, and application shutdown. It must not independently override Scheduler's normal post-turn queue/Sleep decision.
+
+### Implementation and acceptance status
+
+The Worker-owned logical-turn path is implemented and accepted for the tested native llama.cpp models and scenarios. Native Worker turn execution, Tool-call detection and continuation, Scheduler-to-Worker dispatch, correlated Tool result/approval relay, Scheduler terminal completion and queue/Sleep decisions, and WebUI stream/approval transport were verified through the implementation slices and the revised Section E live campaign.
+
+The accepted live scenarios include ordinary text completion, Tool success, denial, Tool failure, repeated Tool use, multiple Tool calls in one turn, approval waits without premature Sleep, and queued same-model work. The tested Qwen3-VL repeated-call and multi-call reruns passed. This is not a universal model/template compatibility claim; Qwen Coder native Tool-call compatibility remains model-specific/open, as recorded in Section 10.
+
+CLI submission and streaming lifecycle are verified through Manager and the Worker-owned path. Full CLI Tool activity/approval interaction parity remains open. A single combined automated native Worker-to-Toolbox regression was recorded as optional follow-up; focused boundary tests and the real-model live acceptance campaign were completed. The deterministic Demo-model API Tool loop remains a test-only exception.
 
 ## 12. Sleep/Wake, model residency, and resource coordination
 
