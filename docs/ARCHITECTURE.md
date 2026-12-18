@@ -281,7 +281,7 @@ The browser UI is a client of the betterVRAMd application API and manager. Its a
 - A persistent left sidebar provides New chat, conversation-history navigation, and workspace destinations.
 - The top bar retains the product tagline **“Model Operations, without the guesswork.”** alongside compact API connection, application running, active-model/lifecycle, and queue indicators.
 - Chat is the default destination and owns the primary workspace area.
-- Selecting Models, Monitoring, Tools/Plugins, Library, or Settings temporarily replaces the main workspace content; the application shell and global status remain present.
+- Selecting Models, Monitoring, Toolbox, Library, or Settings temporarily replaces the main workspace content; the application shell and global status remain present.
 - The sidebar must adapt to narrow viewports through an accessible collapsed/drawer treatment.
 
 ### Navigation and feature boundaries
@@ -301,7 +301,7 @@ Conversation persistence and automated Library retrieval remain separate capabil
 ## 14. Composer controls, settings presentation, and model discovery
 
 - Thinking is a compact composer-level control, shown only when the selected model's capability metadata permits the per-request toggle.
-- Tools are presented in a composer menu, but the menu must reflect actual backend tool availability. Until permissioned model-to-tool execution is implemented, show an explicit unavailable/empty state rather than a working-looking toggle.
+- Tools are presented in a composer menu and must reflect actual backend availability and per-chat activation. The client presents selection and activity; trusted catalogue resolution, authorization, execution, and model-turn continuation remain application/Worker responsibilities. See the [Toolbox Design](TOOLBOX_DESIGN.md) and [P6 Architecture](P6_ARCHITECTURE.md).
 - Settings use vertically stacked rows with a setting name, concise explanatory copy, and its control. Existing runtime-only scope, request/worker locks, validation, and API boundaries remain authoritative.
 - The configured `model_directory` is the default source for GGUF discovery. The Models view can request a scan and show selectable main GGUF files; associated `mmproj` files are metadata/associations, not independent models.
 - Users may explicitly enter another directory and request a scan. The API validates the directory and returns only supported model-file metadata. Discovery never registers or loads a model by itself; the user explicitly selects a discovered file to register.
