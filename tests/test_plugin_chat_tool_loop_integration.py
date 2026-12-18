@@ -315,6 +315,16 @@ def mock_tool_chat(tmp_path):
         runtime.close()
 
 
+def _persist_user_turn(manager, conversation_id, context, messages) -> None:
+    """Mirror the durable user-message write performed by the chat API before queueing."""
+    manager.conversation_database.append_message(
+        conversation_id,
+        "user",
+        messages[0]["content"],
+        client_message_id=context["current_client_message_id"],
+    )
+
+
 def _remember_mock_action(api, conversation_id, action_id):
     context = ActionExecutionContext(
         "chat", conversation_id, True, True, "a" * 32
@@ -364,6 +374,7 @@ def test_fake_model_round_trip_uses_trusted_mock_tool_runtime(
         "current_client_message_id": "slice39-user-message",
         "client_message_ids": ["slice39-user-message"],
     }
+    _persist_user_turn(manager, conversation_id, context, messages)
 
     initial = api._run_queued_stream(
         model_name="deterministic-fake-model",
@@ -450,10 +461,11 @@ def test_first_turn_new_chat_tool_call_does_not_require_history_context_ids(
         "client_message_ids": [],
         "image_context_attachment_ids": None,
     }
+    messages = [{"role": "user", "content": "Use the mock Tool on my first message."}]
+    _persist_user_turn(manager, conversation_id, context, messages)
 
     catalog = api._build_chat_tool_catalog(conversation_id)
     assert len(catalog.definitions) == 2
-    messages = [{"role": "user", "content": "Use the mock Tool on my first message."}]
     state = {"request_id": None}
     initial = api._run_queued_stream(
         model_name="deterministic-fake-model",
@@ -517,6 +529,7 @@ def test_approval_pauses_then_resumes_the_same_fake_model_turn(mock_tool_chat):
         "current_client_message_id": "slice39-approval-message",
         "client_message_ids": ["slice39-approval-message"],
     }
+    _persist_user_turn(manager, conversation_id, context, messages)
 
     initial = api._run_queued_stream(
         model_name="deterministic-fake-model",
@@ -639,6 +652,7 @@ def test_denied_approval_cancels_event_and_discards_continuation(mock_tool_chat)
         "current_client_message_id": "slice39-denial-message",
         "client_message_ids": ["slice39-denial-message"],
     }
+    _persist_user_turn(manager, conversation_id, context, messages)
 
     initial = api._run_queued_stream(
         model_name="deterministic-fake-model",
@@ -703,6 +717,7 @@ def test_ordinary_chat_without_selected_tools_skips_tool_loop(mock_tool_chat):
         "current_client_message_id": "slice39-no-tools-message",
         "client_message_ids": ["slice39-no-tools-message"],
     }
+    _persist_user_turn(manager, conversation_id, context, messages)
     state = {"request_id": None}
 
     initial = api._run_queued_stream(
@@ -766,6 +781,7 @@ def test_fake_model_multi_call_batch_preserves_order_and_result_correlation(
         "current_client_message_id": "slice39-multi-call-message",
         "client_message_ids": ["slice39-multi-call-message"],
     }
+    _persist_user_turn(manager, conversation_id, context, messages)
     state = {"request_id": None}
 
     initial = api._run_queued_stream(
@@ -857,6 +873,7 @@ def test_fake_model_multi_round_uses_fresh_runtime_dispatch_and_correlated_histo
         "current_client_message_id": "slice39-multi-round-message",
         "client_message_ids": ["slice39-multi-round-message"],
     }
+    _persist_user_turn(manager, conversation_id, context, messages)
     state = {"request_id": None}
 
     initial = api._run_queued_stream(
@@ -945,6 +962,7 @@ def test_demo_model_uses_the_shared_tool_runtime_without_a_gpu_model(mock_tool_c
         "current_client_message_id": "demo-tool-user-message",
         "client_message_ids": [],
     }
+    _persist_user_turn(manager, conversation_id, context, messages)
     state = {"request_id": None}
 
     initial = api._run_queued_stream(
