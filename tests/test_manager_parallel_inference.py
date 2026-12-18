@@ -225,6 +225,7 @@ def test_native_turn_dispatch_uses_worker_replaced_during_model_preparation():
                 "max_tokens": request.max_tokens,
                 "temperature": request.temperature,
                 "top_p": request.top_p,
+                "reasoning_budget_tokens": request.reasoning_budget_tokens,
             },
         },
     )]
@@ -913,7 +914,8 @@ def test_scheduler_selected_worker_receives_native_model_turn():
         "worker_start",
     ]
     assert received["selected_model"] == "alpha"
-    assert received["create"] is True
+    assert lifecycle.get_worker_for_model.call_args_list[0].kwargs["create"] is True
+    assert lifecycle.get_worker_for_model.call_args_list[-1].kwargs["create"] is False
     assert received["payload"]["turn_id"] == request.turn_id
     assert received["request_tag"] == request.request_id
     assert received["sleep_called"] is True
