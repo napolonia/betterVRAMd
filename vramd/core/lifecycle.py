@@ -1037,13 +1037,32 @@ class LifecycleController:
 
             selector = self.layer_selector
             original_estimator = selector.estimator
+            configured_context = getattr(self.config, "context_size", 2048)
+            configured_parallel = getattr(
+                self.config, "worker_max_parallel_requests", 1
+            )
+            estimator_context = getattr(original_estimator, "context_size", None)
+            estimator_parallel = getattr(
+                original_estimator, "parallel_requests", None
+            )
+            if (
+                isinstance(estimator_context, bool)
+                or not isinstance(estimator_context, int)
+                or estimator_context <= 0
+            ):
+                estimator_context = configured_context
+            if (
+                isinstance(estimator_parallel, bool)
+                or not isinstance(estimator_parallel, int)
+                or estimator_parallel <= 0
+            ):
+                estimator_parallel = configured_parallel
             effective_context_size = (
-                context_size if context_size is not None else original_estimator.context_size
+                context_size if context_size is not None else estimator_context
             )
             effective_parallel_requests = (
                 parallel_requests
-                if parallel_requests is not None
-                else original_estimator.parallel_requests
+                if parallel_requests is not None else estimator_parallel
             )
             effective_threads = (
                 threads if threads is not None
@@ -1907,6 +1926,11 @@ class LifecycleController:
                     and (retained_policy == gpu or gpu == "auto")
                     and retained_layers is not None
                     and not wake_failed
+                    and not (
+                        calibration_candidate is not None
+                        and admission_profile is not None
+                        and retained_layers != admission_profile["gpu_layers"]
+                    )
                 ):
                     # A retained sleeping Worker already passed resource
                     # admission when it was created. Re-running layer
