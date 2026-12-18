@@ -55,12 +55,30 @@
 - Keep Qwen Coder native Tool-call behavior as a model-specific compatibility observation unless new evidence demonstrates an application defect. The tested Qwen Instruct and Qwen3-VL paths passed their accepted scenarios.
 - A combined deterministic automated Worker IPC → Manager/Scheduler → API/Toolbox → Worker Tool-result → final-completion regression is optional follow-up coverage. Focused boundary tests and the accepted real-model campaign already exist; this is not a live-acceptance blocker.
 
-## 4. WebUI conversation editing regression
+## 4. WebUI conversation Edit, Backup, and Branch regression
 
-- Reproduce and fix the Edit-message submission failure reported during browser use: `Request failed: Check the submitted values and try again. Client message ID was already used for different content. Review the highlighted fields or request parameters.`
+Restore the complete, previously working conversation-edit workflow. The current regression is broader than the reported duplicate client-message ID error.
+
+### Required user flow
+
+1. Normal conversation proceeds as message → inference → output, repeated for subsequent messages.
+2. The user clicks **Edit** on any earlier user message. The UI presents a clear **Backup** or **Branch** choice.
+3. **Backup** rewrites the current conversation from the selected message:
+   - Preserve the displaced conversation tail, including every later user message, assistant output, and associated conversation data, as a recoverable backup.
+   - Replace the selected message with the edited content and run a fresh inference.
+   - The active conversation continues from that new inference. None of the displaced later messages or outputs remain in its active timeline.
+   - The backup must contain the complete displaced tail, not merely the selected prompt or a partial branch.
+4. **Branch** creates a separate chat from the selected point, applies the edited content there, and runs a fresh inference. The original conversation, including its entire later timeline, remains unchanged.
+
+### Investigation and acceptance
+
+- Reproduce both paths in the WebUI, including editing the first message after multiple subsequent user/assistant turns.
+- Trace the full UI → branch/backup creation → persisted message identity → inference submission → active timeline/history restoration flow. Do not assume the client-message ID error is the sole root cause.
+- Preserve strict idempotency: genuinely reusing a client message ID with different content must still be rejected. Fix identity/payload handling at the correct lifecycle boundary rather than weakening server validation.
+- Verify backup contents and restore behavior, active conversation truncation/replacement, and branch isolation. Include attachments and generation settings where applicable.
+- Add focused API, persistence, and browser-source regression tests for both paths, then verify both workflows end-to-end in the WebUI.
+- Reported browser error observed during this regression: `Request failed: Check the submitted values and try again. Client message ID was already used for different content. Review the highlighted fields or request parameters.`
 - Reported request ID: `0462aff9fe7240419140283ac26a0473`.
-- Trace the edit/branch submission and client-message idempotency flow. Preserve strict rejection when an ID is genuinely reused with different content; the fix must ensure the browser submits the intended persisted branch message/content identity rather than weakening server-side idempotency.
-- Add focused API and browser-source regression coverage, then verify Edit end-to-end in the WebUI.
 
 ## 5. Explicitly deferred scope
 
