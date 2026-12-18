@@ -30,7 +30,7 @@ The application-owned plugin subsystem lives in `vramd/plugins/`:
 - **Application lifecycle and scheduling:** `vramd/core/manager.py` owns application component lifecycle; `vramd/core/scheduler.py` owns queue dispatch and automatic Sleep decisions.
 - **Inference protocol:** `vramd/inference/tool_adapters.py` defines the structured Tool-call adapter contract; backend-specific inference remains under `vramd/inference/`.
 - **Worker ownership and handoff:** `vramd/worker/` contains Worker IPC, process/pool management, and live turn registry. In particular, `turn_registry.py` correlates approval/event identities with an already-running Worker turn. The Worker owns the logical inference turn; Toolbox execution remains separate.
-- **Conversation orchestration:** `vramd/plugins/chat_continuations.py` and the API/Worker boundary coordinate the application-side Tool-result continuation and approval relay. The API transports events and decisions; it does not replace Worker ownership of the native logical turn.
+- **Continuation support:** `vramd/plugins/chat_continuations.py` provides bounded, single-use, in-memory continuation snapshots for the retained deterministic Demo/test path. Persistent native chats use `vramd/worker/turn_registry.py` and the Worker-owned turn contract; the API transports events and approval decisions rather than owning that logical turn.
 
 ### WebUI
 
