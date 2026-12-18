@@ -85,7 +85,7 @@ test("New Chat can select Tools without a saved conversation", () => {
   assert.doesNotMatch(toggle, /throw new Error|return false/);
 });
 
-test("Toolbox Manage uses compact per-Tool auto-start controls and package-level runtime actions", () => {
+test("Toolbox Manage uses simple package rows with collapsible component auto-start controls", () => {
   for (const id of [
     "toolbox-plugin-refresh", "toolbox-plugin-status", "toolbox-runtime-status",
     "toolbox-plugin-install-form", "toolbox-plugin-package", "toolbox-plugin-list",
@@ -95,6 +95,8 @@ test("Toolbox Manage uses compact per-Tool auto-start controls and package-level
   assert.match(app, /\/v1\/plugins\/install/);
   assert.match(app, /\/package", \{method: "PUT"/);
   assert.match(app, /function renderToolboxManage/);
+  assert.match(app, /toolbox-plugin-advanced/);
+  assert.match(app, /toolboxElement\("summary", "", "Advanced"\)/);
   assert.match(app, /input\.dataset\.toolboxAutoStart = "true"/);
   assert.match(app, /bettervramd_auto_start_tools/);
   assert.match(app, /method: "PUT"/);
