@@ -107,6 +107,7 @@ test("Toolbox Manage uses simple package rows with collapsible component auto-st
   assert.match(app, /function setToolboxPluginRuntime/);
   assert.match(app, /runtime\.state === "running"/);
   assert.match(app, /function readPluginPackageBase64/);
+  assert.match(app, /updateButton\.disabled = transitioning \|\| runtime\.cleanup_pending/);
   assert.match(app, /if \(selectedToolboxView === "toolbox-manage"\) void refreshToolboxManage\(\)/);
   assert.match(app, /unregistered plugin folder/);
 });
