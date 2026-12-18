@@ -415,7 +415,86 @@ The broader Integration system is not yet complete. Actual built-in, direct HTTP
 
 ## 7. Tool definition and invocation contract
 
-> [Placeholder: trusted Tool catalogue, action schemas, arguments/results, invocation bounds, and error semantics.]
+This section defines the contract between a model-facing Tool catalogue, structured inference calls, and the application-owned invocation path. A Tool definition describes what the model may request; it is not an executable capability or an authorization grant. The application constructs and retains the trusted definitions for each request, validates every returned call, and dispatches only through the application-owned Toolbox boundary.
+
+### Tool and action definitions
+
+A Tool is a component that exposes one or more named actions. Each action is an independently identifiable operation with its own human-readable name and description, input contract, and declared permission requirements. The plugin manifest declares the Tool and its actions, but the manifest remains descriptive metadata:
+
+- Action identifiers and model-facing function names are stable references, not authority.
+- Declared permission identifiers describe requirements for application policy evaluation; they do not grant those permissions.
+- An action may declare an empty permission list when no action permission is required. Resource scope and execution policy remain independently enforced.
+- Actions within one Tool may have different effects and risk. The application must not treat Tool selection or global enablement as blanket authorization for every action.
+- The model-facing input schema describes the JSON object accepted for that action. It is used to validate arguments before dispatch; it does not replace policy checks or resource validation.
+- Tool and action descriptions should be concise and useful to the model. The application must not accept model-supplied definitions, schemas, permission declarations, or implementation references as replacements for installed, validated metadata.
+
+The package manifest is the source of declared Tool/action identity and descriptive metadata. Runtime availability, current policy, Integration selection, authorization, and execution are resolved by betterVRAMd at invocation time.
+
+### Trusted request-scoped catalogue
+
+For each inference request, application orchestration builds a private, request-scoped catalogue from the live application state. The catalogue contains only Tools that are:
+
+1. Installed and registered from a validated package.
+2. Globally enabled and operationally ready.
+3. Satisfied in their declared component dependencies.
+4. Eligible under current application policy.
+5. Explicitly selected for the conversation.
+
+The catalogue contains the model-facing Tool/action definitions and the trusted internal mapping from each exposed function name to its installed plugin, component, and action identity. That mapping is held by the application and is never supplied by the client or inferred from model arguments.
+
+The catalogue is tied to the originating inference request and its logical turn. A returned call must resolve against that exact catalogue snapshot. The application must not resolve a name against a newer or unrelated catalogue, accept a client-provided replacement, or allow a stale chat selection to preserve execution authority after a Tool becomes unavailable. Current availability and policy are checked again immediately before dispatch.
+
+Only the selected eligible definitions are sent to the model. A Tool not present in the request catalogue cannot be invoked in that request, even if the model knows its name or emits a syntactically valid call for it.
+
+### Structured model-call contract
+
+Tool use is accepted only through a supported backend/model/template structured Tool-call protocol. The inference adapter translates that native protocol into a backend-independent representation. The common representation distinguishes ordinary assistant text and reasoning from zero or more structured Tool calls. Each call contains:
+
+- A bounded call identifier used to correlate the request and its eventual outcome.
+- The opaque model-facing function name supplied by the trusted request catalogue.
+- A JSON-object argument value.
+
+The adapter owns native protocol parsing and the reverse formatting needed to return Tool-call history and results to the model. It does not own the catalogue, authorization, approval, or execution. The model's call is an untrusted request, not authority.
+
+Ordinary prose, JSON-looking assistant text, fenced code, or text heuristically resembling a function call is never executable. A backend/model/template combination without a verified structured-call adapter must fail clearly or operate without Tool support; betterVRAMd must not invent a prompt/parser fallback or silently interpret assistant text as a call. Supplying Tool definitions also does not require the model to invoke one: an ordinary assistant response remains a valid outcome.
+
+The application validates call identifiers, function names, argument shape, and the complete returned call batch against the exact request catalogue before dispatch. Unknown names, malformed calls, invalid arguments, duplicate/corrupt correlations, or calls outside the request's allowed set fail closed before side effects. Where a response contains multiple calls, validate the complete batch before starting any of them so a malformed later call cannot leave an unintended partial dispatch.
+
+### Invocation and execution boundary
+
+After structural and schema validation, each call is resolved to the trusted installed action and passed through the shared application-owned invocation path. The application, not the client, model, or plugin, is responsible for:
+
+- Rechecking current package/component availability and dependency readiness.
+- Resolving the action's declared requirements against application policy and the current conversation context.
+- Enforcing resource scope independently of action permissions.
+- Obtaining any required user approval under the scoped authorization model.
+- Selecting the configured Integration instance required by the component dependency.
+- Applying execution, concurrency, argument, result, and resource bounds.
+- Recording the durable Tool event lifecycle and correlating it with the originating call and logical turn.
+- Dispatching the action to the managed plugin runtime or appropriate built-in/direct/MCP-backed implementation.
+- Returning a defined outcome to the model-owning Worker.
+
+WebUI and CLI use this same invocation contract. Neither client parses model output, resolves plugin identities, authorizes actions, executes plugin code, nor implements a separate Tool loop. A user-directed request to use a Tool and a model-initiated request use the same trusted path and checks.
+
+The plugin runtime receives only the specific action invocation and bounded context authorized for it. It cannot change the catalogue, expand its permissions, approve its own request, select arbitrary credentials, or control model residency. A plugin returns a bounded result or a defined execution failure; the application remains responsible for validating and recording that response.
+
+### Arguments, results, and errors
+
+Arguments are JSON objects validated against the action's trusted input contract before any side effect. Missing required fields, wrong types, additional fields prohibited by the schema, invalid identifiers, or values outside declared constraints are rejected as invalid input. Validation must be deterministic and performed by the application boundary, not delegated solely to plugin code.
+
+A completed action returns a structured outcome correlated to the original call identifier. The outcome distinguishes successful completion from a Tool-level failure or denial and carries only the bounded result or safe error information intended for the model. Results are not executable instructions and cannot alter the trusted catalogue or policy. Secrets, credential material, and internal host details must not be copied into model context, conversation history, or ordinary logs.
+
+Errors must preserve the boundary that failed. At minimum, the application distinguishes malformed/unknown calls, invalid arguments, unavailable components or dependencies, authorization/approval outcomes, dispatch/runtime failures, execution-limit failures, and result/transport failures. A Tool-level failure is returned to the Worker as that call's outcome so the model can interpret it and decide what to do next; it does not automatically terminate the logical inference turn. Failures of the Worker/transport or loss of the logical turn are application-level failures and must not be misrepresented as a successful Tool result.
+
+No invocation is silently retried. A retained completed result is not re-executed during history restoration or application restart. Pending approval and in-progress operations follow the durable event and restart rules in Section 8.
+
+### Bounds and continuation
+
+Invocation is bounded by application-controlled limits covering, at minimum, call count and continuation rounds, argument and result sizes, execution duration, and concurrent work. Exact values and configuration surfaces are implementation policy, not plugin-controlled values. A plugin declaration or model argument cannot raise these limits. Cancellation and Force Quit are operation controls; they are distinct from stopping or force-shutting down a Tool/Integration component.
+
+A Tool result is correlated to its originating call identifier and returned through the inference adapter's native continuation format. The model-owning Worker appends the assistant Tool-call message and corresponding Tool result to the same logical turn, then continues inference. It may make further Tool calls before producing its final answer. An approval wait, active Tool execution, or intermediate inference round does not complete the logical turn and does not trigger automatic model Sleep.
+
+The Worker owns inference rounds and Tool-result continuation; the application/API transports Tool events and approval outcomes; Toolbox performs the separate authorized execution; and the Scheduler decides whether the Worker should Sleep only after the logical turn completes and queued/active work has drained. This is the Worker-owned flow defined in the architecture addendum and detailed in Section 11.
 
 ## 8. Authorization, approvals, and audit events
 
