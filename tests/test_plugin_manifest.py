@@ -59,6 +59,22 @@ def test_valid_tool_only_manifest():
     assert result["components"][0]["actions"][0]["permissions"] == ["network.search"]
 
 
+def test_tool_can_declare_a_settings_config_schema():
+    payload = manifest([tool()])
+    payload["components"][0]["config_schema"] = {
+        "type": "object",
+        "properties": {"enabled": {"type": "boolean", "default": True}},
+    }
+    result = validate_manifest(payload)
+    assert result["components"][0]["config_schema"]["properties"]["enabled"]["default"] is True
+
+
+def test_invalid_tool_settings_config_schema_is_rejected():
+    payload = manifest([tool()])
+    payload["components"][0]["config_schema"] = {"type": "not-a-json-schema-type"}
+    assert any(path.startswith("$.components[0].config_schema") for path in errors(payload))
+
+
 def test_valid_integration_only_manifest():
     result = validate_manifest(manifest([integration()]))
     assert result["components"][0]["integration_type"] == "http.api"
