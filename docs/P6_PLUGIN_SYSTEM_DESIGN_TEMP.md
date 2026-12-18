@@ -448,7 +448,8 @@ This is the working checklist for the major P6 tasks. Check items off when the w
 ### Toolbox and user experience
 - [x] Implement plugin discovery, package installation/update/removal, runtime status, and Start/Stop in Toolbox Manage (Slices 40–43).
 - [x] Implement global Tool availability and per-Tool configuration/Auto-start preferences in Settings (Slices 44, 100–101). Integration instance/connection configuration UI remains open.
-- [ ] Make component dependencies, readiness, and effective sandbox permissions fully understandable in Manage/Settings. Runtime readiness and dependency states exist; the requested simple-list row with collapsible Advanced component/plugin details still needs final implementation/browser validation.
+- [x] Implement the requested simple-list Manage rows with package-level Start/Stop and a collapsed Advanced component list, including independent per-Tool Auto-start preferences. The user confirmed the layout in the browser.
+- [ ] Make dependency readiness and effective sandbox permissions fully understandable in Manage/Settings. Runtime readiness/dependency states exist, but the complete explanation and persistent sandbox override controls remain open.
 - [x] Implement review and revocation of remembered chat-scoped approvals (Slice 48).
 - [ ] Complete user-facing handling for unavailable dependencies, failed operations, component force shutdown, and operation cancellation.
 
@@ -647,7 +648,7 @@ Agreed sandboxing and access configuration:
 - betterVRAMd must still enforce execution safeguards, such as time/resource limits, cancellation and force-quit handling, permission and scope checks, and safe handling of failed or interrupted execution. These safeguards protect the application; they do not take over the model's reasoning.
 - How are tool calls and results represented in chat and history?
 
-**Status:** The baseline Manage and Settings pages, chat Tool selector/Configure controls, live activity/approval cards, and remembered-approval review are implemented. The requested simple-list Manage row with collapsible Advanced component/plugin details, full readiness/effective-permission explanation, Integration/MCP configuration UI, and full CLI Tool interaction remain open.
+**Status:** The Toolbox Manage simple-list and Advanced component presentation is implemented and user-verified. Settings includes global Tool availability, Tool-declared settings, and Auto-start controls; the user confirmed the settings fields in the browser. Chat Tool selector/Configure, live activity/approval, and remembered-approval review are implemented. Integration/MCP configuration UI, complete readiness/effective-sandbox explanations, and full CLI Tool interaction remain open.
 
 ### 7. API, configuration, and persistence
 
