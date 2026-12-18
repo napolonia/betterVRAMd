@@ -1504,6 +1504,7 @@
       if (status) status.textContent = "No installed Tools are available to configure.";
       return;
     }
+    const renderedPluginSettings = new Set();
     const enabledCount = toolboxSettingsRows.filter((tool) => tool.global_enabled && tool.dependencies_ready).length;
     const autoStartCount = toolboxSettingsRows.filter((tool) =>
       Boolean(toolboxPluginPreferences[tool.plugin_id]?.[tool.component_id])
@@ -1548,7 +1549,9 @@
       } else {
         details.append(toolboxElement("p", "muted compact", "Global availability is separate from per-chat selection and runtime state."));
       }
-      const pluginSettings = toolboxSettingsSchemas[tool.plugin_id] || [];
+      const pluginSettings = renderedPluginSettings.has(tool.plugin_id)
+        ? [] : (toolboxSettingsSchemas[tool.plugin_id] || []);
+      renderedPluginSettings.add(tool.plugin_id);
       for (const integration of pluginSettings) {
         const schema = integration.config_schema || {};
         const properties = schema.properties && typeof schema.properties === "object" ? schema.properties : {};
