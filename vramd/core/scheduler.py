@@ -657,6 +657,28 @@ class InferenceScheduler:
                 for request in self._requests.values()
             )
 
+    def record_cleanup_error(
+        self,
+        request_id: int,
+        cleanup_error: str,
+    ) -> InferenceRequest:
+        """Attach a teardown failure discovered after request failure was recorded."""
+        if not isinstance(cleanup_error, str) or not cleanup_error.strip():
+            raise ValueError("Cleanup error must be a non-empty string.")
+        with self._lock:
+            request = self._get_request_unlocked(request_id)
+            if request.status != RequestStatus.FAILED:
+                raise RuntimeError("Cleanup errors can only be attached to failed requests.")
+            request.cleanup_error = cleanup_error
+            request.error = (
+                f"{request.error}; post-inference cleanup also failed: {cleanup_error}"
+            )
+            return replace(
+                request,
+                messages=copy.deepcopy(request.messages),
+                structured_messages=copy.deepcopy(request.structured_messages),
+            )
+
     def set_phase(self, request_id: int, phase: str) -> InferenceRequest:
         """Update the diagnostic phase of a running request."""
         allowed = {"preparing", "generating", "cleaning_up"}
