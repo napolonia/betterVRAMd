@@ -1005,7 +1005,81 @@ Still open are field-level per-chat configuration overlays, persistent sandbox d
 
 ## 14. Failure handling, interruption, cancellation, and shutdown
 
-> [Placeholder: isolation, readiness failures, approval interruption, cancellation, force termination, recovery, and application shutdown.]
+### 14.1 Failure isolation and readiness
+
+Failure is contained at the narrowest boundary that can report it accurately. A broken package, component, Integration, plugin process, action, or model turn must not silently disable unrelated ready components or prevent the main application from starting.
+
+Startup preflight and readiness are evaluated per component. The application discovers and validates installed packages, builds the component inventory, resolves dependencies, and checks required runtime/sandbox prerequisites. Installation, global enablement, initialization, process-running state, dependency readiness, and effective availability remain distinct states. A running plugin process does not by itself make a Tool available.
+
+A component with a missing, disabled, cyclic, or otherwise blocked dependency is unavailable, with the relevant blocker exposed to the user. Dependency readiness is not a substitute for process or Integration health. A failure in one plugin/component is recorded and isolated; unrelated eligible components continue through startup and remain usable.
+
+Runtime execution remains disabled unless explicitly enabled. Unsupported platforms, unavailable sandbox prerequisites, invalid launch context or policy, and any configured control that cannot be enforced fail closed. There is no unsandboxed fallback. A plugin is published as running only after sandbox launch, credential-channel authentication, and protocol initialization all succeed.
+
+Automatic plugin restart/retry is not performed. Unexpected process exit is observed and reported as exited/failed. If a failed process cannot be confirmed terminated and reaped, the runtime service blocks restart and package mutation for that plugin rather than assuming the process is gone.
+
+### 14.2 Tool failures versus model-turn failures
+
+A Tool action failure is a Tool outcome, not automatically an inference or application failure. A plugin-declared action failure, process exit, protocol failure, or invalid plugin result is converted into a bounded, sanitized failed Tool outcome where the Worker-owned turn can still accept it. The Worker receives the correlated failure result and may continue inference in the same logical turn.
+
+Unknown or malformed calls, invalid arguments, stale request/catalogue identity, unavailable dependencies, failed availability or authorization checks, and invalid approval decisions fail closed before dispatch or side effects. Complete Tool-call batches are validated before dispatch where batch semantics apply. Raw plugin tracebacks, untrusted error text, secret material, and internal paths are not returned to the model or user.
+
+The Worker owns the logical inference turn. An intermediate Tool call, approval wait, Tool execution, or Tool-result handoff is not turn completion. The Worker reports terminal completion only after a final assistant response or a terminal failure/interruption. The API transports events and approval decisions but does not take over continuation orchestration.
+
+### 14.3 Approval interruption and restart recovery
+
+An approval request is bound to the exact pending action, request, conversation, and Worker turn. Allow once or a remembered grant resumes only the matching pending invocation. Denial prevents that action from executing; the denial outcome may be returned to the same Worker turn so the model can continue. A stale, expired, duplicate, or mismatched decision is rejected.
+
+Pending approvals and allow-once tokens are bounded, expiring in-memory state. They do not survive application restart. Remembered approvals are stored separately and survive restart subject to exact action identity, scope, and permission-fingerprint validation. They do not authorize replay of a historical Tool event.
+
+On startup recovery, completed Tool events remain completed. Pending/awaiting-approval events and operations that were running are marked interrupted. No pending action is automatically approved, resumed, re-executed, or retried. A user must explicitly initiate a new operation. Durable conversation events remain historical activity for display and review, not executable instructions.
+
+### 14.4 Cancellation and Force Quit
+
+Cancellation and Force Quit are operation-level controls, distinct from stopping a component or shutting down a plugin package.
+
+The native Worker cancellation contract is tied to the originating IPC request ID. Cancelling the logical turn wakes pending Tool-result waits and terminates the turn's continuation path. Worker stop/shutdown also wakes pending waits. Cancellation must terminalize the Scheduler request and release its model-turn lease through the normal cleanup path; it must not leave the request running or cause a sibling request to be interrupted.
+
+The application must preserve a durable terminal/interrupted Tool activity state and correlation even when cancellation occurs during approval, Tool execution, resource acquisition, or model continuation. No operation is silently retried. Cancellation and Force Quit UI/operation controls are not yet implemented as a complete user-facing workflow; full cancellation/Force Quit semantics for plugin operations remain open. The existing plugin action invocation path does not introduce in-band cancellation. Its timeout behavior, where applicable, discards the connection and stops/escalates the plugin process so a late response cannot be mistaken for a subsequent call.
+
+Force Quit is intended as an explicit stronger operation-level termination path. Its exact user interaction, confirmation, cleanup guarantees, and resulting event states remain to be completed. It must not be conflated with component Force Shutdown, and must not claim that a process has stopped until termination and reaping are confirmed.
+
+### 14.5 Component and package shutdown
+
+Normal component disablement or package Stop must not interrupt an active dependent operation. The normal action is blocked while active-use leases exist. An explicit Force Shutdown may terminate dependent operations and then stop the component/package, but its exact UI wording, confirmation, and cleanup/error behavior remain open.
+
+Integration instances use active-use leases. Completed, failed, and cancelled operations release their leases. Instance removal is serialized against lease acquisition and is blocked while the instance is in use. Shared Integrations remain available while another enabled Tool depends on them.
+
+Plugin process shutdown is application-supervised and deterministic:
+
+1. Request protocol-level graceful shutdown.
+2. Wait for the process to exit and be reaped.
+3. If it does not exit, terminate it.
+4. If it still remains, force-kill it and reap the process tree.
+5. Close transport and credential-channel resources and clean up temporary sandbox/resource scopes.
+
+A successful protocol shutdown response alone does not prove process exit. Startup failure follows bounded terminate/kill cleanup. If the child cannot be reaped, report failure and retain a failed/blocked state; do not publish a clean stop or permit unsafe restart/package mutation. The Linux launcher uses process-tree cleanup and delegated cgroup `cgroup.kill` where available. Real WSL acceptance has verified Bubblewrap process-tree cleanup; real delegated cgroup v2 memory/process enforcement remains unverified.
+
+### 14.6 Model failure cleanup and Sleep/Wake
+
+For ordinary inference, native or non-native, Scheduler owns the post-completion queue decision. It considers queued work, active sibling requests, and model-turn leases. Tool calls, approval waits, Tool execution, and continuation retain the logical turn and prevent premature Sleep.
+
+After a failed or cancelled request, Scheduler terminalizes the request and coordinates cleanup only after sibling work has safely drained. If the retained Worker is healthy, running, and not quarantined, it may receive the actual Sleep operation. If the Worker is stopped, unhealthy, quarantined, backend-unready, health cannot be established, or Sleep fails, Manager uses the existing safe Lifecycle abort/teardown/recovery path. A failure in one request must not Sleep or tear down a Worker still serving sibling requests. No false-success Sleep is reported.
+
+Explicit WebUI/API Sleep and Wake are coordinated by Manager/Lifecycle and performed by the model-owning Worker; they do not ask Scheduler to make an automatic queue policy decision. The one-model-awake constraint and resource admission still apply.
+
+### 14.7 Application shutdown and restart
+
+Application shutdown first closes request admission and drains in-flight application requests. It then stops managed plugin hosts using graceful shutdown followed by terminate/kill escalation, closes their connections/resources, and prevents package mutation while a process may still be alive.
+
+For retained model Workers, the existing `sleep_before_unload` setting governs Sleep-on-exit. When enabled, orderly shutdown Sleeps every healthy awake retained Worker, including CPU-only models, before worker-pool teardown. Already-asleep, stopped, and quarantined Workers are not sent redundant Sleep commands. A Sleep failure prevents teardown from proceeding so shutdown can report the failure and be retried. When disabled, existing shutdown behavior is preserved. Ordinary unload semantics are unchanged.
+
+On the next startup, no in-flight Tool operation or pending approval is resumed. Durable Tool events are reconciled to interrupted/completed states as described above. Auto-start failures are logged and isolated; one broken installation or failed plugin start must not prevent API startup or other eligible packages from starting. If the plugin runtime is disabled or unavailable, automatic startup is skipped without affecting application startup.
+
+### 14.8 Implemented behavior and remaining work
+
+Implemented and validated foundations include per-component dependency/readiness resolution; fail-closed sandbox capability and launch checks; transactional plugin startup; observed process exit and no automatic restart; graceful-to-forceful process shutdown; API shutdown cleanup; active-use leases; Worker-owned cancellation wake-up of pending Tool-result waits; correlated durable Tool events and restart interruption; Scheduler-coordinated failure cleanup after sibling drain; healthy-Worker Sleep versus unhealthy-Worker teardown; and Sleep-on-exit through the existing setting.
+
+Remaining work must remain explicit: complete user-facing operation Cancel and Force Quit behavior, component/package Force Shutdown UX and its dependent-operation cleanup contract, full CLI Tool approval/activity/cancellation parity, VRAM-intensive Tool resource coordination and its cancellation/recovery semantics, real delegated-cgroup v2 enforcement acceptance on WSL, Windows sandbox/process containment, and broader platform-native acceptance. These are not implied complete by the existing process Stop or Worker cancellation primitives.
 
 ## 15. Security and non-goals
 
