@@ -328,7 +328,7 @@ test("composer progress indicator follows the active conversation request lifecy
   assert.match(activity, /queued: "Queued for inference/);
   assert.match(activity, /preparing: "Preparing model/);
   assert.match(activity, /running: "Generating/);
-  assert.match(activity, /Awakening model/);
+  assert.match(activity, /waking_model: "Waking model/);
   assert.match(activity, /Loading model/);
   assert.match(activity, /activeForConversation/);
   assert.match(activity, /progress\.hidden = true/);
