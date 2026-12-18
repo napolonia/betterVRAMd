@@ -145,8 +145,8 @@ test("Toolbox Settings renders manifest-declared plugin settings with persisted 
   assert.match(app, /saveToolboxPluginSetting/);
   assert.match(app, /method: "PUT", body: JSON\.stringify\(next\)/);
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "examples/mock_test_tool/manifest.json"), "utf8"));
-  const settings = manifest.components.find((component) => component.id === "mock_settings");
-  assert.ok(settings, "Mock-test declares a settings integration");
+  const settings = manifest.components.find((component) => component.id === "test_tool");
+  assert.ok(settings?.config_schema, "Mock-test Tool declares its settings schema");
   assert.deepEqual(Object.keys(settings.config_schema.properties), ["show_fixture_note", "response_label", "response_style", "preview_items"]);
   assert.equal(settings.config_schema.properties.show_fixture_note.type, "boolean");
   assert.ok(settings.config_schema.properties.response_style.enum);
