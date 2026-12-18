@@ -5,7 +5,7 @@ betterVRAMd Tool pipeline.
 
 ## Capabilities
 
-- **Mock-test settings** declares harmless sample preferences (toggle, text, choice, and bounded number) so the Toolbox Settings UI can be visually and functionally tested. These settings do not affect plugin execution.
+- **Test Tool settings** declares harmless sample preferences (toggle, text, choice, and bounded number) so the Toolbox Settings UI can be visually and functionally tested. These settings do not affect plugin execution.
 
 - **Echo test input** returns a supplied message and optional label.
 - **Return a controlled test failure** returns a predictable failure outcome.
