@@ -1769,13 +1769,31 @@ class VRAMdManager:
                     )
                     self.lifecycle.sleep_active_model_for_switch(request.model_name)
                     budget = self.get_resource_budget()
+                    # A retained model owns its launch configuration. Chat
+                    # selection must not silently replace its per-model
+                    # Advanced settings with application-wide defaults.
+                    worker_getter = getattr(
+                        self.lifecycle, "get_worker_for_model", None
+                    )
+                    retained_worker = (
+                        worker_getter(request.model_name, create=False)
+                        if callable(worker_getter) else None
+                    )
+                    retained_config = (
+                        getattr(retained_worker, "config", None)
+                        if retained_worker is not None
+                        and getattr(retained_worker, "is_running", False)
+                        and not getattr(retained_worker, "is_quarantined", False)
+                        else None
+                    )
+                    runtime_config = retained_config or self.config
                     prepare_options = {
                         "name": request.model_name,
                         "budget": budget,
-                        "gpu": self.config.gpu_offload,
-                        "context_size": self.config.context_size,
-                        "parallel_requests": self.config.worker_max_parallel_requests,
-                        "threads": self.config.threads,
+                        "gpu": runtime_config.gpu_offload,
+                        "context_size": runtime_config.context_size,
+                        "parallel_requests": runtime_config.worker_max_parallel_requests,
+                        "threads": runtime_config.threads,
                         "force": request.force,
                     }
                     if on_progress is not None:
