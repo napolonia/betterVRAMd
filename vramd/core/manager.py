@@ -2440,6 +2440,8 @@ class VRAMdManager:
                     **failure_options,
                 )
                 cleanup_failed_worker_after_drain()
+                if safe_to_sleep_after_error:
+                    sleep_after_terminal_request()
                 return failed_request
             logger.info("Inference request %s completed", request.request_id)
             with self._submission_lock:
