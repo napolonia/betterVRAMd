@@ -55,10 +55,6 @@ def test_concurrent_claims_have_exactly_one_winner():
     assert len(store) == 0
 
 
-@pytest.mark.parametrize("snapshot", [
-    {"not_json": object()},
-    {"not_finite": float("nan")},
-])
 def test_capacity_is_bounded():
     store = ChatContinuationStore(max_entries=1)
     store.create("conversation-a", {"one": 1})
@@ -68,6 +64,10 @@ def test_capacity_is_bounded():
     assert error.value.code == "continuation_capacity"
 
 
+@pytest.mark.parametrize("snapshot", [
+    {"not_json": object()},
+    {"not_finite": float("nan")},
+])
 def test_snapshot_rejects_non_json_values(snapshot):
     store = ChatContinuationStore()
     with pytest.raises(ValueError):
