@@ -1403,7 +1403,7 @@ class VRAMdManager:
                             self.lifecycle, "_enforce_retained_worker_limit", None
                         )
                         if callable(enforce_retained_limit):
-                            enforce_retained_limit(model_name)
+                            enforce_retained_limit()
         finally:
             with self._inference_condition:
                 if (
