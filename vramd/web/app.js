@@ -1965,7 +1965,19 @@
         method: "POST",
         body: "{}",
       });
-      await setChatToolActive(pluginId, componentId, false);
+      if (activeConversationId) {
+        await api("/v1/plugins/tools/availability", {
+          method: "POST",
+          body: JSON.stringify({
+            plugin_id: pluginId,
+            component_id: componentId,
+            conversation_id: activeConversationId,
+            active: false,
+          }),
+        });
+      } else {
+        pendingNewChatToolOverrides.set(pluginId + "/" + componentId, false);
+      }
       await refreshChatToolSelector();
       notice(pluginName + " started globally. Enable the Tool in this chat when you're ready.");
     } catch (error) {
