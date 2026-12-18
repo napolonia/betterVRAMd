@@ -108,8 +108,7 @@
             "maximum": 10,
             "default": 3
           }
-        },
-        "additionalProperties": false
+        }
       }
     }
   ]
