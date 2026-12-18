@@ -1753,7 +1753,7 @@ The API queue worker now registers each native Worker turn before run_model_turn
 The live-model native Tool-call acceptance campaign is complete. The following items were identified during actual application use and are follow-up product/UI work, not missing acceptance coverage. Implement them one at a time, keeping this section as the scope checklist.
 
 ### 1. Chat Tool selector
-**Status: implementation committed, awaiting user validation.**
+**Status: implementation committed and targeted WebUI suite validated (69/69 passed).**
 - Replaced each checkbox with a compact on/off switch in both Chat → Tool button → Tool list and the chat configuration Tool summary.
 - Kept per-chat availability and persistence separate from global Tool availability and plugin runtime state.
 - A Tool is shown OFF while its plugin is not running. If the Tool is globally enabled and dependency-ready, switching it on opens the app's custom confirmation popup to start the plugin globally. Confirming starts the plugin but deliberately leaves the Tool OFF in the current chat; the user enables it with a second switch action. Cancel changes nothing.
@@ -1761,7 +1761,7 @@ The live-model native Tool-call acceptance campaign is complete. The following i
 - Chat Tool refresh now reads the plugin runtime snapshot as well as Tool availability. Regression coverage checks the custom confirmation, global start route, runtime-aware OFF state, and preserved per-chat update path.
 - Original commits: `4f23dcb` (renderer), `bd1f849` (switch styling), `beec9c4` (regression test). Follow-up implementation commit recorded below.
 - Follow-up commits: `99bf1fe` (runtime-aware switch and custom start confirmation), `fc8b0f5` (ensure the current chat's Tool permission remains OFF after starting the plugin).
-- User validation is pending. Do not start item 2 until this item is validated.
+- Automated targeted validation passed: `node --test tests/test_webui_chat_interactions.js` (69/69). User-facing runtime behavior can now be checked during normal use; proceed to item 2 only after user confirms the interaction behaves as intended.
 
 ### 2. Toolbox → Manage: installed Tool rows
 - Replace the current Tool list presentation with a compact, readable row/card per installed plugin, showing the plugin name and Tool description.
