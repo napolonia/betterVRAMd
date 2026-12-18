@@ -1814,6 +1814,14 @@ class VRAMdManager:
                     )
                     if current_worker is not None:
                         _selected_worker = current_worker
+                        readiness_check = getattr(
+                            current_worker, "is_ready_for_inference", None
+                        )
+                        if callable(readiness_check) and not readiness_check():
+                            raise RuntimeError(
+                                "The model Worker is not ready for inference; "
+                                "dispatch was blocked."
+                            )
 
                 safe_to_sleep_after_error = True
                 self._refresh_chat_capabilities(request.model_name, backend)
