@@ -1231,11 +1231,11 @@ These deferrals do not imply that the architecture has no future extension path;
 
 ### 16.7 Documentation reconciliation and closeout
 
-The permanent Toolbox Architecture, Design, and Implementation documents have now been reconciled section by section. The Worker-owned model-turn material from the architecture addendum is preserved in this document, the user-facing decisions from the master P6 design are consolidated in Toolbox Design, and repository behavior/test evidence is consolidated in Toolbox Implementation. The original temporary records remain audit sources until their unique evidence and cross-references have been checked for safe retirement.
+The permanent Toolbox Architecture, Design, and Implementation documents have been reconciled section by section. The Worker-owned model-turn material from the architecture addendum is preserved in this document, the user-facing decisions from the master P6 design are consolidated in Toolbox Design, and repository behavior/test evidence is consolidated in Toolbox Implementation.
 
-The temporary records must remain until every unique decision, acceptance result, and still-needed open-work detail has been transferred, and all references from the temporary master design and architecture addendum to numbered slices have been reconciled. Some slice records retain detail relevant to open Integration/sandbox work or the parked investigation. They must not be deleted merely because their implementation work is complete.
+The 97 superseded numbered slice records have been retired and their former references redirected to the permanent documents. Twelve slice records remain intentionally: Slices 13–23 preserve detailed Integration configuration/credential and sandbox contracts needed by open work, and Slice 47 preserves the explicitly parked SIGKILL investigation. The temporary master design, architecture addendum, and Section E records remain as audit sources; they are not numbered implementation slices and were not part of this retirement.
 
-P6 foundation implementation and the tested native Worker acceptance campaign are substantially complete. The broader first-milestone capability scope remains open as listed above. Documentation closeout is a separate task and is not complete until references are reconciled and temporary records can be safely retired.
+P6 foundation implementation and the tested native Worker acceptance campaign are substantially complete. The broader first-milestone capability scope remains open as listed above. Permanent documentation reconciliation and superseded-slice retirement are complete; the 12 retained records should be reconsidered only when their associated open work or parked investigation is resolved.
 
 ## 17. Related documents
 
