@@ -1917,6 +1917,25 @@ class LifecycleController:
                     # WAKE is the authoritative operation: it either restores
                     # the existing placement or fails, in which case the
                     # established recovery path may replace this Worker.
+                    # Recheck current resource availability against the
+                    # exact placement already resident in this retained Worker.
+                    # Never let automatic selection silently choose a different
+                    # layer count, and do not unload the sleeping Worker if the
+                    # current budget rejects this wake.
+                    retained_estimate = self.select_model_configuration(
+                        name,
+                        budget,
+                        gpu=gpu,
+                        context_size=effective_context_size,
+                        parallel_requests=effective_parallel_requests,
+                        threads=effective_threads,
+                        exact_gpu_layers=retained_layers,
+                    )
+                    if not retained_estimate.feasible:
+                        raise RuntimeError(
+                            "The retained worker placement is not feasible "
+                            "under the current resource budget."
+                        )
                     if (
                         admission_profile is not None
                         and retained_layers != admission_profile["gpu_layers"]
