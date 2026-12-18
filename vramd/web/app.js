@@ -1488,11 +1488,14 @@
 
   let toolboxSettingsRows = [];
   let toolboxSettingsSequence = 0;
+  let toolboxAutoStartEnabled = false;
 
   function renderToolboxSettings() {
     const list = byId("toolbox-global-tool-list");
     const status = byId("toolbox-settings-status");
+    const master = byId("toolbox-auto-start-enabled");
     if (!list) return;
+    if (master) master.checked = Boolean(toolboxAutoStartEnabled);
     list.replaceChildren();
     if (!toolboxSettingsRows.length) {
       addText(list, "p", "No installed Tools found. Install a plugin with Tool components in Manage.", "muted compact");
@@ -1500,32 +1503,50 @@
       return;
     }
     const enabledCount = toolboxSettingsRows.filter((tool) => tool.global_enabled && tool.dependencies_ready).length;
-    if (status) status.textContent = enabledCount + " of " + toolboxSettingsRows.length + " installed Tools are globally enabled and dependency-ready.";
+    const autoStartCount = toolboxSettingsRows.filter((tool) =>
+      Boolean(toolboxPluginPreferences[tool.plugin_id]?.[tool.component_id])
+    ).length;
+    if (status) status.textContent = enabledCount + " of " + toolboxSettingsRows.length
+      + " Tools are globally enabled and dependency-ready · " + autoStartCount + " marked for Auto-start"
+      + (toolboxAutoStartEnabled ? " · master switch on" : " · master switch off");
     for (const tool of toolboxSettingsRows) {
-      const card = toolboxElement("article", "toolbox-plugin-card");
-      const heading = toolboxElement("div", "toolbox-plugin-heading");
-      const title = toolboxElement("h4", "", tool.name || tool.component_id);
-      const identity = toolboxElement("p", "muted compact", (tool.plugin_name || tool.plugin_id) + " · " + tool.component_id);
-      heading.append(title, identity);
-      const controls = toolboxElement("div", "toolbox-plugin-actions");
-      const label = toolboxElement("label", "toolbox-global-toggle");
-      const input = document.createElement("input");
-      input.type = "checkbox";
-      input.checked = Boolean(tool.global_enabled);
-      input.disabled = !tool.dependencies_ready;
-      input.dataset.toolboxGlobalToolToggle = "true";
-      input.dataset.pluginId = tool.plugin_id;
-      input.dataset.componentId = tool.component_id;
-      const labelText = toolboxElement("span", "", tool.global_enabled ? "Globally enabled" : "Globally disabled");
-      label.append(input, labelText);
-      controls.append(label);
-      card.append(heading, controls);
+      const details = toolboxElement("details", "toolbox-settings-tool");
+      const summary = toolboxElement("summary", "toolbox-settings-tool-summary");
+      const identity = toolboxElement("span", "toolbox-settings-tool-identity");
+      identity.append(
+        toolboxElement("strong", "", tool.name || tool.component_id),
+        toolboxElement("small", "", (tool.plugin_name || tool.plugin_id) + " · " + tool.component_id)
+      );
+      const state = toolboxElement("span", "toolbox-settings-tool-state", tool.global_enabled ? "Available globally" : "Unavailable globally");
+      summary.append(identity, state);
+      details.append(summary);
+
+      const controls = toolboxElement("div", "toolbox-settings-tool-controls");
+      const availabilityLabel = toolboxElement("label", "toolbox-global-toggle");
+      const availability = document.createElement("input");
+      availability.type = "checkbox";
+      availability.checked = Boolean(tool.global_enabled);
+      availability.disabled = !tool.dependencies_ready;
+      availability.dataset.toolboxGlobalToolToggle = "true";
+      availability.dataset.pluginId = tool.plugin_id;
+      availability.dataset.componentId = tool.component_id;
+      availabilityLabel.append(availability, toolboxElement("span", "", "Global availability"));
+      const autoStartLabel = toolboxElement("label", "toolbox-global-toggle");
+      const autoStart = document.createElement("input");
+      autoStart.type = "checkbox";
+      autoStart.checked = Boolean(toolboxPluginPreferences[tool.plugin_id]?.[tool.component_id]);
+      autoStart.dataset.toolboxAutoStartSetting = "true";
+      autoStart.dataset.pluginId = tool.plugin_id;
+      autoStart.dataset.componentId = tool.component_id;
+      autoStartLabel.append(autoStart, toolboxElement("span", "", "Auto-start this Tool"));
+      controls.append(availabilityLabel, autoStartLabel);
+      details.append(controls);
       if (!tool.dependencies_ready) {
-        card.append(toolboxElement("p", "muted compact", "Unavailable: required dependencies are not ready. Resolve dependencies before enabling this Tool."));
+        details.append(toolboxElement("p", "muted compact", "Global availability is disabled because required dependencies are not ready. Resolve dependencies before enabling this Tool."));
       } else {
-        card.append(toolboxElement("p", "muted compact", "Global availability only. Each chat still chooses its own active Tools."));
+        details.append(toolboxElement("p", "muted compact", "Global availability is separate from per-chat selection and runtime state."));
       }
-      list.append(card);
+      list.append(details);
     }
   }
 
@@ -1533,18 +1554,50 @@
     const sequence = ++toolboxSettingsSequence;
     const status = byId("toolbox-settings-status");
     const refresh = byId("toolbox-settings-refresh");
-    if (status) status.textContent = "Loading global Tool availability…";
+    if (status) status.textContent = "Loading global Tool settings…";
     if (refresh) refresh.disabled = true;
     try {
-      const result = await api("/v1/plugins/tools");
+      const [settings, tools] = await Promise.all([
+        api("/v1/plugins/settings"),
+        api("/v1/plugins/tools"),
+      ]);
       if (sequence !== toolboxSettingsSequence) return;
-      toolboxSettingsRows = Array.isArray(result.data) ? result.data : [];
+      toolboxAutoStartEnabled = settings.data?.auto_start_enabled === true;
+      toolboxSettingsRows = Array.isArray(tools.data) ? tools.data : [];
+      const pluginIds = [...new Set(toolboxSettingsRows.map((tool) => tool.plugin_id).filter(Boolean))];
+      const preferenceRows = await Promise.all(pluginIds.map(async (pluginId) => {
+        try {
+          const config = await api("/v1/plugins/" + encodeURIComponent(pluginId) + "/config");
+          const preferences = config.data?.[toolboxAutoStartKey];
+          return [pluginId, preferences && typeof preferences === "object" && !Array.isArray(preferences) ? preferences : {}];
+        } catch {
+          return [pluginId, {}];
+        }
+      }));
+      if (sequence !== toolboxSettingsSequence) return;
+      toolboxPluginPreferences = {...toolboxPluginPreferences, ...Object.fromEntries(preferenceRows)};
       renderToolboxSettings();
     } catch (error) {
       if (sequence !== toolboxSettingsSequence) return;
       if (status) status.textContent = "Could not load global Tool settings: " + formatError(error);
     } finally {
       if (sequence === toolboxSettingsSequence && refresh) refresh.disabled = false;
+    }
+  }
+
+  async function setToolboxAutoStartMaster(enabled, input) {
+    if (input) input.disabled = true;
+    try {
+      const result = await api("/v1/plugins/settings", {
+        method: "POST",
+        body: JSON.stringify({auto_start_enabled: enabled}),
+      });
+      toolboxAutoStartEnabled = result.data?.auto_start_enabled === true;
+      renderToolboxSettings();
+    } catch (error) {
+      if (input) input.checked = !enabled;
+      notice("Could not update automatic Tool startup: " + formatError(error));
+      if (input) input.disabled = false;
     }
   }
 
@@ -1814,7 +1867,16 @@
   });
 
   byId("toolbox-settings-refresh")?.addEventListener("click", () => void refreshToolboxSettings());
+  byId("toolbox-auto-start-enabled")?.addEventListener("change", (event) => {
+    const input = event.currentTarget;
+    void setToolboxAutoStartMaster(input.checked, input);
+  });
   document.addEventListener("change", (event) => {
+    const input = event.target;
+    if (input instanceof HTMLInputElement && input.matches("[data-toolbox-auto-start-setting]")) {
+      void setToolboxToolAutoStart(input.dataset.pluginId, input.dataset.componentId, input.checked, input);
+      return;
+    }
     const input = event.target;
     if (!(input instanceof HTMLInputElement) || !input.matches("[data-toolbox-global-tool-toggle]")) return;
     void setToolboxGlobalTool(input.dataset.pluginId, input.dataset.componentId, input.checked, input);
