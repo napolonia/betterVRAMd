@@ -291,17 +291,17 @@ The browser UI is a client of the betterVRAMd application API and manager. Its a
 - **Models** owns registration, inspection/estimation, projector association, load/unload, and recovery controls.
 - **Monitoring** owns detailed resource telemetry, worker state, and scheduler/request diagnostics.
 - **Settings** owns application/inference configuration and API access.
-- **Library** is implemented for local file management and explicit bounded TXT/Markdown chat attachments; automatic retrieval/indexing is not implemented. **Toolbox** is an implemented workspace with Manage and Settings surfaces, package/component lifecycle controls, and chat Tool integration. Its subsystem architecture and product behavior are documented in [Toolbox Architecture](TOOLBOX_ARCHITECTURE.md), [Toolbox Design](TOOLBOX_DESIGN.md), and [Toolbox Implementation](TOOLBOX_IMPLEMENTATION.md).
+- **Library** is implemented for local file management and explicit bounded TXT/Markdown chat attachments; automatic retrieval/indexing is not implemented. **Toolbox** is an implemented workspace with Manage and Settings surfaces, package/component lifecycle controls, and chat Tool integration. Its subsystem architecture and product behavior are documented in [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md), [Toolbox Design](TOOLBOX/TOOLBOX_DESIGN.md), and [Toolbox Implementation](TOOLBOX/TOOLBOX_IMPLEMENTATION.md).
 
 The first shell implementation must preserve existing controls and DOM/request state while switching workspace destinations. The browser remains a client of the API and must not launch workers or bypass manager-owned lifecycle, scheduling, resource admission, or cancellation.
 
-Conversation persistence and automated Library retrieval remain separate capabilities. Permissioned Tool execution is implemented for the tested native Worker path; see [P6 Architecture](P6_ARCHITECTURE.md) and its [Worker-Owned Model Turn addendum](P6_ARCHITECTURE_ADDENDUM.md). Remaining P6 scope is tracked in [ROADMAP.md](ROADMAP.md#priority-6--toolbox-and-plugin-system).
+Conversation persistence and automated Library retrieval remain separate capabilities. Permissioned Tool execution is implemented for the tested native Worker path; see [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md) and its [Worker-Owned Model Turn addendum](TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn). Remaining P6 scope is tracked in [ROADMAP.md](ROADMAP.md#priority-6--toolbox-and-plugin-system).
 
 
 ## 14. Composer controls, settings presentation, and model discovery
 
 - Thinking is a compact composer-level control, shown only when the selected model's capability metadata permits the per-request toggle.
-- Tools are presented in a composer menu and must reflect actual backend availability and per-chat activation. The client presents selection and activity; trusted catalogue resolution, authorization, execution, and model-turn continuation remain application/Worker responsibilities. See the [Toolbox Design](TOOLBOX_DESIGN.md) and [P6 Architecture](P6_ARCHITECTURE.md).
+- Tools are presented in a composer menu and must reflect actual backend availability and per-chat activation. The client presents selection and activity; trusted catalogue resolution, authorization, execution, and model-turn continuation remain application/Worker responsibilities. See the [Toolbox Design](TOOLBOX/TOOLBOX_DESIGN.md) and [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md).
 - Settings use vertically stacked rows with a setting name, concise explanatory copy, and its control. Existing runtime-only scope, request/worker locks, validation, and API boundaries remain authoritative.
 - The configured `model_directory` is the default source for GGUF discovery. The Models view can request a scan and show selectable main GGUF files; associated `mmproj` files are metadata/associations, not independent models.
 - Users may explicitly enter another directory and request a scan. The API validates the directory and returns only supported model-file metadata. Discovery never registers or loads a model by itself; the user explicitly selects a discovered file to register.
