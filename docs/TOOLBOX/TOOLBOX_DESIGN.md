@@ -65,7 +65,7 @@ The existing application-wide **Settings → Advanced Configuration → Plugins*
 
 ### Package list presentation
 
-Manage uses a compact **simple-list** layout with one top-level row/card for each installed plugin package. The layout reference is [`docs/simple-list.png`](../simple-list.png). The image communicates the list structure only: retain the existing betterVRAMd color scheme, typography, and established controls rather than copying the illustration's temporary Paint styling.
+Manage uses a compact **simple-list** layout with one top-level row/card for each installed plugin package. The layout is a compact package list using the existing betterVRAMd color scheme, typography, and established controls.
 
 Each package row presents the information and package-level actions together:
 
@@ -350,7 +350,7 @@ WebUI presents Tool selection, configuration, activity, and approval decisions. 
 ### Visual consistency
 
 - Reuse the existing betterVRAMd color palette, typography, spacing, and established controls across Manage, Settings, and chat Tool surfaces.
-- Treat [`docs/simple-list.png`](../simple-list.png) as a reference for the Manage page's simple package-list structure only. Its temporary drawn styling is not the desired application palette or a replacement for the existing UI system.
+- Preserve the confirmed simple package-list structure and the existing betterVRAMd visual system; no external image reference is required.
 - Keep package rows compact and scannable. The Advanced component disclosure and individual Tool settings sections are collapsed by default so secondary detail does not overwhelm the primary page.
 - Use consistent labels and status treatments for the same concepts across pages. Do not use color alone to communicate enabled, running, unavailable, failed, or approval-required states.
 
