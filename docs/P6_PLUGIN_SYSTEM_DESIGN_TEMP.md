@@ -1770,6 +1770,14 @@ The live-model native Tool-call acceptance campaign is complete. The following i
 - Provide an Uninstall action that opens a popup presenting the supported uninstall choices.
 - Keep plugin-package/runtime level distinct from individual Tool-component settings: a plugin may declare multiple Tools, while auto-start preference belongs to each Tool and Start/Stop/Uninstall operate on the plugin runtime/package as appropriate.
 
+**Item 2 implementation committed; targeted validation pending.**
+- Reworked Manage into compact plugin cards with one row per declared Tool component, including the Tool description and an individual Auto-start switch.
+- Persisted per-Tool Auto-start preferences in the plugin's host-managed configuration under the reserved `bettervramd_auto_start_tools` key. Existing plugin configuration fields are preserved when preferences change.
+- Runtime state and Start/Stop are package-level and reflect the runtime service snapshot; Update and Uninstall remain package-level actions.
+- Replaced the two uninstall buttons with the app's custom choice popup: Keep data, Delete data, or Cancel.
+- Startup behavior and the global Auto-start master switch remain out of scope for this item.
+- Implementation commits: `b33ddc1` (Manage UI and behavior), `26e8a80` (styling), `5bf9b3f` (targeted regression assertions).
+
 ### 3. Toolbox → Settings: global settings and visual refresh
 - Give the Toolbox Settings page a visual refresh.
 - Show each installed Tool with its own collapsed-by-default settings section. These are global Tool settings, not per-chat overrides.
