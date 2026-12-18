@@ -1,6 +1,6 @@
 # Toolbox Design
 
-**Status:** Reconciled permanent Toolbox product and interaction design. Settled user-facing decisions and remaining experience work have been consolidated from the P6 master design, implementation slices, and user-validated UI decisions. All 109 numbered implementation slices have been reconciled and retired; this document is the maintained source of truth for Toolbox user experience and interaction design.
+**Status:** Product and interaction design for the Toolbox subsystem. This document records the agreed user experience, interaction behavior, and presentation contracts.
 
 This document owns the user-facing information architecture, interaction model, and visual behavior of Toolbox. System contracts and implementation details belong in the Toolbox Architecture and Implementation documents.
 
