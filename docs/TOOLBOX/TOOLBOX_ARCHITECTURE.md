@@ -620,7 +620,53 @@ This section describes plugin process isolation only. It does not move model inf
 
 ## 10. Model-facing Tool protocol
 
-> [Placeholder: structured Tool calls, catalogue delivery, parsing boundary, validation, dispatch, and continuation.]
+The inference protocol layer translates between a backend/model/template's supported structured Tool-call format and betterVRAMd's common inference contract. It is deliberately separate from installable plugins and from the application-owned orchestration described in Sections 7 and 8. An adapter may describe and translate a call; it cannot resolve plugin identities, authorize an action, request or grant approval, execute a plugin, persist conversation events, or own the logical model turn.
+
+### Backend-independent contract
+
+A protocol adapter is selected by verified backend and protocol capability, with the active template identity included where it affects the wire format. Model-family names and model filenames are not proof of compatibility and are not adapter-selection keys. Multiple model families may use the same adapter when their active backend/template combination exposes the same protocol; one model family may require different adapters for different templates or backends.
+
+The common inference contract separates assistant text/reasoning from structured Tool calls. Each normalized call contains a bounded call ID, an opaque model-facing function name, and bounded JSON-object arguments. The adapter also owns the reverse direction: it validates and encodes the assistant Tool-call message and its correlated Tool-result messages in the native format required for the next inference request. Both directions are required; an adapter that can extract calls but cannot faithfully encode continuation history is incomplete.
+
+The adapter registry is keyed by protocol-format identifier and accepts only complete, verified capability records. Capability identity includes the backend, protocol, and active template identity. Selection is deterministic and rejects incomplete or contradictory capability information. Model identity may be retained for diagnostics or compatibility hints, but it cannot independently enable Tool calling.
+
+### Capability gate and definition delivery
+
+Tool definitions are application-generated from the trusted request-scoped catalogue described in Section 7. The client cannot provide, replace, or extend definitions. The backend receives definitions only when the active backend/model/template combination has passed its explicit Tool-protocol capability gate. Merely enabling Jinja or exposing a generic chat-completions endpoint does not prove that the selected template can emit structured Tool calls.
+
+For the implemented llama.cpp path, the gate requires explicit positive evidence that the worker supports Tools and structured Tool calls, together with a non-empty active chat template. Missing, unknown, false, or contradictory capability metadata is treated as unsupported. The production capability record identifies the openai_chat_completions_v1 protocol and includes a SHA-256 identity of the active template text; adapter selection is performed through the protocol registry, not a model-family branch.
+
+When supported, the backend sends the catalogue definitions through the OpenAI-compatible chat-completions tools field with automatic tool choice. The same definitions are rendered through the backend's template-application path for token accounting and prompt diagnostics. This ensures the definitions used for generation and token accounting are consistent. A backend that cannot establish support must not receive Tool definitions. If Tools were explicitly required, the application may report a clear unsupported-capability error; otherwise the request can proceed as ordinary chat without Tools.
+
+### Structured response and streaming normalization
+
+Only structured fields returned by the selected backend protocol can become normalized Tool calls. Assistant prose, Markdown, fenced code, JSON-looking text, and model-generated descriptions are never parsed heuristically into executable requests. A response containing no structured Tool calls remains an ordinary assistant response, even if its text resembles a function call.
+
+For the production OpenAI Chat Completions adapter, only structured tool_calls records are normalized. Streaming argument fragments are assembled by the adapter using bounded fragment indices and payload sizes; the completed result must satisfy the same common call contract as a non-streaming response. Streaming and non-streaming paths must therefore produce equivalent structured calls. Incomplete fragments, malformed records, duplicate call IDs, invalid function names, oversized arguments, and protocol mismatches are rejected rather than repaired through text parsing.
+
+A structured call remains untrusted data after normalization. The application validates the complete returned batch and resolves each opaque function name only against the exact private catalogue snapshot supplied to that inference request. Unknown, stale, foreign, unsolicited, or client-injected identities cannot select a plugin or action. Authorization, availability, dependency readiness, resource scope, approval, event persistence, execution bounds, and dispatch remain application responsibilities.
+
+### Continuation history and Tool results
+
+After the application has handled a call through the trusted invocation path, the corresponding assistant Tool-call message and Tool-result message are supplied to the adapter for the next inference request. The adapter validates that the history is ordered and correlated: each result must correspond to a call in the preceding batch, with no missing, duplicate, unsolicited, or mismatched result IDs. Results are encoded in original call order using the selected protocol's required representation.
+
+The adapter does not decide whether a call was allowed or executed. It receives only the structured conversation/protocol messages produced by the trusted application flow. An execution failure or denial can be represented as a Tool outcome for the model to interpret; that does not make the adapter responsible for the approval decision or for retrying the action. The Worker-owned logical-turn lifecycle, including waits and repeated inference rounds, is defined in Section 11.
+
+Continuation protocol messages are transient inference context, not synthetic user messages. Their structured assistant-call and Tool-result fields must survive scheduler/request transport and backend normalization without being flattened into ordinary text or accidentally persisted as duplicate conversation messages. Durable Tool activity and conversation history remain governed by the application event model.
+
+### Multimodal and ordinary-chat compatibility
+
+The Tool protocol is an addition to the existing chat request, not a separate image-inference pipeline. When a request contains image content, the selected backend adapter must preserve the original multimodal message content while supplying verified Tool definitions and, on continuation, the correlated Tool-call/result protocol tail. The llama.cpp capability gate and protocol identity are applied consistently to text-only and image-bearing chat-completion paths. The adapter must not discard image content, turn image payloads into text heuristics, or create a second Tool-dispatch path for multimodal requests.
+
+A request with no selected Tools follows the existing ordinary-chat path. It does not need to discover Tool capabilities or add Tool definitions, and its messages remain unchanged by the Tool-protocol layer. This is a regression boundary: enabling the protocol must not change ordinary no-Tool text or image inference.
+
+### Implemented adapters and compatibility status
+
+The production registry currently contains the implemented OpenAI Chat Completions adapter for the verified openai_chat_completions_v1 protocol on the llama.cpp backend. The common adapter contract has deterministic fixtures for both OpenAI Chat Completions and an Anthropic-style tool_use format. The second fixture proves that a different protocol can map into the same common contract; it is not evidence that a production Anthropic backend adapter is shipped.
+
+The protocol contract and focused adapter/llama.cpp tests were user-validated, including capability-gate rejection, structured response normalization, bounded streaming-fragment assembly, continuation correlation, and ordinary no-Tool regression coverage. The native Worker-owned turn and end-to-end Tool flow have separately been accepted for the tested llama.cpp models and scenarios. This does not establish universal compatibility for every model or template. Qwen Coder native Tool-call compatibility remains model-specific/open; the tested Qwen3-VL repeated-call and multi-call scenarios passed.
+
+Unsupported backend/model/template combinations remain unsupported until a matching adapter and capability evidence are implemented and verified. There is no Qwen-only path, filename-based protocol guess, generic prompt/parser fallback, or execution of assistant prose.
 
 ## 11. Worker-owned model turn
 
