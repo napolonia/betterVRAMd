@@ -1990,9 +1990,11 @@ def test_multimodal_profile_headroom_is_applied_to_retained_wake_and_preserved(
         "additional_vram_headroom_mb": 128,
         "gpu_layers": 4,
     })
+    # Retained placement was admitted when this Worker was created.
+    # A new snapshot must not force a different placement or a reload.
     controller.select_model_configuration = Mock(return_value=SimpleNamespace(
-        feasible=True,
-        gpu_layers=4,
+        feasible=False,
+        gpu_layers=0,
     ))
     budget = ResourceBudget(
         total_vram_mb=4096,
@@ -2015,9 +2017,7 @@ def test_multimodal_profile_headroom_is_applied_to_retained_wake_and_preserved(
     )
 
     assert backend is controller.worker.backend
-    assert controller.select_model_configuration.call_args.kwargs[
-        "budget"
-    ].allocatable_vram_mb == 572
+    controller.select_model_configuration.assert_not_called()
     assert budget.allocatable_vram_mb == 700
     assert controller._model_multimodal_admission["example"] == {
         "profile_id": "vision-v1",
