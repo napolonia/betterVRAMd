@@ -1,6 +1,6 @@
 # Toolbox Design
 
-**Status:** Structure created. Product and interaction decisions will be migrated and reviewed section by section.
+**Status:** Reconciled permanent Toolbox product and interaction design. Settled user-facing decisions and remaining experience work have been consolidated from the P6 master design, implementation slices, and user-validated UI decisions. The temporary source records remain in place until the Implementation document and all cross-document references are reconciled.
 
 This document owns the user-facing information architecture, interaction model, and visual behavior of Toolbox. System contracts and implementation details belong in the Toolbox Architecture and Implementation documents.
 
@@ -416,4 +416,5 @@ The Architecture document owns system-level contracts and security boundaries. T
 
 - [Toolbox Architecture](TOOLBOX_ARCHITECTURE.md)
 - [Toolbox Implementation](TOOLBOX_IMPLEMENTATION.md)
-- [Toolbox Architecture](TOOLBOX_ARCHITECTURE.md)
+- [Main application architecture](../ARCHITECTURE.md)
+- [Roadmap](../ROADMAP.md)
