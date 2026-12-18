@@ -46,8 +46,6 @@ Acceptance evidence:
 4. Existing regression coverage exercises empty and whitespace-only answers, partial failed/cancelled output, interruption restoration, context-overflow errors, context trimming, attachment preservation/exclusion, retry/follow-up, and persistent conversation rebuilding.
 5. The user confirms that real inference has already been tested. Its behaviour is model/template-dependent; no additional live inference or GPU test is required to close this priority.
 
-The Mock Runtime verifies manager/API orchestration and safe capability handling. It does not claim to emulate llama.cpp's actual token sampler or prove every model template. The custom fork's capability reporting and request propagation remain the source of truth for whether a particular model can use the reasoning budget.
-
 Detailed design, defaults, fork-specific notes, and validation boundaries are maintained in [CHAT_REASONING_BUDGET.md](CHAT_REASONING_BUDGET.md).
 
 P0 is closed. Do not reopen it without a reproducible regression or a newly identified model/template defect. Live measured-memory admission remains a separate P4 issue.
@@ -188,28 +186,6 @@ The Library stores and manages TXT, Markdown, and PDF files. Automated/parser ev
 3. If stronger protection against hostile PDFs is required, isolate parsing in a resource-limited subprocess before broadening exposure.
 4. Design indexing/search/retrieval separately from explicit attachment. Do not silently inject Library content into prompts.
 5. Preserve provenance, source identity, integrity metadata, and bounded context when retrieval is eventually introduced.
-
-## Completed development tooling — detachable Mock Runtime (2026-12-11)
-
-**Status: COMPLETE.** The disposable multi-model Mock Runtime was implemented, automatically tested, and manually accepted. This is supporting development/test infrastructure, not a new product runtime or a change to the active P0–P7 priority order.
-
-The harness lives under `tools/mock_runtime/` and launches the real manager, lifecycle, scheduler, API and WebUI with deterministic in-process workers and synthetic metadata/telemetry. It supports multiple mock models, retained sleeping workers, queue execution, cancellation, startup/wake/inference failures and recovery, constrained resource profiles, projector compatibility fixtures, and session-only `drain_active` / `fair` scheduler policies. Manual launch:
-
-```bash
-.venv/bin/python -m tools.mock_runtime --models 4
-```
-
-Optional `--scenario normal|constrained|failure|recovery`, `--scheduler-policy drain_active|fair`, and `--port` arguments configure only that disposable session. The launcher creates its own temporary model fixtures, registry, cache, logs, database, attachments, Library and runtime/config directories; serves the normal WebUI/API on loopback; and removes the temporary tree on shutdown. It does not launch llama.cpp, create worker processes, parse real GGUF weights, or allocate CUDA memory.
-
-**Acceptance evidence (2026-12-11):**
-- Focused Python suite: **66 passed in 9.16s**, covering the mock runtime, providers, real-manager/API integration, launcher, projector lifecycle and compatibility, scheduler policy ordering, dependency injection, worker pool and multi-model lifecycle.
-- WebUI JavaScript syntax check passed; focused chat/WebUI interaction suite: **34 passed, 0 failed**.
-- Manual WebUI checks were accepted for active-model selection, visible lifecycle transitions, streaming cancellation, multi-model queue sequences, and projector compatibility visibility in Registry, Manage and Set Projector. The user also confirmed the `fair` scheduler policy behaves correctly.
-- The existing Chat-only `Demo model (simulated, no loading)` selector remains independent and unchanged.
-
-**Detachment boundary:** production code retains only the generic `ManagerDependencies` construction seam and the general projector-candidate preview/metadata functionality used by the normal projector UI. The mock harness is not imported by the normal `vramd` runtime, and no mock-specific config option, persistent model record, mock API mode, or normal-UI mock control was added. Keep generic dependency-injection tests; the harness package and its dedicated `test_mock_runtime*` tests are removable development tooling. The mock runtime proves application orchestration against controlled substitutes only. It does not validate real CUDA allocation, driver behavior, physical VRAM telemetry, actual GGUF parsing, model quality, or real multimodal inference.
-
-The temporary plan was reconciled into this roadmap, [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md), and [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md), then retired. This closeout does not change the remaining P0–P7 priorities or their acceptance boundaries.
 
 ## Deferred / out of current scope
 
