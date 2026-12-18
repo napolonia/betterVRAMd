@@ -1808,6 +1808,30 @@ class LifecycleController:
                     )
 
             wake_failed = False
+            # An awake process is reusable only while its IPC backend remains
+            # responsive. A stale backend must go through the existing
+            # replacement path, whose WorkerProcess.start() performs a fresh
+            # readiness handshake before it can be returned to inference.
+            if worker is not None and worker.is_running and not worker.is_quarantined:
+                retained_backend = worker.backend
+                try:
+                    backend_ready = (
+                        retained_backend is not None
+                        and retained_backend.is_ready()
+                    )
+                except Exception:
+                    backend_ready = False
+                    logger.exception(
+                        "Could not verify retained Worker backend readiness for %s",
+                        name,
+                    )
+                if not backend_ready:
+                    wake_failed = True
+                    logger.warning(
+                        "Retained Worker for model %s is not ready; replacing it before inference",
+                        name,
+                    )
+
             # Resolve placement from this model's retained worker. Falling
             # back to the currently active model's layer count can misclassify
             # a sleeping GPU worker as CPU-only after switching from a
