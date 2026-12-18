@@ -4626,6 +4626,23 @@ def test_toolbox_auto_start_settings_api_reads_and_persists_master_switch(api_se
     assert "boolean" in error["error"]["message"]
 
 
+def test_tool_auto_start_is_registered_as_manager_owned_startup_component(monkeypatch):
+    manager = FakeManager()
+    manager.state = SimpleNamespace(value="stopped")
+    registered = {}
+    manager.register_component = lambda name, component: registered.update(
+        {name: component}
+    )
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    calls = []
+    api.start_auto_start_tools = lambda: calls.append("started")
+
+    assert set(registered) == {"tool_auto_start"}
+    registered["tool_auto_start"].start()
+    registered["tool_auto_start"].stop()
+    assert calls == ["started"]
+
+
 def test_application_startup_autostarts_each_eligible_plugin_once_and_continues_after_failure(api_server, monkeypatch):
     _manager, api, _base = api_server
     plugins = (
