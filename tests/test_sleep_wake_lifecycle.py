@@ -346,10 +346,7 @@ def test_auto_policy_wakes_retained_cpu_only_worker(controller):
 
     assert backend is controller.worker.backend
     controller.worker.wake_model.assert_called_once_with()
-    controller.select_model_configuration.assert_called_once_with(
-        "example", budget, gpu="auto", context_size=None,
-        parallel_requests=1, threads=None, exact_gpu_layers=0,
-    )
+    controller.select_model_configuration.assert_not_called()
     controller.shutdown.assert_not_called()
     controller._load_with_recovery.assert_not_called()
     assert controller._active_gpu_layers == 0
