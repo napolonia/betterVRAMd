@@ -1,6 +1,6 @@
 # P6 — Toolbox Design (Temporary)
 
-**Status:** Architecture baseline approved for sliced implementation; real model/backend Tool-protocol compatibility is a separate acceptance task.  
+**Status:** Architecture baseline approved. Implementation is reconciled through Slice 100; remaining work is listed explicitly in the post-acceptance backlog. Real model/backend Tool-protocol compatibility and the remaining product follow-ups are separate acceptance items.  
 **Branch:** `vmm-sleep-wake`  
 **Created:** 2026-12-14
 
@@ -12,7 +12,7 @@ Define and maintain the scope, architecture, security model, user experience, an
 
 ## Existing foundation
 
-The current application has a legacy Tools / Plugins UI placeholder that is being replaced by the agreed Toolbox workspace. The P6 plugin foundation includes manifest validation, safe `.bvrplugin` inspection, staged local package installation, installed-plugin registry/discovery, transactional install-and-register, quarantine-based uninstallation, isolated per-plugin configuration, secure credential references, Integration configuration schemas/migrations, and the Linux sandbox/runtime path. A real delegated-cgroup v2 enforcement run on WSL remains outstanding. Slices 26–29 add scoped action authorization, persistent global/chat Tool availability, durable Tool activity, and trusted dispatch. Slices 30–38 add structured model Tool-call transport, request-owned catalogues, scheduler delivery, and a verified model-family-independent inference adapter contract. Slice 39 connects those structured calls to the scheduler-backed application Tool loop and is user-validated: the deterministic fake-model + actual mock-runtime integration passed **7 tests in 20.39s**, with **10 manager/delivery regressions passing**. This proves application orchestration, not real-model/backend compatibility. Toolbox Manage and Settings are user-validated; the isolated Mock-test direct-action runner is implemented pending validation; mock-model route UI remains outstanding. Chat activity/approval presentation and the pause/resume lifecycle are implemented; focused automated and real-model acceptance are pending. VRAM-intensive Tools remain unsupported until an application-owned resource coordinator is implemented.
+The P6 plugin foundation includes manifest validation, safe `.bvrplugin` inspection, staged local package installation, installed-plugin registry/discovery, transactional install-and-register, quarantine-based uninstallation, isolated per-plugin configuration, secure credential references, Integration configuration schemas/migrations, and the Linux sandbox/runtime path. A real delegated-cgroup v2 enforcement run on WSL remains outstanding. Slices 26–29 add scoped action authorization, persistent global/chat Tool availability, durable Tool activity, and trusted dispatch. Slices 30–38 add structured model Tool-call transport, request-owned catalogues, scheduler delivery, and a verified model-family-independent inference adapter contract. Slice 39 connects those structured calls to the scheduler-backed application Tool loop and is user-validated: the deterministic fake-model + actual mock-runtime integration passed **7 tests in 20.39s**, with **10 manager/delivery regressions passing**. This proves application orchestration, not real-model/backend compatibility. The Toolbox Manage redesign is user-verified in the browser. The Settings redesign and global Auto-start preference are implemented; the focused validation recorded in the latest reconciliation passed (16/16 Node tests, 17/17 availability tests, and 1/1 focused API test); browser confirmation of the Settings appearance remains unrecorded. The isolated Mock-test direct-action runner and chat activity/approval pause-resume paths have automated coverage, while full real-model/backend acceptance remains a separate gate. VRAM-intensive Tools remain unsupported until an application-owned resource coordinator is implemented.
 
 P6 design must account for the existing foundation rather than assume a blank slate.
 
@@ -1779,22 +1779,25 @@ The live-model native Tool-call acceptance campaign is complete. The following i
 - Preserved existing package installation, update, uninstall confirmation, configuration persistence, and runtime API behavior.
 
 ### 3. Toolbox → Settings: global settings and visual refresh
-**Status: implementation committed; focused validation pending.**
+**Status: implementation committed; focused automated validation passed; browser appearance confirmation pending.**
 - Redesigned the page around collapsed-by-default per-Tool settings sections, matching the existing palette and compact list treatment.
 - Added a persistent global Auto-start master switch, disabled by default, stored in the existing application-owned Tool availability SQLite database.
 - Added `GET/POST /v1/plugins/settings` for the master preference. The API accepts only a strict boolean.
 - Each Tool section exposes its existing global availability switch and its independent Auto-start preference. Per-component preferences remain in the host-managed plugin configuration under `bettervramd_auto_start_tools`.
-- Availability, per-Tool Auto-start preference, global Auto-start master, and runtime state remain separate. This slice stores settings only; application-start orchestration is the next item.
+- Availability, per-Tool Auto-start preference, global Auto-start master, and runtime state remain separate. This slice stores settings only; it does not start or stop plugins.
+- Focused validation passed: `node --test tests/test_toolbox_navigation.js` (**16/16**), `tests/test_plugin_tool_availability.py` (**17 passed**), and `tests/test_api_server.py -k "toolbox_auto_start_settings_api"` (**1 passed, 206 deselected**). `node --check vramd/web/app.js` also completed without errors.
+- The user has confirmed the Manage redesign in the browser. Settings browser appearance/persistence confirmation is not yet recorded.
 
 ### 4. Application startup behavior
-- Implement the previously discussed but not yet implemented automatic Tool startup.
+**Status: not implemented; deliberately deferred.**
 - On application startup, start only Tools whose individual Auto-start preference is enabled and only when the global Auto-start master switch is enabled.
 - Startup failures for one Tool must not prevent the application or other eligible Tools from starting.
-- Manual Start/Stop remains available independently of auto-start preferences.
+- Manual package Start/Stop remains available independently of auto-start preferences.
 
 ### 5. Mock-test fixture cleanup
+**Status: not started; separate cleanup task.**
 - Remove the user-facing Mock-test Tool fixture and its dedicated UI/navigation and helper scripts, once references and dependencies have been checked.
 - Do not remove ordinary automated test doubles/mocks used by the regression suite. The cleanup target is the shipped/dedicated Mock-test fixture, not test infrastructure.
 
 ### Implementation order
-Work one item at a time. Item 1 (Chat Tool selector toggles) and item 2 (Toolbox → Manage) are complete. Item 3 (Toolbox → Settings) is implemented and awaiting focused validation. Proceed with item 4 (application startup orchestration) only after item 3 is validated. Keep Mock-test fixture cleanup separate.
+Work one item at a time. Item 1 (Chat Tool selector toggles) and item 2 (Toolbox → Manage) are complete and user-verified. Item 3 (Toolbox → Settings) is implemented and its focused automated validation has passed; record browser confirmation before treating the visual work as fully closed. Application startup orchestration and Mock-test fixture cleanup remain separate, not-yet-started backlog items.
