@@ -221,7 +221,7 @@ Tick each item only when the implementation and its focused verification are com
 - [x] Keep approval prompts and Allow / Not Allow controls in the WebUI application client.
 - [x] Relay WebUI approval decisions to the pending Worker/Toolbox operation without taking over inference orchestration. Full CLI Tool approval/activity interaction remains a separate open compatibility item.
 - [x] Remove or retire the API server's duplicate iterative model Tool-call loop once Worker ownership is active. Slice 78C routes persistent queued model chats through the Worker-owned turn and bypasses `_run_chat_tool_loop`; current call-site review confirms the remaining loop is used only by the deterministic Demo-model functional-test path, not by real-model inference. Slice 98 records this boundary. User validation passed: **3 Demo integration tests**, plus API server `compileall`.
-- [x] Preserve conversation history, event correlation, and visible Tool status across the complete turn. Slice 99 closes a live-display gap: native Worker Tool activity now emits `running` before Toolbox dispatch and updates the same activity ID with approval/terminal status. User validation passed: **3 native API Tool-call/approval tests, 8 conversation Tool-event tests, and 64 WebUI interaction tests**; `compileall` succeeded. The conversation Tool-event test was corrected to expect the current schema version **12**. See `docs/P6_IMPLEMENTATION_SLICE_99_TEMP.md`.
+- [x] Preserve conversation history, event correlation, and visible Tool status across the complete turn. Slice 99 closes a live-display gap: native Worker Tool activity now emits `running` before Toolbox dispatch and updates the same activity ID with approval/terminal status. User validation passed: **3 native API Tool-call/approval tests, 8 conversation Tool-event tests, and 64 WebUI interaction tests**; `compileall` succeeded. The conversation Tool-event test was corrected to expect the current schema version **12**. See `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 ### D. Restore Scheduler-owned queue and Sleep decisions
 
@@ -246,7 +246,7 @@ Inference failure cleanup no longer unconditionally aborts and unloads the model
 
 Manager checks the selected Worker and its backend health. A healthy, non-quarantined running Worker receives the actual Sleep operation directly. If the Worker is stopped, quarantined, backend-unready, health cannot be established, or Sleep itself fails, Manager uses the existing Lifecycle abort/teardown path. An earlier failing request does not Sleep or tear down a Worker while sibling requests remain active; the last sibling's terminal path performs cleanup. Calibration continues to use its separate existing cleanup path.
 
-Focused tests cover healthy failure Sleep, unhealthy Worker teardown, parallel sibling drain, Scheduler sibling/queue policy, and model-turn lease retention. User validation passed: 46 tests across `tests/test_manager_parallel_inference.py` and `tests/test_scheduler_parallel.py`; compileall completed without errors. See docs/P6_IMPLEMENTATION_SLICE_88_TEMP.md.
+Focused tests cover healthy failure Sleep, unhealthy Worker teardown, parallel sibling drain, Scheduler sibling/queue policy, and model-turn lease retention. User validation passed: 46 tests across `tests/test_manager_parallel_inference.py` and `tests/test_scheduler_parallel.py`; compileall completed without errors. See TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn.
 
 
 ### E. Focused verification and acceptance
@@ -277,12 +277,12 @@ Slice 78A's focused mock-model integration tests cover direct Tool execution, ap
 
 ## Slice 78B implementation note: persistent chat activation
 
-Persistent queued chat requests now select the native Worker-owned logical-turn path whether or not a request-scoped Tool catalog is present. Tool definitions remain optional inputs; they no longer determine turn ownership. The separate Demo functional-test path and prompt/completion requests remain unchanged. Slice details and focused validation are recorded in `docs/P6_IMPLEMENTATION_SLICE_78B_TEMP.md`.
+Persistent queued chat requests now select the native Worker-owned logical-turn path whether or not a request-scoped Tool catalog is present. Tool definitions remain optional inputs; they no longer determine turn ownership. The separate Demo functional-test path and prompt/completion requests remain unchanged. Slice details and focused validation are recorded in `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 
 ## Slice 78C implementation note: retire API continuation for persistent chats
 
-Persistent queued chats no longer enter the API server's legacy iterative model/Tool continuation loop after native Worker dispatch. The API remains the stream and Toolbox transport boundary: it relays Worker events, dispatches Toolbox requests, and returns outcomes to the pending Worker turn. The Demo functional-test path and non-queued compatibility path retain the legacy loop. See `docs/P6_IMPLEMENTATION_SLICE_78C_TEMP.md`.
+Persistent queued chats no longer enter the API server's legacy iterative model/Tool continuation loop after native Worker dispatch. The API remains the stream and Toolbox transport boundary: it relays Worker events, dispatches Toolbox requests, and returns outcomes to the pending Worker turn. The Demo functional-test path and non-queued compatibility path retain the legacy loop. See `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 
 ## Slice 79 implementation note: Scheduler-owned completion and Sleep decision
@@ -313,24 +313,24 @@ The Scheduler now exposes `dispatch_next()`: it claims the next request under it
 
 This establishes the Scheduler-owned request-selection/dispatch handoff and removes the API queue consumer's direct call to `Manager.execute_next()`. It does **not** yet complete Scheduler-to-Worker ownership: Manager still performs model preparation and resolves the model-owned Worker before invoking the Worker turn. The Scheduler also does not yet receive a direct Worker completion signal or own the post-completion dispatch/Sleep lifecycle. Those remain open in Section D.
 
-Focused coverage added for the Scheduler dispatch callback and Manager's pre-claimed execution path. User validation passed 29 Scheduler/Manager tests and 2 API queue-worker regression tests (31 total). The API compatibility fallback retains the legacy `execute_next()` callback signature. See `docs/P6_IMPLEMENTATION_SLICE_81_TEMP.md`.
+Focused coverage added for the Scheduler dispatch callback and Manager's pre-claimed execution path. User validation passed 29 Scheduler/Manager tests and 2 API queue-worker regression tests (31 total). The API compatibility fallback retains the legacy `execute_next()` callback signature. See `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 
 ## Slice 82 implementation note: Scheduler-selected Worker
 
-Scheduler dispatch can now resolve the Worker associated with the selected request's model and pass that Worker alongside the claimed request to the execution callback. Lifecycle exposes the model-owned Worker lookup, Manager supplies it to Scheduler, and native model-turn dispatch uses the selected Worker rather than performing its own lookup. If the callback declines the handoff or raises before terminalizing the request, Scheduler returns the claim to QUEUED. Manager still performs model preparation and Wake coordination; direct Worker completion notification and Scheduler-owned post-completion queue/Sleep orchestration remain unfinished. User validated the focused Scheduler and Manager suites: **32 passed**. See `docs/P6_IMPLEMENTATION_SLICE_82_TEMP.md`.
+Scheduler dispatch can now resolve the Worker associated with the selected request's model and pass that Worker alongside the claimed request to the execution callback. Lifecycle exposes the model-owned Worker lookup, Manager supplies it to Scheduler, and native model-turn dispatch uses the selected Worker rather than performing its own lookup. If the callback declines the handoff or raises before terminalizing the request, Scheduler returns the claim to QUEUED. Manager still performs model preparation and Wake coordination; direct Worker completion notification and Scheduler-owned post-completion queue/Sleep orchestration remain unfinished. User validated the focused Scheduler and Manager suites: **32 passed**. See `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 
 ## Slice 83 implementation note: explicit Worker logical-turn completion
 
 The Scheduler now requires a native model-turn completion report before accepting `complete()` for that request. The report is correlated against the scheduled request's turn ID and is accepted only when the Worker response has terminal status `completed` and contains a final assistant message. Manager forwards the terminal response returned by the selected model Worker to this Scheduler contract after validating the response. Intermediate states such as `waiting_for_tool`, mismatched turn IDs, and missing final assistant messages cannot satisfy the completion requirement. Non-native inference request completion remains unchanged.
 
-This is a first explicit completion handshake at the Worker response boundary. The Scheduler still does not autonomously drive the next dispatch or request Sleep after receiving the signal; Manager continues to perform request finalization and the current Sleep action. User validation passed: **34 tests passed** in the focused Scheduler and Manager suites. See `docs/P6_IMPLEMENTATION_SLICE_83_TEMP.md`.
+This is a first explicit completion handshake at the Worker response boundary. The Scheduler still does not autonomously drive the next dispatch or request Sleep after receiving the signal; Manager continues to perform request finalization and the current Sleep action. User validation passed: **34 tests passed** in the focused Scheduler and Manager suites. See `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 
 ## Slice 84 implementation note: Scheduler post-completion directive
 
-Scheduler completion now inspects queued work after marking a native logical turn complete and stores a `post_completion_action` on the completed request. The directive is `dispatch_next` when queued work can proceed while retaining the current Worker, `sleep_then_dispatch` when queue policy requires releasing the current model before selecting the next request, `sleep` when the queue is empty and no active lease/sibling requires retention, or `keep_awake` when an active sibling or lease still needs the Worker. Manager no longer independently calls `should_sleep_model()` for successful native-turn completion; it forwards the Scheduler's Sleep directive to the model Worker. The API queue consumer's existing loop asks Scheduler for the next request after each completed dispatch. Non-native and calibration cleanup paths retain their existing behavior. Focused validation is pending. See `docs/P6_IMPLEMENTATION_SLICE_84_TEMP.md`.
+Scheduler completion now inspects queued work after marking a native logical turn complete and stores a `post_completion_action` on the completed request. The directive is `dispatch_next` when queued work can proceed while retaining the current Worker, `sleep_then_dispatch` when queue policy requires releasing the current model before selecting the next request, `sleep` when the queue is empty and no active lease/sibling requires retention, or `keep_awake` when an active sibling or lease still needs the Worker. Manager no longer independently calls `should_sleep_model()` for successful native-turn completion; it forwards the Scheduler's Sleep directive to the model Worker. The API queue consumer's existing loop asks Scheduler for the next request after each completed dispatch. Non-native and calibration cleanup paths retain their existing behavior. Focused validation is pending. See `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 
 ## Slice 85 implementation note: Worker-owned Wake at turn dispatch
@@ -348,13 +348,13 @@ Successful non-native inference previously entered the lifecycle Sleep path befo
 
 The successful-request cleanup path now retains the active Worker until Scheduler.complete() records completion and inspects the queue for both native and non-native requests. Scheduler assigns the same sleep, keep_awake, dispatch_next, or sleep_then_dispatch directive to either request type. Manager forwards a Sleep directive directly to the selected model Worker; it no longer calls the Lifecycle Sleep wrapper for successful normal inference. Native turns still require the explicit terminal Worker completion handshake. Calibration, explicit management, application shutdown, and failure cleanup remain separate paths.
 
-Added Scheduler coverage for non-native empty-queue Sleep and queued same-model continuation, plus Manager coverage that confirms ordinary inference uses the Scheduler directive and Worker Sleep operation. User validation passed: **40 tests passed** across `tests/test_manager_parallel_inference.py` and `tests/test_scheduler_parallel.py`; `compileall` completed without errors. A follow-up also ensures KeyboardInterrupt and explicit cancellation terminalize in Scheduler before Manager forwards Sleep when no active/queued work or model-turn lease remains. The same 40-test focused suite passed after that fix. See docs/P6_IMPLEMENTATION_SLICE_87_TEMP.md.
+Added Scheduler coverage for non-native empty-queue Sleep and queued same-model continuation, plus Manager coverage that confirms ordinary inference uses the Scheduler directive and Worker Sleep operation. User validation passed: **40 tests passed** across `tests/test_manager_parallel_inference.py` and `tests/test_scheduler_parallel.py`; `compileall` completed without errors. A follow-up also ensures KeyboardInterrupt and explicit cancellation terminalize in Scheduler before Manager forwards Sleep when no active/queued work or model-turn lease remains. The same 40-test focused suite passed after that fix. See TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn.
 
 ## Slice 86 implementation note: Scheduler-directed Sleep executes at Worker
 
 For successful native logical turns, Manager forwards the Scheduler's `sleep` or `sleep_then_dispatch` directive to the selected model Worker by calling its `sleep_model()` operation directly. It does not route this native-turn Sleep through `LifecycleController.sleep_model()`. The Worker owns the actual CPU/GPU Sleep mechanism and its backend IPC; Manager does not select or construct the operation.
 
-LifecycleController's sleep wrapper remains available for existing non-native, calibration, explicit model-management, and recovery paths. Scheduler queue policy and its post-completion directives are unchanged. User validation passed: **14 tests** in `tests/test_manager_parallel_inference.py`. See `docs/P6_IMPLEMENTATION_SLICE_86_TEMP.md`.
+LifecycleController's sleep wrapper remains available for existing non-native, calibration, explicit model-management, and recovery paths. Scheduler queue policy and its post-completion directives are unchanged. User validation passed: **14 tests** in `tests/test_manager_parallel_inference.py`. See `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 
 ## Slice 89 implementation note: explicit WebUI/API Sleep and Wake ownership
@@ -366,32 +366,32 @@ Verified the explicit model-management path separately from automatic inference 
 - These explicit actions do not ask Scheduler to choose whether Sleep or Wake should occur. Scheduler policy remains responsible only for automatic inference queue/completion decisions.
 - No ownership rewrite was needed: Lifecycle remains Manager's implementation service for explicit management and admission/recovery, while WorkerProcess owns the actual Sleep/Wake operation.
 
-Focused Manager tests assert the explicit Sleep and Wake paths and verify they do not consult Scheduler policy. Existing API tests cover the HTTP entry points; existing Lifecycle/Worker tests cover retained Worker Sleep/Wake and recovery. User validation pending. See docs/P6_IMPLEMENTATION_SLICE_89_TEMP.md.
+Focused Manager tests assert the explicit Sleep and Wake paths and verify they do not consult Scheduler policy. Existing API tests cover the HTTP entry points; existing Lifecycle/Worker tests cover retained Worker Sleep/Wake and recovery. User validation pending. See TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn.
 
 
 ## Slice 90 implementation note: Sleep retained Workers on orderly exit
 
-Lifecycle shutdown now uses the existing `sleep_before_unload` setting to Sleep every healthy, awake retained Worker before pool teardown, including CPU-only models. Already-asleep, stopped, and quarantined Workers are not sent Sleep; existing teardown handles them. A Sleep failure prevents teardown from proceeding, preserving retryable shutdown. When the setting is disabled, no shutdown Sleep is issued. Ordinary unload behavior is unchanged. Focused validation pending; see `docs/P6_IMPLEMENTATION_SLICE_90_TEMP.md`.
+Lifecycle shutdown now uses the existing `sleep_before_unload` setting to Sleep every healthy, awake retained Worker before pool teardown, including CPU-only models. Already-asleep, stopped, and quarantined Workers are not sent Sleep; existing teardown handles them. A Sleep failure prevents teardown from proceeding, preserving retryable shutdown. When the setting is disabled, no shutdown Sleep is issued. Ordinary unload behavior is unchanged. Focused validation pending; see `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 
 ## Slice 94 implementation note: Scheduler-owned Sleep for normal inference
 
-Verified that both native logical turns and ordinary non-native inference follow Scheduler's post-completion decision. Added Manager-level regression coverage proving a non-native Worker remains awake when another same-model request is queued, then Sleeps after the final request. Existing native-turn and parallel-request tests cover the corresponding native and sibling-work cases. No runtime change was needed. User validation passed: **3 Manager tests and 3 Scheduler tests**; `compileall` completed without errors. See `docs/P6_IMPLEMENTATION_SLICE_94_TEMP.md`.
+Verified that both native logical turns and ordinary non-native inference follow Scheduler's post-completion decision. Added Manager-level regression coverage proving a non-native Worker remains awake when another same-model request is queued, then Sleeps after the final request. Existing native-turn and parallel-request tests cover the corresponding native and sibling-work cases. No runtime change was needed. User validation passed: **3 Manager tests and 3 Scheduler tests**; `compileall` completed without errors. See `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 
 ## Slice 95 implementation note: Scheduler-to-Worker inference handoff
 
-The Scheduler dispatch path now has focused regression coverage for the full production handoff order: Scheduler selects the model-owned Worker, Manager performs model admission/preparation, and that same Worker starts `run_model_turn()`. The test verifies request/turn correlation and confirms the fallback backend is not used for inference. No runtime change was needed. User validation passed: **1 Manager test and 2 Scheduler tests**, with `compileall` successful. Section B is now complete; end-to-end real-model acceptance remains in Section E. See `docs/P6_IMPLEMENTATION_SLICE_95_TEMP.md`.
+The Scheduler dispatch path now has focused regression coverage for the full production handoff order: Scheduler selects the model-owned Worker, Manager performs model admission/preparation, and that same Worker starts `run_model_turn()`. The test verifies request/turn correlation and confirms the fallback backend is not used for inference. No runtime change was needed. User validation passed: **1 Manager test and 2 Scheduler tests**, with `compileall` successful. Section B is now complete; end-to-end real-model acceptance remains in Section E. See `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 
 ## Slice 96 implementation note: CLI and WebUI submission enter Manager
 
-Verified the two application entry paths for user chat messages. CLI `run` and interactive `chat` call `VRAMDManager.run()` with the message payload; Manager resolves the model, submits the request to Scheduler, and executes the request through its inference path. WebUI queued chat submits through `VRAMDManager.submit_request()`; the existing API regression test `test_streaming_chat_submits_to_scheduler_and_relays_worker_events` verifies Scheduler submission, request lifecycle events, and that the synchronous Manager `run()` path is not used. No runtime change was needed. Slice 96 adds explicit CLI regression assertions for both commands. User validation passed: **2 CLI tests and 1 API test**, plus `compileall`. See `docs/P6_IMPLEMENTATION_SLICE_96_TEMP.md`.
+Verified the two application entry paths for user chat messages. CLI `run` and interactive `chat` call `VRAMDManager.run()` with the message payload; Manager resolves the model, submits the request to Scheduler, and executes the request through its inference path. WebUI queued chat submits through `VRAMDManager.submit_request()`; the existing API regression test `test_streaming_chat_submits_to_scheduler_and_relays_worker_events` verifies Scheduler submission, request lifecycle events, and that the synchronous Manager `run()` path is not used. No runtime change was needed. Slice 96 adds explicit CLI regression assertions for both commands. User validation passed: **2 CLI tests and 1 API test**, plus `compileall`. See `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 
 ## Slice 97 implementation note: streaming remains client-rendered
 
-Reviewed the CLI, API SSE, and WebUI stream-consumer paths. CLI `handle_run()` and `handle_chat()` pass event callbacks to Manager and render the received events through `InferenceStream`. The API serializes request progress, reasoning, answer, and Tool activity as SSE; the WebUI `streaming.js` parser forwards those events to the application client callbacks, while `app.js` owns the chat display. No inference or presentation responsibility needed to move. Existing coverage includes `test_cli_run_prints_incremental_output`, `test_cli_chat_prints_incremental_output_and_keeps_final_transcript`, `test_cli_chat_separates_model_emitted_reasoning_from_answer`, `test_streaming_completion_emits_sse_chunks`, `test_chat_completion_sse_keeps_reasoning_and_answer_deltas_separate`, and the `tests/test_streaming.js` SSE consumer suite. User validation pending. See `docs/P6_IMPLEMENTATION_SLICE_97_TEMP.md`.
+Reviewed the CLI, API SSE, and WebUI stream-consumer paths. CLI `handle_run()` and `handle_chat()` pass event callbacks to Manager and render the received events through `InferenceStream`. The API serializes request progress, reasoning, answer, and Tool activity as SSE; the WebUI `streaming.js` parser forwards those events to the application client callbacks, while `app.js` owns the chat display. No inference or presentation responsibility needed to move. Existing coverage includes `test_cli_run_prints_incremental_output`, `test_cli_chat_prints_incremental_output_and_keeps_final_transcript`, `test_cli_chat_separates_model_emitted_reasoning_from_answer`, `test_streaming_completion_emits_sse_chunks`, `test_chat_completion_sse_keeps_reasoning_and_answer_deltas_separate`, and the `tests/test_streaming.js` SSE consumer suite. User validation pending. See `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 
 ## Slice 98 implementation note: API continuation loop is inactive for real-model chat
@@ -404,12 +404,12 @@ Re-reviewed the current API chat execution path rather than relying only on the 
 - The ordinary non-queued `manager.run()` path does not enter the Tool loop. This corrects the older Slice 78C note that described a broader non-queued compatibility path.
 - Existing integration tests cover the Demo-only loop and endpoint behavior. No runtime change is appropriate: deleting the Demo simulator would remove its dedicated functional-test path, not improve real-model ownership.
 
-See `docs/P6_IMPLEMENTATION_SLICE_98_TEMP.md`.
+See `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 
 ## Slice 99 implementation note: live native Tool activity lifecycle
 
-The native API transport now emits a `running` Tool activity before dispatching the Toolbox action, then updates the same activity ID with the approval-waiting or terminal state. This makes long-running Tool work visible immediately while preserving request, Worker turn, Tool-call, and durable Tool-event correlation. Focused user validation passed: **3 native API Tool-call/approval tests, 8 conversation Tool-event tests, and 64 WebUI interaction tests**; `compileall` succeeded. The conversation Tool-event schema test now expects database schema version **12**. See `docs/P6_IMPLEMENTATION_SLICE_99_TEMP.md`.
+The native API transport now emits a `running` Tool activity before dispatching the Toolbox action, then updates the same activity ID with the approval-waiting or terminal state. This makes long-running Tool work visible immediately while preserving request, Worker turn, Tool-call, and durable Tool-event correlation. Focused user validation passed: **3 native API Tool-call/approval tests, 8 conversation Tool-event tests, and 64 WebUI interaction tests**; `compileall` succeeded. The conversation Tool-event schema test now expects database schema version **12**. See `TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn`.
 
 
 ### Section E diagnostic instrumentation
