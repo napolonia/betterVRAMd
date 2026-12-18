@@ -112,13 +112,23 @@ test("Toolbox Manage uses simple package rows with collapsible component auto-st
 });
 
 
-test("Toolbox Settings exposes global availability independently from per-chat selection", () => {
+test("Toolbox Settings separates the global auto-start master from per-Tool settings and chat selection", () => {
   assert.match(html, /id="toolbox-global-tool-list"/);
   assert.match(html, /id="toolbox-settings-status"/);
+  assert.match(html, /id="toolbox-auto-start-enabled"/);
+  assert.match(html, /Master switch for component Auto-start preferences/);
+  assert.match(app, /api\("\/v1\/plugins\/settings"\)/);
+  assert.match(app, /auto_start_enabled: enabled/);
+  assert.match(app, /setToolboxAutoStartMaster/);
+  assert.match(app, /toolbox-settings-tool/);
+  assert.match(app, /data-toolbox-auto-start-setting/);
+  assert.match(app, /setToolboxToolAutoStart\(input\.dataset\.pluginId, input\.dataset\.componentId, input\.checked, input\)/);
   assert.match(app, /function renderToolboxSettings/);
   assert.match(app, /function refreshToolboxSettings/);
   assert.match(app, /api\("\/v1\/plugins\/tools"\)/);
   assert.match(app, /data-toolbox-global-tool-toggle/);
+  assert.match(app, /api\("\/v1\/plugins\/settings"\)/);
+  assert.match(app, /api\("\/v1\/plugins\/tools"\)/);
   assert.match(app, /setToolboxGlobalTool\(input\.dataset\.pluginId, input\.dataset\.componentId, input\.checked, input\)/);
   assert.match(app, /JSON\.stringify\(\{plugin_id: pluginId, component_id: componentId, enabled\}\)/);
   assert.match(app, /refreshToolboxSettings\(\), refreshChatToolSelector\(\)/);
