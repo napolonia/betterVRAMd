@@ -827,8 +827,92 @@ CLI submission and streaming lifecycle are verified through Manager and the Work
 
 ## 12. Sleep/Wake, model residency, and resource coordination
 
-> [Placeholder: one-awake-worker invariant, retained workers, readiness gates, and deferred VRAM-intensive Tool coordination.]
+### Model residency states and retained Workers
 
+Model lifecycle distinguishes an unloaded model from a retained Worker whose model is either awake or asleep:
+
+- **Unloaded:** no retained model-owning Worker is available for inference.
+- **Awake:** the model is resident and its Worker can perform inference.
+- **Asleep:** the model-owning Worker is retained, but the model is in its Sleep state and is not actively performing inference.
+- **Stopping or failed:** the Worker is being torn down or has entered a state in which normal dispatch or Sleep cannot be assumed safe.
+
+Sleep is not an alias for unload. It preserves a reusable model-owning Worker so a later request can Wake it without repeating the full load path, provided its retained configuration remains reusable and the Worker is healthy. Unload/exit is an explicit lifecycle operation and remains separate from normal inference residency management.
+
+Sleep/Awake applies to CPU-only models as well as GPU-backed models. The residency state must be represented consistently rather than treating CPU-only models as permanently loaded or exempt from the model lifecycle.
+
+### Single-awake-model constraint and admission
+
+The application enforces the existing one-model-awake constraint: at most one model may be awake for inference at a time. Other registered models may remain retained in the asleep state. Model admission and switching are application-owned; a plugin or Tool cannot directly Wake a model, unload another model, or bypass the resource budget.
+
+When a request targets a sleeping model, the application performs the normal admission/preparation path and the model-owning Worker performs the actual Wake before inference dispatch. If another model currently occupies the active residency slot, the application coordinates the required transition under the existing model-management and resource-budget rules. A retained Worker is reused only when its state and configuration are valid; otherwise the established load/recovery path applies.
+
+This constraint is about model residency, not a claim that only one Worker process may exist. Multiple retained Workers may exist, but only the model selected under application admission may be awake.
+
+### Automatic Sleep after inference
+
+For normal inference, Scheduler owns the automatic post-work Sleep decision and Worker owns the operation:
+
+1. Scheduler dispatches work to the selected model-owning Worker.
+2. The Worker performs inference and, for a native logical turn, all Tool-call and result-continuation rounds.
+3. The request is terminalized only after the logical turn or ordinary inference request has actually completed.
+4. Scheduler evaluates queued work, active sibling requests, and active model-turn leases for that model.
+5. Scheduler selects the post-completion directive:
+   - `dispatch_next`: continue with eligible queued work while retaining the current Worker awake.
+   - `sleep_then_dispatch`: release the current model's residency before dispatching work that requires another model.
+   - `keep_awake`: an active sibling request or model-turn lease still requires the Worker.
+   - `sleep`: no queued or active work requires the Worker, so it may Sleep.
+
+Manager forwards the Scheduler's directive; the model-owning Worker performs the actual Sleep. The same Scheduler-owned completion decision applies to successful native Worker-owned logical turns and ordinary non-native inference, including image inference. Calibration and separately defined lifecycle paths retain their own existing behavior.
+
+A request's completion cannot be used as a shortcut around sibling work. An earlier failing or completed request must not Sleep a Worker still serving another active request. A pending Tool approval, Tool execution, or Tool-result continuation keeps the logical turn active and therefore keeps its model-turn lease. Queue/lease state, rather than the end of an individual inference round, determines whether normal post-work Sleep is safe.
+
+### Explicit Sleep and Wake
+
+Explicit user-directed model management is separate from Scheduler's automatic policy:
+
+- WebUI/API Sleep is coordinated by Manager through the existing Lifecycle management service, which resolves the retained model Worker and asks it to perform Sleep.
+- WebUI/API Wake is coordinated by Manager through the existing model admission/load path. A reusable retained Worker performs Wake; an unloaded or non-reusable model follows normal creation/load behavior.
+- Explicit actions do not ask Scheduler to choose whether the user-requested Sleep or Wake should occur. They must still respect model validity, the one-awake-model constraint, resource admission, and safe lifecycle handling.
+
+Lifecycle may remain the implementation service for explicit management, model admission, and recovery. It must not independently override Scheduler's automatic decision for successful normal inference.
+
+### Failure cleanup and application exit
+
+Failure cleanup is neither ordinary successful completion nor an excuse to issue an unsafe Sleep:
+
+- The affected request is first terminalized in Scheduler and concurrent same-model work is allowed to drain.
+- Scheduler's active-request and model-turn-lease checks prevent cleanup from sleeping a Worker still needed by sibling work.
+- If the retained Worker is healthy, non-quarantined, and able to accept Sleep, Manager may request the Worker-side Sleep after the safe drain.
+- If the Worker is stopped, quarantined, backend-unready, its health cannot be established, or Sleep fails, the application uses the existing safe teardown/recovery path. It must not report a successful Sleep that did not occur.
+- Queued work may be dispatched later and Wake the retained Worker as needed; it does not justify leaving a failed batch's otherwise-idle Worker awake indefinitely.
+
+During orderly application exit, the existing `sleep_before_unload` setting controls whether healthy, awake retained Workers are asked to Sleep before Worker-pool teardown. When enabled, shutdown requests Sleep for each healthy retained Worker, including CPU-only models. Already-asleep, stopped, and quarantined Workers are not sent redundant Sleep commands. A Sleep failure prevents teardown from proceeding so shutdown can report/retry the failure safely. When the setting is disabled, no shutdown Sleep is issued. Do not introduce a duplicate Sleep-on-exit setting.
+
+### Tool resource requirements and deferred VRAM coordination
+
+Tool execution does not automatically Sleep the inference model. The default is to leave model residency unchanged:
+
+- A lightweight Tool that does not need the model's VRAM runs while the model remains awake. Its result returns to the same Worker-owned turn without an unnecessary Sleep/Wake cycle.
+- A Tool that needs resources currently occupied by the model may eventually declare or request those requirements through an application-controlled resource contract.
+- If such a request is supported, betterVRAMd must validate it and coordinate the complete acquisition/release sequence: safely Sleep or otherwise release the model's resources, allow the Tool to acquire the required resources, confirm their release, then Wake the model when continuation requires it.
+- Resource acquisition, execution, release, cancellation, Tool failure, and model Wake failure must leave durable Tool activity and turn state accurate. The application must not report that inference continued if the model could not be restored.
+- Plugins never receive direct model-manager or Worker Sleep/Wake authority and cannot bypass the one-awake-model constraint.
+
+**This resource coordinator is not implemented.** The current accepted Tool path supports non-VRAM Tools that leave model residency unchanged. VRAM-intensive Tools, such as a future ComfyUI workflow that competes for GPU memory with the inference model, remain unsupported until an application-owned resource coordinator and its failure/recovery behavior are implemented and verified. Do not imply that a Tool can currently request arbitrary residency transitions.
+
+### Implementation and acceptance status
+
+The Scheduler-owned Sleep/Wake architecture is implemented and user-validated for the tested native and ordinary inference paths:
+
+- Scheduler makes the post-completion decision for successful native logical turns and non-native inference, including queue, sibling-request, and model-turn-lease checks.
+- The Worker performs actual Sleep/Wake operations; it Wakes itself before native turn dispatch when retained asleep.
+- Explicit WebUI/API Sleep and Wake remain Manager/Lifecycle-coordinated and are separately tested from Scheduler policy.
+- Failure cleanup drains sibling work before sleeping a healthy Worker and uses safe teardown/recovery for an unhealthy or unresponsive Worker.
+- Orderly exit reuses the existing `sleep_before_unload` setting.
+- The live native Worker acceptance campaign verified approval waits, Tool continuation, queued same-model work, and Sleep only after the final work drains.
+
+The addendum records focused user validation for the Scheduler queue directives, native and non-native inference Sleep behavior, Worker dispatch Wake, explicit management, failure cleanup, and shutdown. These validations establish the implemented lifecycle paths; they do not establish the deferred VRAM Tool resource coordinator or universal platform/resource enforcement.
+ 
 ## 13. Configuration, credentials, and persistence
 
 > [Placeholder: authoritative stores, schema/versioning, migrations, secrets, and policy persistence.]
