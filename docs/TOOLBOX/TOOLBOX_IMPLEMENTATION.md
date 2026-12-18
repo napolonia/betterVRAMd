@@ -258,7 +258,46 @@ The user confirmed the Toolbox Settings fields in the browser. The global Auto-s
 
 ## 5. Startup auto-start orchestration
 
-> [Placeholder: manager-owned startup adapter, manifest validation, component selection, and failure isolation.]
+### Manager-owned lifecycle integration
+
+Automatic Tool startup is implemented by `_ToolAutoStartComponent` in `vramd/api/server.py`. When `BetterVRAMdAPI` is constructed while the manager is still stopped, it registers the `tool_auto_start` component with `VRAMdManager`. The adapter's `start()` delegates to `BetterVRAMdAPI.start_auto_start_tools()`.
+
+The application entry point constructs the manager and API before calling `manager.start()`, so Toolbox Auto-start runs as part of the manager's normal managed-component startup sequence, before the HTTP listener is opened. Startup ownership is therefore in the application manager lifecycle, not in the HTTP server's listener startup or an independent ad hoc call from `main()`.
+
+### Eligibility and startup algorithm
+
+`start_auto_start_tools()` follows this sequence:
+
+1. Read the global `auto_start_enabled` master preference from `ToolAvailabilityStore`.
+2. If the preference is false, log the intentional skip and return without plugin discovery or runtime starts.
+3. Check plugin runtime availability. If the runtime is disabled, shutting down, or unavailable on the current platform, log the reason and skip automatic startup.
+4. Discover installed plugins through the validated registry/manifest discovery path.
+5. Ignore broken/unregistered installations and manifests without a valid component list.
+6. Collect declared component IDs whose manifest type is `tool`. Integration components do not independently trigger package Auto-start.
+7. Read the package's host-managed plugin configuration and inspect `bettervramd_auto_start_tools`.
+8. Select only Tool component IDs whose preference is the exact boolean `true`. Missing, false, malformed, or non-boolean values do not qualify.
+9. If at least one Tool in the package qualifies, start that package runtime once. Multiple Auto-start Tools in the same package never cause duplicate package starts.
+10. Skip a package that is already active. Isolate a start/configuration/discovery failure and continue considering other packages.
+
+Auto-start is a startup preference, not a Tool availability or chat-activation decision. The startup algorithm does not enable Tools globally or select them in conversations. Manual package Start/Stop remains available independently.
+
+### Diagnostics and failure isolation
+
+The startup path emits INFO-level diagnostics for the global master decision, runtime availability, installed-plugin discovery count/root, eligible Tool components, enabled per-Tool preferences, already-active skips, successful starts, and final counts. Failures to read a preference or start one package are logged and isolated; they do not prevent the application or other eligible packages from starting.
+
+If the plugin runtime is disabled or unavailable, automatic startup is skipped without affecting API startup. The application does not fall back to an unsandboxed process launch.
+
+### Focused validation and user acceptance
+
+`tests/test_api_server.py` covers the global master gate, package-level de-duplication when multiple Tools request Auto-start, false/missing preferences, broken installations, failure isolation, and registration of the manager-owned startup component.
+
+The user ran the focused manager-owned startup tests successfully: **2 passed, 208 deselected**. The user also confirmed the live WSL behavior:
+
+- Global master enabled and at least one Tool Auto-start preference enabled: the package starts.
+- Global master disabled: discovery/startup is skipped.
+- Global master enabled but no Tool component has Auto-start enabled: the package does not start.
+
+Terminal INFO diagnostics showed the expected decisions and completion messages. Slice 101 records the final implementation and user verification.
 
 ## 6. Chat and Tool integration
 
