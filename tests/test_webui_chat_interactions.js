@@ -38,6 +38,16 @@ const streamingSource = () => fs.readFileSync(
   "utf8",
 );
 
+test("chat lifecycle status follows streamed wake, generation, cleanup, and sleep stages", () => {
+  assert.match(app, /request\.progressStage = stage/);
+  assert.match(app, /preparing_gpu: "Preparing model…"/);
+  assert.match(app, /waking_model: "Waking model…"/);
+  assert.match(app, /generating: "Generating…"/);
+  assert.match(app, /cleaning_up: "Finishing response…"/);
+  assert.match(app, /sleeping: "Putting model to sleep…"/);
+  assert.doesNotMatch(app, /Awakening model…/);
+});
+
 test("saved messages restore generation metrics and separately labelled IDs", () => {
   assert.match(app, /generationMetadata: saved\.generation_metadata \|\| null/);
   assert.match(app, /messageView\.setCompletionStats\(\{generationMetadata: actionMeta\.generationMetadata\}\)/);
