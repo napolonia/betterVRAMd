@@ -35,11 +35,116 @@ from vramd.plugins.linux_sandbox import probe_linux_sandbox
 
 
 def build_package() -> bytes:
-    fixture = Path(__file__).parent / "fixtures" / "mock_test_tool"
+    # Keep the integration package self-contained. It is generated inside the
+    # test instead of depending on the retired shared mock-tool fixture.
+    manifest = {
+        "manifest_version": 1,
+        "plugin": {
+            "id": "mock-test-tool",
+            "name": "Chat Tool Integration Fixture",
+            "version": "1.0.1",
+            "description": "A local deterministic fixture for chat Tool integration tests.",
+            "publisher": "betterVRAMd tests",
+        },
+        "runtime": {"kind": "python", "entrypoint": "plugin.py"},
+        "components": [{
+            "id": "test_tool",
+            "type": "tool",
+            "name": "Test Tool",
+            "description": "Returns deterministic test data or a controlled failure.",
+            "dependencies": [],
+            "actions": [
+                {
+                    "id": "echo",
+                    "name": "Echo test input",
+                    "description": "Echo test input: returns the supplied message and optional label.",
+                    "permissions": ["testing.echo"],
+                    "input_schema": {
+                        "type": "object",
+                        "properties": {
+                            "message": {"type": "string", "minLength": 1, "maxLength": 500},
+                            "label": {"type": "string", "maxLength": 80},
+                        },
+                        "required": ["message"],
+                        "additionalProperties": False,
+                    },
+                },
+                {
+                    "id": "controlled_failure",
+                    "name": "Controlled failure",
+                    "description": "Return a controlled test failure: emits a predictable test error.",
+                    "permissions": ["testing.failure"],
+                    "input_schema": {
+                        "type": "object",
+                        "properties": {"reason": {"type": "string", "maxLength": 120}},
+                        "additionalProperties": False,
+                    },
+                },
+            ],
+        }],
+    }
+    plugin_source = """from __future__ import annotations
+import json
+import sys
+
+def send(message):
+    sys.stdout.write(json.dumps(message, ensure_ascii=False, separators=(",", ":")) + "\\n")
+    sys.stdout.flush()
+
+def handle(method, params):
+    if method == "initialize":
+        if params.get("protocolVersion") != "1" or params.get("pluginId") != "mock-test-tool":
+            raise ValueError("Unsupported initialization request.")
+        return {"protocolVersion": "1"}
+    if method == "tools/call":
+        if params.get("componentId") != "test_tool":
+            return {"ok": False, "error": {"code": "invalid_test_call", "message": "Invalid test action."}}
+        action = params.get("actionId")
+        arguments = params.get("arguments") or {}
+        if action == "echo":
+            return {"ok": True, "result": {
+                "message": arguments["message"],
+                "label": arguments.get("label"),
+                "fixture": "mock-test-tool",
+                "note": "Generated locally by the integration fixture.",
+            }}
+        if action == "controlled_failure":
+            return {"ok": False, "error": {
+                "code": "mock_test_failure",
+                "message": "Controlled test failure.",
+            }}
+        return {"ok": False, "error": {"code": "unknown_test_action", "message": "Unknown test action."}}
+    if method == "shutdown":
+        return {}
+    raise ValueError("Unsupported RPC method.")
+
+for raw in sys.stdin:
+    try:
+        request = json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        continue
+    if not isinstance(request, dict) or request.get("jsonrpc") != "2.0":
+        continue
+    method = request.get("method")
+    if method == "initialized":
+        continue
+    request_id = request.get("id")
+    try:
+        result = handle(method, request.get("params") or {})
+        if request_id is not None:
+            send({"jsonrpc": "2.0", "id": request_id, "result": result})
+    except Exception:
+        if request_id is not None:
+            send({"jsonrpc": "2.0", "id": request_id, "error": {
+                "code": -32000, "message": "Test plugin request failed.",
+            }})
+    if method == "shutdown":
+        break
+"""
     output = BytesIO()
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        for name in ("manifest.json", "plugin.py"):
-            archive.writestr(name, (fixture / name).read_bytes())
+        archive.writestr("manifest.json", json.dumps(manifest))
+        archive.writestr("plugin.py", plugin_source)
     return output.getvalue()
 
 
