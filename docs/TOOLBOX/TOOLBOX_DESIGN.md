@@ -372,7 +372,45 @@ Exact responsive breakpoints and pixel-level layout remain implementation choice
 
 ## 10. Design decisions and unresolved questions
 
-> [Placeholder.]
+### Settled design decisions
+
+The following decisions are established and should not be reopened during visual polish without an explicit product change:
+
+- Toolbox has two destinations: **Manage** and **Settings**; Manage is the default.
+- Manage uses a compact package-level simple list. Each package has package-level Start/Stop, Update, and Uninstall; its components are inside a collapsed Advanced disclosure.
+- Package Start/Stop controls the complete plugin runtime. Each Tool component has an independent Auto-start preference.
+- Settings has a global Auto-start master, disabled by default, and collapsed per-Tool settings sections. Tool-declared fields are rendered from the component's configuration schema.
+- Global Tool availability, per-Tool Auto-start, global Auto-start master, package runtime state, and per-chat activation are separate.
+- A Tool is explicitly selected per conversation. A stopped but otherwise eligible Tool may prompt the user to start its package when switched on.
+- Approval prompts identify the Tool and Action, show raw arguments in a collapsed disclosure, and offer Allow once, chat-scoped Always allow, and Deny.
+- Tool activity is part of conversation history, with raw arguments/results collapsed by default and no automatic replay after restart or history restoration.
+- The existing betterVRAMd visual system is retained. The simple-list image is a structural reference, not a color/style specification.
+
+### Open design and interaction work
+
+The following areas require additional product/UI design or implementation before they can be described as complete:
+
+- **Integration management:** presentation of Integration instances, connection status, credentials, and configuration; chat-specific configuration-value overlays; and the UI for choosing among multiple eligible instances.
+- **Dependency and policy explanation:** a clear user-facing explanation of why a component is unavailable, including dependency readiness and effective sandbox permissions. Persistent global sandbox defaults and per-plugin overrides also need their own controls and explicit inheritance presentation.
+- **Operation controls:** user-facing Cancel and Force Quit for individual Tool operations, plus the distinct dependent-component Force Shutdown flow, including confirmation, affected-operation reporting, and cleanup/error outcomes.
+- **CLI interaction:** per-conversation Tool selection, interactive approvals, activity/results, non-interactive approval behavior, cancellation, and the decision about whether Tool-enabled CLI conversations remain non-persistent.
+- **VRAM-intensive Tools:** user-facing feedback for application-managed resource acquisition, model Sleep/Wake, release, and recovery once the resource coordinator exists. Such Tools remain unsupported until that coordinator is implemented and accepted.
+- **Initial built-in capabilities:** Web Search and workspace-restricted read-only Files need their Integration/Tool implementations and end-to-end chat experience. Their detailed settings and activity presentation should be finalized with those implementations.
+- **Visual detail:** exact responsive breakpoints and detailed layouts for future Integration management and operation-control dialogs.
+
+These are not permission to imply unfinished features exist in the current UI. Where the product surface is not implemented, the design and status documentation must say so plainly.
+
+### Explicitly deferred scope
+
+The following are intentionally deferred rather than unresolved decisions for this Toolbox milestone:
+
+- Agent-specific availability, settings, and approval review. A chat-created agent remains bounded by its parent chat.
+- Online package catalogues/download distribution, publisher identity, signing, and package provenance.
+- Broad filesystem access beyond the initial workspace-restricted read-only Files capability.
+- Windows plugin sandbox/credential-channel implementation and broad cross-platform sandbox acceptance.
+- VRAM-intensive Tool use before application-owned resource coordination is complete.
+
+The Architecture document owns system-level contracts and security boundaries. The Implementation document owns the code/test evidence and remaining implementation checklist. This section records the user-facing decisions and open experience work only.
 
 ## 11. Related documents
 
