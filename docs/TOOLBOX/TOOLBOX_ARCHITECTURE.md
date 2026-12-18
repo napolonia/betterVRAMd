@@ -915,7 +915,93 @@ The addendum records focused user validation for the Scheduler queue directives,
  
 ## 13. Configuration, credentials, and persistence
 
-> [Placeholder: authoritative stores, schema/versioning, migrations, secrets, and policy persistence.]
+### 13.1 Persistence ownership and separation
+
+Persistence is divided by the kind and lifetime of data. No single plugin configuration file or registry is a general-purpose store for every Toolbox concern.
+
+| Data | Authoritative owner | Persistence boundary |
+|---|---|---|
+| Installed package identity and managed installation status | Plugin registry | Installed-plugin registry; package payload remains in the managed plugin directory |
+| Ordinary plugin and Tool settings | Plugin configuration service | Per-plugin `config.json`, outside the package and registry |
+| Integration instances, non-secret instance configuration, and instance selections | Integration configuration service | Application-owned `integrations.json` |
+| Secret values | Native credential service | Windows Credential Manager or Linux Secret Service interface |
+| Global Tool availability and per-chat activation | Tool availability service | Application-owned availability store, with conversation-scoped overrides |
+| Remembered action approvals | Action authorization service | Dedicated SQLite approval store, separate from conversation history |
+| Pending approvals and allow-once decisions | Action authorization service | Bounded in-memory state; not restored after restart |
+| Tool activity and outcomes | Conversation database | Conversation-owned durable Tool events |
+| Sandbox policy defaults and user overrides | Application-owned policy layer | Persistent policy settings are not yet implemented |
+
+The application owns all stores and their validation. Plugin manifests declare metadata and schemas; they are not storage locations and do not grant runtime authority. Plugin code cannot choose persistence paths or access these stores directly.
+
+### 13.2 Ordinary plugin and Tool configuration
+
+Ordinary configuration is user/application state, not executable package content or trusted authority. It is isolated by validated plugin ID and stored outside the installed package:
+
+- Linux: `$XDG_CONFIG_HOME/bettervramd/plugin-config/<plugin-id>/config.json`, falling back to `~/.config/bettervramd/plugin-config/<plugin-id>/config.json`.
+- Windows: `%APPDATA%/betterVRAMd/plugin-config/<plugin-id>/config.json`, falling back to the user's roaming application-data directory.
+
+The store accepts bounded strict JSON objects, rejects duplicate keys and non-finite numbers, validates paths without following symlinks/reparse points, and uses same-directory temporary files with flush/fsync and atomic replacement. POSIX directories/files use private permissions where supported. A missing file reads as an empty object; corrupt or unsafe data is an explicit error, never silently reset. The API exposes full-object GET/PUT semantics, not an ambiguous partial merge.
+
+Tool components may declare an optional `config_schema` using JSON Schema Draft 2020-12. The same schema contract is used for Integration configuration, but the stores remain distinct: Tool settings use the per-plugin configuration store, while Integration instance configuration uses `integrations.json`. Schemas are declarative validation metadata, not executable code. Schema documents are bounded; remote references are rejected and local references must resolve.
+
+Toolbox Settings reads declared Tool settings from installed manifests and persists values through the ordinary per-plugin configuration API. Tools without declared settings remain valid. Global Auto-start preferences are separate from Tool availability and from each Tool's ordinary settings; startup starts a package once when the global Auto-start master is enabled and at least one declared Tool in that package has its strict boolean Auto-start preference enabled.
+
+Ordinary configuration is preserved by package updates. Uninstall defaults to retaining configuration; explicit deletion is performed only after package and registry removal commits. Cleanup failures are reported independently and do not falsely roll back an already committed uninstall. Orphan configuration is not silently adopted or deleted.
+
+### 13.3 Integration instances and configuration
+
+Integration instance state is stored in the application-owned `integrations.json`, separate from ordinary per-plugin settings and the native credential store. The version-1 store is bounded to 1 MiB and 256 instances. It uses strict JSON parsing, rejects duplicate keys and non-standard numeric constants, performs atomic writes/fsync, applies private POSIX permissions where supported, and rejects symlinks and special files.
+
+The store owns three collections:
+
+- `instances`: exact `(plugin_id, component_id, instance_id)` identity, Integration type, enabled state, and JSON-compatible non-secret configuration.
+- `global_selections`: optional default Integration instance for a Tool's exact declared Integration dependency.
+- `chat_overrides`: per-chat instance-selection overrides for that Tool/Integration component pair.
+
+Selection precedence is chat override, then global default, then automatic selection only when exactly one eligible instance exists. Missing, disabled, invalid, ambiguous, or dependency-incompatible selections fail closed. Removing an instance prunes references to it. Active-use leases prevent normal removal while an operation is using the instance and serialize lease acquisition against removal.
+
+Integration configuration uses JSON Schema Draft 2020-12 when the component declares `config_schema`. Defaults are applied only during an explicit write or migration, to a copy, and never overwrite supplied values. Reads validate without rewriting stored data. Each schema-backed instance records a deterministic SHA-256 fingerprint of the normalized schema used when it was last explicitly saved or migrated. A missing or changed fingerprint requires explicit migration even if the existing values still validate. Migration is an explicit store operation, blocked while the instance is in use; it may apply current defaults to a copy or accept caller-reviewed replacement values. Failed migration leaves the previous configuration and fingerprint untouched. No plugin-supplied migration code or automatic migration runs.
+
+Chat-specific Integration selection is implemented; field-level per-chat configuration-value overlays remain deferred. MCP server configuration and persistence, and full Integration connection lifecycle, remain open.
+
+### 13.4 Credential ownership and secret handling
+
+Secret material belongs only to the native credential service:
+
+- Windows uses Windows Credential Manager.
+- Linux uses the Secret Service interface, including GNOME Keyring or KWallet when that interface is available.
+- There is no generic keyring or plaintext-file fallback. An unavailable or locked native store fails closed.
+- Secret references use the opaque versioned form `bvr1_<random-token>` and are scoped to one registered plugin. Integration credential bindings are additionally scoped to the owning Integration plugin/component.
+- Secret values are never stored in manifests, ordinary configuration, Integration configuration, registry files, conversation history, model context, API responses, logs, command-line arguments, or environment variables.
+
+Ordinary configuration and Integration records may contain opaque credential references, never the secret values. An Integration instance may bind up to 64 named references. Resolution requires an enabled Integration with valid, current configuration and produces a short-lived redacted bundle. The bundle holds an Integration usage lease, exposes values by binding name through read-only memory views, and overwrites its owned mutable buffers when closed. Partial resolution failure also clears copied buffers and releases the lease.
+
+The private child-process delivery contract uses a bounded binary frame, not JSON-RPC or stdio. Version 1 binds plugin ID, Integration component ID, and instance ID; it supports at most 64 credentials, 2,500 bytes per credential, and a 256 KiB frame. Delivery is bound to the exact plugin process ID, temporary buffers are wiped, and the channel is closed on mismatch or failure. This is a transport contract, not proof of a secure endpoint: the concrete OS-protected channel must be created by the sandbox-enforcing launcher. The Linux inherited Unix socket-pair path is implemented; Windows private-channel enforcement is not. Secrets must not be delivered to a plugin process unless the enforced launcher has established the protected process-bound endpoint.
+
+Uninstall offers an explicit retain/delete data policy, with retain as the safe default. Explicit deletion removes only that plugin's ordinary configuration and credentials after package/registry removal commits. Updates preserve configuration and credentials without reading, rewriting, migrating, or deleting either store. Retained credentials remain in the native store and are inaccessible through normal service operations while their plugin is unregistered; reinstalling the same plugin ID may make them addressable again subject to ownership checks.
+
+### 13.5 Availability, approvals, and conversation event persistence
+
+Global Tool availability and per-chat activation are persisted independently. Availability defaults to disabled. A chat may deactivate a globally enabled Tool but cannot activate a globally disabled, uninstalled, broken, or otherwise ineligible component. Availability is tied to the installed plugin generation so uninstall/reinstall does not inherit stale enablement or chat overrides. This state does not grant permission to execute any action.
+
+Remembered approvals are persisted in a dedicated SQLite store and are scoped to the exact plugin/component/action identity, chat or configured-agent scope, and normalized permission-declaration fingerprint. A changed action identity or permission fingerprint invalidates the remembered grant. There is no global Always Allow. Pending approval requests and allow-once tokens are bounded, expiring, memory-only state and are never restored after restart. Agent-scoped approvals remain unavailable until trusted configured-agent identity exists.
+
+Tool calls and outcomes are durable conversation events, not executable instructions. The conversation database owns their lifecycle and correlation with the originating request/turn. The event store bounds arguments to 256 KiB, results to 1 MiB, and errors to 16 KiB, and accepts only valid forward state transitions. Completed events remain in history. On startup, pending, awaiting-approval, and running events are marked interrupted; pending approvals are cleared, and no operation is resumed or retried. Historical activity is context for display and review only. It must not execute again unless the user explicitly initiates a new operation. Raw arguments and results are collapsed by default in the UI, and credential material is excluded.
+
+### 13.6 Migration, retention, and current gaps
+
+Persistence changes must be explicit, bounded, and non-destructive:
+
+- Reads do not silently rewrite configuration or advance schema versions.
+- Schema changes require an explicit migration; failed migration preserves the original record.
+- Package updates preserve plugin configuration and credentials.
+- Uninstall retention/deletion is an explicit user choice, with retention as the default.
+- Conversation deletion follows conversation ownership for Tool events; remembered approvals are stored separately and are not implicitly deleted with conversation history.
+- Restart recovery marks in-flight Tool events interrupted and never replays them.
+
+Implemented foundations include ordinary per-plugin configuration, Tool settings, Integration instances/configuration/selections, schema validation and explicit migration, native credential-service adapters, opaque credential bindings, the private credential-channel contract and Linux transport, global/per-chat Tool availability, remembered approvals, and durable conversation Tool events.
+
+Still open are field-level per-chat configuration overlays, persistent sandbox defaults/overrides, MCP server configuration/persistence, a Windows sandbox and private credential channel, host-native validation of secure-store adapters on supported desktop environments, and any additional recovery/retention UX beyond the defined contracts. These gaps must not be represented as completed capabilities.
 
 ## 14. Failure handling, interruption, cancellation, and shutdown
 
