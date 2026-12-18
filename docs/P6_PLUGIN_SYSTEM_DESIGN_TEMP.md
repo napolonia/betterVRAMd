@@ -1801,3 +1801,8 @@ The live-model native Tool-call acceptance campaign is complete. The following i
 
 ### Implementation order
 Work one item at a time. Item 1 (Chat Tool selector toggles) and item 2 (Toolbox → Manage) are complete and user-verified. Item 3 (Toolbox → Settings) is implemented and its focused automated validation has passed; record browser confirmation before treating the visual work as fully closed. Application startup orchestration and Mock-test fixture cleanup remain separate, not-yet-started backlog items.
+
+
+## Mock-test settings fixture — 2026-12-18
+
+The Mock-test plugin now declares a separate `mock_settings` Integration component with harmless sample preferences (boolean, text, enum choice, and bounded integer). Toolbox Settings reads declared Integration `config_schema` fields from the installed plugin manifest and renders them inside the plugin's Tool disclosure. Values are persisted through the existing per-plugin configuration API. The fixture settings do not alter Mock-test execution. Tools without declared settings remain valid and show only their availability and Auto-start controls. Global Auto-start remains independent.
