@@ -347,8 +347,8 @@ def test_auto_policy_wakes_retained_cpu_only_worker(controller):
     assert backend is controller.worker.backend
     controller.worker.wake_model.assert_called_once_with()
     controller.select_model_configuration.assert_called_once_with(
-        "example", budget, gpu="auto", context_size=2048,
-        parallel_requests=1, threads=4, exact_gpu_layers=0,
+        "example", budget, gpu="auto", context_size=None,
+        parallel_requests=1, threads=None, exact_gpu_layers=0,
     )
     controller.shutdown.assert_not_called()
     controller._load_with_recovery.assert_not_called()
@@ -3566,11 +3566,10 @@ def test_multimodal_profile_headroom_is_applied_to_retained_wake_and_preserved(
         "additional_vram_headroom_mb": 128,
         "gpu_layers": 4,
     })
-    # Retained placement was admitted when this Worker was created.
-    # A new snapshot must not force a different placement or a reload.
+    # Recheck the retained launch-time placement against the profile-adjusted budget.
     controller.select_model_configuration = Mock(return_value=SimpleNamespace(
-        feasible=False,
-        gpu_layers=0,
+        feasible=True,
+        gpu_layers=4,
     ))
     budget = ResourceBudget(
         total_vram_mb=4096,
@@ -3593,7 +3592,13 @@ def test_multimodal_profile_headroom_is_applied_to_retained_wake_and_preserved(
     )
 
     assert backend is controller.worker.backend
-    controller.select_model_configuration.assert_not_called()
+    controller.select_model_configuration.assert_called_once()
+    admission_args, admission_kwargs = (
+        controller.select_model_configuration.call_args
+    )
+    assert admission_args[0] == "example"
+    assert admission_args[1].allocatable_vram_mb == 572
+    assert admission_kwargs["exact_gpu_layers"] == 4
     assert budget.allocatable_vram_mb == 700
     assert controller._model_multimodal_admission["example"] == {
         "profile_id": "vision-v1",
@@ -5503,7 +5508,7 @@ def test_force_bypasses_projector_mismatch_but_still_checks_vram(controller):
         gpu="auto",
         context_size=None,
         parallel_requests=1,
-        threads=4,
+        threads=None,
         exact_gpu_layers=4,
     )
     controller.worker.wake_model.assert_not_called()
