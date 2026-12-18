@@ -1900,7 +1900,11 @@ class LifecycleController:
                 )
                 if (
                     settings_match
-                    and retained_policy == gpu
+                    # "auto" is a permissive request policy: an already
+                    # admitted retained placement (including CPU-only "off")
+                    # remains valid. Explicit policies must still match so a
+                    # deliberate placement change can rebuild the Worker.
+                    and (retained_policy == gpu or gpu == "auto")
                     and retained_layers is not None
                     and not wake_failed
                 ):
