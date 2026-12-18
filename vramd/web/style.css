@@ -2321,3 +2321,21 @@ footer { max-width: 1160px; margin: 0 auto; }
   .toolbox-mock-test-form label:nth-of-type(4) { grid-column: auto; }
 }
 @media (max-width: 620px) { .tools-subview-intro { align-items: stretch; flex-direction: column; } .toolbox-install-form { align-items: stretch; flex-direction: column; } }
+
+
+/* Compact Toolbox Manage rows: package controls stay separate from Tool preferences. */
+.toolbox-plugin-card { gap: 10px; padding: 12px 14px; }
+.toolbox-plugin-description { margin: 0; }
+.toolbox-manage-tools { display: grid; border-top: 1px solid var(--line); }
+.toolbox-manage-tool-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.toolbox-manage-tool-detail { display: grid; gap: 3px; min-width: 0; }
+.toolbox-manage-tool-detail strong { font-size: 12px; }
+.toolbox-manage-tool-detail small { color: var(--muted); font-size: 10px; overflow-wrap: anywhere; }
+.toolbox-auto-start-toggle { display: inline-flex; align-items: center; gap: 7px; flex: 0 0 auto; color: var(--muted); font-size: 11px; cursor: pointer; }
+.toolbox-auto-start-toggle input { appearance: none; width: 31px; height: 18px; margin: 0; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); position: relative; cursor: pointer; transition: background .15s ease, border-color .15s ease; }
+.toolbox-auto-start-toggle input::after { content: ""; position: absolute; width: 12px; height: 12px; top: 2px; left: 2px; border-radius: 50%; background: var(--muted); transition: transform .15s ease, background .15s ease; }
+.toolbox-auto-start-toggle input:checked { background: var(--accent); border-color: var(--accent); }
+.toolbox-auto-start-toggle input:checked::after { transform: translateX(13px); background: white; }
+.toolbox-auto-start-toggle input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.toolbox-auto-start-toggle input:disabled { opacity: .5; cursor: not-allowed; }
+@media (max-width: 620px) { .toolbox-manage-tool-row { align-items: flex-start; } }
