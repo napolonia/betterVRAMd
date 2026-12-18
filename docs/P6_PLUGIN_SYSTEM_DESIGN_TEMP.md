@@ -397,7 +397,7 @@ A model may use only the Tools that are installed, globally available/enabled, d
 - **Slices 50–64: first-turn and continuation corrections.** First-turn New Chat dispatch, deterministic Demo-model HTTP round-trip, live Tool activity, approval pause/resume, model lease retention, and single-assistant-turn persistence were corrected and covered. The Demo model remains a GPU-free functional-test path; it is not the production real-model execution path. Slices 45/46's dedicated Mock-test product surface was retired by Slice 102; the harmless fixture remains under tests/fixtures/mock_test_tool.
 - **Slices 65–99: Worker-owned turn and Sleep/Wake architecture.** The P6 architecture addendum is the consolidated authority. The native Worker owns inference rounds and Tool-result continuation; Scheduler dispatches to the selected Worker and owns post-completion queue/Sleep decisions; API transports Tool calls/approvals; clients render. Sections A–D are complete and focused tests are user-validated. Section E live acceptance is complete for the tested native Worker path.
 - **Slices 100–102: Toolbox finishing work.** Global Auto-start Settings and manager-owned startup orchestration are implemented; Auto-start behavior was user-verified in WSL. The dedicated Mock-test UI/API/scope was removed while automated fixtures and integration tests were retained.
-- **Historical exception:** Slice 47's intermittent plugin SIGKILL investigation was explicitly parked at the user's direction. It is not a P6 closeout gate and no speculative sandbox-limit change was made.
+- **Resolved lifecycle correction:** the intermittent plugin SIGKILL was caused by Bubblewrap being launched from a WebSocket-bound thread. Closing the WebSocket killed that parent thread/process context. The launcher was moved to the main application process, decoupling sandbox lifetime from WebSocket lifetime. This was not an unexplained OOM or sandbox-limit failure.
 - The active Toolbox product surface is Manage and Settings, plus chat Tools/Configure. The requested simple-list Manage presentation with a collapsible Advanced component/plugin list remains a UI implementation/validation item if not yet reflected in the current browser build. CLI full Tool interaction parity and the broader initial Tool/Integration scope remain open.
 - Reassess the proposed model-state refresh/debug slice independently against current code. Do not assume its previous implementation scope or dependencies still exist.
 - The dormant Qwen helper module was deleted after the repository-wide reference audit; do not restore its model-family/text-envelope approach.
@@ -473,7 +473,7 @@ This is the working checklist for the major P6 tasks. Check items off when the w
 - [x] Verify non-VRAM Tools preserve model residency and Scheduler controls post-turn Sleep.
 - [ ] Verify VRAM-intensive Tool resource coordination.
 - [x] Complete the requested Manage simple-list/Advanced component-list presentation and browser validation. The user confirmed the package-level Start/Stop row and collapsed Advanced component list in the browser.
-- [x] Reconcile the permanent Toolbox documents and retire the 97 superseded implementation slices. Retain Slices 13–23 for still-open Integration/sandbox work and Slice 47 for the explicitly parked SIGKILL investigation.
+- [x] Reconcile all 109 numbered implementation slices against the permanent Toolbox documents and retire every numbered slice record. The permanent Architecture, Design, and Implementation documents are the maintained source of truth.
 
 ## Open design topics
 
@@ -900,7 +900,7 @@ Selection precedence is chat override, then global default, then automatic selec
 
 The thread-safe `IntegrationUsageTracker` counts active operation leases and blocks normal removal while an instance is held. A future runtime owner must acquire/release leases across every operation exit path and coordinate this guard with actual connection lifecycle.
 
-Implementation is in `vramd/plugins/integrations.py`, exported through `vramd.plugins`, with focused tests in `tests/test_plugin_integrations.py` and the implementation contract in `docs/P6_IMPLEMENTATION_SLICE_13_TEMP.md`. User-run validation: `tests/test_plugin_integrations.py` — **13 passed in 0.12s**.
+Implementation is in `vramd/plugins/integrations.py`, exported through `vramd.plugins`, with focused tests in `tests/test_plugin_integrations.py` and the implementation contract in `docs/TOOLBOX/TOOLBOX_ARCHITECTURE.md#6-integration-architecture`. User-run validation: `tests/test_plugin_integrations.py` — **13 passed in 0.12s**.
 
 This slice does not persist Integration instances or selections, implement configuration schemas/overlays, bind credentials, create external connections, provide MCP/direct-API/built-in adapters, or launch plugin code. Sandbox enforcement remains a prerequisite to any production plugin process launch.
 
@@ -910,7 +910,7 @@ Slice 14 adds the application-owned `IntegrationConfigStore` in `vramd.plugins.i
 
 Removal prunes references to the removed instance and is coordinated with the usage tracker so a new operation cannot acquire a lease between the in-use check and removal. This is persistence/service logic only: no API/UI, plugin-defined config schema, field-level chat config merge, credential delivery, connection adapter, or plugin execution is added.
 
-Focused user validation is pending. See `docs/P6_IMPLEMENTATION_SLICE_14_TEMP.md`.
+Superseded by the completed Slice 14 reconciliation immediately below. Permanent implementation record: `docs/TOOLBOX/TOOLBOX_IMPLEMENTATION.md#7-configuration-credentials-and-persistence`.
 
 
 ## Slice 14 reconciliation — 2026-12-15
@@ -929,7 +929,7 @@ Slice 15 adds optional `config_schema` declarations to Integration components in
 
 The application-side validator checks configuration values against the declared schema and reports JSON Pointer-like issue paths. JSON Schema defaults remain annotations and are not injected or persisted. Schema documents are bounded to 64 KiB, 10,000 schema nodes, and 32 nested schema levels. Remote `$ref`/`$dynamicRef` values are rejected, local references must resolve, and only the Draft 2020-12 dialect is accepted. The JSON Schema package is loaded lazily and declared in `requirements-plugins.txt`.
 
-This slice does not yet connect schema validation to Slice 14 persistence operations, apply defaults, migrate existing configuration, build configuration UI/API, bind credentials, or establish Integration connections. User validation completed on 2026-12-15: `tests/test_plugin_config_schema.py tests/test_plugin_manifest.py` — **49 passed in 0.40s**. See `docs/P6_IMPLEMENTATION_SLICE_15_TEMP.md`.
+This slice does not yet connect schema validation to Slice 14 persistence operations, apply defaults, migrate existing configuration, build configuration UI/API, bind credentials, or establish Integration connections. User validation completed on 2026-12-15: `tests/test_plugin_config_schema.py tests/test_plugin_manifest.py` — **49 passed in 0.40s**. See `docs/TOOLBOX/TOOLBOX_ARCHITECTURE.md#6-integration-architecture`.
 
 
 ## Slice 15 reconciliation — 2026-12-15
@@ -951,7 +951,7 @@ Slice 16 connects the Slice 15 JSON Schema contract to the Slice 14 Integration 
 
 Components without a schema retain the previous Slice 14 behavior. Secret-like keys remain prohibited, including in schema defaults; opaque credential references remain the only supported pointer to separately stored secrets. No UI/API, per-chat configuration-value overlays, schema migration/version pinning, credential delivery, connection adapters, or plugin execution is added.
 
-Implementation: `vramd/plugins/components.py`, `vramd/plugins/config_schema.py`, and `vramd/plugins/integration_config.py`; focused coverage in `tests/test_plugin_integration_config.py` and `tests/test_plugin_config_schema.py`. See `docs/P6_IMPLEMENTATION_SLICE_16_TEMP.md`. User-run validation on 2026-12-15: focused Integration configuration, schema, and component catalog suites — **51 passed in 0.38s**.
+Implementation: `vramd/plugins/components.py`, `vramd/plugins/config_schema.py`, and `vramd/plugins/integration_config.py`; focused coverage in `tests/test_plugin_integration_config.py` and `tests/test_plugin_config_schema.py`. See `docs/TOOLBOX/TOOLBOX_IMPLEMENTATION.md#7-configuration-credentials-and-persistence`. User-run validation on 2026-12-15: focused Integration configuration, schema, and component catalog suites — **51 passed in 0.38s**.
 
 ## Slice 17 implementation note — 2026-12-15
 
@@ -959,7 +959,7 @@ Slice 17 adds deterministic SHA-256 fingerprints for the Integration configurati
 
 `IntegrationConfigStore.migrate_instance` performs an explicit migration. It can copy the existing values and apply current schema defaults, or accept a caller-supplied replacement configuration. The candidate must pass the current schema and existing secret-key boundary before the store is atomically updated. Migration is blocked while an active operation holds the instance. Failed migrations leave the original configuration untouched. No plugin code or automatic migration runs.
 
-Implementation and focused tests are in `vramd/plugins/integration_config.py` and `tests/test_plugin_integration_config.py`; see `docs/P6_IMPLEMENTATION_SLICE_17_TEMP.md`. User-run validation is pending.
+Implementation and focused tests are in `vramd/plugins/integration_config.py` and `tests/test_plugin_integration_config.py`; see `docs/TOOLBOX/TOOLBOX_ARCHITECTURE.md#13-configuration-credentials-and-persistence`. Superseded by the completed Slice 17 reconciliation immediately below. Permanent implementation record: `docs/TOOLBOX/TOOLBOX_IMPLEMENTATION.md#7-configuration-credentials-and-persistence`.
 
 
 ## Slice 17 reconciliation — 2026-12-15
@@ -968,7 +968,7 @@ Slice 17 is complete and user-validated. Schema-backed Integration instances now
 
 `IntegrationConfigStore.migrate_instance` explicitly migrates one unused instance. It can apply current schema defaults to a copy of the existing values or accept a caller-reviewed replacement configuration. The candidate must satisfy the current schema and existing secret-key restrictions before atomic persistence. Migration is blocked while an active operation holds the instance; failed migrations leave the original record unchanged. No plugin-supplied migration code or automatic migration is run.
 
-User-run validation on 2026-12-15: `tests/test_plugin_integration_config.py tests/test_plugin_config_schema.py tests/test_plugin_components.py` — **55 passed in 0.31s**. See `docs/P6_IMPLEMENTATION_SLICE_17_TEMP.md` for the focused contract and validation command.
+User-run validation on 2026-12-15: `tests/test_plugin_integration_config.py tests/test_plugin_config_schema.py tests/test_plugin_components.py` — **55 passed in 0.31s**. See `docs/TOOLBOX/TOOLBOX_ARCHITECTURE.md#13-configuration-credentials-and-persistence` for the focused contract and validation command.
 
 
 ### Slice 18: Integration credential binding and resolution
@@ -979,7 +979,7 @@ User-run validation on 2026-12-15: `tests/test_plugin_integration_config.py test
 - Resolution is allowed only for an enabled Integration with valid, current configuration. It produces a short-lived `ResolvedIntegrationCredentials` bundle with redacted representation, read-only access by binding name, mutable owned buffers that are overwritten on close, and an Integration usage lease held until close.
 - Partial resolution failure clears already-copied buffers and releases the lease.
 - **Important boundary:** this does not deliver secrets to plugin child processes. There is still no concrete sandbox-enforcing launcher or private credential-delivery transport. Never send secrets through ordinary JSON-RPC, environment variables, command-line arguments, or logs. Slice 19 defines the private binary-channel contract. A future sandbox/runtime slice must provide the actual OS-protected endpoint inside the enforced sandbox boundary.
-- Slice 18 is complete and user-validated. Focused validation on 2026-12-15: `tests/test_plugin_integration_config.py tests/test_plugin_credentials.py` — **52 passed in 0.45s**. See `docs/P6_IMPLEMENTATION_SLICE_18_TEMP.md`.
+- Slice 18 is complete and user-validated. Focused validation on 2026-12-15: `tests/test_plugin_integration_config.py tests/test_plugin_credentials.py` — **52 passed in 0.45s**. See `docs/TOOLBOX/TOOLBOX_ARCHITECTURE.md#13-configuration-credentials-and-persistence`.
 
 
 ### Slice 19: Private credential-delivery channel contract
@@ -989,7 +989,7 @@ User-run validation on 2026-12-15: `tests/test_plugin_integration_config.py test
 - The channel is process-scoped and bound to the exact plugin ID and child PID. It remains open for multiple deliveries during the child lifetime; the trusted host closes it on every process exit/cleanup path. A concrete adapter must synchronously serialize complete bounded frames without retaining mutable frame buffers, and make close idempotent.
 - The delivery function verifies the channel's plugin/PID binding, consumes and zeroes the resolved credential bundle on every path, wipes temporary mutable frame buffers, and closes the channel on mismatch or delivery failure.
 - **Not implemented:** no concrete OS pipe/socket/named-pipe endpoint or production sandbox launcher exists. The abstract interface and fake tests do not establish an OS security boundary or permit plugin execution. The future launcher must create a protected endpoint inaccessible to unrelated processes and bind it to the exact sandboxed child before credential delivery is enabled.
-- Slice 19 implementation, design reconciliation, and user validation are complete. Focused validation on 2026-12-15: `tests/test_plugin_credential_channel.py tests/test_plugin_host.py tests/test_plugin_integration_config.py` — **64 passed in 0.50s**. See `docs/P6_IMPLEMENTATION_SLICE_19_TEMP.md`. See `docs/P6_IMPLEMENTATION_SLICE_19_TEMP.md`.
+- Slice 19 implementation, design reconciliation, and user validation are complete. Focused validation on 2026-12-15: `tests/test_plugin_credential_channel.py tests/test_plugin_host.py tests/test_plugin_integration_config.py` — **64 passed in 0.50s**. See `docs/TOOLBOX/TOOLBOX_IMPLEMENTATION.md#7-configuration-credentials-and-persistence`. See `docs/TOOLBOX/TOOLBOX_IMPLEMENTATION.md#7-configuration-credentials-and-persistence`.
 
 
 ### Slice 20: Sandbox policy model and launcher handoff
@@ -1000,7 +1000,7 @@ User-run validation on 2026-12-15: `tests/test_plugin_integration_config.py test
 - `PluginProcessHost` passes the complete resolved `SandboxPolicy` to `SandboxedPluginLauncher.launch(plugin_id, policy)`. When no policy is supplied, the host uses a deny-all policy. Invalid policy objects are rejected before launch.
 - This is not enforcement. The policy model does not mount/open filesystem paths, constrain networking/processes, sanitize an OS process environment, or apply resource limits. A production backend must enforce every granted and denied capability before process creation and fail closed if any required control is unavailable.
 - Global/per-plugin policy persistence and UI are not yet implemented. Manifest v1 also has no runtime entrypoint contract, so a launcher must not guess how to execute installed package contents.
-- Slice 20 implementation, design reconciliation, and user validation are complete (39 focused tests passed). See `docs/P6_IMPLEMENTATION_SLICE_20_TEMP.md`.
+- Slice 20 implementation, design reconciliation, and user validation are complete (39 focused tests passed). See `docs/TOOLBOX/TOOLBOX_ARCHITECTURE.md#9-plugin-process-and-sandbox-architecture`.
 
 
 ### Slice 21: Plugin runtime entrypoint contract
@@ -1011,17 +1011,17 @@ User-run validation on 2026-12-15: `tests/test_plugin_integration_config.py test
 - `vramd.plugins.runtime.resolve_plugin_launch_spec` uses an application-supplied absolute Python interpreter, validates the installed package root and each path component without following symlinks, and returns an immutable `-I -B` launch specification. It does not create a process or execute code.
 - The future OS launcher must protect the installation tree against replacement between path resolution and process start, and independently enforce the complete Slice 20 sandbox policy. The launch spec is not proof of isolation.
 - Additional runtimes require a separately designed contract. No production process launcher or Windows/Linux sandbox backend is implemented yet.
-- Slice 21 implementation, design reconciliation, and user validation are complete (84 focused tests passed). See `docs/P6_IMPLEMENTATION_SLICE_21_TEMP.md`.
+- Slice 21 implementation, design reconciliation, and user validation are complete (84 focused tests passed). See `docs/TOOLBOX/TOOLBOX_ARCHITECTURE.md#9-plugin-process-and-sandbox-architecture`.
 
 
 ### Slice 22: Platform sandbox enforcement design
 
-- Drafted a concrete Windows/Linux enforcement architecture in `docs/P6_IMPLEMENTATION_SLICE_22_TEMP.md`.
+- Drafted a concrete Windows/Linux enforcement architecture, now consolidated in `docs/TOOLBOX/TOOLBOX_ARCHITECTURE.md#9-plugin-process-and-sandbox-architecture`.
 - Linux direction: Bubblewrap filesystem/mount and namespace isolation, seccomp syscall filtering, Landlock as an additional monotonic filesystem restriction, no-new-privileges, and resource limits only where the OS mechanism can actually enforce them. Runtime capability detection is mandatory; configured-but-unsupported controls fail launch.
 - Windows direction: native AppContainer process creation using the security-capabilities startup attribute, explicit per-plugin filesystem ACLs, Job Object containment/limits, minimal environment and handle inheritance, and a named credential pipe ACLed to the exact AppContainer SID with client PID verification.
 - Both platforms require a transactional pre-exec setup, independent verification of applied restrictions, descendant cleanup, and a process-bound private credential endpoint. No normal subprocess fallback is allowed.
 - Acceptance tests must prove actual OS denials and process-tree cleanup; mocks and command-line inspection are insufficient.
-- Slice 22 is a design draft. It does not implement a launcher or authorize plugin execution. Target-environment review and actual OS implementation remain outstanding.
+- Slice 22 was a design draft, not an implementation. Slice 23 subsequently implemented and user-validated the Linux Bubblewrap/Landlock/seccomp backend; Windows enforcement remains unimplemented.
 
 ### Slice 23: Linux sandbox capability probe and enforcement primitives (implementation complete; WSL acceptance user-validated)
 
@@ -1338,7 +1338,7 @@ Toolbox Settings owns global Tool availability and plugin-level defaults, indepe
 - **Slice 43 validated:** Toolbox Manage lists registered plugin installations, runtime state, and supports validated package install/update, runtime start/stop, and uninstall with explicit retain/delete data choice. User validation: `tests/test_toolbox_navigation.js` **6/6 passed**; JavaScript syntax check passed.
 - **Slice 44 validated:** Toolbox Settings exposes global availability for installed Tool components, distinct from per-chat activation and separate from Tool-specific configuration. User validation: `tests/test_toolbox_navigation.js` **7/7 passed**; JavaScript syntax check passed.
 - **Slices 45–46 implemented historically, then retired in Slice 102:** the standalone direct-action runner and its hidden event/approval scope were removed, including the availability bypass. Normal model-driven invocation and approval resumes now enforce current global/chat Tool availability. The harmless mock runtime remains under `tests/fixtures/mock_test_tool` for automated integration coverage.
-- **Slice 47 parked:** The user chose to defer the intermittent plugin SIGKILL investigation. Focused frontend/API tests pass; no OOM-killer evidence appeared in the supplied kernel-log output, and WSL reported 9.0 GiB available memory. The actual SIGKILL source remains unidentified. Do not block subsequent P6 work on this issue or change sandbox limits speculatively.
+- **Slice 47 resolved:** the user identified the cause as Bubblewrap being launched from a WebSocket-bound thread whose lifetime ended when the WebSocket closed. The launcher was moved to the main application process. This decouples sandbox process ownership from WebSocket transport lifetime; the investigation is closed and is not an outstanding risk.
 
 **Slice 48 implemented:** Chat Configure → Tools lists remembered approvals for the active saved chat and supports exact chat-scoped revocation. The unsaved-chat state is limited to this review/revocation panel; it does not restrict Tool selection or use. The former internal Mock-test approval scope was excluded at the time and was removed in Slice 102.
 
@@ -1720,12 +1720,12 @@ The numbered slice documents were reviewed against this master design, the Worke
 
 - Slices 01–25 establish the package, registry, plugin runtime, Linux sandbox, Integration configuration/credential contracts, and bounded action invocation. Their implementation decisions and qualifications are reflected in the foundation and security sections above. The real delegated-cgroup v2 WSL acceptance gap remains open.
 - Slices 26–39 implement action authorization, scoped approvals, global/chat availability, durable Tool events, structured model calls, trusted dispatch, and the initial application-owned model/Tool loop. Slice 39's mock-model/runtime acceptance was user-validated; later Worker-owned architecture supersedes the earlier API-owned continuation implementation for persistent real-model chats.
-- Slices 40–49 implement the Toolbox and chat UX: Manage, Settings, per-chat selection, Tool activity/approval, remembered-approval review/revocation, and picker behavior. Slice 42's earlier pending-validation label is superseded by later user validation. Slice 47's plugin SIGKILL investigation was explicitly parked and is not a closeout blocker.
+- Slices 40–49 implement the Toolbox and chat UX: Manage, Settings, per-chat selection, Tool activity/approval, remembered-approval review/revocation, and picker behavior. Slice 42's earlier pending-validation label is superseded by later user validation. Slice 47's plugin SIGKILL investigation was resolved by moving Bubblewrap launch ownership to the main application process, independent of WebSocket lifetime.
 - Slices 50–64 correct first-turn New Chat dispatch, Demo-model HTTP integration, Tool activity, approval continuation, and one-assistant-turn persistence. The Demo model remains a deterministic no-GPU test path. The dedicated Mock-test page and direct invocation bypass from Slices 45–46 were retired in Slice 102; only the test fixture remains.
 - Slices 65–99 are consolidated in the P6 architecture addendum. Worker-owned logical turns, native Tool-result handoff, client approval relay, Scheduler dispatch/completion, Sleep/Wake ownership, failure cleanup, and live Tool activity are implemented and user-validated. Section E's revised Phases 0–10 are complete; the real native Worker path is accepted for the tested models/scenarios. The optional combined automated native Worker-to-Toolbox regression is not a live-acceptance prerequisite.
 - Slices 100–102 complete the global Auto-start preference, manager-owned startup orchestration, and retirement of the Mock-test product surface. Auto-start was user-verified in WSL; focused Mock-test retirement/integration checks passed.
 
-The 97 superseded numbered slice records have been retired after their implementation decisions and acceptance evidence were consolidated into the permanent Toolbox documents and their references were redirected. Twelve numbered records remain intentionally: Slices 13–23 preserve detailed Integration configuration/credential and sandbox contracts needed by open work, and Slice 47 preserves the explicitly parked SIGKILL investigation. The master design retains references only to those 12 records; the architecture addendum's former slice references now point to the permanent Worker-owned architecture section.
+All 109 numbered implementation slice records have now been reconciled and retired. The final Integration configuration, schema migration, credential, sandbox policy/enforcement, and resolved process-lifecycle details are consolidated in the permanent Toolbox Architecture and Implementation documents. References formerly pointing to numbered slice files have been redirected to permanent sections. The architecture addendum's former slice references point to the permanent Worker-owned architecture section.
 
 ## Post-acceptance Toolbox improvements backlog
 
