@@ -1401,6 +1401,7 @@
         method: "PUT",
         body: JSON.stringify(config),
       });
+      toolboxSettingsConfigs[pluginId] = {...config};
       toolboxPluginPreferences[pluginId] = next;
       if (input) input.disabled = false;
     } catch (error) {
@@ -1602,7 +1603,7 @@
             else if (Array.isArray(property.enum)) {
               value = property.enum.find((choice) => String(choice) === input.value);
             } else value = input.value;
-            void saveToolboxPluginSetting(tool.plugin_id, key, value, input);
+            void saveToolboxPluginSetting(tool.plugin_id, key, value, input, property.default);
           });
           label.append(input);
           if (property.description) label.append(toolboxElement("small", "muted compact", property.description));
@@ -1614,11 +1615,14 @@
     }
   }
 
-  async function saveToolboxPluginSetting(pluginId, key, value, input) {
+  async function saveToolboxPluginSetting(pluginId, key, value, input, defaultValue) {
     const previous = toolboxSettingsConfigs[pluginId] || {};
-    const next = {...previous, [key]: value};
     input.disabled = true;
     try {
+      const currentResponse = await api("/v1/plugins/" + encodeURIComponent(pluginId) + "/config");
+      const current = currentResponse.data && typeof currentResponse.data === "object" && !Array.isArray(currentResponse.data)
+        ? currentResponse.data : {};
+      const next = {...current, [key]: value};
       await api("/v1/plugins/" + encodeURIComponent(pluginId) + "/config", {
         method: "PUT", body: JSON.stringify(next),
       });
@@ -1626,8 +1630,9 @@
       const status = byId("toolbox-settings-status");
       if (status) status.textContent = "Saved " + key + " for " + pluginId + ".";
     } catch (error) {
-      if (input.type === "checkbox") input.checked = previous[key] === true;
-      else if (previous[key] !== undefined) input.value = String(previous[key]);
+      const restore = Object.prototype.hasOwnProperty.call(previous, key) ? previous[key] : defaultValue;
+      if (input.type === "checkbox") input.checked = restore === true;
+      else if (restore !== undefined && restore !== null) input.value = String(restore);
       notice("Could not save Tool setting: " + formatError(error));
     } finally {
       input.disabled = false;
