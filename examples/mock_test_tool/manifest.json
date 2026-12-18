@@ -23,14 +23,25 @@
           "id": "echo",
           "name": "Echo test input",
           "description": "Returns the supplied message and optional label unchanged for testing Tool results.",
-          "permissions": ["testing.echo"],
+          "permissions": [
+            "testing.echo"
+          ],
           "input_schema": {
             "type": "object",
             "properties": {
-              "message": {"type": "string", "minLength": 1, "maxLength": 500},
-              "label": {"type": "string", "maxLength": 80}
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 80
+              }
             },
-            "required": ["message"],
+            "required": [
+              "message"
+            ],
             "additionalProperties": false
           }
         },
@@ -38,16 +49,68 @@
           "id": "controlled_failure",
           "name": "Return a controlled test failure",
           "description": "Returns a predictable, non-sensitive error to test failed Tool activity rendering.",
-          "permissions": ["testing.failure"],
+          "permissions": [
+            "testing.failure"
+          ],
           "input_schema": {
             "type": "object",
             "properties": {
-              "reason": {"type": "string", "maxLength": 120}
+              "reason": {
+                "type": "string",
+                "maxLength": 120
+              }
             },
             "additionalProperties": false
           }
         }
       ]
+    },
+    {
+      "id": "mock_settings",
+      "type": "integration",
+      "name": "Mock-test settings",
+      "description": "Sample configurable preferences used only to verify the Toolbox Settings interface.",
+      "integration_type": "mock_test_preferences",
+      "dependencies": [],
+      "config_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "show_fixture_note": {
+            "type": "boolean",
+            "title": "Show fixture note",
+            "description": "Include the local-fixture note in Echo results.",
+            "default": true
+          },
+          "response_label": {
+            "type": "string",
+            "title": "Default response label",
+            "description": "A sample text setting for display and persistence testing.",
+            "default": "Mock response",
+            "maxLength": 80
+          },
+          "response_style": {
+            "type": "string",
+            "title": "Response style",
+            "description": "A sample choice setting.",
+            "enum": [
+              "Compact",
+              "Detailed",
+              "Diagnostic"
+            ],
+            "default": "Detailed"
+          },
+          "preview_items": {
+            "type": "integer",
+            "title": "Preview items",
+            "description": "A sample bounded numeric setting.",
+            "minimum": 1,
+            "maximum": 10,
+            "default": 3
+          }
+        },
+        "additionalProperties": false
+      }
     }
   ]
 }
