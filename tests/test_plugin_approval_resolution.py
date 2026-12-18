@@ -208,14 +208,14 @@ def test_availability_change_at_invocation_gate_closes_event(tmp_path):
     pending = _pending(api, context)
     availability.fail_on_call = availability.calls + 2
 
-    with pytest.raises(ActionAuthorizationError) as error:
-        api.resolve_plugin_approval(
-            pending["approval_request"]["request_id"],
-            pending["tool_event_id"],
-            "allow_once",
-        )
+    resolved = api.resolve_plugin_approval(
+        pending["approval_request"]["request_id"],
+        pending["tool_event_id"],
+        "allow_once",
+    )
 
-    assert error.value.code == "tool_not_available"
+    assert resolved["status"] == "failed"
+    assert resolved["outcome"]["error"]["code"] == "tool_not_available"
     assert database.get_tool_event(pending["tool_event_id"])["status"] == "failed"
     assert runtime.calls == []
 
