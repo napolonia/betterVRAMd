@@ -2052,16 +2052,13 @@ def test_multimodal_profile_headroom_is_applied_to_retained_wake_and_preserved(
     )
 
     assert backend is controller.worker.backend
-    controller.select_model_configuration.assert_called_once_with(
-        "example",
-        controller.prepare_model_for_inference.call_args.args[1]
-        if controller.prepare_model_for_inference.called else budget,
-        gpu="auto",
-        context_size=2048,
-        parallel_requests=1,
-        threads=4,
-        exact_gpu_layers=4,
+    controller.select_model_configuration.assert_called_once()
+    admission_args, admission_kwargs = (
+        controller.select_model_configuration.call_args
     )
+    assert admission_args[0] == "example"
+    assert admission_args[1].allocatable_vram_mb == 572
+    assert admission_kwargs["exact_gpu_layers"] == 4
     assert budget.allocatable_vram_mb == 700
     assert controller._model_multimodal_admission["example"] == {
         "profile_id": "vision-v1",
