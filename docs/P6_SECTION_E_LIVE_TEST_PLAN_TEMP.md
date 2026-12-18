@@ -541,4 +541,4 @@ Uninstall only if the user wants the fixture removed after the campaign. Do not 
 | Targeted automated tests cover Worker/Toolbox/Scheduler/API boundaries | Existing automated coverage, reviewed separately; not a substitute for live tests |
 | Real-model end-to-end acceptance | Phases 2–9 |
 
-**Important:** Section E in the architecture addendum remains unchecked until the relevant real-model scenarios have actually passed. Phase 5 is the primary acceptance test for the current repeated-Tool-use regression.
+**Important:** The first ten live-behavior criteria in the architecture addendum are checked based on the recorded campaign. Automated boundary coverage and final Section E closeout remain unchecked until the missing native Worker round-trip integration test is added and run. The Qwen3-VL Phase 5 rerun passed the repeated-Tool-use scenario.
