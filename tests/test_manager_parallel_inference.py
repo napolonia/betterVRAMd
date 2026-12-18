@@ -168,6 +168,8 @@ def test_native_turn_dispatch_uses_worker_replaced_during_model_preparation():
             run_model_turn=lambda payload, **_options: (
                 dispatches.append((label, payload))
                 or {
+                    "turn_id": payload["turn_id"],
+                    "status": "completed",
                     "message": {
                         "role": "assistant",
                         "content": label,
@@ -901,7 +903,15 @@ def test_scheduler_selected_worker_receives_native_model_turn():
     assert completed.request_id == request.request_id
     assert completed.status == RequestStatus.COMPLETED
     assert completed.result.text == "worker answer"
-    assert handoff_order == ["scheduler_select", "manager_prepare", "worker_start"]
+    # Worker resolution happens before preparation, again to inspect any
+    # retained launch config, and after preparation to capture a replacement.
+    assert handoff_order == [
+        "scheduler_select",
+        "scheduler_select",
+        "manager_prepare",
+        "scheduler_select",
+        "worker_start",
+    ]
     assert received["selected_model"] == "alpha"
     assert received["create"] is True
     assert received["payload"]["turn_id"] == request.turn_id
