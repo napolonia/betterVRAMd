@@ -44,6 +44,12 @@ class ToolAvailabilityStore:
                     PRIMARY KEY(plugin_id, component_id, installation_id, conversation_id)
                 )
             """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS toolbox_settings (
+                    setting_key TEXT PRIMARY KEY,
+                    boolean_value INTEGER NOT NULL CHECK(boolean_value IN (0, 1))
+                )
+            """)
         if os.name == "posix":
             os.chmod(self.database_file, 0o600)
 
@@ -51,6 +57,26 @@ class ToolAvailabilityStore:
         db = sqlite3.connect(self.database_file, timeout=10.0, isolation_level=None)
         db.execute("PRAGMA busy_timeout=10000")
         return db
+
+    def get_auto_start_enabled(self) -> bool:
+        """Return the global Tool auto-start master switch (disabled by default)."""
+        with self._lock, closing(self._connect()) as db:
+            row = db.execute(
+                "SELECT boolean_value FROM toolbox_settings WHERE setting_key=?",
+                ("auto_start_enabled",),
+            ).fetchone()
+        return bool(row[0]) if row is not None else False
+
+    def set_auto_start_enabled(self, enabled: bool) -> bool:
+        """Persist the global Tool auto-start master switch."""
+        if type(enabled) is not bool:
+            raise ValueError("auto_start_enabled must be a boolean.")
+        with self._lock, closing(self._connect()) as db:
+            db.execute("""
+                INSERT INTO toolbox_settings (setting_key, boolean_value) VALUES (?, ?)
+                ON CONFLICT(setting_key) DO UPDATE SET boolean_value=excluded.boolean_value
+            """, ("auto_start_enabled", int(enabled)))
+        return enabled
 
     @staticmethod
     def _validate(plugin_id: str, component_id: str) -> None:
