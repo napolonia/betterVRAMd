@@ -62,6 +62,7 @@ class _ParallelLifecycle:
         self.sleep_calls = 0
         self.sleep_wrapper_calls = 0
         self.abort_calls = []
+        self.retained_limit_enforcement_calls = 0
         self.worker = SimpleNamespace(
             is_asleep=False,
             is_running=True,
@@ -109,6 +110,10 @@ class _ParallelLifecycle:
         self.sleeping = False
         self.worker.is_asleep = False
         return self._backend
+
+    def _enforce_retained_worker_limit(self):
+        self.retained_limit_enforcement_calls += 1
+        return []
 
     def abort_model(self, name, reason):
         assert name == self.active_model
@@ -669,6 +674,7 @@ def test_model_turn_lease_keeps_worker_awake_between_tool_rounds(caplog):
     assert lifecycle.sleep_calls == 1
     assert lifecycle.sleep_wrapper_calls == 0
     assert lifecycle.sleeping is True
+    assert lifecycle.retained_limit_enforcement_calls == 1
     assert manager._active_inference_model is None
     assert "Could not sleep model alpha after its Tool turn lease ended" not in caplog.text
 
