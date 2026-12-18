@@ -1751,7 +1751,7 @@
     const globallyAvailable = chatToolRows.filter((tool) => tool.global_enabled && tool.dependencies_ready);
     if (status) {
       status.textContent = chatToolRows.length
-        ? globallyAvailable.length + " of " + chatToolRows.length + " installed Tools are globally available. Select which this chat can use."
+        ? globallyAvailable.length + " of " + chatToolRows.length + " installed Tools are globally enabled and dependency-ready. Select which this chat can use."
         : "No installed Tools are currently available.";
     }
     for (const id of listIds) {
@@ -1765,15 +1765,18 @@
       for (const tool of chatToolRows) {
         const key = tool.plugin_id + "/" + tool.component_id;
         const pending = !activeConversationId ? pendingNewChatToolOverrides.get(key) : undefined;
-        const checked = activeConversationId
+        const runtime = toolboxRuntime.plugins?.[tool.plugin_id] || {state: "stopped"};
+        const runtimeRunning = runtime.state === "running";
+        const canStart = Boolean(tool.global_enabled && tool.dependencies_ready);
+        const checked = canStart && runtimeRunning && (activeConversationId
           ? Boolean(tool.available)
-          : (pending === false ? false : Boolean(tool.global_enabled && tool.dependencies_ready));
+          : (pending === false ? false : true));
         const label = document.createElement("label");
         label.className = "chat-tool-option";
         const input = document.createElement("input");
         input.type = "checkbox";
         input.checked = checked;
-        input.disabled = !tool.global_enabled || !tool.dependencies_ready;
+        input.disabled = !canStart;
         input.role = "switch";
         input.dataset.chatToolToggle = "true";
         input.dataset.pluginId = tool.plugin_id;
@@ -1784,7 +1787,8 @@
         const detail = document.createElement("small");
         detail.textContent = (tool.plugin_name || tool.plugin_id)
           + (!tool.global_enabled ? " · disabled in Toolbox" : "")
-          + (!tool.dependencies_ready ? " · dependencies not ready" : "");
+          + (!tool.dependencies_ready ? " · dependencies not ready" : "")
+          + (canStart && !runtimeRunning ? " · stopped globally, click to start" : "");
         copy.append(name, detail);
         const toggle = document.createElement("span");
         toggle.className = "chat-tool-switch";
@@ -1874,9 +1878,13 @@
     const endpoint = "/v1/plugins/tools" + (conversationId
       ? "?conversation_id=" + encodeURIComponent(conversationId) : "");
     try {
-      const result = await api(endpoint);
+      const [result, runtime] = await Promise.all([
+        api(endpoint),
+        api("/v1/plugins/runtime"),
+      ]);
       if (sequence !== chatToolRefreshSequence || conversationId !== activeConversationId) return;
       chatToolRows = Array.isArray(result.data) ? result.data : [];
+      toolboxRuntime = runtime.data || toolboxRuntime;
       renderChatToolSelector();
       void refreshChatApprovalReview();
     } catch (error) {
@@ -1936,9 +1944,49 @@
     await refreshChatToolSelector();
   }
 
+  async function startPluginForChatTool(pluginId, componentId, input) {
+    const pluginName = chatToolRows.find((tool) =>
+      tool.plugin_id === pluginId && tool.component_id === componentId
+    )?.plugin_name || pluginId;
+    input.checked = false;
+    const accepted = await window.betterVRAMdConfirmation.confirm(
+      pluginName + " is not running. Start this plugin globally? Its Tools will become available to chats, but this Tool will remain off in the current chat until you enable it.",
+      {confirmLabel: "Start Tool"}
+    );
+    if (!accepted) return;
+    const runtime = toolboxRuntime.plugins?.[pluginId] || {state: "stopped"};
+    if (["starting", "stopping"].includes(runtime.state)) {
+      notice("This plugin is already changing state. Wait for it to finish, then try again.");
+      await refreshChatToolSelector();
+      return;
+    }
+    try {
+      await api("/v1/plugins/" + encodeURIComponent(pluginId) + "/start", {
+        method: "POST",
+        body: "{}",
+      });
+      await setChatToolActive(pluginId, componentId, false);
+      await refreshChatToolSelector();
+      notice(pluginName + " started globally. Enable the Tool in this chat when you're ready.");
+    } catch (error) {
+      notice("Could not start " + pluginName + ": " + formatError(error));
+      await refreshChatToolSelector();
+    }
+  }
+
   document.addEventListener("change", (event) => {
     const input = event.target;
     if (!(input instanceof HTMLInputElement) || !input.matches("[data-chat-tool-toggle]")) return;
+    if (input.checked) {
+      const tool = chatToolRows.find((item) =>
+        item.plugin_id === input.dataset.pluginId && item.component_id === input.dataset.componentId
+      );
+      const runtime = toolboxRuntime.plugins?.[input.dataset.pluginId] || {state: "stopped"};
+      if (tool && tool.global_enabled && tool.dependencies_ready && runtime.state !== "running") {
+        void startPluginForChatTool(input.dataset.pluginId, input.dataset.componentId, input);
+        return;
+      }
+    }
     void setChatToolActive(input.dataset.pluginId, input.dataset.componentId, input.checked, input);
   });
 
