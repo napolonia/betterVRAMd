@@ -290,7 +290,60 @@ The Architecture document owns the transactional, filesystem, registry, and proc
 
 ## 8. Chat Tools and configuration experience
 
-> [Placeholder: composer selection, per-chat activation, approval prompts, and Tool activity.]
+### Live Tool selector
+
+The chat composer **Tools** control opens the selector for the current conversation. It lists Tools from the live eligible catalogue, not a frozen list captured when the conversation was created. Newly installed or globally enabled Tools can therefore become selectable in existing chats as well as new ones.
+
+- Each Tool has a compact on/off switch for this conversation.
+- A Tool that is globally disabled, unavailable, or blocked by dependencies is visibly unavailable and cannot be activated.
+- If a Tool is globally enabled and dependency-ready but its package runtime is stopped, switching it on offers a confirmation to start the package runtime and enable the Tool for the current chat.
+- Confirming starts the package through the application-owned package lifecycle and applies the chat selection. Cancelling leaves both runtime and chat selection unchanged.
+- A Tool that is not running is shown OFF in the selector even if the chat has a prior selection. The interface must not imply that a stopped Tool is currently ready for use.
+- Activating a Tool in one chat does not activate it in another chat or change its global availability.
+
+The selector is anchored to the Tools button. It closes when the user clicks outside, presses Escape, or moves focus to the composer or another unrelated control. Interacting within the selector must not close it prematurely. Opening the Tools selector closes the Library popover, and opening Library closes Tools; the two popovers must not stack.
+
+### Per-chat Configure experience
+
+The chat's **Configure** surface presents the Tools selected for that conversation and their supported per-chat settings.
+
+- Each Tool is identified by name and has a clear on/off control.
+- Supported per-chat setting values override that Tool's global defaults only for the current conversation.
+- The UI distinguishes inherited global values from chat-specific overrides and provides a way to restore an individual setting to its global default.
+- Changing a chat setting must not modify Toolbox global settings or another conversation.
+- A per-chat control cannot override global disablement, missing dependencies, failed readiness, or security restrictions.
+- Chat-specific Integration instance selection is supported by the underlying configuration model; field-level Integration configuration overlays and their complete UI remain unfinished.
+
+A new chat may have no conversation ID until its first message is persisted. That must not block live Tool inventory or selection before the first turn. Apply any new-chat overrides after the conversation is created and before that turn is dispatched. Conversation-scoped remembered-approval review is a separate management action and must not gate normal chat Tool use.
+
+### Approval prompts
+
+When an action requires approval, show a compact prompt identifying the **Tool** and requested **Action**. Include a collapsed **Tool call** disclosure that the user can expand to inspect the raw JSON arguments before deciding.
+
+Provide the supported decisions:
+
+- **Allow once:** approve only this exact pending invocation.
+- **Always allow:** remember the grant for this exact action in the current chat. Do not present a global grant. Agent-scoped grants remain deferred until a trusted agent identity and agent feature are implemented.
+- **Deny:** do not execute the pending action.
+
+Make the approval scope explicit in the wording. A remembered grant must remain reviewable and revocable. Approval UI is a presentation and decision-relay surface; the application remains the authority that validates and enforces the decision. Approval never expands the Tool's resource/sandbox scope.
+
+### Tool activity in the conversation
+
+Tool calls and outcomes appear as first-class conversation activity and remain part of the conversation history. The activity display should make the operation's lifecycle understandable without overwhelming the conversation:
+
+- Show the Tool and Action identity.
+- Represent approval waiting, running, completed, denied, failed, and interrupted states accurately.
+- Keep raw arguments and results collapsed by default, with an explicit affordance to inspect them.
+- Present a concise result or safe error summary when available.
+- Preserve the relationship between the original Tool call, any approval prompt, and the final outcome as the event changes state.
+- Support multiple calls and repeated Tool rounds within one logical model turn without presenting each intermediate result as a separate completed user turn.
+
+Completed activity is historical and must never execute again merely because a conversation is restored. Pending approvals are not silently approved after restart; in-progress operations become interrupted and are not automatically resumed or retried. User-facing Cancel and Force Quit controls remain incomplete and must not be presented as supported until their operation contract and cleanup behavior are finished.
+
+### Ownership boundary
+
+WebUI presents Tool selection, configuration, activity, and approval decisions. It does not parse model output, create trusted Tool definitions, authorize actions, or execute plugin code. WebUI and CLI use the same application-owned invocation and authorization path; full interactive CLI activity/approval parity remains open.
 
 ## 9. Accessibility, responsiveness, and visual system
 
