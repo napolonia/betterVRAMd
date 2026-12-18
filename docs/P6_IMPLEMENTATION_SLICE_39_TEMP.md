@@ -139,7 +139,7 @@ Pixel-level layouts and detailed visual states are explicitly open in the main d
 
 - Added `tests/test_plugin_chat_tool_loop_integration.py`.
 - The deterministic fake model submits structured `InferenceResult.tool_calls` through the API's queued-stream submission boundary, then inspects the assistant Tool-call and correlated Tool-result messages on follow-up and returns a deterministic final answer. It does not parse assistant text or JSON-looking prose.
-- The test builds the request-owned model Tool catalogue from the installed `mock-test-tool` package and exercises the existing `_run_queued_stream`, `_run_chat_tool_loop`, `dispatch_model_tool_calls`, `invoke_plugin_action`, durable conversation Tool-event recording, availability service, action authorization, and real `PluginRuntimeService` sandbox/JSON-RPC host.
+- The test builds the request-owned model Tool catalogue from the test-only `mock-test-tool` package fixture in `tests/fixtures/mock_test_tool` and exercises the existing `_run_queued_stream`, `_run_chat_tool_loop`, `dispatch_model_tool_calls`, `invoke_plugin_action`, durable conversation Tool-event recording, availability service, action authorization, and real `PluginRuntimeService` sandbox/JSON-RPC host.
 - Parameterized scenarios cover the mock Echo success path and controlled-failure path. The fixture establishes a remembered approval scoped to the test conversation so these scenarios can focus on execution/result round trips. A separate integration scenario exercises approval pause, Allow once, execution of the exact pending event, single-use continuation claim, correlated Tool-result follow-up, and final turn completion.
 - The test is Linux-only and skips when the real sandbox prerequisites are unavailable. The fake manager simulates deterministic inference at the manager submission boundary; this is application-orchestration coverage, not a test of the actual scheduler worker or a real model/backend protocol.
 - **Validation status:** implementation committed; user-run test result pending.
@@ -243,7 +243,7 @@ Pixel-level layouts and detailed visual states are explicitly open in the main d
 
 - `tests/test_plugin_chat_tool_loop_integration.py`: **7 passed in 20.39s**, user-reported after commit `6cf4116`.
 - `tests/test_plugin_chat_tool_delivery.py` and `tests/test_manager_parallel_inference.py`: **10 passed**, user-reported earlier in this slice.
-- Integrated coverage uses deterministic structured fake-model outputs and the installed `mock-test-tool` through the actual Linux Bubblewrap sandbox, JSON-RPC runtime host, request-owned catalogue, trusted dispatcher, authorization/approval, durable Tool events, and continuation path. It covers Echo success, controlled failure, approval Allow once/resume, Deny, single-use continuation replay rejection, ordinary no-Tool chat, same-round multi-call execution, and separate multi-round execution.
+- Integrated coverage uses deterministic structured fake-model outputs and the test-only `mock-test-tool` fixture under `tests/fixtures/mock_test_tool` through the actual Linux Bubblewrap sandbox, JSON-RPC runtime host, request-owned catalogue, trusted dispatcher, authorization/approval, durable Tool events, and continuation path. It covers Echo success, controlled failure, approval Allow once/resume, Deny, single-use continuation replay rejection, ordinary no-Tool chat, same-round multi-call execution, and separate multi-round execution.
 - Non-VRAM Tool paths leave model residency unchanged and do not call Sleep/Wake.
 
 ### Boundary audit
