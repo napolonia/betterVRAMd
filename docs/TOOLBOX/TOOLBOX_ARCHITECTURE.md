@@ -494,7 +494,7 @@ Invocation is bounded by application-controlled limits covering, at minimum, cal
 
 A Tool result is correlated to its originating call identifier and returned through the inference adapter's native continuation format. The model-owning Worker appends the assistant Tool-call message and corresponding Tool result to the same logical turn, then continues inference. It may make further Tool calls before producing its final answer. An approval wait, active Tool execution, or intermediate inference round does not complete the logical turn and does not trigger automatic model Sleep.
 
-The Worker owns inference rounds and Tool-result continuation; the application/API transports Tool events and approval outcomes; Toolbox performs the separate authorized execution; and the Scheduler decides whether the Worker should Sleep only after the logical turn completes and queued/active work has drained. This is the Worker-owned flow defined in the architecture addendum and detailed in Section 11.
+The Worker owns inference rounds and Tool-result continuation; the application/API transports Tool events and approval outcomes; Toolbox performs the separate authorized execution; and the Scheduler decides whether the Worker should Sleep only after the logical turn completes and queued/active work has drained. This is the Worker-owned flow detailed in Section 11 and its preserved Mermaid architecture and turn-flow diagram.
 
 ## 8. Authorization, approvals, and audit events
 
@@ -534,7 +534,7 @@ Pending approval requests and Allow-once tokens are bounded, expiring, in-memory
 
 Agent-scoped records are part of the authorization identity model, but agent-specific availability, management UI, and approval review remain deferred until a trusted configured-agent identity and agent feature exist. Current behavior is chat-based.
 
-A denial prevents dispatch and does not resume or retry the denied action. The denial outcome may be relayed to the originating Worker as the result of that call so the model can continue the same logical turn and explain or adapt. This is not permission to execute the denied action, nor does it restart the pending action. The Worker-owned continuation and approval relay are described in the architecture addendum and Section 11.
+A denial prevents dispatch and does not resume or retry the denied action. The denial outcome may be relayed to the originating Worker as the result of that call so the model can continue the same logical turn and explain or adapt. This is not permission to execute the denied action, nor does it restart the pending action. The Worker-owned continuation and approval relay are described in Section 11.
 
 ### Durable Tool activity and audit history
 
@@ -911,7 +911,7 @@ The Scheduler-owned Sleep/Wake architecture is implemented and user-validated fo
 - Orderly exit reuses the existing `sleep_before_unload` setting.
 - The live native Worker acceptance campaign verified approval waits, Tool continuation, queued same-model work, and Sleep only after the final work drains.
 
-The addendum records focused user validation for the Scheduler queue directives, native and non-native inference Sleep behavior, Worker dispatch Wake, explicit management, failure cleanup, and shutdown. These validations establish the implemented lifecycle paths; they do not establish the deferred VRAM Tool resource coordinator or universal platform/resource enforcement.
+Section 11 records the Worker-owned lifecycle design and the reconciled acceptance evidence for Scheduler queue directives, native and non-native inference Sleep behavior, Worker dispatch Wake, explicit management, failure cleanup, and shutdown. These validations establish the implemented lifecycle paths; they do not establish the deferred VRAM Tool resource coordinator or universal platform/resource enforcement.
  
 ## 13. Configuration, credentials, and persistence
 
@@ -1231,9 +1231,9 @@ These deferrals do not imply that the architecture has no future extension path;
 
 ### 16.7 Documentation reconciliation and closeout
 
-The permanent Toolbox documents are being reconciled section by section against the architecture addendum, master P6 design, and numbered implementation records. The addendum is authoritative for Worker-owned runtime architecture and turn flow; the master design is authoritative for plugin, component, and Integration architecture; slice records provide implementation evidence and detailed contracts.
+The permanent Toolbox Architecture, Design, and Implementation documents have now been reconciled section by section. The Worker-owned model-turn material from the architecture addendum is preserved in this document, the user-facing decisions from the master P6 design are consolidated in Toolbox Design, and repository behavior/test evidence is consolidated in Toolbox Implementation. The original temporary records remain audit sources until their unique evidence and cross-references have been checked for safe retirement.
 
-The temporary records must remain until all unique decisions, acceptance evidence, and still-needed open-work details have been transferred into permanent documentation and all references to temporary files have been replaced. The master design and architecture addendum still contain slice-file references, and some slice records retain detail relevant to open Integration/sandbox work or the parked investigation. They must not be deleted merely because the implementation slices are complete.
+The temporary records must remain until every unique decision, acceptance result, and still-needed open-work detail has been transferred, and all references from the temporary master design and architecture addendum to numbered slices have been reconciled. Some slice records retain detail relevant to open Integration/sandbox work or the parked investigation. They must not be deleted merely because their implementation work is complete.
 
 P6 foundation implementation and the tested native Worker acceptance campaign are substantially complete. The broader first-milestone capability scope remains open as listed above. Documentation closeout is a separate task and is not complete until references are reconciled and temporary records can be safely retired.
 
