@@ -333,7 +333,7 @@ Make the approval scope explicit in the wording. A remembered grant must remain 
 Tool calls and outcomes appear as first-class conversation activity and remain part of the conversation history. The activity display should make the operation's lifecycle understandable without overwhelming the conversation:
 
 - Show the Tool and Action identity.
-- Represent approval waiting, running, completed, denied, failed, and interrupted states accurately.
+- Represent approval waiting, running, completed, failed, cancelled/denied, and interrupted states accurately. A user denial is stored as a cancelled durable event but presented as a denied outcome in the conversation.
 - Keep raw arguments and results collapsed by default, with an explicit affordance to inspect them.
 - Present a concise result or safe error summary when available.
 - Preserve the relationship between the original Tool call, any approval prompt, and the final outcome as the event changes state.
