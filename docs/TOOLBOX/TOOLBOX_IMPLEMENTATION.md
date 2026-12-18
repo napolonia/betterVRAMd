@@ -1,6 +1,6 @@
 # Toolbox Implementation
 
-**Status:** Reconciled permanent implementation record. Repository module mapping, package and runtime contracts, Toolbox UI/API behavior, persistence, Worker integration, and current acceptance evidence have been consolidated from the P6 design, architecture addendum, implementation slices, and user validation. The 97 superseded numbered slices have been retired; Slices 13–23 and 47 remain intentionally available for open work and the parked investigation.
+**Status:** Reconciled permanent implementation record. Repository module mapping, package and runtime contracts, Toolbox UI/API behavior, persistence, Worker integration, and current acceptance evidence have been consolidated from the P6 design, architecture addendum, implementation slices, and user validation. All 109 numbered implementation slices have been reconciled and retired; the permanent Toolbox documents are the maintained source of truth.
 
 This document is the implementation record for the Toolbox subsystem. It describes what exists in the repository, where it lives, its API and persistence contracts, and the evidence and limitations of the implemented behavior.
 
