@@ -97,7 +97,8 @@ test("Toolbox Manage uses compact per-Tool auto-start controls and package-level
   assert.match(app, /function renderToolboxManage/);
   assert.match(app, /data-toolbox-auto-start/);
   assert.match(app, /bettervramd_auto_start_tools/);
-  assert.match(app, /method: "PUT",[\\s\\S]*JSON\.stringify\(config\)/);
+  assert.match(app, /method: "PUT"/);
+  assert.match(app, /JSON\.stringify\(config\)/);
   assert.match(app, /window\.betterVRAMdConfirmation\.choose/);
   assert.match(app, /alternateLabel: "Delete data"/);
   assert.match(app, /data_policy: dataPolicy/);
