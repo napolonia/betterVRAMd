@@ -21,6 +21,8 @@ Do not dispatch inference to a Worker merely because its process object exists o
 - A sleeping retained Worker whose backend readiness probe returns false is woken without probing readiness first or replacing the process.
 - A successful Tool-turn lease release that leaves the Worker asleep does not emit the false "Could not sleep model" warning.
 
+- **Corrected retained-limit enforcement during lease release:** `LifecycleController._enforce_retained_worker_limit()` takes no model-name argument. The Manager now calls it with the correct bound-method signature after confirming Sleep 2.0 completed. The lease-release regression test supplies the same no-argument contract and asserts enforcement runs exactly once.
+
 ## Validation
 
 User WSL validation is pending. No claim of passing tests until run in that environment.
