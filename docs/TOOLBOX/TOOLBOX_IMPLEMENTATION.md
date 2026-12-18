@@ -1,6 +1,6 @@
 # Toolbox Implementation
 
-**Status:** Structure created. Current implementation details and test evidence will be migrated from the temporary P6 design and slice records section by section.
+**Status:** Reconciled permanent implementation record. Repository module mapping, package and runtime contracts, Toolbox UI/API behavior, persistence, Worker integration, and current acceptance evidence have been consolidated from the P6 design, architecture addendum, implementation slices, and user validation. Temporary source records remain until cross-document references and all unique evidence are reconciled for final retirement.
 
 This document is the implementation record for the Toolbox subsystem. It describes what exists in the repository, where it lives, its API and persistence contracts, and the evidence and limitations of the implemented behavior.
 
@@ -619,6 +619,6 @@ Do not delete or summarize away temporary P6 records while they still contain un
 
 - [Toolbox Architecture](TOOLBOX_ARCHITECTURE.md)
 - [Toolbox Design](TOOLBOX_DESIGN.md)
-- [Toolbox Architecture](TOOLBOX_ARCHITECTURE.md)
-- [P6 Architecture Addendum](TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn)
-- [Roadmap](ROADMAP.md)
+- [Worker-owned model-turn architecture](TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn)
+- [Main application architecture](../ARCHITECTURE.md)
+- [Roadmap](../ROADMAP.md)
