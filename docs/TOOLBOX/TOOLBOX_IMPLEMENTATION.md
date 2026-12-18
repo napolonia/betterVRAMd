@@ -634,7 +634,7 @@ The other 97 numbered slice records have been retired after their references in 
 
 ### Closeout rule
 
-Do not delete or summarize away temporary P6 records while they still contain unique implementation evidence, unresolved Integration/sandbox contracts, the detailed Worker architecture addendum, or the parked investigation. The permanent Architecture, Design, and Implementation documents must first contain all still-relevant decisions and evidence, and every temporary-file reference must be replaced or deliberately retired. Only then can the temporary records be removed safely.
+The 97 superseded numbered slice records have been retired. Keep Slices 13–23 available while their detailed Integration/sandbox contracts are needed for unfinished work, and keep Slice 47 while the investigation remains explicitly parked. The temporary master design, Worker architecture addendum, and Section E plan/results/trace records also remain as source/audit material until their remaining unique detail is either still needed or deliberately retired. Do not remove the 12 retained slices merely as part of this completed superseded-slice cleanup.
 
 ## 11. Related documents
 
