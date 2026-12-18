@@ -490,13 +490,32 @@ class WorkerProcess:
         self._model_state = "awake"
         logger.info("Worker state changed to awake; retained llama.cpp process reused")
 
+    def is_ready_for_inference(self) -> bool:
+        """Return whether this Worker can safely accept inference right now."""
+        process = self._process
+        backend = self._backend
+        if (
+            process is None
+            or process.poll() is not None
+            or not self.is_running
+            or self._quarantined
+            or self._model_state != "awake"
+            or backend is None
+        ):
+            return False
+        try:
+            return bool(backend.is_ready())
+        except Exception:
+            logger.exception("Could not verify Worker backend readiness")
+            return False
+
     def run_model_turn(self, payload, *, on_event=None, request_tag=None):
         """Wake this model-owning Worker when needed, then dispatch its logical turn."""
         if self.is_running and self.is_asleep:
             self.wake_model()
         backend = self._backend
-        if not self.is_running or backend is None or not backend.is_ready():
-            raise WorkerProcessError("Cannot dispatch a model turn to an inactive Worker.")
+        if not self.is_ready_for_inference():
+            raise WorkerProcessError("Cannot dispatch a model turn to an inactive or unready Worker.")
         dispatch = getattr(backend, "run_model_turn", None)
         if not callable(dispatch):
             raise WorkerProcessError("The Worker backend does not support logical model turns.")
