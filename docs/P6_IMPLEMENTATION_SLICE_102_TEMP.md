@@ -1,6 +1,6 @@
 # P6 Implementation Slice 102: Mock-test Surface Cleanup
 
-**Status:** Implementation committed; focused user validation pending.  
+**Status:** Implemented, focused validation passed, and slice closed.  
 **Branch:** `vmm-sleep-wake`  
 **Design reference:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`, post-acceptance Toolbox improvements, item 5
 
@@ -22,12 +22,12 @@ Retire the dedicated Mock-test product surface after its development purpose has
 
 ## Focused validation
 
-User execution pending. The intended focused checks are:
+User validation completed successfully:
 
-- `node --test tests/test_toolbox_navigation.js`
-- `node --check vramd/web/app.js`
-- `.venv/bin/python -m pytest tests/test_plugin_chat_tool_loop_integration.py -q`
-- `.venv/bin/python -m pytest tests/test_api_server.py -k "retired_direct_plugin_invocation_endpoint or plugin_action_dispatch_checks_tool_availability_before_approval or application_startup_auto or manager_owned_startup" -q`
+- `.venv/bin/python -m pytest tests/test_plugin_chat_tool_loop_integration.py -q`: **11 passed**.
+- `node --test tests/test_toolbox_navigation.js`: **19/19 passed**.
+- `node --check vramd/web/app.js`: passed with no syntax errors.
+- `.venv/bin/python -m pytest tests/test_api_server.py -k "retired_direct_plugin_invocation_endpoint or plugin_action_dispatch_checks_tool_availability_before_approval or toolbox_auto_start_settings_api or tool_auto_start_is_registered_as_manager_owned_startup_component" -q`: **4 passed, 206 deselected**.
 
 ## Exit criteria
 
@@ -35,7 +35,7 @@ User execution pending. The intended focused checks are:
 - [x] No Mock-test-only direct invocation endpoint or hidden conversation/approval bypass remains.
 - [x] Manual fixture installer/activation scripts and user-facing example documentation are removed.
 - [x] Real runtime integration fixture remains available to automated tests under `tests/fixtures`.
-- [ ] User runs the focused validation commands.
+- [x] User ran all focused validation commands successfully.
 
 ## Scope boundary
 
