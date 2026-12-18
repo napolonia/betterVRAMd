@@ -1078,6 +1078,13 @@ class BetterVRAMdAPI:
             logger.exception("Could not read the global Toolbox Auto-start setting; skipping automatic startup")
             return
 
+        runtime_availability = getattr(self.plugin_runtime_service, "availability", None)
+        if runtime_availability is not None and not runtime_availability.available:
+            logger.warning(
+                "Tool Auto-start is enabled but the plugin runtime is unavailable; skipping automatic startup"
+            )
+            return
+
         try:
             discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
         except Exception:
