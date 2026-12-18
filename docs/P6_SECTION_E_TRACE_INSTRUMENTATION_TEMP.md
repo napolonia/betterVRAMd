@@ -1,6 +1,6 @@
 # P6 Section E: correlated native Tool-call diagnostics
 
-**Status:** Implemented on GitHub; awaiting pull/build and user-side validation.
+**Status:** Implemented; application-side request/catalogue/Worker-boundary traces were used during the live campaign. Full native rendered-prompt trace validation is not evidenced and remains an optional diagnostic follow-up.
 **betterVRAMd branch:** `vmm-sleep-wake`
 **llama.cpp branch:** `bettervramd-vmm`
 **Purpose:** Expose the complete real-model native chat path under the existing betterVRAMd debug flag. This is diagnostic instrumentation only. It does not change prompt construction, model templates, Tool selection, Tool dispatch, approval behavior, or inference continuation.
@@ -50,15 +50,9 @@ The live test plan now requires checking the mock fixture's runtime and conversa
 - `tools/server/server-ipc.cpp`: logs IPC payload receipt, each generation-round request, structured Tool-call batches, finish reason, and Tool-result receipt.
 - `tools/server/server-context.cpp`: logs the actual rendered prompt after chat-template processing.
 
-## Validation still required
+## Validation record and remaining diagnostic gap
 
-1. Pull both branches and rebuild the custom llama.cpp worker executable.
-2. Run `tests/test_worker_process_integration.py` plus focused Manager, API, backend and WorkerProcess tests, then Python compile checks.
-3. Start the app using the existing local configuration with debug enabled.
-4. Confirm terminal output contains both `[CHAT_TRACE ...]` application lines and llama.cpp `CHAT_TRACE` lines.
-5. Confirm the same request ID/turn ID can be followed across both processes and that `llama_rendered_prompt` is present.
-6. Verify the mock fixture remains alive before each model prompt; restart it if it exits.
-7. Re-run Phase 2 using the revised explicit Instruct prompt, then diagnose the first boundary where Tool definitions or structured calls disappear.
+Application-side trace evidence was captured in the live results for `manager_to_worker`, `backend_to_llama_ipc`, Worker events, final responses, and request completion. The live campaign also verified fixture readiness before model prompts. The exact llama.cpp `llama_rendered_prompt` trace and complete cross-process rendered-prompt correlation were not recorded. This is a diagnostic evidence gap only; the native Worker-to-Toolbox-to-Worker behavior was independently accepted by the live campaign.
 
 **Important:** Logging prompt messages, Tool schemas, arguments and results can expose conversation content in the terminal. Use only the dedicated test conversation during this diagnostic run. No secrets or credentials should be entered into that conversation.
 
