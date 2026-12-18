@@ -7122,7 +7122,7 @@ class BetterVRAMdAPI:
                     if not plugin_id or "/" in plugin_id:
                         raise ApiRequestError(400, "Invalid plugin id.")
                     try:
-                        with owner.plugin_runtime_service.mutation_guard(plugin_id):
+                        with owner.plugin_runtime_service.mutation_guard(plugin_id, stop_if_active=True):
                             if set(payload) != {"package_base64"} or not isinstance(payload.get("package_base64"), str):
                                 raise ApiRequestError(400, "Plugin update requires a package_base64 string.")
                             encoded = payload["package_base64"]
