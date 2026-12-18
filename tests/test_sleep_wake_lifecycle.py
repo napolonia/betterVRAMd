@@ -297,7 +297,7 @@ def test_gpu_retained_worker_keeps_gpu_placement_after_cpu_only_model_was_active
     assert backend is gpu_worker.backend
     cpu_worker.sleep_model.assert_called_once_with()
     gpu_worker.wake_model.assert_called_once_with()
-    controller.layer_selector.select.assert_called_once()
+    controller.layer_selector.estimator.estimate.assert_called_once()
     assert controller._active_model == "example"
     assert controller._active_gpu_layers == 4
 
@@ -346,7 +346,10 @@ def test_auto_policy_wakes_retained_cpu_only_worker(controller):
 
     assert backend is controller.worker.backend
     controller.worker.wake_model.assert_called_once_with()
-    controller.select_model_configuration.assert_not_called()
+    controller.select_model_configuration.assert_called_once_with(
+        "example", budget, gpu="auto", context_size=2048,
+        parallel_requests=1, threads=4, exact_gpu_layers=0,
+    )
     controller.shutdown.assert_not_called()
     controller._load_with_recovery.assert_not_called()
     assert controller._active_gpu_layers == 0
@@ -2023,11 +2026,10 @@ def test_multimodal_profile_headroom_is_applied_to_retained_wake_and_preserved(
         "additional_vram_headroom_mb": 128,
         "gpu_layers": 4,
     })
-    # Retained placement was admitted when this Worker was created.
-    # A new snapshot must not force a different placement or a reload.
+    # Recheck the exact retained placement against the profile-adjusted budget.
     controller.select_model_configuration = Mock(return_value=SimpleNamespace(
-        feasible=False,
-        gpu_layers=0,
+        feasible=True,
+        gpu_layers=4,
     ))
     budget = ResourceBudget(
         total_vram_mb=4096,
@@ -2050,7 +2052,16 @@ def test_multimodal_profile_headroom_is_applied_to_retained_wake_and_preserved(
     )
 
     assert backend is controller.worker.backend
-    controller.select_model_configuration.assert_not_called()
+    controller.select_model_configuration.assert_called_once_with(
+        "example",
+        controller.prepare_model_for_inference.call_args.args[1]
+        if controller.prepare_model_for_inference.called else budget,
+        gpu="auto",
+        context_size=2048,
+        parallel_requests=1,
+        threads=4,
+        exact_gpu_layers=4,
+    )
     assert budget.allocatable_vram_mb == 700
     assert controller._model_multimodal_admission["example"] == {
         "profile_id": "vision-v1",
@@ -5489,26 +5500,15 @@ def test_force_bypasses_projector_mismatch_but_still_checks_vram(controller):
             "example", budget, gpu="auto", force=True
         )
 
-    assert controller.select_model_configuration.call_count == 2
-    retained_check, replacement_check = (
-        item.kwargs
-        for item in controller.select_model_configuration.call_args_list
+    controller.select_model_configuration.assert_called_once_with(
+        "example",
+        budget,
+        gpu="auto",
+        context_size=None,
+        parallel_requests=1,
+        threads=4,
+        exact_gpu_layers=4,
     )
-    assert retained_check == {
-        "name": "example",
-        "budget": budget,
-        "gpu": "auto",
-        "context_size": None,
-        "parallel_requests": 1,
-        "threads": None,
-    }
-    assert replacement_check == {
-        "name": "example",
-        "budget": budget,
-        "gpu": "auto",
-        "threads": 4,
-        "parallel_requests": 1,
-    }
     controller.worker.wake_model.assert_not_called()
 
 
