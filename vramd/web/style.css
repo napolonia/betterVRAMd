@@ -612,13 +612,59 @@ footer { max-width: 1160px; margin: 0 auto; }
 .composer-tools-popover p { margin: 7px 0 0; color: var(--muted); font-size: 10px; line-height: 1.55; }
 .chat-tools-list { display: grid; gap: 8px; margin-top: 10px; }
 .chat-tools-list:empty { display: none; }
-.chat-tool-option { display: flex; align-items: flex-start; gap: 9px; padding: 8px; border: 1px solid var(--line); border-radius: 9px; cursor: pointer; }
-.chat-tool-option input { width: auto; margin: 2px 0 0; accent-color: var(--accent); }
-.chat-tool-option span { display: grid; gap: 3px; min-width: 0; }
+.chat-tool-option { position: relative; display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 9px; cursor: pointer; }
+.chat-tool-option > input[role="switch"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.chat-tool-option > span:not(.chat-tool-switch) { display: grid; flex: 1 1 auto; gap: 3px; min-width: 0; }
 .chat-tool-option strong { font-size: 11px; }
 .chat-tool-option small { color: var(--muted); font-size: 10px; line-height: 1.4; }
-.chat-tool-option input:disabled { cursor: not-allowed; }
+.chat-tool-switch {
+  position: relative;
+  display: block;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 19px;
+  border: 1px solid #536274;
+  border-radius: 999px;
+  background: #293545;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+.chat-tool-switch::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #c1ccd8;
+  content: "";
+  transition: transform .15s ease, background-color .15s ease;
+}
+.chat-tool-option:has(input:checked) .chat-tool-switch {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.chat-tool-option:has(input:checked) .chat-tool-switch::after {
+  transform: translateX(15px);
+  background: #fff;
+}
+.chat-tool-option > input:focus-visible + span + .chat-tool-switch {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.chat-tool-option > input:disabled + span + .chat-tool-switch { opacity: .55; }
 .chat-tool-option:has(input:disabled) { cursor: not-allowed; opacity: .65; }
+@media (prefers-reduced-motion: reduce) {
+  .chat-tool-switch, .chat-tool-switch::after { transition: none; }
+}
 
 /* Explanatory settings rows */
 .config-list { display: grid; gap: 22px; }
