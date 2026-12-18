@@ -996,8 +996,14 @@ test("chat Tool availability controls render as accessible switches without chan
   assert.match(renderer, /input\.type = "checkbox"/);
   assert.match(renderer, /input\.role = "switch"/);
   assert.match(renderer, /input\.checked = checked/);
-  assert.match(renderer, /input\.disabled = !tool\.global_enabled \|\| !tool\.dependencies_ready/);
+  assert.match(renderer, /input\.disabled = !canStart/);
+  assert.match(renderer, /runtimeRunning &&/);
+  assert.match(renderer, /stopped globally, click to start/);
   assert.match(renderer, /toggle\.className = "chat-tool-switch"/);
+  assert.match(app, /api\("\/v1\/plugins\/runtime"\)/);
+  assert.match(app, /window\.betterVRAMdConfirmation\.confirm\([\s\S]*?confirmLabel: "Start Tool"/);
+  assert.match(app, /\/v1\/plugins\/.*\/start/);
+  assert.match(app, /startPluginForChatTool\(input\.dataset\.pluginId, input\.dataset\.componentId, input\)/);
   assert.match(app, /setChatToolActive\(input\.dataset\.pluginId, input\.dataset\.componentId, input\.checked, input\)/);
   assert.match(app, /pendingNewChatToolOverrides\.set\(key, false\)/);
   assert.match(css, /\.chat-tool-switch::after/);
