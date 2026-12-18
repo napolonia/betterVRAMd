@@ -62,3 +62,9 @@ Focused regression coverage verifies automatic shutdown for update mutations and
 ## Update UI correction — 2026-12-18
 
 The Manage page now keeps Update available while a plugin is running or stopped. Only startup/shutdown transitions and pending cleanup disable the action. Selecting a package disables the Update button during the upload; the backend mutation guard performs the orderly stop before replacing the package. This connects the automatic-stop lifecycle to the actual UI entry point.
+
+## Notification visibility refinement — 2026-12-18
+
+Global notices now remain visible for 8 seconds by default and 12 seconds for error-like messages. Replacing or clearing a notice cancels its previous dismissal timer, and each timer checks that its message is still current before hiding it. This prevents a delayed timer from removing newer operation feedback.
+
+Focused Toolbox navigation coverage verifies the success/error durations and stale-timer protection. User validation pending.
