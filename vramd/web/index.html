@@ -128,7 +128,6 @@
           <div class="sidebar-nav-submenu" id="tools-submenu" hidden>
             <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="toolbox-manage">Manage</button>
             <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="toolbox-settings">Settings</button>
-            <button class="sidebar-nav-item sidebar-nav-subitem" type="button" data-view-target="tools" data-view-anchor="toolbox-mock-test">Mock-test</button>
           </div>
         </section>
         <section class="sidebar-nav-group">
@@ -694,24 +693,6 @@
           </section>
           <p class="muted compact">Expand a Tool to configure global availability, Auto-start, and any settings declared by its plugin. Global availability controls whether chats can select it. These controls do not automatically activate a Tool in a conversation.</p>
           <div id="toolbox-global-tool-list" class="toolbox-settings-tool-list" aria-live="polite"></div>
-        </section>
-        <section id="toolbox-mock-test" class="tools-subview" data-toolbox-subview="toolbox-mock-test" hidden>
-          <div class="tools-subview-intro">
-            <h3>Mock-test</h3>
-            <p class="muted compact">Call an installed Tool action directly, without model inference. This isolated workspace uses the current chat's Tool availability, normal action approval, and trusted sandbox/runtime dispatch.</p>
-          </div>
-          <div class="toolbox-mock-test-toolbar">
-            <p id="toolbox-mock-test-context" class="muted compact" role="status">Loading current chat and installed Tools…</p>
-            <button id="toolbox-mock-test-refresh" class="button secondary compact-button" type="button">Refresh</button>
-          </div>
-          <form id="toolbox-mock-test-form" class="toolbox-mock-test-form">
-            <label>Plugin<select id="toolbox-mock-test-plugin" required></select></label>
-            <label>Tool component<select id="toolbox-mock-test-component" required></select></label>
-            <label>Action<select id="toolbox-mock-test-action" required></select></label>
-            <label>Arguments (JSON)<textarea id="toolbox-mock-test-arguments" rows="6" spellcheck="false">{}</textarea></label>
-            <button id="toolbox-mock-test-run" class="button primary" type="submit" disabled>Run action</button>
-          </form>
-          <div id="toolbox-mock-test-result" class="toolbox-mock-test-result" role="status" aria-live="polite" hidden></div>
         </section>
 
       </section>
