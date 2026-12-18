@@ -1,6 +1,6 @@
 # Toolbox Architecture
 
-**Status:** Reconciled permanent architecture. The architecture addendum, P6 master design, implementation slices, and acceptance records have been consolidated section by section. Temporary source records remain in place until the Design and Implementation documents are reconciled and all temporary references can be retired safely.
+**Status:** Reconciled permanent architecture. The architecture addendum, P6 master design, implementation slices, and acceptance records have been consolidated section by section. Temporary source records remain only for the final cross-reference audit and verification that no unique evidence is lost before retirement.
 
 This is the single permanent architecture document for the Toolbox subsystem and its plugin/Tool execution architecture. It includes the Worker-owned model-turn boundary because that design is an integration contract of Toolbox, not a separate P6 architecture document. Toolbox remains application-owned and is not part of the model Worker.
 
