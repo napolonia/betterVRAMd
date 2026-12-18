@@ -1,6 +1,6 @@
 # P6 Implementation Slice 101: Toolbox Automatic Startup
 
-**Status:** Implementation committed; focused automated validation pending user run.  
+**Status:** Implementation committed; focused API test passed (1/1); application startup behavior confirmation pending.  
 **Branch:** `vmm-sleep-wake`  
 **Design reference:** `docs/P6_PLUGIN_SYSTEM_DESIGN_TEMP.md`, post-acceptance Toolbox improvements, item 4
 
@@ -27,7 +27,7 @@ Added API tests covering:
 - False preference and broken installation: no start.
 - One plugin startup failure: later eligible plugins are still started.
 
-User validation is pending.
+Focused automated validation passed on the user's WSL environment: `1 passed, 208 deselected in 1.43s`. Application startup behavior confirmation is still pending.
 
 ## Test command
 
@@ -42,7 +42,7 @@ User validation is pending.
 - [x] Each plugin runtime is started at most once per application startup.
 - [x] Startup failures are isolated per plugin.
 - [x] Manual Start/Stop API and UI paths are unchanged.
-- [ ] User runs focused API tests.
+- [x] User runs focused API tests (1 passed, 208 deselected).
 - [ ] User confirms expected startup behavior in the application.
 
 ## Notes
