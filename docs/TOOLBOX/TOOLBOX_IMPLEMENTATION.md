@@ -189,7 +189,7 @@ The Advanced Tool switch updates only that Tool component's preference. The fron
 - Independent per-Tool Auto-start controls.
 - Removal of the retired Mock-test page and direct-invocation surface.
 
-The Manage design and simple-list presentation were confirmed by the user in the browser. The design reference is `docs/simple-list.png`; it defines the list structure, while the implementation retains the existing betterVRAMd visual system.
+The Manage design and simple-list presentation were confirmed by the user in the browser. The implementation retains the existing betterVRAMd visual system.
 
 ## 4. Settings implementation
 
