@@ -6,6 +6,7 @@ import subprocess
 import sys
 import threading
 import time
+from types import SimpleNamespace
 
 from vramd.core.config import VRAMdConfig
 from vramd.inference.llama_cpp import LlamaCppBackend
@@ -138,3 +139,35 @@ def test_worker_subprocess_receives_cancel_and_is_reaped(monkeypatch, tmp_path):
         if worker.process is not None:
             worker.stop()
         request_thread.join(timeout=1)
+
+
+
+def test_worker_readiness_requires_live_process_awake_state_and_ready_backend():
+    config = VRAMDConfig()
+    worker = WorkerProcess(config)
+    worker._process = SimpleNamespace(poll=lambda: None)
+    worker._backend = SimpleNamespace(is_ready=lambda: True)
+    worker._model_state = "awake"
+
+    assert worker.is_ready_for_inference() is True
+
+    worker._model_state = "sleeping"
+    assert worker.is_ready_for_inference() is False
+
+    worker._model_state = "awake"
+    worker._backend = SimpleNamespace(is_ready=lambda: False)
+    assert worker.is_ready_for_inference() is False
+
+    worker._backend = SimpleNamespace(is_ready=lambda: True)
+    worker._quarantined = True
+    assert worker.is_ready_for_inference() is False
+
+
+def test_worker_readiness_rejects_exited_process_even_with_ready_backend():
+    config = VRAMDConfig()
+    worker = WorkerProcess(config)
+    worker._process = SimpleNamespace(poll=lambda: 17)
+    worker._backend = SimpleNamespace(is_ready=lambda: True)
+    worker._model_state = "awake"
+
+    assert worker.is_ready_for_inference() is False
