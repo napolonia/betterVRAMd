@@ -168,7 +168,7 @@ def test_last_request_keeps_model_awake_when_drain_policy_has_queued_work(manage
     manager.scheduler.has_queued_for_other_models.return_value = True
     manager.scheduler.complete.side_effect = lambda request_id, result, **kwargs: SimpleNamespace(
         request_id=request_id, status=RequestStatus.COMPLETED, result=result,
-        post_completion_action="sleep",
+        post_completion_action="dispatch_next",
     )
     manager.lifecycle.backend.generate.return_value = InferenceResult(
         text="completed"
@@ -196,7 +196,7 @@ def test_last_request_releases_model_for_fair_rotation_when_other_models_wait(ma
     manager.scheduler.has_queued_for_other_models.return_value = True
     manager.scheduler.complete.side_effect = lambda request_id, result, **kwargs: SimpleNamespace(
         request_id=request_id, status=RequestStatus.COMPLETED, result=result,
-        post_completion_action="sleep",
+        post_completion_action="sleep_then_dispatch",
     )
     manager.lifecycle.backend.generate.return_value = InferenceResult(
         text="completed"
@@ -224,7 +224,7 @@ def test_fair_policy_keeps_model_when_no_other_model_is_waiting(manager):
     manager.scheduler.has_queued_for_other_models.return_value = False
     manager.scheduler.complete.side_effect = lambda request_id, result, **kwargs: SimpleNamespace(
         request_id=request_id, status=RequestStatus.COMPLETED, result=result,
-        post_completion_action="sleep",
+        post_completion_action="keep_awake",
     )
     manager.lifecycle.backend.generate.return_value = InferenceResult(
         text="completed"
