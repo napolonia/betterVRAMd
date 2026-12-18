@@ -1064,7 +1064,7 @@ class BetterVRAMdAPI:
             )
         return installed.manifest
 
-    def _start_auto_start_plugins(self) -> None:
+    def start_auto_start_tools(self) -> None:
         """Start each installed plugin that provides an Auto-start Tool.
 
         Auto-start is deliberately best-effort: a broken package, unreadable
@@ -7577,7 +7577,6 @@ class BetterVRAMdAPI:
                 self._worker_threads[0] if self._worker_threads else None
             )
             raise
-        self._start_auto_start_plugins()
         logger.info("betterVRAMd API listening on %s:%s", *self.address)
 
     def _prepare_persistent_conversation_turn(
