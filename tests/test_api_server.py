@@ -1148,7 +1148,7 @@ def test_demo_model_streams_chat_without_calling_inference_backend(api_server):
         and chunk["choices"][0].get("delta", {}).get("content")
     )
     assert len(submitted_events) == 1
-    assert submitted_events[0][1]["request_id"].startswith("demo-")
+    assert submitted_events[0][1]["request_id"].isdigit()
     assert submitted_events[0][0] < first_content_index
     content = "".join(
         chunk["choices"][0]["delta"].get("content", "")
@@ -1384,7 +1384,7 @@ def test_tool_call_request_is_not_persisted_as_an_incomplete_assistant_answer(ap
                 finish_reason="tool_calls",
                 tool_calls=(
                     InferenceToolCall(
-                        id="call-1", name="test_tool.echo", arguments={"message": "hello"}
+                        id="call-1", name="test_tool_echo", arguments={"message": "hello"}
                     ),
                 ),
             ),
@@ -1663,7 +1663,9 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'id="queue-summary"' in html
         assert 'id="manager-error"' in html
         assert 'id="view-tools"' in html
-        assert 'id="plugin-add-form"' in html
+        assert 'id="toolbox-settings"' in html
+        assert 'id="toolbox-auto-start-enabled"' in html
+        assert 'id="toolbox-global-tool-list"' in html
         assert 'id="plugins-registry-list"' in html
         assert 'id="plugins-manage-list"' in html
         assert 'id="chat-tools-open"' in html
@@ -4063,7 +4065,7 @@ def test_plugin_package_mutations_are_blocked_while_runtime_is_active(api_server
 
     class ActiveRuntimeStub:
         @contextmanager
-        def mutation_guard(self, plugin_id):
+        def mutation_guard(self, plugin_id, *, stop_if_active=False):
             raise PluginRuntimeServiceError(
                 "Stop the plugin before changing its installed package.",
                 code="plugin_active",
