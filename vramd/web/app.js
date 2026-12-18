@@ -1774,6 +1774,7 @@
         input.type = "checkbox";
         input.checked = checked;
         input.disabled = !tool.global_enabled || !tool.dependencies_ready;
+        input.role = "switch";
         input.dataset.chatToolToggle = "true";
         input.dataset.pluginId = tool.plugin_id;
         input.dataset.componentId = tool.component_id;
@@ -1785,7 +1786,10 @@
           + (!tool.global_enabled ? " · disabled in Toolbox" : "")
           + (!tool.dependencies_ready ? " · dependencies not ready" : "");
         copy.append(name, detail);
-        label.append(input, copy);
+        const toggle = document.createElement("span");
+        toggle.className = "chat-tool-switch";
+        toggle.setAttribute("aria-hidden", "true");
+        label.append(input, copy, toggle);
         container.append(label);
       }
     }
