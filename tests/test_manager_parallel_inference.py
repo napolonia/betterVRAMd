@@ -647,7 +647,7 @@ def test_releasing_tool_turn_lease_cannot_sleep_worker_while_request_is_running(
     assert lifecycle.worker.is_asleep is True
 
 
-def test_model_turn_lease_keeps_worker_awake_between_tool_rounds():
+def test_model_turn_lease_keeps_worker_awake_between_tool_rounds(caplog):
     manager, lifecycle, backend = _manager_for_parallel_test()
     # This is a single-request lifecycle test, not the parallel barrier test.
     backend.barrier = threading.Barrier(1)
@@ -670,6 +670,7 @@ def test_model_turn_lease_keeps_worker_awake_between_tool_rounds():
     assert lifecycle.sleep_wrapper_calls == 0
     assert lifecycle.sleeping is True
     assert manager._active_inference_model is None
+    assert "Could not sleep model alpha after its Tool turn lease ended" not in caplog.text
 
 
 
