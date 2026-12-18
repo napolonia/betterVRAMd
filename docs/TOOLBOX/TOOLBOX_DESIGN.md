@@ -1,6 +1,6 @@
 # Toolbox Design
 
-**Status:** Reconciled permanent Toolbox product and interaction design. Settled user-facing decisions and remaining experience work have been consolidated from the P6 master design, implementation slices, and user-validated UI decisions. The temporary source records remain in place until the Implementation document and all cross-document references are reconciled.
+**Status:** Reconciled permanent Toolbox product and interaction design. Settled user-facing decisions and remaining experience work have been consolidated from the P6 master design, implementation slices, and user-validated UI decisions. Temporary source records remain only for the final cross-reference audit and unique-evidence check before retirement.
 
 This document owns the user-facing information architecture, interaction model, and visual behavior of Toolbox. System contracts and implementation details belong in the Toolbox Architecture and Implementation documents.
 
