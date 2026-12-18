@@ -46,6 +46,6 @@ This document owns the user-facing information architecture, interaction model, 
 
 ## 11. Related documents
 
-- [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md)
-- [Toolbox Implementation](TOOLBOX/TOOLBOX_IMPLEMENTATION.md)
-- [P6 Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md)
+- [Toolbox Architecture](TOOLBOX_ARCHITECTURE.md)
+- [Toolbox Implementation](TOOLBOX_IMPLEMENTATION.md)
+- [Toolbox Architecture](TOOLBOX_ARCHITECTURE.md)
