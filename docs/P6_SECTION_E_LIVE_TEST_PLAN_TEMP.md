@@ -1,6 +1,6 @@
 # P6 Section E: Live-model acceptance test plan
 
-**Status:** Phase 10 complete; revised live campaign closed. Final real-model acceptance is NOT COMPLETE because Phase 5 and Phase 6 failed their required Tool-selection/reporting outcomes, and targeted automated boundary review remains unrun. All observed results and cleanup state are recorded in the results file.
+**Status:** Live campaign Phases 0–10 complete. The Qwen3-VL reruns for Phases 5 and 6 passed, including persisted-protocol verification. Final real-model acceptance remains NOT COMPLETE pending the targeted automated boundary review. Model-specific historical failures and deferred observations are recorded in the results file.
 **Branch:** `vmm-sleep-wake`  
 **Architecture reference:** `docs/P6_ARCHITECTURE_ADDENDUM_TEMP.md` Section E  
 **Results record:** `docs/P6_SECTION_E_LIVE_TEST_RESULTS_TEMP.md`  
