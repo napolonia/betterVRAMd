@@ -1327,4 +1327,4 @@ These fresh conversations supersede the original Qwen Instruct Phase 5/6 outcome
 - Stronger-model Phase 6 rerun: **PASS**.
 - The original Qwen Instruct Phase 5/6 failures remain historical evidence and are not erased; the Qwen3-VL reruns demonstrate that both scenarios pass with the stronger model.
 - No application code change was indicated by these reruns. Persisted Tool-call/result correlation behaved correctly in both scenarios.
-- The targeted automated boundary review remains outstanding. Final real-model acceptance therefore remains **NOT COMPLETE** until that review is performed and its results are recorded.
+- The source review is partially complete and identified a missing integrated native Worker-to-Toolbox-to-Worker regression test. Final real-model acceptance remains **NOT COMPLETE** until that test is implemented, run, and its result is recorded.
