@@ -2402,11 +2402,13 @@ class VRAMdManager:
                 )
                 try:
                     self.lifecycle.abort_model(cleanup_model, abort_reason)
-                except Exception:
+                except Exception as cleanup_failure:
                     logger.exception(
                         "Worker teardown remains incomplete after inference failure for %s",
                         cleanup_model,
                     )
+                    return cleanup_failure
+            return None
 
         try:
             if interrupted:
@@ -2439,7 +2441,12 @@ class VRAMdManager:
                     str(execution_error),
                     **failure_options,
                 )
-                cleanup_failed_worker_after_drain()
+                cleanup_failure = cleanup_failed_worker_after_drain()
+                if cleanup_failure is not None:
+                    failed_request = self.scheduler.record_cleanup_error(
+                        request.request_id,
+                        str(cleanup_failure),
+                    )
                 if safe_to_sleep_after_error:
                     sleep_after_terminal_request()
                 return failed_request
