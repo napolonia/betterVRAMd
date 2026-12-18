@@ -149,7 +149,7 @@ class WorkerProcess:
             server_log = None
             llama_console_output = (
                 self.config.logging_enabled
-                and self.config.console_logging
+                and getattr(self.config, "console_logging", False)
             )
             capture_llama_file = (
                 self.config.logging_enabled
