@@ -164,7 +164,7 @@ def test_worker_readiness_requires_live_process_awake_state_and_ready_backend():
 
 
 def test_worker_readiness_rejects_exited_process_even_with_ready_backend():
-    config = VRAMDConfig()
+    config = VRAMdConfig()
     worker = WorkerProcess(config)
     worker._process = SimpleNamespace(poll=lambda: 17)
     worker._backend = SimpleNamespace(is_ready=lambda: True)
