@@ -5268,6 +5268,10 @@ class BetterVRAMdAPI:
                         lambda: owner.manager.discover_models(directory=directory),
                     )
                     return {"data": discovered}
+                if path == "/v1/plugins/settings":
+                    return {"data": {
+                        "auto_start_enabled": owner.plugin_tool_availability_store.get_auto_start_enabled()
+                    }}
                 if path == "/v1/plugins/tools":
                     parameters = parse_qs(query, keep_blank_values=True)
                     conversation_ids = parameters.get("conversation_id", [])
@@ -5580,6 +5584,11 @@ class BetterVRAMdAPI:
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _post(self, path: str, payload: dict[str, Any]) -> Any:
+                if path == "/v1/plugins/settings":
+                    if set(payload) != {"auto_start_enabled"} or type(payload.get("auto_start_enabled")) is not bool:
+                        raise ApiRequestError(400, "Toolbox settings require an auto_start_enabled boolean.")
+                    enabled = owner.plugin_tool_availability_store.set_auto_start_enabled(payload["auto_start_enabled"])
+                    return {"data": {"auto_start_enabled": enabled}}
                 if path == "/v1/plugins/actions/invoke":
                     required = {"plugin_id", "component_id", "action_id", "arguments"}
                     if set(payload) != required:
