@@ -1777,6 +1777,7 @@ The live-model native Tool-call acceptance campaign is complete. The following i
 - Replaced the two uninstall buttons with the app's custom choice popup: Keep data, Delete data, or Cancel.
 - Startup behavior and the global Auto-start master switch remain out of scope for this item.
 - Implementation commits: `b33ddc1` (Manage UI and behavior), `26e8a80` (styling), `5bf9b3f` (targeted regression assertions).
+- Follow-up test-maintenance commit: `db938ca` updates three stale source-string assertions in `tests/test_toolbox_navigation.js` to match the current DOM dataset assignment, Tool-event renderer, and continuation error copy. Targeted suite rerun is still pending.
 
 ### 3. Toolbox → Settings: global settings and visual refresh
 - Give the Toolbox Settings page a visual refresh.
