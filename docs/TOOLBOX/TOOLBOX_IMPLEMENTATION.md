@@ -193,7 +193,68 @@ The Manage design and simple-list presentation were confirmed by the user in the
 
 ## 4. Settings implementation
 
-> [Placeholder: settings UI, endpoints, global availability, per-Tool auto-start, persistence, and validation.]
+### WebUI rendering
+
+Toolbox Settings is implemented in `vramd/web/app.js`:
+
+- `refreshToolboxSettings()` loads the global Auto-start master, live Tool inventory, installed manifests, and each relevant plugin's saved configuration.
+- `renderToolboxSettings()` renders one collapsed `<details>` section per Tool, with its name, package/component identity, global availability state, global availability switch, and independent Auto-start switch.
+- Tool-declared `config_schema` properties are rendered dynamically rather than through Tool-specific hardcoded forms.
+- The current renderer supports boolean switches, enum selects, integer/number inputs with schema minimum/maximum bounds, and text inputs. Titles, descriptions, defaults, and supported constraints are taken from the declared schema.
+- `saveToolboxPluginSetting()` reads the current full plugin configuration, changes only the requested field, and writes the full object back. If saving fails, the input is restored to its prior/default value and an error notice is shown.
+- A Tool without a configuration schema remains valid and simply has no schema-driven settings fields.
+
+### API contract
+
+The Settings page uses these application endpoints:
+
+| Operation | Route | Contract |
+|---|---|---|
+| Read global Toolbox settings | `GET /v1/plugins/settings` | Returns `auto_start_enabled`. |
+| Update global Auto-start master | `POST /v1/plugins/settings` | Accepts exactly one strict boolean field, `auto_start_enabled`. |
+| Read live Tool inventory | `GET /v1/plugins/tools` | Returns installed Tool components with current global/chat availability and dependency readiness. Optional `conversation_id` requests conversation-specific state. |
+| Update global Tool availability | `POST /v1/plugins/tools/availability` | Accepts plugin ID, component ID, and strict boolean `enabled`. |
+| Update per-chat Tool activation | `POST /v1/plugins/tools/availability` | Uses plugin ID, component ID, conversation ID, and `active`; chat-scoped updates cannot write global `enabled`. |
+| Read/write plugin settings | `GET/PUT /v1/plugins/{plugin_id}/config` | Reads or replaces the full bounded non-secret plugin configuration object. |
+
+The API rejects unsupported fields and invalid types. Global availability and per-chat activation are separate request shapes and are persisted separately.
+
+### Persistence ownership
+
+Settings are stored in their owning application stores rather than one combined UI preference object:
+
+- **Global Auto-start master:** the application-owned Tool availability SQLite store, in the `toolbox_settings` table. It defaults to `false`.
+- **Global Tool availability:** the same application-owned SQLite store, keyed by plugin ID, component ID, and installation identity.
+- **Per-chat activation/overrides:** the same store, keyed additionally by conversation ID.
+- **Per-Tool Auto-start:** the host-managed plugin configuration under the reserved `bettervramd_auto_start_tools` object, keyed by component ID.
+- **Tool-declared configuration fields:** the ordinary per-plugin configuration store, in that plugin's `config.json`.
+
+Ordinary plugin configuration is stored under:
+
+- Linux: `$XDG_CONFIG_HOME/bettervramd/plugin-config/<plugin-id>/config.json`, falling back to `~/.config/bettervramd/plugin-config/<plugin-id>/config.json`.
+- Windows: `%APPDATA%/betterVRAMd/plugin-config/<plugin-id>/config.json`.
+
+The configuration store accepts a bounded JSON object (256 KiB maximum, depth 32), rejects duplicate keys, non-standard constants, non-finite numbers, invalid values, and unsafe linked/special files, and writes atomically. Missing configuration reads as an empty object. Reads do not silently rewrite or merge values; writes replace the full object. The UI therefore performs read-modify-write to preserve unrelated fields.
+
+### Schema validation and defaults
+
+Tool component `config_schema` uses the shared JSON Schema Draft 2020-12 validation contract. The schema is validated when the manifest is validated, and persisted configuration is validated against the declared schema at the application boundary. Remote schema references are not accepted; supported local references are resolved within the schema.
+
+Defaults are presentation/write behavior, not an implicit mutation on read. The Settings UI may display a declared default when no stored value exists; saving a user change persists the resulting full configuration. Invalid values are rejected by the backend and the UI restores the previous/default value rather than silently accepting an invalid setting.
+
+The Tool configuration store is separate from Integration instance configuration and credential storage. Tool settings never contain resolved credential values.
+
+### Focused test coverage
+
+Relevant automated coverage includes:
+
+- `tests/test_plugin_tool_availability.py`: global availability, per-chat overrides, and global Auto-start master persistence/validation.
+- `tests/test_plugin_configuration.py`: ordinary plugin configuration storage and safety.
+- `tests/test_plugin_config_schema.py`: manifest Tool schema acceptance, validation, and configuration preservation.
+- `tests/test_api_server.py`: Settings, availability, and plugin configuration API contracts.
+- `tests/test_toolbox_navigation.js`: Settings page structure, separation of settings, and schema-driven field rendering.
+
+The user confirmed the Toolbox Settings fields in the browser. The global Auto-start master and per-Tool preferences are configuration only; manager-owned application startup orchestration is described in Section 5.
 
 ## 5. Startup auto-start orchestration
 
