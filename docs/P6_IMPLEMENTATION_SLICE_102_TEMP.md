@@ -17,6 +17,7 @@ Retire the dedicated Mock-test product surface after its development purpose has
 - Removed the manual Mock-test installer and activation scripts and the user-facing example README.
 - Moved the harmless plugin manifest and JSON-RPC runtime into `tests/fixtures/mock_test_tool`.
 - Kept the deterministic fake-model + actual sandbox/runtime integration tests and the manifest-settings regression coverage. The fixture is test-only and is no longer presented as an installable example.
+- Added cleanup regressions asserting the Toolbox page, frontend code, styles, direct-invocation endpoint, hidden scope, installer/activation scripts, and example files are absent. Added an API check that the retired direct-invocation endpoint returns 404.
 
 ## Focused validation
 
