@@ -18,6 +18,7 @@ Retire the dedicated Mock-test product surface after its development purpose has
 - Moved the harmless plugin manifest and JSON-RPC runtime into `tests/fixtures/mock_test_tool`.
 - Kept the deterministic fake-model + actual sandbox/runtime integration tests and the manifest-settings regression coverage. The fixture is test-only and is no longer presented as an installable example.
 - Added cleanup regressions asserting the Toolbox page, frontend code, styles, direct-invocation endpoint, hidden scope, installer/activation scripts, and example files are absent. Added an API check that the retired direct-invocation endpoint returns 404.
+- Updated direct-call integration tests to persist their synthetic user turns before queue execution, matching the production API's durable-message-before-scheduling contract. This preserves strict selected-context ownership validation.
 
 ## Focused validation
 
