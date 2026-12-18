@@ -275,7 +275,8 @@ def test_bubblewrap_runs_trusted_sandbox_bootstrap_before_plugin_entrypoint(tmp_
     assert command[separator + 1:separator + 4] == (launch.executable, "-I", "-B")
     assert command[separator + 4] == "-c"
     assert "apply_landlock_policy(policy)" in command[separator + 5]
-    assert "apply_seccomp_policy(policy)" in command[separator + 5]
+    assert "apply_seccomp_policy(" in command[separator + 5]
+    assert "thread_state_verified=True" in command[separator + 5]
     assert command[separator + 9] == launch.entrypoint
 
 def test_bubblewrap_applies_cpu_and_open_file_limits(tmp_path):
