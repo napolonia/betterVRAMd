@@ -297,7 +297,7 @@ The user ran the focused manager-owned startup tests successfully: **2 passed, 2
 - Global master disabled: discovery/startup is skipped.
 - Global master enabled but no Tool component has Auto-start enabled: the package does not start.
 
-Terminal INFO diagnostics showed the expected decisions and completion messages. Slice 101 records the final implementation and user verification.
+Terminal INFO diagnostics showed the expected decisions and completion messages.
 
 ## 6. Chat and Tool integration
 
@@ -519,7 +519,7 @@ Focused automated coverage exists for the package lifecycle and plugin runtime b
 - Linux sandbox launch and enforcement: Bubblewrap, Landlock, seccomp, cgroup v2, launcher, bootstrap, and credential-channel test modules.
 - Configuration, Integration instances, and credentials: plugin configuration/schema, Integration config, Integration selection/leases, native credential store, and private credential-channel suites.
 
-The user ran focused package, runtime, configuration, credential, API, authorization, and sandbox suites throughout implementation. The numbered slice records have now been reconciled and retired; the relevant Integration and sandbox acceptance evidence is summarized below.
+The user ran focused package, runtime, configuration, credential, API, authorization, and sandbox suites throughout implementation. The relevant Integration and sandbox acceptance evidence is summarized below.
 
 ### Toolbox Manage and Settings
 
@@ -531,7 +531,7 @@ Relevant frontend coverage is in `tests/test_toolbox_navigation.js`; API/configu
 
 ### Automatic startup acceptance
 
-Slice 101 records the final manager-owned startup integration. The focused user-run API tests passed: **2 passed, 208 deselected**. Live WSL checks confirmed all three expected cases: master plus per-Tool Auto-start enabled starts the package; master disabled skips startup; master enabled with no Tool preference enabled does not start the package. Startup diagnostics reported the decisions and final result.
+The manager-owned startup integration was user-validated. The focused user-run API tests passed: **2 passed, 208 deselected**. Live WSL checks confirmed all three expected cases: master plus per-Tool Auto-start enabled starts the package; master disabled skips startup; master enabled with no Tool preference enabled does not start the package. Startup diagnostics reported the decisions and final result.
 
 ### Authorization, activity, and persistence
 
@@ -548,7 +548,7 @@ The user validated the conversation activity and approval UI, including history 
 
 ### Native model and Worker acceptance
 
-The deterministic fake-model/runtime integration verifies the application orchestration boundary without requiring a live model. It is test coverage, not a production Mock-test page or direct invocation feature. Slice 102 removed that user-facing surface and retained the fixture under `tests/fixtures/mock_test_tool/`.
+The deterministic fake-model/runtime integration verifies the application orchestration boundary without requiring a live model. It is test coverage, not a production Mock-test page or direct invocation feature. The user-facing Mock-test page and direct invocation surface were removed; the fixture remains under `tests/fixtures/mock_test_tool/`.
 
 The native Worker path has focused coverage across Worker IPC, turn dispatch/registry, Scheduler completion/Sleep decisions, API event transport, and approval handoff. The revised live campaign was user-accepted for the tested native llama.cpp path, including:
 
@@ -598,19 +598,19 @@ Focused regression coverage includes `WorkerProcess.is_ready_for_inference()`, w
 
 The Integration configuration and credential foundation was user-validated through the following focused runs:
 
-| Slice | Implemented capability | User-run result |
+| Implemented capability | User-run result |
 |---|---|---:|
-| 13 | Integration instance identity, deterministic selection, and active-use leases | 13 passed |
-| 14 | Persistent instances, global defaults, chat selection overrides, strict/atomic storage | 20 passed |
-| 15 | Draft 2020-12 Integration schema validation and bounded local references | 49 passed |
-| 16 | Schema-aware writes, explicit defaults, non-destructive reads and invalidity reporting | 51 passed |
-| 17 | Schema fingerprints and explicit, atomic migration | 55 passed |
-| 18 | Plugin-scoped credential bindings and short-lived resolution bundles | 52 passed |
-| 19 | Bounded private credential frame and process-bound channel contract | 64 passed |
-| 20 | Immutable sandbox policy and global/per-plugin resolution semantics | 39 passed |
+| Integration instance identity, deterministic selection, and active-use leases | 13 passed |
+| Persistent instances, global defaults, chat selection overrides, strict/atomic storage | 20 passed |
+| Draft 2020-12 Integration schema validation and bounded local references | 49 passed |
+| Schema-aware writes, explicit defaults, non-destructive reads and invalidity reporting | 51 passed |
+| Schema fingerprints and explicit, atomic migration | 55 passed |
+| Plugin-scoped credential bindings and short-lived resolution bundles | 52 passed |
+| Bounded private credential frame and process-bound channel contract | 64 passed |
+| Immutable sandbox policy and global/per-plugin resolution semantics | 39 passed |
 | 21 | Strict Python runtime entrypoint and trusted launch-spec resolution | 84 passed |
 
-Slice 22 supplied the cross-platform enforcement design. Slice 23 implemented the Linux enforcement path: WSL Bubblewrap acceptance passed **25 tests**, including real filesystem/network/process denials, credential authentication, and process-tree cleanup; focused delegated-cgroup/launcher tests passed **26 tests**; registry-backed resolver/launcher tests passed **54 tests**. Earlier focused runs also validated the capability probe (21), Landlock/seccomp (33/38), private credential transport (37), process connection (52), and Bubblewrap command construction (9). These are separate focused runs, not one aggregate suite.
+The cross-platform enforcement design was consolidated in Architecture. The Linux enforcement implementation: WSL Bubblewrap acceptance passed **25 tests**, including real filesystem/network/process denials, credential authentication, and process-tree cleanup; focused delegated-cgroup/launcher tests passed **26 tests**; registry-backed resolver/launcher tests passed **54 tests**. Earlier focused runs also validated the capability probe (21), Landlock/seccomp (33/38), private credential transport (37), process connection (52), and Bubblewrap command construction (9). These are separate focused runs, not one aggregate suite.
 
 The Linux launcher was subsequently wired into application lifecycle management and user-validated in the application runtime integration work. The launcher is owned by the main application process, not a WebSocket-bound thread, so WebSocket closure does not kill its parent or implicitly terminate the sandbox process. Real WSL acceptance verified the integrated Bubblewrap/Landlock/seccomp isolation path, filesystem/network/process restrictions, credential endpoint authentication, and process-tree cleanup. Focused fixture tests cover cgroup v2 configuration and lifecycle, but a real writable delegated cgroup v2 subtree and actual kernel memory/process enforcement have not been demonstrated in WSL. CPU quota/percentage enforcement is not provided by `RLIMIT_CPU`. Windows sandbox and protected credential delivery remain unimplemented.
 
