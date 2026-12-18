@@ -4301,6 +4301,22 @@ def test_plugin_action_dispatch_checks_tool_availability_before_approval(api_ser
     assert authorization.called is False
 
 
+def test_retired_direct_plugin_invocation_endpoint_is_not_exposed(api_server):
+    _, _, base = api_server
+    status, payload = request_json(
+        base + "/v1/plugins/actions/invoke",
+        method="POST",
+        payload={
+            "plugin_id": "sample.plugin",
+            "component_id": "sample_tool",
+            "action_id": "run",
+            "arguments": {},
+        },
+    )
+    assert status == 404
+    assert payload["error"]["message"] == "Endpoint not found."
+
+
 def test_api_start_marks_incomplete_tool_events_interrupted(tmp_path):
     manager = FakeManager()
     manager.conversation_database = ConversationDatabase(tmp_path / "conversations.sqlite3")
