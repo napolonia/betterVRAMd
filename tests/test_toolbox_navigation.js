@@ -133,7 +133,7 @@ test("Toolbox Settings separates the global auto-start master from per-Tool sett
   assert.match(app, /JSON\.stringify\(\{plugin_id: pluginId, component_id: componentId, enabled\}\)/);
   assert.match(app, /refreshToolboxSettings\(\), refreshChatToolSelector\(\)/);
   assert.match(app, /selectedToolboxView === "toolbox-settings"\) void refreshToolboxSettings\(\)/);
-  assert.match(html, /These switches do not automatically activate a Tool in a conversation/);
+  assert.match(html, //These controls do not automatically activate a Tool in a conversation//);
 });
 
 
