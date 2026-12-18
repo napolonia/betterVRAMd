@@ -1071,32 +1071,51 @@ class BetterVRAMdAPI:
         preference, or failed process must not prevent the API or other Tools
         from starting.
         """
+        logger.info("Checking Toolbox automatic startup preferences")
         try:
-            if not self.plugin_tool_availability_store.get_auto_start_enabled():
-                return
+            auto_start_enabled = self.plugin_tool_availability_store.get_auto_start_enabled()
         except Exception:
             logger.exception("Could not read the global Toolbox Auto-start setting; skipping automatic startup")
             return
+        if not auto_start_enabled:
+            logger.info("Toolbox automatic startup is disabled by its master switch")
+            return
+        logger.info("Toolbox automatic startup master switch is enabled")
 
         runtime_availability = getattr(self.plugin_runtime_service, "availability", None)
         if runtime_availability is not None and not runtime_availability.available:
             logger.warning(
-                "Tool Auto-start is enabled but the plugin runtime is unavailable; skipping automatic startup"
+                "Tool Auto-start is enabled but the plugin runtime is unavailable; skipping automatic startup: %s",
+                getattr(runtime_availability, "reason", None) or "no reason supplied",
             )
             return
+        if runtime_availability is not None:
+            logger.info("Plugin runtime is available for automatic startup")
 
         try:
             discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
         except Exception:
             logger.exception("Could not discover installed plugins for automatic startup")
             return
+        logger.info(
+            "Tool Auto-start discovered %d plugin installation(s) from %s",
+            len(discovery.plugins), self.plugin_root,
+        )
 
+        eligible_count = 0
+        started_count = 0
         for plugin in discovery.plugins:
             if plugin.status != "installed" or not isinstance(plugin.manifest, dict):
+                logger.info(
+                    "Skipping plugin installation %s during Auto-start (discovery status: %s)",
+                    getattr(getattr(plugin, "entry", None), "plugin_id", "<unknown>"),
+                    getattr(plugin, "status", "<unknown>"),
+                )
                 continue
             plugin_id = plugin.entry.plugin_id
             components = plugin.manifest.get("components")
             if not isinstance(components, list):
+                logger.info("Skipping plugin %s during Auto-start: manifest has no components list", plugin_id)
                 continue
             tool_ids = {
                 component.get("id")
@@ -1106,7 +1125,9 @@ class BetterVRAMdAPI:
                 and isinstance(component.get("id"), str)
             }
             if not tool_ids:
+                logger.info("Skipping plugin %s during Auto-start: no Tool components declared", plugin_id)
                 continue
+            eligible_count += 1
 
             try:
                 config = self.plugin_config_store.get_config(plugin_id)
@@ -1117,20 +1138,37 @@ class BetterVRAMdAPI:
                 )
                 continue
             preferences = config.get("bettervramd_auto_start_tools") if isinstance(config, dict) else None
-            if not isinstance(preferences, dict) or not any(
-                preferences.get(component_id) is True for component_id in tool_ids
-            ):
+            enabled_tool_ids = sorted(
+                component_id for component_id in tool_ids
+                if isinstance(preferences, dict) and preferences.get(component_id) is True
+            )
+            if not enabled_tool_ids:
+                logger.info(
+                    "Plugin %s has Tool components %s but none are marked for Auto-start",
+                    plugin_id, sorted(tool_ids),
+                )
                 continue
+            logger.info(
+                "Plugin %s has Auto-start enabled for Tool component(s): %s",
+                plugin_id, enabled_tool_ids,
+            )
 
             try:
                 is_active = getattr(self.plugin_runtime_service, "is_active", None)
                 if callable(is_active) and is_active(plugin_id):
+                    logger.info("Skipping plugin %s Auto-start because its process is already active", plugin_id)
                     continue
                 self.plugin_runtime_service.start(plugin_id)
             except Exception:
                 logger.exception("Auto-start failed for plugin %s; continuing with other plugins", plugin_id)
             else:
+                started_count += 1
                 logger.info("Auto-started plugin %s from its Tool preferences", plugin_id)
+
+        logger.info(
+            "Toolbox automatic startup check complete: %d plugin(s) with Tools, %d plugin process(es) started",
+            eligible_count, started_count,
+        )
 
     @staticmethod
     def _persistent_chat_tool_context(
