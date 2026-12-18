@@ -266,7 +266,7 @@ Focused tests cover healthy failure Sleep, unhealthy Worker teardown, parallel s
 
 **Completion rule:** Check an item only after its behavior exists and the relevant focused test or real-model acceptance has passed. Keep unfinished items visible; do not mark architectural intentions as completed.
 
-**Section E live-test status (2026-12-18):** The staged live campaign is complete. Qwen3-VL reruns for repeated Tool use across turns and multiple Tool calls in one turn passed, including persisted-protocol verification. The original Qwen Instruct failures remain historical, and Qwen Coder native Tool-call compatibility remains model-specific/open. The targeted automated boundary review is not yet complete; in particular, an integrated mock test spanning native Worker IPC, Manager/Scheduler dispatch, API Toolbox dispatch/approval, Tool-result delivery, and final Worker completion is still missing. See `docs/P6_SECTION_E_LIVE_TEST_RESULTS_TEMP.md`.
+**Section E live-test status (2026-12-18):** The staged live campaign is complete. Qwen3-VL reruns for repeated Tool use across turns and multiple Tool calls in one turn passed, including persisted-protocol verification. The original Qwen Instruct failures remain historical, and Qwen Coder native Tool-call compatibility remains model-specific/open. The targeted source review identified one remaining coverage gap: an integrated mock test spanning native Worker IPC, Manager/Scheduler dispatch, API Toolbox dispatch/approval, Tool-result delivery, and final Worker completion is still missing. See `docs/P6_SECTION_E_LIVE_TEST_RESULTS_TEMP.md`.
 
 ## Slice 78A implementation note: authorization/runtime contract
 
