@@ -519,7 +519,7 @@ Focused automated coverage exists for the package lifecycle and plugin runtime b
 - Linux sandbox launch and enforcement: Bubblewrap, Landlock, seccomp, cgroup v2, launcher, bootstrap, and credential-channel test modules.
 - Configuration, Integration instances, and credentials: plugin configuration/schema, Integration config, Integration selection/leases, native credential store, and private credential-channel suites.
 
-The user ran focused package, runtime, configuration, credential, API, authorization, and sandbox suites throughout the implementation slices. The detailed per-slice results remain in the temporary records until final documentation closeout.
+The user ran focused package, runtime, configuration, credential, API, authorization, and sandbox suites throughout implementation. The numbered slice records have now been reconciled and retired; the relevant Integration and sandbox acceptance evidence is summarized below.
 
 ### Toolbox Manage and Settings
 
@@ -562,9 +562,25 @@ The native Worker path has focused coverage across Worker IPC, turn dispatch/reg
 
 The tested Qwen3-VL path passed repeated-call and multi-call reruns. This is not a blanket claim for all models, templates, backends, or operating systems. Qwen Coder native Tool-call compatibility remains model-specific/open, and the exact runtime-selected chat-template identity remains an evidence gap (E-006). A single combined automated native Worker-to-Toolbox-to-Worker regression remains optional follow-up; focused boundary tests and live acceptance are already present.
 
-### Linux sandbox acceptance and limits
+### Integration and sandbox foundation acceptance
 
-Real WSL acceptance verified the integrated Bubblewrap/Landlock/seccomp isolation path, filesystem/network/process restrictions, credential endpoint authentication, and process-tree cleanup. Focused fixture tests cover cgroup v2 configuration and lifecycle, but a real writable delegated cgroup v2 subtree and actual kernel memory/process enforcement have not been demonstrated in WSL. CPU quota/percentage enforcement is not provided by `RLIMIT_CPU`. Windows sandbox and protected credential delivery remain unimplemented.
+The Integration configuration and credential foundation was user-validated through the following focused runs:
+
+| Slice | Implemented capability | User-run result |
+|---|---|---:|
+| 13 | Integration instance identity, deterministic selection, and active-use leases | 13 passed |
+| 14 | Persistent instances, global defaults, chat selection overrides, strict/atomic storage | 20 passed |
+| 15 | Draft 2020-12 Integration schema validation and bounded local references | 49 passed |
+| 16 | Schema-aware writes, explicit defaults, non-destructive reads and invalidity reporting | 51 passed |
+| 17 | Schema fingerprints and explicit, atomic migration | 55 passed |
+| 18 | Plugin-scoped credential bindings and short-lived resolution bundles | 52 passed |
+| 19 | Bounded private credential frame and process-bound channel contract | 64 passed |
+| 20 | Immutable sandbox policy and global/per-plugin resolution semantics | 39 passed |
+| 21 | Strict Python runtime entrypoint and trusted launch-spec resolution | 84 passed |
+
+Slice 22 supplied the cross-platform enforcement design. Slice 23 implemented the Linux enforcement path: WSL Bubblewrap acceptance passed **25 tests**, including real filesystem/network/process denials, credential authentication, and process-tree cleanup; focused delegated-cgroup/launcher tests passed **26 tests**; registry-backed resolver/launcher tests passed **54 tests**. Earlier focused runs also validated the capability probe (21), Landlock/seccomp (33/38), private credential transport (37), process connection (52), and Bubblewrap command construction (9). These are separate focused runs, not one aggregate suite.
+
+The Linux launcher was subsequently wired into application lifecycle management and user-validated in the application runtime integration work. The launcher is owned by the main application process, not a WebSocket-bound thread, so WebSocket closure does not kill its parent or implicitly terminate the sandbox process. Real WSL acceptance verified the integrated Bubblewrap/Landlock/seccomp isolation path, filesystem/network/process restrictions, credential endpoint authentication, and process-tree cleanup. Focused fixture tests cover cgroup v2 configuration and lifecycle, but a real writable delegated cgroup v2 subtree and actual kernel memory/process enforcement have not been demonstrated in WSL. CPU quota/percentage enforcement is not provided by `RLIMIT_CPU`. Windows sandbox and protected credential delivery remain unimplemented.
 
 ### Acceptance boundary
 
@@ -609,11 +625,11 @@ The following are intentionally deferred or explicitly parked:
 - Capability-based matching across different Integration components beyond exact manifest v1 component references.
 - General filesystem access beyond the initial workspace-restricted read-only Files capability.
 - VRAM-intensive Tool execution before the application-owned resource coordinator is implemented and accepted.
-- The historical plugin SIGKILL investigation in Slice 47 remains parked and is not a P6 closeout blocker.
+- The historical plugin SIGKILL symptom is resolved: Bubblewrap had been launched from a WebSocket-bound thread, so closing the WebSocket killed its parent. Launch ownership was moved to the main application process. This was a process-lifecycle ownership defect, not an unexplained kernel/OOM kill; no investigation remains parked.
 
 ### Slice reconciliation and retirement
 
-The 109 numbered implementation records have been reviewed against the temporary P6 master design, Worker architecture addendum, Section E live results, and the permanent Toolbox documents. Their implementation decisions, current status, and acceptance evidence are consolidated as follows:
+All 109 numbered implementation records were reviewed against the temporary P6 master design, Worker architecture addendum, Section E live results, repository implementation, and permanent Toolbox documents. Their implementation decisions, current status, and acceptance evidence are consolidated as follows:
 
 | Slice range | Reconciled subject | Permanent destination |
 |---|---|---|
@@ -625,16 +641,11 @@ The 109 numbered implementation records have been reviewed against the temporary
 | 65–99 | Worker-owned turns, native Tool-result handoff, client approval relay, Scheduler dispatch/completion, Sleep/Wake, failure cleanup, live activity | Architecture Section 11 and Sections 3, 8, 12, and 14; Implementation Sections 6 and 9 |
 | 100–102 | Global Auto-start, manager-owned startup, Mock-test page/direct-invocation retirement | Sections 3–5 and 9 |
 
-The following 12 slice records are intentionally retained as working references because they contain detail still useful to open Integration/sandbox work or the explicitly parked investigation:
-
-- Slices 13–23: Integration configuration/credentials and sandbox policy/enforcement detail.
-- Slice 47: the historical plugin SIGKILL investigation, explicitly parked.
-
-The other 97 numbered slice records have been retired after their references in the temporary master design and architecture addendum were redirected to the permanent section references. The 12 retained records are intentionally kept for still-open Integration/sandbox work and the parked investigation. The three Section E plan/results/trace documents are separate records and are not part of this numbered-slice retirement.
+The final 12 records (Slices 13–23 and 47) have now also been reconciled and retired. Their unique Integration configuration, schema migration, credential, sandbox policy, runtime-entrypoint, Linux enforcement, and process-lifecycle details are captured in Architecture Sections 6, 9, and 13 and Implementation Sections 7, 9, and 10. The three Section E plan/results/trace documents are separate historical acceptance records and are not numbered implementation slices.
 
 ### Closeout rule
 
-The 97 superseded numbered slice records have been retired. Keep Slices 13–23 available while their detailed Integration/sandbox contracts are needed for unfinished work, and keep Slice 47 while the investigation remains explicitly parked. The temporary master design, Worker architecture addendum, and Section E plan/results/trace records also remain as source/audit material until their remaining unique detail is either still needed or deliberately retired. Do not remove the 12 retained slices merely as part of this completed superseded-slice cleanup.
+All 109 numbered implementation slice records have been reconciled and retired. Do not recreate temporary slice records as a parallel source of truth; update the permanent Toolbox Architecture, Design, and Implementation documents directly. The temporary master design, Worker architecture addendum, and Section E plan/results/trace records remain separate historical/audit material.
 
 ## 11. Related documents
 
