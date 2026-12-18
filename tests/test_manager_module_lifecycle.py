@@ -609,6 +609,7 @@ def test_execute_request_reports_cleanup_failure_after_generation_failure(manage
     )
     failed = object()
     manager.scheduler.fail.return_value = failed
+    manager.scheduler.record_cleanup_error.return_value = failed
 
     returned = manager.execute_next()
 
