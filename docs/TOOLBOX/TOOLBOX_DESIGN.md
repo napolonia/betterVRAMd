@@ -37,7 +37,29 @@ The Architecture document is the authoritative source for the full system/domain
 
 ## 2. Toolbox navigation and page structure
 
-> [Placeholder: Toolbox navigation, Manage and Settings destinations, and page-level behavior.]
+### Navigation
+
+- The former **Tools / Plugins** navigation entry is named **Toolbox**.
+- Toolbox exposes exactly two product destinations:
+  - **Manage** for installed plugin packages and their component lifecycle.
+  - **Settings** for global Toolbox behavior and Tool-level settings.
+- Opening Toolbox defaults to **Manage**. The user can move between Manage and Settings through the Toolbox navigation without returning to another application area.
+- The retired Mock-test page is not a Toolbox destination. Deterministic mock runtime/model support remains test infrastructure only; it is not exposed as a user-facing page or direct invocation path.
+
+### Page responsibilities
+
+**Manage** is the operational inventory and package-lifecycle surface. It owns adding local packages, inspecting installed packages and their components, package-level Start/Stop, Update, and Uninstall. Component-specific controls and details are presented within the relevant package rather than creating a separate top-level page for every Tool or Integration.
+
+**Settings** is the configuration surface for global Toolbox behavior and the settings declared by individual Tools. It includes the global Auto-start master and the collapsible Tool settings sections described in Section 5. Settings do not replace Manage's package lifecycle controls, and chat-level Tool selection remains in the chat rather than being moved into Toolbox.
+
+The existing application-wide **Settings → Advanced Configuration → Plugins** group remains the location for plugin runtime/host configuration exposed through the application configuration schema. It is distinct from the Toolbox Settings page: the latter presents user-facing Toolbox and Tool preferences, while Advanced Configuration retains the lower-level plugin runtime settings.
+
+### Navigation boundaries
+
+- Toolbox does not provide a separate Mock-test or direct plugin-invocation destination.
+- Integration connection management belongs within the Toolbox component/Integration experience when that UI is implemented; it does not introduce a third top-level Toolbox destination in the current information architecture.
+- Chat Tools selection, per-chat activation, approvals, and conversation activity remain in the chat experience.
+- Package installation/removal and global component management remain in Toolbox Manage; chat controls cannot install, update, start, stop, or uninstall packages.
 
 ## 3. Manage page
 
