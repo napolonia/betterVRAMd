@@ -1753,9 +1753,12 @@ The API queue worker now registers each native Worker turn before run_model_turn
 The live-model native Tool-call acceptance campaign is complete. The following items were identified during actual application use and are follow-up product/UI work, not missing acceptance coverage. Implement them one at a time, keeping this section as the scope checklist.
 
 ### 1. Chat Tool selector
-- In Chat → Tool button → Tool list, replace each checkbox with a clear on/off toggle switch.
-- Preserve the existing per-chat availability behavior and persistence semantics. This is a presentation/control change, not a change to Tool authorization or global availability.
-- This is the first implementation item.
+<badge>Implementation committed, awaiting user validation</badge>
+- Replaced each checkbox with a compact on/off switch in both Chat → Tool button → Tool list and the chat configuration Tool summary.
+- Kept the native checkbox input semantics and per-chat availability API, including disabled states, pending choices for a new chat, and persisted choices for an existing chat.
+- Added a regression test for switch rendering, accessibility role, disabled-state handling, and preservation of the existing per-chat update path.
+- Commits: `4f23dcb` (renderer), `bd1f849` (switch styling), `beec9c4` (regression test).
+- User validation is pending. Do not start item 2 until this item is validated.
 
 ### 2. Toolbox → Manage: installed Tool rows
 - Replace the current Tool list presentation with a compact, readable row/card per installed plugin, showing the plugin name and Tool description.
