@@ -1789,10 +1789,13 @@ The live-model native Tool-call acceptance campaign is complete. The following i
 - The user has confirmed the Manage redesign in the browser. Settings browser appearance/persistence confirmation is not yet recorded.
 
 ### 4. Application startup behavior
-**Status: not implemented; deliberately deferred.**
-- On application startup, start only Tools whose individual Auto-start preference is enabled and only when the global Auto-start master switch is enabled.
-- Startup failures for one Tool must not prevent the application or other eligible Tools from starting.
-- Manual package Start/Stop remains available independently of auto-start preferences.
+**Status: implementation committed; focused API tests added, user validation pending.**
+- On application startup, read the global Auto-start master switch. If it is disabled, do not discover or start plugins for this purpose.
+- When enabled, inspect only validated installed plugin manifests and each plugin's host-managed `bettervramd_auto_start_tools` configuration.
+- Start a plugin runtime once when at least one of its declared Tool components has an exact boolean `true` Auto-start preference. Multiple eligible Tools in one plugin still produce one package-level runtime start.
+- Ignore disabled preferences, non-Tool components, and broken/unregistered installations.
+- A preference read or plugin startup failure is logged and skipped; it must not prevent the application or other eligible plugins from starting.
+- Manual package Start/Stop remains available independently of Auto-start preferences.
 
 ### 5. Mock-test fixture cleanup
 **Status: not started; separate cleanup task.**
@@ -1806,3 +1809,15 @@ Work one item at a time. Item 1 (Chat Tool selector toggles) and item 2 (Toolbox
 ## Mock-test settings fixture — 2026-12-18
 
 The Mock-test plugin now declares settings on its `test_tool` Tool component with harmless sample preferences (boolean, text, enum choice, and bounded integer). Toolbox Settings reads Tool-declared `config_schema` fields from the installed plugin manifest and renders them inside the plugin's Tool disclosure. Values are persisted through the existing per-plugin configuration API. The fixture settings do not alter Mock-test execution. Tools without declared settings remain valid and show only their availability and Auto-start controls. Global Auto-start remains independent.
+
+
+## Application startup Auto-start orchestration — 2026-12-18
+
+- Connected the global Auto-start master preference to API application startup.
+- When enabled, startup discovers validated installed packages and reads each package's existing host-managed Tool Auto-start map.
+- A package is started once if any declared Tool component has its preference set to the strict boolean `true`; duplicate eligible Tools do not trigger duplicate starts.
+- Broken installations, disabled preferences, and non-Tool components are ignored.
+- Configuration/discovery/start failures are logged and isolated so one plugin cannot block the API or other eligible plugins.
+- The API startup call runs after the HTTP server and queue workers have started. The feature does not alter manual Start/Stop behavior.
+- Focused tests cover master-off behavior, per-component filtering, one start per package, broken-installation skipping, and continuation after an individual start failure.
+- Slice log: `docs/P6_IMPLEMENTATION_SLICE_101_TEMP.md`.
