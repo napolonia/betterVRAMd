@@ -1873,13 +1873,14 @@
   });
   document.addEventListener("change", (event) => {
     const input = event.target;
-    if (input instanceof HTMLInputElement && input.matches("[data-toolbox-auto-start-setting]")) {
+    if (!(input instanceof HTMLInputElement)) return;
+    if (input.matches("[data-toolbox-auto-start-setting]")) {
       void setToolboxToolAutoStart(input.dataset.pluginId, input.dataset.componentId, input.checked, input);
       return;
     }
-    const input = event.target;
-    if (!(input instanceof HTMLInputElement) || !input.matches("[data-toolbox-global-tool-toggle]")) return;
-    void setToolboxGlobalTool(input.dataset.pluginId, input.dataset.componentId, input.checked, input);
+    if (input.matches("[data-toolbox-global-tool-toggle]")) {
+      void setToolboxGlobalTool(input.dataset.pluginId, input.dataset.componentId, input.checked, input);
+    }
   });
 
   function renderChatToolSelector() {
