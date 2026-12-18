@@ -1753,7 +1753,7 @@ The API queue worker now registers each native Worker turn before run_model_turn
 The live-model native Tool-call acceptance campaign is complete. The following items were identified during actual application use and are follow-up product/UI work, not missing acceptance coverage. Implement them one at a time, keeping this section as the scope checklist.
 
 ### 1. Chat Tool selector
-**Status: implementation committed and targeted WebUI suite validated (69/69 passed).**
+**Status: implementation committed, targeted WebUI suite validated (69/69 passed), and runtime behavior confirmed by user.**
 - Replaced each checkbox with a compact on/off switch in both Chat → Tool button → Tool list and the chat configuration Tool summary.
 - Kept per-chat availability and persistence separate from global Tool availability and plugin runtime state.
 - A Tool is shown OFF while its plugin is not running. If the Tool is globally enabled and dependency-ready, switching it on opens the app's custom confirmation popup to start the plugin globally and enable the Tool in the current chat. Confirming starts the plugin and persists this Tool as ON for the current chat (or clears the new-chat OFF override); Cancel changes nothing.
@@ -1761,7 +1761,7 @@ The live-model native Tool-call acceptance campaign is complete. The following i
 - Chat Tool refresh now reads the plugin runtime snapshot as well as Tool availability. Regression coverage checks the custom confirmation, global start route, runtime-aware OFF state, and preserved per-chat update path.
 - Original commits: `4f23dcb` (renderer), `bd1f849` (switch styling), `beec9c4` (regression test). Follow-up implementation commit recorded below.
 - Follow-up commits: `99bf1fe` (runtime-aware switch and custom start confirmation), `fc8b0f5` (initial OFF-after-start behavior), and the follow-up correction below.
-- Automated targeted validation passed after the follow-up correction: `node --check vramd/web/app.js` and `node --test tests/test_webui_chat_interactions.js` (69/69). User previously confirmed the base UI behavior; runtime confirmation of the corrected start-and-enable interaction is still pending. Do not proceed to item 2 until that interaction is confirmed.
+- Automated targeted validation passed after the follow-up correction: `node --check vramd/web/app.js` and `node --test tests/test_webui_chat_interactions.js` (69/69). User confirmed in the WebUI that the corrected start-and-enable interaction works. Item 1 is complete.
 
 ### 2. Toolbox → Manage: installed Tool rows
 - Replace the current Tool list presentation with a compact, readable row/card per installed plugin, showing the plugin name and Tool description.
@@ -1787,4 +1787,4 @@ The live-model native Tool-call acceptance campaign is complete. The following i
 - Do not remove ordinary automated test doubles/mocks used by the regression suite. The cleanup target is the shipped/dedicated Mock-test fixture, not test infrastructure.
 
 ### Implementation order
-Work one item at a time. Begin with item 1 (Chat Tool selector toggles). Do not combine the Manage redesign, Settings redesign, startup implementation, or fixture cleanup into that first slice.
+Work one item at a time. Item 1 (Chat Tool selector toggles) is complete. Proceed with item 2 (Toolbox → Manage) as its own slice. Do not combine the Settings redesign, startup implementation, or fixture cleanup into item 2.
