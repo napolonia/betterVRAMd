@@ -262,3 +262,13 @@ test("continuation rejection details are surfaced instead of hidden behind a gen
   assert.match(app, /follow-up response could not be confirmed/);
   assert.match(app, /error\.message\.slice\(0, 240\)/);
 });
+test("global notices remain visible long enough and stale timers cannot hide newer messages", () => {
+  const start = app.indexOf("let noticeDismissTimeout = null;");
+  const end = app.indexOf("\n  function showModelOperationFeedback", start);
+  assert.ok(start >= 0 && end > start, "notice implementation exists");
+  const implementation = app.slice(start, end);
+  assert.match(implementation, /window\.clearTimeout\(noticeDismissTimeout\)/);
+  assert.match(implementation, /const duration = isError \? 12000 : 8000/);
+  assert.match(implementation, /if \(node\.textContent === text\)/);
+  assert.match(implementation, /noticeDismissTimeout = window\.setTimeout/);
+});
