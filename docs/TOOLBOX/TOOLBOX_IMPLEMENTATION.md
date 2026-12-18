@@ -46,8 +46,8 @@ This document is the implementation record for the Toolbox subsystem. It describ
 
 ## 11. Related documents
 
-- [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md)
-- [Toolbox Design](TOOLBOX/TOOLBOX_DESIGN.md)
-- [P6 Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md)
+- [Toolbox Architecture](TOOLBOX_ARCHITECTURE.md)
+- [Toolbox Design](TOOLBOX_DESIGN.md)
+- [Toolbox Architecture](TOOLBOX_ARCHITECTURE.md)
 - [P6 Architecture Addendum](TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn)
 - [Roadmap](ROADMAP.md)
