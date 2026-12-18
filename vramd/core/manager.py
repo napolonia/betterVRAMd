@@ -2331,17 +2331,8 @@ class VRAMdManager:
                         request.model_name,
                     )
                     return
-                # Keep the lifecycle controller as the application boundary:
-                # it validates worker state, performs Worker Sleep, and applies
-                # the retained-worker limit consistently.
                 if not bool(getattr(worker, "is_asleep", False)):
-                    slept = self.lifecycle.sleep_model(request.model_name)
-                    if not slept:
-                        logger.warning(
-                            "Lifecycle could not sleep model %s after cancellation",
-                            request.model_name,
-                        )
-                        return
+                    worker.sleep_model()
                 report_progress(
                     "sleeping",
                     "Request ended; no queued work remains, so the Worker is sleeping.",
@@ -2392,10 +2383,7 @@ class VRAMdManager:
                 if worker_healthy:
                     try:
                         if not bool(getattr(worker, "is_asleep", False)):
-                            if not self.lifecycle.sleep_model(cleanup_model):
-                                raise RuntimeError(
-                                    "Lifecycle could not return the healthy Worker to Sleep."
-                                )
+                            worker.sleep_model()
                         report_progress(
                             "sleeping",
                             "Failed request batch drained; healthy Worker returned to Sleep.",
@@ -2502,20 +2490,31 @@ class VRAMdManager:
                             if bool(getattr(worker, "is_asleep", False)):
                                 slept = True
                             else:
-                                # LifecycleController is the application-facing
-                                # sleep boundary; it delegates the operation to
-                                # the owning Worker and handles failed-Sleep
-                                # quarantine/unload and retained-pool enforcement.
+                                # Scheduler chose Sleep; Manager only forwards the
+                                # instruction. WorkerProcess owns the actual operation.
                                 try:
-                                    slept = bool(
-                                        self.lifecycle.sleep_model(request.model_name)
-                                    )
+                                    worker.sleep_model()
+                                    slept = True
                                 except Exception:
                                     logger.exception(
-                                        "Lifecycle Sleep failed for model %s",
+                                        "Worker Sleep failed for model %s; unloading "
+                                        "the failed Worker",
                                         request.model_name,
                                     )
+                                    unload_worker = getattr(
+                                        self.lifecycle, "unload_model", None
+                                    )
+                                    if callable(unload_worker):
+                                        unload_worker(request.model_name)
                                     slept = False
+                                else:
+                                    enforce_retained = getattr(
+                                        self.lifecycle,
+                                        "_enforce_retained_worker_limit",
+                                        None,
+                                    )
+                                    if callable(enforce_retained):
+                                        enforce_retained()
                             sleep_released = bool(slept) or (
                                 self.lifecycle.active_model != request.model_name
                                 or self.lifecycle.backend is None
