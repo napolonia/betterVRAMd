@@ -6,7 +6,7 @@ import threading
 
 from vramd.api.server import BetterVRAMdAPI
 from vramd.core.config import load_config
-from vramd.main import create_application
+from vramd.core.manager import VRAMdManager
 
 
 def main() -> int:
@@ -21,12 +21,11 @@ def main() -> int:
         level=logging.DEBUG if config.debug else configured_level,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
-    manager = create_application(config)
+    manager = VRAMdManager(config)
     api = None
     try:
         api = BetterVRAMdAPI(manager, config)
-        # Toolbox Tools are part of application startup, not HTTP server startup.
-        api.start_auto_start_tools()
+        manager.start()
         api.start()
         host, port = api.address
         print(f"betterVRAMd API listening on http://{host}:{port}")
