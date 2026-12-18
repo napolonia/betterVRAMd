@@ -357,7 +357,7 @@ For native inference:
 
 A Tool result or denial is submitted to the original live Worker turn. The Worker continues that same turn with the correlated Tool outcome. Intermediate Tool calls, approval waits, and executions do not complete the request or trigger automatic Sleep. After the Worker reports terminal turn completion, the Scheduler applies the queue/Sleep policy and the Worker performs actual Sleep when instructed.
 
-The Worker-owned architecture and full Mermaid turn-flow are documented in Section 11 of the Toolbox Architecture document and were reconciled from the architecture addendum.
+The Worker-owned architecture and full Mermaid turn-flow are documented in Section 11 of the Toolbox Architecture document.
 
 ### Conversation history and restart behavior
 
