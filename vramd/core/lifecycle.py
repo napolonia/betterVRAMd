@@ -1880,93 +1880,68 @@ class LifecycleController:
                 if (
                     settings_match
                     and retained_policy == gpu
-                    and retained_layers == 0
+                    and retained_layers is not None
                     and not wake_failed
                 ):
-                    # CPU-only weights never left system RAM. There is no GPU
-                    # placement to re-admit, so restore the logical awake state
-                    # and keep the existing process/backend intact.
+                    # A retained sleeping Worker already passed resource
+                    # admission when it was created. Re-running layer
+                    # selection against a fresh snapshot can choose a
+                    # different placement (or reject it) even though this
+                    # exact worker and its original placement are still
+                    # retained. That must not trigger an unload/reload cycle.
+                    # WAKE is the authoritative operation: it either restores
+                    # the existing placement or fails, in which case the
+                    # established recovery path may replace this Worker.
+                    if (
+                        admission_profile is not None
+                        and retained_layers != admission_profile["gpu_layers"]
+                    ):
+                        raise RuntimeError(
+                            "Retained worker placement does not match the validated multimodal profile."
+                        )
                     try:
                         logger.info(
-                            "Reusing retained CPU-only worker for model %s", name
+                            "Requesting WAKE for retained %s worker %s "
+                            "(GPU layers: %s)",
+                            "CPU-only" if retained_layers == 0 else "GPU-backed",
+                            name,
+                            retained_layers,
                         )
                         if callable(progress_callback):
                             progress_callback(
                                 "waking_model",
-                                "Reusing the retained CPU-only worker.",
+                                "Waking the retained model worker.",
                             )
                         worker.wake_model()
+                        logger.info("WAKE completed for retained model %s", name)
                         self.worker = worker
                         self._active_model = name
-                        self._active_gpu_layers = 0
+                        self._active_gpu_layers = retained_layers
                         self._active_gpu_policy = retained_policy
+                        if admission_profile is not None:
+                            self._model_multimodal_admission[name] = {
+                                "profile_id": admission_profile["profile_id"],
+                                "additional_vram_headroom_mb": admission_profile[
+                                    "additional_vram_headroom_mb"
+                                ],
+                                "gpu_layers": admission_profile["gpu_layers"],
+                            }
                         self._touch_model(name)
                         return worker.backend
                     except Exception as wake_error:
                         wake_failed = True
                         logger.exception(
-                            "CPU-only retained wake failed for model %s; "
-                            "replacing only its worker",
+                            "Wake failed for retained model %s; replacing only its worker",
                             name,
                         )
-                elif (
-                    settings_match
-                    and retained_policy == gpu
-                    and retained_layers is not None
-                    and retained_layers > 0
-                    and self.layer_selector is not None
-                    and not wake_failed
-                ):
-                    current_estimate = self.select_model_configuration(
-                        name=name,
-                        budget=budget,
-                        gpu=retained_policy,
-                        context_size=effective_context_size,
-                        parallel_requests=effective_parallel_requests,
-                        threads=effective_threads,
-                    )
-                    if (
-                        current_estimate.feasible
-                        and current_estimate.gpu_layers == retained_layers
-                    ):
-                        try:
-                            logger.info("Requesting WAKE for retained model %s", name)
-                            if callable(progress_callback):
-                                progress_callback("waking_model", "Waking the retained model worker.")
-                            worker.wake_model()
-                            logger.info("WAKE completed for retained model %s", name)
-                            self.worker = worker
-                            self._active_model = name
-                            self._active_gpu_layers = retained_layers
-                            self._active_gpu_policy = retained_policy
-                            if admission_profile is not None:
-                                if current_estimate.gpu_layers != admission_profile["gpu_layers"]:
-                                    raise RuntimeError(
-                                        "Retained worker placement does not match the validated multimodal profile."
-                                    )
-                                self._model_multimodal_admission[name] = {
-                                    "profile_id": admission_profile["profile_id"],
-                                    "additional_vram_headroom_mb": admission_profile[
-                                        "additional_vram_headroom_mb"
-                                    ],
-                                    "gpu_layers": admission_profile["gpu_layers"],
-                                }
-                            self._touch_model(name)
-                            return worker.backend
-                        except Exception as wake_error:
-                            wake_failed = True
-                            logger.exception(
-                                "Wake failed for model %s; replacing only its worker",
-                                name,
+                        if calibration_candidate is not None:
+                            worker.quarantine(
+                                f"Calibration wake failed: {wake_error}"
                             )
-                            if calibration_candidate is not None:
-                                worker.quarantine(
-                                    f"Calibration wake failed: {wake_error}"
-                                )
-                                raise RuntimeError(
-                                    "Calibration wake failed; the retained worker "
-                                    "was quarantined without unloading."
-                                ) from wake_error
+                            raise RuntimeError(
+                                "Calibration wake failed; the retained worker "
+                                "was quarantined without unloading."
+                            ) from wake_error
 
             if wake_failed and getattr(self, "worker_pool", None) is None:
                 # Compatibility path for legacy single-worker controller shells.
