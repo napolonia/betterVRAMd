@@ -1755,9 +1755,12 @@ The live-model native Tool-call acceptance campaign is complete. The following i
 ### 1. Chat Tool selector
 **Status: implementation committed, awaiting user validation.**
 - Replaced each checkbox with a compact on/off switch in both Chat → Tool button → Tool list and the chat configuration Tool summary.
-- Kept the native checkbox input semantics and per-chat availability API, including disabled states, pending choices for a new chat, and persisted choices for an existing chat.
-- Added a regression test for switch rendering, accessibility role, disabled-state handling, and preservation of the existing per-chat update path.
-- Commits: `4f23dcb` (renderer), `bd1f849` (switch styling), `beec9c4` (regression test).
+- Kept per-chat availability and persistence separate from global Tool availability and plugin runtime state.
+- A Tool is shown OFF while its plugin is not running. If the Tool is globally enabled and dependency-ready, switching it on opens the app's custom confirmation popup to start the plugin globally. Confirming starts the plugin but deliberately leaves the Tool OFF in the current chat; the user enables it with a second switch action. Cancel changes nothing.
+- Tools disabled globally or blocked by missing dependencies remain disabled and do not offer a start prompt.
+- Chat Tool refresh now reads the plugin runtime snapshot as well as Tool availability. Regression coverage checks the custom confirmation, global start route, runtime-aware OFF state, and preserved per-chat update path.
+- Original commits: `4f23dcb` (renderer), `bd1f849` (switch styling), `beec9c4` (regression test). Follow-up implementation commit recorded below.
+- Follow-up commit: `99bf1fe` (runtime-aware switch and custom start confirmation).
 - User validation is pending. Do not start item 2 until this item is validated.
 
 ### 2. Toolbox → Manage: installed Tool rows
