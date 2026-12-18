@@ -69,6 +69,7 @@ def _manager():
     manager._synchronous_execution = False
     manager._synchronous_request_id = None
     manager._active_model_abort_reason = None
+    manager._model_turn_leases = {}
     manager.scheduler = InferenceScheduler(config)
     manager.lifecycle = lifecycle
     manager.model_registry = SimpleNamespace(
