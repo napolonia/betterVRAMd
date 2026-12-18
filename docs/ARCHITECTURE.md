@@ -291,11 +291,11 @@ The browser UI is a client of the betterVRAMd application API and manager. Its a
 - **Models** owns registration, inspection/estimation, projector association, load/unload, and recovery controls.
 - **Monitoring** owns detailed resource telemetry, worker state, and scheduler/request diagnostics.
 - **Settings** owns application/inference configuration and API access.
-- **Library** is implemented for local file management and explicit bounded TXT/Markdown chat attachments; automatic retrieval/indexing is not implemented. **Tools/Plugins** remains an approved future destination, and its UI must not imply executable model tool calling.
+- **Library** is implemented for local file management and explicit bounded TXT/Markdown chat attachments; automatic retrieval/indexing is not implemented. **Toolbox** is an implemented workspace with Manage and Settings surfaces, package/component lifecycle controls, and chat Tool integration. Its subsystem architecture and product behavior are documented in [Toolbox Architecture](TOOLBOX_ARCHITECTURE.md), [Toolbox Design](TOOLBOX_DESIGN.md), and [Toolbox Implementation](TOOLBOX_IMPLEMENTATION.md).
 
 The first shell implementation must preserve existing controls and DOM/request state while switching workspace destinations. The browser remains a client of the API and must not launch workers or bypass manager-owned lifecycle, scheduling, resource admission, or cancellation.
 
-Conversation persistence, a local file library/retrieval, and permissioned tool execution remain separate later phases. The full phased plan and acceptance criteria are maintained in [ROADMAP.md](ROADMAP.md#priority-5--chat-first-local-webui-workspace).
+Conversation persistence and automated Library retrieval remain separate capabilities. Permissioned Tool execution is implemented for the tested native Worker path; see [P6 Architecture](P6_ARCHITECTURE.md) and its [Worker-Owned Model Turn addendum](P6_ARCHITECTURE_ADDENDUM.md). Remaining P6 scope is tracked in [ROADMAP.md](ROADMAP.md#priority-6--toolbox-and-plugin-system).
 
 
 ## 14. Composer controls, settings presentation, and model discovery
