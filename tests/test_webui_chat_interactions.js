@@ -985,3 +985,22 @@ test("native live Tool approvals are presented in the active assistant turn", ()
   assert.ok(renderer.includes('node.querySelector(".chat-tool-approval-actions")?.scrollIntoView'));
   assert.ok(app.includes('const approvalActions = toolCard?.querySelector(".chat-tool-approval-actions")'));
 });
+
+
+test("chat Tool availability controls render as accessible switches without changing per-chat behavior", () => {
+  const start = app.indexOf("function renderChatToolSelector()");
+  const end = app.indexOf("\\n  async function refreshChatApprovalReview()", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const renderer = app.slice(start, end);
+  assert.match(renderer, /input\\.type = "checkbox"/);
+  assert.match(renderer, /input\\.role = "switch"/);
+  assert.match(renderer, /input\\.checked = checked/);
+  assert.match(renderer, /input\\.disabled = !tool\\.global_enabled \\|\\| !tool\\.dependencies_ready/);
+  assert.match(renderer, /toggle\\.className = "chat-tool-switch"/);
+  assert.match(app, /setChatToolActive\\(input\\.dataset\\.pluginId, input\\.dataset\\.componentId, input\\.checked, input\\)/);
+  assert.match(app, /pendingNewChatToolOverrides\\.set\\(key, false\\)/);
+  assert.match(css, /\\.chat-tool-switch::after/);
+  assert.match(css, /:has\\(input:checked\\) \\.chat-tool-switch/);
+  assert.match(css, /:focus-visible \\+ span \\+ \\.chat-tool-switch/);
+});
