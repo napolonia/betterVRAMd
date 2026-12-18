@@ -1385,11 +1385,12 @@ class VRAMdManager:
                     )
                     sleep_worker = getattr(worker, "sleep_model", None)
                     if worker is not None and callable(sleep_worker):
-                        slept = (
-                            True
-                            if bool(getattr(worker, "is_asleep", False))
-                            else sleep_worker()
-                        )
+                        if not bool(getattr(worker, "is_asleep", False)):
+                            sleep_worker()
+                        # WorkerProcess.sleep_model() signals success by
+                        # completing without an exception and transitioning
+                        # its state. Its return value is intentionally None.
+                        slept = bool(getattr(worker, "is_asleep", False))
                     else:
                         slept = False
                     if not slept:
