@@ -1553,14 +1553,14 @@
       const pluginSettings = renderedPluginSettings.has(tool.plugin_id)
         ? [] : (toolboxSettingsSchemas[tool.plugin_id] || []);
       renderedPluginSettings.add(tool.plugin_id);
-      for (const integration of pluginSettings) {
-        const schema = integration.config_schema || {};
+      for (const settingsComponent of pluginSettings) {
+        const schema = settingsComponent.config_schema || {};
         const properties = schema.properties && typeof schema.properties === "object" ? schema.properties : {};
         const entries = Object.entries(properties);
         if (!entries.length) continue;
         const section = toolboxElement("section", "toolbox-plugin-settings");
-        section.append(toolboxElement("h4", "", integration.name || "Tool settings"));
-        if (integration.description) section.append(toolboxElement("p", "muted compact", integration.description));
+        section.append(toolboxElement("h4", "", settingsComponent.name || "Tool settings"));
+        if (settingsComponent.description) section.append(toolboxElement("p", "muted compact", settingsComponent.description));
         const currentConfig = toolboxSettingsConfigs[tool.plugin_id] || {};
         for (const [key, property] of entries) {
           if (!property || typeof property !== "object") continue;
@@ -1658,7 +1658,7 @@
       toolboxSettingsSchemas = Object.fromEntries(pluginRows.map((plugin) => [
         plugin.id,
         (plugin.manifest?.components || []).filter((component) =>
-          component.type === "integration" && component.config_schema && typeof component.config_schema === "object"
+          component.type === "tool" && component.config_schema && typeof component.config_schema === "object"
         ),
       ]));
       const pluginIds = [...new Set(toolboxSettingsRows.map((tool) => tool.plugin_id).filter(Boolean))];
