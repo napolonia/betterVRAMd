@@ -295,7 +295,7 @@ The browser UI is a client of the betterVRAMd application API and manager. Its a
 
 The first shell implementation must preserve existing controls and DOM/request state while switching workspace destinations. The browser remains a client of the API and must not launch workers or bypass manager-owned lifecycle, scheduling, resource admission, or cancellation.
 
-Conversation persistence and automated Library retrieval remain separate capabilities. Permissioned Tool execution is implemented for the tested native Worker path; see [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md) and its [Worker-Owned Model Turn addendum](TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn). Remaining P6 scope is tracked in [ROADMAP.md](ROADMAP.md#priority-6--toolbox-and-plugin-system).
+Conversation persistence and automated Library retrieval remain separate capabilities. Permissioned Tool execution is implemented for the tested native Worker path; see [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md) and its [Worker-Owned Model Turn section](TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn). Remaining P6 scope is tracked in [ROADMAP.md](ROADMAP.md#priority-6--toolbox-and-plugin-system).
 
 
 ## 14. Composer controls, settings presentation, and model discovery
