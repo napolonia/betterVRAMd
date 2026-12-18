@@ -50,6 +50,9 @@ def manager():
     instance.model_registry = Mock()
     instance.model_registry.models = {"example": object()}
     instance.scheduler = Mock()
+    instance.scheduler.complete.return_value = SimpleNamespace(
+        post_completion_action="sleep"
+    )
     instance.scheduler.is_cancel_requested.return_value = False
     instance.scheduler.has_queued_for_model.return_value = False
     instance.scheduler.has_queued_for_other_models.return_value = False
@@ -163,8 +166,9 @@ def test_last_request_keeps_model_awake_when_drain_policy_has_queued_work(manage
     )
     manager.scheduler.has_queued_for_model.return_value = True
     manager.scheduler.has_queued_for_other_models.return_value = True
-    manager.scheduler.complete.side_effect = lambda request_id, result: SimpleNamespace(
-        request_id=request_id, status=RequestStatus.COMPLETED, result=result
+    manager.scheduler.complete.side_effect = lambda request_id, result, **kwargs: SimpleNamespace(
+        request_id=request_id, status=RequestStatus.COMPLETED, result=result,
+        post_completion_action="sleep",
     )
     manager.lifecycle.backend.generate.return_value = InferenceResult(
         text="completed"
@@ -190,8 +194,9 @@ def test_last_request_releases_model_for_fair_rotation_when_other_models_wait(ma
     )
     manager.scheduler.has_queued_for_model.return_value = True
     manager.scheduler.has_queued_for_other_models.return_value = True
-    manager.scheduler.complete.side_effect = lambda request_id, result: SimpleNamespace(
-        request_id=request_id, status=RequestStatus.COMPLETED, result=result
+    manager.scheduler.complete.side_effect = lambda request_id, result, **kwargs: SimpleNamespace(
+        request_id=request_id, status=RequestStatus.COMPLETED, result=result,
+        post_completion_action="sleep",
     )
     manager.lifecycle.backend.generate.return_value = InferenceResult(
         text="completed"
@@ -217,8 +222,9 @@ def test_fair_policy_keeps_model_when_no_other_model_is_waiting(manager):
     )
     manager.scheduler.has_queued_for_model.return_value = True
     manager.scheduler.has_queued_for_other_models.return_value = False
-    manager.scheduler.complete.side_effect = lambda request_id, result: SimpleNamespace(
-        request_id=request_id, status=RequestStatus.COMPLETED, result=result
+    manager.scheduler.complete.side_effect = lambda request_id, result, **kwargs: SimpleNamespace(
+        request_id=request_id, status=RequestStatus.COMPLETED, result=result,
+        post_completion_action="sleep",
     )
     manager.lifecycle.backend.generate.return_value = InferenceResult(
         text="completed"
@@ -242,8 +248,9 @@ def test_parallel_requests_share_preparation_and_defer_sleep_until_last_finishes
         InferenceRequest(request_id=102, model_name="example", prompt="second"),
     ]
     manager.scheduler.next_request.side_effect = requests
-    manager.scheduler.complete.side_effect = lambda request_id, result: SimpleNamespace(
-        request_id=request_id, status=RequestStatus.COMPLETED, result=result
+    manager.scheduler.complete.side_effect = lambda request_id, result, **kwargs: SimpleNamespace(
+        request_id=request_id, status=RequestStatus.COMPLETED, result=result,
+        post_completion_action="sleep",
     )
 
     first_generating = Event()
@@ -326,8 +333,9 @@ def test_parallel_generation_failure_aborts_only_after_sibling_drains(manager):
     manager.scheduler.fail.side_effect = lambda request_id, error, **kwargs: SimpleNamespace(
         request_id=request_id, status=RequestStatus.FAILED, error=error
     )
-    manager.scheduler.complete.side_effect = lambda request_id, result: SimpleNamespace(
-        request_id=request_id, status=RequestStatus.COMPLETED, result=result
+    manager.scheduler.complete.side_effect = lambda request_id, result, **kwargs: SimpleNamespace(
+        request_id=request_id, status=RequestStatus.COMPLETED, result=result,
+        post_completion_action="sleep",
     )
 
     preparation_entered = Event()
@@ -420,8 +428,9 @@ def test_parallel_cancellation_waits_for_sibling_before_sleep(manager):
             request_id=request_id, status=RequestStatus.CANCELLED
         )
     )
-    manager.scheduler.complete.side_effect = lambda request_id, result: SimpleNamespace(
-        request_id=request_id, status=RequestStatus.COMPLETED, result=result
+    manager.scheduler.complete.side_effect = lambda request_id, result, **kwargs: SimpleNamespace(
+        request_id=request_id, status=RequestStatus.COMPLETED, result=result,
+        post_completion_action="sleep",
     )
 
     preparation_entered = Event()
@@ -501,7 +510,7 @@ def test_parallel_cancellation_waits_for_sibling_before_sleep(manager):
 def test_execute_request_prepares_then_generates_then_sleeps(manager):
     result = object()
     manager.lifecycle.backend.generate.return_value = result
-    completed = object()
+    completed = SimpleNamespace(post_completion_action="sleep")
     manager.scheduler.complete.return_value = completed
     order = Mock()
     order.attach_mock(manager.lifecycle.sleep_active_model_for_switch, "switch_sleep")
@@ -538,7 +547,7 @@ def test_execute_request_prepares_then_generates_then_sleeps(manager):
 
 def test_phase_diagnostics_failure_does_not_interrupt_inference_or_cleanup(manager):
     result = object()
-    completed = object()
+    completed = SimpleNamespace(post_completion_action="sleep")
     manager.lifecycle.backend.generate.return_value = result
     manager.scheduler.complete.return_value = completed
     manager.scheduler.set_phase.side_effect = RuntimeError("diagnostics unavailable")
@@ -616,7 +625,7 @@ def test_execute_request_does_not_sleep_if_preparation_fails(manager):
 def test_recovered_sleep_failure_preserves_completed_inference(manager):
     manager.lifecycle.backend.generate.return_value = object()
     manager.lifecycle.sleep_model.return_value = False
-    completed = object()
+    completed = SimpleNamespace(post_completion_action="sleep")
     manager.scheduler.complete.return_value = completed
 
     returned = manager.execute_next()
@@ -711,7 +720,10 @@ def test_consecutive_manager_requests_sleep_then_wake_retained_worker(manager):
         InferenceRequest(request_id=1, model_name="example", prompt="first"),
         InferenceRequest(request_id=2, model_name="example", prompt="second"),
     ]
-    manager.scheduler.complete.side_effect = [object(), object()]
+    manager.scheduler.complete.side_effect = [
+        SimpleNamespace(post_completion_action="sleep"),
+        SimpleNamespace(post_completion_action="sleep"),
+    ]
 
     first = manager.execute_next()
     assert first is not None
@@ -940,7 +952,7 @@ def test_request_after_inference_failure_starts_a_fresh_worker(manager):
         "recovered response",
     ]
     failed = object()
-    completed = object()
+    completed = SimpleNamespace(post_completion_action="sleep")
     manager.scheduler.fail.return_value = failed
     manager.scheduler.complete.return_value = completed
 
@@ -1591,7 +1603,7 @@ def test_execute_next_passes_supported_thinking_mode_to_chat_backend(manager):
         thinking=True,
     )
     manager.scheduler.next_request.return_value = request
-    manager.scheduler.complete.return_value = object()
+    manager.scheduler.complete.return_value = SimpleNamespace(post_completion_action="sleep")
     manager.model_registry.get.return_value.chat_capabilities = {
         "supports_reasoning_channel": True,
         "supports_thinking_toggle": True,
@@ -1631,7 +1643,7 @@ def test_chat_stream_uses_one_content_callback_when_both_are_available(manager):
         messages=(("user", "Question"),),
     )
     manager.scheduler.next_request.return_value = request
-    manager.scheduler.complete.return_value = object()
+    manager.scheduler.complete.return_value = SimpleNamespace(post_completion_action="sleep")
     manager.model_registry.get.return_value.chat_capabilities = {
         "supports_reasoning_channel": False,
         "supports_thinking_toggle": False,
@@ -1664,7 +1676,7 @@ def test_chat_stream_falls_back_to_token_callback_when_no_event_callback(manager
         messages=(("user", "Question"),),
     )
     manager.scheduler.next_request.return_value = request
-    manager.scheduler.complete.return_value = object()
+    manager.scheduler.complete.return_value = SimpleNamespace(post_completion_action="sleep")
     manager.model_registry.get.return_value.chat_capabilities = {
         "supports_reasoning_channel": False,
         "supports_thinking_toggle": False,
@@ -1694,7 +1706,7 @@ def test_cancelled_chat_request_retains_partial_reasoning_and_answer(manager):
         thinking=True,
     )
     manager.scheduler.next_request.return_value = request
-    manager.scheduler.complete.return_value = object()
+    manager.scheduler.complete.return_value = SimpleNamespace(post_completion_action="sleep")
     manager.scheduler.mark_cancelled.return_value = object()
     manager.model_registry.get.return_value.chat_capabilities = {
         "supports_reasoning_channel": True,
@@ -1764,7 +1776,7 @@ def test_streamed_chat_request_persists_emitted_text_when_final_result_is_empty(
         messages=(("user", "Question"),),
     )
     manager.scheduler.next_request.return_value = request
-    manager.scheduler.complete.return_value = object()
+    manager.scheduler.complete.return_value = SimpleNamespace(post_completion_action="sleep")
     manager.model_registry.get.return_value.chat_capabilities = {
         "supports_reasoning_channel": False,
         "supports_thinking_toggle": False,
@@ -1792,7 +1804,7 @@ def test_streamed_completion_persists_emitted_text_when_final_result_is_empty(ma
         prompt="Question",
     )
     manager.scheduler.next_request.return_value = request
-    manager.scheduler.complete.return_value = object()
+    manager.scheduler.complete.return_value = SimpleNamespace(post_completion_action="sleep")
     manager.lifecycle.backend.get_chat_capabilities.return_value = None
 
     def generate(prompt, **kwargs):
