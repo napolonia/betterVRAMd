@@ -347,7 +347,28 @@ WebUI presents Tool selection, configuration, activity, and approval decisions. 
 
 ## 9. Accessibility, responsiveness, and visual system
 
-> [Placeholder.]
+### Visual consistency
+
+- Reuse the existing betterVRAMd color palette, typography, spacing, and established controls across Manage, Settings, and chat Tool surfaces.
+- Treat [`docs/simple-list.png`](../simple-list.png) as a reference for the Manage page's simple package-list structure only. Its temporary drawn styling is not the desired application palette or a replacement for the existing UI system.
+- Keep package rows compact and scannable. The Advanced component disclosure and individual Tool settings sections are collapsed by default so secondary detail does not overwhelm the primary page.
+- Use consistent labels and status treatments for the same concepts across pages. Do not use color alone to communicate enabled, running, unavailable, failed, or approval-required states.
+
+### Accessibility and interaction
+
+- All navigation, disclosure controls, switches, dialogs, and package actions must be operable by keyboard as well as pointer.
+- Provide visible focus indication and preserve logical focus order when opening or closing a disclosure, popover, or dialog.
+- Give switches and icon-only actions accessible names that describe the setting or operation and its current state.
+- Ensure collapsed Advanced and per-Tool settings sections expose their expanded/collapsed state to assistive technology.
+- Dialogs must keep focus within the active dialog while open, provide an accessible title and clear action labels, and return focus to the initiating control when dismissed.
+- Chat popovers follow the outside-click, Escape, and focus-dismissal behavior in Section 8 without closing when the user interacts inside them.
+- Status and operation outcomes must be available as text, not conveyed solely through transient color or animation.
+
+### Responsive behavior
+
+Manage and Settings should remain usable at narrower window sizes without turning the package inventory into an unreadable dense table. Package identity and primary lifecycle actions remain discoverable; secondary component detail remains inside Advanced. Controls may reflow as needed, but must not be hidden in a way that removes access to essential package or Tool settings.
+
+Exact responsive breakpoints and pixel-level layout remain implementation choices. Preserve the existing application visual system rather than introducing a separate Toolbox theme.
 
 ## 10. Design decisions and unresolved questions
 
