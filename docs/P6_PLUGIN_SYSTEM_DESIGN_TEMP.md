@@ -1756,12 +1756,12 @@ The live-model native Tool-call acceptance campaign is complete. The following i
 **Status: implementation committed and targeted WebUI suite validated (69/69 passed).**
 - Replaced each checkbox with a compact on/off switch in both Chat → Tool button → Tool list and the chat configuration Tool summary.
 - Kept per-chat availability and persistence separate from global Tool availability and plugin runtime state.
-- A Tool is shown OFF while its plugin is not running. If the Tool is globally enabled and dependency-ready, switching it on opens the app's custom confirmation popup to start the plugin globally. Confirming starts the plugin but deliberately leaves the Tool OFF in the current chat; the user enables it with a second switch action. Cancel changes nothing.
+- A Tool is shown OFF while its plugin is not running. If the Tool is globally enabled and dependency-ready, switching it on opens the app's custom confirmation popup to start the plugin globally and enable the Tool in the current chat. Confirming starts the plugin and persists this Tool as ON for the current chat (or clears the new-chat OFF override); Cancel changes nothing.
 - Tools disabled globally or blocked by missing dependencies remain disabled and do not offer a start prompt.
 - Chat Tool refresh now reads the plugin runtime snapshot as well as Tool availability. Regression coverage checks the custom confirmation, global start route, runtime-aware OFF state, and preserved per-chat update path.
 - Original commits: `4f23dcb` (renderer), `bd1f849` (switch styling), `beec9c4` (regression test). Follow-up implementation commit recorded below.
-- Follow-up commits: `99bf1fe` (runtime-aware switch and custom start confirmation), `fc8b0f5` (ensure the current chat's Tool permission remains OFF after starting the plugin).
-- Automated targeted validation passed: `node --test tests/test_webui_chat_interactions.js` (69/69). User-facing runtime behavior can now be checked during normal use; proceed to item 2 only after user confirms the interaction behaves as intended.
+- Follow-up commits: `99bf1fe` (runtime-aware switch and custom start confirmation), `fc8b0f5` (initial OFF-after-start behavior), and the follow-up correction below.
+- Automated targeted validation passed: `node --test tests/test_webui_chat_interactions.js` (69/69). User confirmed the UI works, then identified that confirming plugin start should also enable the Tool. Follow-up correction now persists ON for the active chat and clears the new-chat OFF override. Retest this correction before proceeding to item 2.
 
 ### 2. Toolbox → Manage: installed Tool rows
 - Replace the current Tool list presentation with a compact, readable row/card per installed plugin, showing the plugin name and Tool description.
