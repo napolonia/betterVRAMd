@@ -9,6 +9,7 @@ const root = path.resolve(__dirname, "..");
 const html = fs.readFileSync(path.join(root, "vramd/web/index.html"), "utf8");
 const app = fs.readFileSync(path.join(root, "vramd/web/app.js"), "utf8");
 const server = fs.readFileSync(path.join(root, "vramd/api/server.py"), "utf8");
+const styles = fs.readFileSync(path.join(root, "vramd/web/style.css"), "utf8");
 const streaming = fs.readFileSync(path.join(root, "vramd/web/streaming.js"), "utf8");
 
 test("Advanced Configuration includes the Plugins settings group", () => {
@@ -40,7 +41,12 @@ test("Toolbox has Manage and Settings page shells and defaults to Manage", () =>
 test("retired Mock-test workspace is absent while its runtime fixture remains test-only", () => {
   assert.doesNotMatch(html, /toolbox-mock-test|Mock-test/);
   assert.doesNotMatch(app, /toolboxMockTest|toolbox-mock-test/);
+  assert.doesNotMatch(styles, /toolbox-mock-test/);
   assert.doesNotMatch(server, /_MOCK_TEST_CONVERSATION_ID|toolbox-mock-test-workspace|\/v1\/plugins\/actions\/invoke|require_availability/);
+  for (const retiredPath of [
+    "scripts/install_mock_test_tool.py", "scripts/activate_mock_test_tool.py",
+    "examples/mock_test_tool/README.md", "examples/mock_test_tool/manifest.json", "examples/mock_test_tool/plugin.py",
+  ]) assert.equal(fs.existsSync(path.join(root, retiredPath)), false, retiredPath + " should be removed");
   const fixture = JSON.parse(fs.readFileSync(path.join(root, "tests/fixtures/mock_test_tool/manifest.json"), "utf8"));
   assert.equal(fixture.plugin.id, "mock-test-tool");
 });
