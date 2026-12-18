@@ -1760,7 +1760,7 @@ The live-model native Tool-call acceptance campaign is complete. The following i
 - Tools disabled globally or blocked by missing dependencies remain disabled and do not offer a start prompt.
 - Chat Tool refresh now reads the plugin runtime snapshot as well as Tool availability. Regression coverage checks the custom confirmation, global start route, runtime-aware OFF state, and preserved per-chat update path.
 - Original commits: `4f23dcb` (renderer), `bd1f849` (switch styling), `beec9c4` (regression test). Follow-up implementation commit recorded below.
-- Follow-up commit: `99bf1fe` (runtime-aware switch and custom start confirmation).
+- Follow-up commits: `99bf1fe` (runtime-aware switch and custom start confirmation), `fc8b0f5` (ensure the current chat's Tool permission remains OFF after starting the plugin).
 - User validation is pending. Do not start item 2 until this item is validated.
 
 ### 2. Toolbox → Manage: installed Tool rows
