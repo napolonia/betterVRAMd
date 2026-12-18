@@ -15,14 +15,9 @@ def test_manager_cleanup_runs_when_api_shutdown_raises(monkeypatch):
     api.address = ("127.0.0.1", 8080)
     api.stop.side_effect = RuntimeError("API shutdown failed")
 
-    class InterruptingEvent:
-        def wait(self):
-            raise KeyboardInterrupt
-
     monkeypatch.setattr(api_main, "load_config", lambda: config)
-    monkeypatch.setattr(api_main, "create_application", lambda config: manager)
+    monkeypatch.setattr(api_main, "VRAMdManager", lambda config: manager)
     monkeypatch.setattr(api_main, "BetterVRAMdAPI", lambda manager, config: api)
-    monkeypatch.setattr(api_main.threading, "Event", InterruptingEvent)
     monkeypatch.setattr(api_main.signal, "signal", lambda *_args: None)
 
     with pytest.raises(RuntimeError, match="API shutdown failed"):
