@@ -1083,7 +1083,70 @@ Remaining work must remain explicit: complete user-facing operation Cancel and F
 
 ## 15. Security and non-goals
 
-> [Placeholder: trust boundaries, prohibited authority, platform limitations, deferred safeguards, and threat assumptions.]
+### 15.1 Trust boundaries and threat assumptions
+
+Toolbox treats plugin packages, plugin code, model-generated Tool calls, Tool arguments, plugin responses, and data returned by external services as untrusted. A package being selected locally, installed, globally enabled, or declared by a first-party publisher does not make its contents authoritative. Third-party packages may be supported later, so the architecture must not rely on every plugin being developed or controlled by betterVRAMd.
+
+The application and its policy services are the trusted control plane. They own package registration, component availability, request-scoped Tool catalogues, action authorization and approval, resource scopes, Integration selection, credential resolution, process launch, and durable activity correlation. The model proposes actions; it does not grant itself access. A plugin implements an explicitly invoked capability; it does not decide whether that capability may run.
+
+The principal boundaries are:
+
+- **Package to application:** package metadata and payload are validated as untrusted input. Inspection is read-only and installation is application-controlled; package contents are not executed as installation hooks.
+- **Model to orchestration:** only structured calls from a verified supported inference protocol are candidates for execution. Names and arguments are resolved against the exact trusted request catalogue and rechecked before dispatch. Prose or JSON-looking text is never an invocation.
+- **Application to plugin process:** the application passes a bounded invocation and only the resources and credentials required for it. Process separation alone is not a security guarantee; runtime execution is gated on the supported sandbox launcher and its required controls.
+- **Plugin to external service:** a plugin or Integration may communicate with a remote endpoint for its declared purpose. Returned content remains untrusted input and does not become application policy or executable authority.
+- **Client to application:** WebUI and CLI transport user intent, activity, and approval decisions. They do not define executable Tools, make authorization decisions, or run plugin code.
+
+These boundaries assume the application process, operating-system kernel, and user's account are not already compromised by an attacker with equivalent or greater local privileges. This architecture is not a defense against a malicious local administrator, a compromised kernel, or an attacker who can modify the running application or its trusted data.
+
+### 15.2 Authority that plugins and models must never receive
+
+The following are application-owned authority and must not be delegated to model output or plugin code:
+
+- Creating or changing the trusted Tool catalogue, component identity, manifest permissions, or action authorization policy.
+- Approving an action, creating remembered approvals, or widening an approval beyond its exact action and scope.
+- Bypassing global availability, per-chat activation, dependency readiness, resource scopes, or execution policy.
+- Selecting arbitrary credential references, reading the native credential store, or receiving secrets outside the authorized Integration binding and protected process channel.
+- Choosing its own interpreter, launch arguments, environment, working directory, inherited handles, sandbox policy, or persistence paths.
+- Controlling model Worker residency, Scheduler decisions, or the one-model-awake constraint.
+- Resuming or replaying historical Tool events, pending approvals, or interrupted operations after restart.
+
+Manifest permission identifiers and schemas are declarations for application validation and policy evaluation. They are not grants. Likewise, a user's selection of a Tool for a conversation is not blanket authorization for every action it exposes. The application must fail closed when identity, catalogue membership, dependency state, authorization, approval, resource scope, or required runtime enforcement cannot be established.
+
+### 15.3 Isolation, credentials, and operational safeguards
+
+The package, invocation, authorization, credential, and lifecycle contracts are described in Sections 4, 7–9, and 13–14. Their security intent is summarized here:
+
+- Packages are bounded and validated before managed installation; archive paths and metadata are never trusted as destination paths or authority.
+- Plugin code runs in a separately supervised process. On the currently supported Linux runtime path, Bubblewrap isolation, Landlock restrictions, seccomp deny filters, no_new_privs, a minimal environment, and controlled inherited descriptors are applied by the trusted launcher. Seccomp is a deny filter, not a complete syscall allowlist.
+- Configured sandbox controls are mandatory. If a required control or prerequisite is unavailable, runtime launch fails closed; there is no unsandboxed fallback. Runtime execution is disabled by default.
+- Resource limits are only claimed where the operating system actually enforces them. In particular, RLIMIT_CPU is cumulative CPU time, not a CPU percentage/quota. Memory and process-count enforcement depends on a delegated cgroup v2 subtree. The presence of a controller or a successful capability probe alone is not proof that a configured limit is being enforced.
+- Secrets remain in the native credential store. Only opaque references are persisted in ordinary configuration; resolved values are short-lived and delivered through the protected process-bound channel. They must not appear in model context, conversation history, logs, command-line arguments, environment variables, ordinary files, or plugin JSON-RPC.
+- Process shutdown, approval recovery, and Tool event handling must not silently replay work. A process is not considered stopped until termination and reaping are confirmed; pending approvals and in-flight operations are not automatically resumed after restart.
+
+These are architectural requirements, not a claim that every platform implementation or enforcement mechanism is complete. Section 16 records the current acceptance status and outstanding validation.
+
+### 15.4 Known platform limits and deferred safeguards
+
+The current enforced plugin runtime is Linux-only and depends on the Bubblewrap-based launcher. The Linux private credential channel is implemented, but actual memory/process enforcement through a delegated cgroup v2 subtree has not been demonstrated in the user's WSL environment. CPU quota enforcement is not provided by RLIMIT_CPU. Windows AppContainer, ACL, Job Object, and protected named-pipe isolation/credential delivery remain design direction, not implemented platform support. Unsupported platforms must not silently fall back to unrestricted plugin execution.
+
+Package signing, publisher identity verification, provenance, online distribution/catalogue trust, and automatic update trust are deferred. The initial local package workflow validates package structure and contents but does not establish who authored a package or whether its publisher is trusted. A future distribution system must define those trust decisions explicitly rather than treating successful ZIP/manifest validation as provenance.
+
+Persistent user-configurable sandbox policy overrides are also unfinished. Until those controls and their enforcement are implemented and accepted, the application must not imply that users can configure arbitrary per-plugin security policies. Full operation cancellation/Force Quit, Windows sandbox enforcement, and real delegated-cgroup acceptance remain open as described elsewhere.
+
+### 15.5 Explicit non-goals
+
+The Toolbox security boundary does not attempt to:
+
+- Certify arbitrary third-party plugin code as safe or guarantee that a plugin's behavior matches its description.
+- Treat manifest validation, package installation, process separation, or user approval as substitutes for sandbox enforcement.
+- Protect against compromise of the user's operating system, kernel, application process, or local administrator account.
+- Make remote services, MCP servers, web content, files, or plugin-returned data trustworthy merely because they are accessed through an Integration.
+- Give plugins direct control over model inference, model residency, application scheduling, or application-owned persistence.
+- Provide a general-purpose agent permission model in this milestone. Agent-specific availability and permissions remain deferred; an agent created from a chat cannot exceed that chat's access boundary.
+- Support VRAM-intensive Tools by allowing plugins to manipulate model residency. Such Tools remain unsupported until the application-owned resource coordinator described in Section 12 exists and is accepted.
+
+Security work should remain proportionate to the current milestone: enforce the defined boundaries, state platform limitations honestly, and do not expand this architecture into an unbounded threat-model or hardening project. New safeguards that materially change behavior require an explicit design decision and acceptance criteria.
 
 ## 16. Current implementation status and open scope
 
