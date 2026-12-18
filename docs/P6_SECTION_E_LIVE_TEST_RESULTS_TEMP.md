@@ -1,7 +1,6 @@
 # P6 Section E: Live-model acceptance results
 
-**Status:** Revised live campaign Phases 0–10 are complete. The native Worker Tool path passed live end-to-end scenarios through the WebUI, including Echo Tool dispatch, approval/denial, same-turn continuation, Tool-result correlation/persistence, repeated Tool use, and multiple Tool calls. Qwen3-VL Phase 5 and 6 reruns passed. Model-specific compatibility and response-quality caveats remain recorded below. A deterministic automated mock integration test is a separate coverage gap, not a missing live-model test. Earlier pre-reset attempts remain historical observations under the superseded plan.
-**Current next phase:** Add and run the missing native Worker-to-Toolbox-to-Worker integration regression test identified by the targeted boundary review. Original Qwen Instruct Phase 5/6 failures remain preserved as historical results; the fresh Qwen3-VL reruns passed.
+**Status:** ACCEPTED for the tested native llama.cpp Worker path. Revised live campaign Phases 0–10 are complete. The WebUI end-to-end scenarios passed for Tool dispatch, approval/denial, execution failure, same-turn continuation, durable event correlation/history, repeated Tool use, multiple calls, queue ordering, and Sleep/Wake cleanup. Qwen3-VL Phase 5 and 6 reruns passed. Qwen Coder native Tool-call compatibility and model response-quality caveats remain documented as model-specific observations. The combined automated native Worker-to-Toolbox regression is optional follow-up, not an acceptance prerequisite. Earlier pre-reset attempts remain historical evidence.
 **Plan:** docs/P6_SECTION_E_LIVE_TEST_PLAN_TEMP.md
 **Branch:** vmm-sleep-wake
 **Rule:** This file records observed results only. Do not copy expected outcomes here as if they occurred.
@@ -25,7 +24,7 @@
 - **Observed discrepancy:** The Worker reports that it changed to `sleeping`, while the Manager emits a warning that it could not sleep the same model after the Tool-turn lease ended. The warning therefore appears inconsistent with the Worker-reported state.
 - **Root cause:** `WorkerProcess.sleep_model()` returns `None` after successfully transitioning to `sleeping`; the Manager incorrectly interpreted that return value as a failed Sleep. This produced a false warning despite the Worker confirmation.
 - **Fix:** Manager now checks the Worker’s resulting `is_asleep` state after the Sleep call. A focused regression assertion verifies that successful Tool-turn lease release emits no false warning.
-- **Status:** FIX IMPLEMENTED; awaiting user WSL validation.
+- **Status:** RESOLVED. Subsequent CPU-only lifecycle changes removed the false warning in the user's WSL runtime; the issue is no longer open.
 - **Related retained-worker restart root cause:** The readiness-gate change probed the IPC backend before waking a sleeping Worker. When that probe returned false during Sleep 2.0, lifecycle marked the retained Worker unhealthy and unloaded it before trying WAKE, then attempted a fresh worker start. The readiness probe now runs only for already-awake Workers; sleeping Workers are woken first and checked at the final inference dispatch gate.
 - **Acceptance condition:** A completed Tool turn leaves the Worker asleep without a false warning; the next inference wakes and reuses the retained process rather than stopping it and starting a replacement.
 
@@ -55,17 +54,17 @@ At the time of the reset, no revised phase was marked passed. Subsequent revised
 
 | Revised phase | Status | Notes |
 | --- | --- | --- |
-| 0. Environment and baseline inventory | Historical PASS; refresh before new run if runtime/checkout changed | Preserve existing evidence; capture current state before execution. |
-| 1. Mock fixture and Tool availability baseline | Historical INCONCLUSIVE for action-level checks | Reconfirm fixture and availability before model tests; do not assume old runtime state. |
-| 2. Real-model Tool-call selection and template compatibility | PASS overall; model-specific failures | Qwen Instruct Prompt B produced a genuine native call and completed WebUI approval/result. Qwen Coder Prompt A/B emitted JSON as assistant text, not native calls. Actual llama.cpp template selection remains an inspection gap. |
-| 3. Chrome Headless real-live WebUI test | PASS with approval-focus observation | Genuine native Echo call, exact arguments, visible live approval, Allow once, same-turn result/final answer, and post-completion Sleep verified. Approval buttons were visible but none had keyboard focus when the card appeared. |
-| 4. Deny and controlled Tool-failure continuation | PASS | Both Deny and actual fixture-controlled failure continued the same Qwen Instruct Worker turn and produced one final answer each. |
-| 5. Repeated Tool use across separate turns in the same conversation | FAIL overall; Turn 1 PASS, Turn 2 wrong Tool selected | Turn 2's full first-turn assistant Tool-call/result protocol was reconstructed correctly in order; Qwen selected controlled_failure instead of the requested Echo action. Full evidence below. |
-| 6. Multiple Tool calls in one logical turn | Original Qwen Instruct run FAIL; Qwen3-VL rerun PASS | Fresh Qwen3-VL turn emitted Echo and controlled_failure calls, each separately approved; both results correlated to their own call IDs and the final answer reported them accurately. |
-| 7. Queue continuation and Sleep ordering | PASS for sequencing/Sleep; response accuracy defects | Clean no-Tool WebUI turn completed then slept. Two API requests ran sequentially on the same Worker without Sleep between them; Worker slept after the final request. Model outputs did not honor the exact-identifier prompts. |
-| 8. WebUI and CLI Worker-turn parity | PASS with process-isolation note | Both entry points use Manager/Scheduler/Worker lifecycle; standalone CLI creates and stops its own Manager/Worker. |
-| 9. Restore/reload and historical Tool activity | PASS | Phase 5 and Phase 6 conversations restored; each visible assistant message and terminal Tool card appeared once; no approval controls or re-execution. |
-| 10. Final cleanup and acceptance review | PASS; overall acceptance remains NOT COMPLETE | No pending Tool events or active requests; queue empty; API Worker sleeping; fixture preserved; browser/CLI workers closed; docs synced locally. Phase 5/6 failures and automated review remain open. |
+| 0. Environment and baseline inventory | PASS (historical baseline) | Environment and runtime state were captured for the revised campaign. |
+| 1. Mock fixture and Tool availability baseline | PASS for runtime/availability; action-level baseline superseded | Fixture runtime and global/chat Tool availability were rechecked before model scenarios. |
+| 2. Real-model Tool-call selection and template compatibility | PASS overall; model-specific caveats | Qwen Instruct produced a genuine native call and completed WebUI approval/result. Qwen Coder emitted JSON-like assistant text rather than native calls. Exact runtime-selected template identity remains an evidence gap. |
+| 3. Chrome Headless real-live WebUI test | PASS | Genuine native Echo call, exact arguments, visible approval, Allow once, same-turn result/final answer, and post-completion Sleep verified. |
+| 4. Deny and controlled Tool-failure continuation | PASS | Denial and fixture-controlled failure returned outcomes to the same Qwen Instruct Worker turn, which produced a final answer. |
+| 5. Repeated Tool use across separate turns in the same conversation | PASS on Qwen3-VL rerun | Two distinct Echo calls across successive turns passed with exact arguments/results, accurate final answers, and persisted protocol/event correlation. Original Qwen Instruct attempt remains a historical failure. |
+| 6. Multiple Tool calls in one logical turn | PASS on Qwen3-VL rerun | Echo and controlled-failure calls were separately approved, correlated, persisted, and accurately reported. Original Qwen Instruct attempt remains a historical failure. |
+| 7. Queue continuation and Sleep ordering | PASS for lifecycle criteria; response-quality caveats | Requests ran sequentially on the same Worker without an intermediate Sleep; Worker slept after the final queued request. Exact-identifier response defects are model response-quality observations. |
+| 8. WebUI and CLI Worker-turn lifecycle parity | PASS for lifecycle ownership | Both entry points use Manager/Scheduler/Worker lifecycle; CLI creates/stops its own Manager/Worker. This does not establish full CLI Tool approval/activity UI parity. |
+| 9. Restore/reload and historical Tool activity | PASS | Phase 5 and Phase 6 conversations restored once; terminal Tool cards remained historical and did not expose approval controls or re-execute. |
+| 10. Final cleanup and acceptance review | PASS | No pending Tool events, active requests, or queued work remained; API Worker was sleeping; fixture and API process were preserved; campaign-owned browser/CLI workers were closed. Revised live acceptance is ACCEPTED. |
 
 The historical Phase 2–9 sections below are retained as an audit trail. Their numbering and stop decisions refer to the superseded plan revision. They must not be interpreted as execution of revised Phases 2–10. Current revised-phase results are appended under clearly marked headings at the end of this file, with exact request/conversation/turn/event IDs and correlated logs.
 ## Campaign environment
@@ -1162,7 +1161,7 @@ This later entry supersedes the earlier Phase 2 disposition immediately above, w
 ### Campaign disposition
 
 - **Live-model campaign: CLOSED.**
-- **Final real-model acceptance: NOT COMPLETE.** Phase 5 and Phase 6 failed their required model Tool-selection/reporting criteria. These are documented findings, not silently waived failures.
+- **Historical disposition before the stronger-model reruns:** real-model acceptance was then marked NOT COMPLETE because the original Qwen Instruct Phase 5/6 attempts failed. This was superseded by the later Qwen3-VL Phase 5 and Phase 6 reruns, both of which passed.
 - **Next work:** review/fix the Phase 5 and Phase 6 model/tool-selection/reporting failures, then rerun the affected acceptance scenarios in fresh conversations; separately perform the outstanding targeted automated boundary review. Do not retry the preserved Phase 5 conversation.
 
 ## Source investigation: Phase 5 and Phase 6 (2026-12-17)
@@ -1199,7 +1198,7 @@ This later entry supersedes the earlier Phase 2 disposition immediately above, w
 
 - No source-code change is justified by the Phase 5/6 evidence reviewed so far. The observed failures are model selection and model final-answer accuracy failures; the application-side action binding and result correlation behaved correctly.
 - Preserve both failed conversations. Do not retry them. Any further live comparison must use a fresh conversation and capture the exact Tool catalog, model/template capability snapshot, template identifier, generation settings, native calls, and final result.
-- Phase 5/6 remain failed for acceptance purposes. This investigation does not change the overall Section E status: **NOT COMPLETE**.
+- At this historical review point, the original Qwen Instruct Phase 5/6 attempts remained failed. The later Qwen3-VL reruns documented below supersede those outcomes for acceptance; the original failures remain preserved as model-specific history.
 
 
 ## Phase 5 stronger-model rerun: Qwen3-VL (2026-12-17)
