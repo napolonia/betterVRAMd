@@ -23,10 +23,11 @@
   2026-12-17 18:31:52 INFO vramd.worker.process: Worker state changed to sleeping; llama.cpp process retained
   ```
 - **Observed discrepancy:** The Worker reports that it changed to `sleeping`, while the Manager emits a warning that it could not sleep the same model after the Tool-turn lease ended. The warning therefore appears inconsistent with the Worker-reported state.
-- **Suspected area (not yet proven):** Manager may not be receiving, correlating, or accepting the Worker Sleep confirmation correctly after the Tool-turn lease ends.
-- **Status:** DEFERRED. Record for a later targeted investigation; do not interrupt the revised Phase 2–10 live-test sequence to investigate it.
-- **Future investigation:** Trace the Sleep command, Worker state transition/acknowledgement, lease release, and Manager confirmation handling for the same request/turn. Determine whether the warning is a false positive, a race/order issue, or a genuine Manager state-tracking failure. Verify Manager and Worker agree on the final sleeping state.
-- **Acceptance condition for closing:** A completed Tool turn produces a confirmed Worker Sleep and the Manager accepts that confirmation without emitting the spurious warning; if the warning reflects a real state mismatch, fix the underlying acknowledgement/state reconciliation and add a focused regression test.
+- **Root cause:** `WorkerProcess.sleep_model()` returns `None` after successfully transitioning to `sleeping`; the Manager incorrectly interpreted that return value as a failed Sleep. This produced a false warning despite the Worker confirmation.
+- **Fix:** Manager now checks the Worker’s resulting `is_asleep` state after the Sleep call. A focused regression assertion verifies that successful Tool-turn lease release emits no false warning.
+- **Status:** FIX IMPLEMENTED; awaiting user WSL validation.
+- **Related retained-worker restart root cause:** The readiness-gate change probed the IPC backend before waking a sleeping Worker. When that probe returned false during Sleep 2.0, lifecycle marked the retained Worker unhealthy and unloaded it before trying WAKE, then attempted a fresh worker start. The readiness probe now runs only for already-awake Workers; sleeping Workers are woken first and checked at the final inference dispatch gate.
+- **Acceptance condition:** A completed Tool turn leaves the Worker asleep without a false warning; the next inference wakes and reuses the retained process rather than stopping it and starting a replacement.
 
 ---
 
