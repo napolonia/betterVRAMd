@@ -1,13 +1,13 @@
-"""End-to-end fake-model + mock-Tool tests through trusted chat orchestration."""
+"""End-to-end fake-model + test-fixture Tool tests through trusted chat orchestration."""
 
 from __future__ import annotations
 
 import json
-from pathlib import Path
 import sys
+import time
 import zipfile
 from io import BytesIO
-import time
+from pathlib import Path
 from types import SimpleNamespace
 import urllib.request
 
