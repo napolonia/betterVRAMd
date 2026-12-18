@@ -137,6 +137,22 @@ test("Toolbox Settings separates the global auto-start master from per-Tool sett
 });
 
 
+test("Toolbox Settings renders manifest-declared plugin settings with persisted values", () => {
+  assert.match(app, /toolboxSettingsSchemas/);
+  assert.match(app, /component\.type === "integration" && component\.config_schema/);
+  assert.match(app, /toolbox-plugin-settings/);
+  assert.match(app, /data-toolbox-plugin-setting/);
+  assert.match(app, /saveToolboxPluginSetting/);
+  assert.match(app, /method: "PUT", body: JSON\.stringify\(next\)/);
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, "examples/mock_test_tool/manifest.json"), "utf8"));
+  const settings = manifest.components.find((component) => component.id === "mock_settings");
+  assert.ok(settings, "Mock-test declares a settings integration");
+  assert.deepEqual(Object.keys(settings.config_schema.properties), ["show_fixture_note", "response_label", "response_style", "preview_items"]);
+  assert.equal(settings.config_schema.properties.show_fixture_note.type, "boolean");
+  assert.ok(settings.config_schema.properties.response_style.enum);
+  assert.equal(settings.config_schema.properties.preview_items.type, "integer");
+});
+
 test("Mock-test is an isolated direct action runner using the trusted invocation and approval APIs", () => {
   for (const id of [
     "toolbox-mock-test-context", "toolbox-mock-test-refresh", "toolbox-mock-test-form",
