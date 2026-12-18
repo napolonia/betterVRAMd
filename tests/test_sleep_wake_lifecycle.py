@@ -325,6 +325,34 @@ def test_prepare_same_retained_model_wakes_worker_without_reload(controller):
     controller._load_with_recovery.assert_not_called()
 
 
+def test_auto_policy_wakes_retained_cpu_only_worker(controller):
+    configure_retained_wake_admission(controller)
+    controller.worker._gpu_layers = 0
+    controller._model_gpu_layers = {"example": 0}
+    controller._model_gpu_policy = {"example": "off"}
+    controller._active_gpu_layers = 0
+    controller._active_gpu_policy = "off"
+    controller.shutdown = Mock()
+    controller._load_with_recovery = Mock()
+    controller.select_model_configuration = Mock(return_value=SimpleNamespace(
+        feasible=True,
+        gpu_layers=4,
+    ))
+    budget = SimpleNamespace(gpu_allowed=True, allocatable_vram_mb=700)
+
+    backend = controller.prepare_model_for_inference(
+        "example", budget, gpu="auto"
+    )
+
+    assert backend is controller.worker.backend
+    controller.worker.wake_model.assert_called_once_with()
+    controller.select_model_configuration.assert_not_called()
+    controller.shutdown.assert_not_called()
+    controller._load_with_recovery.assert_not_called()
+    assert controller._active_gpu_layers == 0
+    assert controller._active_gpu_policy == "off"
+
+
 def test_failed_retained_wake_falls_back_to_full_reload(controller):
     configure_retained_wake_admission(controller)
     estimate = SimpleNamespace(estimated_vram_mb=500, feasible=True)
