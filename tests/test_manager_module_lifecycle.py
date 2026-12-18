@@ -264,7 +264,7 @@ def test_parallel_requests_share_preparation_and_defer_sleep_until_last_finishes
     manager.scheduler.next_request.side_effect = requests
     manager.scheduler.complete.side_effect = lambda request_id, result, **kwargs: SimpleNamespace(
         request_id=request_id, status=RequestStatus.COMPLETED, result=result,
-        post_completion_action="sleep",
+        post_completion_action=("keep_awake" if request_id == 101 else "sleep"),
     )
 
     first_generating = Event()
@@ -350,6 +350,9 @@ def test_parallel_generation_failure_aborts_only_after_sibling_drains(manager):
     manager.scheduler.complete.side_effect = lambda request_id, result, **kwargs: SimpleNamespace(
         request_id=request_id, status=RequestStatus.COMPLETED, result=result,
         post_completion_action="sleep",
+    )
+    manager.lifecycle.abort_model.side_effect = (
+        lambda name, reason: setattr(manager.lifecycle, "active_model", None)
     )
 
     preparation_entered = Event()
@@ -437,6 +440,7 @@ def test_parallel_cancellation_waits_for_sibling_before_sleep(manager):
     manager.scheduler.is_cancel_requested.side_effect = (
         lambda request_id: request_id == 121 and cancellation_requested.is_set()
     )
+    manager.scheduler.should_sleep_model.return_value = False
     manager.scheduler.mark_cancelled.side_effect = (
         lambda request_id, **kwargs: SimpleNamespace(
             request_id=request_id, status=RequestStatus.CANCELLED
@@ -598,7 +602,7 @@ def test_execute_request_unloads_instead_of_sleeping_when_generation_fails(manag
     manager.scheduler.complete.assert_not_called()
 
 
-def test_execute_request_reports_cleanup_failure_after_generation_failure(manager):
+def test_execute_request_logs_cleanup_failure_after_generation_failure(manager, caplog):
     manager.lifecycle.backend.generate.side_effect = TimeoutError("request timed out")
     manager.lifecycle.abort_model.side_effect = RuntimeError(
         "worker quarantined; shutdown incomplete"
@@ -615,12 +619,9 @@ def test_execute_request_reports_cleanup_failure_after_generation_failure(manage
     )
     manager.lifecycle.sleep_model.assert_not_called()
     manager.scheduler.fail.assert_called_once_with(
-        7,
-        "request timed out; post-inference cleanup also failed: "
-        "worker quarantined; shutdown incomplete",
-        cleanup_error="worker quarantined; shutdown incomplete",
-        failure_phase="generating",
+        7, "request timed out", failure_phase="generating"
     )
+    assert "Worker teardown remains incomplete after inference failure" in caplog.text
 
 
 def test_execute_request_does_not_sleep_if_preparation_fails(manager):
@@ -1019,7 +1020,7 @@ def test_request_after_inference_failure_starts_a_fresh_worker(manager):
     assert manager.lifecycle.backend.generate.call_count == 2
     manager.lifecycle.sleep_model.assert_called_once_with("example")
     manager.scheduler.complete.assert_called_once_with(
-        2, "recovered response"
+        2, "recovered response", model_turn_leased=False
     )
 
 
