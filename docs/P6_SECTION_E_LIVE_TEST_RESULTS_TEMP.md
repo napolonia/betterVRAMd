@@ -245,6 +245,7 @@ The historical Phase 2–9 sections below are retained as an audit trail. Their 
 | E-003 | 1 | Mock Test Tool | Plugin host reported exit code -9 shortly after a successful start response | Full `strace` showed the HTTP handler thread exiting immediately before Bubblewrap received its configured `PR_SET_PDEATHSIG` signal; libseccomp loaded and initialize RPC succeeded | Bubblewrap creator-thread lifetime was incorrectly tied to one HTTP request | Resolved in code; live persistence and graceful stop passed |
 | E-004 | 3 | Qwen Instruct | Initial Phase 3 attempt returned ordinary text instead of a native Tool call | Initial request `895203033481216`; both Tool definitions reached the backend | Model selection/formatting for that attempt | Superseded by the later revised Phase 3 browser-owned Allow-once PASS; retained as historical evidence |
 | E-005 | Tool-turn cleanup | Qwen Instruct / other tested models | Manager warns Sleep failed although Worker and API report the model sleeping | Repeated Worker `sleeping` confirmations paired with Manager warning after Tool-turn lease release | Manager interpreted `WorkerProcess.sleep_model()` returning `None` as failure | Deferred; fix implemented, user WSL validation pending |
+| E-006 | 2 | Qwen Instruct / Qwen Coder | Exact llama.cpp runtime-selected chat-template identity was not captured | GGUF metadata and Worker launch flags were inspected, but no authoritative live template identity was recorded | Runtime template selection/inspection surface | Open verification gap; Qwen Instruct native-call success proves the tested path works, but does not identify the selected template |
 
 Add new issues in order. Do not collapse distinct symptoms into one issue without evidence.
 
@@ -279,6 +280,37 @@ Add new issues in order. Do not collapse distinct symptoms into one issue withou
 - The outstanding Section E task is the targeted automated boundary review across Worker, Toolbox, Scheduler, and API transport. Review the existing focused tests and identify any missing assertions; do not broaden into a full-suite run.
 - The false Manager Sleep warning is separately deferred. Its root cause and code fix are recorded above; user WSL validation is still pending.
 - No current API, Worker, fixture, or GPU process state is asserted by this document. Perform a fresh baseline only if a new live run is explicitly started.
+
+## Targeted automated boundary review (2026-12-18)
+
+**Disposition: PARTIAL REVIEW COMPLETE; automated integration coverage gap identified. No tests were executed during this source review.**
+
+### Existing focused coverage inspected
+
+- Worker dispatch: `tests/test_worker_turn_dispatch.py` has 5 tests covering dispatch to the owned backend, same-backend Tool-result submission, inactive-Worker rejection, Wake-before-dispatch, and no redundant Wake.
+- Worker IPC: `tests/test_worker_turn_ipc.py` has 2 tests. One exercises a single native Tool-call event while the model-turn request remains pending and sends the Tool result through the independent IPC command; the other rejects a turn event attached to a non-model-turn request.
+- Live turn registry: `tests/test_worker_turn_registry.py` has 9 tests covering approval correlation, request/turn identity, one-time delivery, concurrent duplicate suppression, retry after IPC submission failure, denial/failure outcomes, and immediate Tool-result delivery.
+- Manager/Scheduler: `tests/test_manager_parallel_inference.py` has 22 tests and `tests/test_scheduler_parallel.py` has 28. Coverage includes native-turn dispatch, typed event relay, Scheduler-selected Worker handoff, terminal Worker completion requirements, queue continuation, Sleep/keep-awake decisions, sibling drain, and failure cleanup.
+- API: `tests/test_api_server.py` has 155 tests. The native Worker-specific tests directly exercise Tool-call dispatch/result delivery, pending-approval registration, and approval resolution/live-turn resume. The dispatch tests assert that the same activity ID transitions from `running` to `completed` or `awaiting_approval`.
+- Persistence/UI: `tests/test_conversation_tool_events.py` has 8 tests for durable event lifecycle and restart interruption. Slice 99 records user validation of 64 WebUI interaction tests, including native approval presentation and live activity updates.
+- The existing `tests/test_plugin_chat_tool_loop_integration.py` suite covers the Demo/legacy Tool loop. It is not an end-to-end test of the native Worker-owned IPC path.
+
+### Missing automated boundary test
+
+The focused tests validate the Worker IPC, Manager/Scheduler, live-turn registry, API dispatch/approval, persistence, and UI boundaries separately. The review did not find one mock integration test that drives a native Worker Tool-call event through the complete production path:
+
+1. Worker IPC emits a native Tool-call event while the logical model turn remains pending.
+2. Manager/Scheduler relay the event to the API's separate stream consumer.
+3. API dispatches through the request-scoped Toolbox path.
+4. The completed or approved Tool outcome is returned through the original Worker's independent Tool-result channel.
+5. The same Worker turn emits its final assistant response and terminal completion.
+6. The request/conversation records and live activity card agree on the call, result, and terminal state.
+
+The real-model Phase 3–6 scenarios provide live evidence for parts of this path, but they do not replace a deterministic automated integration regression test.
+
+### Next bounded verification task
+
+Add a native Worker-owned integration test using a fake Worker IPC peer and the existing mock Tool runtime. Start with one successful Tool call and verify the full same-turn round trip, including activity state, call/result correlation, persisted protocol, final assistant response, and Scheduler completion. Keep approval-specific edge cases covered by the existing focused tests; extend the integration scenario only if needed to exercise the approval bridge.
 
 ## Follow-up: diagnostic implementation and application shutdown
 
