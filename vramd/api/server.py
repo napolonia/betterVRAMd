@@ -1064,6 +1064,67 @@ class BetterVRAMdAPI:
             )
         return installed.manifest
 
+    def _start_auto_start_plugins(self) -> None:
+        """Start each installed plugin that provides an Auto-start Tool.
+
+        Auto-start is deliberately best-effort: a broken package, unreadable
+        preference, or failed process must not prevent the API or other Tools
+        from starting.
+        """
+        try:
+            if not self.plugin_tool_availability_store.get_auto_start_enabled():
+                return
+        except Exception:
+            logger.exception("Could not read the global Toolbox Auto-start setting; skipping automatic startup")
+            return
+
+        try:
+            discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
+        except Exception:
+            logger.exception("Could not discover installed plugins for automatic startup")
+            return
+
+        for plugin in discovery.plugins:
+            if plugin.status != "installed" or not isinstance(plugin.manifest, dict):
+                continue
+            plugin_id = plugin.entry.plugin_id
+            components = plugin.manifest.get("components")
+            if not isinstance(components, list):
+                continue
+            tool_ids = {
+                component.get("id")
+                for component in components
+                if isinstance(component, dict)
+                and component.get("type") == "tool"
+                and isinstance(component.get("id"), str)
+            }
+            if not tool_ids:
+                continue
+
+            try:
+                config = self.plugin_config_store.get_config(plugin_id)
+            except Exception:
+                logger.exception(
+                    "Could not read Auto-start preferences for plugin %s; skipping it",
+                    plugin_id,
+                )
+                continue
+            preferences = config.get("bettervramd_auto_start_tools") if isinstance(config, dict) else None
+            if not isinstance(preferences, dict) or not any(
+                preferences.get(component_id) is True for component_id in tool_ids
+            ):
+                continue
+
+            try:
+                is_active = getattr(self.plugin_runtime_service, "is_active", None)
+                if callable(is_active) and is_active(plugin_id):
+                    continue
+                self.plugin_runtime_service.start(plugin_id)
+            except Exception:
+                logger.exception("Auto-start failed for plugin %s; continuing with other plugins", plugin_id)
+            else:
+                logger.info("Auto-started plugin %s from its Tool preferences", plugin_id)
+
     @staticmethod
     def _persistent_chat_tool_context(
         conversation_turn: dict[str, Any] | None,
@@ -7471,6 +7532,7 @@ class BetterVRAMdAPI:
                 self._worker_threads[0] if self._worker_threads else None
             )
             raise
+        self._start_auto_start_plugins()
         logger.info("betterVRAMd API listening on %s:%s", *self.address)
 
     def _prepare_persistent_conversation_turn(
