@@ -7,6 +7,7 @@ import pytest
 from vramd.api.server import BetterVRAMdAPI
 from vramd.db.database import ConversationDatabase
 from vramd.plugins.chat_continuations import ChatContinuationStore
+from vramd.worker.turn_registry import LiveWorkerTurnRegistry
 from vramd.plugins.action_authorization import (
     ActionApprovalStore,
     ActionAuthorizationError,
@@ -66,6 +67,7 @@ def _api(tmp_path):
     runtime = _Runtime()
     api = object.__new__(BetterVRAMdAPI)
     api._chat_continuations = ChatContinuationStore()
+    api._live_worker_turns = LiveWorkerTurnRegistry()
     api._chat_continuation_bindings = {}
     import threading
     api._chat_continuation_bindings_lock = threading.RLock()
