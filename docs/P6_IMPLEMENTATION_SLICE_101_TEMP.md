@@ -17,7 +17,7 @@ Connect the saved global Auto-start master and per-Tool Auto-start preferences t
 - Non-Tool components, false/missing preferences, and broken installations are ignored.
 - Configuration reads and individual plugin start failures are logged and isolated. One bad plugin does not prevent other eligible plugins or the API from starting.
 - If the plugin runtime is disabled or unavailable, automatic startup is skipped without affecting API startup.
-- The application entry point (`vramd.api.__main__.main`) now invokes `api.start_auto_start_tools()` immediately after constructing the API service and before opening the HTTP listener. This makes Tool startup an explicit part of application initialization rather than an incidental side effect of starting the HTTP server. Manual package Start/Stop behavior is unchanged.
+- `BetterVRAMdAPI` registers a `tool_auto_start` managed component with `VRAMdManager` when the manager is still stopped. The manager invokes the component during its normal `start()` sequence, alongside the other application components. The HTTP entry point now constructs the manager and API before calling `manager.start()`, then opens the HTTP listener. Tool startup is therefore owned by manager lifecycle, not by `main()` or HTTP server startup. Manual package Start/Stop behavior is unchanged.
 
 ## Focused validation
 
@@ -69,8 +69,10 @@ This slice does not change Tool availability, chat activation, dependency semant
 
 ### Startup lifecycle integration correction
 
-- Moved the automatic Tool startup invocation out of the HTTP server's private `_start_locked()` implementation and into the actual `vramd.api.__main__.main()` application entry point.
-- The entry point now calls the public `api.start_auto_start_tools()` operation immediately after creating `BetterVRAMdAPI`, before `api.start()` opens the listener. This keeps the Tool discovery/start operation in the app initialization sequence the user requested.
-- Updated focused API tests to call the public startup operation. Runtime behavior remains best-effort and package-level, with each eligible plugin started once.
+- Moved Tool auto-start ownership into `VRAMdManager`'s managed-component lifecycle. `BetterVRAMdAPI` contributes the lifecycle adapter before manager startup; `VRAMdManager.start()` calls it in the same component sequence as the rest of application initialization.
+- The API entry point now constructs the manager and API before calling `manager.start()`, then starts the HTTP listener afterwards.
+- Added a regression test that verifies API construction registers the manager-owned startup component and that its `start()` delegates to Tool auto-start. Existing package-level eligibility and failure-isolation tests remain in place.
 - Commits: `9ab8776d82866b1d5cf24f06b4ab73603a06bc47` (startup operation), `e5a21662f1c7c49c3fb0e6f909305180b9153cf2` (application entry point), `1737336af6a9cf582d8a40c45f9c2e981e9976ff` (tests).
 - WSL validation pending.
+
+- Manager ownership correction commits: `440e931e9214db0ba465b633ce58c629c59ad1a3` (managed component registration), `dc8f9d565aec3f51d9446fe35946a1c3f26a5106` (manager-first entry point), plus the manager-ownership regression test.
