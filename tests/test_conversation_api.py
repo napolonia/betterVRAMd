@@ -2342,6 +2342,7 @@ def test_streaming_retry_attaches_before_queue_claim_and_persists_same_turn(tmp_
         model_name="test-model",
         prompt=None,
         messages=(("user", "Original prompt"),),
+        structured_messages=None,
         priority=0,
         max_tokens=32,
         temperature=0.7,
