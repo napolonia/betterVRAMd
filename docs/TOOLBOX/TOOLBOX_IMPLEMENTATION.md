@@ -611,6 +611,27 @@ The following are intentionally deferred or explicitly parked:
 - VRAM-intensive Tool execution before the application-owned resource coordinator is implemented and accepted.
 - The historical plugin SIGKILL investigation in Slice 47 remains parked and is not a P6 closeout blocker.
 
+### Slice reconciliation and retirement
+
+The 109 numbered implementation records have been reviewed against the temporary P6 master design, Worker architecture addendum, Section E live results, and the permanent Toolbox documents. Their implementation decisions, current status, and acceptance evidence are consolidated as follows:
+
+| Slice range | Reconciled subject | Permanent destination |
+|---|---|---|
+| 01–12 and 24–25 | Manifest/package lifecycle, registry, plugin runtime, sandbox launcher, bounded invocation | Sections 1–2 and 9; Architecture Sections 4, 5, and 9 |
+| 13–23 | Integration configuration, credentials, sandbox policy/enforcement details | Architecture Sections 6, 9, and 13; Implementation Sections 1 and 7 |
+| 26–39 | Authorization, approvals, availability, durable events, structured model calls, trusted dispatch, initial orchestration | Sections 6–7 and 9; Architecture Sections 7–10 |
+| 40–49 | Toolbox Manage/Settings, chat selector, activity/approval UX, remembered approval review | Sections 3–8 and 9; Design Sections 2–8 |
+| 50–64 | First-turn dispatch, deterministic Demo/fake-model integration, approval continuation, activity/history behavior | Sections 6 and 9; Architecture Sections 7–11 |
+| 65–99 | Worker-owned turns, native Tool-result handoff, client approval relay, Scheduler dispatch/completion, Sleep/Wake, failure cleanup, live activity | Architecture Section 11 and Sections 3, 8, 12, and 14; Implementation Sections 6 and 9 |
+| 100–102 | Global Auto-start, manager-owned startup, Mock-test page/direct-invocation retirement | Sections 3–5 and 9 |
+
+The following 12 slice records are intentionally retained as working references because they contain detail still useful to open Integration/sandbox work or the explicitly parked investigation:
+
+- Slices 13–23: Integration configuration/credentials and sandbox policy/enforcement detail.
+- Slice 47: the historical plugin SIGKILL investigation, explicitly parked.
+
+The other 97 numbered slice records are superseded by the consolidated permanent documentation and the reconciled master/addendum summaries. Their links in the temporary master design and architecture addendum must be redirected to the permanent section references before those superseded files are deleted. The three Section E plan/results/trace documents are separate records and are not part of this numbered-slice retirement.
+
 ### Closeout rule
 
 Do not delete or summarize away temporary P6 records while they still contain unique implementation evidence, unresolved Integration/sandbox contracts, the detailed Worker architecture addendum, or the parked investigation. The permanent Architecture, Design, and Implementation documents must first contain all still-relevant decisions and evidence, and every temporary-file reference must be replaced or deliberately retired. Only then can the temporary records be removed safely.
