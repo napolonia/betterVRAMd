@@ -251,20 +251,22 @@ Focused tests cover healthy failure Sleep, unhealthy Worker teardown, parallel s
 
 ### E. Focused verification and acceptance
 
-- [ ] Normal text message streams a final answer and then Sleeps when the queue is empty.
-- [ ] Tool call → Allow → Tool result → same model continues → final answer.
-- [ ] Tool call → Not Allow → denial result → same model continues → final answer.
-- [ ] Tool execution failure → failure result → same model continues.
-- [ ] Multiple Tool calls in one model turn complete correctly.
-- [ ] Worker remains active throughout the approval wait.
-- [ ] No duplicate assistant messages or premature “no final answer” result appears during Tool continuation.
-- [ ] A queued message is processed after the current logical turn without an unnecessary Sleep.
-- [ ] With no queued messages, Sleep occurs after the final answer, not before.
-- [ ] WebUI and CLI both use the same Worker-owned turn lifecycle.
+- [x] Normal text message streams a final answer and then Sleeps when the queue is empty.
+- [x] Tool call → Allow → Tool result → same model continues → final answer.
+- [x] Tool call → Not Allow → denial result → same model continues → final answer.
+- [x] Tool execution failure → failure result → same model continues.
+- [x] Multiple Tool calls in one model turn complete correctly.
+- [x] Worker remains active throughout the approval wait.
+- [x] No duplicate assistant messages or premature “no final answer” result appears during Tool continuation.
+- [x] A queued message is processed after the current logical turn without an unnecessary Sleep.
+- [x] With no queued messages, Sleep occurs after the final answer, not before.
+- [x] WebUI and CLI both use the same Worker-owned turn lifecycle.
 - [ ] Targeted automated tests cover the new Worker, Toolbox, Scheduler, and API transport boundaries.
 - [ ] Real-model acceptance confirms the complete flow end to end.
 
 **Completion rule:** Check an item only after its behavior exists and the relevant focused test or real-model acceptance has passed. Keep unfinished items visible; do not mark architectural intentions as completed.
+
+**Section E live-test status (2026-12-18):** The staged live campaign is complete. Qwen3-VL reruns for repeated Tool use across turns and multiple Tool calls in one turn passed, including persisted-protocol verification. The original Qwen Instruct failures remain historical, and Qwen Coder native Tool-call compatibility remains model-specific/open. The targeted automated boundary review is not yet complete; in particular, an integrated mock test spanning native Worker IPC, Manager/Scheduler dispatch, API Toolbox dispatch/approval, Tool-result delivery, and final Worker completion is still missing. See `docs/P6_SECTION_E_LIVE_TEST_RESULTS_TEMP.md`.
 
 ## Slice 78A implementation note: authorization/runtime contract
 
