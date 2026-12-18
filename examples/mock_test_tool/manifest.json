@@ -3,7 +3,7 @@
   "plugin": {
     "id": "mock-test-tool",
     "name": "Mock Test Tool",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "description": "A harmless development fixture for validating the betterVRAMd chat Tool pipeline.",
     "publisher": "betterVRAMd development fixture"
   },
