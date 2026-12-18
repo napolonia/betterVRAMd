@@ -99,7 +99,6 @@ from vramd.plugins.model_tool_catalog import (
 logger = logging.getLogger(__name__)
 _MAX_BODY_BYTES = 24 * 1024 * 1024
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
-_MOCK_TEST_CONVERSATION_ID = "toolbox-mock-test-workspace"
 
 # API-only chat model for exercising the WebUI without loading a real backend.
 _DEMO_MODEL_NAME = "bettervramd-demo"
@@ -1271,13 +1270,10 @@ class BetterVRAMdAPI:
         tool_event_id: str | None = None,
         request_id: str | int | None = None,
         timeout: float = 30.0,
-        require_availability: bool = True,
     ) -> dict[str, Any]:
         """Trusted action entrypoint with durable Tool-event lifecycle recording.
 
-        Normal model-driven calls enforce global and chat Tool availability.
-        The explicit Toolbox Mock-test endpoint may skip that eligibility gate,
-        while retaining manifest validation, authorization, approval, and sandbox dispatch.
+        Tool availability is enforced for every invocation before authorization and dispatch.
         """
         if not isinstance(context, ActionExecutionContext) or context.scope_type != "chat":
             raise ActionAuthorizationError(
@@ -1285,13 +1281,9 @@ class BetterVRAMdAPI:
                 code="action_context_required",
             )
 
-        # Normal chat calls must be enabled globally and in this conversation.
-        # Direct Mock-test calls are an explicit diagnostic path and may test an
-        # installed action before it is enabled for normal model-driven use.
-        if require_availability:
-            self.plugin_tool_availability.require_available(
-                plugin_id, component_id, context.scope_id
-            )
+        self.plugin_tool_availability.require_available(
+            plugin_id, component_id, context.scope_id
+        )
 
         database = getattr(self.manager, "conversation_database", None)
         if database is None:
@@ -1616,15 +1608,11 @@ class BetterVRAMdAPI:
                 resolved["continuation_handle"] = continuation_handle
             return finish_resolution(resolved)
 
-        # Ordinary chat approvals recheck current Tool availability. The
-        # isolated Mock-test workspace intentionally bypasses chat/global
-        # availability because it is a direct diagnostic invocation.
-        is_mock_test = conversation_id == _MOCK_TEST_CONVERSATION_ID
+        # Recheck current Tool availability before honoring an approval.
         try:
-            if not is_mock_test:
-                self.plugin_tool_availability.require_available(
-                    plugin_id, component_id, conversation_id
-                )
+            self.plugin_tool_availability.require_available(
+                plugin_id, component_id, conversation_id
+            )
             approval_token = None
             if decision == "allow_once":
                 approval_token = self.plugin_action_authorization.approve_once_for_context(
@@ -1643,7 +1631,6 @@ class BetterVRAMdAPI:
                 approval_token=approval_token,
                 tool_event_id=tool_event_id,
                 request_id=event.get("request_id"),
-                require_availability=not is_mock_test,
             )
         except ActionAuthorizationError as exc:
             # An approval decision resolves the Tool call even if execution is
@@ -5272,7 +5259,6 @@ class BetterVRAMdAPI:
                     return owner.manager.conversation_database.list_conversations(
                         limit=limit,
                         offset=offset,
-                        exclude_ids=(_MOCK_TEST_CONVERSATION_ID,),
                     )
                 if path == "/v1/conversations/activity":
                     database = getattr(owner.manager, "conversation_database", None)
@@ -5719,63 +5705,6 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(400, "Toolbox settings require an auto_start_enabled boolean.")
                     enabled = owner.plugin_tool_availability_store.set_auto_start_enabled(payload["auto_start_enabled"])
                     return {"data": {"auto_start_enabled": enabled}}
-                if path == "/v1/plugins/actions/invoke":
-                    required = {"plugin_id", "component_id", "action_id", "arguments"}
-                    if set(payload) != required:
-                        raise ApiRequestError(
-                            400,
-                            "Direct plugin invocation requires plugin_id, component_id, action_id, and arguments.",
-                        )
-                    identities = (
-                        payload.get("plugin_id"),
-                        payload.get("component_id"),
-                        payload.get("action_id"),
-                    )
-                    arguments = payload.get("arguments")
-                    if (
-                        any(not isinstance(value, str) or not value for value in identities)
-                        or not isinstance(arguments, dict)
-                    ):
-                        raise ApiRequestError(400, "Direct plugin invocation contains invalid fields.")
-                    try:
-                        encoded_arguments = json.dumps(
-                            arguments, ensure_ascii=False, allow_nan=False, separators=(",", ":")
-                        ).encode("utf-8")
-                    except (TypeError, ValueError, UnicodeError) as exc:
-                        raise ApiRequestError(400, "Action arguments must be valid JSON data.") from exc
-                    if len(encoded_arguments) > 256 * 1024:
-                        raise ApiRequestError(413, "Action arguments exceed the 256 KiB limit.")
-                    database = getattr(owner.manager, "conversation_database", None)
-                    if database is None:
-                        raise ApiRequestError(409, "Tool event storage is unavailable.", "tool_event_storage_unavailable")
-                    try:
-                        try:
-                            database.get_conversation(_MOCK_TEST_CONVERSATION_ID)
-                        except ConversationNotFoundError:
-                            try:
-                                database.create_conversation(
-                                    "Toolbox Mock-test",
-                                    conversation_id=_MOCK_TEST_CONVERSATION_ID,
-                                )
-                            except ValueError:
-                                # Another simultaneous Mock-test request created it.
-                                database.get_conversation(_MOCK_TEST_CONVERSATION_ID)
-                        context = ActionExecutionContext(
-                            "chat", _MOCK_TEST_CONVERSATION_ID, True, True
-                        )
-                        outcome = owner.invoke_plugin_action(
-                            identities[0], identities[1], identities[2], arguments, context,
-                            require_availability=False,
-                        )
-                    except PluginRuntimeServiceError as exc:
-                        raise ApiRequestError(409, str(exc), exc.code) from exc
-                    except ActionAuthorizationError as exc:
-                        status = 404 if exc.code in {
-                            "plugin_manifest_unavailable", "unknown_plugin_component", "unknown_plugin_action",
-                            "action_context_not_found",
-                        } else 409
-                        raise ApiRequestError(status, str(exc), exc.code) from exc
-                    return {"data": outcome}
                 if path == "/v1/plugins/tools/availability":
                     allowed = {"plugin_id", "component_id", "enabled", "conversation_id", "active"}
                     if set(payload) - allowed or not {"plugin_id", "component_id"}.issubset(payload):
