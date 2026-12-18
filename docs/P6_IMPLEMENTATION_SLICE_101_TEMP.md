@@ -10,14 +10,14 @@ Connect the saved global Auto-start master and per-Tool Auto-start preferences t
 
 ## Implementation
 
-- API startup reads the global Auto-start master preference. When disabled, it skips plugin discovery and starts nothing automatically.
+- Application initialization reads the global Auto-start master preference. When disabled, it skips plugin discovery and starts nothing automatically.
 - When enabled, startup inspects validated installed plugin records and their manifests.
 - For each installed plugin, startup reads the existing host-managed `bettervramd_auto_start_tools` preference map.
 - A plugin runtime starts once if one or more declared Tool components have an exact boolean `true` preference. Multiple eligible Tools in one package never cause duplicate package starts.
 - Non-Tool components, false/missing preferences, and broken installations are ignored.
 - Configuration reads and individual plugin start failures are logged and isolated. One bad plugin does not prevent other eligible plugins or the API from starting.
 - If the plugin runtime is disabled or unavailable, automatic startup is skipped without affecting API startup.
-- The orchestration runs after the API server and queue workers have started. Manual package Start/Stop behavior is unchanged.
+- The application entry point (`vramd.api.__main__.main`) now invokes `api.start_auto_start_tools()` immediately after constructing the API service and before opening the HTTP listener. This makes Tool startup an explicit part of application initialization rather than an incidental side effect of starting the HTTP server. Manual package Start/Stop behavior is unchanged.
 
 ## Focused validation
 
@@ -64,4 +64,13 @@ This slice does not change Tool availability, chat activation, dependency semant
 - Added `Plugins` to the allowlist so the existing schema-driven controls expose the plugin runtime settings without duplicating their definitions.
 - Added a source-level regression test in `tests/test_toolbox_navigation.js`.
 - Commits: `10b9ea938c65da86a571144fb3b21bf31551439b` (UI), `c9ac8acc9baab08fb07f035f4fe0766e5d16baa2` (test).
+- WSL validation pending.
+
+
+### Startup lifecycle integration correction
+
+- Moved the automatic Tool startup invocation out of the HTTP server's private `_start_locked()` implementation and into the actual `vramd.api.__main__.main()` application entry point.
+- The entry point now calls the public `api.start_auto_start_tools()` operation immediately after creating `BetterVRAMdAPI`, before `api.start()` opens the listener. This keeps the Tool discovery/start operation in the app initialization sequence the user requested.
+- Updated focused API tests to call the public startup operation. Runtime behavior remains best-effort and package-level, with each eligible plugin started once.
+- Commits: `9ab8776d82866b1d5cf24f06b4ab73603a06bc47` (startup operation), `e5a21662f1c7c49c3fb0e6f909305180b9153cf2` (application entry point), `1737336af6a9cf582d8a40c45f9c2e981e9976ff` (tests).
 - WSL validation pending.
