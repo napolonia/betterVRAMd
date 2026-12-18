@@ -155,7 +155,7 @@ P6 is documented within the Toolbox architecture and its companion design and im
 - **Toolbox Architecture:** [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md) is the single architectural authority for package, component, Integration, runtime, authorization, sandbox, model-facing Tool, and Worker-owned model-turn contracts. Toolbox remains an independent application subsystem, not part of the Worker.
 - **Toolbox Design and Implementation:** The companion documents describe the user experience and current repository implementation: [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md), [Toolbox Design](TOOLBOX/TOOLBOX_DESIGN.md), and [Toolbox Implementation](TOOLBOX/TOOLBOX_IMPLEMENTATION.md).
 
-The permanent documents are being populated section by section from the temporary P6 design, implementation slices, and Section E evidence. Temporary source documents remain in place until their unique decisions, implementation details, and validation evidence have been reconciled. Do not delete them as part of this structural setup.
+The permanent Architecture, Design, and Implementation documents have been reconciled section by section from the temporary P6 design, architecture addendum, implementation slices, and Section E evidence. The temporary source documents remain as audit records while their internal slice references and any unique evidence relevant to open Integration/sandbox work or the parked investigation are checked for safe retirement. Do not delete them until that final cross-reference audit is complete.
 
 ### Implemented foundation
 
@@ -175,7 +175,7 @@ The permanent documents are being populated section by section from the temporar
 - Full CLI Tool activity/approval interaction parity.
 - Application-managed VRAM resource coordination for VRAM-intensive Tools.
 - Additional integrated acceptance for MCP/non-MCP Integrations, initial Tools, cancellation, and VRAM-intensive Tool flows.
-- Model-specific native Tool-call compatibility remains a compatibility caveat; see the P6 addendum and implementation evidence.
+- Model-specific native Tool-call compatibility remains a compatibility caveat; see [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn) and [Toolbox Implementation](TOOLBOX/TOOLBOX_IMPLEMENTATION.md#9-tests-and-acceptance-evidence).
 
 The section-by-section documentation reconciliation is the current documentation task. It does not silently authorize implementation of the remaining scope.
 
