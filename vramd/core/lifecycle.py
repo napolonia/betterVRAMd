@@ -1855,7 +1855,7 @@ class LifecycleController:
                 and not worker.is_quarantined
                 and worker.backend is not None
             ):
-                if not worker.is_asleep:
+                if not worker.is_asleep and not wake_failed:
                     self.worker = worker
                     self._active_model = name
                     self._active_gpu_layers = retained_layers
@@ -1872,6 +1872,7 @@ class LifecycleController:
                     settings_match
                     and retained_policy == gpu
                     and retained_layers == 0
+                    and not wake_failed
                 ):
                     # CPU-only weights never left system RAM. There is no GPU
                     # placement to re-admit, so restore the logical awake state
@@ -1905,6 +1906,7 @@ class LifecycleController:
                     and retained_layers is not None
                     and retained_layers > 0
                     and self.layer_selector is not None
+                    and not wake_failed
                 ):
                     current_estimate = self.select_model_configuration(
                         name=name,
