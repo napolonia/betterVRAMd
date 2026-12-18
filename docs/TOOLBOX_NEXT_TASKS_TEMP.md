@@ -67,6 +67,10 @@ These items are not current first-milestone commitments unless the user repriori
 ## 5. Completed items removed from this backlog
 
 - Numbered P6 implementation slices: reconciled into permanent Toolbox documents and deleted.
+- Chat Tool selector: compact per-chat switches and runtime-aware start confirmation implemented, focused tests passed, and browser behavior user-verified.
+- Toolbox Manage: package-level simple-list presentation, package Start/Stop, and collapsed Advanced component details with independent per-Tool Auto-start implemented and browser-verified. The illustrative `simple-list.png` was deleted after its layout decisions were captured in permanent Design documentation.
+- Toolbox Settings and startup: collapsed per-Tool settings, global Auto-start master, and manager-owned startup orchestration implemented, tested, and user-verified.
+- Mock-test surface: user-facing page, direct-invocation API path, and availability bypass removed; test-only fixture retained under `tests/fixtures/mock_test_tool/`.
 - Worker Readiness Gate: implementation and user validation completed. The readiness check, wake-before-readiness-probe ordering, retained Worker launch-setting reuse, retained GPU/CPU placement behavior, Tool-turn Sleep acknowledgement, and retained-worker limit enforcement are recorded in the permanent Implementation acceptance section.
 - P6 Section E live-model campaign: Phases 0–10 complete and accepted for the tested native llama.cpp scenarios, including Qwen3-VL repeated-call and multi-call reruns. Detailed acceptance evidence is summarized in the permanent Implementation document.
 - Bubblewrap SIGKILL lifecycle issue: resolved by moving launcher ownership to the main application process, independent of WebSocket-bound thread lifetime.
