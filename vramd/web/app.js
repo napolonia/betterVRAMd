@@ -1495,7 +1495,7 @@
     const status = byId("toolbox-settings-status");
     const master = byId("toolbox-auto-start-enabled");
     if (!list) return;
-    if (master) master.checked = Boolean(toolboxAutoStartEnabled);
+    if (master) { master.checked = Boolean(toolboxAutoStartEnabled); master.disabled = false; }
     list.replaceChildren();
     if (!toolboxSettingsRows.length) {
       addText(list, "p", "No installed Tools found. Install a plugin with Tool components in Manage.", "muted compact");
