@@ -562,6 +562,24 @@ The native Worker path has focused coverage across Worker IPC, turn dispatch/reg
 
 The tested Qwen3-VL path passed repeated-call and multi-call reruns. This is not a blanket claim for all models, templates, backends, or operating systems. Qwen Coder native Tool-call compatibility remains model-specific/open, and the exact runtime-selected chat-template identity remains an evidence gap (E-006). A single combined automated native Worker-to-Toolbox-to-Worker regression remains optional follow-up; focused boundary tests and live acceptance are already present.
 
+The accepted live campaign covered all planned phases:
+
+| Phase | Scenario | Accepted result |
+|---|---|---|
+| 0 | Environment and baseline inventory | PASS; baseline captured |
+| 1 | Mock fixture and Tool availability | PASS for runtime and availability baseline |
+| 2 | Real-model native Tool-call selection and formatting | PASS overall; Qwen Instruct produced a genuine native call. Qwen Coder emitted JSON-like ordinary text and remains a model-specific caveat. |
+| 3 | Browser-owned WebUI Allow and same-turn continuation | PASS |
+| 4 | Denial and controlled Tool-execution failure continuation | PASS |
+| 5 | Repeated Tool use across turns in one conversation | PASS on Qwen3-VL rerun |
+| 6 | Multiple Tool calls in one logical turn | PASS on Qwen3-VL rerun |
+| 7 | Queue continuation and Sleep ordering | PASS for lifecycle and Scheduler ordering; model response-quality caveats remain |
+| 8 | WebUI/CLI Worker-turn lifecycle parity | PASS for shared lifecycle ownership, not full interactive CLI Tool parity |
+| 9 | Restore/reload and historical Tool activity | PASS; terminal events remained historical and were not replayed |
+| 10 | Final cleanup and acceptance review | PASS; no pending approvals, active requests, or queued work remained |
+
+The campaign's accepted scope is the tested native llama.cpp path and scenarios, including Qwen3-VL repeated-call and multi-call reruns. Earlier failed attempts remain historical evidence and are superseded by the successful revised/rerun scenarios; they are not erased or generalized into universal model compatibility.
+
 ### Worker readiness and retained Sleep/Wake acceptance
 
 The Worker readiness gate is implemented and user-validated. Inference is dispatched only when the Worker is tracked and alive, running, not quarantined, awake, and connected to a ready backend. The final Manager-side gate and native model-turn dispatch both enforce this readiness contract.
