@@ -1950,7 +1950,7 @@
     )?.plugin_name || pluginId;
     input.checked = false;
     const accepted = await window.betterVRAMdConfirmation.confirm(
-      pluginName + " is not running. Start this plugin globally? Its Tools will become available to chats, but this Tool will remain off in the current chat until you enable it.",
+      pluginName + " is not running. Start this plugin globally and enable this Tool in the current chat?",
       {confirmLabel: "Start Tool"}
     );
     if (!accepted) return;
@@ -1972,14 +1972,14 @@
             plugin_id: pluginId,
             component_id: componentId,
             conversation_id: activeConversationId,
-            active: false,
+            active: true,
           }),
         });
       } else {
-        pendingNewChatToolOverrides.set(pluginId + "/" + componentId, false);
+        pendingNewChatToolOverrides.delete(pluginId + "/" + componentId);
       }
       await refreshChatToolSelector();
-      notice(pluginName + " started globally. Enable the Tool in this chat when you're ready.");
+      notice(pluginName + " started globally and this Tool is enabled in the current chat.");
     } catch (error) {
       notice("Could not start " + pluginName + ": " + formatError(error));
       await refreshChatToolSelector();
