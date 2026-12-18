@@ -819,7 +819,7 @@ Manager may coordinate explicit management, failure cleanup, and application shu
 
 ### Implementation and acceptance status
 
-The Worker-owned logical-turn path is implemented and accepted for the tested native llama.cpp models and scenarios. Native Worker turn execution, Tool-call detection and continuation, Scheduler-to-Worker dispatch, correlated Tool result/approval relay, Scheduler terminal completion and queue/Sleep decisions, and WebUI stream/approval transport were verified through the implementation slices and the revised Section E live campaign.
+The Worker-owned logical-turn path is implemented and accepted for the tested native llama.cpp models and scenarios. Native Worker turn execution, Tool-call detection and continuation, Scheduler-to-Worker dispatch, correlated Tool result/approval relay, Scheduler terminal completion and queue/Sleep decisions, and WebUI stream/approval transport were verified through focused implementation tests and the accepted live-model campaign.
 
 The accepted live scenarios include ordinary text completion, Tool success, denial, Tool failure, repeated Tool use, multiple Tool calls in one turn, approval waits without premature Sleep, and queued same-model work. The tested Qwen3-VL repeated-call and multi-call reruns passed. This is not a universal model/template compatibility claim; Qwen Coder native Tool-call compatibility remains model-specific/open, as recorded in Section 10.
 
