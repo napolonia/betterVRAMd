@@ -11,6 +11,15 @@ const app = fs.readFileSync(path.join(root, "vramd/web/app.js"), "utf8");
 const server = fs.readFileSync(path.join(root, "vramd/api/server.py"), "utf8");
 const streaming = fs.readFileSync(path.join(root, "vramd/web/streaming.js"), "utf8");
 
+test("Advanced Configuration includes the Plugins settings group", () => {
+  const renderStart = app.indexOf("function renderAdvancedConfig(config, inventory)");
+  const renderEnd = app.indexOf("async function refreshAdvancedConfigInventory()", renderStart);
+  assert.ok(renderStart >= 0 && renderEnd > renderStart, "advanced config renderer exists");
+  const renderer = app.slice(renderStart, renderEnd);
+  assert.match(renderer, /"Plugins"/);
+  assert.match(renderer, /advancedGroups\.has\(field\.group\)/);
+});
+
 test("Toolbox navigation exposes only Manage, Settings, and Mock-test", () => {
   const nav = html.match(/<div class="sidebar-nav-submenu" id="tools-submenu" hidden>([\s\S]*?)<\/div>/);
   assert.ok(nav, "Toolbox submenu exists");
