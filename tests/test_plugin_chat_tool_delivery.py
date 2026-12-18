@@ -77,8 +77,8 @@ def test_queued_chat_submission_keeps_catalog_private_and_returns_structured_cal
         on_request_started=lambda _request_id: None,
         conversation_context={
             "conversation_id": "chat-1",
-            "current_client_message_id": "client-1",
-            "client_message_ids": ["client-1"],
+            # This protocol-only fixture intentionally has no persistent-turn
+            # selection metadata, so it does not require conversation stores.
         },
         tool_catalog=catalog,
         on_token=lambda _token: None,
