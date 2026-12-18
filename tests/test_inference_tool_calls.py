@@ -291,7 +291,10 @@ def test_generate_messages_passes_tools_only_after_template_capability_is_verifi
     backend.is_ready = Mock(return_value=True)
     props = {
         "chat_template": "{% for message in messages %}...{% endfor %}",
-        "chat_template_caps": {"supports_tools": True},
+        "chat_template_caps": {
+            "supports_tools": True,
+            "supports_tool_calls": True,
+        },
     }
     chat_payloads = []
 
