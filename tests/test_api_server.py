@@ -4590,3 +4590,34 @@ def test_native_worker_approval_resolution_reports_live_turn_resume(api_server, 
         "status": "completed",
         "content": '{"read":"contents"}',
     }]
+
+
+def test_toolbox_auto_start_settings_api_reads_and_persists_master_switch(api_server, tmp_path):
+    from vramd.plugins.tool_availability import ToolAvailabilityStore
+
+    _manager, api, base = api_server
+    api.plugin_tool_availability_store = ToolAvailabilityStore(tmp_path / "tool-availability.sqlite3")
+
+    status, initial = request_json(base + "/v1/plugins/settings")
+    assert status == 200
+    assert initial["data"] == {"auto_start_enabled": False}
+
+    status, enabled = request_json(
+        base + "/v1/plugins/settings",
+        method="POST",
+        payload={"auto_start_enabled": True},
+    )
+    assert status == 200
+    assert enabled["data"] == {"auto_start_enabled": True}
+
+    status, persisted = request_json(base + "/v1/plugins/settings")
+    assert status == 200
+    assert persisted["data"] == {"auto_start_enabled": True}
+
+    status, error = request_json(
+        base + "/v1/plugins/settings",
+        method="POST",
+        payload={"auto_start_enabled": "true"},
+    )
+    assert status == 400
+    assert "boolean" in error["error"]["message"]
