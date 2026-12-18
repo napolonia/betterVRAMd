@@ -147,3 +147,21 @@ def test_reinstall_generation_does_not_inherit_previous_availability(tmp_path):
     state = service.review("sample.plugin", "sample.tool", "chat-a")
     assert state["global_enabled"] is False
     assert state["available"] is False
+
+
+def test_global_auto_start_master_is_disabled_by_default_and_persists(tmp_path):
+    path = tmp_path / "availability.sqlite3"
+    first = ToolAvailabilityStore(path)
+    assert first.get_auto_start_enabled() is False
+    assert first.set_auto_start_enabled(True) is True
+    second = ToolAvailabilityStore(path)
+    assert second.get_auto_start_enabled() is True
+    assert second.set_auto_start_enabled(False) is False
+    assert ToolAvailabilityStore(path).get_auto_start_enabled() is False
+
+
+@pytest.mark.parametrize("value", [1, "true", None])
+def test_global_auto_start_master_requires_boolean(tmp_path, value):
+    store = ToolAvailabilityStore(tmp_path / "availability.sqlite3")
+    with pytest.raises(ValueError, match="auto_start_enabled"):
+        store.set_auto_start_enabled(value)
