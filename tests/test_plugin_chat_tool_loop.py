@@ -106,7 +106,8 @@ def test_approval_pauses_without_followup_inference():
         return [{
             "tool_call_id": calls[0].id,
             "status": "awaiting_approval",
-            "approval_request": {"id": "approval-1"},
+            "tool_event_id": "a" * 32,
+            "approval_request": {"request_id": "approval-1"},
         }]
 
     result, submissions = _run_loop(
