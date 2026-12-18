@@ -141,7 +141,7 @@ test("Toolbox Settings renders manifest-declared plugin settings with persisted 
   assert.match(app, /toolboxSettingsSchemas/);
   assert.match(app, /component\.type === "integration" && component\.config_schema/);
   assert.match(app, /toolbox-plugin-settings/);
-  assert.match(app, /data-toolbox-plugin-setting/);
+  assert.match(app, /input\.dataset\.toolboxPluginSetting = "true"/);
   assert.match(app, /saveToolboxPluginSetting/);
   assert.match(app, /method: "PUT", body: JSON\.stringify\(next\)/);
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "examples/mock_test_tool/manifest.json"), "utf8"));
