@@ -1764,20 +1764,19 @@ The live-model native Tool-call acceptance campaign is complete. The following i
 - Automated targeted validation passed after the follow-up correction: `node --check vramd/web/app.js` and `node --test tests/test_webui_chat_interactions.js` (69/69). User confirmed in the WebUI that the corrected start-and-enable interaction works. Item 1 is complete.
 
 ### 2. Toolbox → Manage: installed Tool rows
-- Replace the current Tool list presentation with a compact, readable row/card per installed plugin, showing the plugin name and Tool description.
-- Each Tool gets an individual Auto-start on/off switch.
-- Provide a Start/Stop control reflecting the plugin runtime's actual state.
-- Provide an Uninstall action that opens a popup presenting the supported uninstall choices.
-- Keep plugin-package/runtime level distinct from individual Tool-component settings: a plugin may declare multiple Tools, while auto-start preference belongs to each Tool and Start/Stop/Uninstall operate on the plugin runtime/package as appropriate.
+- Match the simple-list visual reference in `docs/simple-list.png`, retaining the existing betterVRAMd color palette and controls.
+- Render one top-level row/card per installed plugin package: package name, identifier/version, short description, actual runtime status, and package-level Start/Stop, Update, and Uninstall actions.
+- The package Start/Stop action controls the whole plugin runtime and therefore starts/stops all runtime components belonging to that package together.
+- Put the package's declared components inside a collapsed-by-default **Advanced** disclosure. Show each component's name and description there; each Tool component has its own Auto-start preference.
+- Auto-start preferences are independent per Tool component and are persisted in the host-managed plugin configuration under the reserved `bettervramd_auto_start_tools` key. Existing plugin configuration fields must be preserved when preferences change.
+- Keep package runtime state/actions distinct from component auto-start preferences. Update and Uninstall remain package-level actions. Uninstall offers Keep data, Delete data, or Cancel.
+- The global Auto-start master switch and startup orchestration are separate follow-on items; this Manage slice only stores and displays each component's preference.
 
-**Item 2 implementation committed; targeted validation pending.**
-- Reworked Manage into compact plugin cards with one row per declared Tool component, including the Tool description and an individual Auto-start switch.
-- Persisted per-Tool Auto-start preferences in the plugin's host-managed configuration under the reserved `bettervramd_auto_start_tools` key. Existing plugin configuration fields are preserved when preferences change.
-- Runtime state and Start/Stop are package-level and reflect the runtime service snapshot; Update and Uninstall remain package-level actions.
-- Replaced the two uninstall buttons with the app's custom choice popup: Keep data, Delete data, or Cancel.
-- Startup behavior and the global Auto-start master switch remain out of scope for this item.
-- Implementation commits: `b33ddc1` (Manage UI and behavior), `26e8a80` (styling), `5bf9b3f` (targeted regression assertions).
-- Follow-up test-maintenance commit: `db938ca` updates three stale source-string assertions in `tests/test_toolbox_navigation.js` to match the current DOM dataset assignment, Tool-event renderer, and continuation error copy. Targeted suite rerun is still pending.
+**Item 2 revised implementation committed; targeted validation pending.**
+- Replaced the always-expanded component rows and compact per-component presentation with a simple package-level list matching `docs/simple-list.png`.
+- Moved declared components into a collapsed **Advanced** section. Each Tool component retains its independent Auto-start switch.
+- Aligned Start/Stop, Update, and Uninstall with the package heading; Start/Stop controls the complete plugin runtime.
+- Preserved existing package installation, update, uninstall confirmation, configuration persistence, and runtime API behavior.
 
 ### 3. Toolbox → Settings: global settings and visual refresh
 - Give the Toolbox Settings page a visual refresh.
