@@ -2503,10 +2503,6 @@
       } else {
         addText(placementCell, "span", "Not loaded", "muted");
       }
-      if (model.gpu_policy != null) {
-        addText(placementCell, "small", "Policy · " + model.gpu_policy, "muted");
-      }
-
       addText(row.insertCell(), "span", model.is_default ? "Default" : "—", model.is_default ? "default-label" : "muted");
       const actions = addText(row.insertCell(), "div", "", "actions");
       if (!model.is_default) actions.appendChild(actionButton("Set default", "default", name));
