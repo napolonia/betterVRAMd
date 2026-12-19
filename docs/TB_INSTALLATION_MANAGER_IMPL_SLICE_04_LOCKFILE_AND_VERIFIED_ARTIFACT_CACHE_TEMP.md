@@ -184,13 +184,13 @@ Implemented:
 Suggested focused validation command:
 
 ```bash
-.venv/bin/python -m pytest -q \\
-  tests/test_plugin_python_artifact_cache.py \\
-  tests/test_plugin_python_artifact_download.py \\
-  tests/test_plugin_python_lockfile.py \\
-  tests/test_plugin_package.py \\
-  tests/test_plugin_package_builder.py \\
-  tests/test_plugin_wheel_validation.py \\
+.venv/bin/python -m pytest -q \
+  tests/test_plugin_python_artifact_cache.py \
+  tests/test_plugin_python_artifact_download.py \
+  tests/test_plugin_python_lockfile.py \
+  tests/test_plugin_package.py \
+  tests/test_plugin_package_builder.py \
+  tests/test_plugin_wheel_validation.py \
   tests/test_plugin_manifest.py
 ```
 
@@ -206,7 +206,7 @@ Suggested focused validation command:
 
 ### Checkpoint E — acceptance
 
-- [x] Run only focused lock, downloader, cache, wheel-validation, and package-inspection tests for the completed checkpoints.
+- [ ] Run only focused lock, downloader, cache, wheel-validation, and package-inspection tests for the completed checkpoints.
 - [x] Record the exact user-run command and result for Checkpoints B and C.
 - [ ] Confirm the existing package-carried runtime tests remain unchanged and passing.
 - [ ] Record implementation commits and close this slice only after user validation.
