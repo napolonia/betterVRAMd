@@ -229,13 +229,20 @@ def resolve_provider_requirements(
             })
             continue
 
+        all_definitions = definitions_by_id.get(pid, [])
+        kind_definitions = [
+            item for item in all_definitions if item["provider"]["kind"] == kind
+        ]
+        version_definitions = [
+            item for item in kind_definitions
+            if version_satisfies(item["provider"]["version"], version_range)
+        ]
         definitions = [
-            item for item in definitions_by_id.get(pid, [])
-            if item["provider"]["kind"] == kind
-            and item["provider"]["scope"] in scopes
-            and version_satisfies(item["provider"]["version"], version_range)
+            item for item in version_definitions
+            if item["provider"]["scope"] in scopes
         ]
         contracts_by_version: dict[str, set[tuple[Any, ...]]] = {}
+        suppliers_by_version: dict[str, set[tuple[str, str]]] = {}
         for item in definitions:
             provider = item["provider"]
             contract = (
@@ -243,7 +250,13 @@ def resolve_provider_requirements(
                 repr(provider.get("instances")), repr(provider.get("provisioning")),
             )
             contracts_by_version.setdefault(provider["version"], set()).add(contract)
-        if any(len(contracts) > 1 for contracts in contracts_by_version.values()):
+            suppliers_by_version.setdefault(provider["version"], set()).add(
+                (item["plugin_id"], item["component_id"])
+            )
+        if (
+            any(len(contracts) > 1 for contracts in contracts_by_version.values())
+            or any(len(suppliers) > 1 for suppliers in suppliers_by_version.values())
+        ):
             results.append({
                 "requirement_id": rid, "provider_id": pid, "kind": kind,
                 "status": "definition_conflict", "selected_installation_id": None,
@@ -280,8 +293,6 @@ def resolve_provider_requirements(
                     continue
                 instance_policy = provider.get("instances") or {}
                 if selection == "dedicated" and instance_policy.get("sharing") != "dedicated":
-                    continue
-                if selection == "user-selected":
                     continue
                 existing_edges = [
                     edge for edge in edges
@@ -367,12 +378,20 @@ def resolve_provider_requirements(
                 "reason": "Multiple compatible provider installations exist; an explicit selection is required.",
             })
         elif not definitions:
+            if not all_definitions:
+                status, reason = ("optional_missing", "No installed package declares this provider.") if optional else ("missing", "No installed package declares this provider.")
+            elif not kind_definitions:
+                status, reason = "incompatible_kind", "Provider ID is declared, but no declaration has the required provider kind."
+            elif not version_definitions:
+                status, reason = "incompatible_version", "Provider ID and kind are declared, but no provider version satisfies the requested range."
+            else:
+                status, reason = "incompatible_scope", "Provider ID, kind, and version match, but none of the declared scopes are allowed."
             results.append({
                 "requirement_id": rid, "provider_id": pid, "kind": kind,
-                "status": "unsupported" if kind not in _PROVIDER_KINDS else ("optional_missing" if optional else "missing"),
-                "selected_installation_id": None, "candidate_installation_ids": [],
+                "status": status, "selected_installation_id": None,
+                "candidate_installation_ids": [],
                 "optional": optional, "blocking": not optional,
-                "reason": "No installed package declares a compatible provider definition.",
+                "reason": reason,
             })
         else:
             results.append({
