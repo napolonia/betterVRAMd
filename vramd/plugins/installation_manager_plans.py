@@ -296,6 +296,16 @@ def build_install_preview_plan(
         else:
             warnings.append({"code": status, "requirement_id": item["requirement_id"], "message": item["reason"]})
 
+    # Multiple requirements may share one newly provisioned provider.
+    proposed_providers = list({
+        value["installation_id"]: value for value in proposed_providers
+    }.values())
+    proposed_resources = list({
+        value["resource_id"]: value for value in proposed_resources
+    }.values())
+    proposed_edges = list({
+        value["edge_id"]: value for value in proposed_edges
+    }.values())
     proposed_providers.sort(key=lambda value: value["installation_id"])
     proposed_resources.sort(key=lambda value: value["resource_id"])
     proposed_edges.sort(key=lambda value: value["edge_id"])
