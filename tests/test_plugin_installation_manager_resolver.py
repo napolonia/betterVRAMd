@@ -216,7 +216,7 @@ def test_dedicated_provider_is_not_shared_between_different_consumers():
     assert result["resolutions"][0]["status"] == "provisioning_required"
 
 
-def test_existing_binding_for_same_consumer_is_preserved():
+def test_existing_binding_for_same_consumer_is_preserved_over_new_candidates():
     edge = {
         "edge_id": "edge_001",
         "consumer": CONSUMER,
@@ -226,8 +226,28 @@ def test_existing_binding_for_same_consumer_is_preserved():
         "resource_id": None,
         "state": "committed",
     }
-    result = resolve(snapshot=state(consumers=[edge]))
+    second = installation(installation_id="prv_002", location_id="providers/prv_002")
+    result = resolve(snapshot=state(providers=[installation(), second], consumers=[edge]))
     assert result["resolutions"][0]["selected_installation_id"] == "prv_001"
+    assert result["resolutions"][0]["existing_binding"] is True
+
+
+def test_incompatible_existing_binding_is_not_silently_replaced():
+    edge = {
+        "edge_id": "edge_001",
+        "consumer": CONSUMER,
+        "requirement_id": "database",
+        "provider_id": "com.example.database",
+        "provider_installation_id": "prv_001",
+        "resource_id": None,
+        "state": "committed",
+    }
+    old = installation(provider_version="0.9.0")
+    newer = installation(installation_id="prv_002", location_id="providers/prv_002")
+    result = resolve(snapshot=state(providers=[old, newer], consumers=[edge]))
+    assert result["resolutions"][0]["status"] == "existing_binding_unavailable"
+    assert result["resolutions"][0]["selected_installation_id"] is None
+    assert result["executable"] is False
 
 
 def test_duplicate_provider_declarations_from_different_packages_are_not_arbitrarily_selected():
