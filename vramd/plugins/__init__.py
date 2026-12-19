@@ -1,4 +1,6 @@
 from .runtime import PluginLaunchSpec, PluginRuntimeError, resolve_plugin_launch_spec
+from .managed_service import ManagedServiceHost, ManagedServiceState, ManagedServiceStartupError
+from .managed_service_runtime import ManagedServiceRuntime, ManagedServiceRuntimeError
 from .cgroup_v2 import CgroupV2Error, CgroupV2ResourceScope, build_cgroup_exec_wrapper
 from .linux_sandbox import LinuxSandboxCapabilities, LinuxSandboxProbeError, probe_linux_sandbox
 from .linux_launcher import LinuxPluginLaunchError, LinuxPluginProcess, spawn_bubblewrap_plugin
@@ -249,6 +251,11 @@ from .validation import (
 
 __all__ = [
     "PluginLaunchSpec",
+    "ManagedServiceHost",
+    "ManagedServiceState",
+    "ManagedServiceStartupError",
+    "ManagedServiceRuntime",
+    "ManagedServiceRuntimeError",
     "IntegrationLaunchError",
     "IntegrationLaunchSpec",
     "resolve_provider_backed_integration_launch_spec",
