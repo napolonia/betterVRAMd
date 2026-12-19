@@ -895,3 +895,34 @@ with tests for manifest aggregation and installed-provider snapshot assembly.
 Do not switch the HTTP route until this adapter and recovery startup behavior
 are validated.
 
+### Checkpoint D.2v implementation status
+
+Added `build_inspected_package_install_plan()` in
+`vramd/plugins/installation_manager_api.py` as a narrow adapter between
+validated package manifests and the existing pure aggregate planner.
+
+- Converts every candidate package component into an aggregate plan entry,
+  preserving each component's requirements.
+- Collects provider declarations from already-installed manifests and marks
+  candidate-package declarations as proposed.
+- Excludes discovered installations whose status is not `installed`.
+- Pins the candidate package payload by filename and SHA-256 digest.
+- Requires the caller to supply the authoritative manager-state snapshot.
+  It does not infer, synthesize, or migrate provider graph records.
+- Does not inspect archives itself, write state, install packages, or activate
+  components.
+
+Regression coverage checks multi-component aggregation, reuse of an installed
+provider, exclusion of a broken discovered package, and candidate provider
+provisioning.
+
+The live route remains unchanged. The next required piece is an explicit
+reconciliation/bootstrap policy for pre-existing registry installations and
+their provider graph, followed by API wiring and startup recovery.
+
+**Focused validation pending (user-run).**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_plans.py tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py
+```
+
