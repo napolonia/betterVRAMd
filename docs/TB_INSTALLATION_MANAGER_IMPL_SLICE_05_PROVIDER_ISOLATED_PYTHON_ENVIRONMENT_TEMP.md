@@ -1,6 +1,6 @@
 # Toolbox Installation Manager — Implementation Slice 05: Provider-Isolated Python Environments (Temporary)
 
-**Status:** Checkpoints A and B complete and user-validated. Checkpoint C implemented and awaiting user validation.
+**Status:** Checkpoints A, B, and C complete and user-validated.
 **Branch:** `vmm-sleep-wake`
 **Prerequisites:** Installation Manager Implementation Slices 01–04, user-validated.
 **Accepted design:** `TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md`, especially Sections 5, 7, 11, and the accepted implementation sequence.
@@ -112,7 +112,7 @@ Implementation: `vramd/plugins/python_provider_environment.py` exports `PythonPr
 
 Implementation: `vramd/plugins/python_provider_wheel_installation.py` adds `install_provider_wheel_set`, `PythonProviderWheelInstallationError`, and `PythonProviderWheelInstallationResult`. It obtains each exact artifact from `PythonArtifactCache`, independently re-hashes the cache bytes immediately before use, calls the existing `validate_wheel` structural validator, verifies wheel identity against the lock entry, and preflights aggregate member/expanded-byte limits and cross-wheel destination collisions. It maps wheel root and `.data/purelib` files to purelib, and `.data/platlib` files to platlib. All validated member bytes are prepared before the first write; files are then created exclusively beneath validated staged site-packages directories. Wheel metadata and RECORD are retained. No package code, entry point, or installer hook is executed. The existing package-carried runtime materializer is unchanged.
 
-**User validation:** pending.
+**User validation:** **75 passed in 0.60s**.
 
 ### Checkpoint D — Ownership-aware publication and rollback
 
@@ -140,7 +140,7 @@ The existing package-carried runtime remains the active Integration runtime unti
 
 - Checkpoint A audit completed on 2026-12-19.
 - Checkpoint B implementation and user validation completed on 2026-12-19.
-- Checkpoint C implementation completed on 2026-12-19; awaiting user-run validation.
+- Checkpoint C implementation and user validation completed on 2026-12-19.
 - Checkpoint B focused validation command:
 
   ```bash
@@ -163,4 +163,4 @@ The existing package-carried runtime remains the active Integration runtime unti
     tests/test_plugin_runtime_materialization.py
   ```
 
-- Checkpoint C user validation result: pending.
+- Checkpoint C user validation result: **75 passed in 0.60s**.
