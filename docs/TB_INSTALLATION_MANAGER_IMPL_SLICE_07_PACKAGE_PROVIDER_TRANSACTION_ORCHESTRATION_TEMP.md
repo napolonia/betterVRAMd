@@ -1,6 +1,6 @@
 # Installation Manager Implementation Slice 07: Package and Provider Transaction Orchestration (Temporary)
 
-**Status:** Active, Checkpoint A audit complete. Implementation has not started.
+**Status:** Active, Checkpoints A and B aggregate-plan increment implemented and focused validation passed.
 **Branch:** vmm-sleep-wake
 **Previous slice:** Slice 06, Provider-Specific Integration Launch Wiring (accepted 2026-12-19).
 **Primary objective:** Make a validated `.bvrplugin` install an application-owned transaction that stages package content and all required shared providers, then commits the package/provider graph with recoverable compensation.
@@ -85,7 +85,7 @@
 - Exported the aggregate builder through `vramd.plugins`.
 - Added tests for shared installed-provider reuse, one proposed Python provider/resource shared by multiple components, a blocked component, invalid component inventories, deterministic ordering, and input snapshot immutability.
 
-**Validation pending:** user-run focused command below. This increment does not yet execute package/provider side effects or create journal operations.
+**Validation accepted (2026-12-19):** `.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_plans.py` → **28 passed in 0.25s**. This increment does not yet execute package/provider side effects or create journal operations.
 
 ### Checkpoint C — Safe package staging seam
 
@@ -122,7 +122,7 @@
 - [ ] User runs the focused suite and confirms the results before this slice is accepted.
 
 
-**Checkpoint B focused validation command:**
+**Checkpoint B focused validation command (passed):**
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_plans.py
