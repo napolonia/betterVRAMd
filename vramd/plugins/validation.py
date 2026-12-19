@@ -18,11 +18,14 @@ MAX_JSON_DEPTH = 32
 MAX_COMPONENTS = 128
 MAX_ACTIONS_PER_TOOL = 128
 MAX_DEPENDENCIES = 64
+MAX_RUNTIME_WHEELS = 128
 MAX_PERMISSIONS_PER_ACTION = 32
 
 _IDENTIFIER = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
 _PERMISSION = re.compile(r"^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)+$")
 _RUNTIME_ENTRYPOINT = re.compile(r"^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*\.py$")
+_WHEEL_PATH = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*\.whl$")
+_SHA256 = re.compile(r"^[a-f0-9]{64}$")
 _VERSION = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$")
 
 
@@ -282,6 +285,91 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
             if integration_type is not None and not _IDENTIFIER.fullmatch(integration_type):
                 issues.append(ManifestIssue(f"{path}.integration_type", "must be a lowercase stable identifier"))
             normalized["integration_type"] = integration_type
+
+            if "runtime" in raw:
+                component_runtime = raw["runtime"]
+                runtime_path = f"{path}.runtime"
+                normalized_runtime: dict[str, Any] | None = None
+                if not isinstance(component_runtime, dict):
+                    issues.append(ManifestIssue(runtime_path, "must be an object"))
+                else:
+                    _unknown_fields(
+                        component_runtime,
+                        {"kind", "entrypoint", "wheels"},
+                        runtime_path,
+                        issues,
+                    )
+                    if component_runtime.get("kind") != "python":
+                        issues.append(ManifestIssue(f"{runtime_path}.kind", "must be 'python'"))
+                    entrypoint = component_runtime.get("entrypoint")
+                    if not isinstance(entrypoint, str) or not _RUNTIME_ENTRYPOINT.fullmatch(entrypoint):
+                        issues.append(ManifestIssue(
+                            f"{runtime_path}.entrypoint",
+                            "must be a package-relative Python file path using forward slashes and safe path segments",
+                        ))
+
+                    wheels = component_runtime.get("wheels")
+                    normalized_wheels: list[dict[str, str]] = []
+                    if not isinstance(wheels, list) or len(wheels) > MAX_RUNTIME_WHEELS:
+                        issues.append(ManifestIssue(
+                            f"{runtime_path}.wheels",
+                            f"must be an array of at most {MAX_RUNTIME_WHEELS} wheel artifacts",
+                        ))
+                        wheels = []
+                    seen_wheels: set[str] = set()
+                    for wheel_index, wheel in enumerate(wheels):
+                        wheel_path = f"{runtime_path}.wheels[{wheel_index}]"
+                        if not isinstance(wheel, dict) or set(wheel) != {"path", "sha256"}:
+                            issues.append(ManifestIssue(
+                                wheel_path,
+                                "must contain exactly path and sha256",
+                            ))
+                            continue
+                        artifact_path = wheel["path"]
+                        digest = wheel["sha256"]
+                        valid_path = (
+                            isinstance(artifact_path, str)
+                            and bool(_WHEEL_PATH.fullmatch(artifact_path))
+                            and all(part not in {".", ".."} for part in artifact_path.split("/"))
+                        )
+                        if not valid_path:
+                            issues.append(ManifestIssue(
+                                f"{wheel_path}.path",
+                                "must be a package-relative .whl path using safe path segments",
+                            ))
+                            continue
+                        if artifact_path in seen_wheels:
+                            issues.append(ManifestIssue(
+                                f"{wheel_path}.path",
+                                "duplicate wheel artifact path",
+                            ))
+                        seen_wheels.add(artifact_path)
+                        if not isinstance(digest, str) or not _SHA256.fullmatch(digest):
+                            issues.append(ManifestIssue(
+                                f"{wheel_path}.sha256",
+                                "must be a lowercase 64-character SHA-256 hex digest",
+                            ))
+                            continue
+                        normalized_wheels.append({
+                            "path": artifact_path,
+                            "sha256": digest,
+                        })
+
+                    if (
+                        component_runtime.get("kind") == "python"
+                        and isinstance(entrypoint, str)
+                        and _RUNTIME_ENTRYPOINT.fullmatch(entrypoint)
+                        and isinstance(wheels, list)
+                        and len(wheels) <= MAX_RUNTIME_WHEELS
+                    ):
+                        normalized_runtime = {
+                            "kind": "python",
+                            "entrypoint": entrypoint,
+                            "wheels": normalized_wheels,
+                        }
+                if normalized_runtime is not None:
+                    normalized["runtime"] = normalized_runtime
+
             if "config_schema" in raw:
                 try:
                     normalized["config_schema"] = validate_config_schema(raw["config_schema"])
