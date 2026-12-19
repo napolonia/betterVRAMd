@@ -9,7 +9,7 @@
 ### 1.1 Integration connections and lifecycle
 - As part of the first Integration vertical slice, establish the general `.bvrplugin` runtime/dependency provisioning contract: packages carry pinned runtime dependencies; Toolbox prepares package-owned runtime files declaratively from validated payload; no package hooks/code or network resolution run during installation; dependencies remain isolated from betterVRAMd's `.venv` and other packages.
 - Ensure package update stages and validates both payload and prepared runtime before switching, preserves configuration/credentials and explicitly persistent component data, and retains the prior working installation if provisioning fails. Uninstall removes managed runtime/dependencies while respecting the existing user choice for associated data.
-- Resolve the supported runtime/interpreter strategy, dependency artifact format, platform/ABI compatibility, integrity checks, and package-size limits. Evaluate the current 64 MiB uncompressed limit against realistic package payloads.
+- Resolve the supported runtime/interpreter strategy, dependency artifact format, platform/ABI compatibility, and integrity checks. Initial sizing shows the current 64 MiB outer-package limit accommodates the SearXNG 0.1.2 Linux CPython 3.14 x86_64 wheel set (about 11.3 MB); retain the limit unless broader supported package profiles provide evidence for a change. The nested wheel materializer needs its own expanded-size and entry-count bounds.
 - Treat runtime provisioning as a general Toolbox package capability, not a SearXNG-specific exception.
 - Implement built-in, direct HTTP/API, and MCP-backed Integration adapters.
 - Implement actual connection lifecycle and map Integration capabilities into the common Tool/action model.
