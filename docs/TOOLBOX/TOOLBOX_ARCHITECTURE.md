@@ -1163,7 +1163,7 @@ Security work should remain proportionate to the current milestone: enforce the 
 
 ## 17. Installation Manager and shared dependency architecture
 
-**Status:** Accepted target architecture. The contracts in this section are approved for staged implementation; they are not a claim that the Installation Manager, provider registry, upstream provisioning, or shared lifecycle is already implemented.
+**Status:** Accepted architecture with staged implementation. Delivered foundations are listed in Section 17.8; transaction orchestration, shared lifecycle aggregation, and migration remain incomplete.
 
 ### 17.1 Purpose and boundary
 
@@ -1252,11 +1252,12 @@ The accepted design is being implemented in independently validated stages. The 
 The following Installation Manager foundations are now implemented and user-validated:
 
 - A strict Python lock-file contract, exact PyPI wheel metadata/artifact acquisition over HTTPS, SHA-256 verification, and a manager-owned verified content-addressed cache. Cache hits are re-hashed; cache storage is separate from provider installations (Implementation Slice 04).
-- Provider-isolated CPython 3.14/Linux x86_64 environment staging, installation of the exact validated wheel closure from the verified cache, and ownership-aware atomic publication/rollback (Implementation Slice 05). Environments are created without pip or system site-packages; only validated purelib/platlib files are installed, and package-authored code is not executed. The existing package-carried runtime materializer remains unchanged.
+- Provider-isolated CPython 3.14/Linux x86_64 environment staging, installation of the exact validated wheel closure from the verified cache, and ownership-aware atomic publication/rollback (Implementation Slice 05). Environments are created without pip or system site-packages; only validated purelib/platlib files are installed, and package-authored code is not executed.
+- Read-only resolution of the exact committed provider installation for an Integration component, including consumer-edge/provider eligibility checks and ownership-marker/environment verification (Implementation Slice 06).
+- An explicit provider-backed Integration launch mode using the provider venv interpreter and only its validated purelib/platlib paths. The trusted bootstrap retains isolated interpreter flags, excludes app/user/other-provider import paths, and exposes the provider environment through read-only Bubblewrap and Landlock boundaries. The package-carried launch mode remains unchanged and is still the compatibility path. Real WSL/Linux Bubblewrap acceptance verified provider-only imports, write denial, and STDIO/process behavior (Implementation Slice 06).
 
 The following capabilities are not yet implemented and must not be inferred from those foundations:
 
-- Provider-specific Integration launch wiring, including selecting the provider-owned interpreter/environment for an Integration while preserving the trusted application launch boundary.
 - Journaled package/provider transaction orchestration, graph commit/recovery coordination, and end-to-end install/update/remove/repair execution.
 - Integration/Service instance ownership, active-use leases, shared lifecycle aggregation, and dependency-aware Auto-start reconciliation.
 - Web Search/SearXNG migration to the provider/lock contract.
