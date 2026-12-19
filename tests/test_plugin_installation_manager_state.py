@@ -450,7 +450,7 @@ def test_pruning_removes_only_completed_operations_without_pending_work(tmp_path
     store = InstallationManagerStateStore(tmp_path / "state.json")
     store.create_operation(operation())
     store.transition_operation("op_001", "applying")
-    store.commit_operation("op_001")
+    store.commit_operation("op_001", expected_graph_digest=manager_graph_snapshot_digest(store.read_state()))
     store.transition_operation("op_001", "complete")
 
     store.create_operation(operation(operation_id="op_002"))
