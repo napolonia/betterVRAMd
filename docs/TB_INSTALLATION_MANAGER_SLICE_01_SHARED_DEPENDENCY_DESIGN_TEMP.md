@@ -999,6 +999,7 @@ For the first implementation, use a dedicated versioned Installation Manager sta
 - [x] Define upstream dependency source, exact artifact pinning, SHA-256 verification, and verified cache behavior.
 - [x] Define Installation Manager state ownership, write-ahead journal, commit point, and restart recovery rules.
 - [x] Audit compatibility with permanent Toolbox Architecture, Integration Connections parent/Slice 02, and active task backlog without changing those documents.
+- [x] Remove obsolete package-carried-wheel provisioning instructions from the active task backlog while preserving the existing materializer as interim code.
 - [ ] Obtain user acceptance of the Installation Manager design and migration boundaries.
 - [ ] Reconcile accepted architectural decisions into the permanent Toolbox Architecture document.
 - [ ] Produce small implementation slices from the accepted design.
