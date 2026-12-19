@@ -127,6 +127,14 @@ def test_reuses_one_installed_verified_provider_that_matches_its_manifest_defini
     assert result["resolutions"][0]["selected_installation_id"] == "prv_001"
 
 
+def test_proposed_package_provider_is_a_provisioning_candidate_not_an_installed_reuse():
+    proposed = provider_definition()
+    proposed["status"] = "proposed"
+    result = resolve(definitions=[proposed], snapshot=state(providers=[]))
+    assert result["resolutions"][0]["status"] == "provisioning_required"
+    assert result["resolutions"][0]["provider_definitions"][0]["source_status"] == "proposed"
+
+
 def test_does_not_reuse_unverified_or_non_installed_provider():
     for changes in (
         {"verification_status": "pending"},
