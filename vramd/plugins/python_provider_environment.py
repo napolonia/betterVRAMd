@@ -749,9 +749,18 @@ def _reject_unsafe_tree(root: Path, *, trusted_interpreter: Path) -> None:
             except OSError as exc:
                 raise PythonProviderEnvironmentError("unsafe_environment_tree", "The provider environment changed during ownership verification.") from exc
             if stat.S_ISLNK(info.st_mode):
+                # CPython's venv builder creates interpreter links in bin and,
+                # on some Linux layouts, a root-level lib64 -> lib alias.
+                # Permit only these exact standard-library-owned links.
                 if path.parent.name == "bin" and path.name in {"python", "python3", "python3.14"}:
                     try:
                         if path.resolve(strict=True) == trusted_interpreter:
+                            continue
+                    except OSError:
+                        pass
+                if path == root / "lib64":
+                    try:
+                        if path.resolve(strict=True) == root / "lib":
                             continue
                     except OSError:
                         pass
