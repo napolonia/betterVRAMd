@@ -170,7 +170,10 @@ class ManagedServiceHost:
             self._failure = str(exc) or type(exc).__name__
             self._state = ManagedServiceState.FAILED
             if process is not None:
-                self._stop_process(process)
+                try:
+                    self._stop_process(process)
+                except Exception as cleanup_error:
+                    self._failure += f"; process cleanup failed: {cleanup_error}"
             self._endpoint = None
             if isinstance(exc, ManagedServiceError):
                 raise
