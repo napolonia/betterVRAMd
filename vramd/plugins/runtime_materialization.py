@@ -38,7 +38,10 @@ def _fail(code: str, message: str, member: str | None = None) -> None:
 def _ensure_real_directory(path: Path, *, create: bool) -> None:
     try:
         if create:
-            path.mkdir(mode=0o700)
+            try:
+                path.mkdir(mode=0o700)
+            except FileExistsError:
+                pass
         info = path.lstat()
     except OSError as exc:
         _fail("runtime_directory_unavailable", f"could not create or inspect runtime directory: {exc}", str(path))
