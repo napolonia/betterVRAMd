@@ -56,7 +56,7 @@ The current branch was inspected before choosing the implementation boundary.
 2. Keep the existing package-carried materializer working unchanged during this slice. New cache acquisition must not silently change current Integration behavior.
 3. Lock files are data, never executable configuration. Runtime installation must not run package-authored scripts or perform dependency resolution.
 4. A lock entry must pin one exact wheel artifact and expected SHA-256. A version-only requirement is insufficient.
-5. The initial source strategy is exact HTTPS artifact URLs from the declared official Python package source. No mirror fallback, alternate version, or unconstrained index search is permitted during installation.
+5. The initial source strategy is the canonical PyPI index (`https://pypi.org`). Each lock entry pins exact normalized distribution name, version, wheel filename, compatibility tags, Requires-Python constraint, and SHA-256. At install time, the later downloader will query the exact PyPI project/version JSON endpoint, select only the exact filename, compare the index-published SHA-256 with the lock, and accept only the official `files.pythonhosted.org` artifact URL. No mirror fallback, alternate version, or unconstrained index search is permitted.
 6. A cache hit is not trusted by filename or metadata alone; the cached bytes are re-hashed against the expected SHA-256 before use.
 7. Cache paths are manager-owned and separate from provider installation paths. Cache eviction must never remove an installed provider environment.
 8. Keep the current compatibility profile explicit. Broadening wheel/platform support requires a separately reviewed target-runtime compatibility contract, not an accidental widening in the downloader.
@@ -72,13 +72,13 @@ Initial shape:
 ```json
 {
   "lock_version": 1,
+  "source": "https://pypi.org",
   "artifacts": [
     {
       "kind": "python-wheel",
       "name": "example-library",
       "version": "2.4.1",
       "filename": "example_library-2.4.1-py3-none-any.whl",
-      "source": "https://files.pythonhosted.org/packages/.../example_library-2.4.1-py3-none-any.whl",
       "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
       "requires_python": ">=3.14",
       "tags": ["py3-none-any"]
@@ -91,18 +91,36 @@ The URL and digest above are illustrative placeholders, not a real artifact.
 
 The implementation checkpoint must finalize exact field validation and normalization before adding network behavior. The source URL is the exact artifact location returned by the declared official package source; the SHA-256 remains the independently reviewed expected digest. The downloader must not discover a substitute artifact.
 
-## 5. Implementation tasklist
+## 5. Checkpoint B — lock-file validation implementation
+
+Implemented on 2026-12-19:
+
+- Added `vramd/plugins/python_lockfile.py` with a strict lock v1 parser and normalized immutable records.
+- Lock v1 has exact top-level fields `lock_version`, `source`, and `artifacts`; source is currently fixed to canonical `https://pypi.org`.
+- Each wheel entry has exact fields `kind`, `name`, `version`, `filename`, `sha256`, `requires_python`, and `tags`.
+- Distribution names are normalized using PEP 503 separator/case normalization. The wheel filename is checked against the declared name/version and the existing Linux x86_64 CPython 3.14 compatibility profile.
+- Requires-Python accepts the intentionally supported comparison subset (`==`, `!=`, `<`, `<=`, `>`, `>=`, `~=`, plus wildcard equality/inequality) and must include CPython 3.14.0. Unsupported specifier syntax fails closed.
+- The lock parser rejects duplicate JSON keys, non-finite numbers, invalid UTF-8/JSON, unknown fields, unsupported versions/sources, duplicate distribution/version entries, mismatched tags, malformed SHA-256, excessive size/depth/artifact/tag counts, and non-JSON object data.
+- `wheel_validation.py` now exposes filename-only parsing backed by the same compatibility parser used for full wheel validation. No second wheel filename grammar was introduced.
+- `inspect_package` now parses every referenced provider lock file after validating its package membership, regular-file status, non-empty content, and size bound. Package building inherits this validation because it finishes by inspecting the completed archive.
+- No network access, artifact download, cache write, environment creation, or runtime installation was added.
+
+Focused implementation tests added:
+- `tests/test_plugin_python_lockfile.py`
+- Additional package-inspection tests in `tests/test_plugin_package.py`
+
+## 6. Implementation tasklist
 
 ### Checkpoint B — lock-file validation
 
-- [ ] Define and document exact lock v1 fields, types, bounds, and normalization.
-- [ ] Validate unique normalized distribution/version/artifact identities.
-- [ ] Validate wheel filename, declared name/version, tags, and `requires_python` against the supported application runtime profile.
-- [ ] Validate HTTPS source URLs; reject credentials, fragments, unsupported schemes, and malformed hosts/paths.
-- [ ] Validate lowercase 64-character SHA-256 digests.
-- [ ] Reject unknown fields, duplicate JSON keys, non-finite values, excessive size/depth/count, and malformed UTF-8/JSON.
-- [ ] Integrate lock validation into package inspection for provider lock-file references without changing manifest-v1 package-carried runtime behavior.
-- [ ] Add focused lock parser and package-inspection tests.
+- [x] Define and document exact lock v1 fields, types, bounds, and normalization.
+- [x] Validate unique normalized distribution/version/artifact identities.
+- [x] Validate wheel filename, declared name/version, tags, and `requires_python` against the supported application runtime profile.
+- [x] Pin the canonical PyPI index at lock level. Exact artifact URLs are resolved later from the official project/version metadata endpoint; no arbitrary source URL is accepted in a lock.
+- [x] Validate lowercase 64-character SHA-256 digests.
+- [x] Reject unknown fields, duplicate JSON keys, non-finite values, excessive size/depth/count, and malformed UTF-8/JSON.
+- [x] Integrate lock validation into package inspection for provider lock-file references without changing manifest-v1 package-carried runtime behavior.
+- [x] Add focused lock parser and package-inspection tests.
 
 ### Checkpoint C — exact artifact acquisition
 
@@ -130,7 +148,7 @@ The implementation checkpoint must finalize exact field validation and normaliza
 - [ ] Confirm the existing package-carried runtime tests remain unchanged and passing.
 - [ ] Record implementation commits and close this slice only after user validation.
 
-## 6. Acceptance criteria
+## 7. Acceptance criteria
 
 1. A provider lock file is strictly parsed and validated before network access.
 2. Every downloaded artifact is selected by exact declared identity and HTTPS source.
@@ -141,6 +159,6 @@ The implementation checkpoint must finalize exact field validation and normaliza
 7. Existing package-carried runtime materialization remains behaviorally unchanged.
 8. Focused tests pass and the user validates the result.
 
-## 7. Checkpoint record
+## 8. Checkpoint record
 
-Checkpoint A audit completed on 2026-12-19. Checkpoints B–E have not started.
+Checkpoint A audit completed on 2026-12-19. Checkpoint B implementation is complete and focused user validation is pending. Checkpoints C–E have not started.
