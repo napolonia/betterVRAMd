@@ -909,6 +909,7 @@ class InstallationManagerStateStore:
         consumers: Sequence[Mapping[str, Any]] = (),
         resources: Sequence[Mapping[str, Any]] = (),
         expected_graph_digest: str,
+        commit_step: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Atomically compare and publish graph records plus the logical commit marker."""
         _require_id(operation_id, "operation_id")
@@ -917,6 +918,11 @@ class InstallationManagerStateStore:
         new_providers = [_validate_provider(dict(item)) for item in providers]
         new_consumers = [_validate_consumer(dict(item)) for item in consumers]
         new_resources = [_validate_resource(dict(item)) for item in resources]
+        validated_commit_step = None
+        if commit_step is not None:
+            validated_commit_step = _validate_step(dict(commit_step))
+            if validated_commit_step["status"] != "completed":
+                _fail("invalid_commit_step", "The atomic graph commit journal step must be completed.")
         if any(item["lifecycle_state"] == "staged" for item in new_providers):
             _fail("invalid_commit_graph", "Staged provider records cannot be published as committed installations.")
         with self._lock:
@@ -935,6 +941,10 @@ class InstallationManagerStateStore:
             ):
                 state[collection] = self._upsert(state[collection], record, key)
             updated = deepcopy(operation)
+            if validated_commit_step is not None:
+                if any(item["step_id"] == validated_commit_step["step_id"] for item in updated["steps"]):
+                    _fail("duplicate_step", "The graph commit journal step already exists.")
+                updated["steps"].append(validated_commit_step)
             updated["phase"] = "committed"
             updated["commit_marker"] = True
             updated["updated_at"] = datetime.now(timezone.utc).isoformat()
