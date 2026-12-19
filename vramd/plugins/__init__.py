@@ -170,6 +170,7 @@ from .installation_manager_execution import (
 )
 from .installation_manager_api import (
     audit_registered_provider_graph,
+    bootstrap_registered_provider_graph,
     build_inspected_package_install_plan,
 )
 from .installation_manager_state import (
