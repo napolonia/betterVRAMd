@@ -666,6 +666,13 @@ staging directory after restart using only its durable journal identity.
   left by process death has no persisted ownership proof yet and must not be
   unlinked based on its filename alone.
 
+The initial D.2o test run exposed two fixture errors: those tests called
+`StagedPackageInstallation.close()`, which correctly performs graceful cleanup
+of unpublished staging. The tests now simulate abrupt process exit by
+abandoning the handle without invoking its cleanup path, while closing the
+process-local descriptor and leaving the lock file as a crash would. This
+changes the test setup only; the compensation implementation is unchanged.
+
 **Focused validation pending (user-run).**
 
 ```bash
