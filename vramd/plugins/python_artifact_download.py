@@ -34,7 +34,6 @@ MAX_PYPI_METADATA_BYTES = 8 * 1024 * 1024
 MAX_PYTHON_WHEEL_DOWNLOAD_BYTES = 512 * 1024 * 1024
 DOWNLOAD_CHUNK_BYTES = 64 * 1024
 _FILES_HOST = "files.pythonhosted.org"
-_SHA256 = re.compile(r"^[a-f0-9]{64}$")
 
 
 class PythonArtifactDownloadError(ValueError):
@@ -248,7 +247,6 @@ def _reject_constant(value: str) -> None:
 
 
 def _canonical_name(value: str) -> str:
-    import re
     return re.sub(r"[-_.]+", "-", value).lower()
 
 
