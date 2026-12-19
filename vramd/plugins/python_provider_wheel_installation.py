@@ -11,6 +11,7 @@ import zipfile
 from typing import Protocol
 
 from .python_artifact_cache import PythonArtifactCache
+from .python_artifact_download import MAX_PYTHON_WHEEL_DOWNLOAD_BYTES
 from .python_lockfile import PythonWheelArtifact
 from .python_provider_environment import StagedPythonEnvironment
 from .wheel_validation import (
@@ -76,18 +77,48 @@ def _read_cached_wheel(cache: _ArtifactCache, artifact: PythonWheelArtifact) -> 
                 raise PythonProviderWheelInstallationError(
                     "unsafe_cache_file", "cached wheel is not a regular file", member=artifact.filename
                 )
-            payload = source.read()
+            payload = source.read(MAX_PYTHON_WHEEL_DOWNLOAD_BYTES + 1)
     except PythonProviderWheelInstallationError:
         raise
     except OSError as exc:
         raise PythonProviderWheelInstallationError(
             "cache_file_unreadable", "the cached wheel could not be opened safely", member=artifact.filename
         ) from exc
+    if len(payload) > MAX_PYTHON_WHEEL_DOWNLOAD_BYTES:
+        raise PythonProviderWheelInstallationError(
+            "cache_entry_too_large", "cached wheel exceeds the permitted artifact size", member=artifact.filename
+        )
     if hashlib.sha256(payload).hexdigest() != artifact.sha256:
         raise PythonProviderWheelInstallationError(
             "cache_digest_mismatch", "cached wheel bytes no longer match the lockfile digest", member=artifact.filename
         )
     return payload
+
+
+def _validated_site_root(root: Path, stage: Path) -> Path:
+    """Validate every lexical component before resolving a site-packages root."""
+    try:
+        stage_info = stage.lstat()
+        if stat.S_ISLNK(stage_info.st_mode) or not stat.S_ISDIR(stage_info.st_mode):
+            raise OSError("staging root is not a real directory")
+        stage_real = stage.resolve(strict=True)
+        candidate = root.absolute()
+        stage_absolute = stage.absolute()
+        relative = candidate.relative_to(stage_absolute)
+        current = stage
+        for part in relative.parts:
+            current = current / part
+            info = current.lstat()
+            if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+                raise OSError("site-packages path contains a symlink or non-directory")
+        resolved = candidate.resolve(strict=True)
+        if not resolved.is_relative_to(stage_real):
+            raise OSError("site-packages path escapes the staged environment")
+        return resolved
+    except (OSError, ValueError) as exc:
+        raise PythonProviderWheelInstallationError(
+            "unsafe_site_packages", "provider site-packages must be real directories inside the staged environment"
+        ) from exc
 
 
 def _map_member(name: str) -> tuple[str, str]:
@@ -186,14 +217,9 @@ def install_provider_wheel_set(
     total_bytes = 0
 
     roots = {
-        "purelib": staged.purelib.resolve(strict=True),
-        "platlib": staged.platlib.resolve(strict=True),
+        "purelib": _validated_site_root(staged.purelib, staged.path),
+        "platlib": _validated_site_root(staged.platlib, staged.path),
     }
-    for root in roots.values():
-        if not root.is_dir() or root.is_symlink() or not root.is_relative_to(staged.path.resolve(strict=True)):
-            raise PythonProviderWheelInstallationError(
-                "unsafe_site_packages", "provider site-packages must be real directories inside the staged environment"
-            )
 
     for artifact in staged.lockfile.artifacts:
         payload = _read_cached_wheel(artifact_cache, artifact)
