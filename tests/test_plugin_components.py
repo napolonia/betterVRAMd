@@ -57,6 +57,24 @@ def discovery(*plugins):
     return SimpleNamespace(plugins=plugins)
 
 
+def service(component_id, dependencies=()):
+    return {
+        "id": component_id,
+        "type": "service",
+        "name": component_id.title(),
+        "description": "A package-managed local service",
+        "dependencies": [
+            {"plugin_id": ref.plugin_id, "component_id": ref.component_id}
+            for ref in dependencies
+        ],
+        "runtime": {
+            "kind": "python",
+            "entrypoint": "service/main.py",
+            "wheels": [],
+        },
+    }
+
+
 def test_catalog_is_deterministic_and_components_default_to_disabled():
     snapshot = discovery(
         plugin("zeta.plugin", [tool("z_tool")]),
@@ -83,6 +101,23 @@ def test_enabled_component_without_dependencies_is_ready():
 
     assert result.get(ref).status == "ready"
     assert result.get(ref).enabled is True
+
+
+def test_service_component_participates_in_dependency_readiness_without_becoming_an_integration():
+    engine = ComponentRef("search.plugin", "engine")
+    wrapper = ComponentRef("search.plugin", "wrapper")
+    result = resolve_components(
+        discovery(plugin("search.plugin", [
+            service("engine"),
+            integration("wrapper", [engine]),
+        ])),
+        enabled_components=[engine, wrapper],
+    )
+
+    assert result.get(engine).status == "ready"
+    assert result.get(engine).component.component_type == "service"
+    assert result.get(engine).component.integration_type is None
+    assert result.get(wrapper).status == "ready"
 
 
 def test_cross_plugin_dependency_requires_both_components_enabled():
