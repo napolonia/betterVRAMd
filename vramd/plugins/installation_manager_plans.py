@@ -468,6 +468,13 @@ def build_uninstall_preview_plan(
         if targets_package(edge) and edge["state"] != "committed"
     ]
 
+    if outstanding_edges:
+        warnings.append({
+            "code": "target_edges_not_committed",
+            "edge_ids": sorted(item["edge_id"] for item in outstanding_edges),
+            "message": "Staged or pending-removal edges are not released by this preview and remain unchanged.",
+        })
+
     active_provider_ids = {item["provider_installation_id"] for item in active if item["provider_installation_id"]}
     active_resource_ids = {item["resource_id"] for item in active if item["resource_id"]}
     provider_plans: list[dict[str, Any]] = []
@@ -497,14 +504,15 @@ def build_uninstall_preview_plan(
         active_use = provider_id in active_provider_ids
         if remaining:
             action = "retain_shared"
-            if supplier_is_target and ownership_status != "manager-owned":
+            if ownership_record is None or (supplier_is_target and ownership_status != "manager-owned"):
+                ownership_unknown = ownership_record is None or ownership_status == "unknown"
                 blocking_issues.append({
-                    "code": "supplier_ownership_unproven" if ownership_status == "unknown" else "provider_payload_package_owned",
+                    "code": "supplier_ownership_unproven" if ownership_unknown else "provider_payload_package_owned",
                     "provider_installation_id": provider_id,
                     "remaining_consumer_edge_ids": sorted(edge["edge_id"] for edge in remaining),
                     "message": (
-                        "Other consumers still require this provider, but its implementation ownership cannot be proven independent of the package being removed."
-                        if ownership_status == "unknown"
+                        "Other consumers still require this provider, but its supplying package and independent ownership cannot be proven from the supplied snapshot."
+                        if ownership_unknown
                         else "Other consumers still require a provider implementation owned by the package being removed."
                     ),
                 })
