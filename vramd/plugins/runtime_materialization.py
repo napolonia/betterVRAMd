@@ -176,8 +176,16 @@ def materialize_runtime_wheels(
                         continue
                     relative = _installed_path(wheel_relative, info.filename)
                     folded = relative.casefold()
-                    if folded in occupied:
-                        _fail("runtime_path_collision", "two wheel artifacts install to the same path", relative)
+                    prefixes = [
+                        "/".join(relative.split("/")[:index]).casefold()
+                        for index in range(1, len(relative.split("/")))
+                    ]
+                    if (
+                        folded in occupied
+                        or any(prefix in occupied for prefix in prefixes)
+                        or any(existing.startswith(folded + "/") for existing in occupied)
+                    ):
+                        _fail("runtime_path_collision", "wheel artifacts contain colliding file paths", relative)
                     occupied.add(folded)
         except RuntimeMaterializationError:
             raise
@@ -194,6 +202,7 @@ def materialize_runtime_wheels(
     _ensure_real_directory(runtime_root, create=True)
     _ensure_real_directory(dependencies, create=True)
 
+    written_paths: set[str] = set()
     for wheel_relative, payload in prepared:
         try:
             with zipfile.ZipFile(io.BytesIO(payload), "r") as archive:
@@ -209,7 +218,7 @@ def materialize_runtime_wheels(
                             f"could not read validated wheel member: {exc}",
                             member=f"{wheel_relative}!{info.filename}",
                         ) from exc
-                    _write_wheel_file(dependencies, relative, data, set())
+                    _write_wheel_file(dependencies, relative, data, written_paths)
         except RuntimeMaterializationError:
             raise
         except (OSError, zipfile.BadZipFile) as exc:
