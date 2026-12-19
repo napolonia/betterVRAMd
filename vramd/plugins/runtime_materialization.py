@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import os
 from pathlib import Path
 import stat
@@ -128,17 +129,13 @@ def materialize_runtime_wheels(
         return None
 
     package = Path(package_root)
-    runtime_root = package / _RUNTIME_DIRECTORY
-    dependencies = runtime_root / _DEPENDENCY_DIRECTORY
-    try:
-        _ensure_real_directory(runtime_root, create=True)
-        _ensure_real_directory(dependencies, create=True)
-    except RuntimeMaterializationError as exc:
-        raise RuntimeMaterializationError(exc.code, str(exc), member=exc.member) from exc
-
-    occupied: set[str] = set()
+    prepared: list[tuple[str, bytes]] = []
     aggregate_members = 0
     aggregate_bytes = 0
+    occupied: set[str] = set()
+
+    # Complete validation and destination-collision checks before creating any
+    # runtime directory. A bad later wheel therefore leaves no partial runtime.
     for wheel in wheels:
         wheel_relative = wheel["path"]
         wheel_file = package.joinpath(*wheel_relative.split("/"))
@@ -150,8 +147,14 @@ def materialize_runtime_wheels(
         except RuntimeMaterializationError:
             raise
         except OSError as exc:
-            raise RuntimeMaterializationError("runtime_wheel_read_failed", f"could not read staged wheel: {exc}", member=wheel_relative) from exc
+            raise RuntimeMaterializationError(
+                "runtime_wheel_read_failed",
+                f"could not read staged wheel: {exc}",
+                member=wheel_relative,
+            ) from exc
 
+        if hashlib.sha256(payload).hexdigest() != wheel["sha256"]:
+            _fail("runtime_wheel_hash_mismatch", "staged wheel hash differs from its manifest declaration", wheel_relative)
         try:
             validated = validate_wheel(payload, wheel_relative.rsplit("/", 1)[-1])
         except WheelValidationError as exc:
@@ -160,8 +163,6 @@ def materialize_runtime_wheels(
                 f"staged wheel failed validation ({exc.code}): {exc}",
                 member=wheel_relative,
             ) from exc
-        if hashlib.sha256(payload).hexdigest() != wheel["sha256"]:
-            _fail("runtime_wheel_hash_mismatch", "staged wheel hash differs from its manifest declaration", wheel_relative)
 
         aggregate_members += validated.members
         aggregate_bytes += validated.expanded_bytes
@@ -171,7 +172,33 @@ def materialize_runtime_wheels(
             _fail("runtime_wheel_expanded_too_large", "runtime wheels exceed the aggregate expanded-size limit", wheel_relative)
 
         try:
-            with zipfile.ZipFile(wheel_file, "r") as archive:
+            with zipfile.ZipFile(io.BytesIO(payload), "r") as archive:
+                for info in archive.infolist():
+                    if info.is_dir():
+                        continue
+                    relative = _installed_path(wheel_relative, info.filename)
+                    folded = relative.casefold()
+                    if folded in occupied:
+                        _fail("runtime_path_collision", "two wheel artifacts install to the same path", relative)
+                    occupied.add(folded)
+        except RuntimeMaterializationError:
+            raise
+        except (OSError, zipfile.BadZipFile) as exc:
+            raise RuntimeMaterializationError(
+                "runtime_wheel_read_failed",
+                f"could not inspect staged wheel: {exc}",
+                member=wheel_relative,
+            ) from exc
+        prepared.append((wheel_relative, payload))
+
+    runtime_root = package / _RUNTIME_DIRECTORY
+    dependencies = runtime_root / _DEPENDENCY_DIRECTORY
+    _ensure_real_directory(runtime_root, create=True)
+    _ensure_real_directory(dependencies, create=True)
+
+    for wheel_relative, payload in prepared:
+        try:
+            with zipfile.ZipFile(io.BytesIO(payload), "r") as archive:
                 for info in archive.infolist():
                     if info.is_dir():
                         continue
@@ -184,11 +211,15 @@ def materialize_runtime_wheels(
                             f"could not read validated wheel member: {exc}",
                             member=f"{wheel_relative}!{info.filename}",
                         ) from exc
-                    _write_wheel_file(dependencies, relative, data, occupied)
+                    _write_wheel_file(dependencies, relative, data, set())
         except RuntimeMaterializationError:
             raise
         except (OSError, zipfile.BadZipFile) as exc:
-            raise RuntimeMaterializationError("runtime_wheel_read_failed", f"could not open staged wheel: {exc}", member=wheel_relative) from exc
+            raise RuntimeMaterializationError(
+                "runtime_wheel_read_failed",
+                f"could not open staged wheel: {exc}",
+                member=wheel_relative,
+            ) from exc
 
     return dependencies
 
