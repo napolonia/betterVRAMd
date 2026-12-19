@@ -446,3 +446,196 @@ def test_action_input_schema_rejects_remote_references():
     }])])
     paths = errors(payload)
     assert "$.components[0].actions[0].input_schema.$ref" in paths
+
+
+def _manifest_v2_with_provider_metadata():
+    payload = manifest([tool(), integration(), service()])
+    payload["manifest_version"] = 2
+    payload["components"][0]["requires"] = [
+        {
+            "id": "search-connection",
+            "provider": "org.bettervramd.search.integration",
+            "version": ">=1.2.0 <2.0.0",
+            "kind": "integration",
+            "scopes": ["package"],
+            "selection": "reuse-compatible",
+        },
+        {
+            "id": "search-engine",
+            "provider": "org.bettervramd.search.service",
+            "version": ">=2.0.0 <3.0.0",
+            "kind": "service",
+            "scopes": ["service-instance"],
+            "selection": "user-selected",
+            "optional": True,
+        },
+        {
+            "id": "runtime",
+            "provider": "org.bettervramd.search.python-runtime",
+            "version": "=1.0.0",
+            "kind": "python-runtime",
+            "scopes": ["provider-isolated"],
+            "selection": "dedicated",
+        },
+    ]
+    payload["components"][1]["provides"] = [
+        {
+            "id": "org.bettervramd.search.integration",
+            "version": "1.2.0",
+            "kind": "integration",
+            "coexistence": "side-by-side",
+            "scope": "package",
+            "instances": {"cardinality": "multiple", "sharing": "shared"},
+            "provisioning": {"strategy": "package-payload"},
+        },
+        {
+            "id": "org.bettervramd.search.python-runtime",
+            "version": "1.0.0",
+            "kind": "python-runtime",
+            "coexistence": "side-by-side",
+            "scope": "provider-isolated",
+            "provisioning": {
+                "strategy": "python-wheel-set",
+                "lockfile": "locks/search-runtime.json",
+            },
+        },
+    ]
+    payload["components"][2]["provides"] = [
+        {
+            "id": "org.bettervramd.search.service",
+            "version": "2.1.0",
+            "kind": "service",
+            "coexistence": "side-by-side",
+            "scope": "service-instance",
+            "instances": {"cardinality": "multiple", "sharing": "shared"},
+            "provisioning": {"strategy": "managed-service"},
+        },
+    ]
+    return payload
+
+
+def test_manifest_v2_provider_and_requirement_contract_is_normalized():
+    result = parse_manifest(json.dumps(_manifest_v2_with_provider_metadata()))
+
+    assert result["manifest_version"] == 2
+    tool_component, integration_component, service_component = result["components"]
+    assert tool_component["requires"][0] == {
+        "id": "search-connection",
+        "provider": "org.bettervramd.search.integration",
+        "version": ">=1.2.0 <2.0.0",
+        "kind": "integration",
+        "scopes": ["package"],
+        "selection": "reuse-compatible",
+        "optional": False,
+    }
+    assert tool_component["requires"][1]["optional"] is True
+    assert integration_component["provides"][1]["provisioning"] == {
+        "strategy": "python-wheel-set",
+        "lockfile": "locks/search-runtime.json",
+    }
+    assert service_component["provides"][0]["instances"] == {
+        "cardinality": "multiple",
+        "sharing": "shared",
+    }
+
+
+def test_manifest_v1_keeps_legacy_normalized_shape_and_rejects_v2_fields():
+    result = validate_manifest(manifest([tool()]))
+    assert result["manifest_version"] == 1
+    assert "provides" not in result["components"][0]
+    assert "requires" not in result["components"][0]
+
+    payload = manifest([tool()])
+    payload["components"][0]["requires"] = []
+    assert "$.components[0].requires" in errors(payload)
+
+
+def test_manifest_v2_defaults_provider_arrays_to_empty():
+    payload = manifest([tool()])
+    payload["manifest_version"] = 2
+    component = validate_manifest(payload)["components"][0]
+    assert component["provides"] == []
+    assert component["requires"] == []
+
+
+@pytest.mark.parametrize("version_range", [
+    "1.2.3",
+    "^1.2.3",
+    "~1.2.3",
+    ">=1.2.3 || <2.0.0",
+    ">=1.2.3  <2.0.0",
+    ">=1.2.3 >=1.3.0",
+    ">=1.2",
+    ">=01.2.3",
+    "",
+])
+def test_manifest_v2_rejects_unsupported_version_range_grammar(version_range):
+    payload = _manifest_v2_with_provider_metadata()
+    payload["components"][0]["requires"][0]["version"] = version_range
+    assert "$.components[0].requires[0].version" in errors(payload)
+
+
+def test_manifest_v2_rejects_duplicate_provider_and_requirement_ids():
+    payload = _manifest_v2_with_provider_metadata()
+    payload["components"][2]["provides"][0]["id"] = payload["components"][1]["provides"][0]["id"]
+    paths = errors(payload)
+    assert "$.components[2].provides[0].id" in paths
+
+    payload = _manifest_v2_with_provider_metadata()
+    payload["components"][0]["requires"][1]["id"] = payload["components"][0]["requires"][0]["id"]
+    assert "$.components[0].requires[1].id" in errors(payload)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("kind", "native-binary"),
+    ("coexistence", "replace"),
+    ("scope", "application"),
+    ("instances", {"cardinality": "many", "sharing": "shared"}),
+    ("provisioning", {"strategy": "run-script"}),
+    ("provisioning", {"strategy": "python-wheel-set", "lockfile": "../escape.json"}),
+    ("unexpected", True),
+])
+def test_manifest_v2_rejects_invalid_provider_declarations(field, value):
+    payload = _manifest_v2_with_provider_metadata()
+    provider = payload["components"][1]["provides"][0]
+    if field == "unexpected":
+        provider[field] = value
+    else:
+        provider[field] = value
+    assert any(path.startswith("$.components[1].provides[0]") for path in errors(payload))
+
+
+@pytest.mark.parametrize("field,value", [
+    ("provider", "not-a-namespaced-id"),
+    ("kind", "binary"),
+    ("scopes", ["application"]),
+    ("selection", "automatic"),
+    ("optional", "yes"),
+    ("unknown", True),
+])
+def test_manifest_v2_rejects_invalid_requirement_declarations(field, value):
+    payload = _manifest_v2_with_provider_metadata()
+    payload["components"][0]["requires"][0][field] = value
+    assert any(path.startswith("$.components[0].requires[0]") for path in errors(payload))
+
+
+def test_manifest_v2_rejects_provider_kind_component_and_scope_mismatches():
+    payload = _manifest_v2_with_provider_metadata()
+    payload["components"][1]["provides"][0]["kind"] = "service"
+    paths = errors(payload)
+    assert "$.components[1].provides[0].kind" in paths
+    assert "$.components[1].provides[0].scope" in paths
+
+
+def test_manifest_v2_malformed_non_string_enum_values_fail_as_validation_errors():
+    payload = _manifest_v2_with_provider_metadata()
+    provider = payload["components"][1]["provides"][0]
+    provider["kind"] = []
+    provider["scope"] = {}
+    provider["coexistence"] = []
+    provider["instances"]["cardinality"] = []
+    requirement = payload["components"][0]["requires"][0]
+    requirement["kind"] = {}
+    requirement["scopes"] = [[]]
+    requirement["selection"] = {}
+    assert errors(payload)
