@@ -146,6 +146,19 @@ def test_proposed_provider_creates_deterministic_provisioning_intent_and_source_
     )["plan_digest"] == plan["plan_digest"]
 
 
+def test_multiple_requirements_reuse_one_proposed_provider_installation():
+    proposed = provider_definition(status="proposed")
+    second_requirement = requirement(id="database_secondary")
+    plan = build(
+        requirements=[requirement(), second_requirement],
+        provider_definitions=[proposed],
+        state_snapshot=snapshot(providers=[]),
+    )
+    assert len(plan["proposed_provider_installations"]) == 1
+    assert len(plan["proposed_consumer_edges"]) == 2
+    assert len({edge["provider_installation_id"] for edge in plan["proposed_consumer_edges"]}) == 1
+
+
 def test_python_runtime_proposal_includes_provider_isolated_environment_resource():
     proposed = provider_definition(
         status="proposed",
