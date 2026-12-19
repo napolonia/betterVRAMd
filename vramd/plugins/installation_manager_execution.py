@@ -473,7 +473,6 @@ def publish_package_install_operation(
         operation_id,
         step_id=publish_step,
         action="publish_package_directory",
-        resource_ids=[staged_package.plugin_id],
         compensation={
             "action": "remove_operation_owned_published_package_directory",
             "location": target.name,
