@@ -267,6 +267,16 @@ def _canonical_name(value: str) -> str:
     return re.sub(r"[-_.]+", "-", value).lower()
 
 
+def _validate_temporary_root(root: str | os.PathLike[str]) -> Path:
+    path = Path(root)
+    if path.is_symlink() or not path.is_dir():
+        raise PythonArtifactDownloadError(
+            "unsafe_temporary_root",
+            "temporary root must be an existing real directory, not a symbolic link",
+        )
+    return path
+
+
 def _download_to_private_temp(
     artifact: PythonWheelArtifact,
     url: str,
@@ -275,12 +285,7 @@ def _download_to_private_temp(
     temporary_root: str | os.PathLike[str],
     opener,
 ) -> DownloadedPythonWheel:
-    root = Path(temporary_root)
-    if root.is_symlink() or not root.is_dir():
-        raise PythonArtifactDownloadError(
-            "unsafe_temporary_root",
-            "temporary root must be an existing real directory, not a symbolic link",
-        )
+    root = _validate_temporary_root(temporary_root)
     private_dir = Path(tempfile.mkdtemp(prefix="bvr-python-wheel-", dir=root))
     try:
         if os.name == "posix":
@@ -385,6 +390,8 @@ def acquire_python_wheel(
             "invalid_lock_entry",
             "artifact fields are not in normalized lock-file form",
         )
+    # Reject an unsafe destination before making even the metadata request.
+    _validate_temporary_root(temporary_root)
     if opener is None:
         metadata_opener = build_opener(_AllowedRedirectHandler(frozenset({"pypi.org"})))
         artifact_opener = build_opener(_AllowedRedirectHandler(frozenset({_FILES_HOST})))
