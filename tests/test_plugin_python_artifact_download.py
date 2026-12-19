@@ -353,3 +353,41 @@ def test_interrupted_wheel_stream_is_reported_and_cleaned_up(tmp_path: Path):
         acquire_python_wheel(artifact, temporary_root=tmp_path, opener=opener)
     assert error.value.code == "network_error"
     assert list(tmp_path.iterdir()) == []
+
+
+
+def test_rejects_pypi_requires_python_that_differs_from_lock(tmp_path: Path):
+    artifact = artifact_for()
+    body = json.dumps({
+        "info": {"name": artifact.name, "version": artifact.version},
+        "urls": [{
+            "filename": artifact.filename,
+            "packagetype": "bdist_wheel",
+            "requires_python": ">=3.13",
+            "digests": {"sha256": artifact.sha256},
+            "url": FILES_URL,
+        }],
+    }).encode()
+    opener = FakeOpener(FakeResponse(body, "https://pypi.org/metadata"))
+    with pytest.raises(PythonArtifactDownloadError) as error:
+        acquire_python_wheel(artifact, temporary_root=tmp_path, opener=opener)
+    assert error.value.code == "requires_python_mismatch"
+    assert len(opener.requests) == 1
+
+
+def test_rejects_download_content_length_different_from_pypi_size(tmp_path: Path):
+    artifact = artifact_for()
+    metadata_response = FakeResponse(
+        metadata(artifact, size=len(WHEEL_BYTES)),
+        "https://pypi.org/metadata",
+    )
+    wheel_response = FakeResponse(
+        WHEEL_BYTES,
+        FILES_URL,
+        headers={"Content-Length": str(len(WHEEL_BYTES) + 1)},
+    )
+    opener = FakeOpener(metadata_response, wheel_response)
+    with pytest.raises(PythonArtifactDownloadError) as error:
+        acquire_python_wheel(artifact, temporary_root=tmp_path, opener=opener)
+    assert error.value.code == "artifact_size_mismatch"
+    assert list(tmp_path.iterdir()) == []
