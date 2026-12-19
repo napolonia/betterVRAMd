@@ -383,6 +383,7 @@ __all__ = [
     "version_satisfies",
     "InstallationPlanError",
     "build_install_preview_plan",
+    "build_package_install_preview_plan",
     "build_uninstall_preview_plan",
     "canonical_json_digest",
     "default_plugin_root",
