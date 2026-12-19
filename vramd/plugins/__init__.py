@@ -148,6 +148,7 @@ from .installation_manager_state import (
     InstallationManagerStateError,
     InstallationManagerStateStore,
     default_installation_manager_state_path,
+    manager_graph_snapshot_digest,
 )
 from .installation_manager_resolver import (
     ProviderResolutionError,
@@ -378,6 +379,7 @@ __all__ = [
     "InstallationManagerStateError",
     "InstallationManagerStateStore",
     "default_installation_manager_state_path",
+    "manager_graph_snapshot_digest",
     "ProviderResolutionError",
     "compare_versions",
     "resolve_provider_requirements",
