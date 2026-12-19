@@ -396,7 +396,7 @@ class PublishedPackageInstallation:
 
 @dataclass(frozen=True, slots=True)
 class PublishedPackagePayloadProviderInstallation:
-    """A provider component verified inside the operation's published package."""
+    """A package-owned Integration or Service provider verified after publication."""
 
     provider_installation_id: str
     provider_id: str
@@ -1409,19 +1409,28 @@ def verify_package_payload_provider_installation_operation(
     proposal = matches[0]
     provisioning = proposal.get("provisioning")
     supplier = proposal.get("supplier")
+    expected_strategy = {
+        "integration": "package-payload",
+        "service": "managed-service",
+    }.get(proposal.get("kind"))
+    expected_location = (
+        f"packages/{published_package.plugin_id}"
+        if proposal.get("kind") == "integration"
+        else f"services/{provider_installation_id}"
+    )
     if (
-        proposal.get("kind") != "integration"
+        expected_strategy is None
         or not isinstance(provisioning, dict)
-        or provisioning.get("strategy") != "package-payload"
+        or provisioning.get("strategy") != expected_strategy
         or not isinstance(supplier, dict)
         or supplier.get("plugin_id") != published_package.plugin_id
         or not isinstance(supplier.get("component_id"), str)
         or not supplier["component_id"]
         or proposal.get("provider_id") is None
         or proposal.get("provider_version") is None
-        or proposal.get("location_id") != f"packages/{published_package.plugin_id}"
+        or proposal.get("location_id") != expected_location
     ):
-        raise InstallationExecutionError("unsupported_provider_strategy", "Only package-payload Integration providers supplied by this package can be verified here.")
+        raise InstallationExecutionError("unsupported_provider_strategy", "Only package-owned Integration and managed Service providers supplied by this package can be verified here.")
 
     target = published_package.result.install_dir
     try:
@@ -1601,9 +1610,12 @@ def commit_package_install_graph_operation(
                 raise InstallationExecutionError("provider_resource_mismatch", "Each Python runtime provider must have exactly one planned environment resource.")
             provider_resource_ids[installation_id] = matching_resources[0]["resource_id"]
 
-        elif proposal.get("kind") == "integration" and provisioning.get("strategy") == "package-payload":
+        elif (
+            (proposal.get("kind") == "integration" and provisioning.get("strategy") == "package-payload")
+            or (proposal.get("kind") == "service" and provisioning.get("strategy") == "managed-service")
+        ):
             if not isinstance(published, PublishedPackagePayloadProviderInstallation):
-                raise InstallationExecutionError("provider_publication_mismatch", "Package-payload Integration proposal requires a verified package provider handle.")
+                raise InstallationExecutionError("provider_publication_mismatch", "Package-owned Integration or managed Service proposal requires a verified package provider handle.")
             supplier = proposal.get("supplier")
             if (
                 not isinstance(supplier, dict)
@@ -1629,11 +1641,17 @@ def commit_package_install_graph_operation(
                 or verification_step["result"].get("component_id") != published.component_id
             ):
                 raise InstallationExecutionError("provider_publication_identity_mismatch", "Package-payload provider does not match its completed verification journal record.")
-            if any(
-                isinstance(item, dict) and item.get("provider_installation_id") == installation_id
-                for item in resource_proposals
-            ):
-                raise InstallationExecutionError("provider_resource_mismatch", "Package-payload Integration providers do not create a separate managed resource.")
+            matching_resources = [
+                item for item in resource_proposals
+                if isinstance(item, dict) and item.get("provider_installation_id") == installation_id
+            ]
+            if proposal.get("kind") == "integration":
+                if matching_resources:
+                    raise InstallationExecutionError("provider_resource_mismatch", "Package-payload Integration providers do not create a separate managed resource.")
+            else:
+                if len(matching_resources) != 1 or matching_resources[0].get("kind") != "service-instance":
+                    raise InstallationExecutionError("provider_resource_mismatch", "Managed Service providers require exactly one planned Service instance resource.")
+                provider_resource_ids[installation_id] = matching_resources[0]["resource_id"]
 
         else:
             raise InstallationExecutionError("unsupported_provider_strategy", "The package executor supports Python wheel-set runtimes and package-payload Integration providers.")
@@ -1696,9 +1714,9 @@ def commit_package_install_graph_operation(
             "kind": resource["kind"],
             "provider_installation_id": provider_id,
             "location_id": resource["location_id"],
-            "data_location_id": None,
-            "config_location_id": None,
-            "retention_policy": "remove_with_provider",
+            "data_location_id": resource.get("data_location_id"),
+            "config_location_id": resource.get("config_location_id"),
+            "retention_policy": resource.get("retention_policy", "remove_with_provider"),
             "cleanup_state": "none",
             "created_at": now,
             "updated_at": now,
@@ -1751,10 +1769,11 @@ def execute_package_install_operation(
 ) -> dict[str, Any]:
     """Execute a complete package install using journaled transaction steps.
 
-    New provider provisioning supports Python runtime providers using the
-    verified python-wheel-set strategy and Integration providers already
-    carried by the validated package payload. The graph commit is the
-    irreversible transaction boundary; registry publication follows it.
+    New provider provisioning supports Python runtime wheel sets plus
+    package-owned Integration and managed Service components. Service instance
+    resources are recorded with the provider graph; process activation remains
+    a separate lifecycle operation. The graph commit is the irreversible
+    transaction boundary; registry publication follows it.
     """
     if not isinstance(store, InstallationManagerStateStore):
         raise InstallationExecutionError("invalid_state_store", "An InstallationManagerStateStore is required.")
@@ -1781,10 +1800,16 @@ def execute_package_install_operation(
             and isinstance(provisioning, dict)
             and provisioning.get("strategy") == "package-payload"
         )
-        if not (supported_python or supported_package_payload):
+        supported_managed_service = (
+            isinstance(proposal, dict)
+            and proposal.get("kind") == "service"
+            and isinstance(provisioning, dict)
+            and provisioning.get("strategy") == "managed-service"
+        )
+        if not (supported_python or supported_package_payload or supported_managed_service):
             raise InstallationExecutionError(
                 "unsupported_provider_strategy",
-                "The package executor supports Python wheel-set runtimes and package-payload Integration providers.",
+                "The package executor supports Python wheel-set, package-payload Integration, and managed Service providers.",
             )
 
     staged_package: StagedPackageInstallation | None = None
@@ -1816,7 +1841,7 @@ def execute_package_install_operation(
             for staged_provider in staged_providers
         ]
         for proposal in proposals:
-            if proposal["kind"] == "integration":
+            if proposal["kind"] in {"integration", "service"}:
                 published_providers.append(
                     verify_package_payload_provider_installation_operation(
                         store, plan, published_package, proposal["installation_id"]
