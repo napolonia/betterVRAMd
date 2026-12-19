@@ -7909,6 +7909,26 @@ class BetterVRAMdAPI:
                                             if item["operation_id"] == removal_operation_id
                                         )
                                         if operation["phase"] == "committed":
+                                            if removal_state is not None:
+                                                service_consumers = {
+                                                    edge["consumer"]["component_id"]
+                                                    for edge in removal_state["consumers"]
+                                                    if edge["consumer"]["plugin_id"] == plugin_id
+                                                    and any(
+                                                        provider["installation_id"] == edge["provider_installation_id"]
+                                                        and provider["kind"] == "service"
+                                                        for provider in removal_state["providers"]
+                                                    )
+                                                }
+                                                for component_id in sorted(service_consumers):
+                                                    try:
+                                                        owner.stop_integration_service_dependencies(
+                                                            plugin_id, component_id
+                                                        )
+                                                    except Exception:
+                                                        logger.exception(
+                                                            "Managed Service release failed during package removal recovery"
+                                                        )
                                             owner.installation_manager_state_store.transition_operation(
                                                 removal_operation_id,
                                                 "cleanup_pending",
