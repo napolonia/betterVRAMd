@@ -1,6 +1,6 @@
 # Installation Manager Implementation Slice 07: Package and Provider Transaction Orchestration (Temporary)
 
-**Status:** Active, Checkpoints A, B, B.1, and C implemented and user-validated; Checkpoint D journaled execution is in progress.
+**Status:** Active, Checkpoints A, B, B.1, and C implemented and user-validated; Checkpoint D journaled execution is in progress (D.2m implementation pending focused validation).
 **Branch:** vmm-sleep-wake
 **Previous slice:** Slice 06, Provider-Specific Integration Launch Wiring (accepted 2026-12-19).
 **Primary objective:** Make a validated `.bvrplugin` install an application-owned transaction that stages package content and all required shared providers, then commits the package/provider graph with recoverable compensation.
@@ -584,4 +584,29 @@ second pass does not repeat completed work.
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_plans.py tests/test_plugin_python_provider_environment.py tests/test_plugin_python_provider_wheel_installation.py tests/test_plugin_installation.py
 ```
 
-D.2l implementation is ready for focused validation.
+D.2l implementation is validated (134 passed in 2.06s, user-run).
+
+
+### Checkpoint D.2m implementation status
+
+Extended the existing operation journal so compensation itself can be durably
+recorded after an operation enters the `compensating` phase.
+
+- `record_operation_step_intent()` now accepts new compensation-step intents
+  while the operation is pre-commit and in `compensating`.
+- `record_operation_step_result()` now persists the outcome of those
+  compensation steps in the same phase.
+- The commit-marker guard remains strict: compensation-phase journal writes are
+  allowed only while `commit_marker` is false. Committed follow-up phases retain
+  their existing behavior.
+- Added a reopened-store regression test that records a completed forward step,
+  transitions to `compensating`, records a compensation intent and result, and
+  verifies both survive reopening the state store.
+- This is the journal seam only. It does not yet execute filesystem/provider
+  compensation or claim restart recovery is complete.
+
+**Focused validation pending (user-run).**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_execution.py
+```
