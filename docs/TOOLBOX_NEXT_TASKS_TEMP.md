@@ -7,10 +7,9 @@
 ## 1. First-milestone capabilities
 
 ### 1.1 Integration connections and lifecycle
-- As part of the first Integration vertical slice, establish the general `.bvrplugin` runtime/dependency provisioning contract using the single Python interpreter managed by betterVRAMd. Packages carry pinned wheel artifacts; Toolbox materializes them offline into a private package-local dependency directory. The Integration process must not import from the app `.venv`, user site-packages, arbitrary `PYTHONPATH`, or other packages. No second interpreter, package hooks/code, or network resolution.
-- Ensure package update stages and validates both payload and prepared runtime before switching, preserves configuration/credentials and explicitly persistent component data, and retains the prior working installation if provisioning fails. Uninstall removes managed runtime/dependencies while respecting the existing user choice for associated data.
-- Implement the offline wheel materializer with validated wheel identity, SHA-256 integrity, platform/ABI compatibility, and independent expanded-size/member-count bounds. The first target is the existing WSL/Linux x86_64 CPython 3.14 interpreter. Initial sizing shows the current 64 MiB outer-package limit accommodates the SearXNG 0.1.2 wheel set (about 11.3 MB); retain the limit unless broader supported package profiles provide evidence for a change.
-- Treat runtime provisioning as a general Toolbox package capability, not a SearXNG-specific exception.
+- Complete the active Integration vertical slice using the existing package, runtime, MCP, and Managed Service foundations. Preserve the current validated package-carried wheel materializer as an interim implementation until the Installation Manager design is accepted and a migration is planned. Do not expand package limits or add more third-party payloads to work around packaging constraints.
+- Ensure package update stages and validates both payload and prepared runtime before switching, preserves configuration/credentials and explicitly persistent component data, and retains the prior working installation if provisioning fails. Uninstall removes managed runtime/dependencies while respecting the existing user choice for associated data. These are current package-level guarantees, not yet a cross-package shared-provider transaction.
+- Preserve the existing isolation boundary: Integration processes must not import from the app `.venv`, user site-packages, arbitrary `PYTHONPATH`, or other packages. No package hooks or arbitrary package-authored installation code.
 - Implement built-in, direct HTTP/API, and MCP-backed Integration adapters.
 - Implement actual connection lifecycle and map Integration capabilities into the common Tool/action model.
 - Implement native MCP server connection infrastructure and connection management. MCP is an application capability; plugins are not required to expose MCP servers.
@@ -44,6 +43,16 @@
 - Implement and accept the application-owned Sleep → resource grant → Tool execution → resource release → Wake coordinator.
 - Cover failure, cancellation, and same-turn continuation.
 - Plugins must not control model residency directly. VRAM-intensive Tools remain unsupported until this coordinator exists and is accepted.
+
+
+## 4. Installation Manager and shared dependency design
+
+- Review and explicitly accept or revise `docs/TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md` before implementation. The design is currently unaccepted and does not authorize code or manifest changes.
+- If accepted, reconcile the permanent Toolbox Architecture and this backlog with the agreed provider/consumer model, upstream source declarations, exact artifact pins, SHA-256 verification, verified cache, manager-owned state store, and journal recovery protocol.
+- Create small, sequential implementation slices only after acceptance. Keep the active Integration subprocess work in Slice 02 separate; reconcile its older package-carried runtime assumptions in a deliberate follow-up rather than silently changing its scope.
+- Migrate Web Search/SearXNG from package-carried third-party payloads to the accepted Installation Manager provisioning contract only in a dedicated migration slice. Preserve authored Tool, Integration, and Service code.
+- Until that migration is implemented and accepted, the existing wheel materializer remains current code. Do not remove it or claim upstream download/provisioning is implemented.
+
 
 ## 2. Platform enforcement and validation
 
