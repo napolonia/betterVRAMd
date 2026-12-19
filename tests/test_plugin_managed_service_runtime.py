@@ -112,3 +112,30 @@ def test_repeated_plugin_start_reconciles_changed_service_references():
 
     assert hosts["prv_service_one"].stops == 1
     assert hosts["prv_service_two"].starts == 1
+
+
+def test_active_service_lease_defers_stop_until_operation_releases_it():
+    hosts = {}
+
+    def factory(record):
+        return hosts.setdefault(record["installation_id"], FakeHost())
+
+    runtime = ManagedServiceRuntime(host_factory=factory)
+    runtime.start_for_plugin("first.plugin", [provider()])
+    host = hosts["prv_service_one"]
+
+    with runtime.lease("first.plugin", "prv_service_one") as endpoint:
+        assert endpoint == runtime.endpoint("prv_service_one")
+        runtime.stop_for_plugin("first.plugin")
+        assert host.stops == 0
+        assert runtime.endpoint("prv_service_one") == endpoint
+
+    assert host.stops == 1
+    assert runtime.endpoint("prv_service_one") is None
+
+
+def test_service_lease_requires_a_provider_reference_from_that_plugin():
+    runtime = ManagedServiceRuntime(host_factory=lambda record: FakeHost())
+    with pytest.raises(ManagedServiceRuntimeError, match="no committed runtime reference"):
+        with runtime.lease("first.plugin", "prv_service_one"):
+            pass
