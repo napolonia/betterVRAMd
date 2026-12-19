@@ -223,3 +223,37 @@ behavior. A collision is rejected without touching the pre-existing directory.
 This increment establishes the package-installer hook and its focused tests; it does
 not yet wire the Installation Manager coordinator or recovery path. That integration
 is the next D.2 increment.
+
+### Checkpoint D.2c implementation status
+
+The first Installation Manager execution seam now connects the persisted immutable
+install plan to the existing package staging handle.
+
+- The executor requires the exact plan to have already been persisted with
+  `create_operation_from_plan()`. It verifies the journal snapshot/digest and
+  deterministic operation identity rather than creating a second operation.
+- Before entering `applying`, it compares the current manager graph digest with
+  the plan's captured graph digest, verifies the package source against its
+  SHA-256 pin, and checks that the canonical package target is absent.
+- It persists separate intents for creation of the package staging directory
+  and materialization of the package payload.
+- It calls the existing `prepare_package_install()` API with the deterministic
+  operation-owned staging name. The D.2b callback persists the relative staging
+  location and exact directory identity before package members/runtime wheels
+  are materialized.
+- After materialization, the executor records the package identity and confirms
+  the returned handle remains unpublished. The caller retains responsibility
+  for the handle and package transaction lock.
+- If materialization fails, unresolved step intents are resolved as failed and
+  the pre-commit operation is marked failed. If journal persistence itself
+  fails, the applying record is left for recovery rather than guessed complete.
+- The executor does not provision providers, publish the package directory,
+  mutate PluginRegistry, commit manager graph records, or implement restart
+  recovery. Those remain later Checkpoint D/E work.
+
+**Focused validation command (pending user run):**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_plans.py
+```
+
