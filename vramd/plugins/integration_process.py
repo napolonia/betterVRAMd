@@ -64,11 +64,17 @@ class IntegrationProcess:
         _validate_timeout(timeout)
         if self.poll() is not None:
             return self.wait()
-        self.process.terminate()
+        try:
+            self.process.terminate()
+        except ProcessLookupError:
+            return self.wait()
         try:
             return self.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
-            self.process.kill()
+            try:
+                self.process.kill()
+            except ProcessLookupError:
+                pass
             return self.wait(timeout=timeout)
 
     def close(self) -> None:
@@ -134,6 +140,7 @@ def spawn_bubblewrap_integration(
 
     diagnostics = tempfile.TemporaryFile(mode="w+b")
     process = None
+    guard = None
     try:
         process, guard = spawn_with_parent_guard(
             popen_factory,
@@ -166,6 +173,8 @@ def spawn_bubblewrap_integration(
             for stream in (getattr(process, "stdin", None), getattr(process, "stdout", None)):
                 if stream is not None and not stream.closed:
                     stream.close()
+        if guard is not None:
+            guard.join()
         diagnostics.close()
         if isinstance(exc, IntegrationProcessError):
             raise
