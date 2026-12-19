@@ -157,6 +157,14 @@ from .installation_manager_plans import (
     build_uninstall_preview_plan,
     canonical_json_digest,
 )
+from .python_lockfile import (
+    MAX_PYTHON_LOCKFILE_BYTES,
+    PYPI_INDEX_URL,
+    PythonLockfileError,
+    PythonWheelArtifact,
+    ValidatedPythonLockfile,
+    validate_python_lockfile,
+)
 from .package import PackageFile, PackageInspectionError, PackageInspectionResult, inspect_package
 from .package_builder import PackageBuildError, PackageBuildResult, build_package
 from .uninstallation import PluginUninstallError, PluginUninstallResult, uninstall_plugin
