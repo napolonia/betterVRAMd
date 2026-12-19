@@ -64,13 +64,15 @@ def _fixture(tmp_path: Path, *, network_access: bool = True):
     return application, runtime, data, spec, policy, launcher
 
 
-def test_integration_launch_spec_requires_absolute_trusted_paths():
+def test_integration_launch_spec_requires_absolute_trusted_paths(tmp_path):
+    package = tmp_path / "package"
+    dependencies = package / ".bvrplugin-runtime" / "dependencies"
     with pytest.raises(IntegrationLaunchError, match="absolute"):
-        IntegrationLaunchSpec("python", ("/opt/tool/server",), "/opt")
+        IntegrationLaunchSpec("python", ("/opt/tool/server",), "/opt", str(package), str(dependencies))
     with pytest.raises(IntegrationLaunchError, match="absolute"):
-        IntegrationLaunchSpec("/opt/python", ("server",), "/opt")
+        IntegrationLaunchSpec("/opt/python", ("server",), "/opt", str(package), str(dependencies))
     with pytest.raises(IntegrationLaunchError, match="NUL-free"):
-        IntegrationLaunchSpec("/opt/python", ("/opt/server", "bad" + chr(0)), "/opt")
+        IntegrationLaunchSpec("/opt/python", ("/opt/server", "bad" + chr(0)), "/opt", str(package), str(dependencies))
 
 
 def test_integration_bubblewrap_command_uses_shared_sandbox_base(tmp_path):
@@ -147,7 +149,7 @@ def test_integration_launcher_rejects_runtime_or_script_outside_approved_mounts(
         package_root=spec.package_root,
         dependency_root=spec.dependency_root,
     )
-    with pytest.raises(LinuxIntegrationLaunchError, match="inside an approved runtime"):
+    with pytest.raises(LinuxIntegrationLaunchError, match="inside its installed package"):
         launcher.build_command(bad_spec, policy)
 
 
