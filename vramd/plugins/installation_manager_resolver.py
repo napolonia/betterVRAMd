@@ -251,7 +251,7 @@ def resolve_provider_requirements(
         ]
         contracts_by_version: dict[str, set[tuple[Any, ...]]] = {}
         suppliers_by_version: dict[str, set[tuple[str, str]]] = {}
-        for item in definitions:
+        for item in version_definitions:
             provider = item["provider"]
             contract = (
                 provider["kind"], provider["scope"], provider["coexistence"],
