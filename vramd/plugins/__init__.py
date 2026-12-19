@@ -148,6 +148,7 @@ from .registry import (
 )
 from .installation_manager_execution import (
     InstallationExecutionError,
+    load_package_python_provider_lockfile,
     stage_package_install_operation,
 )
 from .installation_manager_state import (
@@ -385,6 +386,7 @@ __all__ = [
     "PluginRegistryError",
     "default_plugin_registry_path",
     "InstallationExecutionError",
+    "load_package_python_provider_lockfile",
     "stage_package_install_operation",
     "InstallationManagerStateError",
     "InstallationManagerStateStore",
