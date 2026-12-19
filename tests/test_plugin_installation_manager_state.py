@@ -357,11 +357,12 @@ def test_operation_must_begin_planned_and_journal_transitions_are_enforced(tmp_p
 def test_commit_publishes_provider_graph_and_journal_marker_in_one_state_write(tmp_path: Path):
     store = InstallationManagerStateStore(tmp_path / "state.json")
     store.create_operation(operation())
+    expected_graph_digest = manager_graph_snapshot_digest(store.read_state())
     store.transition_operation("op_001", "applying")
 
     committed = store.commit_operation(
         "op_001",
-        expected_graph_digest=manager_graph_snapshot_digest(store.read_state()),
+        expected_graph_digest=expected_graph_digest,
         providers=[provider()],
         resources=[resource()],
         consumers=[consumer()],
