@@ -429,6 +429,8 @@ class FakePythonProviderEnvironmentManager(PythonProviderEnvironmentManager):
     ):
         staging_root = self.root / ".staging"
         staging_root.mkdir(parents=True, exist_ok=True)
+        target_parent = self.environment_path_for(location_id).parent
+        target_parent.mkdir(parents=True, exist_ok=True)
         stage = staging_root / f"{operation_id}--{provider_installation_id}"
         stage.mkdir()
         (stage / "bin").mkdir()
