@@ -251,7 +251,7 @@ def _validate_provider_metadata(
             issues.append(ManifestIssue(f"{p}.kind", "must be 'integration', 'service', 'python-runtime', or 'application-capability'"))
         scopes = req.get("scopes")
         norm_scopes: list[str] = []
-        if not isinstance(scopes, list) or not scopes or len(scopes) > len(_PROVIDER_SCOPES):
+        if not isinstance(scopes, list) or not scopes or len(scopes) > len(_REQUIREMENT_SCOPES):
             issues.append(ManifestIssue(f"{p}.scopes", "must be a non-empty array of supported provider scopes"))
             scopes = []
         for scope_index, item_scope in enumerate(scopes):
@@ -267,6 +267,8 @@ def _validate_provider_metadata(
         selection = req.get("selection")
         if not _is_choice(selection, _SELECTION_POLICIES):
             issues.append(ManifestIssue(f"{p}.selection", "must be 'reuse-compatible', 'dedicated', or 'user-selected'"))
+        if kind == "application-capability" and selection != "reuse-compatible":
+            issues.append(ManifestIssue(f"{p}.selection", "application capabilities must use 'reuse-compatible' selection"))
         optional = req.get("optional", False)
         if type(optional) is not bool:
             issues.append(ManifestIssue(f"{p}.optional", "must be a boolean when present"))
