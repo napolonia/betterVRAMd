@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+import base64
+import csv
+import hashlib
+import io
 from pathlib import Path
 from types import SimpleNamespace
 import json
 import sys
+import zipfile
 
 import pytest
 
@@ -18,6 +23,10 @@ from vramd.plugins.linux_integration_launcher import (
     LinuxIntegrationLaunchError,
 )
 from vramd.plugins.linux_sandbox import LinuxSandboxCapabilities, probe_linux_sandbox
+from vramd.plugins.python_artifact_cache import CachedPythonWheel
+from vramd.plugins.python_lockfile import validate_python_lockfile
+from vramd.plugins.python_provider_environment import PythonProviderEnvironmentManager
+from vramd.plugins.python_provider_wheel_installation import install_provider_wheel_set
 from vramd.plugins.sandbox_policy import (
     FilesystemAccess,
     FilesystemGrant,
@@ -386,3 +395,195 @@ def test_integration_launcher_real_bubblewrap_smoke(tmp_path):
         if child.poll() is None:
             child.terminate()
         child.close()
+
+
+
+def _provider_smoke_wheel() -> bytes:
+    distribution = "provider_probe"
+    version = "1.0.0"
+    dist_info = f"{distribution}-{version}.dist-info"
+    payloads = {
+        "provider_probe/__init__.py": b"VALUE = 'published-provider-wheel'\\n",
+        f"{dist_info}/METADATA": (
+            "Metadata-Version: 2.1\\nName: provider-probe\\nVersion: 1.0.0\\n\\n"
+        ).encode(),
+        f"{dist_info}/WHEEL": (
+            "Wheel-Version: 1.0\\nGenerator: smoke-test\\n"
+            "Root-Is-Purelib: true\\nTag: py3-none-any\\n\\n"
+        ).encode(),
+    }
+    record = io.StringIO(newline="")
+    writer = csv.writer(record, lineterminator="\\n")
+    for name, payload in sorted(payloads.items()):
+        digest = base64.urlsafe_b64encode(hashlib.sha256(payload).digest()).decode().rstrip("=")
+        writer.writerow((name, f"sha256={digest}", str(len(payload))))
+    writer.writerow((f"{dist_info}/RECORD", "", ""))
+    payloads[f"{dist_info}/RECORD"] = record.getvalue().encode()
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name, payload in payloads.items():
+            archive.writestr(name, payload)
+    return output.getvalue()
+
+
+class _ProviderSmokeWheelCache:
+    def __init__(self, root: Path, payload: bytes) -> None:
+        self.root = root
+        self.payload = payload
+
+    def get_or_acquire(self, artifact):
+        path = self.root / artifact.filename
+        path.write_bytes(self.payload)
+        return CachedPythonWheel(artifact, path, len(self.payload), artifact.sha256)
+
+
+@pytest.mark.skipif(
+    sys.platform != "linux"
+    or sys.implementation.name != "cpython"
+    or sys.version_info[:2] != (3, 14),
+    reason="provider-backed Bubblewrap smoke requires Linux CPython 3.14",
+)
+def test_provider_backed_integration_real_bubblewrap_smoke(tmp_path: Path):
+    capabilities = probe_linux_sandbox()
+    if not capabilities.ready_for_backend:
+        pytest.skip("Existing Linux sandbox prerequisite probe is not ready.")
+
+    wheel = _provider_smoke_wheel()
+    filename = "provider_probe-1.0.0-py3-none-any.whl"
+    lockfile = validate_python_lockfile({
+        "lock_version": 1,
+        "source": "https://pypi.org",
+        "artifacts": [{
+            "kind": "python-wheel",
+            "name": "provider_probe",
+            "version": "1.0.0",
+            "filename": filename,
+            "sha256": hashlib.sha256(wheel).hexdigest(),
+            "requires_python": None,
+            "tags": ["py3-none-any"],
+        }],
+    })
+
+    manager = PythonProviderEnvironmentManager(
+        tmp_path / "provider-environments",
+        interpreter=sys.executable,
+    )
+    staged = manager.stage(
+        provider_installation_id="provider_smoke_001",
+        operation_id="operation_smoke_001",
+        location_id="smoke/provider",
+        lockfile=lockfile,
+    )
+    published = None
+    try:
+        cache_root = tmp_path / "wheel-cache"
+        cache_root.mkdir()
+        install_provider_wheel_set(
+            staged,
+            _ProviderSmokeWheelCache(cache_root, wheel),
+        )
+        published = manager.publish(staged, provider_version="1.0.0")
+        provider_record = {
+            "installation_id": "provider_smoke_001",
+            "provider_id": "com.example.python",
+            "provider_version": "1.0.0",
+            "kind": "python-runtime",
+            "scope": "provider-isolated",
+            "provisioning": {
+                "strategy": "python-wheel-set",
+                "lockfile": "runtime.lock.json",
+            },
+            "verification_status": "verified",
+            "lifecycle_state": "installed",
+            "location_id": "smoke/provider",
+        }
+        resolved = manager.resolve_published(provider_record)
+
+        package = tmp_path / "integration-package"
+        package.mkdir()
+        script = package / "server.py"
+        poison_pythonpath = tmp_path / "pythonpath-poison"
+        poison_user_site = tmp_path / "user-site-poison"
+        other_provider = tmp_path / "other-provider"
+        for root in (poison_pythonpath, poison_user_site, other_provider):
+            (root / "provider_probe").mkdir(parents=True)
+            (root / "provider_probe" / "__init__.py").write_text(
+                "VALUE = 'wrong-provider'\\n", encoding="utf-8"
+            )
+
+        script.write_text(
+            "import json, pathlib, sys\\n"
+            "import provider_probe\\n"
+            f"provider_root = pathlib.Path({str(resolved.path)!r}).resolve()\\n"
+            f"provider_purelib = pathlib.Path({str(resolved.purelib)!r}).resolve()\\n"
+            f"forbidden = [pathlib.Path({str(poison_pythonpath)!r}), "
+            f"pathlib.Path({str(poison_user_site)!r}), "
+            f"pathlib.Path({str(other_provider)!r}), "
+            "pathlib.Path(sys.prefix) / 'lib' / 'python3.14' / 'site-packages']\\n"
+            "assert pathlib.Path(provider_probe.__file__).resolve().is_relative_to(provider_purelib)\\n"
+            "assert provider_probe.VALUE == 'published-provider-wheel'\\n"
+            "for entry in sys.path:\\n"
+            "    resolved_entry = pathlib.Path(entry or '.').resolve()\\n"
+            "    assert not any(resolved_entry == root or resolved_entry.is_relative_to(root) "
+            "for root in forbidden), (entry, forbidden)\\n"
+            "try:\\n"
+            "    (provider_root / 'write-probe').write_text('not allowed')\\n"
+            "except OSError:\\n"
+            "    write_denied = True\\n"
+            "else:\\n"
+            "    write_denied = False\\n"
+            "sys.stderr.write('provider-smoke-diagnostic\\n'); sys.stderr.flush()\\n"
+            "request = sys.stdin.readline().rstrip('\\n')\\n"
+            "print(json.dumps({'request': request, 'module_value': provider_probe.VALUE, "
+            "'module_path': str(pathlib.Path(provider_probe.__file__).resolve()), "
+            "'write_denied': write_denied}), flush=True)\\n"
+            "if not write_denied: raise SystemExit(41)\\n",
+            encoding="utf-8",
+        )
+        spec = resolve_provider_backed_integration_launch_spec(
+            provider_environment=resolved,
+            package_root=package,
+            runtime={"kind": "python", "entrypoint": "server.py"},
+            arguments=("--transport=stdio",),
+        )
+        application_package = Path(__file__).resolve().parents[1] / "vramd"
+        runtime_roots = tuple(dict.fromkeys((
+            Path(sys.prefix).resolve(),
+            Path(sys.base_prefix).resolve(),
+        )))
+        launcher = LinuxBubblewrapIntegrationLauncher(
+            application_package=application_package,
+            runtime_roots=runtime_roots,
+            capabilities=capabilities,
+        )
+        policy = SandboxPolicy(
+            environment_variables=("PYTHONPATH", "PYTHONUSERBASE"),
+        )
+        child = launcher.launch(
+            spec,
+            policy,
+            environment={
+                "PYTHONPATH": str(poison_pythonpath),
+                "PYTHONUSERBASE": str(poison_user_site),
+            },
+        )
+        try:
+            child.stdin.write(b"provider-smoke-request\\n")
+            child.stdin.flush()
+            response = json.loads(child.stdout.readline().decode("utf-8"))
+            assert response["request"] == "provider-smoke-request"
+            assert response["module_value"] == "published-provider-wheel"
+            assert Path(response["module_path"]).is_relative_to(resolved.purelib)
+            assert response["write_denied"] is True
+            assert child.wait() == 0
+            assert child.diagnostics() == "provider-smoke-diagnostic"
+            assert not (resolved.path / "write-probe").exists()
+        finally:
+            if child.poll() is None:
+                child.terminate()
+            child.close()
+    finally:
+        if published is not None:
+            manager.rollback_published(published)
+        else:
+            manager.rollback_staged(staged)
