@@ -229,11 +229,12 @@ def stage_package_install_operation(
         )
         return staged
     except Exception as exc:
+        rollback_failed = False
         if staged is not None:
             try:
                 staged.rollback()
             except Exception:
-                pass
+                rollback_failed = True
         try:
             current = store.read_state()
             current_operation = next(
@@ -253,7 +254,13 @@ def stage_package_install_operation(
                 item for item in current["operations"] if item["operation_id"] == operation_id
             )
             if current_operation["phase"] == "applying":
-                store.transition_operation(operation_id, "failed", outcome="package_staging_failed")
+                if rollback_failed:
+                    store.transition_operation(
+                        operation_id, "compensating",
+                        outcome="package_staging_compensation_pending",
+                    )
+                else:
+                    store.transition_operation(operation_id, "failed", outcome="package_staging_failed")
         except Exception:
             # Leave the durable applying intent intact if journal persistence
             # itself fails; restart recovery must classify it rather than guess.
