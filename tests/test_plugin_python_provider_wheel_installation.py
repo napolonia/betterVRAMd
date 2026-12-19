@@ -5,6 +5,8 @@ import csv
 import hashlib
 import io
 from pathlib import Path
+import subprocess
+import sys
 import zipfile
 
 import pytest
@@ -44,8 +46,9 @@ def make_wheel(distribution: str, files: dict[str, bytes], *, version: str = "1.
 
 def make_stage(tmp_path: Path, wheels: list[tuple[str, bytes]]) -> StagedPythonEnvironment:
     purelib = tmp_path / "venv" / "lib" / "python3.14" / "site-packages"
-    platlib = tmp_path / "venv" / "lib" / "python3.14" / "site-packages"
+    platlib = tmp_path / "venv" / "lib" / "python3.14" / "plat-site-packages"
     purelib.mkdir(parents=True)
+    platlib.mkdir(parents=True)
     artifacts = []
     for name, payload in wheels:
         artifacts.append({
@@ -96,6 +99,7 @@ def test_installs_exact_multi_wheel_closure_and_preserves_dist_info(tmp_path: Pa
     second = make_wheel("beta_pkg", {
         "beta_pkg/__init__.py": b"VALUE = 22\n",
         "beta_pkg-1.0.0.data/purelib/beta_pkg/data.txt": b"payload",
+        "beta_pkg-1.0.0.data/platlib/beta_native.py": b"VALUE = 33\\n",
     })
     stage = make_stage(tmp_path, [("alpha_pkg", first), ("beta_pkg", second)])
     cache = MemoryCache({
@@ -107,10 +111,26 @@ def test_installs_exact_multi_wheel_closure_and_preserves_dist_info(tmp_path: Pa
     result = install_provider_wheel_set(stage, cache)
 
     assert result.wheel_count == 2
-    assert result.file_count == 9
+    assert result.file_count == 10
     assert (stage.purelib / "alpha_pkg" / "__init__.py").read_bytes() == b"VALUE = 11\n"
     assert (stage.purelib / "beta_pkg" / "data.txt").read_bytes() == b"payload"
     assert (stage.purelib / "alpha_pkg-1.0.0.dist-info" / "METADATA").is_file()
+    assert (stage.platlib / "beta_native.py").read_bytes() == b"VALUE = 33\\n"
+    imported = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-S",
+            "-c",
+            "import sys; sys.path[:0] = sys.argv[1:]; import alpha_pkg, beta_pkg; "
+            "assert alpha_pkg.VALUE == 11 and beta_pkg.VALUE == 22",
+            str(stage.purelib),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert imported.returncode == 0, imported.stderr
     assert cache.calls == [
         "alpha_pkg-1.0.0-py3-none-any.whl",
         "beta_pkg-1.0.0-py3-none-any.whl",
