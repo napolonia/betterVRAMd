@@ -995,6 +995,10 @@ def stage_python_provider_installation_operation(
 __all__ = [
     "InstallationExecutionError",
     "StagedPythonProviderInstallation",
+    "PublishedPythonProviderInstallation",
+    "PublishedPackageInstallation",
+    "publish_package_install_operation",
+    "publish_python_provider_installation_operation",
     "load_package_python_provider_lockfile",
     "stage_package_install_operation",
     "stage_python_provider_installation_operation",
