@@ -158,6 +158,22 @@ def test_integration_launcher_rejects_runtime_or_script_outside_approved_mounts(
         launcher.build_command(bad_spec, policy)
 
 
+def test_integration_launcher_rejects_dependency_root_outside_package(tmp_path):
+    _application, _runtime, _data, spec, policy, launcher = _fixture(tmp_path)
+    outside = tmp_path / "outside-dependencies"
+    outside.mkdir()
+    bad_spec = IntegrationLaunchSpec(
+        executable=spec.executable,
+        argv=spec.argv,
+        cwd=spec.cwd,
+        package_root=spec.package_root,
+        dependency_root=str(outside),
+    )
+
+    with pytest.raises(LinuxIntegrationLaunchError, match="inside their installed package"):
+        launcher.build_command(bad_spec, policy)
+
+
 def test_integration_launcher_rejects_missing_sandbox_prerequisites(tmp_path):
     application, runtime, _data, _spec, _policy, _launcher = _fixture(tmp_path)
     unavailable = LinuxSandboxCapabilities(
