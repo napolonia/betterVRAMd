@@ -20,6 +20,9 @@ MAX_WHEEL_MEMBERS = 4096
 MAX_WHEEL_MEMBER_BYTES = 32 * 1024 * 1024
 MAX_WHEEL_EXPANDED_BYTES = 128 * 1024 * 1024
 MAX_WHEEL_COMPRESSION_RATIO = 100
+MAX_RUNTIME_WHEEL_MEMBERS = 16384
+MAX_RUNTIME_WHEEL_EXPANDED_BYTES = 256 * 1024 * 1024
+MAX_MANYLINUX_GLIBC_MINOR = 39
 _COPY_CHUNK_BYTES = 64 * 1024
 
 _WHEEL_FILENAME = re.compile(
@@ -90,7 +93,7 @@ def _compatible_tag(tag: str) -> bool:
         platform_ok = True
     else:
         match = re.fullmatch(r"manylinux_2_(\d+)_x86_64", platform_tag)
-        platform_ok = bool(match and int(match.group(1)) <= 17)
+        platform_ok = bool(match and int(match.group(1)) <= MAX_MANYLINUX_GLIBC_MINOR)
     if not platform_ok:
         return False
     python_ok = python_tag == "cp314" or (
@@ -246,7 +249,7 @@ def validate_wheel(data: bytes, filename: str) -> ValidatedWheel:
     if wheel_metadata.get("Wheel-Version") != "1.0":
         _fail("wheel_format_unsupported", "only Wheel-Version 1.0 is supported", wheel_path)
     declared_tags = tuple(wheel_metadata.get_all("Tag", []))
-    if not declared_tags or any(tag not in filename_tags for tag in declared_tags):
+    if not declared_tags or set(declared_tags) != set(filename_tags):
         _fail("wheel_tag_metadata_mismatch", "WHEEL Tag metadata does not match the wheel filename", wheel_path)
     if not any(_compatible_tag(tag) for tag in declared_tags):
         _fail("wheel_incompatible", "WHEEL metadata has no compatible CPython 3.14 Linux x86_64 tag", wheel_path)
@@ -278,7 +281,7 @@ def validate_wheel(data: bytes, filename: str) -> ValidatedWheel:
         filename=filename,
         distribution=distribution,
         version=version,
-        members=len(files),
+        members=len(infos),
         expanded_bytes=total_expanded,
         tags=declared_tags,
     )
@@ -289,6 +292,9 @@ __all__ = [
     "MAX_WHEEL_MEMBER_BYTES",
     "MAX_WHEEL_EXPANDED_BYTES",
     "MAX_WHEEL_COMPRESSION_RATIO",
+    "MAX_RUNTIME_WHEEL_MEMBERS",
+    "MAX_RUNTIME_WHEEL_EXPANDED_BYTES",
+    "MAX_MANYLINUX_GLIBC_MINOR",
     "WheelValidationError",
     "ValidatedWheel",
     "validate_wheel",
