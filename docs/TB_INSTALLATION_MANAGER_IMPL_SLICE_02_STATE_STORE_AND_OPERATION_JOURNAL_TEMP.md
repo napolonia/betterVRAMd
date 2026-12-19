@@ -1,6 +1,6 @@
 # Installation Manager Implementation Slice 02 — State Store and Operation Journal
 
-**Status:** Implementation in progress. Persistence schema and journal primitives are implemented; focused validation is pending.
+**Status:** Completed and user-validated on 2026-12-19.
 **Parent design:** [Accepted shared dependency design](TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md), especially “Installation state persistence and crash recovery” and “Persistence and transaction boundary recommendation”.
 **Permanent architecture:** [Toolbox Architecture, Section 17](TOOLBOX/TOOLBOX_ARCHITECTURE.md).
 **Branch:** `vmm-sleep-wake`.
@@ -265,7 +265,7 @@ Implemented and committed the persistence layer and focused tests:
 
 Implementation commits include `17294aa` (initial store), `ddde43f` (focused tests), `f616b88` (public exports), and subsequent validation/guard fixes through `77daaa6`.
 
-**User test execution is pending.** Run:
+**Focused test command:**
 
 ```bash
 .venv/bin/python -m pytest -q \
@@ -273,5 +273,7 @@ Implementation commits include `17294aa` (initial store), `ddde43f` (focused tes
   tests/test_plugin_registry.py \
   tests/test_plugin_integration_config.py
 ```
+
+**Result:** `79 passed in 1.43s` (user-run, 2026-12-19).
 
 No provider resolution, network access, artifact verification/download, runtime provisioning, package transaction, Service lifecycle, or Integration Connections Slice 02 behavior has been added or changed.
