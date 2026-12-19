@@ -87,7 +87,7 @@ def resolve_components(
                 raise ComponentCatalogError(f"Validated manifest for {plugin_id} has an invalid component")
             component_id = raw.get("id")
             component_type = raw.get("type")
-            if not isinstance(component_id, str) or component_type not in ("tool", "integration"):
+            if not isinstance(component_id, str) or component_type not in ("tool", "integration", "service"):
                 raise ComponentCatalogError(f"Validated manifest for {plugin_id} has an invalid component identity")
             ref = ComponentRef(plugin_id, component_id)
             if ref in records:
