@@ -283,17 +283,26 @@ def build_integration_sandbox_bootstrap_argv(
         for item in raw_runtime_roots
     )
     script = Path(launch_spec.argv[0])
-    if not script.is_file() or script.is_symlink():
+    try:
+        resolved_script = script.resolve(strict=True)
+        executable_target = Path(launch_spec.executable).resolve(strict=True)
+    except OSError as exc:
+        raise SandboxBootstrapError("Integration script or interpreter is unavailable.") from exc
+    if not script.is_file() or script.is_symlink() or resolved_script != script:
         raise SandboxBootstrapError(
             "Integration console script must be an existing regular, non-symlink file."
         )
-    if not any(script.is_relative_to(root) for root in runtime):
+    if not any(resolved_script.is_relative_to(root) for root in runtime):
         raise SandboxBootstrapError(
             "Integration console script must be inside an approved runtime root."
         )
     if not any(Path(launch_spec.executable).is_relative_to(root) for root in runtime):
         raise SandboxBootstrapError(
-            "Integration Python executable must be inside an approved runtime root."
+            "Integration Python executable path must be inside an approved runtime root."
+        )
+    if not any(executable_target.is_relative_to(root) for root in runtime):
+        raise SandboxBootstrapError(
+            "Integration Python executable target must be inside an approved runtime root."
         )
 
     effective = _with_bootstrap_read_grants(
