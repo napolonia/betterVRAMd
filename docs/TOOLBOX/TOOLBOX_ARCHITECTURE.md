@@ -54,15 +54,15 @@ The terms in this section describe distinct domain objects and states. They must
 
 ### Plugin package
 
-A **plugin** is an installable, versioned package managed by Toolbox. Its package metadata identifies the plugin and declares the components it provides. A package may provide Tools, Integrations, or both. The package is the unit of distribution and installation; it is not itself a Tool, Integration, or running process.
+A **plugin** is an installable, versioned package managed by Toolbox. Its package metadata identifies the plugin and declares the components it provides. A package may provide Tools, Integrations, and package-managed Services. The package is the unit of distribution and installation; it is not itself a Tool, Integration, or running process.
 
 The architecture must allow packages from trusted built-in sources and, in a future supported distribution model, third parties. That extensibility does not imply that arbitrary third-party packages are currently supported or trusted.
 
 ### Component
 
-A **component** is an independently identifiable capability declared by a plugin package. The two component types are **Tool** and **Integration**. Components have their own identity, enablement, dependency requirements, readiness, and lifecycle state, even when they are distributed together in one package.
+A **component** is an independently identifiable capability declared by a plugin package. The component types are **Tool**, **Integration**, and **Service**. Components have their own identity, enablement, dependency requirements, readiness, and lifecycle state, even when they are distributed together in one package.
 
-A package's components must not be treated as one indivisible enablement or dependency unit. A component may have no dependencies or may depend on one or more other components, including components of the other type. The package declares these relationships; users do not manually construct the functional dependency graph.
+A package's components must not be treated as one indivisible enablement or dependency unit. A component may have no dependencies or may depend on one or more other components, including components of the other types. The package declares these relationships; users do not manually construct the functional dependency graph.
 
 ### Tool
 
@@ -81,6 +81,12 @@ A Tool may expose actions with materially different effects and risk. For exampl
 An **Integration** is a component that provides a connection to, or capability from, an external service or system. It may supply functionality used by a Tool, or depend on another component itself. The architecture must not impose a one-way rule that Integrations can only be dependencies of Tools.
 
 An Integration component describes the integration capability and its requirements. It is distinct from any particular configured account, endpoint, workspace, or connection.
+
+### Managed Service
+
+A **Service** is a package-owned runtime component that provides a local process or endpoint required by another component. It is not model-facing, is not an Integration instance, and does not expose actions to the model. A Service declares a constrained application-managed runtime and may be a dependency of an Integration or Tool. Toolbox owns its provisioning, startup/readiness, shutdown, and removal; package metadata does not supply arbitrary shell commands or install hooks.
+
+A Service is distinct from the external system reached by an Integration. For example, a package may contain a local search-engine Service and an MCP Integration that connects to that engine. The Integration depends on the Service, so dependency readiness can prevent the Integration from starting before its engine is ready.
 
 ### Integration instance
 
@@ -221,11 +227,11 @@ The initial workflow is local-file based. Online catalog/distribution, download 
 Each plugin package has one versioned, machine-readable UTF-8 JSON manifest. The initial contract uses **manifest_version: 1** and contains:
 
 - **Plugin metadata:** a stable plugin identifier, display name, semantic version, and optional description and publisher/author metadata.
-- **Component inventory:** one root **components** array describing every Tool and Integration supplied by the package.
-- **Component identity:** a stable component identifier unique within the plugin, a component type (**tool** or **integration**), human-readable name and non-empty description, and an explicit dependency array.
+- **Component inventory:** one root **components** array describing every Tool, Integration, and package-managed Service supplied by the package.
+- **Component identity:** a stable component identifier unique within the plugin, a component type (**tool**, **integration**, or **service**), human-readable name and non-empty description, and an explicit dependency array.
 - **Tool declarations:** a model-facing Tool identity and one or more individually identified actions. Each action declares its stable identifier, name, description, and permission/policy requirement identifiers.
 - **Integration declarations:** an implementation-neutral **integration_type** capability identifier. The manifest does not make MCP a component type or require an Integration to use MCP.
-- **Dependencies:** explicit references containing both **plugin_id** and **component_id**. Dependencies belong to individual components and may connect Tools and Integrations in either direction.
+- **Dependencies:** explicit references containing both **plugin_id** and **component_id**. Dependencies belong to individual components and may connect Tools, Integrations, and Services.
 
 A component with no dependencies declares an empty dependency array. References to components in the same plugin must resolve within the manifest. References to another plugin remain explicit external references for package-level dependency resolution; they must not be silently treated as local or discarded.
 
