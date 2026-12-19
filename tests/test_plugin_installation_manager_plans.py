@@ -5,6 +5,7 @@ import pytest
 from vramd.plugins.installation_manager_plans import (
     InstallationPlanError,
     build_install_preview_plan,
+    build_uninstall_preview_plan,
     canonical_json_digest,
 )
 
@@ -238,6 +239,177 @@ def test_invalid_upstream_source_pin_is_rejected():
     with pytest.raises(InstallationPlanError) as error:
         build(package_source=source_pin(source_type="python-index", canonical_source="https://pypi.org/simple", sha256=None))
     assert error.value.code == "invalid_source_pin"
+
+
+
+def uninstall_edge(edge_id, plugin_id, component_id, *, resource_id=None, state="committed"):
+    return {
+        "edge_id": edge_id,
+        "consumer": {"plugin_id": plugin_id, "component_id": component_id, "instance_id": None},
+        "requirement_id": "database",
+        "provider_id": "com.example.database",
+        "provider_installation_id": "prv_001",
+        "resource_id": resource_id,
+        "state": state,
+    }
+
+
+def managed_resource(*, retention="remove_with_provider", cleanup="none"):
+    return {
+        "resource_id": "res_001",
+        "kind": "service-instance",
+        "provider_installation_id": "prv_001",
+        "location_id": "resources/res_001",
+        "data_location_id": "resources/res_001/data",
+        "config_location_id": "resources/res_001/config",
+        "retention_policy": retention,
+        "cleanup_state": cleanup,
+        "created_at": "2026-12-19T00:00:00+00:00",
+        "updated_at": "2026-12-19T00:00:00+00:00",
+    }
+
+
+def uninstall_snapshot(*, edges=None, resources=None, intents=None):
+    return {
+        "providers": [provider_installation()],
+        "consumers": [uninstall_edge("edge_a", "consumer.plugin", "search", resource_id="res_001")] if edges is None else edges,
+        "resources": [managed_resource()] if resources is None else resources,
+        "user_intents": [] if intents is None else intents,
+    }
+
+
+def uninstall(**changes):
+    args = {
+        "package_id": "consumer.plugin",
+        "state_snapshot": uninstall_snapshot(),
+    }
+    args.update(changes)
+    return build_uninstall_preview_plan(**args)
+
+
+def test_uninstall_releases_only_target_edges_and_retains_shared_provider():
+    edges = [
+        uninstall_edge("edge_a", "consumer.plugin", "search", resource_id="res_001"),
+        uninstall_edge("edge_b", "second.consumer", "tool", resource_id="res_001"),
+    ]
+    plan = uninstall(state_snapshot=uninstall_snapshot(edges=edges))
+    assert plan["executable"] is True
+    assert [edge["edge_id"] for edge in plan["released_consumer_edges"]] == ["edge_a"]
+    assert plan["unchanged_target_edges"] == []
+    provider = plan["provider_decisions"][0]
+    assert provider["action"] == "retain_shared"
+    assert provider["remaining_consumer_edge_ids"] == ["edge_b"]
+    resource = plan["resource_decisions"][0]
+    assert resource["action"] == "retain_shared"
+    assert resource["remaining_consumer_edge_ids"] == ["edge_b"]
+
+
+def test_uninstall_retains_explicitly_retained_resource_and_its_provider_record():
+    plan = uninstall(state_snapshot=uninstall_snapshot(resources=[managed_resource(retention="retain")]))
+    assert plan["executable"] is True
+    assert plan["resource_decisions"][0]["action"] == "retain"
+    assert plan["provider_decisions"][0]["action"] == "retain_for_resource"
+
+
+def test_user_choice_retention_requires_intent_and_honors_both_choices():
+    missing = uninstall(state_snapshot=uninstall_snapshot(resources=[managed_resource(retention="user_choice")]))
+    assert missing["executable"] is False
+    assert missing["blocking_issues"][0]["code"] == "retention_choice_missing"
+
+    retained = uninstall(state_snapshot=uninstall_snapshot(
+        resources=[managed_resource(retention="user_choice")],
+        intents=[{"resource_id": "res_001", "start_override": "automatic", "retain_data": True}],
+    ))
+    assert retained["executable"] is True
+    assert retained["resource_decisions"][0]["action"] == "retain"
+
+    cleanup = uninstall(state_snapshot=uninstall_snapshot(
+        resources=[managed_resource(retention="user_choice")],
+        intents=[{"resource_id": "res_001", "start_override": "automatic", "retain_data": False}],
+    ))
+    assert cleanup["executable"] is True
+    assert cleanup["resource_decisions"][0]["action"] == "cleanup_eligible"
+
+
+def test_active_use_defers_provider_and_resource_cleanup():
+    plan = uninstall(
+        active_references=[{
+            "reference_id": "lease_01",
+            "provider_installation_id": "prv_001",
+            "resource_id": "res_001",
+        }],
+    )
+    assert plan["executable"] is True
+    assert plan["provider_decisions"][0]["action"] == "defer_active_use"
+    assert plan["resource_decisions"][0]["action"] == "defer_cleanup"
+    assert plan["resource_decisions"][0]["reason"] == "active_use"
+
+
+def test_supplier_package_removal_requires_proven_manager_owned_provider_for_remaining_consumers():
+    edges = [
+        uninstall_edge("edge_a", "consumer.plugin", "search", resource_id="res_001"),
+        uninstall_edge("edge_b", "second.consumer", "tool", resource_id="res_001"),
+    ]
+    state = uninstall_snapshot(edges=edges, resources=[])
+    ownership = [{
+        "provider_installation_id": "prv_001",
+        "supplier_plugin_id": "consumer.plugin",
+        "supplier_component_id": "search",
+        "ownership": "manager-owned",
+    }]
+    safe = uninstall(state_snapshot=state, provider_ownership=ownership)
+    assert safe["executable"] is True
+    assert safe["provider_decisions"][0]["action"] == "retain_shared"
+
+    package_owned = [dict(ownership[0], ownership="package-owned")]
+    blocked = uninstall(state_snapshot=state, provider_ownership=package_owned)
+    assert blocked["executable"] is False
+    assert blocked["provider_decisions"][0]["action"] == "blocked_supplier_ownership"
+    assert blocked["blocking_issues"][0]["code"] == "provider_payload_package_owned"
+
+    unknown = uninstall(state_snapshot=state)
+    assert unknown["executable"] is False
+    assert unknown["blocking_issues"][0]["code"] == "supplier_ownership_unproven"
+
+
+def test_uninstall_leaves_noncommitted_target_edges_unchanged():
+    edges = [
+        uninstall_edge("edge_a", "consumer.plugin", "search", state="staged"),
+        uninstall_edge("edge_b", "consumer.plugin", "search", state="pending_removal"),
+    ]
+    plan = uninstall(state_snapshot=uninstall_snapshot(edges=edges, resources=[]))
+    assert plan["released_consumer_edges"] == []
+    assert [edge["edge_id"] for edge in plan["unchanged_target_edges"]] == ["edge_a", "edge_b"]
+    assert plan["provider_decisions"] == []
+
+
+def test_uninstall_preview_is_deterministic_and_does_not_mutate_snapshots():
+    state = uninstall_snapshot()
+    active = [{
+        "reference_id": "lease_01",
+        "provider_installation_id": "prv_001",
+        "resource_id": "res_001",
+    }]
+    before_state = deepcopy(state)
+    before_active = deepcopy(active)
+    first = uninstall(state_snapshot=state, active_references=active)
+    second = uninstall(state_snapshot=state, active_references=active)
+    assert first["plan_digest"] == second["plan_digest"]
+    assert state == before_state
+    assert active == before_active
+    digest_input = {key: value for key, value in first.items() if key != "plan_digest"}
+    assert canonical_json_digest(digest_input) == first["plan_digest"]
+
+
+def test_component_uninstall_only_releases_edges_for_that_component():
+    edges = [
+        uninstall_edge("edge_a", "consumer.plugin", "search"),
+        uninstall_edge("edge_b", "consumer.plugin", "other"),
+    ]
+    plan = uninstall(component_id="search", state_snapshot=uninstall_snapshot(edges=edges, resources=[]))
+    assert [edge["edge_id"] for edge in plan["released_consumer_edges"]] == ["edge_a"]
+    assert plan["provider_decisions"][0]["remaining_consumer_edge_ids"] == ["edge_b"]
+
 
 
 def test_secret_bearing_inputs_are_rejected():
