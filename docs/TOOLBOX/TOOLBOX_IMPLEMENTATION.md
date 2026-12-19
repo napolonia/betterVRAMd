@@ -630,7 +630,21 @@ User-run focused validation evidence:
 | Slice 05 C | Verified wheel-set installation and provider staging/cache regressions | **75 passed in 0.60s** |
 | Slice 05 D | Ownership marker, atomic publication, collision handling, rollback, unsafe-path rejection | **23 passed in 0.40s** |
 
-The existing package-carried runtime materializer and Integration launch behavior remain unchanged and active. This acceptance does not prove provider-specific Integration launch wiring, package/provider transaction orchestration, graph commit/recovery, or Web Search/SearXNG migration. Those remain separate follow-up work.
+### Provider-backed Integration launch acceptance (Implementation Slice 06)
+
+Slice 06 adds read-only resolution of a committed provider environment for an Integration component and an explicit provider-backed launch mode. The launch uses the provider venv interpreter and only its validated purelib/platlib directories. The trusted bootstrap runs with isolated interpreter flags, excludes app-venv, user-site, arbitrary `PYTHONPATH`, and other-provider imports, and mounts the provider environment read-only through Bubblewrap with the corresponding Landlock grant. Existing package-backed launch behavior and package-carried dependency materialization remain unchanged.
+
+User-run focused validation evidence:
+
+| Checkpoint | Focus | Result |
+|---|---|---|
+| Slice 06 B | Committed provider/consumer resolution and published environment verification | **90 passed in 2.88s** |
+| Slice 06 C | Provider-backed launch specification, bootstrap, Bubblewrap, and legacy regressions | **159 passed in 2.95s** |
+| Slice 06 D | Real WSL/Linux published-provider environment launch through Bubblewrap/Landlock/seccomp; provider-only import, write denial, and STDIO/process lifecycle | **1 passed, 16 deselected in 2.41s** |
+
+The real smoke test stages a provider environment, installs a pinned locally generated wheel fixture, publishes and resolves the environment, then launches a fixture Integration through the actual Linux sandbox path. It confirms the module came from the selected provider environment, rejects app/user/other-provider import paths, denies writes to the provider root, and verifies stdin/stdout, stderr diagnostics, and clean process exit.
+
+The provider-backed launch mode is explicit; it does not silently migrate existing Integrations. The package-carried runtime materializer and launch path remain the compatibility path until a separate migration is implemented and accepted. Slice 06 does not implement package/provider transaction orchestration, graph commit/recovery, shared lifecycle aggregation, or Web Search/SearXNG migration. Those remain separate follow-up work.
 
 ## 10. Known gaps and deferred work
 
