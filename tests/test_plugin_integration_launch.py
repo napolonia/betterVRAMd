@@ -102,6 +102,9 @@ def test_integration_bubblewrap_command_uses_shared_sandbox_base(tmp_path):
     assert "apply_seccomp_policy(" in bootstrap[4]
     assert "runpy.run_path(argv[0], run_name=\"__main__\")" in bootstrap[4]
     assert "announce_unix_credential_channel" not in bootstrap[4]
+    assert "--instance-url" in bootstrap[7]
+    assert "http://127.0.0.1:8080" in bootstrap[7]
+    assert "--transport=stdio" in bootstrap[7]
     assert bootstrap[-1] == spec.cwd
 
 
