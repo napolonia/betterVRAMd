@@ -1,6 +1,6 @@
 # Installation Manager Implementation Slice 02 — State Store and Operation Journal
 
-**Status:** Implementation in progress.
+**Status:** Implementation in progress. Persistence schema and journal primitives are implemented; focused validation is pending.
 **Parent design:** [Accepted shared dependency design](TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md), especially “Installation state persistence and crash recovery” and “Persistence and transaction boundary recommendation”.
 **Permanent architecture:** [Toolbox Architecture, Section 17](TOOLBOX/TOOLBOX_ARCHITECTURE.md).
 **Branch:** `vmm-sleep-wake`.
@@ -126,6 +126,8 @@ Exact fields:
 
 - `installation_id`: stable opaque manager ID.
 - `provider_id`, `provider_version`, `kind`, `scope`, `coexistence`: validated against the manifest provider contract.
+- `instances`: nullable; Integration and Service providers persist exact `cardinality` (`single|multiple`) and `sharing` (`shared|dedicated`) policy, while Python runtimes use null.
+- `provisioning`: exact `strategy` and nullable `lockfile`; strategy must match provider kind (`package-payload`, `managed-service`, or `python-wheel-set`). Python runtime lock-file references must be safe package-relative JSON paths.
 - `location_id`: safe manager-relative identity token, never an arbitrary filesystem path.
 - `source`: exact object containing `source_type`, `canonical_source`, `artifact`, `sha256`, and `lock_reference`. Nullable source details are permitted only where the source type does not require them; this store records provenance but does not download or verify artifacts.
 - `verification_status`: `pending`, `verified`, `failed`, or `not_required`.
