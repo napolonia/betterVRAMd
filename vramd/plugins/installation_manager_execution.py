@@ -131,7 +131,7 @@ def stage_package_install_operation(
     _verify_source_pin(source_path, expected_sha256)
     plugin_id = package["plugin_id"]
     plugin_version = package["version"]
-    root = Path(managed_root).expanduser() if managed_root is not None else default_plugin_root()
+    root = (Path(managed_root).expanduser() if managed_root is not None else default_plugin_root()).absolute()
     suffix = operation_id.removeprefix("op_")
     staging_name = f".bvrplugin-staging-op_{suffix}"
     staging_step = "package_staging_directory"
