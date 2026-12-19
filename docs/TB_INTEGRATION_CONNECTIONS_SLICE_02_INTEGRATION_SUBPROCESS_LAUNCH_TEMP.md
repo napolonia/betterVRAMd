@@ -1,6 +1,6 @@
 # Integration Connections — Slice 02: Integration Subprocess Launch (Temporary)
 
-**Status:** Active. This slice owns the minimal application-owned subprocess launch contract for a local MCP STDIO server. It does not implement MCP protocol handling.
+**Status:** Active. This slice owns the application-managed runtime foundation for the local SearXNG engine Service and MCP STDIO Integration process. It does not implement MCP protocol handling.
 **Parent:** [Integration Connections and Lifecycle](TB_INTEGRATION_CONNECTIONS_TEMP.md)
 **Previous slice:** [Slice 01 — SearXNG MCP server selection](TB_INTEGRATION_CONNECTIONS_SLICE_01_MCP_SERVER_SELECTION_TEMP.md) (accepted)
 **Branch:** `vmm-sleep-wake`
@@ -9,7 +9,7 @@
 
 Provide the smallest reusable application-owned process-launch and lifetime boundary needed to run the selected Python MCP server as a local STDIO child under the existing WSL/Linux Bubblewrap sandbox.
 
-The Web Search Tool, SearXNG MCP Integration, and managed SearXNG engine dependency are delivered together in one self-contained `.bvrplugin`. The package carries all component payloads and pinned runtime dependencies; Toolbox provisions and manages the local engine service as part of package/component lifecycle. The user must not install a separate endpoint, prepare Python environments, or add dependencies to the application's `.venv`. Toolbox must provision any package-local runtime/dependency layout through an application-owned declarative process over validated package contents. It must not execute package setup scripts, arbitrary install-time commands, or package code. This is a general `.bvrplugin` capability tracked in `TOOLBOX_NEXT_TASKS_TEMP.md`, not a SearXNG-specific installer. The exact artifact format, runtime/interpreter strategy, and trusted launch contract are open Slice 02 tasks.
+The Web Search Tool, SearXNG MCP Integration, and managed SearXNG engine dependency are delivered together in one self-contained `.bvrplugin`. The package carries all component payloads and pinned runtime dependencies; Toolbox provisions and manages the local engine service as part of package/component lifecycle. The user must not install a separate endpoint, prepare Python environments, or add dependencies to the application's `.venv`. Toolbox must provision any package-local runtime/dependency layout through an application-owned declarative process over validated package contents. It must not execute package setup scripts, arbitrary install-time commands, or package code. This is a general `.bvrplugin` capability tracked in `TOOLBOX_NEXT_TASKS_TEMP.md`, not a SearXNG-specific installer. The package format, shared interpreter strategy, offline wheel materialization, and Integration launch contract are implemented. The remaining work is the constrained managed-Service runtime and its lifecycle/readiness integration.
 
 The Integration process is application-managed, but its implementation belongs to the installed package. It must remain independent of the plugin Tool process protocol, plugin credentials/status handshake, and betterVRAMd plugin JSON-RPC protocol. Reuse the existing OS sandbox and process supervision primitives wherever their contracts fit.
 
@@ -31,7 +31,7 @@ This slice establishes process creation, stdin/stdout/stderr ownership, exit obs
 
 ## 3. CLI package authoring
 
-A package builder is now available through `vramd toolbox package SOURCE_DIR --output FILE`. It gathers the declarative source tree, computes omitted Integration wheel SHA-256 digests, builds a deterministic ZIP-based `.bvrplugin`, and runs the completed archive through `inspect_package` before publishing it. It excludes repository/virtual-environment/cache directories and the generated `.bvrplugin-runtime` tree, rejects symlinks and special files, and never executes package code or setup hooks. Existing output requires `--force`.
+A package builder is now available through `vramd toolbox package SOURCE_DIR --output FILE`. It gathers the declarative source tree, computes omitted component-runtime wheel SHA-256 digests, builds a deterministic ZIP-based `.bvrplugin`, and runs the completed archive through `inspect_package` before publishing it. It excludes repository/virtual-environment/cache directories and the generated `.bvrplugin-runtime` tree, rejects symlinks and special files, and never executes package code or setup hooks. Existing output requires `--force`.
 
 The builder creates the archive only; it does not install it or execute any component. The next package-level verification must build the actual Web Search source package and install that artifact through the normal Toolbox UI.
 
@@ -211,6 +211,14 @@ Upstream references:
 - [x] Keep and run existing plugin sandbox tests, including the generated mock Tool end-to-end fixture (68 passed).
 - [ ] Do not add timeouts to Tool tests as a side effect of this slice.
 
+### Implementation checkpoint: managed Service component foundation
+
+Manifest version 1 now recognizes a third component type, `service`, alongside `tool` and `integration`. A Service is a package-owned runtime dependency, not a model-facing Tool and not an Integration instance. It requires the same constrained Python runtime declaration used by Integrations: a package-relative `.py` entrypoint and a bounded inventory of pinned wheel artifacts with SHA-256 digests. It cannot declare shell commands or install hooks.
+
+The component catalog includes Service records in the same dependency graph, so an Integration can depend on a Service and be blocked when that Service is disabled or unavailable. Integration instance validation and selection remain Integration-only. Existing install and update staging already collect runtime wheel declarations across all components, and the CLI package builder already computes omitted wheel hashes for every component runtime; the new tests lock those shared paths to Service payloads.
+
+This checkpoint establishes the declarative component and offline payload contract only. It does **not** yet launch the Service, generate SearXNG settings, allocate its loopback endpoint, perform readiness checks, or own its runtime lifecycle. Those are the next implementation steps in this slice.
+
 ### Implementation checkpoint: SearXNG package entrypoint contract
 
 The selected wrapper was audited at the accepted upstream source commit `85f2abd9da32d2b1f16c26ddff0694b8045ca2a4`:
@@ -302,7 +310,7 @@ This checkpoint does not yet materialize wheel files or prove that a platform-sp
 - MCP JSON-RPC framing, initialization, capability negotiation, request/notification handling, cancellation, or protocol shutdown. Slice 03.
 - Integration instance selection, shared connection manager, leases, credential resolution, or Tool dispatch wiring. Slice 04.
 - Web Search Tool schema, result normalization, model-facing Tool catalogue, or chat orchestration. Slices 04–05.
-- SearXNG installation, service management, health checks for the engine, or provider alternatives.
+- Arbitrary package-defined shell commands, setup hooks, or unconstrained service supervisors. The managed Service contract remains declarative and application-owned.
 - Generic arbitrary command execution from plugin manifests or user-controlled configuration.
 - Refactoring plugin runtime lifecycle or changing the existing plugin JSON-RPC protocol.
 - New sandbox primitives, endpoint-specific network filtering, or a broad security-policy redesign.
@@ -315,7 +323,9 @@ This checkpoint does not yet materialize wheel files or prove that a platform-sp
 - Child exit, graceful shutdown, forced termination, pipe/thread cleanup, and reaping are deterministic and test-covered.
 - Existing plugin launch behavior and the generated mock Tool end-to-end sandbox fixture remain unchanged and passing.
 - No second sandbox implementation or duplicate generic process supervisor is introduced.
-- The Web Search Tool and SearXNG Integration are delivered as components in one self-contained `.bvrplugin`; Toolbox prepares all declared runtime dependencies from package payload using application-owned provisioning, with no separate user installation, application `.venv` dependency, package code execution during installation, or network package resolution/download.
+- The Web Search Tool, SearXNG MCP Integration, and SearXNG engine Service are delivered in one self-contained `.bvrplugin`; Toolbox prepares all declared runtime dependencies from package payload using application-owned provisioning, with no separate user installation, application `.venv` dependency, package code execution during installation, or network package resolution/download.
+- The Service is not exposed as a Tool or Integration instance. The MCP Integration declares the Service as a component dependency and cannot start until the engine is ready.
+- Toolbox owns engine process startup, readiness, stop/reap, update, and uninstall. The package supplies only a validated Python entrypoint and offline wheel payload, never arbitrary launch commands.
 - Sandbox permissions remain application-resolved and no broader network/filesystem/process access is silently introduced.
 - Permanent architecture documentation is updated only if the delivered process seam changes or clarifies an existing documented contract; temporary implementation progress stays in this slice.
 
@@ -328,6 +338,10 @@ This checkpoint does not yet materialize wheel files or prove that a platform-sp
 - [x] Verify the real WSL/Bubblewrap smoke test and existing plugin sandbox regression tests, including the generated mock Tool fixture.
 - [x] Verify Integration process shutdown escalation and reaping (8 passed).
 - [x] Define the general `.bvrplugin` runtime/dependency contract, verify Integration entrypoint and wheel inventory/hash declarations, and add offline structural wheel inspection. No manual install, package setup hooks, network resolution, or betterVRAMd `.venv` dependency is permitted.
+- [x] Add the declarative `service` component type with a constrained package-owned Python runtime; include Services in the shared component dependency graph without exposing them as Integrations or model-facing Tools.
+- [x] Confirm package build and install/update staging already process runtime wheel declarations for all component types; add package-builder coverage for Service wheel hashing.
+- [ ] Implement application-owned Service launch, generated local-only settings, dynamic loopback endpoint allocation, and readiness checks.
+- [ ] Implement dependency-ordered Service/Integration startup and deterministic Service stop/reap, update, and uninstall lifecycle.
 - [x] Implement and transactionally stage the package-local dependency materializer. Fresh install and update prepare the dependency tree inside staging; injected preparation failures are covered for both paths. Focused local regression tests passed (69 tests).
 - [ ] Verify that package update can replace payload and prepared runtime transactionally, preserving configuration/credentials and explicitly persistent data; verify uninstall removes managed runtime/dependencies.
 - [ ] Verify the packaged wrapper's exact launch invocation and real stdout/stderr behavior from the installed package payload.
