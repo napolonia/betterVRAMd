@@ -356,6 +356,11 @@ def recover_committed_uninstall(
                     "recovery_required", "Journaled quarantine identity is invalid.", plugin_id=plugin_id
                 )
             expected_identity = tuple(quarantine_identity)
+        if quarantine_path is None and expected_identity is not None:
+            raise PluginUninstallError(
+                "recovery_required", "Journaled quarantine identity has no matching path.",
+                plugin_id=plugin_id,
+            )
         if quarantine_path is not None:
             quarantine = Path(quarantine_path).expanduser().absolute()
             if (
