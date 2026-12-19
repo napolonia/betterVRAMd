@@ -319,7 +319,14 @@ def load_package_python_provider_lockfile(
             raise InstallationExecutionError("unsafe_provider_lockfile", "Provider lockfile must be a regular, non-linked file.")
         if info.st_size > MAX_PYTHON_LOCKFILE_BYTES:
             raise InstallationExecutionError("provider_lockfile_too_large", "Provider lockfile exceeds the supported size.")
-        with target.open("rb") as stream:
+        descriptor = os.open(
+            target,
+            os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0),
+        )
+        with os.fdopen(descriptor, "rb") as stream:
+            opened_info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(opened_info.st_mode):
+                raise InstallationExecutionError("unsafe_provider_lockfile", "Provider lockfile must be a regular file.")
             payload = stream.read(MAX_PYTHON_LOCKFILE_BYTES + 1)
     except InstallationExecutionError:
         raise
