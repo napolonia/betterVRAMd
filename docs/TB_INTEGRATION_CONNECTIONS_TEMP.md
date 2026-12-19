@@ -162,7 +162,7 @@ The first real Tool remains **Web Search**, and the first provider remains **Sea
 - Do not force the MCP server through the existing plugin JSON-RPC host or the plugin `tools/call` protocol.
 - Do not add paid services, account requirements, API keys, or silent paid fallbacks.
 
-SearXNG itself is an HTTP metasearch engine, not inherently an MCP server. The selected wrapper is a separate MCP server process that calls the SearXNG endpoint. Choose the simplest maintained, permissively licensed wrapper that can be launched under the existing WSL sandbox constraints without requiring a new service-management stack. Verify its actual runtime and launch requirements before selecting it; prefer a Python/STDIO path compatible with the current application runtime over introducing Node/npm solely for this first slice.
+SearXNG itself is an HTTP metasearch engine, not inherently an MCP server. The selected wrapper is a separate MCP server process that calls the SearXNG endpoint. Choose the simplest maintained, permissively licensed wrapper that can be launched under the existing WSL sandbox constraints without requiring a new service-management stack. Verify its actual runtime and launch requirements before selecting it; prefer a Python/STDIO path compatible with the package-owned dependency provisioning contract and existing trusted sandbox bootstrap over introducing Node/npm solely for this first slice. Do not rely on dependencies installed in betterVRAMd's application `.venv`.
 
 ### Retained future provider family
 
