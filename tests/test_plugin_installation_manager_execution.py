@@ -22,6 +22,7 @@ from vramd.plugins.installation_manager_execution import (
     recover_package_install_registry_operation,
     recover_pending_package_install_registry_operations,
     compensate_package_install_publication_operation,
+    compensate_package_install_staging_operation,
 )
 from vramd.plugins.installation_manager_plans import build_package_install_preview_plan
 from vramd.plugins.installation_manager_state import InstallationManagerStateStore
@@ -906,6 +907,90 @@ def test_registry_publication_rejects_uncommitted_operation(tmp_path: Path):
     assert error.value.code == "operation_not_committed"
     assert registry.list_entries() == []
     staged.rollback()
+
+
+def test_compensates_staging_directory_from_reopened_journal(tmp_path: Path):
+    source = tmp_path / "sample.bvrplugin"
+    source_digest = make_package(source)
+    managed_root = tmp_path / "managed"
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    staged = stage_package_install_operation(store, plan, source, managed_root=managed_root)
+    staging_path = staged.staging_dir
+    staged.close()
+    assert staging_path.is_dir()
+
+    reopened = InstallationManagerStateStore(tmp_path / "state.json")
+    assert compensate_package_install_staging_operation(
+        reopened, operation["operation_id"]
+    )
+    assert not staging_path.exists()
+    saved = reopened.read_state()["operations"][0]
+    step = next(item for item in saved["steps"] if item["step_id"] == "package_staging_compensation")
+    assert step["status"] == "compensated"
+    assert step["result"]["directory_removed"] is True
+
+
+def test_staging_compensation_is_idempotent_after_package_publication_rename(tmp_path: Path):
+    source = tmp_path / "sample.bvrplugin"
+    source_digest = make_package(source)
+    managed_root = tmp_path / "managed"
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    staged = stage_package_install_operation(store, plan, source, managed_root=managed_root)
+    staging_path = staged.staging_dir
+    staged.publish()
+    staged.close()
+
+    assert not staging_path.exists()
+    assert compensate_package_install_staging_operation(
+        InstallationManagerStateStore(tmp_path / "state.json"),
+        operation["operation_id"],
+    )
+    assert (managed_root / "sample.plugin").is_dir()
+
+
+def test_staging_compensation_refuses_replaced_staging_directory(tmp_path: Path):
+    source = tmp_path / "sample.bvrplugin"
+    source_digest = make_package(source)
+    managed_root = tmp_path / "managed"
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    staged = stage_package_install_operation(store, plan, source, managed_root=managed_root)
+    staging_path = staged.staging_dir
+    staged.close()
+    staging_path.rename(managed_root / "displaced-staging")
+    staging_path.mkdir()
+
+    with pytest.raises(InstallationExecutionError) as error:
+        compensate_package_install_staging_operation(
+            InstallationManagerStateStore(tmp_path / "state.json"),
+            operation["operation_id"],
+        )
+    assert error.value.code == "package_staging_identity_mismatch"
+    assert staging_path.is_dir()
+
+
+def test_staging_compensation_refuses_unresolved_staging_identity(tmp_path: Path):
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    source = tmp_path / "sample.bvrplugin"
+    source_digest = make_package(source)
+    plan = make_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    store.transition_operation(operation["operation_id"], "applying")
+    store.record_operation_step_intent(
+        operation["operation_id"],
+        step_id="package_staging_directory",
+        action="create_package_staging_directory",
+    )
+    with pytest.raises(InstallationExecutionError) as error:
+        compensate_package_install_staging_operation(
+            store, operation["operation_id"], managed_root=tmp_path / "managed"
+        )
+    assert error.value.code == "package_staging_identity_not_journaled"
 
 
 def test_compensates_published_package_from_reopened_journal(tmp_path: Path):
