@@ -18,9 +18,11 @@ from vramd.plugins.installation_manager_execution import (
     publish_python_provider_installation_operation,
     publish_package_install_operation,
     commit_package_install_graph_operation,
+    publish_package_install_registry_operation,
 )
 from vramd.plugins.installation_manager_plans import build_package_install_preview_plan
 from vramd.plugins.installation_manager_state import InstallationManagerStateStore
+from vramd.plugins.registry import PluginRegistry
 from vramd.plugins.installation_manager_plans import canonical_json_digest
 from vramd.plugins.python_provider_environment import (
     PythonProviderEnvironmentManager,
@@ -811,3 +813,93 @@ def test_commits_published_python_provider_graph_with_package(tmp_path: Path, mo
         staging = manager.root / ".staging"
         if staging.exists():
             shutil.rmtree(staging)
+
+
+def _committed_package_for_registry(tmp_path: Path):
+    source = tmp_path / "sample.bvrplugin"
+    source_digest = make_package(source)
+    managed_root = tmp_path / "managed"
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_plan(source_digest)
+    store.create_operation_from_plan(plan)
+    staged = stage_package_install_operation(store, plan, source, managed_root=managed_root)
+    published = publish_package_install_operation(store, plan, staged)
+    commit_package_install_graph_operation(store, plan, published)
+    return store, plan, published
+
+
+def test_publishes_registry_only_after_graph_commit(tmp_path: Path):
+    store, plan, published = _committed_package_for_registry(tmp_path)
+    registry = PluginRegistry(tmp_path / "registry.json")
+
+    entry = publish_package_install_registry_operation(store, plan, published, registry)
+
+    assert entry.plugin_id == "sample.plugin"
+    assert entry.plugin_version == "1.0.0"
+    operation = store.read_state()["operations"][0]
+    assert operation["phase"] == "committed"
+    assert operation["commit_marker"] is True
+    step = next(item for item in operation["steps"] if item["step_id"] == "plugin_registry_publication")
+    assert step["status"] == "completed"
+    assert registry.get_entry("sample.plugin") == entry
+
+
+def test_registry_publication_is_idempotent_after_registry_write_before_journal_result(tmp_path: Path):
+    store, plan, published = _committed_package_for_registry(tmp_path)
+    registry = PluginRegistry(tmp_path / "registry.json")
+    operation = store.read_state()["operations"][0]
+    store.record_operation_step_intent(
+        operation["operation_id"],
+        step_id="plugin_registry_publication",
+        action="register_installed_package",
+    )
+    existing = registry.register_installation("sample.plugin", "1.0.0")
+
+    entry = publish_package_install_registry_operation(store, plan, published, registry)
+
+    assert entry == existing
+    saved = store.read_state()["operations"][0]
+    step = next(item for item in saved["steps"] if item["step_id"] == "plugin_registry_publication")
+    assert step["status"] == "completed"
+
+
+def test_registry_publication_failure_keeps_graph_committed_and_marks_pending(tmp_path: Path, monkeypatch):
+    store, plan, published = _committed_package_for_registry(tmp_path)
+    registry = PluginRegistry(tmp_path / "registry.json")
+
+    def fail_registration(*args, **kwargs):
+        raise RuntimeError("simulated registry failure")
+
+    monkeypatch.setattr(registry, "register_installation", fail_registration)
+    with pytest.raises(InstallationExecutionError) as error:
+        publish_package_install_registry_operation(store, plan, published, registry)
+
+    assert error.value.code == "registry_publication_pending"
+    operation = store.read_state()["operations"][0]
+    assert operation["phase"] == "activation_pending"
+    assert operation["commit_marker"] is True
+    assert operation["pending_work"] == [{
+        "kind": "activation",
+        "resource_id": operation["operation_id"],
+        "step_id": "plugin_registry_publication",
+    }]
+    assert store.read_state()["providers"] == []
+    assert store.read_state()["consumers"] == []
+
+
+def test_registry_publication_rejects_uncommitted_operation(tmp_path: Path):
+    source = tmp_path / "sample.bvrplugin"
+    source_digest = make_package(source)
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_plan(source_digest)
+    store.create_operation_from_plan(plan)
+    staged = stage_package_install_operation(store, plan, source, managed_root=tmp_path / "managed")
+    published = publish_package_install_operation(store, plan, staged)
+    registry = PluginRegistry(tmp_path / "registry.json")
+
+    with pytest.raises(InstallationExecutionError) as error:
+        publish_package_install_registry_operation(store, plan, published, registry)
+
+    assert error.value.code == "operation_not_committed"
+    assert registry.list_entries() == []
+    staged.rollback()
