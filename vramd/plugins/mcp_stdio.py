@@ -139,7 +139,7 @@ class MCPStdioClient:
             ).encode("utf-8")
             if len(encoded) > MAX_MCP_MESSAGE_BYTES:
                 raise MCPStdioError("MCP request exceeds the message size limit.")
-            self._process.stdin.write(encoded + b"\\n")
+            self._process.stdin.write(encoded + b"\n")
             self._process.stdin.flush()
         except MCPStdioError:
             raise
@@ -155,7 +155,7 @@ class MCPStdioClient:
             diagnostics = self._process.diagnostics()
             suffix = f" stderr: {diagnostics}" if diagnostics else ""
             raise MCPStdioError(f"MCP server process exited before responding.{suffix}")
-        if len(raw) > MAX_MCP_MESSAGE_BYTES + 1 or not raw.endswith(b"\\n"):
+        if len(raw) > MAX_MCP_MESSAGE_BYTES + 1 or not raw.endswith(b"\n"):
             raise MCPStdioError("MCP server message is oversized or missing its newline delimiter.")
         try:
             message = json.loads(raw.decode("utf-8"))
