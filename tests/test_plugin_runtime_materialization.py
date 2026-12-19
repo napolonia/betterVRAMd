@@ -127,9 +127,12 @@ def test_rejects_symlinked_runtime_destination(tmp_path: Path):
     assert list(outside.iterdir()) == []
 
 
-def test_empty_wheel_inventory_does_not_create_runtime_directory(tmp_path: Path):
+def test_empty_wheel_inventory_creates_an_empty_package_local_dependency_root(tmp_path: Path):
     package = tmp_path / "package"
     package.mkdir()
 
-    assert materialize_runtime_wheels(package, {"wheels": []}, plugin_id="sample.plugin") is None
-    assert not (package / ".bvrplugin-runtime").exists()
+    result = materialize_runtime_wheels(package, {"wheels": []}, plugin_id="sample.plugin")
+
+    assert result == package / ".bvrplugin-runtime" / "dependencies"
+    assert result.is_dir()
+    assert list(result.iterdir()) == []
