@@ -1,6 +1,6 @@
 # Installation Manager Implementation Slice 06: Provider-Specific Integration Launch Wiring (Temporary)
 
-**Status:** Active, audit checkpoint complete. No runtime implementation changes have been made in this slice.
+**Status:** Active, Checkpoint B implementation complete; focused user validation pending. No Integration launch behavior has been switched to provider environments.
 **Branch:** vmm-sleep-wake
 **Previous slice:** Slice 05, Provider-Isolated Python Environment.
 **Related active work:** Integration Connections Slice 02, Integration Subprocess Launch.
@@ -68,11 +68,30 @@ The existing package-carried Integration dependency materializer and launch path
 
 ### Checkpoint B — Read-only committed provider resolution
 
-- [ ] Add a read-only provider-environment resolution API that validates the published ownership marker and returns trusted interpreter, environment root, purelib, and platlib paths for an exact provider record.
-- [ ] Resolve the Integration component's declared python-runtime requirement to exactly one committed consumer edge and exact installed provider record.
-- [ ] Reject absent, ambiguous, staged, pending-removal, unverified, non-installed, incompatible, or marker-mismatched providers with stable actionable errors.
-- [ ] Keep launch resolution side-effect-free: no network access, environment creation, cache mutation, manager-state mutation, repair, or cleanup.
-- [ ] Add focused tests for valid binding, missing/duplicate edges, mismatched consumer identity, wrong provider kind/scope/version, uncommitted edge, invalid lifecycle/verification state, missing environment, and marker/path tampering.
+- [x] Add a read-only provider-environment resolution API that validates the published ownership marker and returns trusted interpreter, environment root, purelib, and platlib paths for an exact provider record.
+- [x] Resolve the Integration component's declared python-runtime requirement to exactly one committed component-level consumer edge and exact installed provider record.
+- [x] Reject absent, ambiguous, staged, pending-removal, unverified, non-installed, incompatible, or marker-mismatched providers with stable actionable errors.
+- [x] Keep launch resolution side-effect-free: no network access, environment creation, cache mutation, manager-state mutation, repair, or cleanup.
+- [x] Add focused tests for valid binding, missing/duplicate edges, mismatched consumer identity, wrong provider kind/scope/version, uncommitted edge, invalid lifecycle/verification state, missing environment, and marker/path tampering.
+
+**Checkpoint B implementation notes:**
+
+- Added PythonProviderEnvironmentManager.resolve_published() and ResolvedPythonProviderEnvironment. The API validates the exact provider record, manager-owned path chain, ownership marker, marker identity/digest formats, venv isolation configuration, and site-packages locations without modifying the environment.
+- The provider venv's bin/python must be a symlink resolving to the trusted application interpreter. Path probing uses that trusted interpreter directly with -I -S; it never executes an environment-substituted interpreter or provider-owned code.
+- Added resolve_integration_python_provider() and ResolvedIntegrationPythonProvider. It binds the normalized Integration component's single mandatory python-runtime requirement to the exact committed edge with instance_id null, then validates provider kind, scope, wheel-set strategy, verified/installed state, and SemVer compatibility.
+- The marker's operation ID and lock digest are format-checked. They cannot be compared to durable provider-state fields because the current state schema does not retain those values; that accepted limitation remains explicit above.
+- Added focused tests in tests/test_plugin_integration_provider_resolution.py and read-only publication-resolution tests in tests/test_plugin_python_provider_publication.py.
+
+**Focused validation command, awaiting user execution:**
+
+```bash
+.venv/bin/python -m pytest -q \
+  tests/test_plugin_integration_provider_resolution.py \
+  tests/test_plugin_python_provider_publication.py \
+  tests/test_plugin_python_provider_environment.py \
+  tests/test_plugin_python_provider_wheel_installation.py \
+  tests/test_plugin_python_lockfile.py
+```
 
 ### Checkpoint C — Provider-backed Integration launch specification and sandbox wiring
 
