@@ -112,7 +112,7 @@ def test_integration_bubblewrap_command_uses_shared_sandbox_base(tmp_path):
     assert "apply_landlock_policy(policy)" in bootstrap[5]
     assert "apply_seccomp_policy(" in bootstrap[5]
     assert "runpy.run_path(argv[0], run_name=\"__main__\")" in bootstrap[5]
-    assert "sys.path[:] = [dependency_root, *base_sys_path]" in bootstrap[5]
+    assert "sys.path[:] = [dependency_root, entrypoint_root, package_root, *base_sys_path]" in bootstrap[5]
     assert "announce_unix_credential_channel" not in bootstrap[5]
     compile(bootstrap[5], "<integration-bootstrap>", "exec")
     assert str(spec.argv[0]) in bootstrap[8]
