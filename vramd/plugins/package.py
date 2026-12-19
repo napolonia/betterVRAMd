@@ -17,7 +17,12 @@ import zlib
 
 from .manifest import parse_manifest
 from .validation import MAX_MANIFEST_BYTES, ManifestIssue, ManifestValidationError
-from .wheel_validation import WheelValidationError, validate_wheel
+from .wheel_validation import (
+    MAX_RUNTIME_WHEEL_EXPANDED_BYTES,
+    MAX_RUNTIME_WHEEL_MEMBERS,
+    WheelValidationError,
+    validate_wheel,
+)
 
 
 class PackageInspectionError(ValueError):
@@ -506,6 +511,8 @@ def _read_and_validate_members(
                 member=entrypoint,
             )
 
+    runtime_wheel_members = 0
+    runtime_wheel_expanded_bytes = 0
     for component in manifest["components"]:
         component_runtime = component.get("runtime")
         if component_runtime is None:
@@ -548,7 +555,21 @@ def _read_and_validate_members(
             try:
                 with zipfile.ZipFile(stream, mode="r") as package_archive:
                     wheel_payload = package_archive.read(wheel_path)
-                validate_wheel(wheel_payload, wheel_path.rsplit("/", 1)[-1])
+                validated_wheel = validate_wheel(wheel_payload, wheel_path.rsplit("/", 1)[-1])
+                runtime_wheel_members += validated_wheel.members
+                runtime_wheel_expanded_bytes += validated_wheel.expanded_bytes
+                if runtime_wheel_members > MAX_RUNTIME_WHEEL_MEMBERS:
+                    raise PackageInspectionError(
+                        "runtime_wheel_member_count",
+                        "declared runtime wheels exceed the aggregate member-count limit",
+                        member=wheel_path,
+                    )
+                if runtime_wheel_expanded_bytes > MAX_RUNTIME_WHEEL_EXPANDED_BYTES:
+                    raise PackageInspectionError(
+                        "runtime_wheel_expanded_too_large",
+                        "declared runtime wheels exceed the aggregate expanded-size limit",
+                        member=wheel_path,
+                    )
             except WheelValidationError as exc:
                 raise PackageInspectionError(
                     "runtime_wheel_invalid",
