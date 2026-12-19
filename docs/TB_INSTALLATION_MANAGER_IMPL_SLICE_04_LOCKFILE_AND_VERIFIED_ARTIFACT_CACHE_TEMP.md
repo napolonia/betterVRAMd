@@ -177,9 +177,9 @@ Implemented:
 - Lock entries are revalidated before lookup. Existing cache hits are opened as regular files without following symlinks where supported and are re-hashed before reuse.
 - A digest-mismatched regular cache entry is removed and the exact requested lock entry is reacquired through the Slice 04 downloader. Symlink, reparse-point, and non-regular substitutions fail closed.
 - Download staging bytes are independently re-hashed, copied into a private same-filesystem temporary file, flushed and fsynced, then atomically published with `os.replace`. Temporary cache files are removed on failed staging/publication; downloader-owned temporary directories are cleaned after use.
-- Cache directories/files use private permissions. An explicit `clear()` operation removes cache artifacts only; provider removal does not call it and no provider reference/eviction policy is coupled to this cache.
+- Cache directories/files use private permissions. This checkpoint deliberately adds no eviction or reference-counting behavior; cache retention/eviction remains a separate manager concern and is not coupled to provider removal.
 - Exported the cache API from `vramd.plugins`.
-- Added `tests/test_plugin_python_artifact_cache.py` for deterministic paths, cache reuse, re-hashing and corruption recovery, unverified staging rejection, symlink rejection, explicit clearing, concurrent same-digest publication, and invalid lock entries.
+- Added `tests/test_plugin_python_artifact_cache.py` for deterministic paths, cache reuse, re-hashing and corruption recovery, unverified staging rejection, symlink rejection, concurrent same-digest publication, failed-publication cleanup, and invalid lock entries.
 
 Suggested focused validation command:
 
