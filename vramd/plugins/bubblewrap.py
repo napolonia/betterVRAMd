@@ -1,4 +1,4 @@
-"""Fail-closed Bubblewrap command construction for Linux plugin sandboxes.
+"""Fail-closed Bubblewrap command construction for Linux sandboxed processes.
 
 This module only builds an argument vector. It does not execute Bubblewrap or
 claim that a sandbox is active. The caller must validate the executable,
@@ -344,7 +344,10 @@ def build_integration_bubblewrap_command(
         raise BubblewrapError("Trusted runtime roots must contain the Integration interpreter.")
     if not any(_is_ancestor(root, Path(launch_spec.argv[0])) for root, access in mounts if access == FilesystemAccess.READ_ONLY):
         raise BubblewrapError("Integration console script must be inside an approved read-only mount.")
-    if not any(_is_ancestor(root, Path(launch_spec.cwd)) for root, _ in mounts):
+    cwd_path = _trusted_directory(
+        launch_spec.cwd, label="Integration working directory"
+    )
+    if not any(_is_ancestor(root, cwd_path) for root, _ in mounts):
         raise BubblewrapError("Integration working directory must be inside an approved mount.")
 
     return _build_base_bubblewrap_command(
