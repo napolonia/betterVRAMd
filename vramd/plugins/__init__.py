@@ -158,6 +158,7 @@ from .installation_manager_execution import (
     compensate_package_install_publication_operation,
     compensate_package_install_staging_operation,
     compensate_python_provider_staging_operation,
+    compensate_python_provider_publication_operation,
     recover_pending_package_install_registry_operations,
     load_package_python_provider_lockfile,
     stage_package_install_operation,
