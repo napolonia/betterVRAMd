@@ -1,6 +1,6 @@
 # Toolbox — Slice 03: Installation Manager and Shared Dependency Architecture (Temporary)
 
-**Status:** Design first. No implementation is authorized until this design is reviewed and accepted.
+**Status:** Accepted design. Approved for staged implementation on 2026-12-19.
 **Parent:** [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md)
 **Related work:** [Integration Connections](TB_INTEGRATION_CONNECTIONS_TEMP.md), [Slice 02 — Integration Subprocess Launch](TB_INTEGRATION_CONNECTIONS_SLICE_02_INTEGRATION_SUBPROCESS_LAUNCH_TEMP.md)
 **Branch:** `vmm-sleep-wake`
@@ -217,18 +217,18 @@ Use this case to expose gaps in the generic model: source pinning, Python versio
 
 Before implementation begins, this slice must produce:
 
-- [ ] A reviewed domain model for package, provider, installed provider instance, component, configured Integration instance, Service instance, dependency, consumer, and runtime lease.
-- [ ] A manifest-level dependency/provider declaration proposal, including stable cross-package references and version constraints.
-- [ ] A provider-resolution and conflict policy, including whether/how multiple versions coexist.
-- [ ] A clear separation between shared implementation, configured instances, and running processes.
-- [ ] A runtime dependency scope/isolation policy.
-- [ ] A declarative provisioning strategy contract and initial supported strategy set.
-- [ ] An Installation Manager operation model and plan representation.
-- [ ] Shared dependency lifecycle, auto-start, active-use, update, removal, and retention rules.
-- [ ] Transaction, rollback, crash-recovery, and orphan-reconciliation design.
-- [ ] A worked Web Search/SearXNG dependency graph showing how a second consumer shares the same provider.
-- [ ] A list of decisions deferred from the first implementation, with explicit reasons.
-- [ ] A proposed implementation sequence split into small follow-on slices.
+- [x] A reviewed domain model for package, provider, installed provider instance, component, configured Integration instance, Service instance, dependency, consumer, and runtime lease.
+- [x] A manifest-level dependency/provider declaration proposal, including stable cross-package references and version constraints.
+- [x] A provider-resolution and conflict policy, including whether/how multiple versions coexist.
+- [x] A clear separation between shared implementation, configured instances, and running processes.
+- [x] A runtime dependency scope/isolation policy.
+- [x] A declarative provisioning strategy contract and initial supported strategy set.
+- [x] An Installation Manager operation model and plan representation.
+- [x] Shared dependency lifecycle, auto-start, active-use, update, removal, and retention rules.
+- [x] Transaction, rollback, crash-recovery, and orphan-reconciliation design.
+- [x] A worked Web Search/SearXNG dependency graph showing how a second consumer shares the same provider.
+- [x] A list of decisions deferred from the first implementation, with explicit reasons.
+- [x] A proposed implementation sequence split into small follow-on slices.
 
 ## 10. Explicit non-goals for this slice
 
@@ -399,7 +399,9 @@ The active task backlog must no longer instruct future work to bundle third-part
 
 #### Acceptance boundary
 
-This checkpoint is a compatibility audit only. It does not authorize manifest changes, package format changes, runtime downloads, provider-store implementation, Web Search package rewriting, or edits to Slice 02. The next design step is user review of the complete model and the proposed migration boundaries. Only after explicit acceptance should the permanent Architecture and task backlog be updated to describe the accepted target and the small implementation slices be created.
+**Accepted by the user on 2026-12-19.** The provider/consumer domain, source and SHA-256 acquisition contract, verified cache policy, manager-owned state/journal model, shared-resource lifecycle, uninstall/retention semantics, and migration boundaries in this document are approved as the target architecture.
+
+The permanent Toolbox Architecture and active task backlog have been reconciled. Implementation proceeds through small follow-on slices. This acceptance does not authorize changing Slice 02, rewriting Web Search, or claiming any not-yet-implemented provider resolution, download, state-store, or shared lifecycle behavior. Those changes require their own scoped implementation slices and user validation.
 
 
 ### Remaining audit checkpoints
@@ -952,9 +954,9 @@ The following are intentionally deferred, not forgotten:
 - **Multiple package indexes/repositories and publisher trust federation:** use declared official upstream sources and SHA-256 pins in the first version; a central publisher identity/signing federation is not required.
 - **Cross-platform native artifact strategy:** Python wheel platform tags can be validated for the active interpreter/platform; broader OS package support is deferred.
 
-### Proposed implementation sequence after design approval
+### Accepted implementation sequence
 
-Each follow-on slice should be independently reviewable and have focused tests. Do not start these until the design is accepted.
+Each follow-on slice is independently reviewable and has focused acceptance criteria. Sequence may be refined only through an explicit scope decision; keep Slice 02 separate.
 
 1. **Slice A — Provider/requirement manifest contract:** define schema/version migration, strict validation, provider IDs, version ranges, supported kinds/scopes, and legacy dependency compatibility. No runtime provisioning.
 2. **Slice B — Installation state store:** persist provider installations, provenance, consumer edges, retention pins, resource identities, and journal records. Add round-trip, corruption, and recovery tests.
