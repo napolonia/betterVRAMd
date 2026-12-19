@@ -700,7 +700,7 @@ cleanup of one uncommitted Python provider staging environment.
 - Tests cover recovery from a reopened state store, retry after the directory
   has already disappeared, and refusal to delete a replacement directory.
 
-**Focused validation pending (user-run).**
+**Focused validation result (user-run, passed):** 81 passed in 2.83s. D.2p is validated.
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py
