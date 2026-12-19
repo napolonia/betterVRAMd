@@ -764,7 +764,7 @@ def _reject_unsafe_tree(root: Path, *, trusted_interpreter: Path) -> None:
                             continue
                     except OSError:
                         pass
-                raise PythonProviderEnvironmentError("unsafe_environment_tree", "The provider environment contains an unsafe symlink.")
+                raise PythonProviderEnvironmentError("unsafe_environment_tree", f"The provider environment contains an unsafe symlink: {path} -> {os.readlink(path)}.")
             if _is_reparse_point(info) or not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)):
                 raise PythonProviderEnvironmentError("unsafe_environment_tree", "The provider environment contains an unsafe filesystem entry.")
 
