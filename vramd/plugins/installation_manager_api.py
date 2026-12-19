@@ -7,6 +7,7 @@ not mutate manager state, publish files, or activate plugin components.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,8 @@ from .installation_manager_plans import (
     InstallationPlanError,
     build_package_install_preview_plan,
 )
+from .installation_manager_resolver import resolve_provider_requirements
+from .installation_manager_state import InstallationManagerStateStore
 
 
 def _provider_definition_records(
@@ -268,5 +271,126 @@ def audit_registered_provider_graph(
     }
 
 
-__all__ = ["build_inspected_package_install_plan", "audit_registered_provider_graph"]
+
+def bootstrap_registered_provider_graph(
+    *,
+    installed_manifests: Sequence[tuple[str, Mapping[str, Any], str]],
+    store: InstallationManagerStateStore,
+) -> dict[str, Any]:
+    """Adopt provider declarations and uniquely resolvable dependencies.
+
+    This is a one-time compatibility bridge for already-installed packages.
+    Provider identities are deterministic, package-payload providers are
+    represented directly, and consumer edges are created when the existing
+    resolver finds exactly one compatible provider. Python runtime providers
+    are left out because their environments need separate provisioning.
+    """
+    if not isinstance(store, InstallationManagerStateStore):
+        raise InstallationPlanError("invalid_state_store", "An InstallationManagerStateStore is required.")
+
+    manifests = [
+        (plugin_id, manifest, status)
+        for plugin_id, manifest, status in installed_manifests
+        if status == "installed"
+    ]
+    state = store.read_state()
+    providers = list(state["providers"])
+    consumers = list(state["consumers"])
+    provider_definitions = _provider_definition_records(manifests)
+    known_installations = {item["installation_id"] for item in providers}
+    adopted_providers: list[str] = []
+
+    for plugin_id, manifest, _status in manifests:
+        components = manifest.get("components", [])
+        for component in components:
+            for declaration in component.get("provides", []):
+                if declaration.get("kind") == "python-runtime":
+                    continue
+                seed = f"{plugin_id}:{component['id']}:{declaration['id']}:{declaration['version']}"
+                installation_id = "prv_" + hashlib.sha256(seed.encode("utf-8")).hexdigest()[:20]
+                if installation_id in known_installations:
+                    continue
+                provider = {
+                    "installation_id": installation_id,
+                    "provider_id": declaration["id"],
+                    "provider_version": declaration["version"],
+                    "kind": declaration["kind"],
+                    "scope": declaration["scope"],
+                    "coexistence": declaration["coexistence"],
+                    "instances": declaration.get("instances"),
+                    "provisioning": dict(declaration["provisioning"]),
+                    "location_id": f"packages/{plugin_id}",
+                    "source": {
+                        "source_type": "package-payload",
+                        "canonical_source": None,
+                        "artifact": plugin_id,
+                        "sha256": None,
+                        "lock_reference": None,
+                    },
+                    "verification_status": "verified",
+                    "lifecycle_state": "installed",
+                    "created_at": next(
+                        (entry.installed_at for entry in getattr(manifest, "_registry_entries", [])
+                         if getattr(entry, "plugin_id", None) == plugin_id),
+                        "2000-01-01T00:00:00+00:00",
+                    ),
+                    "updated_at": "2000-01-01T00:00:00+00:00",
+                }
+                providers.append(provider)
+                known_installations.add(installation_id)
+                adopted_providers.append(installation_id)
+
+    # Keep migration timestamps deterministic. The legacy registry timestamp
+    # is supplied separately by callers where available; manifests do not
+    # carry registry metadata.
+    graph_snapshot = {**state, "providers": providers, "consumers": consumers}
+    added_edges: list[str] = []
+    unresolved: list[dict[str, Any]] = []
+    for plugin_id, manifest, _status in manifests:
+        for component in manifest.get("components", []):
+            requirements = component.get("requires", [])
+            if not requirements:
+                continue
+            resolution = resolve_provider_requirements(
+                requirements=requirements,
+                provider_definitions=provider_definitions,
+                state_snapshot=graph_snapshot,
+                consumer={"plugin_id": plugin_id, "component_id": component["id"], "instance_id": None},
+            )
+            for item in resolution["resolutions"]:
+                if item["status"] == "reused":
+                    seed = f"{plugin_id}:{component['id']}:{item['requirement_id']}:{item['selected_installation_id']}"
+                    edge_id = "edg_" + hashlib.sha256(seed.encode("utf-8")).hexdigest()[:20]
+                    if not any(edge["edge_id"] == edge_id for edge in consumers):
+                        edge = {
+                            "edge_id": edge_id,
+                            "consumer": {"plugin_id": plugin_id, "component_id": component["id"], "instance_id": None},
+                            "requirement_id": item["requirement_id"],
+                            "provider_id": item["provider_id"],
+                            "provider_installation_id": item["selected_installation_id"],
+                            "resource_id": None,
+                            "state": "committed",
+                        }
+                        consumers.append(edge)
+                        graph_snapshot["consumers"] = consumers
+                        added_edges.append(edge_id)
+                elif item["blocking"]:
+                    unresolved.append({
+                        "plugin_id": plugin_id,
+                        "component_id": component["id"],
+                        "requirement_id": item["requirement_id"],
+                        "status": item["status"],
+                    })
+
+    if adopted_providers or added_edges:
+        store.replace_state({**state, "providers": providers, "consumers": consumers})
+    return {
+        "adopted_provider_installation_ids": adopted_providers,
+        "created_consumer_edge_ids": added_edges,
+        "unresolved_requirements": unresolved,
+    }
+
+
+
+__all__ = ["build_inspected_package_install_plan", "audit_registered_provider_graph", "bootstrap_registered_provider_graph"]
 
