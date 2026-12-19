@@ -163,7 +163,7 @@ Evidence:
 
 ### Implement
 
-- [x] Add an initial application-owned `IntegrationLaunchSpec` and trusted launcher for the isolated process smoke-test contract. The current app-runtime console-script assumption is not yet accepted as the final `.bvrplugin` payload launch contract.
+- [x] Define the package-owned `IntegrationLaunchSpec` and trusted launcher: the application selects the shared interpreter, while the entrypoint, working directory, and prepared dependency directory are resolved from the installed package.
 - [x] Extract the shared Bubblewrap namespace/mount/environment command assembly used by both plugin and Integration builders. Reuse the existing parent-guard thread for process ownership/reaping.
 - [x] Provide separate stdin/stdout/stderr ownership suitable for a future MCP STDIO client.
 - [x] Ensure stderr cannot block the child when diagnostics are not actively consumed; retain the existing tail-diagnostics behavior.
@@ -182,12 +182,27 @@ Evidence:
 - [x] Keep and run existing plugin sandbox tests, including the generated mock Tool end-to-end fixture (68 passed).
 - [ ] Do not add timeouts to Tool tests as a side effect of this slice.
 
+### Implementation checkpoint: package-owned Integration launch and import isolation
+
+The launch contract now targets the installed Integration component rather than an application-runtime console script:
+
+- `IntegrationLaunchSpec` carries the application-selected interpreter, the installed package root, package-owned entrypoint/argv, package-local dependency directory, and package working directory.
+- Bubblewrap mounts the trusted application bootstrap package, the shared interpreter runtime, and the selected Integration package read-only. The package-owned entrypoint and working directory must resolve inside that installed package; the dependency directory must resolve inside the package as well.
+- The Integration bootstrap starts with `-I -S -B`. It loads trusted application sandbox modules before applying Landlock/seccomp, then restores only the interpreter's non-site standard-library paths and adds the selected package's prepared dependency directory.
+- It does not add the application's `.venv/site-packages`, user site-packages, `PYTHONPATH`, the current working directory, or another package's dependency directory to the Integration import path. The legacy Tool plugin bootstrap is unchanged.
+- The Integration entrypoint is run in-process with `runpy` after the existing Landlock/seccomp controls are installed. No plugin identity or credential/status handshake is introduced.
+- The real Bubblewrap smoke fixture imports a private dependency from the package-local dependency directory, exercising the new path under the actual sandbox when host prerequisites are available.
+
+Focused local execution of `tests/test_plugin_integration_launch.py` is pending. The installed SearXNG package/endpoint invocation remains an environment-verification task.
+
 ### Implementation checkpoint: Integration sandbox launch
 
 The next increment adds `IntegrationLaunchSpec`, `build_integration_sandbox_bootstrap_argv`, `build_integration_bubblewrap_command`, and `LinuxBubblewrapIntegrationLauncher`.
 
-- The current Integration launch spec represents an application-selected absolute Python interpreter, a console-script path and arguments, and an explicit working directory. The trusted bootstrap runs that script in-process with `runpy`, so the Integration does not need child-process execution after seccomp is applied. This is proven for the trusted smoke-test script only; it does not yet establish how a package-owned wrapper and its private dependencies are loaded from an installed `.bvrplugin`.
-- The Integration bootstrap applies the existing Landlock and seccomp policies before executing the console script. It has no plugin ID, credential socket, status handshake, or plugin JSON-RPC behavior. Its approved runtime-root restriction still needs a package-payload-aware resolution before it can launch the final self-contained Integration.
+- `IntegrationLaunchSpec` now carries the application-selected absolute Python interpreter plus the installed package root, package-owned entrypoint/argv, package-local dependency root, and working directory. The package root is mounted read-only alongside the interpreter runtime and trusted application bootstrap package.
+- The Integration bootstrap runs with `-I -S -B`, imports trusted application sandbox modules before applying Landlock/seccomp, then restores the interpreter-only standard-library search path and prepends only the selected package's prepared dependency directory. It executes the package-owned entrypoint in-process with `runpy`, so the Integration does not need child-process execution after seccomp is applied.
+- The Integration path has no plugin ID, credential socket, status handshake, or plugin JSON-RPC behavior. The legacy plugin bootstrap remains unchanged and continues to use its existing application-venv runtime behavior.
+- The real Bubblewrap smoke test now imports a fixture module exclusively from the package-local dependency directory. It verifies the new import path in the actual sandbox when the host prerequisites are available; the packaged SearXNG artifact and configured endpoint still require environment verification.
 - Bubblewrap namespace, mount, environment, resource-limit, and process-exec argument assembly is now shared by the existing plugin builder and the Integration builder. Plugin-specific mount grants, bootstrap validation, and credential/status descriptor handling remain in the plugin path.
 - The Integration launcher uses the existing sandbox prerequisite probe and the same Bubblewrap parent-guard process ownership primitive. Network access remains the existing coarse policy switch.
 - Focused tests cover trusted argv, mount construction, network policy, process-execution denial, and the real WSL/Bubblewrap smoke test, which passed. The installed SearXNG 0.1.2 artifact and configured endpoint still require environment verification.
@@ -267,7 +282,7 @@ This checkpoint does not yet materialize wheel files or prove that a platform-sp
 - [x] Verify the real WSL/Bubblewrap smoke test and existing plugin sandbox regression tests, including the generated mock Tool fixture.
 - [x] Verify Integration process shutdown escalation and reaping (8 passed).
 - [x] Define the general `.bvrplugin` runtime/dependency contract, verify Integration entrypoint and wheel inventory/hash declarations, and add offline structural wheel inspection. No manual install, package setup hooks, network resolution, or betterVRAMd `.venv` dependency is permitted.
-- [ ] Implement and transactionally stage the package-local dependency materializer; verify the SearXNG payload against the accepted runtime profile.
+- [x] Implement and transactionally stage the package-local dependency materializer. Fresh install and update prepare the dependency tree inside staging; injected preparation failures are covered for both paths. Focused local regression tests passed (69 tests).
 - [ ] Verify that package update can replace payload and prepared runtime transactionally, preserving configuration/credentials and explicitly persistent data; verify uninstall removes managed runtime/dependencies.
 - [ ] Verify the packaged wrapper's exact launch invocation and real stdout/stderr behavior from the installed package payload.
 - [ ] Confirm the configured local SearXNG endpoint is reachable with the intended existing Bubblewrap mount/network policy; document the coarse network grant accurately.
