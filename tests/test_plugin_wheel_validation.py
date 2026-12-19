@@ -22,6 +22,7 @@ def make_wheel(
     extra_files=None,
     tag="py3-none-any",
     record_hash="sha256",
+    record_padding=True,
 ):
     dist_info = "sample_pkg-1.0.0.dist-info"
     files = {
@@ -39,6 +40,8 @@ def make_wheel(
         digest = base64.urlsafe_b64encode(
             hashlib.new(record_hash, payload).digest()
         ).decode()
+        if not record_padding:
+            digest = digest.rstrip("=")
         writer.writerow((path, f"{record_hash}={digest}", str(len(payload))))
     writer.writerow((f"{dist_info}/RECORD", "", ""))
     files[f"{dist_info}/RECORD"] = record.getvalue().encode()
@@ -177,3 +180,12 @@ def test_rejects_weak_record_hash_algorithms():
         filename,
         "wheel_record_hash_invalid",
     )
+
+
+def test_accepts_unpadded_urlsafe_record_hashes():
+    filename = "sample_pkg-1.0.0-py3-none-any.whl"
+    result = validate_wheel(
+        make_wheel(filename, record_padding=False),
+        filename,
+    )
+    assert result.distribution == "sample-pkg"
