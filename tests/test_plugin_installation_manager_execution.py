@@ -27,6 +27,7 @@ from vramd.plugins.installation_manager_execution import (
     compensate_python_provider_staging_operation,
     compensate_python_provider_publication_operation,
     recover_precommit_package_install_operation,
+    recover_installation_manager_operations,
 )
 from vramd.plugins.installation_manager_plans import build_package_install_preview_plan
 from vramd.plugins.installation_manager_state import InstallationManagerStateStore
@@ -826,6 +827,57 @@ def test_precommit_recovery_refuses_ambiguous_provider_publication_before_cleanu
     journal = next(item for item in saved["operations"] if item["operation_id"] == operation["operation_id"])
     assert journal["phase"] == "applying"
     assert not any(item["step_id"].endswith("_compensation") for item in journal["steps"])
+
+
+
+def test_recovery_dispatcher_compensates_precommit_and_is_idempotent(tmp_path: Path):
+    source = tmp_path / "sample.bvrplugin"
+    source_digest = make_package(source)
+    managed_root = tmp_path / "managed"
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    staged = stage_package_install_operation(store, plan, source, managed_root=managed_root)
+    published = publish_package_install_operation(store, plan, staged)
+    target = published.result.install_dir
+    abandon_staged_handle_after_simulated_process_exit(staged)
+
+    reopened = InstallationManagerStateStore(tmp_path / "state.json")
+    registry = PluginRegistry(tmp_path / "registry.json")
+    manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+    result = recover_installation_manager_operations(
+        reopened, registry, manager, managed_root=managed_root
+    )
+    assert result["compensated_operation_ids"] == [operation["operation_id"]]
+    assert result["registry_entries"] == []
+    assert not target.exists()
+    assert recover_installation_manager_operations(
+        reopened, registry, manager, managed_root=managed_root
+    ) == {"compensated_operation_ids": [], "registry_entries": []}
+
+
+def test_recovery_dispatcher_publishes_committed_registry_without_compensation(tmp_path: Path):
+    store, plan, published = _committed_package_for_registry(tmp_path)
+    registry = PluginRegistry(tmp_path / "registry.json")
+    manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+    operation_id = store.read_state()["operations"][0]["operation_id"]
+
+    result = recover_installation_manager_operations(
+        InstallationManagerStateStore(tmp_path / "state.json"),
+        registry,
+        manager,
+        managed_root=tmp_path / "managed",
+    )
+    assert result["compensated_operation_ids"] == []
+    assert len(result["registry_entries"]) == 1
+    assert result["registry_entries"][0].plugin_id == "sample.plugin"
+    assert published.result.install_dir.is_dir()
+    operation = next(
+        item for item in store.read_state()["operations"]
+        if item["operation_id"] == operation_id
+    )
+    assert operation["commit_marker"] is True
+    assert operation["phase"] == "committed"
 
 
 def test_provider_publication_never_replaces_existing_shared_environment(tmp_path: Path, monkeypatch):
