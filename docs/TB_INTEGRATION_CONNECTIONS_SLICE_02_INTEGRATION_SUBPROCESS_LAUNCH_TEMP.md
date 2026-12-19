@@ -9,7 +9,7 @@
 
 Provide the smallest reusable application-owned process-launch and lifetime boundary needed to run the selected Python MCP server as a local STDIO child under the existing WSL/Linux Bubblewrap sandbox.
 
-The Web Search Tool and its SearXNG Integration are components delivered together in a self-contained `.bvrplugin` package. The package carries the Integration implementation and its required runtime dependencies as payload; betterVRAMd must not require the user to install `searXNG` separately, must not add it to the application's `.venv`, and must not resolve/download packages when a connection starts. Package installation remains data-only and must not execute setup scripts or install-time commands. The exact package-local runtime layout and trusted launch contract are an open Slice 02 task.
+The Web Search Tool and its SearXNG Integration are components delivered together in a self-contained `.bvrplugin` package. The package carries the Integration implementation and its complete, pinned runtime dependencies as payload; betterVRAMd must not require the user to install `searXNG` separately, must not add it to the application's `.venv`, and must not resolve/download packages during installation or connection startup. Toolbox must provision any package-local runtime/dependency layout through an application-owned declarative process over validated package contents. It must not execute package setup scripts, arbitrary install-time commands, or package code. This is a general `.bvrplugin` capability tracked in `TOOLBOX_NEXT_TASKS_TEMP.md`, not a SearXNG-specific installer. The exact artifact format, runtime/interpreter strategy, and trusted launch contract are open Slice 02 tasks.
 
 The Integration process is application-managed, but its implementation belongs to the installed package. It must remain independent of the plugin Tool process protocol, plugin credentials/status handshake, and betterVRAMd plugin JSON-RPC protocol. Reuse the existing OS sandbox and process supervision primitives wherever their contracts fit.
 
@@ -20,7 +20,7 @@ This slice establishes process creation, stdin/stdout/stderr ownership, exit obs
 - Selected MCP server: `danchev/searXNG`, PyPI package `searXNG==0.1.2`, AGPL-3.0-or-later accepted by the user for this separate local dependency.
 - First transport: local STDIO.
 - SearXNG itself is an already-running HTTP endpoint. This slice does not install or supervise the SearXNG engine.
-- The selected `searXNG==0.1.2` implementation and all required dependencies must be included in the Web Search `.bvrplugin` payload in a self-contained form. Do not require a separate user installation, add these dependencies to betterVRAMd's `.venv`, or invoke `uvx`, pip, or another package resolver during package installation or connection startup.
+- The selected `searXNG==0.1.2` implementation and all required dependencies must be included in the Web Search `.bvrplugin` payload in a self-contained form. Toolbox must prepare its package-owned runtime from those declared payload artifacts without running package code or invoking a network package resolver. Do not require a separate user installation or add these dependencies to betterVRAMd's `.venv`.
 - Launch the wrapper using an explicit executable and argument vector, including the configured `--instance-url` and explicit STDIO transport. Do not rely on the wrapper's public default endpoint.
 - Child stdin/stdout are reserved for the future MCP protocol stream. Child stderr is diagnostic output and must remain separate.
 - Reuse the current WSL/Linux Bubblewrap, Landlock, seccomp, process ownership, status/diagnostic, and reaping implementation where compatible.
@@ -106,9 +106,11 @@ Do not assume the console script's interpreter path or its behavior under Python
 - [x] Fetch and inspect the current implementations and focused tests for launcher, Bubblewrap, process connection, and mock Tool integration.
 - [x] Document which low-level Bubblewrap/process primitives can be reused unchanged and which are plugin-protocol-specific.
 - [x] Identify the smallest plugin-independent process-handle seam from the confirmed audit. A separate Integration launch spec and sandbox command builder remain outstanding.
-- [ ] Define and verify the self-contained `.bvrplugin` payload layout for the selected wrapper and its dependencies. The installed package must not depend on a separately prepared Python environment or betterVRAMd `.venv` packages.
+- [ ] Define the general `.bvrplugin` runtime/dependency provisioning contract: declarative package metadata, pinned dependency artifacts, package-local isolation, no package install hooks/code, no network resolution, and transactional update/uninstall behavior. Coordinate this with `TOOLBOX_NEXT_TASKS_TEMP.md`.
+- [ ] Evaluate the current archive limits (64 MiB total uncompressed, 16 MiB per file, 256 entries) against the complete SearXNG wrapper/dependency payload. Propose only evidence-based, package-wide limit changes if required.
+- [ ] Define and verify the self-contained `.bvrplugin` payload layout and runtime preparation for the selected wrapper and its dependencies. The installed package must not depend on a separately prepared Python environment or betterVRAMd `.venv` packages.
 - [ ] Resolve how the trusted Integration bootstrap executes the package-owned wrapper and imports only its package-owned dependencies while preserving isolation. Do not assume the current app-runtime console-script path is the final package launch contract.
-- [ ] Verify the packaged wrapper's launch arguments and stdout/stderr behavior using the actual installed `.bvrplugin` payload.
+- [ ] Verify the packaged wrapper's launch arguments and stdout/stderr behavior using the actual installed `.bvrplugin` payload after application-owned runtime provisioning.
 - [ ] Confirm the exact mount and network policy needed for the child to reach the configured local SearXNG endpoint. Preserve the existing coarse-network-policy limitation in documentation.
 
 ### Implement
@@ -170,7 +172,7 @@ The first implementation increment adds `vramd/plugins/integration_process.py` a
 - Child exit, graceful shutdown, forced termination, pipe/thread cleanup, and reaping are deterministic and test-covered.
 - Existing plugin launch behavior and the generated mock Tool end-to-end sandbox fixture remain unchanged and passing.
 - No second sandbox implementation or duplicate generic process supervisor is introduced.
-- The Web Search Tool and SearXNG Integration are delivered as components in one self-contained `.bvrplugin`; no separate user installation, application `.venv` dependency, or package resolution/download occurs during installation or connection startup.
+- The Web Search Tool and SearXNG Integration are delivered as components in one self-contained `.bvrplugin`; Toolbox prepares all declared runtime dependencies from package payload using application-owned provisioning, with no separate user installation, application `.venv` dependency, package code execution during installation, or network package resolution/download.
 - Sandbox permissions remain application-resolved and no broader network/filesystem/process access is silently introduced.
 - Permanent architecture documentation is updated only if the delivered process seam changes or clarifies an existing documented contract; temporary implementation progress stays in this slice.
 
@@ -182,7 +184,8 @@ The first implementation increment adds `vramd/plugins/integration_process.py` a
 - [x] Implement the Integration-specific Bubblewrap command/context and Landlock/seccomp bootstrap path.
 - [x] Verify the real WSL/Bubblewrap smoke test and existing plugin sandbox regression tests, including the generated mock Tool fixture.
 - [x] Verify Integration process shutdown escalation and reaping (8 passed).
-- [ ] Define and verify the self-contained `.bvrplugin` payload/runtime layout for `searXNG==0.1.2` and its dependencies. No manual install or betterVRAMd `.venv` dependency is permitted.
+- [ ] Define and verify the general `.bvrplugin` runtime/dependency provisioning contract and the SearXNG package payload. No manual install, package setup hooks, network resolution, or betterVRAMd `.venv` dependency is permitted.
+- [ ] Verify that package update can replace payload and prepared runtime transactionally, preserving configuration/credentials and explicitly persistent data; verify uninstall removes managed runtime/dependencies.
 - [ ] Verify the packaged wrapper's exact launch invocation and real stdout/stderr behavior from the installed package payload.
 - [ ] Confirm the configured local SearXNG endpoint is reachable with the intended existing Bubblewrap mount/network policy; document the coarse network grant accurately.
 - [ ] Close Slice 02 and create Slice 03 only after acceptance.
