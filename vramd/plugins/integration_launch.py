@@ -76,13 +76,13 @@ def resolve_integration_launch_spec(
         raise IntegrationLaunchError("Integration arguments must contain NUL-free strings.")
 
     root = Path(package_root)
-    if not root.is_absolute():
-        raise IntegrationLaunchError("Integration package root must be an absolute path.")
+    if not root.is_absolute() or ".." in root.parts:
+        raise IntegrationLaunchError("Integration package root must be an absolute, normalized path.")
     try:
         current = Path(root.anchor)
         for part in root.parts[1:]:
             current = current / part
-            info = current.lstat()
+            current.lstat()
             if current.is_symlink() or not current.is_dir():
                 raise IntegrationLaunchError("Integration package root cannot contain symlinks or non-directory components.")
         resolved_root = root.resolve(strict=True)
@@ -91,14 +91,14 @@ def resolve_integration_launch_spec(
             resolved_root / ".bvrplugin-runtime",
             dependency,
         ):
-            info = candidate.lstat()
+            candidate.lstat()
             if candidate.is_symlink() or not candidate.is_dir():
                 raise IntegrationLaunchError("Prepared Integration dependency directory is unavailable or unsafe.")
         script = resolved_root.joinpath(*relative.parts)
         current = resolved_root
         for part in relative.parts:
             current = current / part
-            info = current.lstat()
+            current.lstat()
             if current.is_symlink():
                 raise IntegrationLaunchError("Integration entrypoint cannot contain symlinks.")
         if not script.is_file():
