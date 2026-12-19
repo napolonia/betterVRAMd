@@ -845,7 +845,7 @@ def build_uninstall_preview_plan(
         package_owned_supplier = bool(
             ownership_record
             and ownership_record["supplier_plugin_id"] == package_id
-            and ownership_record["ownership"] == "package-owned"
+            and ownership_record["ownership"] in {"package-owned", "unknown"}
             and (component_id is None or ownership_record["supplier_component_id"] == component_id)
         )
         if (
