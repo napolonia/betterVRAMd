@@ -62,11 +62,11 @@ def _fixture(tmp_path: Path, *, network_access: bool = True):
 
 def test_integration_launch_spec_requires_absolute_trusted_paths():
     with pytest.raises(IntegrationLaunchError, match="absolute"):
-        IntegrationLaunchSpec("python", ("/opt/tool/server",))
+        IntegrationLaunchSpec("python", ("/opt/tool/server",), "/opt")
     with pytest.raises(IntegrationLaunchError, match="absolute"):
-        IntegrationLaunchSpec("/opt/python", ("server",))
+        IntegrationLaunchSpec("/opt/python", ("server",), "/opt")
     with pytest.raises(IntegrationLaunchError, match="NUL-free"):
-        IntegrationLaunchSpec("/opt/python", ("/opt/server", "bad" + chr(0)))
+        IntegrationLaunchSpec("/opt/python", ("/opt/server", "bad" + chr(0)), "/opt")
 
 
 def test_integration_bubblewrap_command_uses_shared_sandbox_base(tmp_path):
