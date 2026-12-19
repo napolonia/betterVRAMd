@@ -43,6 +43,7 @@ def metadata(artifact, *, digest=None, filename=None, url=FILES_URL, size=None):
     item = {
         "filename": filename or artifact.filename,
         "packagetype": "bdist_wheel",
+        "requires_python": artifact.requires_python,
         "digests": {"sha256": digest or artifact.sha256},
         "url": url,
     }
@@ -162,6 +163,7 @@ def test_rejects_missing_or_ambiguous_exact_filename(tmp_path: Path):
         ([{
             "filename": artifact.filename,
             "packagetype": "bdist_wheel",
+            "requires_python": artifact.requires_python,
             "digests": {"sha256": artifact.sha256},
             "url": FILES_URL,
         }] * 2, "artifact_ambiguous"),
