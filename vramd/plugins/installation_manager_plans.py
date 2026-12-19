@@ -594,7 +594,7 @@ def build_uninstall_preview_plan(
         raise InstallationPlanError("invalid_package_identity", "Package ID is required.")
     if component_id is not None and (not isinstance(component_id, str) or not component_id):
         raise InstallationPlanError("invalid_component_identity", "Component ID must be null or a non-empty string.")
-    if data_policy not in {"retain", "delete"}:
+    if not isinstance(data_policy, str) or data_policy not in {"retain", "delete"}:
         raise InstallationPlanError("invalid_data_policy", "Removal data policy must be 'retain' or 'delete'.")
     if not isinstance(state_snapshot, Mapping):
         raise InstallationPlanError("invalid_state_snapshot", "Manager state snapshot must be an object.")
