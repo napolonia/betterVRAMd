@@ -813,8 +813,11 @@ class InstallationManagerStateStore:
             operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
             if operation is None:
                 _fail("operation_not_found", "Operation does not exist.")
-            if operation["phase"] != "applying" or operation["commit_marker"]:
-                _fail("invalid_operation_transition", "Step intents require an applying, uncommitted operation.")
+            if not (
+                (operation["phase"] == "applying" and not operation["commit_marker"])
+                or (operation["phase"] in {"committed", "activation_pending", "cleanup_pending"} and operation["commit_marker"])
+            ):
+                _fail("invalid_operation_transition", "Step intents require an applying pre-commit operation or a committed follow-up operation.")
             if any(item["step_id"] == step_id for item in operation["steps"]):
                 _fail("duplicate_step", "Operation step identifier already exists.")
             if len(operation["steps"]) >= _MAX_STEPS:
@@ -849,8 +852,11 @@ class InstallationManagerStateStore:
             operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
             if operation is None:
                 _fail("operation_not_found", "Operation does not exist.")
-            if operation["phase"] != "applying" or operation["commit_marker"]:
-                _fail("invalid_operation_transition", "Step results require an applying, uncommitted operation.")
+            if not (
+                (operation["phase"] == "applying" and not operation["commit_marker"])
+                or (operation["phase"] in {"committed", "activation_pending", "cleanup_pending"} and operation["commit_marker"])
+            ):
+                _fail("invalid_operation_transition", "Step results require an applying pre-commit operation or a committed follow-up operation.")
             updated = deepcopy(operation)
             step = next((item for item in updated["steps"] if item["step_id"] == step_id), None)
             if step is None:
