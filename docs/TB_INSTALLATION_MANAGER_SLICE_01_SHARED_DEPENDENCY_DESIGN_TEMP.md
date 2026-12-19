@@ -152,6 +152,22 @@ Lifecycle rules to define:
 
 Define how auto-start settings apply to shared resources. A consumer's auto-start preference must not override another consumer's explicit disablement or cause duplicate provider processes.
 
+
+### 6.1 Uninstall semantics for shared resources
+
+Uninstall must be dependency-aware and must distinguish removing a consumer from removing a provider.
+
+- **Remove a consumer:** remove that package/component's dependency edges and its package-owned files/configuration according to retention rules. Do not recursively uninstall providers merely because this consumer is gone.
+- **Reconcile released dependencies:** after removing the consumer edges, identify providers and runtime resources with no remaining consumers, no independent owner, no explicit retention, and no active-use lease. Present their removal as part of the uninstall plan; apply only the resources the plan explicitly identifies.
+- **Remove a provider:** if any installed consumer still depends on it, block removal by default and identify the remaining consumers. Offer a plan to remove/reconfigure those consumers only as a separate, explicit user-approved operation. Never silently cascade an uninstall into unrelated packages.
+- **Provider ownership:** distinguish the package that originally supplied/installed a provider from its current consumers. Removing the supplying package must not destroy a provider still required elsewhere. The design must define whether provider files are transferred to Toolbox-managed ownership, retained as an independently managed installation, or whether removal of the supplying package is blocked until ownership can be safely resolved.
+- **Shared runtime dependencies:** apply the same rules below the component level. Removing one Integration or Service must not remove a library, binary, runtime environment, or shared Service dependency still required by another installed component.
+- **Configured instances and processes:** remove only the requested configured instance. Stop a shared process only after its remaining enabled consumers and active-use leases no longer require it. Preserve credentials, user configuration, and persistent Service data according to explicit retention policy.
+- **Preview and confirmation:** the uninstall plan must enumerate the requested target, dependency edges to be released, resources that will remain shared, resources eligible for removal, resources whose removal is blocked, and any user data that will be retained or deleted. Destructive removal of shared-provider ownership or persistent data requires explicit confirmation.
+- **Failure and recovery:** if package removal succeeds but dependency cleanup fails, record the incomplete cleanup and reconcile it later without making still-shared resources unavailable. If a transaction cannot safely detach the consumer and preserve shared providers, abort before destructive mutation or restore the previous graph and package state.
+
+The design must include concrete cases for: (1) removing one of two Tools sharing an Integration; (2) removing one of two Integrations sharing a Service; (3) removing the package that originally supplied a provider still used by another package; and (4) removing a consumer while a shared runtime has an active-use lease.
+
 ## 7. Transaction, update, and recovery model
 
 The existing package installation/update code stages package files and publishes them atomically. Preserve and extend that behavior rather than replacing it without evidence.
