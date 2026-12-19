@@ -18,7 +18,7 @@ class LinuxIntegrationLaunchError(RuntimeError):
 
 
 class LinuxBubblewrapIntegrationLauncher:
-    """Launch a package-owned Python Integration under existing Linux controls."""
+    """Launch a package- or provider-backed Integration under Linux controls."""
 
     def __init__(
         self,
