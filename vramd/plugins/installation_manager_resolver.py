@@ -1,0 +1,385 @@
+"""Pure provider compatibility and installed-provider resolution.
+
+Inputs are validated manifest declarations and an Installation Manager state
+snapshot. This module deliberately performs no discovery, persistence,
+provisioning, filesystem access, or runtime lifecycle work.
+"""
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from copy import deepcopy
+import re
+from typing import Any
+
+_VERSION = re.compile(
+    r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
+    r"(?:-((?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)"
+    r"(?:\.(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*))?"
+    r"(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$"
+)
+_CLAUSE = re.compile(r"^(>=|<=|>|<|=)(.+)$")
+_PROVIDER_KINDS = frozenset({"integration", "service", "python-runtime"})
+_REQUIREMENT_KINDS = _PROVIDER_KINDS | {"application-capability"}
+_SCOPES = frozenset({"package", "service-instance", "provider-isolated", "application"})
+_ELIGIBLE_VERIFICATION = frozenset({"verified", "not_required"})
+
+
+class ProviderResolutionError(ValueError):
+    """Raised when resolver inputs are not valid snapshots."""
+
+    __slots__ = ("code",)
+
+    def __init__(self, code: str, message: str) -> None:
+        self.code = code
+        super().__init__(message)
+
+
+def _version_parts(value: str) -> tuple[tuple[int, int, int], tuple[str, ...] | None]:
+    match = _VERSION.fullmatch(value) if isinstance(value, str) else None
+    if match is None:
+        raise ProviderResolutionError("invalid_version", "Provider versions must be valid SemVer values.")
+    release = (int(match.group(1)), int(match.group(2)), int(match.group(3)))
+    prerelease = tuple(match.group(4).split(".")) if match.group(4) is not None else None
+    return release, prerelease
+
+
+def compare_versions(left: str, right: str) -> int:
+    """Compare two SemVer values, ignoring build metadata as SemVer requires."""
+    left_release, left_pre = _version_parts(left)
+    right_release, right_pre = _version_parts(right)
+    if left_release != right_release:
+        return (left_release > right_release) - (left_release < right_release)
+    if left_pre is None or right_pre is None:
+        if left_pre is None and right_pre is None:
+            return 0
+        return 1 if left_pre is None else -1
+    for a, b in zip(left_pre, right_pre):
+        if a == b:
+            continue
+        a_numeric, b_numeric = a.isdigit(), b.isdigit()
+        if a_numeric and b_numeric:
+            return (int(a) > int(b)) - (int(a) < int(b))
+        if a_numeric != b_numeric:
+            return -1 if a_numeric else 1
+        return (a > b) - (a < b)
+    return (len(left_pre) > len(right_pre)) - (len(left_pre) < len(right_pre))
+
+
+def version_satisfies(version: str, version_range: str) -> bool:
+    """Evaluate the manifest's AND-only, one-to-four-clause SemVer range."""
+    _version_parts(version)
+    if not isinstance(version_range, str) or not version_range or len(version_range) > 256:
+        raise ProviderResolutionError("invalid_version_range", "Version range is invalid.")
+    clauses = version_range.split(" ")
+    if len(clauses) > 4 or any(not clause for clause in clauses) or " ".join(clauses) != version_range:
+        raise ProviderResolutionError("invalid_version_range", "Version range is invalid.")
+    seen: set[str] = set()
+    for clause in clauses:
+        match = _CLAUSE.fullmatch(clause)
+        if match is None:
+            raise ProviderResolutionError("invalid_version_range", "Version range is invalid.")
+        operator, expected = match.groups()
+        if operator in seen:
+            raise ProviderResolutionError("invalid_version_range", "Version range repeats a comparator.")
+        seen.add(operator)
+        comparison = compare_versions(version, expected)
+        if not {
+            "=": comparison == 0,
+            ">": comparison > 0,
+            ">=": comparison >= 0,
+            "<": comparison < 0,
+            "<=": comparison <= 0,
+        }[operator]:
+            return False
+    return True
+
+
+def _identity(value: Any) -> dict[str, Any]:
+    if not isinstance(value, Mapping) or set(value) != {"plugin_id", "component_id", "instance_id"}:
+        raise ProviderResolutionError("invalid_consumer", "Consumer identity must contain plugin_id, component_id, and instance_id.")
+    if not isinstance(value["plugin_id"], str) or not value["plugin_id"]:
+        raise ProviderResolutionError("invalid_consumer", "Consumer plugin_id is invalid.")
+    if not isinstance(value["component_id"], str) or not value["component_id"]:
+        raise ProviderResolutionError("invalid_consumer", "Consumer component_id is invalid.")
+    if value["instance_id"] is not None and (not isinstance(value["instance_id"], str) or not value["instance_id"]):
+        raise ProviderResolutionError("invalid_consumer", "Consumer instance_id is invalid.")
+    return dict(value)
+
+
+def _definition_records(definitions: Sequence[Mapping[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for item in definitions:
+        if not isinstance(item, Mapping):
+            raise ProviderResolutionError("invalid_provider_definitions", "Provider definitions must be mappings.")
+        if item.get("status", "installed") != "installed":
+            continue
+        plugin_id, component_id = item.get("plugin_id"), item.get("component_id")
+        provides = item.get("provides")
+        if not isinstance(plugin_id, str) or not isinstance(component_id, str) or not isinstance(provides, list):
+            raise ProviderResolutionError("invalid_provider_definitions", "Each provider definition requires plugin_id, component_id, and provides.")
+        for provider in provides:
+            if not isinstance(provider, Mapping):
+                raise ProviderResolutionError("invalid_provider_definitions", "Provider declarations must be mappings.")
+            pid = provider.get("id")
+            if not isinstance(pid, str):
+                raise ProviderResolutionError("invalid_provider_definitions", "Provider declaration has no valid id.")
+            grouped.setdefault(pid, []).append({
+                "plugin_id": plugin_id,
+                "component_id": component_id,
+                "provider": deepcopy(dict(provider)),
+            })
+    for values in grouped.values():
+        values.sort(key=lambda item: (
+            item["provider"]["version"], item["plugin_id"], item["component_id"]
+        ))
+    return grouped
+
+
+def _provider_contract_matches(installation: Mapping[str, Any], definition: Mapping[str, Any]) -> bool:
+    provider = definition["provider"]
+    return (
+        installation["provider_id"] == provider["id"]
+        and installation["provider_version"] == provider["version"]
+        and installation["kind"] == provider["kind"]
+        and installation["scope"] == provider["scope"]
+        and installation["coexistence"] == provider["coexistence"]
+        and installation["instances"] == provider.get("instances")
+        and installation["provisioning"]["strategy"] == provider["provisioning"]["strategy"]
+        and installation["provisioning"]["lockfile"] == provider["provisioning"].get("lockfile")
+    )
+
+
+def resolve_provider_requirements(
+    *,
+    requirements: Sequence[Mapping[str, Any]],
+    provider_definitions: Sequence[Mapping[str, Any]],
+    state_snapshot: Mapping[str, Any],
+    consumer: Mapping[str, Any],
+    application_capabilities: Sequence[Mapping[str, Any]] = (),
+) -> dict[str, Any]:
+    """Resolve requirements against installed provider definitions and state.
+
+    A candidate is reused only when its manager record is installed, verified
+    (or explicitly not requiring verification), and exactly agrees with an
+    installed manifest declaration. Multiple viable installations are reported
+    as ambiguous rather than selected arbitrarily.
+    """
+    consumer_identity = _identity(consumer)
+    if not isinstance(state_snapshot, Mapping):
+        raise ProviderResolutionError("invalid_state_snapshot", "Manager state snapshot must be a mapping.")
+    required_collections = {"providers", "consumers", "resources", "user_intents"}
+    if not required_collections.issubset(state_snapshot):
+        raise ProviderResolutionError("invalid_state_snapshot", "Manager state snapshot is missing required collections.")
+    for key in required_collections:
+        if not isinstance(state_snapshot[key], list):
+            raise ProviderResolutionError("invalid_state_snapshot", f"Manager state collection {key} must be an array.")
+
+    definitions_by_id = _definition_records(provider_definitions)
+    installations = list(state_snapshot["providers"])
+    edges = [edge for edge in state_snapshot["consumers"] if edge.get("state") == "committed"]
+    results: list[dict[str, Any]] = []
+
+    for requirement in requirements:
+        if not isinstance(requirement, Mapping):
+            raise ProviderResolutionError("invalid_requirement", "Requirements must be mappings.")
+        rid, pid = requirement.get("id"), requirement.get("provider")
+        kind, version_range = requirement.get("kind"), requirement.get("version")
+        scopes, selection = requirement.get("scopes"), requirement.get("selection")
+        optional = requirement.get("optional", False)
+        if (
+            not isinstance(rid, str) or not rid
+            or not isinstance(pid, str) or not pid
+            or kind not in _REQUIREMENT_KINDS
+            or not isinstance(scopes, list) or not scopes
+            or any(scope not in _SCOPES for scope in scopes)
+            or selection not in {"reuse-compatible", "dedicated", "user-selected"}
+            or type(optional) is not bool
+        ):
+            raise ProviderResolutionError("invalid_requirement", "Requirement does not match the normalized manifest contract.")
+        _version_parts("0.0.0")
+        # Validate the range even when no candidates exist.
+        version_satisfies("0.0.0", version_range)
+
+        if kind == "application-capability":
+            matches = []
+            for capability in application_capabilities:
+                if not isinstance(capability, Mapping):
+                    raise ProviderResolutionError("invalid_application_capabilities", "Application capability entries must be mappings.")
+                if (
+                    capability.get("id") == pid
+                    and capability.get("kind") == kind
+                    and capability.get("scope") == "application"
+                    and isinstance(capability.get("version"), str)
+                    and version_satisfies(capability["version"], version_range)
+                ):
+                    matches.append(dict(capability))
+            if len(matches) == 1:
+                status, reason = "matched_external_unbound", "Capability is available, but this slice has no persisted application-capability edge representation."
+            elif len(matches) > 1:
+                status, reason = "ambiguous", "More than one application capability definition matches this requirement."
+            else:
+                status, reason = ("optional_missing", "Optional application capability is not registered.") if optional else ("missing", "Required application capability is not registered.")
+            results.append({
+                "requirement_id": rid, "provider_id": pid, "kind": kind,
+                "status": status, "selected_installation_id": None,
+                "candidate_installation_ids": [], "optional": optional,
+                "blocking": not optional and status != "matched_external_unbound",
+                "reason": reason,
+                "application_capability": matches[0] if len(matches) == 1 else None,
+            })
+            continue
+
+        definitions = [
+            item for item in definitions_by_id.get(pid, [])
+            if item["provider"]["kind"] == kind
+            and item["provider"]["scope"] in scopes
+            and version_satisfies(item["provider"]["version"], version_range)
+        ]
+        definition_contracts = {
+            (
+                item["provider"]["version"], item["provider"]["kind"],
+                item["provider"]["scope"], item["provider"]["coexistence"],
+                repr(item["provider"].get("instances")),
+                repr(item["provider"].get("provisioning")),
+            )
+            for item in definitions
+        }
+        if len(definition_contracts) > 1:
+            results.append({
+                "requirement_id": rid, "provider_id": pid, "kind": kind,
+                "status": "definition_conflict", "selected_installation_id": None,
+                "candidate_installation_ids": [], "optional": optional,
+                "blocking": not optional,
+                "reason": "Installed packages declare incompatible contracts for the same provider identity and version range.",
+            })
+            continue
+
+        matching_definitions = [
+            definition for definition in definitions
+            if any(
+                installation.get("provider_id") == pid
+                and installation.get("lifecycle_state") == "installed"
+                and installation.get("verification_status") in _ELIGIBLE_VERIFICATION
+                and _provider_contract_matches(installation, definition)
+                for installation in installations
+            )
+        ]
+        eligible: list[tuple[Mapping[str, Any], Mapping[str, Any]]] = []
+        rejected_strategy = False
+        for installation in installations:
+            if installation.get("provider_id") != pid:
+                continue
+            if installation.get("lifecycle_state") != "installed" or installation.get("verification_status") not in _ELIGIBLE_VERIFICATION:
+                continue
+            for definition in matching_definitions:
+                provider = definition["provider"]
+                if not _provider_contract_matches(installation, definition):
+                    continue
+                if provider["kind"] != kind or provider["scope"] not in scopes:
+                    continue
+                if not version_satisfies(installation["provider_version"], version_range):
+                    continue
+                if selection == "dedicated" and provider.get("instances", {}).get("sharing") != "dedicated":
+                    continue
+                existing_edges = [
+                    edge for edge in edges
+                    if edge.get("provider_installation_id") == installation["installation_id"]
+                ]
+                same_consumer = [
+                    edge for edge in existing_edges
+                    if edge.get("consumer") == consumer_identity and edge.get("requirement_id") == rid
+                ]
+                if same_consumer:
+                    eligible.append((installation, definition))
+                    continue
+                if provider.get("instances", {}).get("sharing") == "dedicated" and existing_edges:
+                    continue
+                eligible.append((installation, definition))
+        eligible_by_id: dict[str, tuple[Mapping[str, Any], Mapping[str, Any]]] = {
+            item[0]["installation_id"]: item for item in eligible
+        }
+        eligible = [eligible_by_id[key] for key in sorted(eligible_by_id)]
+
+        singleton_conflicts = [
+            item for item in installations
+            if item.get("provider_id") == pid
+            and item.get("lifecycle_state") in {"installed", "staged", "removing", "cleanup_pending"}
+            and any(
+                definition["provider"]["coexistence"] == "singleton"
+                and definition["provider"]["kind"] == kind
+                and item.get("provider_version") != definition["provider"]["version"]
+                for definition in definitions
+            )
+        ]
+        if singleton_conflicts:
+            results.append({
+                "requirement_id": rid, "provider_id": pid, "kind": kind,
+                "status": "singleton_conflict", "selected_installation_id": None,
+                "candidate_installation_ids": [item["installation_id"] for item in singleton_conflicts],
+                "optional": optional, "blocking": not optional,
+                "reason": "A singleton provider identity already has an incompatible installation; replacement is not automatic.",
+            })
+            continue
+
+        if len(eligible) == 1:
+            installation, definition = eligible[0]
+            results.append({
+                "requirement_id": rid, "provider_id": pid, "kind": kind,
+                "status": "reused", "selected_installation_id": installation["installation_id"],
+                "candidate_installation_ids": [installation["installation_id"]],
+                "provider_definition": {
+                    "plugin_id": definition["plugin_id"],
+                    "component_id": definition["component_id"],
+                    "provider": deepcopy(definition["provider"]),
+                },
+                "optional": optional, "blocking": False,
+                "reason": "One installed, verified compatible provider installation is available.",
+            })
+        elif len(eligible) > 1:
+            results.append({
+                "requirement_id": rid, "provider_id": pid, "kind": kind,
+                "status": "ambiguous", "selected_installation_id": None,
+                "candidate_installation_ids": [item[0]["installation_id"] for item in eligible],
+                "optional": optional, "blocking": not optional,
+                "reason": "Multiple compatible provider installations exist; an explicit selection is required.",
+            })
+        elif not definitions:
+            results.append({
+                "requirement_id": rid, "provider_id": pid, "kind": kind,
+                "status": "unsupported" if kind not in _PROVIDER_KINDS else ("optional_missing" if optional else "missing"),
+                "selected_installation_id": None, "candidate_installation_ids": [],
+                "optional": optional, "blocking": not optional,
+                "reason": "No installed package declares a compatible provider definition.",
+            })
+        else:
+            results.append({
+                "requirement_id": rid, "provider_id": pid, "kind": kind,
+                "status": "provisioning_required",
+                "selected_installation_id": None, "candidate_installation_ids": [],
+                "optional": optional, "blocking": not optional,
+                "reason": "A compatible provider definition exists, but no reusable installed provider installation is available.",
+                "provider_definitions": [
+                    {
+                        "plugin_id": item["plugin_id"],
+                        "component_id": item["component_id"],
+                        "provider": deepcopy(item["provider"]),
+                    }
+                    for item in definitions
+                ],
+            })
+
+    results.sort(key=lambda item: (item["requirement_id"], item["provider_id"]))
+    blocking = any(item["blocking"] for item in results)
+    return {
+        "resolutions": results,
+        "executable": not blocking,
+        "blocking_count": sum(1 for item in results if item["blocking"]),
+    }
+
+
+__all__ = [
+    "ProviderResolutionError",
+    "compare_versions",
+    "version_satisfies",
+    "resolve_provider_requirements",
+]
