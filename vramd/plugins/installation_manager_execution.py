@@ -497,8 +497,7 @@ def publish_package_install_operation(
             "identity_step": staging_step,
             "identity_required": True,
         },
-    )
-    try:
+    )    try:
         result = staged_package.publish()
         try:
             published_info = target.lstat()
@@ -997,8 +996,7 @@ def stage_python_provider_installation_operation(
                         operation_id,
                         step_id,
                         status="failed",
-                        result={"error_type": type(exc).__name__},
-                    )
+                        result={"error_type": type(exc).__name__},                    )
                     current = store.read_state()
                     journal = next(item for item in current["operations"] if item["operation_id"] == operation_id)
         except Exception:
@@ -1492,13 +1490,13 @@ def commit_package_install_graph_operation(
     if not isinstance(published_package, PublishedPackageInstallation):
         raise InstallationExecutionError("invalid_published_package", "A published package installation is required.")
     if not isinstance(published_providers, (tuple, list)) or any(
-        not isinstance(item, PublishedPythonProviderInstallation) for item in published_providers
+        not isinstance(item, (PublishedPythonProviderInstallation, PublishedPackagePayloadProviderInstallation))
+        for item in published_providers
     ):
-        raise InstallationExecutionError("invalid_published_providers", "Published Python provider handles are invalid.")
+        raise InstallationExecutionError("invalid_published_providers", "Published provider handles are invalid.")
 
     body, digest = _plan_body(plan)
-    if body.get("operation_type") != "install" or body.get("executable") is not True:
-        raise InstallationExecutionError("unsupported_operation", "Only executable package install plans can commit.")
+    if body.get("operation_type") != "install" or body.get("executable") is not True:        raise InstallationExecutionError("unsupported_operation", "Only executable package install plans can commit.")
     if canonical_plan_digest(body) != digest:
         raise InstallationExecutionError("invalid_plan_digest", "The install plan digest is invalid.")
     operation_id = operation_id_for_plan(plan)
@@ -1997,8 +1995,7 @@ def publish_package_install_registry_operation(
                 )
         except Exception:
             pass
-        if isinstance(exc, InstallationExecutionError):
-            raise
+        if isinstance(exc, InstallationExecutionError):            raise
         raise InstallationExecutionError("registry_publication_pending", "The package graph is committed, but PluginRegistry publication needs recovery.") from exc
 
     latest = store.read_state()
