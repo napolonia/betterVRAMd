@@ -19,10 +19,12 @@ import tempfile
 from urllib.request import Request, urlopen
 import zipfile
 
-from vramd.plugins.wheel_validation import parse_wheel_filename
-
 
 ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT.parents[1]))
+
+from vramd.plugins.wheel_validation import parse_wheel_filename
+
 ENGINE_REPOSITORY = "searxng/searxng"
 ENGINE_COMMIT = "d370bd309721f54f4548c93c13fc2161153c4634"
 WRAPPER_REPOSITORY = "danchev/searXNG"
