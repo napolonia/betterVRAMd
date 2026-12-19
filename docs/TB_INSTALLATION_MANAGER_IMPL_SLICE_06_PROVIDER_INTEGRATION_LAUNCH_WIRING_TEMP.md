@@ -1,6 +1,6 @@
 # Installation Manager Implementation Slice 06: Provider-Specific Integration Launch Wiring (Temporary)
 
-**Status:** Active, Checkpoints B and C user-validated (90 and 159 focused tests passed, respectively, 2026-12-19). Checkpoint D remains: real published-provider WSL/Bubblewrap smoke acceptance. Existing package-carried launch behavior remains the default.
+**Status:** Active, Checkpoints B and C user-validated (90 and 159 focused tests passed, respectively, 2026-12-19). Checkpoint D provider-backed Bubblewrap smoke harness is implemented; actual WSL/Linux execution and acceptance remain pending. Existing package-carried launch behavior remains the default.
 **Branch:** vmm-sleep-wake
 **Previous slice:** Slice 05, Provider-Isolated Python Environment.
 **Related active work:** Integration Connections Slice 02, Integration Subprocess Launch.
@@ -120,9 +120,18 @@ Result: **90 passed in 2.88s**. Checkpoint B is accepted; proceed to Checkpoint 
 - [x] Run the focused provider-resolution, provider-environment, Integration-launch, bootstrap, Bubblewrap, and process tests. User validation: 159 passed (2026-12-19).
 - [x] Run existing package-carried Integration runtime/materialization tests unchanged as part of the same focused command; legacy launch coverage passed.
 - [x] Run the relevant Integration process-launch regression tests unchanged as part of the same focused command; process coverage passed.
-- [ ] Add a real WSL/Bubblewrap smoke test using a published provider environment and a fixture Integration entrypoint. Verify import from provider site-packages, stdin/stdout separation, stderr diagnostics, and clean process exit.
-- [x] User ran the focused validation command and confirmed 159 passed in 2.95s (2026-12-19).
+- [x] Add a real WSL/Bubblewrap smoke test that stages, installs a locally generated test wheel into, publishes, and resolves a provider environment before launching a fixture Integration. It verifies provider-only import resolution, excludes app-venv/user-site/PYTHONPATH/other-provider paths, checks provider-root write denial, and exercises stdin/stdout, stderr diagnostics, and clean process exit.
+- [ ] User runs the provider-backed real Bubblewrap smoke test in WSL/Linux with the actual kernel sandbox prerequisites available; a skipped test is not acceptance.
+- [x] User ran the Checkpoint C focused validation command and confirmed 159 passed in 2.95s (2026-12-19).
 - [ ] Update permanent Toolbox Architecture/Implementation documents only after acceptance; record the explicit compatibility boundary and leave package migration for its own slice.
+
+**Checkpoint D real-provider smoke command (run in WSL/Linux):**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_integration_launch.py -k provider_backed_integration_real_bubblewrap_smoke
+```
+
+This test creates a genuine published provider environment from a pinned, locally generated wheel fixture and launches it through the real Linux Bubblewrap/Landlock/seccomp path. It cleans up the published environment after the process exits. It is intentionally skipped when the host is not Linux CPython 3.14 x86_64 or the existing sandbox prerequisite probe is not ready; a skip does not complete Checkpoint D.
 
 ## 5. Initial focused test surface
 
