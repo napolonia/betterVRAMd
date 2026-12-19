@@ -81,7 +81,7 @@ The resulting boundary should let an application-owned Integration connection re
 
 The launch layer must not know MCP methods, JSON-RPC message types, Integration selection, Tool actions, approval state, or model-facing schemas. Those belong to higher layers.
 
-The launch input should be an explicit executable plus argument vector and an application-resolved sandbox policy/context. Avoid shell command strings, implicit PATH resolution where an absolute executable can be supplied, and untrusted manifest-provided arbitrary commands.
+The launch input should identify the registered package-owned Integration payload and provide an application-resolved executable/runtime, explicit argument vector, working directory, and sandbox policy/context. Avoid shell command strings, implicit PATH resolution where an absolute executable can be supplied, and untrusted manifest-provided arbitrary commands. The manifest's Integration component identity selects the payload; it must not grant arbitrary command execution.
 
 Do not force the new process through `PluginProcessHost`, `PluginRuntimeService`, plugin `initialize`, or plugin `tools/call`.
 
@@ -165,7 +165,7 @@ The first implementation increment adds `vramd/plugins/integration_process.py` a
 ## 8. Acceptance criteria
 
 - An application-owned caller can launch the pinned SearXNG MCP server as a local STDIO subprocess through the existing WSL/Linux Bubblewrap substrate.
-- The process launch path does not require plugin package registration, plugin manifest entrypoints, plugin initialization, or plugin JSON-RPC.
+- The launcher resolves the Integration implementation from the installed, registered `.bvrplugin` component payload. It does not use the plugin Python entrypoint contract, `PluginProcessHost`/`PluginRuntimeService`, plugin initialization or status handshake, plugin credential channel, or plugin JSON-RPC.
 - Child stdin/stdout/stderr have the required separate ownership and can support an MCP STDIO client in the next slice.
 - Child exit, graceful shutdown, forced termination, pipe/thread cleanup, and reaping are deterministic and test-covered.
 - Existing plugin launch behavior and the generated mock Tool end-to-end sandbox fixture remain unchanged and passing.
