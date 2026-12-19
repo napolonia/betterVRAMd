@@ -223,6 +223,7 @@ def stage_package_install_operation(
             staging_step,
             result={
                 "location": relative,
+                "managed_root": str(root),
                 "directory_identity": list(identity),
             },
         )
