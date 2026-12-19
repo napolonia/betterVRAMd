@@ -497,7 +497,8 @@ def publish_package_install_operation(
             "identity_step": staging_step,
             "identity_required": True,
         },
-    )    try:
+    )
+    try:
         result = staged_package.publish()
         try:
             published_info = target.lstat()
