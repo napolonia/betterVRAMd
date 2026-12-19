@@ -1,157 +1,207 @@
 # Integration Connections and Lifecycle (Temporary Task)
 
-**Status:** Draft task definition. The user agreed to tackle Integration connections and lifecycle next. This document records the initial repository audit and the proposed work sequence; adapter contracts and implementation scope remain subject to the design discussion before implementation.
+**Status:** Active task definition. The permanent Toolbox documents are authoritative for architecture. This file records the implementation work, audit evidence, genuinely unresolved implementation details, and progress. It must not create a competing Integration architecture.
 
 **Branch:** `vmm-sleep-wake`
 
 ## 1. Objective
 
-Turn the existing Integration instance/configuration foundations into usable, application-managed connections. Integrations must be connectable, report meaningful lifecycle/health state, provide their declared capabilities to dependent Tools, and release resources predictably.
+Turn the existing Integration instance/configuration foundations into usable, application-managed connections. Integrations must establish connections, report truthful lifecycle/readiness state, provide their declared capabilities to dependent Tools, and release resources predictably.
 
-The first task is the connection/runtime foundation, not the Integration configuration UI. The UI work remains a separate follow-up tracked in `docs/TOOLBOX_NEXT_TASKS_TEMP.md` §1.2.
+This task is the connection/runtime foundation, not the Integration configuration UI. The UI work remains a separate follow-up tracked in `docs/TOOLBOX_NEXT_TASKS_TEMP.md` §1.2.
 
-## 2. Initial repository audit
+## 2. Architectural decisions already settled
+
+The following decisions are established in the permanent Toolbox documents. They are **not open design questions** and must be preserved during implementation.
+
+### Integration strategies and ownership
+
+- The application supports **built-in**, **direct HTTP/API**, and **MCP-backed** Integration implementations.
+- MCP is a native betterVRAMd application capability. Plugins are not required to expose or host MCP servers.
+- The application owns Integration instance and shared-connection lifecycle. The remote service is the external endpoint, not a separately hosted betterVRAMd Integration runtime.
+- The existing plugin process runtime is not automatically the Integration runtime. Do not force all Integration strategies through it.
+- The adapter is a connection/capability-translation boundary, not the Tool authorization service, plugin execution authority, or model-facing protocol.
+
+**Authority:** `docs/TOOLBOX/TOOLBOX_ARCHITECTURE.md` §6, “Integration implementation strategies” and “Stable Tool interface and MCP adaptation”.
+
+### Tool and capability boundary
+
+- A Tool depends on an exact Integration component reference under manifest v1.
+- The application resolves the configured instance using chat-specific selection, then global default, then automatic selection only when exactly one eligible instance exists.
+- Multiple eligible instances without an explicit selection remain unresolved. Invalid explicit selections fail closed; there is no silent fallback.
+- MCP capabilities are mapped into the betterVRAMd Integration/Tool model. Raw MCP server operations are not exposed directly to the model.
+- The model sees only the eligible betterVRAMd Tool/action definitions. The same application-owned catalogue, authorization, approval, event, and invocation path applies regardless of Integration implementation.
+- Component dependencies may point in either direction and are resolved per component, not per package.
+
+**Authority:** Architecture §§5–7, especially §6 “Integration components and instances” and “Stable Tool interface and MCP adaptation”.
+
+### Sharing, leases, and credentials
+
+- A configured Integration instance may be shared by dependent Tools. The application owns the shared lifecycle.
+- Active operations hold usage leases. Normal disconnect/removal is blocked while leases remain. Forced interruption is a separate explicit lifecycle path.
+- Credentials remain in the application-owned credential store. Integration configuration stores opaque references, not secret values.
+- Credential resolution is short-lived and scoped to Integration use. Secret delivery must use the appropriate protected boundary, never ordinary configuration, logs, model context, environment variables, command-line arguments, or JSON-RPC.
+- Removing an instance and deleting the underlying credential are distinct lifecycle decisions.
+
+**Authority:** Architecture §6, “Integration components and instances” and “Credentials and private delivery”; existing Integration and credential contracts.
+
+### Configuration and restart
+
+- Integration instance configuration is application-owned, JSON-compatible, schema-validated, and separate from Tool configuration.
+- Global configuration values and chat-specific configuration-value overlays are separate scopes. The latter must not mutate global values or other chats.
+- Persist configuration and credential references, not live transport objects or transient connection/session state.
+- Startup/restart must reconstruct connection state from authoritative configuration; it must not replay pending work or trust stale live-session state.
+
+**Authority:** Architecture §6, “Configuration, defaults, and schema evolution”, “Current implementation boundary”, and §6 acceptance requirements.
+
+### Lifecycle and failure principles
+
+- Installed, globally enabled, initialized, package runtime state, dependency-ready, effectively available, and per-chat activated are distinct concepts. Do not collapse them into one running/enabled flag.
+- Readiness and runtime failures are isolated at the narrowest affected component/instance boundary. A failed Integration must not make unrelated components unavailable.
+- The application owns initialization, dependency resolution, connection orchestration, and shutdown. Integrations and plugins cannot control model Sleep/Wake, Scheduler decisions, or the one-model-awake constraint.
+- Normal shutdown/removal remains blocked while active-use leases exist; any force/interruption path must be explicit and report accurate outcomes.
+
+**Authority:** Architecture §§5–6 and §10 failure/lifecycle requirements.
+
+## 3. Initial repository audit
 
 ### Existing foundations
 
-- `vramd/plugins/components.py` builds an immutable component catalogue and resolves enabled/dependency-ready Tool and Integration components. It is intentionally metadata-only.
-- `vramd/plugins/integrations.py` defines Integration instance identity, deterministic selection, dependency checks, and reference-counted active-use leases. Its module docstring explicitly states that it does not connect to services, start plugin processes, persist configuration, or expose credentials.
-- `vramd/plugins/integration_config.py` persists Integration instances, non-secret configuration, global selections, and chat overrides. It validates configuration against the component schema, supports credential bindings/resolution, and coordinates instance removal with active-use leases. It explicitly does not start service connections or plugin code.
-- `vramd/plugins/credentials.py` and the credential-channel modules provide application-owned native credential storage and protected delivery to a running plugin process.
-- `vramd/plugins/runtime_service.py`, `host.py`, and `rpc.py` provide a supervised plugin-process lifecycle and JSON-RPC action transport. The current `invoke_action` path resolves and invokes manifest-declared **Tool** actions on an already-running plugin. It does not expose an Integration connection contract.
-- `vramd/plugins/validation.py` currently treats an Integration declaration as metadata: stable `integration_type`, optional config schema, and component dependencies. It has no adapter/driver declaration or connection lifecycle contract.
-- `vramd/plugins/model_tool_catalog.py` builds the model-facing catalogue from Tool actions. Integration capabilities are not independently published as model actions; the intended relationship is that a Tool consumes its declared Integration dependency.
-- The API's current trusted dispatch path is `build_model_tool_catalog` → request-scoped binding → `invoke_plugin_action` → authorization/event recording → `PluginRuntimeService.invoke_action`. It validates and invokes the Tool action on the owning plugin process. The inspected dispatch path does not resolve an Integration instance or acquire/release an Integration lease.
-- `IntegrationConfigStore` is exported by `vramd.plugins`, but the inspected API module imports and dispatch path do not currently construct/use it. Its `resolve_credentials` method acquires an Integration active-use lease and returns a closeable secret bundle, but the inspected call sites do not consume that bundle. This is a key application-wiring gap, not just a missing transport adapter.
+- `vramd/plugins/components.py` builds an immutable component catalogue and resolves enabled/dependency-ready Tool and Integration components. It is metadata-only.
+- `vramd/plugins/integrations.py` defines Integration instance identity, deterministic selection, dependency checks, and reference-counted active-use leases. It does not connect to services.
+- `vramd/plugins/integration_config.py` persists Integration instances, non-secret configuration, global selections, and chat overrides; validates configuration; supports credential bindings/resolution; and coordinates removal with active-use leases. It does not start connections.
+- `vramd/plugins/credentials.py` and credential-channel modules provide application-owned native credential storage and protected delivery to a running plugin process.
+- `vramd/plugins/runtime_service.py`, `host.py`, and `rpc.py` provide supervised plugin-process lifecycle and JSON-RPC Tool-action transport. This is not an Integration connection contract.
+- `vramd/plugins/validation.py` validates Integration metadata such as `integration_type`, optional config schema, and dependencies. It has no adapter/driver declaration or live connection lifecycle contract.
+- `vramd/plugins/model_tool_catalog.py` builds the model-facing catalogue from Tool actions. Integrations are not independently published as model actions.
+- The inspected API dispatch path is `build_model_tool_catalog` → request-scoped binding → `invoke_plugin_action` → authorization/event recording → `PluginRuntimeService.invoke_action`. It does not yet resolve an Integration instance or acquire/release its lease around Tool execution.
+- `IntegrationConfigStore` is exported by `vramd.plugins`, but the inspected API dispatch path does not construct/use it. Its credential-resolution method acquires an Integration active-use lease and returns a closeable secret bundle; the inspected dispatch path does not consume that bundle.
 - The existing plugin credential channel is associated with a running plugin host. It is not yet a general credential-delivery contract for built-in, direct HTTP/API, and native MCP adapters.
 - Focused tests already cover Integration selection, multiple instances, config persistence/validation, credential bindings, and active-use lease/removal behavior.
+- The inspected plugin optional-dependency file contains Secret Service and JSON Schema dependencies only. No MCP client dependency or MCP transport module was found in the inspected plugin paths.
 
-### Current gap
+### Confirmed implementation gap
 
-The repository has a useful domain and persistence layer, but no complete connection layer between a configured Integration instance and a live service. There is no agreed adapter protocol for built-in, direct HTTP/API, or MCP-backed connections; no common connect/disconnect/health lifecycle; and no application-owned MCP client/server-connection infrastructure.
+There is no complete connection layer between a configured Integration instance and a live service. There is no implemented common connection manager/lifecycle, native MCP client/server-connection subsystem, or end-to-end Integration resolution and lease wiring in the inspected Tool dispatch path.
 
-The existing plugin runtime is not automatically the Integration runtime. Its current process/action contract is plugin-scoped and Tool-action-oriented. We must decide deliberately whether an Integration adapter runs in-process, through an application-managed plugin process, through a dedicated protocol client, or through a combination. Do not force all adapter types through the existing plugin process merely because that runtime exists.
+The audit above is bounded to the inspected modules and call sites. Before implementation, verify any newly discovered call sites rather than assuming this list is exhaustive.
 
-The API/dispatch and credential call-site check is complete. The repository's plugin optional-dependency file currently contains Secret Service and JSON Schema dependencies only; no MCP client dependency is declared there. The inspected plugin package contains no MCP-specific module or transport implementation. This confirms native MCP connectivity is new infrastructure rather than an extension of an existing MCP client.
-
-## 3. Scope
+## 4. Scope
 
 ### In scope
 
-- Inspect and document the current Integration-to-Tool execution path and all existing Integration persistence/credential/runtime call sites.
-- Define one application-owned Integration connection contract and lifecycle state model.
-- Define ownership and lifecycle for configured instances, including startup/connect, readiness, use, disconnect, failure, shutdown, and recovery.
-- Implement the agreed adapter types:
-  - Built-in application-provided Integrations.
-  - Direct HTTP/API Integrations.
-  - MCP-backed Integrations.
-- Implement native MCP connection infrastructure and connection management as an application capability. Plugins are not required to expose MCP servers.
-- Resolve a Tool's declared Integration dependency to its selected instance and make the required capability available to that Tool invocation through a common application-owned action/execution contract.
-- Integrate active-use leases so a connection cannot be removed or disconnected while an operation is using it, except through an explicitly designed force/interruption path.
-- Keep secrets in the existing credential store and deliver them only through the appropriate protected runtime boundary.
-- Add focused automated tests for lifecycle, selection, successful use, failure, cleanup, and concurrency.
+- Implement an application-owned Integration connection manager consistent with the settled architecture.
+- Define the concrete adapter interface and runtime contracts needed to implement the already-agreed built-in, direct HTTP/API, and MCP-backed strategies.
+- Implement native MCP client/server-connection infrastructure as an application capability.
+- Resolve a Tool's declared Integration dependency to its selected instance and provide the required Integration capability to that Tool through the existing trusted application invocation boundary.
+- Wire active-use leases and short-lived credential resolution/delivery to the complete operation lifetime.
+- Implement truthful connection state, readiness, error reporting, cleanup, and application shutdown behavior.
+- Add focused automated tests for connection lifecycle, selection, successful use, failure, cleanup, and concurrency.
+- Update permanent Architecture, Design, and Implementation documentation with delivered behavior and evidence.
 
-### Out of scope for this task
+### Out of scope
 
 - Toolbox UI for creating/editing Integration instances and credentials.
-- Multiple-instance selection UI and chat-specific configuration-value overlays. Existing global/chat instance selection foundations must be preserved.
-- Web Search Tool implementation itself. It should be a later consumer of the agreed Integration contract.
+- Multiple-instance selection UI and chat-specific configuration-value overlays. Existing global/chat instance-selection foundations must be preserved.
+- Web Search Tool implementation itself. It should be a later consumer of the Integration contract.
 - Workspace-restricted Files Tool implementation.
 - CLI interactive Tool parity.
 - VRAM-intensive Tool resource coordination. Integrations and plugins must not control model residency or Scheduler decisions.
 - Online Integration catalogue/discovery, package distribution, and broad new trust infrastructure.
+- Reopening settled architectural decisions listed in §2.
 
-## 4. Design questions to settle before implementation
+## 5. Remaining implementation decisions
 
-These are deliberate open decisions, not assumptions:
+These are narrower implementation questions. Resolve them against §2 and the permanent architecture; do not reopen the settled ownership or capability model.
 
-1. **Adapter boundary:** What is the smallest common adapter interface shared by built-in, HTTP/API, and MCP-backed Integrations? Which lifecycle and invocation methods are genuinely common?
-2. **Execution ownership:** Which adapters run in the application process, which require a supervised plugin process, and which use a dedicated MCP client? What is the isolation boundary for third-party code?
-3. **Capability model:** How does an Integration expose capabilities to its dependent Tool without turning the Integration itself into an independently selectable model Tool? How are inputs/results validated and bounded?
-4. **Connection lifecycle:** Which states are needed (for example configured, connecting, connected/ready, degraded, failed, disconnecting, disconnected)? Which transitions are synchronous, asynchronous, or user-triggered?
-5. **Connection sharing:** Is a live connection owned by one Integration instance and shared by dependent Tools through leases? What happens when several Tools use the same instance?
-6. **Credentials:** At what point are credential references resolved, how are secrets passed to each adapter type, and how are they cleared after use/disconnect?
-7. **MCP shape:** Which MCP transport(s) are required for the first implementation? How are server configuration, initialization, capability discovery, tool invocation, notifications, and disconnection represented? Do not assume plugin-hosted MCP servers.
-8. **Failure behavior:** How are connection loss, remote errors, malformed protocol messages, cancellation, and shutdown surfaced to the calling Tool and user?
-9. **Persistence/restart:** Which connection state is reconstructed from configuration at startup, and which state must never be persisted (for example transient session IDs or live transport objects)?
-10. **First vertical slice:** Which minimal real Integration should prove the contract end to end before implementing every adapter type?
+1. **Concrete adapter API:** What methods and typed inputs/results are common to all adapters? Which transport-specific operations remain behind adapter-specific interfaces rather than being forced into a lowest-common-denominator abstraction?
+2. **Connection state machine:** Define exact states, transition ownership, concurrency behavior, and observable readiness/error fields. Preserve the architecture's distinction between component enablement, initialization, package runtime, dependency readiness, and effective availability.
+3. **MCP first transport and protocol scope:** Choose the first supported transport based on the intended local/remote server scenarios. Specify initialization, capability discovery, invocation, notifications/reconnection as applicable, and deterministic shutdown.
+4. **Credential delivery per adapter:** Reuse the existing protected channel where its owning-process contract applies; define the protected application-owned path for built-in, direct HTTP/API, and native MCP adapters without leaking secrets into ordinary IPC or logs.
+5. **Tool dispatch integration:** Identify the exact point to resolve the selected Integration instance, acquire its lease, prepare the adapter capability, invoke the dependent Tool, and release resources on every success/failure/cancellation path. Preserve the existing authorization and approval boundary.
+6. **Cancellation and failure contract:** Define how cancellation reaches in-flight adapter operations, how remote disconnect/protocol errors are represented to the Tool, and how partial startup/shutdown is cleaned up.
+7. **Connection startup policy:** Determine whether configured connections are lazy-on-first-use, explicitly connected, or selectively preflighted. Do not infer this from Tool Auto-start or package runtime state; keep Integration readiness distinct.
+8. **First vertical slice:** Choose one real Integration and its dependent Tool to prove instance selection → connection → capability use → lease/credential cleanup → Tool result end to end.
 
-## 5. Proposed implementation sequence
+Persistence principles and the rule against persisting live connection/session objects are already settled in §2; only the concrete reconstruction behavior needs implementation.
 
-### Stage 0 — Complete the audit
+## 6. Implementation sequence
 
-- Trace IntegrationConfigStore creation and API wiring.
-- Trace credential resolution and protected delivery call sites.
-- Trace Tool invocation from model catalogue through authorization, dependency selection, execution, result handoff, and lease release.
-- Inspect existing MCP-related dependencies or code, if any.
-- Record exact reuse points and missing boundaries.
-- Output: concise audit findings and a proposed adapter/lifecycle contract for review.
+### Stage 0 — Reconcile architecture and audit (this stage)
 
-### Stage 1 — Agree the contract
+- [x] Review permanent Toolbox Architecture, Design, and Implementation documents.
+- [x] Identify and record settled Integration decisions in §2.
+- [x] Separate genuinely unresolved implementation details from settled architecture.
+- [x] Record the existing domain/configuration/credential/runtime foundations and the inspected API wiring gap.
+- [ ] Check whether any further permanent-document sections or current code call sites materially change the implementation details before coding.
 
-- Define adapter protocol, connection states, instance ownership, and capability invocation shape.
-- Define error, cancellation, cleanup, and application-shutdown semantics.
-- Define the first supported MCP transport and the first end-to-end adapter slice.
-- Update this task document with the agreed decisions before coding.
+### Stage 1 — Agree the remaining implementation contract
 
-### Stage 2 — Implement the connection manager and one vertical slice
+- Agree the concrete adapter API and connection state machine.
+- Choose the first MCP transport and define its required protocol lifecycle.
+- Agree credential delivery for each adapter strategy.
+- Specify Tool dispatch integration, lease/credential lifetime, cancellation, and shutdown.
+- Select the first end-to-end Integration vertical slice.
+- Record these decisions here before implementation.
+
+### Stage 2 — Implement manager and first vertical slice
 
 - Add application-owned connection management around the agreed adapter contract.
-- Connect one minimal Integration end to end using existing instance/configuration/credential foundations.
-- Wire a dependent Tool invocation through the selected Integration instance.
-- Verify active-use lease acquisition/release and safe disconnect/removal.
+- Connect one real Integration end to end using existing instance/configuration/credential foundations.
+- Wire a dependent Tool invocation through the exact selected Integration instance.
+- Verify active-use lease acquisition/release, protected credential handling, and safe disconnect/removal.
 
-### Stage 3 — Add remaining adapter types
+### Stage 3 — Add remaining adapter strategies
 
-- Implement built-in adapters.
+- Implement the agreed built-in Integration adapter(s).
 - Implement direct HTTP/API adapters.
-- Implement MCP-backed adapters and native MCP client connection lifecycle.
-- Reuse the common contract where appropriate; do not hide materially different transport behavior behind misleading abstractions.
+- Implement MCP-backed adapters and native MCP client/server-connection lifecycle.
+- Reuse the common contract where appropriate without hiding materially different transport behavior.
 
-The order of these adapter additions may change after Stage 0/1 findings.
+### Stage 4 — Complete lifecycle and failure handling
 
-### Stage 4 — Integrate lifecycle and failure handling
-
-- Wire connect/readiness/disconnect into application startup and shutdown as agreed.
-- Handle connection loss, failed initialization, remote errors, and partial startup without breaking unrelated Integrations or plugin packages.
+- Integrate connection readiness and cleanup into application startup/shutdown according to the agreed startup policy.
+- Handle connection loss, failed initialization, remote errors, cancellation, and partial startup without breaking unrelated Integrations or plugin packages.
 - Ensure no stale connection is reported ready and no connection is removed while active-use leases remain.
-- Ensure plugins and Integrations cannot control model Sleep/Wake or Scheduler policy.
+- Preserve the application/Toolbox boundary from model Sleep/Wake and Scheduler policy.
 
-### Stage 5 — Validate and document
+### Stage 5 — Validate and reconcile permanent documentation
 
 - Add focused tests at adapter, connection-manager, API/runtime, and Tool-dispatch boundaries.
 - Test success, invalid configuration, missing credentials, unavailable endpoint, protocol failure, concurrent use, disconnect during use, cancellation, and shutdown.
 - Update permanent Toolbox Architecture/Design/Implementation docs with delivered contracts and acceptance evidence.
-- Remove this temporary task document when its decisions and results have been reconciled.
+- Remove this temporary task document once its decisions and results have been reconciled.
 
-## 6. Acceptance criteria
+## 7. Acceptance criteria
 
 - Existing Integration instance selection, configuration persistence, chat overrides, and active-use lease behavior continue to pass.
-- A configured Integration instance can establish a real connection through an agreed adapter and expose an explicit, truthful lifecycle/readiness state.
+- A configured Integration instance establishes a real connection through an agreed adapter and exposes explicit, truthful lifecycle/readiness state.
 - A dependent Tool invocation uses the exact selected Integration instance and cannot silently fall back to another instance.
 - Integration capabilities remain behind the dependent Tool and application authorization boundary.
-- Credentials are resolved only when needed, are not persisted in plaintext or exposed to model context/logs, and are passed only through the agreed protected boundary.
+- Credentials are resolved only when needed, are not persisted in plaintext or exposed to model context/logs, and are delivered only through the agreed protected boundary.
 - Shared use is safe: active operations hold leases, and normal disconnect/removal is blocked until leases are released.
-- Initialization, invocation, transport, and shutdown failures are isolated and produce bounded, actionable outcomes.
+- Initialization, invocation, transport, cancellation, and shutdown failures are isolated and produce bounded, actionable outcomes.
 - Application shutdown releases owned connection resources; restart does not replay pending work or trust stale live-session state.
 - MCP server connections are application-managed and do not require plugins to implement or host MCP servers.
 - No Integration or plugin receives authority over model residency, Scheduler decisions, or the one-model-awake constraint.
-- Focused tests pass and permanent documentation accurately describes what is implemented versus still deferred.
+- Focused tests pass and permanent documentation accurately distinguishes implemented behavior from deferred work.
 
-## 7. Progress
+## 8. Progress
 
 - [x] User agreed this is the next task.
 - [x] Initial audit: Integration domain, instance selection, and configuration persistence.
 - [x] Initial audit: component catalogue and manifest Integration declaration.
 - [x] Initial audit: plugin process runtime and Tool-action invocation boundary.
-- [x] Complete API wiring, credential call-site, and Tool-dispatch audit. Confirmed IntegrationConfigStore and its credential-resolution bundle are not wired into the inspected API dispatch path.
-- [ ] Review and agree adapter/lifecycle contract with the user.
+- [x] API wiring, credential call-site, and Tool-dispatch audit for the inspected paths. Confirmed IntegrationConfigStore and its credential-resolution bundle are not wired into the inspected API dispatch path.
+- [x] Reviewed permanent Toolbox Architecture, Design, and Implementation documents and reconciled already-settled decisions into §2.
+- [x] Replaced broad/duplicated design questions with the narrower implementation decisions in §5.
+- [ ] Agree the remaining adapter/lifecycle implementation contract.
 - [ ] Implement first end-to-end Integration vertical slice.
 - [ ] Implement remaining agreed adapter types and MCP connection infrastructure.
 - [ ] Complete lifecycle/failure/shutdown integration and focused acceptance tests.
 - [ ] Reconcile permanent documentation and retire this temporary file.
 
-## 8. Related documents
+## 9. Related documents
 
 - [Toolbox Next Tasks](TOOLBOX_NEXT_TASKS_TEMP.md)
 - [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md)
