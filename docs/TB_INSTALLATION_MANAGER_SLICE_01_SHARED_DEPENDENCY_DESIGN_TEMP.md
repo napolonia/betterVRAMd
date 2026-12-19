@@ -952,6 +952,8 @@ For the first implementation, use a dedicated versioned Installation Manager sta
 - [x] Draft the declarative provisioning and runtime-isolation design for review.
 - [x] Draft shared lifecycle and transactional operation design for review.
 - [x] Work through the Web Search/SearXNG example and a second shared consumer.
+- [x] Define upstream dependency source, exact artifact pinning, SHA-256 verification, and verified cache behavior.
+- [x] Define Installation Manager state ownership, write-ahead journal, commit point, and restart recovery rules.
 - [ ] Reconcile accepted architectural decisions into the permanent Toolbox Architecture document.
 - [ ] Produce small implementation slices from the accepted design.
 - [ ] Mark this design slice accepted before starting implementation.
