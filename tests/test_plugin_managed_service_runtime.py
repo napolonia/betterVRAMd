@@ -166,3 +166,18 @@ def test_distinct_integration_components_share_service_without_sharing_lifecycle
         assert hosts["prv_service_one"].stops == 0
 
     assert hosts["prv_service_one"].stops == 1
+
+
+def test_active_service_leases_identify_the_integration_consumer():
+    runtime = ManagedServiceRuntime(host_factory=lambda _record: FakeHost())
+    consumer_id = "web-search/search-integration"
+    runtime.start_for_consumer(consumer_id, [provider()])
+
+    with runtime.lease_for_consumer(consumer_id, "prv_service_one"):
+        active = runtime.active_references()
+
+    assert active == [{
+        "reference_id": "integration:web-search/search-integration:service-lease:prv_service_one:0",
+        "provider_installation_id": "prv_service_one",
+        "resource_id": None,
+    }]
