@@ -169,13 +169,32 @@ Suggested focused validation command:
 
 ### Checkpoint D — verified content-addressed cache
 
-- [ ] Choose a manager-owned cache root and deterministic SHA-256 path layout.
-- [ ] Use private directories/files and reject symlink/reparse-point substitutions.
-- [ ] Publish verified temporary downloads atomically.
-- [ ] Re-hash cache hits before returning them.
-- [ ] Remove a corrupt cache entry and reacquire only the exact pinned artifact.
-- [ ] Keep cache eviction/reference management outside provider installation deletion.
-- [ ] Add focused tests for cache reuse, corruption, races/collisions, atomicity, and cleanup.
+Implemented:
+
+- Added `vramd/plugins/python_artifact_cache.py` with `PythonArtifactCache`, `CachedPythonWheel`, `PythonArtifactCacheError`, and `default_python_artifact_cache_root`.
+- The default cache is under the platform cache directory (`XDG_CACHE_HOME/bettervramd/python-artifacts` on Linux, `LOCALAPPDATA/betterVRAMd/cache/python-artifacts` on Windows), separate from plugin registry and provider installation paths.
+- Cache layout is deterministic: `sha256/<first-two-hex>/<full-sha256>.whl`.
+- Lock entries are revalidated before lookup. Existing cache hits are opened as regular files without following symlinks where supported and are re-hashed before reuse.
+- A digest-mismatched regular cache entry is removed and the exact requested lock entry is reacquired through the Slice 04 downloader. Symlink, reparse-point, and non-regular substitutions fail closed.
+- Download staging bytes are independently re-hashed, copied into a private same-filesystem temporary file, flushed and fsynced, then atomically published with `os.replace`. Temporary cache files are removed on failed staging/publication; downloader-owned temporary directories are cleaned after use.
+- Cache directories/files use private permissions. An explicit `clear()` operation removes cache artifacts only; provider removal does not call it and no provider reference/eviction policy is coupled to this cache.
+- Exported the cache API from `vramd.plugins`.
+- Added `tests/test_plugin_python_artifact_cache.py` for deterministic paths, cache reuse, re-hashing and corruption recovery, unverified staging rejection, symlink rejection, explicit clearing, concurrent same-digest publication, and invalid lock entries.
+
+Suggested focused validation command:
+
+```bash
+.venv/bin/python -m pytest -q \\
+  tests/test_plugin_python_artifact_cache.py \\
+  tests/test_plugin_python_artifact_download.py \\
+  tests/test_plugin_python_lockfile.py \\
+  tests/test_plugin_package.py \\
+  tests/test_plugin_package_builder.py \\
+  tests/test_plugin_wheel_validation.py \\
+  tests/test_plugin_manifest.py
+```
+
+**Implementation is complete; user validation is pending.**
 
 ### Checkpoint E — acceptance
 
@@ -197,4 +216,4 @@ Suggested focused validation command:
 
 ## 9. Checkpoint record
 
-Checkpoint A audit completed on 2026-12-19. Checkpoint B implementation and user validation completed on 2026-12-19. The user ran the focused command listed in Section 5 (lock parser, package inspection, package builder, wheel validation, and manifest tests): **216 passed in 3.94s**. Checkpoint C implementation and user validation completed on 2026-12-19. The user ran the focused command listed in Section 6 (downloader, lock parser, package inspection, package builder, wheel validation, and manifest tests): **236 passed in 2.01s**. The initial run had one failure because the temporary-root safety check occurred after the PyPI metadata request; the check was moved before all network access and the test now asserts zero requests for an unsafe root. Checkpoints D–E have not started.
+Checkpoint A audit completed on 2026-12-19. Checkpoint B implementation and user validation completed on 2026-12-19. The user ran the focused command listed in Section 5 (lock parser, package inspection, package builder, wheel validation, and manifest tests): **216 passed in 3.94s**. Checkpoint C implementation and user validation completed on 2026-12-19. The user ran the focused command listed in Section 6 (downloader, lock parser, package inspection, package builder, wheel validation, and manifest tests): **236 passed in 2.01s**. The initial run had one failure because the temporary-root safety check occurred after the PyPI metadata request; the check was moved before all network access and the test now asserts zero requests for an unsafe root. Checkpoint D implementation is now complete and awaiting the user's focused test run using the command in Section 7. Checkpoint E remains pending.
