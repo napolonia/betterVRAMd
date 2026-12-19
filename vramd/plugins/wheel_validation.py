@@ -296,8 +296,8 @@ def validate_wheel(data: bytes, filename: str) -> ValidatedWheel:
             )
         expected = base64.urlsafe_b64encode(
             hashlib.new(algorithm, payload).digest()
-        ).decode("ascii")
-        if encoded_digest != expected or size != str(len(payload)):
+        ).decode("ascii").rstrip("=")
+        if encoded_digest.rstrip("=") != expected or size != str(len(payload)):
             _fail("wheel_record_integrity_mismatch", "RECORD hash or size does not match wheel content", path)
 
     return ValidatedWheel(
