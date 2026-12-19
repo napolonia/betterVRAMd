@@ -279,9 +279,11 @@ def test_rejects_metadata_identity_and_json_ambiguity(tmp_path: Path):
 def test_rejects_unsafe_temporary_root_and_unvalidated_entry(tmp_path: Path):
     artifact = artifact_for()
     missing = tmp_path / "missing"
+    opener = FakeOpener()
     with pytest.raises(PythonArtifactDownloadError) as error:
-        acquire_python_wheel(artifact, temporary_root=missing)
+        acquire_python_wheel(artifact, temporary_root=missing, opener=opener)
     assert error.value.code == "unsafe_temporary_root"
+    assert opener.requests == []
 
     with pytest.raises(PythonArtifactDownloadError) as error:
         acquire_python_wheel(object(), temporary_root=tmp_path)
