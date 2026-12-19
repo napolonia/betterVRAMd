@@ -7821,14 +7821,91 @@ class BetterVRAMdAPI:
                                     owner.plugin_credential_store = PluginCredentialStore(registry=owner.plugin_registry)
                                 except Exception:
                                     owner.plugin_credential_store = None
+                            removal_operation_id = None
+                            removal_state = None
                             try:
+                                removal_state, removal_plan, removal_operation_id, graph_digest = (
+                                    owner._prepare_plugin_removal(plugin_id)
+                                )
+
+                                def commit_dependency_graph(quarantine_path: Path) -> None:
+                                    owner._commit_plugin_removal_graph(
+                                        plan=removal_plan,
+                                        operation_id=removal_operation_id,
+                                        expected_graph_digest=graph_digest,
+                                        quarantine_path=quarantine_path,
+                                    )
+
                                 result = uninstall_plugin(
                                     plugin_id, owner.plugin_root, owner.plugin_registry,
                                     data_policy=data_policy,
                                     config_store=owner.plugin_config_store,
                                     credential_store=owner.plugin_credential_store,
+                                    before_registry_commit=commit_dependency_graph,
                                 )
+                                operation_phase = (
+                                    "cleanup_pending"
+                                    if result.status == "removed_cleanup_pending"
+                                    or result.configuration_cleanup in {"pending", "failed"}
+                                    or result.credentials_cleanup in {"pending", "failed"}
+                                    else "complete"
+                                )
+                                if operation_phase == "complete":
+                                    owner.installation_manager_state_store.transition_operation(
+                                        removal_operation_id, "complete", outcome="package_removed"
+                                    )
+                                else:
+                                    owner.installation_manager_state_store.transition_operation(
+                                        removal_operation_id,
+                                        "cleanup_pending",
+                                        pending_work=[{
+                                            "kind": "cleanup",
+                                            "resource_id": "pkg_" + plugin_id.replace(".", "_").replace("-", "_"),
+                                            "step_id": "manager_graph_remove_commit",
+                                        }],
+                                        outcome="package_removed_cleanup_pending",
+                                    )
+                                if removal_state is not None:
+                                    service_consumers = {
+                                        edge["consumer"]["component_id"]
+                                        for edge in removal_state["consumers"]
+                                        if edge["consumer"]["plugin_id"] == plugin_id
+                                        and any(
+                                            provider["installation_id"] == edge["provider_installation_id"]
+                                            and provider["kind"] == "service"
+                                            for provider in removal_state["providers"]
+                                        )
+                                    }
+                                    for component_id in sorted(service_consumers):
+                                        owner.stop_integration_service_dependencies(
+                                            plugin_id, component_id
+                                        )
                             except PluginUninstallError as exc:
+                                if removal_operation_id is not None:
+                                    try:
+                                        operation = next(
+                                            item for item in owner.installation_manager_state_store.read_state()["operations"]
+                                            if item["operation_id"] == removal_operation_id
+                                        )
+                                        if operation["phase"] == "committed":
+                                            owner.installation_manager_state_store.transition_operation(
+                                                removal_operation_id,
+                                                "cleanup_pending",
+                                                pending_work=[{
+                                                    "kind": "cleanup",
+                                                    "resource_id": "pkg_" + plugin_id.replace(".", "_").replace("-", "_"),
+                                                    "step_id": "manager_graph_remove_commit",
+                                                }],
+                                                outcome="registry_or_package_cleanup_pending",
+                                            )
+                                        elif operation["phase"] == "applying":
+                                            owner.installation_manager_state_store.transition_operation(
+                                                removal_operation_id,
+                                                "failed",
+                                                outcome="package_removal_failed",
+                                            )
+                                    except Exception:
+                                        logger.exception("Could not reconcile failed package removal journal")
                                 if exc.code == "not_registered":
                                     raise ApiRequestError(404, str(exc), exc.code) from exc
                                 if exc.code in {"invalid_plugin_id", "invalid_data_policy"}:
@@ -7836,10 +7913,13 @@ class BetterVRAMdAPI:
                                 if exc.code in {
                                     "plugin_manager_busy", "unsafe_managed_root", "unsafe_installation",
                                     "unsafe_package_entry", "recovery_required",
+                                    "dependency_removal_blocked",
                                 }:
                                     raise ApiRequestError(409, str(exc), exc.code) from exc
                                 logger.exception("Plugin uninstall failed")
                                 raise ApiRequestError(500, str(exc), exc.code) from exc
+                            except (InstallationPlanError, InstallationManagerStateError) as exc:
+                                raise ApiRequestError(409, str(exc), getattr(exc, "code", "dependency_removal_failed")) from exc
                             return {
                                 "data": {
                                     "id": result.plugin_id,
