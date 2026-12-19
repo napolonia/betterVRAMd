@@ -1,0 +1,142 @@
+# Integration Connections — Slice 02: Integration Subprocess Launch (Temporary)
+
+**Status:** Active. This slice owns the minimal application-owned subprocess launch contract for a local MCP STDIO server. It does not implement MCP protocol handling.
+**Parent:** [Integration Connections and Lifecycle](TB_INTEGRATION_CONNECTIONS_TEMP.md)
+**Previous slice:** [Slice 01 — SearXNG MCP server selection](TB_INTEGRATION_CONNECTIONS_SLICE_01_MCP_SERVER_SELECTION_TEMP.md) (accepted)
+**Branch:** `vmm-sleep-wake`
+
+## 1. Objective
+
+Provide the smallest reusable application-owned process-launch and lifetime boundary needed to run the selected Python MCP server as a local STDIO child under the existing WSL/Linux Bubblewrap sandbox.
+
+The process must be independent of plugin package installation, plugin manifest entrypoints, plugin credentials/status handshake, and the betterVRAMd plugin JSON-RPC protocol. Reuse the existing OS sandbox and process supervision primitives wherever their contracts fit.
+
+This slice establishes process creation, stdin/stdout/stderr ownership, exit observation, and deterministic termination. MCP framing, initialization, capabilities, requests, notifications, and protocol errors belong to Slice 03.
+
+## 2. Fixed decisions and constraints
+
+- Selected MCP server: `danchev/searXNG`, PyPI package `searXNG==0.1.2`, AGPL-3.0-or-later accepted by the user for this separate local dependency.
+- First transport: local STDIO.
+- SearXNG itself is an already-running HTTP endpoint. This slice does not install or supervise the SearXNG engine.
+- The wrapper is installed/pinned in a controlled Python environment before connection startup. Never invoke `uvx`, pip, or another package resolver on each connection.
+- Launch the wrapper using an explicit executable and argument vector, including the configured `--instance-url` and explicit STDIO transport. Do not rely on the wrapper's public default endpoint.
+- Child stdin/stdout are reserved for the future MCP protocol stream. Child stderr is diagnostic output and must remain separate.
+- Reuse the current WSL/Linux Bubblewrap, Landlock, seccomp, process ownership, status/diagnostic, and reaping implementation where compatible.
+- Do not change the existing plugin launch contract or regress the mock Tool end-to-end sandbox fixture.
+- Do not add a second sandbox implementation, second process supervisor, arbitrary runtime framework, Node/npm support, or new network-policy subsystem.
+- The current sandbox's network grant is coarse-grained. Record and use the existing policy mechanism; do not claim it restricts access to only the configured SearXNG endpoint.
+- A directly launched Python wrapper should not require permission to spawn child processes.
+
+## 3. Repository inspection required before implementation
+
+Before changing code, inspect current callers and tests for the exact abstractions below. The previous audit identified these likely reuse points, but this slice must verify their current signatures and invariants on the active branch:
+
+- `vramd/plugins/linux_sandbox_launcher.py`: `LinuxPluginLaunchContextResolver`, `LinuxBubblewrapPluginLauncher`, launch context/spec construction.
+- `vramd/plugins/bubblewrap.py`: Bubblewrap command construction, mounts, namespace settings, network policy.
+- `vramd/plugins/linux_launcher.py`: subprocess creation, stdio pipes, credential/status channels, diagnostics, cgroup placement, parent guard and reaping.
+- `vramd/plugins/process_connection.py`: process IO ownership, reader thread, message queue/framing assumptions, polling and closure.
+- `vramd/plugins/sandbox_policy.py`, `seccomp.py`, `landlock.py`: network/process permissions and filesystem policy.
+- `vramd/plugins/runtime_service.py`, `host.py`: plugin lifecycle coupling that must remain outside the Integration path.
+- Existing unit and real-sandbox tests for launch context, Bubblewrap argv, process ownership, shutdown escalation, stderr handling, and mock Tool end-to-end behavior.
+
+The implementation must identify the lowest compatible reusable layer. If an existing helper is coupled to plugin identity or protocol framing, extract or add only the narrow lower-level seam needed; do not generalize the entire plugin subsystem pre-emptively.
+
+## 4. Target boundary
+
+The resulting boundary should let an application-owned Integration connection request a child process using trusted, validated launch inputs and receive an owned process handle with:
+
+- process identity and current/exit state;
+- writable child stdin;
+- readable child stdout;
+- separately readable child stderr/diagnostics;
+- a way to observe unexpected exit without waiting indefinitely;
+- graceful termination followed by the existing bounded kill/reap escalation;
+- deterministic closure of all pipes, threads, and OS resources.
+
+The launch layer must not know MCP methods, JSON-RPC message types, Integration selection, Tool actions, approval state, or model-facing schemas. Those belong to higher layers.
+
+The launch input should be an explicit executable plus argument vector and an application-resolved sandbox policy/context. Avoid shell command strings, implicit PATH resolution where an absolute executable can be supplied, and untrusted manifest-provided arbitrary commands.
+
+Do not force the new process through `PluginProcessHost`, `PluginRuntimeService`, plugin `initialize`, or plugin `tools/call`.
+
+## 5. Selected wrapper launch facts
+
+Package and launch details to validate against the installed 0.1.2 artifact:
+
+- Distribution: `searXNG==0.1.2`.
+- Console command: `searxng`.
+- Required arguments: explicit `--instance-url=<configured-base-url>`; explicit `--transport=stdio`.
+- Optional timeout/log level may be configured only if needed; default logging is WARNING and diagnostics are written to stderr.
+- STDIO protocol traffic must remain the only content on stdout.
+- The wrapper calls the SearXNG `/search` endpoint and requires JSON output enabled on that instance.
+- Wheel SHA-256 recorded in Slice 01: `6a0289579aef192330d0c7cce25b1e5aefb8efaa82860ddd10cf51143c351a1c`.
+
+Do not assume the console script's interpreter path or its behavior under Python isolated mode. Verify the actual installed executable and choose the narrowest reliable launch form compatible with the existing sandbox. If this requires a trusted Python bootstrap adjustment, keep it application-owned and do not weaken the plugin bootstrap.
+
+## 6. Implementation tasks
+
+### Inspect and specify
+
+- [ ] Fetch and inspect the current implementations and all direct callers/tests listed in §3.
+- [ ] Document which low-level Bubblewrap/process primitives can be reused unchanged.
+- [ ] Identify the smallest plugin-independent launch context/spec and process-handle seam.
+- [ ] Verify the selected wrapper's installed executable, interpreter, arguments, and stdout/stderr behavior in the project's WSL Python environment.
+- [ ] Confirm the exact mount and network policy needed for the child to reach the configured local SearXNG endpoint. Preserve the existing coarse-network-policy limitation in documentation.
+
+### Implement
+
+- [ ] Add the smallest application-owned Integration launch context/spec needed to represent a trusted executable and argv without plugin package identity or plugin manifest entrypoint assumptions.
+- [ ] Reuse existing Bubblewrap command construction and OS process ownership/reaping facilities. Do not fork/copy their implementation.
+- [ ] Provide separate stdin/stdout/stderr pipes suitable for a future MCP STDIO client.
+- [ ] Ensure stderr draining cannot block the child if diagnostics are not actively consumed; retain bounded diagnostic behavior.
+- [ ] Ensure unexpected process exit is observable by the owning connection.
+- [ ] Provide graceful stop and existing kill/reap escalation, with deterministic pipe/thread cleanup.
+- [ ] Keep launch policy application-owned and deny process spawning unless an explicit future requirement proves it necessary.
+- [ ] Keep plugin launch and runtime paths behaviorally unchanged.
+
+### Test
+
+- [ ] Unit-test launch input validation and argv construction, including explicit executable, instance URL, and STDIO transport.
+- [ ] Unit-test that stdout and stderr remain separate and stdin is writable.
+- [ ] Unit-test early child exit, stderr output, pipe closure, graceful termination, forced termination, and reaping.
+- [ ] Unit-test denied network and granted network policy behavior without claiming endpoint-specific isolation.
+- [ ] Add a real WSL/Bubblewrap smoke test for launching a trivial trusted child process; skip only when the existing sandbox prerequisite probe says the environment cannot run it.
+- [ ] Keep and run existing plugin sandbox tests, especially the generated mock Tool end-to-end fixture.
+- [ ] Do not add timeouts to Tool tests as a side effect of this slice.
+
+## 7. Explicit non-goals
+
+- MCP JSON-RPC framing, initialization, capability negotiation, request/notification handling, cancellation, or protocol shutdown. Slice 03.
+- Integration instance selection, shared connection manager, leases, credential resolution, or Tool dispatch wiring. Slice 04.
+- Web Search Tool schema, result normalization, model-facing Tool catalogue, or chat orchestration. Slices 04–05.
+- SearXNG installation, service management, health checks for the engine, or provider alternatives.
+- Generic arbitrary command execution from plugin manifests or user-controlled configuration.
+- Refactoring plugin runtime lifecycle or changing the existing plugin JSON-RPC protocol.
+- New sandbox primitives, endpoint-specific network filtering, or a broad security-policy redesign.
+
+## 8. Acceptance criteria
+
+- An application-owned caller can launch the pinned SearXNG MCP server as a local STDIO subprocess through the existing WSL/Linux Bubblewrap substrate.
+- The process launch path does not require plugin package registration, plugin manifest entrypoints, plugin initialization, or plugin JSON-RPC.
+- Child stdin/stdout/stderr have the required separate ownership and can support an MCP STDIO client in the next slice.
+- Child exit, graceful shutdown, forced termination, pipe/thread cleanup, and reaping are deterministic and test-covered.
+- Existing plugin launch behavior and the generated mock Tool end-to-end sandbox fixture remain unchanged and passing.
+- No second sandbox implementation or duplicate generic process supervisor is introduced.
+- No package resolution/download occurs during connection startup.
+- Sandbox permissions remain application-resolved and no broader network/filesystem/process access is silently introduced.
+- Permanent architecture documentation is updated only if the delivered process seam changes or clarifies an existing documented contract; temporary implementation progress stays in this slice.
+
+## 9. Progress
+
+- [x] Slice 01 accepted: `searXNG==0.1.2`, AGPL-3.0-or-later.
+- [ ] Inspect current launcher/process contracts and direct callers.
+- [ ] Agree the minimal launch/process-handle seam from repository evidence.
+- [ ] Implement and test the application-owned Integration subprocess path.
+- [ ] Verify the real WSL/Bubblewrap smoke test and existing plugin sandbox regression tests.
+- [ ] Close Slice 02 and create Slice 03 only after acceptance.
+
+## 10. References
+
+- [Parent task and repository audit](TB_INTEGRATION_CONNECTIONS_TEMP.md)
+- [Slice 01 — SearXNG MCP server selection](TB_INTEGRATION_CONNECTIONS_SLICE_01_MCP_SERVER_SELECTION_TEMP.md)
+- Existing plugin sandbox and process implementation paths listed in §3.
