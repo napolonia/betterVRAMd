@@ -137,10 +137,9 @@ The audit is based on the named implementation and test paths above. Before chan
 ### Out of scope for this first task
 
 - A general-purpose Integration framework for every built-in, HTTP/API, and MCP provider strategy beyond the minimum abstraction needed for this slice.
-- Bing RSS, DuckDuckGo, Firecrawl, other Web Search providers, and multi-provider aggregation.
+- Other Web Search providers and multi-provider aggregation beyond the first SearXNG-backed path.
 - Streamable HTTP, remote MCP, or multiple MCP transports.
 - A generic arbitrary-command or arbitrary-runtime plugin launcher, Node/npm support, or a broad rewrite of the plugin runtime.
-- Other search engines/providers and aggregation beyond the first SearXNG-backed path. The SearXNG engine itself is in scope as a package-managed dependency, not an external prerequisite.
 - Toolbox UI for creating/editing Integration instances and credentials.
 - Workspace-restricted Files Tool, CLI interactive Tool parity, online Integration discovery, and VRAM-intensive Tool resource coordination.
 - New sandboxing or a second process supervisor.
@@ -165,7 +164,6 @@ The first real Tool remains **Web Search**, and the first provider remains **Sea
 
 ### Scope kept for later
 
-- Do not install, configure, update, or supervise the SearXNG engine itself in this first slice. It may be an already-running local endpoint consumed by the MCP wrapper.
 - Do not implement Streamable HTTP, remote MCP, multiple MCP transports, generic arbitrary-command execution, or a broad runtime/plugin rewrite.
 - Do not add a new sandbox implementation. Reuse the current WSL/Linux Bubblewrap, Landlock, seccomp, process ownership, and cleanup facilities wherever their contracts fit.
 - Do not force the MCP server through the existing plugin JSON-RPC host or the plugin `tools/call` protocol.
