@@ -124,6 +124,22 @@ Result: **90 passed in 2.88s**. Checkpoint B is accepted; proceed to Checkpoint 
 
 ## 5. Initial focused test surface
 
+**Checkpoint C focused validation command (pending user execution):**
+
+```bash
+.venv/bin/python -m pytest -q \
+  tests/test_plugin_integration_launch.py \
+  tests/test_plugin_sandbox_bootstrap.py \
+  tests/test_plugin_bubblewrap.py \
+  tests/test_plugin_integration_provider_resolution.py \
+  tests/test_plugin_python_provider_publication.py \
+  tests/test_plugin_python_provider_environment.py \
+  tests/test_plugin_python_provider_wheel_installation.py \
+  tests/test_plugin_python_lockfile.py \
+  tests/test_plugin_integration_process.py \
+  tests/test_plugin_runtime_materialization.py
+```
+
 Existing tests to preserve and extend:
 
 - tests/test_plugin_integration_launch.py
