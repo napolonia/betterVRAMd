@@ -1,6 +1,6 @@
 # Installation Manager Implementation Slice 07: Package and Provider Transaction Orchestration (Temporary)
 
-**Status:** Active, Checkpoints A, B, B.1, and C implemented and user-validated; Checkpoint D journaled execution is in progress (D.2m and D.2n validated; D.2o package-staging compensation implementation pending focused validation; provider compensation and operation recovery remain).
+**Status:** Active, Checkpoints A, B, B.1, and C implemented and user-validated; Checkpoint D journaled execution and individual pre-commit compensation primitives are in progress (D.2m through D.2q validated; D.2r recovery orchestration pending focused validation).
 **Branch:** vmm-sleep-wake
 **Previous slice:** Slice 06, Provider-Specific Integration Launch Wiring (accepted 2026-12-19).
 **Primary objective:** Make a validated `.bvrplugin` install an application-owned transaction that stages package content and all required shared providers, then commits the package/provider graph with recoverable compensation.
@@ -728,6 +728,36 @@ removal of one published but uncommitted Python provider environment.
   refusal, and the commit-marker guard.
 
 **Focused validation result (user-run, passed):** 85 passed in 1.80s. D.2q is validated.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py
+```
+
+### Checkpoint D.2r implementation status
+
+Added `recover_precommit_package_install_operation()` to coordinate the
+existing journal-backed compensation primitives for one interrupted,
+uncommitted package install.
+
+- Recovery accepts only an applying or compensating install with a false commit
+  marker. It transitions an applying operation to `compensating` before
+  performing cleanup.
+- It preflights provider staging/publication intents before deleting anything.
+  An unresolved provider publication intent is treated as ambiguous because a
+  rename may have completed without its result being persisted. Recovery stops
+  without removing any operation resources in that case.
+- For resources with durable identities, recovery compensates the published
+  package, then completed provider publications in reverse plan order, then
+  provider staging directories and package staging.
+- Each resource cleanup delegates to its existing identity-checked,
+  journaled, idempotent compensation function. No duplicate deletion logic is
+  introduced.
+- Only after all step intents are resolved does recovery mark the operation
+  failed. It never runs for a committed operation.
+- Tests cover restart recovery of a published package, final journal state,
+  and refusal to begin cleanup when provider publication is ambiguous.
+
+**Focused validation pending (user-run).**
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py
