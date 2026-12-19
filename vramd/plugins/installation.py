@@ -299,11 +299,163 @@ def _materialize(stream, staging: Path, files: tuple[PackageFile, ...], plugin_i
         ) from exc
 
 
-def install_package(
+def _directory_identity(path: Path) -> tuple[int, int, int]:
+    info = path.lstat()
+    if _is_reparse_point(info) or not stat.S_ISDIR(info.st_mode):
+        raise PackageInstallationError(
+            "unsafe_package_directory", "package directory is no longer a real directory"
+        )
+    return info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)
+
+
+class StagedPackageInstallation:
+    """A validated package held privately until explicit publication or rollback.
+
+    The install lock remains held for the lifetime of this handle. A published
+    directory can be rolled back only while its original directory identity
+    still matches, so a later replacement is never removed accidentally.
+    """
+
+    __slots__ = (
+        "plugin_id", "plugin_version", "files", "install_dir",
+        "_staging", "_staging_identity", "_published_identity",
+        "_lock_path", "_lock_descriptor", "_closed",
+    )
+
+    def __init__(
+        self,
+        *,
+        plugin_id: str,
+        plugin_version: str,
+        files: tuple[PackageFile, ...],
+        staging: Path,
+        destination: Path,
+        lock_path: Path,
+        lock_descriptor: int,
+    ) -> None:
+        self.plugin_id = plugin_id
+        self.plugin_version = plugin_version
+        self.files = files
+        self.install_dir = destination
+        self._staging = staging
+        self._staging_identity = _directory_identity(staging)
+        self._published_identity: tuple[int, int, int] | None = None
+        self._lock_path = lock_path
+        self._lock_descriptor = lock_descriptor
+        self._closed = False
+
+    @property
+    def published(self) -> bool:
+        return self._published_identity is not None
+
+    def publish(self) -> PackageInstallationResult:
+        """Atomically publish the staged directory at its canonical location."""
+        if self._closed or self.published:
+            raise PackageInstallationError(
+                "invalid_staging_state", "staged package is already closed or published",
+                plugin_id=self.plugin_id,
+            )
+        try:
+            if _directory_identity(self._staging) != self._staging_identity:
+                raise PackageInstallationError(
+                    "staging_identity_changed", "staged package directory changed before publication",
+                    plugin_id=self.plugin_id,
+                )
+            try:
+                self.install_dir.lstat()
+            except FileNotFoundError:
+                pass
+            else:
+                raise PackageInstallationError(
+                    "already_installed", "a plugin with this id is already installed",
+                    plugin_id=self.plugin_id,
+                )
+            try:
+                os.rename(self._staging, self.install_dir)
+            except FileExistsError as exc:
+                raise PackageInstallationError(
+                    "already_installed", "a plugin with this id is already installed",
+                    plugin_id=self.plugin_id,
+                ) from exc
+            except OSError as exc:
+                raise PackageInstallationError(
+                    "commit_failed", f"could not commit plugin installation: {exc}",
+                    plugin_id=self.plugin_id,
+                ) from exc
+            self._published_identity = _directory_identity(self.install_dir)
+            return PackageInstallationResult(
+                self.plugin_id, self.plugin_version, self.install_dir, self.files
+            )
+        finally:
+            # Publication is the package filesystem commit. Keep the handle and
+            # install lock alive so the coordinator can still identity-check rollback.
+            if self.published:
+                self._release_lock()
+
+    def rollback(self) -> None:
+        """Remove only this handle's staging directory or exact published directory."""
+        if self._closed:
+            return
+        target = self.install_dir if self.published else self._staging
+        expected = self._published_identity if self.published else self._staging_identity
+        try:
+            try:
+                current = _directory_identity(target)
+            except FileNotFoundError:
+                return
+            if current != expected:
+                raise PackageInstallationError(
+                    "rollback_identity_changed",
+                    "package directory changed since this operation created it; refusing rollback",
+                    plugin_id=self.plugin_id,
+                )
+            shutil.rmtree(target)
+        except OSError as exc:
+            raise PackageInstallationError(
+                "rollback_failed", f"could not remove operation-owned package directory: {exc}",
+                plugin_id=self.plugin_id,
+            ) from exc
+        finally:
+            self._closed = True
+            self._release_lock()
+
+    def close(self) -> None:
+        """Discard unpublished staging; leave a published package untouched."""
+        if self._closed:
+            return
+        try:
+            if not self.published:
+                self.rollback()
+        finally:
+            self._closed = True
+            self._release_lock()
+
+    def _release_lock(self) -> None:
+        if self._lock_descriptor is not None:
+            os.close(self._lock_descriptor)
+            self._lock_descriptor = None
+            try:
+                self._lock_path.unlink()
+            except (FileNotFoundError, OSError):
+                pass
+
+    def __enter__(self) -> "StagedPackageInstallation":
+        if self._closed:
+            raise PackageInstallationError(
+                "invalid_staging_state", "staged package handle is closed",
+                plugin_id=self.plugin_id,
+            )
+        return self
+
+    def __exit__(self, exc_type, exc, traceback) -> None:
+        self.close()
+
+
+def prepare_package_install(
     source_path: str | os.PathLike[str],
     managed_root: str | os.PathLike[str],
-) -> PackageInstallationResult:
-    """Validate and atomically install a local package without executing it."""
+) -> StagedPackageInstallation:
+    """Inspect and fully materialize a package without publishing its directory."""
     _, stream = _open_source(source_path)
     staging: Path | None = None
     lock_path: Path | None = None
@@ -321,9 +473,6 @@ def install_package(
             plugin_id = plugin["id"]
             plugin_version = plugin["version"]
             root = _ensure_managed_root(managed_root)
-
-            # The root is private to the current user. This exclusive lock
-            # serializes cooperating installers during the final collision check.
             lock_path = root / _INSTALL_LOCK
             try:
                 lock_descriptor = os.open(
@@ -369,20 +518,17 @@ def install_package(
                 for runtime in component_runtimes
                 for wheel in runtime.get("wheels", [])
             }
-            runtime_wheels = list(runtime_wheels_by_path.values())
             if component_runtimes:
                 try:
                     materialize_runtime_wheels(
                         staging,
-                        {"wheels": runtime_wheels},
+                        {"wheels": list(runtime_wheels_by_path.values())},
                         plugin_id=plugin_id,
                     )
                 except RuntimeMaterializationError as exc:
                     raise PackageInstallationError(
-                        f"runtime_{exc.code}",
-                        str(exc),
-                        plugin_id=plugin_id,
-                        member=exc.member,
+                        f"runtime_{exc.code}", str(exc),
+                        plugin_id=plugin_id, member=exc.member,
                     ) from exc
 
             try:
@@ -394,25 +540,19 @@ def install_package(
                     "already_installed", "a plugin with this id is already installed",
                     plugin_id=plugin_id,
                 )
-            try:
-                os.rename(staging, destination)
-            except FileExistsError as exc:
-                raise PackageInstallationError(
-                    "already_installed", "a plugin with this id is already installed",
-                    plugin_id=plugin_id,
-                ) from exc
-            except OSError as exc:
-                raise PackageInstallationError(
-                    "commit_failed", f"could not commit plugin installation: {exc}",
-                    plugin_id=plugin_id,
-                ) from exc
-            staging = None
-            return PackageInstallationResult(
+
+            handle = StagedPackageInstallation(
                 plugin_id=plugin_id,
                 plugin_version=plugin_version,
-                install_dir=destination,
                 files=inspection.files,
+                staging=staging,
+                destination=destination,
+                lock_path=lock_path,
+                lock_descriptor=lock_descriptor,
             )
+            staging = None
+            lock_descriptor = None
+            return handle
     finally:
         if staging is not None:
             shutil.rmtree(staging, ignore_errors=True)
@@ -424,9 +564,24 @@ def install_package(
                 pass
 
 
+def install_package(
+    source_path: str | os.PathLike[str],
+    managed_root: str | os.PathLike[str],
+) -> PackageInstallationResult:
+    """Validate and atomically install a local package without executing it."""
+    staged = prepare_package_install(source_path, managed_root)
+    try:
+        return staged.publish()
+    except Exception:
+        staged.rollback()
+        raise
+
+
 __all__ = [
     "PackageInstallationError",
     "PackageInstallationResult",
+    "StagedPackageInstallation",
     "default_plugin_root",
+    "prepare_package_install",
     "install_package",
 ]
