@@ -45,13 +45,14 @@
 - Plugins must not control model residency directly. VRAM-intensive Tools remain unsupported until this coordinator exists and is accepted.
 
 
-## 4. Installation Manager and shared dependency design
+## 4. Installation Manager and shared dependency implementation
 
-- Review and explicitly accept or revise `docs/TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md` before implementation. The design is currently unaccepted and does not authorize code or manifest changes.
-- If accepted, reconcile the permanent Toolbox Architecture and this backlog with the agreed provider/consumer model, upstream source declarations, exact artifact pins, SHA-256 verification, verified cache, manager-owned state store, and journal recovery protocol.
-- Create small, sequential implementation slices only after acceptance. Keep the active Integration subprocess work in Slice 02 separate; reconcile its older package-carried runtime assumptions in a deliberate follow-up rather than silently changing its scope.
-- Migrate Web Search/SearXNG from package-carried third-party payloads to the accepted Installation Manager provisioning contract only in a dedicated migration slice. Preserve authored Tool, Integration, and Service code.
-- Until that migration is implemented and accepted, the existing wheel materializer remains current code. Do not remove it or claim upstream download/provisioning is implemented.
+- [x] Design accepted and reconciled into `docs/TOOLBOX/TOOLBOX_ARCHITECTURE.md`; see `docs/TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md` for the detailed decision record.
+- [ ] **Implementation Slice 01:** finalize and implement the provider/requirement manifest contract with strict validation and manifest-v1 compatibility. No provider resolution or provisioning in this slice.
+- [ ] Follow with the manager-owned provider state store and write-ahead operation journal, then pure resolution/preview plans, then the pinned Python wheel provisioning strategy and coordinated package transactions. Keep each stage independently reviewable and tested.
+- [ ] Keep active Integration subprocess work in Slice 02 separate. Reconcile its older package-carried runtime assumptions only in a deliberate follow-up after Slice 02 is safely closed or explicitly re-scoped.
+- [ ] Migrate Web Search/SearXNG from package-carried third-party payloads to the accepted Installation Manager provisioning contract in a dedicated migration slice. Preserve authored Tool, Integration, and Service code.
+- Until the relevant migration is implemented and accepted, the existing wheel materializer remains current code. Do not remove it or claim upstream download/provisioning is implemented.
 
 
 ## 2. Platform enforcement and validation
