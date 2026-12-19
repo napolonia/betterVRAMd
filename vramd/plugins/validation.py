@@ -145,8 +145,8 @@ def _validate_provider_metadata(
         if ver is not None and not _VERSION.fullmatch(ver):
             issues.append(ManifestIssue(f"{p}.version", "must be a semantic version such as 1.2.3"))
         kind = provider.get("kind")
-        if not _is_choice(kind, _REQUIREMENT_KINDS):
-            issues.append(ManifestIssue(f"{p}.kind", "must be 'integration', 'service', 'python-runtime', or 'application-capability'"))
+        if not _is_choice(kind, _PROVIDER_KINDS):
+            issues.append(ManifestIssue(f"{p}.kind", "must be 'integration', 'service', or 'python-runtime'"))
         coexist = provider.get("coexistence")
         if not _is_choice(coexist, {"singleton", "side-by-side"}):
             issues.append(ManifestIssue(f"{p}.coexistence", "must be 'singleton' or 'side-by-side'"))
@@ -247,7 +247,7 @@ def _validate_provider_metadata(
         if not _valid_version_range(version_range):
             issues.append(ManifestIssue(f"{p}.version", "must be one to four space-separated SemVer comparator clauses using =, >, >=, <, or <="))
         kind = req.get("kind")
-        if not _is_choice(kind, _PROVIDER_KINDS):
+        if not _is_choice(kind, _REQUIREMENT_KINDS):
             issues.append(ManifestIssue(f"{p}.kind", "must be 'integration', 'service', 'python-runtime', or 'application-capability'"))
         scopes = req.get("scopes")
         norm_scopes: list[str] = []
