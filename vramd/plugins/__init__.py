@@ -134,7 +134,9 @@ from .discovery import (
 from .installation import (
     PackageInstallationError,
     PackageInstallationResult,
+    StagedPackageInstallation,
     default_plugin_root,
+    prepare_package_install,
     install_package,
 )
 from .manifest import parse_manifest
@@ -370,6 +372,7 @@ __all__ = [
     "PackageFile",
     "PackageInstallationError",
     "PackageInstallationResult",
+    "StagedPackageInstallation",
     "PackageInspectionError",
     "PackageInspectionResult",
     "PluginRegistry",
@@ -391,6 +394,7 @@ __all__ = [
     "canonical_json_digest",
     "operation_id_for_plan",
     "default_plugin_root",
+    "prepare_package_install",
     "install_package",
     "inspect_package",
     "parse_manifest",
