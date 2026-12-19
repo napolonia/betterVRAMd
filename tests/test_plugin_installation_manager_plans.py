@@ -2,6 +2,7 @@ from copy import deepcopy
 
 import pytest
 
+from vramd.plugins.installation_manager_state import manager_graph_snapshot_digest
 from vramd.plugins.installation_manager_plans import (
     InstallationPlanError,
     build_install_preview_plan,
@@ -468,6 +469,13 @@ def package_plan(**changes):
     }
     args.update(changes)
     return build_package_install_preview_plan(**args)
+
+
+def test_package_plan_captures_manager_graph_digest_separately_from_input_digest():
+    state = snapshot()
+    plan = package_plan(state_snapshot=state)
+    assert plan["manager_graph_snapshot_digest"] == manager_graph_snapshot_digest(state)
+    assert plan["manager_graph_snapshot_digest"] != plan["input_snapshot_digest"]
 
 
 def test_package_plan_reuses_one_provider_for_distinct_component_consumers():
