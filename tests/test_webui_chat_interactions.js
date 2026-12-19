@@ -671,7 +671,7 @@ test("manual previous-image selection is consumed after scheduler admission", ()
 
 
 test("Edit and Regenerate operate within the conversation, with explicit earlier-edit choices and one backup restore", () => {
-  assert.match(app, /window\.betterVRAMdConfirmation\.choose\([\s\S]*?Branch conversation[\s\S]*?Clear following messages/);
+  assert.match(app, /window\.betterVRAMdConfirmation\.choose\([\s\S]*?Branch conversation[\s\S]*?Backup and replace/);
   assert.match(app, /editSavedMessageAndResubmit\(editState\.userMessage, message, false\)/);
   assert.match(app, /preserve_following_as_backup: preserveFollowingAsBackup/);
   assert.match(app, /\/restore-backup/);
@@ -683,7 +683,7 @@ test("Edit and Regenerate operate within the conversation, with explicit earlier
   assert.doesNotMatch(app, /data-regenerate-message/);
   assert.match(app, /activeConversationHasBackup/);
   assert.doesNotMatch(app, /else if \(activeConversationHasBackup\)/);
-  assert.match(app, /replaces that backup with the current continuation/);
+  assert.match(app, /permanently replacing the previous backup/);
   assert.match(app, /alternateTone: "danger"/);
 
 });
