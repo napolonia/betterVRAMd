@@ -135,7 +135,7 @@ The existing install/transaction regression suite remains green with the new sta
 
 ### Checkpoint D — Journaled install execution
 
-**Checkpoint D.1 implementation status:** immutable plan-to-journal creation seam implemented; focused user validation pending.
+**Checkpoint D.1 implementation status:** immutable plan-to-journal creation seam implemented and user-validated (67 passed, 2026-12-19).
 
 - Added `InstallationManagerStateStore.create_operation_from_plan(plan)`. It verifies the plan's canonical SHA-256 digest and size, requires supported operation type/version and an executable plan, derives the same deterministic `op_` identity from operation type plus plan digest, and persists the exact plan body as a `planned` operation through the existing atomic `create_operation()` path.
 - The journal snapshot deliberately excludes only the outer `plan_digest` field; the digest is stored separately and revalidated by the journal schema. No package/provider staging, filesystem publication, registry mutation, or graph mutation occurs in this increment.
@@ -143,13 +143,15 @@ The existing install/transaction regression suite remains green with the new sta
 - Added tests for exact plan persistence, deterministic operation identity, blocked/modified plan rejection, and duplicate-plan rejection.
 - Corrected the package-level public import for `build_package_install_preview_plan`; it was listed in `__all__` but absent from the import block.
 
-**Focused validation command (pending user run):**
+**Focused validation result (user-run):** 67 passed in 0.52s.
+
+**Focused validation command:**
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_plans.py
 ```
 
-- [ ] Persist the exact immutable plan and operation intent before side effects.
+- [x] Persist the exact immutable plan and operation intent before side effects.
 - [ ] Stage package payload and all required provider resources; use the existing provider environment manager/cache for Python providers.
 - [ ] Publish operation-owned provider environments and package payload only at the documented stage in the transaction.
 - [ ] Atomically commit manager provider/resource/consumer graph records with the operation commit marker.
@@ -158,7 +160,7 @@ The existing install/transaction regression suite remains green with the new sta
 - [ ] After graph commit, record activation/cleanup as pending rather than undoing committed graph state.
 - [ ] Add failure-injection tests at every persisted step boundary.
 
-**Checkpoint D.2a implementation status:** journal step intent/result primitives implemented; focused user validation pending.
+**Checkpoint D.2a implementation status:** journal step intent/result primitives implemented and user-validated (70 passed, 2026-12-19).
 
 - Added `record_operation_step_intent()`, which atomically appends a validated `intent` step only while its operation is applying and uncommitted. The intent records the action, resource identities, and compensation description before the caller performs the side effect.
 - Added `record_operation_step_result()`, which atomically resolves an existing intent to `completed` or `failed` and stores its JSON result. It rejects missing intents, duplicate resolution, and writes outside the applying phase.
@@ -166,7 +168,9 @@ The existing install/transaction regression suite remains green with the new sta
 - Added focused tests for ordered persistence/reopen, failed and completed outcomes, duplicate/missing result rejection, and phase enforcement.
 - This is the journal primitive only. The next D.2 increment will connect it to the existing package staging handle, persisting the exact operation-owned staging identity before/after materialization. No package staging or publication is invoked by these new state-store methods.
 
-**Focused validation command (pending user run):**
+**Focused validation result (user-run):** 70 passed in 0.46s.
+
+**Focused validation command:**
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_plans.py
@@ -224,6 +228,8 @@ This increment establishes the package-installer hook and its focused tests; it 
 not yet wire the Installation Manager coordinator or recovery path. That integration
 is the next D.2 increment.
 
+**Focused validation result (user-run):** 86 passed in 0.50s.
+
 ### Checkpoint D.2c implementation status
 
 The first Installation Manager execution seam now connects the persisted immutable
@@ -259,4 +265,31 @@ install plan to the existing package staging handle.
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_plans.py
+```
+
+### Checkpoint D.2d implementation status
+
+This increment adds the two narrow access hooks needed to stage package-declared
+Python providers through the existing managers:
+
+- `StagedPackageInstallation.staging_dir` exposes the private package payload
+  directory only while the handle is open and its original directory identity
+  still matches. This lets the transaction read package-carried provider lockfiles
+  without reaching into the handle's private attributes.
+- `PythonProviderEnvironmentManager.stage()` accepts an optional
+  `on_staging_created` callback. It runs immediately after the deterministic
+  operation-owned environment directory is exclusively created and its filesystem
+  identity is captured, before CPython environment creation begins.
+- If the callback fails, the existing stage cleanup path removes only the newly
+  created staging directory. Existing provider manager callers remain compatible.
+
+This is staging groundwork only. It does not yet read provider lockfiles, acquire
+wheels, provision Python environments through the journal, publish environments,
+or commit provider graph records. Those actions belong to the next provider
+orchestration increment.
+
+**Focused validation command (pending user run):**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_python_provider_environment.py tests/test_plugin_python_provider_wheel_installation.py tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation.py
 ```
