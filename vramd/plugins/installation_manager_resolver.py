@@ -177,6 +177,10 @@ def resolve_provider_requirements(
     definitions_by_id = _definition_records(provider_definitions)
     installations = list(state_snapshot["providers"])
     edges = [edge for edge in state_snapshot["consumers"] if edge.get("state") == "committed"]
+    reference_edges = [
+        edge for edge in state_snapshot["consumers"]
+        if edge.get("state") in {"staged", "committed", "pending_removal"}
+    ]
     results: list[dict[str, Any]] = []
 
     for requirement in requirements:
@@ -328,6 +332,26 @@ def resolve_provider_requirements(
             })
             continue
 
+        expected_strategies = {
+            "integration": "package-payload",
+            "service": "managed-service",
+            "python-runtime": "python-wheel-set",
+        }
+        unsupported_definitions = [
+            item for item in definitions
+            if not isinstance(item["provider"].get("provisioning"), Mapping)
+            or item["provider"]["provisioning"].get("strategy") != expected_strategies[kind]
+        ]
+        if unsupported_definitions:
+            results.append({
+                "requirement_id": rid, "provider_id": pid, "kind": kind,
+                "status": "unsupported_strategy", "selected_installation_id": None,
+                "candidate_installation_ids": [], "optional": optional,
+                "blocking": not optional,
+                "reason": "The provider declares a provisioning strategy unsupported for its provider kind.",
+            })
+            continue
+
         matching_definitions = [
             definition for definition in definitions
             if any(
@@ -356,12 +380,14 @@ def resolve_provider_requirements(
                 if selection == "dedicated" and instance_policy.get("sharing") != "dedicated":
                     continue
                 existing_edges = [
-                    edge for edge in edges
+                    edge for edge in reference_edges
                     if edge.get("provider_installation_id") == installation["installation_id"]
                 ]
                 same_consumer = [
                     edge for edge in existing_edges
-                    if edge.get("consumer") == consumer_identity and edge.get("requirement_id") == rid
+                    if edge.get("state") == "committed"
+                    and edge.get("consumer") == consumer_identity
+                    and edge.get("requirement_id") == rid
                 ]
                 if same_consumer:
                     eligible.append((installation, definition))
