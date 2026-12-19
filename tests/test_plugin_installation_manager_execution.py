@@ -379,11 +379,11 @@ def make_python_provider_plan(source_digest: str) -> dict:
     body.pop("plan_digest")
     body["proposed_provider_installations"] = [{
         "installation_id": "prv_test_runtime",
-        "provider_id": "python-runtime",
+        "provider_id": "example.python-runtime",
         "provider_version": "1.0.0",
         "kind": "python-runtime",
         "scope": "provider-isolated",
-        "coexistence": "side_by_side",
+        "coexistence": "side-by-side",
         "instances": None,
         "location_id": "providers/prv_test_runtime",
         "provisioning": {
@@ -405,7 +405,7 @@ def make_python_provider_plan(source_digest: str) -> dict:
         "edge_id": "edg_test_runtime",
         "consumer": {"plugin_id": "sample.plugin", "component_id": "search", "instance_id": None},
         "requirement_id": "runtime",
-        "provider_id": "python-runtime",
+        "provider_id": "example.python-runtime",
         "provider_installation_id": "prv_test_runtime",
         "resource_id": "res_test_runtime",
         "state": "staged",
@@ -481,7 +481,7 @@ def test_journals_and_stages_python_provider_environment_and_wheels(tmp_path: Pa
         staged_provider = stage_python_provider_installation_operation(
             store, plan, staged_package, "prv_test_runtime", manager
         )
-        assert staged_provider.provider_id == "python-runtime"
+        assert staged_provider.provider_id == "example.python-runtime"
         assert staged_provider.provider_version == "1.0.0"
         assert staged_provider.environment.path.is_dir()
         assert staged_provider.directory_identity == (
