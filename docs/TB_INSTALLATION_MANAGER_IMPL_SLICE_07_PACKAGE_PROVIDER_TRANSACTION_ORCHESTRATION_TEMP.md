@@ -1,6 +1,6 @@
 # Installation Manager Implementation Slice 07: Package and Provider Transaction Orchestration (Temporary)
 
-**Status:** Active, Checkpoints A, B, B.1, and C implemented and user-validated; Checkpoint D journaled execution is in progress (D.2m validated; pre-commit compensation execution/recovery remains).
+**Status:** Active, Checkpoints A, B, B.1, and C implemented and user-validated; Checkpoint D journaled execution is in progress (D.2m validated; D.2n package-publication compensation implementation pending focused validation).
 **Branch:** vmm-sleep-wake
 **Previous slice:** Slice 06, Provider-Specific Integration Launch Wiring (accepted 2026-12-19).
 **Primary objective:** Make a validated `.bvrplugin` install an application-owned transaction that stages package content and all required shared providers, then commits the package/provider graph with recoverable compensation.
@@ -609,4 +609,36 @@ recorded after an operation enters the `compensating` phase.
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_execution.py
+```
+
+
+### Checkpoint D.2n implementation status
+
+Added `compensate_package_install_publication_operation()` to resume the
+pre-commit compensation of an operation-owned published package directory from
+the durable journal.
+
+- Compensation accepts only an uncommitted install operation in
+  `applying` or `compensating`; the commit-marker guard is strict.
+- The package staging identity now also records its absolute managed root, so
+  recovery can locate the canonical target even when publication was renamed
+  successfully but its publication result was not yet journaled.
+- Recovery verifies the managed root is a real directory and the package target
+  has the exact journaled directory identity before removing it. A replaced,
+  linked, or mismatched target is preserved and rejected.
+- A missing target is an idempotent compensation success, covering interruption
+  after deletion but before the compensation result was persisted.
+- Compensation intent and its `compensated` result are journaled in the
+  `compensating` phase. The state store now accepts that terminal step result.
+- Tests cover reopened-store compensation, an ambiguous rename with only the
+  staging identity available, idempotent retry, and refusal to remove a replaced
+  directory.
+- This increment compensates package publication only. It does not yet remove
+  package staging directories or recover stale package-install locks, compensate
+  provider environments, or complete whole-operation recovery.
+
+**Focused validation pending (user-run).**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py
 ```
