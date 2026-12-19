@@ -9,12 +9,10 @@ from dataclasses import dataclass
 import hashlib
 import os
 from pathlib import Path
-import shutil
 import stat
 import tempfile
 import threading
 from typing import Callable
-import uuid
 
 from .python_artifact_download import (
     DownloadedPythonWheel,
@@ -276,6 +274,11 @@ class PythonArtifactCache:
             except OSError as exc:
                 raise PythonArtifactCacheError("cache_corrupt_entry_remove_failed", "corrupt cache entry could not be removed") from exc
             return None
+        if os.name == "posix":
+            try:
+                os.chmod(target, 0o600)
+            except OSError as exc:
+                raise PythonArtifactCacheError("cache_file_permissions_failed", "cached wheel permissions could not be made private") from exc
         return CachedPythonWheel(artifact=artifact, path=target, size=size, sha256=digest)
 
     def _validate_download(
@@ -287,7 +290,8 @@ class PythonArtifactCache:
             not isinstance(downloaded, DownloadedPythonWheel)
             or downloaded.artifact != artifact
             or downloaded.sha256 != artifact.sha256
-            or not isinstance(downloaded.size, int)
+            or not isinstance(downloaded.path, Path)
+            or type(downloaded.size) is not int
             or downloaded.size < 0
         ):
             raise PythonArtifactCacheError("unverified_download", "downloader result does not match the requested lock entry")
