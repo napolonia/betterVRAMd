@@ -160,6 +160,7 @@ from .installation_manager_plans import (
     build_install_preview_plan,
     build_uninstall_preview_plan,
     canonical_json_digest,
+    operation_id_for_plan,
 )
 from .python_lockfile import (
     MAX_PYTHON_LOCKFILE_BYTES,
@@ -386,6 +387,7 @@ __all__ = [
     "build_package_install_preview_plan",
     "build_uninstall_preview_plan",
     "canonical_json_digest",
+    "operation_id_for_plan",
     "default_plugin_root",
     "install_package",
     "inspect_package",
