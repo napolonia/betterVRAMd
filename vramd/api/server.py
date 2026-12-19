@@ -1198,7 +1198,7 @@ class BetterVRAMdAPI:
             })
         return ownership
 
-    def _prepare_plugin_removal(self, plugin_id: str):
+    def _prepare_plugin_removal(self, plugin_id: str, *, data_policy: str = "retain"):
         """Create a durable remove operation only after a safe preview succeeds."""
         state = self.installation_manager_state_store.read_state()
         active_references = (
@@ -1214,6 +1214,7 @@ class BetterVRAMdAPI:
             state_snapshot=graph_snapshot,
             active_references=active_references,
             provider_ownership=self._provider_ownership_snapshot(state),
+            data_policy=data_policy,
         )
         if not plan["executable"]:
             codes = ", ".join(item["code"] for item in plan["blocking_issues"])
@@ -1266,6 +1267,15 @@ class BetterVRAMdAPI:
         edge_ids = [
             item["edge_id"] for item in plan["released_consumer_edges"]
         ]
+        try:
+            quarantine_info = quarantine_path.lstat()
+            quarantine_identity = [
+                quarantine_info.st_dev,
+                quarantine_info.st_ino,
+                stat.S_IFMT(quarantine_info.st_mode),
+            ]
+        except FileNotFoundError:
+            quarantine_identity = None
         commit_step = {
             "step_id": "manager_graph_remove_commit",
             "action": "commit_manager_dependency_graph_removal",
@@ -1274,6 +1284,8 @@ class BetterVRAMdAPI:
             "result": {
                 "package_id": plan["target"]["plugin_id"],
                 "quarantine_path": str(quarantine_path),
+                "quarantine_identity": quarantine_identity,
+                "data_policy": plan.get("data_policy", "retain"),
             },
             "compensation": None,
         }
@@ -7837,7 +7849,7 @@ class BetterVRAMdAPI:
                             removal_state = None
                             try:
                                 removal_state, removal_plan, removal_operation_id, graph_digest = (
-                                    owner._prepare_plugin_removal(plugin_id)
+                                    owner._prepare_plugin_removal(plugin_id, data_policy=data_policy)
                                 )
 
                                 def commit_dependency_graph(quarantine_path: Path) -> None:
