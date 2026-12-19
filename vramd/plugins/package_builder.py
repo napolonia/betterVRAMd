@@ -26,6 +26,7 @@ _EXCLUDED_DIRECTORIES = frozenset({
     ".pytest_cache",
     ".mypy_cache",
     ".ruff_cache",
+    ".bvrplugin-runtime",
 })
 _EXCLUDED_FILES = frozenset({".DS_Store"})
 
