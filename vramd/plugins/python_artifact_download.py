@@ -154,12 +154,17 @@ def _open_response(opener, request: Request, *, allowed_hosts: frozenset[str]):
         ) from exc
     final_url = response.geturl()
     parsed = urlsplit(final_url)
+    try:
+        final_port = parsed.port
+    except ValueError:
+        final_port = -1
     if (
         parsed.scheme != "https"
         or parsed.hostname not in allowed_hosts
         or parsed.username is not None
         or parsed.password is not None
-        or parsed.port not in (None, 443)
+        or parsed.fragment
+        or final_port not in (None, 443)
     ):
         response.close()
         raise PythonArtifactDownloadError(
@@ -213,16 +218,19 @@ def _pypi_artifact_url(artifact: PythonWheelArtifact, opener) -> tuple[str, int 
         )
     matches = [
         item for item in urls
-        if isinstance(item, dict)
-        and item.get("filename") == artifact.filename
-        and item.get("packagetype") == "bdist_wheel"
+        if isinstance(item, dict) and item.get("filename") == artifact.filename
     ]
     if len(matches) != 1:
         raise PythonArtifactDownloadError(
             "artifact_not_found" if not matches else "artifact_ambiguous",
-            "PyPI did not provide exactly one matching wheel filename",
+            "PyPI did not provide exactly one matching artifact filename",
         )
     item = matches[0]
+    if item.get("packagetype") != "bdist_wheel":
+        raise PythonArtifactDownloadError(
+            "artifact_kind_mismatch",
+            "the exact PyPI filename is not published as a wheel",
+        )
     digests = item.get("digests")
     published_digest = digests.get("sha256") if isinstance(digests, dict) else None
     if published_digest != artifact.sha256:
