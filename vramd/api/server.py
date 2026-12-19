@@ -5948,10 +5948,12 @@ class BetterVRAMdAPI:
                         logger.exception("Installation Manager state update failed during plugin installation")
                         raise ApiRequestError(500, str(exc), exc.code) from exc
                     except InstallationExecutionError as exc:
+                        if exc.code == "package_already_installed":
+                            raise ApiRequestError(409, str(exc), "already_registered") from exc
                         status = 409 if exc.code in {
-                            "package_already_installed", "package_target_exists",
-                            "stale_graph_snapshot", "unsupported_provider_strategy",
-                            "operation_plan_blocked", "operation_not_planned",
+                            "package_target_exists", "stale_graph_snapshot",
+                            "unsupported_provider_strategy", "operation_plan_blocked",
+                            "operation_not_planned",
                         } else 500
                         raise ApiRequestError(status, str(exc), exc.code) from exc
                     except PackageInstallationError as exc:
