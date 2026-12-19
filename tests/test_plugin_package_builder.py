@@ -1,0 +1,166 @@
+from __future__ import annotations
+
+import base64
+import csv
+import hashlib
+import io
+import json
+from pathlib import Path
+import zipfile
+
+import pytest
+
+from vramd.plugins import inspect_package
+from vramd.plugins.package_builder import PackageBuildError, build_package
+
+
+def _manifest(*, runtime=None):
+    component = {
+        "id": "search",
+        "type": "tool",
+        "name": "Search",
+        "description": "Search the web",
+        "dependencies": [],
+        "actions": [{
+            "id": "query",
+            "name": "Search",
+            "description": "Search for a query",
+            "permissions": ["network.search"],
+        }],
+    }
+    if runtime is not None:
+        component = {
+            "id": "search-provider",
+            "type": "integration",
+            "name": "Search provider",
+            "description": "MCP search provider",
+            "dependencies": [],
+            "integration_type": "mcp.stdio",
+            "runtime": runtime,
+        }
+    return {
+        "manifest_version": 1,
+        "plugin": {"id": "sample.search", "name": "Sample Search", "version": "1.0.0"},
+        "components": [component],
+    }
+
+
+def _write_source(root: Path, manifest: dict, **files: bytes) -> None:
+    root.mkdir(parents=True)
+    (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    for name, payload in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(payload)
+
+
+def _wheel_payload() -> bytes:
+    dist_info = "example-1.2.3.dist-info"
+    files = {
+        "example/__init__.py": b"VALUE = 1\n",
+        f"{dist_info}/METADATA": b"Metadata-Version: 2.1\nName: example\nVersion: 1.2.3\n\n",
+        f"{dist_info}/WHEEL": b"Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n\n",
+    }
+    record = io.StringIO(newline="")
+    writer = csv.writer(record, lineterminator="\n")
+    for path, payload in sorted(files.items()):
+        digest = base64.urlsafe_b64encode(hashlib.sha256(payload).digest()).decode("ascii")
+        writer.writerow((path, f"sha256={digest}", str(len(payload))))
+    writer.writerow((f"{dist_info}/RECORD", "", ""))
+    files[f"{dist_info}/RECORD"] = record.getvalue().encode("utf-8")
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for path, payload in files.items():
+            archive.writestr(path, payload)
+    return output.getvalue()
+
+
+def test_build_package_creates_installable_bvrplugin(tmp_path):
+    source = tmp_path / "source"
+    _write_source(
+        source,
+        _manifest(),
+        **{"src/tool.py": b"def run():\n    return 'ok'\n"},
+    )
+    output = tmp_path / "dist" / "sample-search.bvrplugin"
+    output.parent.mkdir()
+
+    result = build_package(source, output)
+    inspected = inspect_package(output)
+
+    assert result.path == output
+    assert result.plugin_id == "sample.search"
+    assert result.version == "1.0.0"
+    assert result.file_count == 2
+    assert {item.path for item in inspected.files} == {"manifest.json", "src/tool.py"}
+    assert inspected.manifest["plugin"]["id"] == "sample.search"
+
+
+def test_package_build_is_deterministic(tmp_path):
+    source = tmp_path / "source"
+    _write_source(source, _manifest(), **{"tool.py": b"print('hello')\n"})
+    first = build_package(source, tmp_path / "first.bvrplugin")
+    second = build_package(source, tmp_path / "second.bvrplugin")
+
+    assert first.path.read_bytes() == second.path.read_bytes()
+
+
+def test_package_builder_computes_omitted_integration_wheel_hash(tmp_path):
+    source = tmp_path / "source"
+    wheel = _wheel_payload()
+    wheel_path = "wheels/example-1.2.3-py3-none-any.whl"
+    runtime = {
+        "kind": "python",
+        "entrypoint": "src/server.py",
+        "wheels": [{"path": wheel_path}],
+    }
+    _write_source(
+        source,
+        _manifest(runtime=runtime),
+        **{"src/server.py": b"def main():\n    pass\n", wheel_path: wheel},
+    )
+
+    result = build_package(source, tmp_path / "search.bvrplugin")
+    inspected = inspect_package(result.path)
+    declaration = inspected.manifest["components"][0]["runtime"]["wheels"][0]
+
+    assert declaration["sha256"] == hashlib.sha256(wheel).hexdigest()
+
+
+def test_package_builder_rejects_missing_manifest_and_invalid_manifest(tmp_path):
+    source = tmp_path / "missing"
+    source.mkdir()
+    with pytest.raises(PackageBuildError, match="root manifest.json"):
+        build_package(source, tmp_path / "missing.bvrplugin")
+
+    invalid = tmp_path / "invalid"
+    _write_source(invalid, {"manifest_version": 999})
+    with pytest.raises(PackageBuildError, match="manifest is invalid"):
+        build_package(invalid, tmp_path / "invalid.bvrplugin")
+
+
+def test_package_builder_rejects_symlinked_source_files(tmp_path):
+    source = tmp_path / "source"
+    _write_source(source, _manifest(), **{"tool.py": b"pass\n"})
+    target = tmp_path / "outside.py"
+    target.write_text("pass\n", encoding="utf-8")
+    (source / "linked.py").symlink_to(target)
+
+    with pytest.raises(PackageBuildError, match="symbolic links"):
+        build_package(source, tmp_path / "linked.bvrplugin")
+
+
+def test_package_builder_requires_bvrplugin_extension_and_explicit_overwrite(tmp_path):
+    source = tmp_path / "source"
+    _write_source(source, _manifest(), **{"tool.py": b"pass\n"})
+
+    with pytest.raises(PackageBuildError, match="extension"):
+        build_package(source, tmp_path / "package.zip")
+
+    output = tmp_path / "package.bvrplugin"
+    build_package(source, output)
+    with pytest.raises(PackageBuildError, match="already exists"):
+        build_package(source, output)
+
+    replacement = build_package(source, output, overwrite=True)
+    assert replacement.path == output
