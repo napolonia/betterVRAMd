@@ -1560,12 +1560,13 @@ def execute_package_install_operation(
     environment_manager: PythonProviderEnvironmentManager,
     *,
     managed_root: str | os.PathLike[str] | None = None,
+    artifact_cache: Any = None,
 ) -> dict[str, Any]:
-    """Execute the package transaction when no new provider must be provisioned.
+    """Execute a complete package install using journaled transaction steps.
 
-    Existing-provider reuse is supported through the immutable graph proposals.
-    New provider provisioning is deliberately rejected until its staged and
-    published handles are coordinated by the provider-aware executor.
+    New provider provisioning currently supports Python runtime providers
+    using the verified python-wheel-set strategy. The graph commit is the
+    irreversible transaction boundary; registry publication follows it.
     """
     if not isinstance(store, InstallationManagerStateStore):
         raise InstallationExecutionError("invalid_state_store", "An InstallationManagerStateStore is required.")
@@ -1578,22 +1579,48 @@ def execute_package_install_operation(
     proposals = body.get("proposed_provider_installations")
     if not isinstance(proposals, list):
         raise InstallationExecutionError("invalid_provider_plan", "Install plan provider proposals are invalid.")
-    if proposals:
-        raise InstallationExecutionError(
-            "provider_orchestration_required",
-            "This executor handles installs that reuse existing providers or require no new providers.",
-        )
+    for proposal in proposals:
+        provisioning = proposal.get("provisioning") if isinstance(proposal, dict) else None
+        if (
+            not isinstance(proposal, dict)
+            or proposal.get("kind") != "python-runtime"
+            or not isinstance(provisioning, dict)
+            or provisioning.get("strategy") != "python-wheel-set"
+        ):
+            raise InstallationExecutionError(
+                "unsupported_provider_strategy",
+                "The package executor currently supports only python-runtime providers using python-wheel-set.",
+            )
 
     staged_package: StagedPackageInstallation | None = None
+    staged_providers: list[StagedPythonProviderInstallation] = []
     try:
         staged_package = stage_package_install_operation(
             store, plan, source_path, managed_root=managed_root
         )
+        for proposal in proposals:
+            staged_providers.append(
+                stage_python_provider_installation_operation(
+                    store,
+                    plan,
+                    staged_package,
+                    proposal["installation_id"],
+                    environment_manager,
+                    artifact_cache=artifact_cache,
+                )
+            )
+
         published_package = publish_package_install_operation(
             store, plan, staged_package
         )
+        published_providers = [
+            publish_python_provider_installation_operation(
+                store, plan, staged_provider, environment_manager
+            )
+            for staged_provider in staged_providers
+        ]
         graph_commit = commit_package_install_graph_operation(
-            store, plan, published_package, ()
+            store, plan, published_package, published_providers
         )
         registry_entry = publish_package_install_registry_operation(
             store, plan, published_package, registry
