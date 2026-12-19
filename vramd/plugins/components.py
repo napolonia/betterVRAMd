@@ -27,6 +27,7 @@ class ComponentRecord:
     integration_type: str | None
     dependencies: tuple[ComponentRef, ...]
     config_schema: dict[str, object] | None = None
+    runtime: dict[str, object] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,6 +118,7 @@ def resolve_components(
                 integration_type=raw.get("integration_type") if component_type == "integration" else None,
                 dependencies=tuple(sorted(dependencies)),
                 config_schema=raw.get("config_schema") if component_type == "integration" else None,
+                runtime=raw.get("runtime") if component_type in ("integration", "service") else None,
             )
 
     unknown_enabled = enabled - records.keys()
@@ -139,6 +141,13 @@ def resolve_components(
         first = sorted(non_service_ready)[0]
         raise ComponentCatalogError(
             f"Only Service components can be marked runtime-ready: {first.plugin_id}/{first.component_id}"
+        )
+
+    disabled_ready = ready - enabled
+    if disabled_ready:
+        first = sorted(disabled_ready)[0]
+        raise ComponentCatalogError(
+            f"Disabled Service cannot be marked runtime-ready: {first.plugin_id}/{first.component_id}"
         )
 
     # Iterative graph traversal avoids Python recursion limits for valid
