@@ -1516,4 +1516,60 @@ def test_package_install_executor_compensates_before_graph_commit(tmp_path: Path
         if step["step_id"].startswith("compensate_")
     )
 
+def test_package_install_executor_stages_and_commits_new_python_provider(tmp_path: Path, monkeypatch):
+    import vramd.plugins.installation_manager_execution as execution
+
+    source = tmp_path / "sample-with-provider.bvrplugin"
+    make_package(source)
+    with zipfile.ZipFile(source, "a", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(
+            "providers/runtime.json",
+            json.dumps({"lock_version": 1, "source": "https://pypi.org", "artifacts": []}),
+        )
+    source_digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    plan = make_python_provider_plan(source_digest)
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    operation = store.create_operation_from_plan(plan)
+    registry = PluginRegistry(tmp_path / "registry.json")
+    manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+
+    monkeypatch.setattr(
+        execution,
+        "install_provider_wheel_set",
+        lambda staged, cache=None: PythonProviderWheelInstallationResult(0, 0, 0),
+    )
+
+    def publish(staged, *, provider_version):
+        target = manager.environment_path_for(staged.location_id)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        staged.path.rename(target)
+        return PublishedPythonEnvironment(
+            provider_installation_id=staged.provider_installation_id,
+            operation_id=staged.operation_id,
+            location_id=staged.location_id,
+            provider_version=provider_version,
+            path=target,
+            lock_digest="a" * 64,
+        )
+
+    monkeypatch.setattr(manager, "publish", publish)
+
+    result = execute_package_install_operation(
+        store, plan, source, registry, manager, managed_root=tmp_path / "managed"
+    )
+
+    assert result["operation_id"] == operation["operation_id"]
+    assert result["registry_entry"].plugin_id == "sample.plugin"
+    assert (tmp_path / "managed" / "sample.plugin").is_dir()
+    assert manager.environment_path_for("providers/prv_test_runtime").is_dir()
+    state = store.read_state()
+    committed = next(item for item in state["operations"] if item["operation_id"] == operation["operation_id"])
+    assert committed["phase"] == "committed"
+    assert committed["commit_marker"] is True
+    assert [item["installation_id"] for item in state["providers"]] == ["prv_test_runtime"]
+    assert [item["edge_id"] for item in state["consumers"]] == ["edg_test_runtime"]
+    assert {step["step_id"]: step["status"] for step in committed["steps"]}[
+        "python_provider_prv_test_runtime_publish"
+    ] == "completed"
+
 
