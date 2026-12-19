@@ -178,7 +178,7 @@ from .python_artifact_cache import (
     PythonArtifactCache,
     default_python_artifact_cache_root,
 )
-from .package import PackageFile, PackageInspectionError, PackageInspectionResult, inspect_package
+from .python_provider_environment import (\n    PythonProviderEnvironmentError,\n    StagedPythonEnvironment,\n    PythonProviderEnvironmentManager,\n    default_python_provider_environment_root,\n)\nfrom .package import PackageFile, PackageInspectionError, PackageInspectionResult, inspect_package
 from .package_builder import PackageBuildError, PackageBuildResult, build_package
 from .uninstallation import PluginUninstallError, PluginUninstallResult, uninstall_plugin
 from .updates import PluginUpdateError, PluginUpdateResult, update_plugin_package
