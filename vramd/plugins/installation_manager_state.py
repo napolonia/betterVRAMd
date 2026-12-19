@@ -958,6 +958,104 @@ class InstallationManagerStateStore:
             self._write(state)
             return deepcopy(updated)
 
+    def commit_remove_operation(
+        self,
+        operation_id: str,
+        *,
+        remove_consumer_edge_ids: Sequence[str],
+        remove_provider_installation_ids: Sequence[str] = (),
+        remove_resource_ids: Sequence[str] = (),
+        remove_user_intent_resource_ids: Sequence[str] = (),
+        expected_graph_digest: str,
+        commit_step: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Atomically release consumer edges and remove only now-unreferenced graph records."""
+        _require_id(operation_id, "operation_id")
+        if not isinstance(expected_graph_digest, str) or not _SHA256.fullmatch(expected_graph_digest):
+            _fail("invalid_graph_digest", "expected_graph_digest must be a lowercase SHA-256 digest.")
+        edge_ids = list(remove_consumer_edge_ids)
+        provider_ids = list(remove_provider_installation_ids)
+        resource_ids = list(remove_resource_ids)
+        intent_ids = list(remove_user_intent_resource_ids)
+        for values, field in (
+            (edge_ids, "consumer edge"),
+            (provider_ids, "provider installation"),
+            (resource_ids, "resource"),
+            (intent_ids, "user intent resource"),
+        ):
+            if any(not isinstance(value, str) for value in values) or len(values) != len(set(values)):
+                _fail("invalid_remove_plan", f"Removal {field} identities must be unique strings.")
+            for value in values:
+                _require_id(value, field)
+        validated_commit_step = None
+        if commit_step is not None:
+            validated_commit_step = _validate_step(dict(commit_step))
+            if validated_commit_step["status"] != "completed":
+                _fail("invalid_commit_step", "The atomic graph commit journal step must be completed.")
+
+        with self._lock:
+            state = self._read()
+            if manager_graph_snapshot_digest(state) != expected_graph_digest:
+                _fail("stale_graph_snapshot", "Manager dependency graph changed after this removal was planned.")
+            operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
+            if operation is None:
+                _fail("operation_not_found", "Operation does not exist.")
+            if operation["operation_type"] != "remove" or operation["phase"] != "applying" or operation["commit_marker"]:
+                _fail("invalid_operation_transition", "Only an applying, uncommitted removal operation can commit.")
+            existing_edges = {item["edge_id"] for item in state["consumers"]}
+            existing_providers = {item["installation_id"] for item in state["providers"]}
+            existing_resources = {item["resource_id"] for item in state["resources"]}
+            existing_intents = {item["resource_id"] for item in state["user_intents"]}
+            if not set(edge_ids).issubset(existing_edges):
+                _fail("remove_edge_missing", "A planned consumer edge is no longer present.")
+            if not set(provider_ids).issubset(existing_providers):
+                _fail("remove_provider_missing", "A planned provider installation is no longer present.")
+            if not set(resource_ids).issubset(existing_resources):
+                _fail("remove_resource_missing", "A planned resource is no longer present.")
+            if not set(intent_ids).issubset(existing_intents):
+                _fail("remove_intent_missing", "A planned user intent is no longer present.")
+
+            remaining_edges = [
+                item for item in state["consumers"] if item["edge_id"] not in set(edge_ids)
+            ]
+            remaining_resources = [
+                item for item in state["resources"] if item["resource_id"] not in set(resource_ids)
+            ]
+            remaining_intents = [
+                item for item in state["user_intents"] if item["resource_id"] not in set(intent_ids)
+            ]
+            for provider_id in provider_ids:
+                if any(item["provider_installation_id"] == provider_id for item in remaining_edges):
+                    _fail("provider_in_use", "A provider with remaining consumer edges cannot be removed.")
+                if any(item["provider_installation_id"] == provider_id for item in remaining_resources):
+                    _fail("provider_in_use", "A provider with remaining managed resources cannot be removed.")
+            for resource_id in resource_ids:
+                if any(item["resource_id"] == resource_id for item in remaining_edges):
+                    _fail("resource_in_use", "A resource with remaining consumer edges cannot be removed.")
+                if resource_id in {item["resource_id"] for item in remaining_intents}:
+                    _fail("resource_in_use", "Remove explicit user intent before removing its resource record.")
+
+            state["consumers"] = remaining_edges
+            state["resources"] = remaining_resources
+            state["user_intents"] = remaining_intents
+            state["providers"] = [
+                item for item in state["providers"]
+                if item["installation_id"] not in set(provider_ids)
+            ]
+            updated = deepcopy(operation)
+            if validated_commit_step is not None:
+                if any(item["step_id"] == validated_commit_step["step_id"] for item in updated["steps"]):
+                    _fail("duplicate_step", "The removal graph commit journal step already exists.")
+                updated["steps"].append(validated_commit_step)
+            updated["phase"] = "committed"
+            updated["commit_marker"] = True
+            updated["updated_at"] = datetime.now(timezone.utc).isoformat()
+            state["operations"] = self._upsert(
+                state["operations"], _validate_operation(updated), "operation_id"
+            )
+            self._write(state)
+            return deepcopy(updated)
+
     def classify_recovery(self) -> list[dict[str, str]]:
         """Return deterministic recovery classifications without performing work."""
         classifications = {
