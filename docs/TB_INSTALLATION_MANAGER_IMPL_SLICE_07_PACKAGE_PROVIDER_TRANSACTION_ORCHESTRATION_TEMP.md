@@ -452,7 +452,7 @@ already recorded in the step result and compensation metadata. The invalid
 `resource_ids` argument was removed; rerun the focused group to validate this
 correction.
 
-Validation is pending user-run results.
+Validation: **124 passed in 1.04s** (user-run focused pytest group after the journal resource-ID correction).
 
 **Focused validation command:**
 
