@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import base64
+import csv
+import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -34,6 +38,51 @@ def valid_manifest() -> bytes:
     }).encode("utf-8")
 
 
+def integration_manifest(wheel_path: str, wheel_bytes: bytes) -> bytes:
+    manifest = {
+        "manifest_version": 1,
+        "plugin": {"id": "sample.integration", "name": "Sample Integration", "version": "1.0.0"},
+        "components": [{
+            "id": "search",
+            "type": "integration",
+            "name": "Search backend",
+            "description": "A test Integration",
+            "integration_type": "mcp",
+            "dependencies": [],
+            "runtime": {
+                "kind": "python",
+                "entrypoint": "src/server.py",
+                "wheels": [{
+                    "path": wheel_path,
+                    "sha256": hashlib.sha256(wheel_bytes).hexdigest(),
+                }],
+            },
+        }],
+    }
+    return json.dumps(manifest).encode("utf-8")
+
+
+def make_wheel() -> bytes:
+    dist_info = "sample_dep-1.0.0.dist-info"
+    files = {
+        "sample_dep/__init__.py": b"VALUE = 42\\n",
+        f"{dist_info}/METADATA": b"Metadata-Version: 2.1\\nName: sample-dep\\nVersion: 1.0.0\\n\\n",
+        f"{dist_info}/WHEEL": b"Wheel-Version: 1.0\\nGenerator: test\\nRoot-Is-Purelib: true\\nTag: py3-none-any\\n\\n",
+    }
+    record = io.StringIO(newline="")
+    writer = csv.writer(record, lineterminator="\\n")
+    for name, payload in sorted(files.items()):
+        digest = base64.urlsafe_b64encode(hashlib.sha256(payload).digest()).decode()
+        writer.writerow((name, f"sha256={digest}", str(len(payload))))
+    writer.writerow((f"{dist_info}/RECORD", "", ""))
+    files[f"{dist_info}/RECORD"] = record.getvalue().encode()
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name, payload in files.items():
+            archive.writestr(name, payload)
+    return output.getvalue()
+
+
 def make_package(path: Path, members: list[tuple[str, bytes]]) -> bytes:
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for name, payload in members:
@@ -61,6 +110,23 @@ def test_installs_validated_package_and_preserves_source(tmp_path: Path):
     assert source.read_bytes() == original
     assert not list(managed.glob(".bvrplugin-staging-*"))
     assert not (managed / ".bvrplugin-install.lock").exists()
+
+
+def test_install_prepares_integration_wheels_inside_staging_package(tmp_path: Path):
+    source = tmp_path / "integration.bvrplugin"
+    wheel_path = "wheels/sample_dep-1.0.0-py3-none-any.whl"
+    wheel = make_wheel()
+    make_package(source, [
+        ("manifest.json", integration_manifest(wheel_path, wheel)),
+        ("src/server.py", b"print('ready')\\n"),
+        (wheel_path, wheel),
+    ])
+
+    result = install_package(source, tmp_path / "managed")
+
+    dependency = result.install_dir / ".bvrplugin-runtime" / "dependencies" / "sample_dep" / "__init__.py"
+    assert dependency.read_bytes() == b"VALUE = 42\\n"
+    assert (result.install_dir / "src" / "server.py").is_file()
 
 
 def test_rejects_existing_install_without_modifying_it(tmp_path: Path):
