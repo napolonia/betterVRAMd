@@ -1,0 +1,235 @@
+from copy import deepcopy
+
+import pytest
+
+from vramd.plugins.installation_manager_plans import (
+    InstallationPlanError,
+    build_install_preview_plan,
+    canonical_json_digest,
+)
+
+
+CONSUMER = {
+    "plugin_id": "consumer.plugin",
+    "component_id": "search",
+    "instance_id": None,
+}
+
+
+def provider_definition(*, status="installed", kind="integration", scope="package", provisioning=None):
+    provider = {
+        "id": "com.example.database",
+        "version": "1.2.3",
+        "kind": kind,
+        "coexistence": "side-by-side",
+        "scope": scope,
+        "instances": {"cardinality": "single", "sharing": "shared"} if kind in {"integration", "service"} else None,
+        "provisioning": provisioning or {
+            "strategy": "package-payload" if kind == "integration" else (
+                "managed-service" if kind == "service" else "python-wheel-set"
+            ),
+            "lockfile": "locks/runtime.json" if kind == "python-runtime" else None,
+        },
+    }
+    return {
+        "plugin_id": "consumer.plugin" if status == "proposed" else "database.provider",
+        "component_id": "search" if status == "proposed" else "database",
+        "status": status,
+        "provides": [provider],
+    }
+
+
+def provider_installation():
+    return {
+        "installation_id": "prv_001",
+        "provider_id": "com.example.database",
+        "provider_version": "1.2.3",
+        "kind": "integration",
+        "scope": "package",
+        "coexistence": "side-by-side",
+        "instances": {"cardinality": "single", "sharing": "shared"},
+        "provisioning": {"strategy": "package-payload", "lockfile": None},
+        "location_id": "providers/prv_001",
+        "source": {
+            "source_type": "package-payload",
+            "canonical_source": None,
+            "artifact": "database.provider",
+            "sha256": None,
+            "lock_reference": None,
+        },
+        "verification_status": "verified",
+        "lifecycle_state": "installed",
+        "created_at": "2026-12-19T00:00:00+00:00",
+        "updated_at": "2026-12-19T00:00:00+00:00",
+    }
+
+
+def requirement(**changes):
+    result = {
+        "id": "database",
+        "provider": "com.example.database",
+        "version": ">=1.0.0 <2.0.0",
+        "kind": "integration",
+        "scopes": ["package"],
+        "selection": "reuse-compatible",
+        "optional": False,
+    }
+    result.update(changes)
+    return result
+
+
+def snapshot(*, providers=None):
+    return {
+        "providers": [provider_installation()] if providers is None else providers,
+        "consumers": [],
+        "resources": [],
+        "user_intents": [],
+    }
+
+
+def source_pin(**changes):
+    result = {
+        "source_type": "package-payload",
+        "canonical_source": None,
+        "artifact": "consumer.plugin-1.0.0.bvrplugin",
+        "sha256": "a" * 64,
+        "lock_reference": None,
+    }
+    result.update(changes)
+    return result
+
+
+def build(**changes):
+    args = {
+        "package_id": "consumer.plugin",
+        "package_version": "1.0.0",
+        "component_id": "search",
+        "requirements": [requirement()],
+        "provider_definitions": [provider_definition()],
+        "state_snapshot": snapshot(),
+        "consumer": CONSUMER,
+        "package_source": source_pin(),
+    }
+    args.update(changes)
+    return build_install_preview_plan(**args)
+
+
+def test_reused_provider_creates_only_a_staged_consumer_edge():
+    plan = build()
+    assert plan["executable"] is True
+    assert plan["proposed_provider_installations"] == []
+    assert plan["proposed_resources"] == []
+    assert len(plan["proposed_consumer_edges"]) == 1
+    edge = plan["proposed_consumer_edges"][0]
+    assert edge["provider_installation_id"] == "prv_001"
+    assert edge["state"] == "staged"
+    assert edge["action"] == "reuse"
+
+
+def test_proposed_provider_creates_deterministic_provisioning_intent_and_source_pin():
+    proposed = provider_definition(status="proposed")
+    plan = build(
+        provider_definitions=[proposed],
+        state_snapshot=snapshot(providers=[]),
+    )
+    assert plan["executable"] is True
+    assert len(plan["proposed_provider_installations"]) == 1
+    provider = plan["proposed_provider_installations"][0]
+    assert provider["action"] == "provision"
+    assert provider["source"]["artifact"] == "consumer.plugin-1.0.0.bvrplugin"
+    assert provider["source"]["sha256"] == "a" * 64
+    assert plan["proposed_consumer_edges"][0]["provider_installation_id"] == provider["installation_id"]
+    assert plan["confirmations"][0]["code"] == "provision_provider"
+    assert build(
+        provider_definitions=[proposed],
+        state_snapshot=snapshot(providers=[]),
+    )["plan_digest"] == plan["plan_digest"]
+
+
+def test_python_runtime_proposal_includes_provider_isolated_environment_resource():
+    proposed = provider_definition(
+        status="proposed",
+        kind="python-runtime",
+        scope="provider-isolated",
+    )
+    req = requirement(kind="python-runtime", scopes=["provider-isolated"])
+    plan = build(
+        requirements=[req],
+        provider_definitions=[proposed],
+        state_snapshot=snapshot(providers=[]),
+    )
+    assert plan["executable"] is True
+    assert len(plan["proposed_resources"]) == 1
+    resource = plan["proposed_resources"][0]
+    assert resource["kind"] == "python-environment"
+    assert resource["provider_installation_id"] == plan["proposed_provider_installations"][0]["installation_id"]
+    assert plan["proposed_consumer_edges"][0]["resource_id"] == resource["resource_id"]
+
+
+def test_missing_required_provider_blocks_plan_but_optional_missing_is_warning():
+    blocked = build(provider_definitions=[], state_snapshot=snapshot(providers=[]))
+    assert blocked["executable"] is False
+    assert blocked["blocking_issues"][0]["code"] == "missing"
+
+    optional = build(
+        requirements=[requirement(optional=True)],
+        provider_definitions=[],
+        state_snapshot=snapshot(providers=[]),
+    )
+    assert optional["executable"] is True
+    assert optional["warnings"][0]["code"] == "optional_missing"
+
+
+def test_ambiguous_or_unbound_resolution_cannot_be_executable():
+    second = deepcopy(provider_installation())
+    second["installation_id"] = "prv_002"
+    second["location_id"] = "providers/prv_002"
+    plan = build(state_snapshot=snapshot(providers=[provider_installation(), second]))
+    assert plan["executable"] is False
+    assert plan["blocking_issues"][0]["code"] == "ambiguous"
+
+
+def test_snapshot_and_plan_digests_use_canonical_json():
+    assert canonical_json_digest({"b": 2, "a": 1}) == canonical_json_digest({"a": 1, "b": 2})
+    first = build()
+    second = build()
+    assert first["input_snapshot_digest"] == second["input_snapshot_digest"]
+    assert first["plan_digest"] == second["plan_digest"]
+    digest_input = {key: value for key, value in first.items() if key != "plan_digest"}
+    assert canonical_json_digest(digest_input) == first["plan_digest"]
+
+
+def test_preview_is_read_only_and_does_not_mutate_any_input():
+    args = {
+        "package_id": "consumer.plugin",
+        "package_version": "1.0.0",
+        "component_id": "search",
+        "requirements": [requirement()],
+        "provider_definitions": [provider_definition()],
+        "state_snapshot": snapshot(),
+        "consumer": deepcopy(CONSUMER),
+        "package_source": source_pin(),
+    }
+    before = deepcopy(args)
+    build_install_preview_plan(**args)
+    assert args == before
+
+
+def test_consumer_target_must_match_package_and_component():
+    with pytest.raises(InstallationPlanError) as error:
+        build(consumer={"plugin_id": "other.plugin", "component_id": "search", "instance_id": None})
+    assert error.value.code == "consumer_target_mismatch"
+
+
+def test_invalid_upstream_source_pin_is_rejected():
+    with pytest.raises(InstallationPlanError) as error:
+        build(package_source=source_pin(source_type="python-index", canonical_source="https://pypi.org/simple", sha256=None))
+    assert error.value.code == "invalid_source_pin"
+
+
+def test_secret_bearing_inputs_are_rejected():
+    secret = source_pin()
+    secret["api_key"] = "do-not-store"
+    with pytest.raises(InstallationPlanError) as error:
+        build(package_source=secret)
+    assert error.value.code == "secret_in_plan"
