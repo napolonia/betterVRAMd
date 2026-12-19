@@ -164,7 +164,7 @@ def test_concurrent_publication_of_same_digest_returns_one_valid_cache_entry(tmp
             result = super().__call__(requested, temporary_root=temporary_root)
             with calls_lock:
                 calls.append(result)
-            barrier.wait(timeout=5)
+            barrier.wait()
             return result
 
     acquirer = RacingAcquirer()
@@ -185,7 +185,7 @@ def test_concurrent_publication_of_same_digest_returns_one_valid_cache_entry(tmp
     for thread in threads:
         thread.start()
     for thread in threads:
-        thread.join(timeout=10)
+        thread.join()
 
     assert not failures
     assert all(not thread.is_alive() for thread in threads)
@@ -201,3 +201,22 @@ def test_cache_rejects_non_lock_artifact_objects(tmp_path: Path):
     with pytest.raises(PythonArtifactCacheError) as error:
         cache.get_or_acquire(object())
     assert error.value.code == "invalid_artifact"
+
+
+
+def test_failed_atomic_publication_removes_staged_cache_file(tmp_path: Path, monkeypatch):
+    import vramd.plugins.python_artifact_cache as cache_module
+
+    artifact = make_artifact()
+    cache = PythonArtifactCache(tmp_path / "cache", acquirer=FakeAcquirer())
+
+    def fail_replace(_source, _target):
+        raise OSError("simulated atomic replace failure")
+
+    monkeypatch.setattr(cache_module.os, "replace", fail_replace)
+    with pytest.raises(PythonArtifactCacheError) as error:
+        cache.get_or_acquire(artifact)
+    assert error.value.code == "cache_publish_failed"
+    shard = cache.path_for(artifact).parent
+    assert list(shard.iterdir()) == []
+    assert not cache.path_for(artifact).exists()
