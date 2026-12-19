@@ -46,6 +46,14 @@ _ENVIRONMENT_PATH_SCRIPT = (
     "'purelib': sysconfig.get_path('purelib'), "
     "'platlib': sysconfig.get_path('platlib')}))"
 )
+_EXPECTED_ENVIRONMENT_PATHS_SCRIPT = (
+    "import json, sys, sysconfig; "
+    "prefix = sys.argv[1]; "
+    "paths = sysconfig.get_paths(vars={'base': prefix, 'platbase': prefix, "
+    "'installed_base': prefix, 'installed_platbase': prefix, "
+    "'prefix': prefix, 'exec_prefix': prefix}); "
+    "print(json.dumps({'purelib': paths['purelib'], 'platlib': paths['platlib']}))"
+)
 _CREATE_ENVIRONMENT_SCRIPT = (
     "import sys, venv; "
     "venv.EnvBuilder(with_pip=False, system_site_packages=False, "
@@ -551,10 +559,17 @@ class PythonProviderEnvironmentManager:
         }
         if settings.get("include-system-site-packages") != "false":
             raise PythonProviderEnvironmentError("environment_not_isolated", "The provider environment enables system site-packages.")
+        home = settings.get("home")
+        try:
+            home_path = Path(home).resolve(strict=True) if home else None
+        except OSError:
+            home_path = None
+        if home_path != self.interpreter.parent:
+            raise PythonProviderEnvironmentError("untrusted_environment_interpreter", "The provider environment base-interpreter location does not match the trusted application runtime.")
         if tuple((target / "bin").glob("pip*")):
             raise PythonProviderEnvironmentError("environment_not_isolated", "The provider environment unexpectedly contains pip.")
 
-        _validated_executable, purelib, platlib = _validate_environment_paths(target, self.interpreter)
+        purelib, platlib = _resolve_published_library_paths(target, self.interpreter)
         if (purelib / "pip").exists() or (platlib / "pip").exists():
             raise PythonProviderEnvironmentError("environment_not_isolated", "The provider environment unexpectedly contains pip.")
         return ResolvedPythonProviderEnvironment(
@@ -640,6 +655,35 @@ class PythonProviderEnvironmentManager:
             # pass can inspect any remaining operation-owned staging directory.
             pass
 
+
+
+def _resolve_published_library_paths(
+    environment: Path,
+    trusted_interpreter: Path,
+) -> tuple[Path, Path]:
+    """Derive venv library paths using only the trusted application interpreter."""
+    try:
+        environment_real = environment.resolve(strict=True)
+    except OSError as exc:
+        raise PythonProviderEnvironmentError("environment_paths_invalid", "The published provider environment path is unavailable.") from exc
+    paths = _run_json(
+        trusted_interpreter,
+        _EXPECTED_ENVIRONMENT_PATHS_SCRIPT,
+        str(environment_real),
+    )
+    try:
+        purelib = Path(paths["purelib"])
+        platlib = Path(paths["platlib"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise PythonProviderEnvironmentError("environment_paths_invalid", "The trusted interpreter returned invalid provider library paths.") from exc
+    for label, library in (("purelib", purelib), ("platlib", platlib)):
+        if not library.is_absolute() or not library.is_relative_to(environment_real):
+            raise PythonProviderEnvironmentError("environment_paths_invalid", f"The published {label} path is outside the provider environment.")
+        current = environment_real
+        for part in library.relative_to(environment_real).parts:
+            current = current / part
+            _check_directory(current, allow_missing=False)
+    return purelib, platlib
 
 
 def _check_directory_chain(path: Path) -> None:
