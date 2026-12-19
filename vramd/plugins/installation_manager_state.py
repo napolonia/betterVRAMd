@@ -765,7 +765,7 @@ class InstallationManagerStateStore:
         operation_type = snapshot.get("operation_type")
         if operation_type not in _OPERATION_TYPES:
             _fail("invalid_operation_plan", "Plan operation_type is unsupported.")
-        if snapshot.get("plan_version") != 1:
+        if type(snapshot.get("plan_version")) is not int or snapshot.get("plan_version") != 1:
             _fail("invalid_operation_plan", "Plan version must be integer 1.")
         if snapshot.get("executable") is not True:
             _fail("operation_plan_blocked", "A blocked or non-executable plan cannot be journaled for execution.")
