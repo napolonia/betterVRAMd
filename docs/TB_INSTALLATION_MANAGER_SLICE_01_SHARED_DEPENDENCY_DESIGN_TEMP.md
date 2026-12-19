@@ -358,6 +358,50 @@ Recovery must be safe to run repeatedly. Each step is idempotent or has a record
 Package code, provider runtime payloads, configured Integration instances, credentials, Service configuration, and Service persistent data have distinct owners and retention policies. The journal records which exact resource is being detached or deleted and why. Package uninstall confirmation does not imply consent to delete Integration configuration, credentials, Service data, or shared provider installations. Deletion of user data is a separate explicit plan action.
 
 
+### Cross-document reconciliation map — checkpoint 11
+
+This checkpoint compares the proposed Installation Manager model with the permanent Toolbox Architecture and the active Integration Connections documents. It records what can be retained and what must change if this design is accepted. It does not silently declare the design accepted or rewrite Slice 02.
+
+#### Permanent Toolbox Architecture: retain
+
+- Keep the package as a validated, non-executable `.bvrplugin` data container. Its authored Tool/Integration/Service code, manifests, configuration templates, and dependency lock declarations remain package content; third-party wheels/source trees are not the default delivery mechanism.
+- Keep current manifest v1 component identity and exact `(plugin_id, component_id)` references as the legacy/current contract until a separately reviewed manifest migration is implemented. The proposed provider IDs, version ranges, installed provider identities, and cross-package consumer edges are a future contract, not behavior that exists today.
+- Keep the existing component readiness resolver and its per-component failure isolation. The Installation Manager will coordinate provider resolution and provisioning around it; it does not replace component readiness.
+- Keep package-level process Start/Stop and per-Tool Auto-start exactly as currently defined. Aggregate desired-state and lease rules apply to shared Integration/Service/provider resources, not as a replacement for package process lifecycle or Tool Auto-start.
+- Keep Integration implementation versus configured Integration instance, IntegrationConfigStore selection precedence, native credential ownership, and current Integration usage leases. The manager adds cross-package ownership/consumer references and coordinated lifecycle; it must not duplicate configuration or secret stores.
+- Keep ManagedServiceHost as the process lifecycle primitive. A manager-owned Service registry/instance layer will coordinate its use; it does not create a second generic process supervisor.
+- Keep current package install/update/uninstall primitives and their staging/quarantine behavior as reusable operations within the larger coordinator. Do not claim they already provide a global provider transaction.
+- Keep existing fail-closed package validation, no arbitrary setup hooks, no plugin access to manager state, and no secret values in manifests, locks, plans, or journals.
+
+#### Permanent Toolbox Architecture: proposed additions after acceptance
+
+1. Add provider definition, provider installation, configured instance, consumer edge, and runtime lease to the domain terminology. Distinguish provider provenance from current Toolbox ownership and consumer relationships.
+2. Extend the package contract with declarative `provides`/`requires` references and version/coexistence/scope constraints. Preserve exact component refs as the compatibility path during migration; do not make capability aliases a first-version requirement.
+3. Define a manager-owned global dependency graph and provider/resource state store. The existing PluginRegistry remains the package index; IntegrationConfigStore and credential storage remain authoritative for their existing data.
+4. Add Installation Manager preview/plan/confirm/provision/update/remove/repair operations, with dependency-aware uninstall and no implicit cascade removal.
+5. Add a narrow initial provisioning strategy: pinned Python wheel closure downloaded from its declared official upstream, SHA-256 verified, and installed into a provider-isolated runtime; reuse compatible installed providers. Add release-asset acquisition only when a concrete dependency requires it.
+6. Add verified content-addressed download cache behavior, explicit install/update/repair network access, and no startup/inference downloads.
+7. Add a versioned strict JSON manager state store and write-ahead operation journal with a documented graph commit point and restart reconciliation. SQLite is not a first-version requirement.
+8. Define shared Service/Integration lifecycle as aggregate consumer intent plus active-use leases, without changing package process Start/Stop semantics.
+
+These additions must be labeled as planned architecture until the design is accepted and implementation is delivered. Existing implementation status must not be rewritten as though these capabilities already exist.
+
+#### Integration Connections documents: known incompatibilities
+
+- The Integration Connections parent document and Slice 02 currently describe offline, package-carried wheel/source payloads. That delivery assumption conflicts with this proposed upstream acquisition model. Do not edit Slice 02 as part of this design checkpoint; reconcile its packaging assumptions only after the Installation Manager design is accepted and the active Slice 02 work is safely closed or explicitly re-scoped.
+- The current Web Search `prepare.py`, generated wheel/source directories, and manifest shape reflect the older package-carried runtime approach. Preserve authored launch/adapter code. Rework or retire only the preparation/artifact-generation path after the accepted provider/lock contract is translated into a concrete Web Search migration slice.
+- Existing MCP subprocess, Integration instance, lease, and ManagedServiceHost work remains useful and is not invalidated by the new acquisition model.
+- The Integration Connections parent document's original slice sequence remains historical implementation sequencing. Do not renumber or merge those slices into this Installation Manager sequence; a later migration slice should explicitly connect the two plans.
+
+#### Backlog reconciliation
+
+The active task backlog must no longer instruct future work to bundle third-party wheels into `.bvrplugin` archives or to increase archive limits to fit them. Until this design is accepted, the existing wheel materializer remains current code and must not be removed casually. Its future replacement is a planned Installation Manager provisioning strategy, not an already completed behavior.
+
+#### Acceptance boundary
+
+This checkpoint is a compatibility audit only. It does not authorize manifest changes, package format changes, runtime downloads, provider-store implementation, Web Search package rewriting, or edits to Slice 02. The next design step is user review of the complete model and the proposed migration boundaries. Only after explicit acceptance should the permanent Architecture and task backlog be updated to describe the accepted target and the small implementation slices be created.
+
+
 ### Remaining audit checkpoints
 
 - [x] Trace application-level orchestration that sequences package install, registry registration, update, and uninstall.
@@ -954,6 +998,8 @@ For the first implementation, use a dedicated versioned Installation Manager sta
 - [x] Work through the Web Search/SearXNG example and a second shared consumer.
 - [x] Define upstream dependency source, exact artifact pinning, SHA-256 verification, and verified cache behavior.
 - [x] Define Installation Manager state ownership, write-ahead journal, commit point, and restart recovery rules.
+- [x] Audit compatibility with permanent Toolbox Architecture, Integration Connections parent/Slice 02, and active task backlog without changing those documents.
+- [ ] Obtain user acceptance of the Installation Manager design and migration boundaries.
 - [ ] Reconcile accepted architectural decisions into the permanent Toolbox Architecture document.
 - [ ] Produce small implementation slices from the accepted design.
 - [ ] Mark this design slice accepted before starting implementation.
