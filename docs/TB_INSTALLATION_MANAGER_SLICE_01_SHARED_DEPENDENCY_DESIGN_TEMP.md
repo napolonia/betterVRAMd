@@ -298,6 +298,66 @@ The draft was compared against the permanent Toolbox Architecture and the Integr
 6. Reconcile documentation and active Slice 02 only after the user accepts this design. Do not edit Slice 02 as part of this design checkpoint.
 
 
+### Installation state persistence and crash recovery — checkpoint 10
+
+The repository already uses strict, versioned JSON stores with bounded input, duplicate-key rejection, private directories/files, atomic temporary-file replacement, and process-local locking for the installed-package registry and Integration configuration. The Installation Manager should follow those established conventions rather than introduce a database solely for this feature.
+
+#### Authoritative manager state
+
+Add one dedicated, versioned Installation Manager state store as the authoritative owner of:
+
+- Provider installation records: provider ID/version, installation ID, scope, managed location identity, source/provenance, artifact lock reference, verification status, and lifecycle state.
+- Consumer edges: consumer component/instance, requirement ID, selected provider installation or configured instance, and committed relationship state.
+- Resource records: Service instance identity, data/config location identities, retention policy, user pin, and pending cleanup state.
+- User intent that belongs to shared resources: explicit start/stop/retain overrides, kept separate from derived desired state.
+- Operation journal: operation ID, plan snapshot/version, phase, staged resource identities, completed steps, commit marker, compensation information, and cleanup-pending work.
+
+Do not duplicate package registry entries, Integration configuration/selections, credential values, or transient process health. Store stable references to those existing authorities and query them when planning/reconciling.
+
+#### Storage format and safety
+
+- Follow the existing strict JSON store pattern: explicit schema version, exact/known fields, duplicate-key rejection, non-standard constant rejection, bounded file size and record counts, and validation of every identity/path reference.
+- Use a private application configuration/state directory and private file permissions where supported. Reject symlinked or non-regular state files and unsafe parent directories, following the existing registry/config-store approach.
+- Serialize writes under a store lock and use a same-directory temporary file, flush/fsync, and atomic replacement. Directory fsync is best-effort after the replacement has committed, matching the existing registry behavior.
+- Keep the durable state store separate from the artifact download cache and from provider runtime directories. Store only manager metadata and references, not wheel bytes or secrets.
+- Use a schema migration path with backup and validation. An unknown future schema or corrupt state must stop mutating operations and surface a recoverable error; do not silently reset the graph.
+- Keep the journal bounded by removing completed records only after their cleanup is complete and retaining a small, bounded history of final operation outcomes for diagnostics.
+
+SQLite is not required for the first version. If later concurrency/scale makes a single atomic JSON state file unsuitable, that can be reconsidered with evidence; do not introduce a database pre-emptively.
+
+#### Journal protocol and commit point
+
+Every mutating operation follows a write-ahead journal protocol:
+
+1. Persist an operation record in `planned` state with the immutable plan identity and the exact resources it may create/change/remove.
+2. Before each external side effect, persist the intended step and its deterministic resource identity. After the side effect, persist the observed result/completion.
+3. Keep newly provisioned provider directories and package staging paths in operation-owned staging locations. They are not visible as committed provider installations or consumer edges.
+4. Prepare all package/provider/configuration changes and verification before changing the committed consumer graph.
+5. Commit the new provider records and consumer edges together in one atomic Installation Manager state-store replacement, marking the operation `committed` in that same replacement. This is the graph's logical commit point.
+6. Complete post-commit activation and cleanup idempotently. Persist `cleanup_pending` or `activation_pending` when those steps cannot finish immediately; never pretend the committed graph has rolled back.
+7. Mark the operation `complete` only when all required activation and cleanup steps have either completed or are explicitly represented as pending work with a safe retry path.
+
+The package registry and IntegrationConfigStore remain separate atomic stores, so the overall operation is not a single filesystem transaction. The journal coordinates them using explicit step records and idempotent compensation/reconciliation. The implementation must define the exact ordering for each operation and must not report success until all required stores agree with the committed manager graph.
+
+#### Restart recovery rules
+
+On application startup, before dependency auto-start:
+
+- Read and validate the manager state and journal. If the state is corrupt or has an unsupported schema, disable manager mutations and dependency startup rather than guessing.
+- Reconcile every non-terminal journal record against the package registry, IntegrationConfigStore, provider directories, Service data directories, and runtime hosts.
+- For an operation that never reached the graph commit point, preserve the last committed graph and remove only staging resources whose ownership and exact paths are recorded in that operation. If safe compensation cannot be proven, retain the resource and mark the operation for manual/retry reconciliation.
+- For an operation that reached the commit point, treat the new graph as authoritative and finish activation/cleanup idempotently. Do not roll back a committed graph merely because deleting an old quarantined directory failed.
+- Recreate process-local leases as empty after restart; no live process lease survives application shutdown. Before stopping/deleting a resource, verify the committed consumer graph and inspect the runtime host state.
+- Treat unknown directories, unregistered provider files, and cache entries without a matching verified artifact record as unowned. Never delete them merely because they look like stale runtime data.
+- If an external store disagrees with the manager journal, use the operation's recorded step and compensation policy to reconcile. If the correct action is ambiguous or could delete user data/shared resources, stop and surface a repair-required state.
+
+Recovery must be safe to run repeatedly. Each step is idempotent or has a recorded compensation, and a crash at any point must not cause a provider still referenced by a committed consumer to be removed.
+
+#### Removal and retention data
+
+Package code, provider runtime payloads, configured Integration instances, credentials, Service configuration, and Service persistent data have distinct owners and retention policies. The journal records which exact resource is being detached or deleted and why. Package uninstall confirmation does not imply consent to delete Integration configuration, credentials, Service data, or shared provider installations. Deletion of user data is a separate explicit plan action.
+
+
 ### Remaining audit checkpoints
 
 - [x] Trace application-level orchestration that sequences package install, registry registration, update, and uninstall.
