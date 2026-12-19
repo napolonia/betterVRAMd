@@ -12,6 +12,7 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import shutil
 import stat
 from typing import Any, Mapping
 
@@ -1375,6 +1376,121 @@ def publish_package_install_registry_operation(
     return current_entry
 
 
+def compensate_package_install_publication_operation(
+    store: InstallationManagerStateStore,
+    operation_id: str,
+    *,
+    managed_root: str | os.PathLike[str] | None = None,
+) -> bool:
+    """Remove only the exact package directory published by an uncommitted operation.
+
+    The journal remains authoritative after restart. A missing target is an
+    idempotent success; a replacement, linked, or otherwise unverifiable target
+    is never removed. This compensates package publication only, not package
+    staging locks or provider environments.
+    """
+    if not isinstance(store, InstallationManagerStateStore):
+        raise InstallationExecutionError("invalid_state_store", "An InstallationManagerStateStore is required.")
+    if not isinstance(operation_id, str) or not operation_id:
+        raise InstallationExecutionError("invalid_operation_id", "A non-empty operation id is required.")
+
+    state = store.read_state()
+    operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
+    if (
+        operation is None
+        or operation["operation_type"] != "install"
+        or operation["phase"] not in {"applying", "compensating"}
+        or operation["commit_marker"] is not False
+    ):
+        raise InstallationExecutionError("operation_not_compensatable", "Package compensation requires an applying or compensating uncommitted install.")
+    steps = {item["step_id"]: item for item in operation["steps"]}
+    publication = steps.get("package_directory_publication")
+    if publication is None or publication["status"] not in {"intent", "completed"}:
+        raise InstallationExecutionError("package_publication_not_pending", "The operation has no unresolved or completed package publication to compensate.")
+    staging = steps.get("package_staging_directory")
+    if staging is None or staging["status"] != "completed":
+        raise InstallationExecutionError("package_staging_not_journaled", "The package staging identity is required for safe compensation.")
+
+    result = publication["result"] if publication["status"] == "completed" else staging["result"]
+    identity_value = result.get("directory_identity")
+    if (
+        not isinstance(identity_value, list)
+        or len(identity_value) != 3
+        or any(type(value) is not int for value in identity_value)
+    ):
+        raise InstallationExecutionError("package_identity_not_journaled", "The package directory identity is missing or invalid.")
+    recorded_root = (
+        publication["result"].get("managed_root")
+        if publication["status"] == "completed"
+        else staging["result"].get("managed_root")
+    )
+    if recorded_root is not None and (
+        not isinstance(recorded_root, str) or not recorded_root or not Path(recorded_root).is_absolute()
+    ):
+        raise InstallationExecutionError("invalid_managed_root", "The journaled package root must be an absolute path.")
+    if managed_root is not None:
+        root = Path(managed_root).expanduser().absolute()
+        if recorded_root is not None and root != Path(recorded_root):
+            raise InstallationExecutionError("managed_root_mismatch", "The supplied managed root differs from the journaled package root.")
+    elif recorded_root is not None:
+        root = Path(recorded_root)
+    else:
+        raise InstallationExecutionError("managed_root_not_journaled", "The package root is unavailable for safe restart compensation.")
+
+    package = operation["plan_snapshot"].get("package")
+    if not isinstance(package, dict) or not isinstance(package.get("plugin_id"), str):
+        raise InstallationExecutionError("invalid_package_target", "The operation package identity is invalid.")
+    target = root / package["plugin_id"]
+    try:
+        root_info = root.lstat()
+    except OSError as exc:
+        raise InstallationExecutionError("package_root_unavailable", "The package managed root is unavailable.") from exc
+    if stat.S_ISLNK(root_info.st_mode) or not stat.S_ISDIR(root_info.st_mode):
+        raise InstallationExecutionError("unsafe_package_root", "The package managed root must be a real directory.")
+
+    compensation_id = "package_directory_compensation"
+    current_step = steps.get(compensation_id)
+    if current_step is not None and current_step["status"] == "compensated":
+        return True
+    if current_step is None:
+        if operation["phase"] == "applying":
+            store.transition_operation(operation_id, "compensating", outcome="package_publication_compensation")
+        store.record_operation_step_intent(
+            operation_id,
+            step_id=compensation_id,
+            action="remove_operation_owned_published_package_directory",
+            compensation=None,
+        )
+
+    try:
+        info = target.lstat()
+    except FileNotFoundError:
+        info = None
+    except OSError as exc:
+        raise InstallationExecutionError("published_package_unavailable", "The published package target could not be inspected.") from exc
+
+    if info is not None:
+        identity = (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode))
+        if (
+            stat.S_ISLNK(info.st_mode)
+            or not stat.S_ISDIR(info.st_mode)
+            or identity != tuple(identity_value)
+        ):
+            raise InstallationExecutionError("published_package_identity_mismatch", "The package target is not the exact directory owned by this operation.")
+        try:
+            shutil.rmtree(target)
+        except OSError as exc:
+            raise InstallationExecutionError("package_compensation_failed", "The operation-owned package directory could not be removed.") from exc
+
+    store.record_operation_step_result(
+        operation_id,
+        compensation_id,
+        result={"location": package["plugin_id"], "directory_removed": info is not None},
+        status="compensated",
+    )
+    return True
+
+
 def recover_package_install_registry_operation(
     store: InstallationManagerStateStore,
     operation_id: str,
@@ -1538,6 +1654,7 @@ __all__ = [
     "commit_package_install_graph_operation",
     "publish_package_install_registry_operation",
     "recover_package_install_registry_operation",
+    "compensate_package_install_publication_operation",
     "recover_pending_package_install_registry_operations",
     "publish_python_provider_installation_operation",
     "load_package_python_provider_lockfile",
