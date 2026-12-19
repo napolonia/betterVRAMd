@@ -7,6 +7,7 @@ not mutate manager state, publish files, or activate plugin components.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from datetime import datetime, timezone
 import hashlib
 from pathlib import Path
 from typing import Any
@@ -299,6 +300,7 @@ def bootstrap_registered_provider_graph(
     provider_definitions = _provider_definition_records(manifests)
     known_installations = {item["installation_id"] for item in providers}
     adopted_providers: list[str] = []
+    migration_timestamp = datetime.now(timezone.utc).isoformat()
 
     for plugin_id, manifest, _status in manifests:
         components = manifest.get("components", [])
@@ -329,20 +331,13 @@ def bootstrap_registered_provider_graph(
                     },
                     "verification_status": "verified",
                     "lifecycle_state": "installed",
-                    "created_at": next(
-                        (entry.installed_at for entry in getattr(manifest, "_registry_entries", [])
-                         if getattr(entry, "plugin_id", None) == plugin_id),
-                        "2000-01-01T00:00:00+00:00",
-                    ),
-                    "updated_at": "2000-01-01T00:00:00+00:00",
+                    "created_at": migration_timestamp,
+                    "updated_at": migration_timestamp,
                 }
                 providers.append(provider)
                 known_installations.add(installation_id)
                 adopted_providers.append(installation_id)
 
-    # Keep migration timestamps deterministic. The legacy registry timestamp
-    # is supplied separately by callers where available; manifests do not
-    # carry registry metadata.
     graph_snapshot = {**state, "providers": providers, "consumers": consumers}
     added_edges: list[str] = []
     unresolved: list[dict[str, Any]] = []
