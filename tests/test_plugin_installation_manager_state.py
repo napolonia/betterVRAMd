@@ -821,3 +821,47 @@ def test_remove_operation_cannot_remove_a_provider_still_used_by_another_consume
     assert after["providers"] == before["providers"]
     assert after["consumers"] == before["consumers"]
     assert after["resources"] == before["resources"]
+
+
+def test_remove_operation_detaches_retained_data_from_removed_package_provider(tmp_path: Path):
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    snapshot = full_state()
+    snapshot["resources"][0]["retention_policy"] = "retain"
+    store.replace_state(snapshot)
+    operation_id = _applying_remove_operation(store)
+    expected_digest = manager_graph_snapshot_digest(store.read_state())
+
+    store.commit_remove_operation(
+        operation_id,
+        remove_consumer_edge_ids=["edge_001"],
+        remove_provider_installation_ids=["prv_001"],
+        detach_resource_ids=["res_001"],
+        expected_graph_digest=expected_digest,
+    )
+
+    state = store.read_state()
+    assert state["providers"] == []
+    assert state["consumers"] == []
+    assert len(state["resources"]) == 1
+    retained = state["resources"][0]
+    assert retained["resource_id"] == "res_001"
+    assert retained["provider_installation_id"] is None
+    assert retained["kind"] == "data-directory"
+    assert retained["retention_policy"] == "retain"
+
+
+def test_remove_operation_rejects_detaching_resource_from_retained_provider(tmp_path: Path):
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    store.replace_state(full_state())
+    operation_id = _applying_remove_operation(store)
+    expected_digest = manager_graph_snapshot_digest(store.read_state())
+
+    with pytest.raises(InstallationManagerStateError) as error:
+        store.commit_remove_operation(
+            operation_id,
+            remove_consumer_edge_ids=["edge_001"],
+            detach_resource_ids=["res_001"],
+            expected_graph_digest=expected_digest,
+        )
+
+    assert error.value.code == "resource_provider_mismatch"
