@@ -984,7 +984,7 @@ def test_uninstall_blocks_while_target_integration_holds_active_service_lease():
     plan = uninstall(
         state_snapshot=state,
         active_references=[{
-            "reference_id": "integration:consumer.plugin/search:service-lease:prv_001:0",
+            "reference_id": "integration:consumer.plugin/search:lease:0",
             "provider_installation_id": "prv_001",
             "resource_id": None,
         }],
