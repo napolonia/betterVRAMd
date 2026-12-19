@@ -11,7 +11,10 @@ from vramd.plugins.installation_manager_plans import (
     canonical_json_digest,
     operation_id_for_plan,
 )
-from vramd.plugins.installation_manager_api import build_inspected_package_install_plan
+from vramd.plugins.installation_manager_api import (
+    audit_registered_provider_graph,
+    build_inspected_package_install_plan,
+)
 
 
 CONSUMER = {
@@ -668,6 +671,86 @@ def test_inspected_package_plan_marks_candidate_providers_as_proposed(tmp_path):
     assert plan["executable"] is True
     assert len(plan["proposed_provider_installations"]) == 1
     assert plan["proposed_provider_installations"][0]["action"] == "provision"
+
+def test_registered_graph_audit_flags_legacy_provider_and_consumer_records_as_unreconciled():
+    manifest = {
+        "components": [{
+            "id": "search",
+            "provides": [provider_definition()["provides"][0]],
+            "requires": [requirement()],
+        }],
+    }
+    result = audit_registered_provider_graph(
+        installed_manifests=[("database.provider", manifest, "installed")],
+        state_snapshot=snapshot(providers=[]),
+    )
+
+    assert result["ready"] is False
+    assert result["status"] == "migration_required"
+    assert result["blockers"] == [
+        "registered_provider_declarations_unreconciled",
+        "registered_consumer_bindings_unreconciled",
+    ]
+    assert result["untracked_provider_declarations"][0]["status"] == "missing"
+    assert result["unreconciled_consumer_requirements"][0]["status"] == "missing"
+
+
+def test_registered_graph_audit_accepts_exactly_one_verified_provider_and_committed_edge():
+    manifest = {
+        "components": [{
+            "id": "search",
+            "provides": [provider_definition()["provides"][0]],
+            "requires": [requirement()],
+        }],
+    }
+    edge = {
+        "edge_id": "edg_001",
+        "consumer": {"plugin_id": "database.provider", "component_id": "search", "instance_id": None},
+        "requirement_id": "database",
+        "provider_id": "com.example.database",
+        "provider_installation_id": "prv_001",
+        "resource_id": None,
+        "state": "committed",
+    }
+    result = audit_registered_provider_graph(
+        installed_manifests=[("database.provider", manifest, "installed")],
+        state_snapshot={
+            **snapshot(),
+            "consumers": [edge],
+        },
+    )
+
+    assert result["ready"] is True
+    assert result["status"] == "ready"
+    assert result["blockers"] == []
+    assert result["untracked_provider_declarations"] == []
+    assert result["unreconciled_consumer_requirements"] == []
+
+
+def test_registered_graph_audit_ignores_broken_packages_and_external_capabilities():
+    manifest = {
+        "components": [{
+            "id": "search",
+            "provides": [],
+            "requires": [{
+                "id": "host_api",
+                "provider": "com.example.host",
+                "version": ">=1.0.0",
+                "kind": "application-capability",
+                "scopes": ["application"],
+                "selection": "reuse-compatible",
+                "optional": False,
+            }],
+        }],
+    }
+    result = audit_registered_provider_graph(
+        installed_manifests=[("broken.plugin", manifest, "broken")],
+        state_snapshot=snapshot(providers=[]),
+    )
+
+    assert result["ready"] is True
+    assert result["registered_provider_declaration_count"] == 0
+    assert result["registered_consumer_requirement_count"] == 0
 
 
 
