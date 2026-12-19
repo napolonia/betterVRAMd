@@ -1243,6 +1243,13 @@ class BetterVRAMdAPI:
             for item in plan["resource_decisions"]
             if item["action"] == "cleanup_eligible"
         ]
+        removed_provider_ids = set(provider_ids)
+        detach_resource_ids = [
+            item["resource_id"]
+            for item in plan["resource_decisions"]
+            if item["provider_installation_id"] in removed_provider_ids
+            and item["action"] != "cleanup_eligible"
+        ]
         intent_ids = [
             item["resource_id"]
             for item in plan["resource_decisions"]
@@ -1272,6 +1279,7 @@ class BetterVRAMdAPI:
                 remove_consumer_edge_ids=edge_ids,
                 remove_provider_installation_ids=provider_ids,
                 remove_resource_ids=resource_ids,
+                detach_resource_ids=detach_resource_ids,
                 remove_user_intent_resource_ids=intent_ids,
                 expected_graph_digest=expected_graph_digest,
                 commit_step=commit_step,
