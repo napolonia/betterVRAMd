@@ -26,9 +26,9 @@ _WHEEL_FILENAME = re.compile(
     r"^(?P<distribution>[A-Za-z0-9_]+)-(?P<version>[A-Za-z0-9_.!+]+)"
     r"(?:-(?P<build>[0-9][A-Za-z0-9_.]*))?"
     r"-(?P<python>[A-Za-z0-9_.]+)-(?P<abi>[A-Za-z0-9_.]+)"
-    r"-(?P<platform>[A-Za-z0-9_.]+)\\.whl$"
+    r"-(?P<platform>[A-Za-z0-9_.]+)\.whl$"
 )
-_DIST_INFO = re.compile(r"^(?P<distribution>[A-Za-z0-9_]+)-(?P<version>.+)\\.dist-info$")
+_DIST_INFO = re.compile(r"^(?P<distribution>[A-Za-z0-9_]+)-(?P<version>.+)\.dist-info$")
 _SHA256 = re.compile(r"^[A-Za-z0-9_-]{43}=$")
 
 
@@ -63,7 +63,7 @@ def _safe_wheel_path(path: str) -> str:
     if (
         not path
         or path.startswith("/")
-        or "\\\\" in path
+        or "\\" in path
         or any(ord(char) < 32 or ord(char) == 127 for char in path)
     ):
         _fail("wheel_unsafe_path", "wheel member path is not a safe relative POSIX path", path)
