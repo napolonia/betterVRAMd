@@ -639,3 +639,38 @@ def test_manifest_v2_malformed_non_string_enum_values_fail_as_validation_errors(
     requirement["scopes"] = [[]]
     requirement["selection"] = {}
     assert errors(payload)
+
+
+def test_manifest_v2_can_require_a_builtin_application_capability():
+    payload = manifest([tool()])
+    payload["manifest_version"] = 2
+    payload["components"][0]["requires"] = [{
+        "id": "workspace-files",
+        "provider": "org.bettervramd.capability.files.readonly",
+        "version": ">=1.0.0 <2.0.0",
+        "kind": "application-capability",
+        "scopes": ["application"],
+        "selection": "reuse-compatible",
+    }]
+    result = validate_manifest(payload)
+    assert result["components"][0]["requires"][0]["kind"] == "application-capability"
+
+
+def test_manifest_v2_application_capability_cannot_be_package_provided():
+    payload = _manifest_v2_with_provider_metadata()
+    payload["components"][1]["provides"][0]["kind"] = "application-capability"
+    assert "$.components[1].provides[0].kind" in errors(payload)
+
+
+def test_manifest_v2_application_capability_requires_reuse_selection():
+    payload = manifest([tool()])
+    payload["manifest_version"] = 2
+    payload["components"][0]["requires"] = [{
+        "id": "workspace-files",
+        "provider": "org.bettervramd.capability.files.readonly",
+        "version": ">=1.0.0",
+        "kind": "application-capability",
+        "scopes": ["application"],
+        "selection": "dedicated",
+    }]
+    assert "$.components[0].requires[0].selection" in errors(payload)
