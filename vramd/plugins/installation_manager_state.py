@@ -207,7 +207,7 @@ def _validate_source(raw: Any) -> dict[str, Any]:
 def _validate_provider(raw: Any) -> dict[str, Any]:
     expected = {
         "installation_id", "provider_id", "provider_version", "kind", "scope",
-        "coexistence", "location_id", "source", "verification_status",
+        "coexistence", "instances", "provisioning", "location_id", "source", "verification_status",
         "lifecycle_state", "created_at", "updated_at"
     }
     if not isinstance(raw, dict) or set(raw) != expected:
@@ -217,9 +217,32 @@ def _validate_provider(raw: Any) -> dict[str, Any]:
         _fail("invalid_provider", "provider_id is invalid.")
     if not isinstance(raw["provider_version"], str) or not _VERSION.fullmatch(raw["provider_version"]):
         _fail("invalid_provider", "provider_version is invalid.")
-    _require_choice(raw["kind"], _PROVIDER_KINDS, "kind")
-    _require_choice(raw["scope"], _PROVIDER_SCOPES, "scope")
+    kind = _require_choice(raw["kind"], _PROVIDER_KINDS, "kind")
+    scope = _require_choice(raw["scope"], _PROVIDER_SCOPES, "scope")
     _require_choice(raw["coexistence"], _COEXISTENCE, "coexistence")
+    expected_scope = {"integration": "package", "service": "service-instance", "python-runtime": "provider-isolated"}[kind]
+    if scope != expected_scope:
+        _fail("invalid_provider", f"{kind} providers must use scope {expected_scope}.")
+    instances = raw["instances"]
+    if kind in {"integration", "service"}:
+        if not isinstance(instances, dict) or set(instances) != {"cardinality", "sharing"}:
+            _fail("invalid_provider", "Integration and Service providers require instance cardinality and sharing.")
+        _require_choice(instances["cardinality"], frozenset({"single", "multiple"}), "instances.cardinality")
+        _require_choice(instances["sharing"], frozenset({"shared", "dedicated"}), "instances.sharing")
+    elif instances is not None:
+        _fail("invalid_provider", "Python runtime providers cannot declare instance policy.")
+    provisioning = raw["provisioning"]
+    if not isinstance(provisioning, dict) or set(provisioning) != {"strategy", "lockfile"}:
+        _fail("invalid_provider", "Provider provisioning metadata has missing or unknown fields.")
+    expected_strategy = {"integration": "package-payload", "service": "managed-service", "python-runtime": "python-wheel-set"}[kind]
+    if provisioning["strategy"] != expected_strategy:
+        _fail("invalid_provider", f"{kind} providers must use {expected_strategy}.")
+    lockfile = provisioning["lockfile"]
+    if kind == "python-runtime":
+        if not isinstance(lockfile, str) or not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*\\.json", lockfile) or any(part in {".", ".."} for part in lockfile.split("/")):
+            _fail("invalid_provider", "Python runtime providers require a safe package-relative JSON lock-file reference.")
+    elif lockfile is not None:
+        _fail("invalid_provider", "Only Python runtime providers may declare a lock-file reference.")
     _require_location_id(raw["location_id"], "location_id")
     _validate_source(raw["source"])
     _require_choice(raw["verification_status"], _VERIFICATION, "verification_status")
