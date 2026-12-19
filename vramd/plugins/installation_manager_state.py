@@ -17,6 +17,7 @@ import re
 import stat
 import tempfile
 import threading
+from datetime import timezone
 from typing import Any, Mapping, Sequence
 
 from .registry import default_plugin_registry_path
@@ -70,11 +71,11 @@ _PENDING_KINDS = frozenset({"activation", "cleanup", "verification"})
 
 _TRANSITIONS = {
     "planned": frozenset({"applying", "blocked", "failed"}),
-    "applying": frozenset({"compensating", "blocked", "failed"}),
-    "compensating": frozenset({"failed", "blocked"}),
+    "applying": frozenset({"applying", "compensating", "blocked", "failed"}),
+    "compensating": frozenset({"compensating", "failed", "blocked"}),
     "committed": frozenset({"activation_pending", "cleanup_pending", "complete", "blocked"}),
-    "activation_pending": frozenset({"cleanup_pending", "complete", "blocked"}),
-    "cleanup_pending": frozenset({"complete", "blocked"}),
+    "activation_pending": frozenset({"activation_pending", "cleanup_pending", "complete", "blocked"}),
+    "cleanup_pending": frozenset({"cleanup_pending", "complete", "blocked"}),
     "complete": frozenset(),
     "failed": frozenset(),
     "blocked": frozenset(),
@@ -640,7 +641,7 @@ class InstallationManagerStateStore:
                 _fail("commit_requires_atomic_graph_update", "Use commit_operation to publish graph state and the commit marker together.")
             updated = deepcopy(operation)
             updated["phase"] = phase
-            updated["updated_at"] = datetime.now().astimezone().astimezone(__import__("datetime").timezone.utc).isoformat()
+            updated["updated_at"] = datetime.now(timezone.utc).isoformat()
             if steps is not None:
                 updated["steps"] = [dict(item) for item in steps]
             if pending_work is not None:
@@ -685,7 +686,7 @@ class InstallationManagerStateStore:
             updated = deepcopy(operation)
             updated["phase"] = "committed"
             updated["commit_marker"] = True
-            updated["updated_at"] = datetime.now(__import__("datetime").timezone.utc).isoformat()
+            updated["updated_at"] = datetime.now(timezone.utc).isoformat()
             state["operations"] = self._upsert(state["operations"], _validate_operation(updated), "operation_id")
             self._write(state)
             return deepcopy(updated)
