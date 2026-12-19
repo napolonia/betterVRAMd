@@ -225,8 +225,9 @@ def build_package(
         try:
             inspection = inspect_package(temporary_path)
         except PackageInspectionError as exc:
+            location = f" at {exc.member}" if exc.member else ""
             raise PackageBuildError(
-                f"built package failed installation-format validation ({exc.code}): {exc}"
+                f"built package failed installation-format validation ({exc.code}){location}: {exc}"
             ) from exc
 
         if output.exists() and not overwrite:
