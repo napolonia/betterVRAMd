@@ -325,6 +325,11 @@ def build_integration_bubblewrap_command(
         raise BubblewrapError("Application, Integration package, and runtime roots cannot overlap.")
     if _is_ancestor(app_package, integration_package) or _is_ancestor(integration_package, app_package):
         raise BubblewrapError("Application and Integration package roots cannot overlap.")
+    if provider_environment is not None and any(
+        _is_ancestor(root, provider_environment) or _is_ancestor(provider_environment, root)
+        for root in (*runtime, app_package, integration_package)
+    ):
+        raise BubblewrapError("Provider environment cannot overlap application, Integration package, or interpreter runtime roots.")
 
     grants: dict[Path, FilesystemAccess] = {}
     for grant in policy.filesystem:
@@ -358,8 +363,12 @@ def build_integration_bubblewrap_command(
             "Integration bootstrap arguments do not match the trusted sandbox bootstrap contract."
         )
 
-    if not any(_is_ancestor(root, Path(launch_spec.executable)) for root in runtime):
-        raise BubblewrapError("Trusted runtime roots must contain the Integration interpreter.")
+    executable_path = Path(launch_spec.executable)
+    if provider_environment is None:
+        if not any(_is_ancestor(root, executable_path) for root in runtime):
+            raise BubblewrapError("Trusted runtime roots must contain the Integration interpreter.")
+    elif not _is_ancestor(provider_environment, executable_path):
+        raise BubblewrapError("Provider environment must contain the Integration interpreter.")
     if not Path(launch_spec.argv[0]).is_relative_to(integration_package):
         raise BubblewrapError("Integration entrypoint must be inside its installed package.")
     cwd_path = _trusted_directory(
