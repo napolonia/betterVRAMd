@@ -573,6 +573,86 @@ The current exact component dependency references can be translated to a provide
 - Downgrade is never an implicit resolution action. It requires an explicit plan and the same consumer-impact checks as an upgrade.
 
 
+
+### Installation Manager operations and plan model — checkpoint 6
+
+The Installation Manager should expose a small set of explicit operations over a common plan/transaction engine. Archive inspection/extraction remains a lower-level package primitive; it is not itself an installation operation.
+
+#### Operation contract
+
+| Operation | Planning result | Commit behavior |
+|---|---|---|
+| Inspect package | Manifest validity, package identity/version, declared providers/requirements, platform support, provenance and unsupported features | No mutation |
+| Resolve/preview install | Selected provider candidates, new resources to provision, reused resources, conflicts, disk/network requirements, affected consumers | No mutation |
+| Install | Complete staged package, provider installations, configured resources requested by package defaults, and proposed consumer edges | Publish package and commit provider/edge state only after verification |
+| Enable/disable component | Dependency readiness impact, provider desired-state impact, Tool availability impact | Commit enabled state, then reconcile runtime desired state |
+| Start/stop resource | Consumers affected, active leases, dependent readiness impact | Explicit user intent is committed separately from automatic desired state |
+| Update package/provider | Full consumer impact, version compatibility, replacement resources, data/config migration, rollback plan | Switch package/provider and all affected edges at one commit point |
+| Remove component/package | Released edges, retained shared resources, eligible cleanup, blocked resources, data retention/deletion | Detach target and perform only planned cleanup |
+| Repair/reconcile | Drift, missing resources, orphan candidates, unfinished transactions, safe actions | Apply only deterministic actions with recorded ownership |
+| Create/remove configured instance | Provider implementation, instance configuration/credential requirements, consumer bindings and lease state | Mutate instance store and dependency graph as one coordinated operation |
+
+A package install is successful only when every required provider is provisioned, the package is published and registered, dependency edges are committed, and required verification passes. Optional dependencies may be absent only when the component contract explicitly says the feature remains usable without them.
+
+#### Plan representation
+
+Every mutating operation produces an immutable, reviewable plan before execution. The plan should include:
+
+- Operation ID, operation type, requested target, and plan format version.
+- Package/component/provider identities and exact versions involved.
+- Selected provider installations/instances and the reason each candidate was selected.
+- New provider/runtime/service resources to create and existing resources to reuse.
+- Consumer edges to add, change, or release.
+- Components/consumers affected by the operation.
+- Provisioning actions, source references, integrity pins, platform requirements, and expected resource sizes where known.
+- Configuration/data migration actions and retain/delete outcomes.
+- Active leases, runtime stops/restarts, and readiness checks required.
+- Conflicts, unsupported operations, warnings, and explicit user confirmations required.
+- Staging resources, rollback/compensation actions, and cleanup-pending possibilities.
+
+The plan is bound to the state snapshot used to create it. Before execution, the manager revalidates that the relevant package/provider/consumer versions and leases have not changed. If they have, it invalidates the plan and requires a fresh preview rather than applying stale decisions.
+
+The plan is serializable for UI display and audit, but must not contain secret values. It may contain opaque credential reference identifiers only where needed to explain which configured instance is affected.
+
+#### User confirmation policy
+
+- No confirmation for read-only inspection or preview.
+- Explicit confirmation for installing new third-party software, downloading/building pinned dependencies, changing a shared provider version, removing a shared provider installation, deleting persistent Service data, deleting package configuration/credentials, or changing/removing configured instances used by other consumers.
+- A normal consumer removal may proceed without a second confirmation when it only releases its own edge and retains shared resources, but the preview must still show those retained resources.
+- Block rather than request confirmation when the requested operation would violate a remaining consumer's version constraint, active lease, or ownership boundary.
+- Never interpret confirmation of package removal as consent to cascade-remove unrelated packages or consumers.
+
+#### Transaction phases
+
+1. **Snapshot:** read package registry, provider graph, component catalog, configuration/instance references, runtime health, leases, and user intent.
+2. **Plan:** resolve providers and produce the immutable plan. No filesystem, network, process, or store mutation.
+3. **Revalidate:** immediately before execution, verify the plan's relevant state has not changed.
+4. **Acquire operation locks:** lock affected package/provider/instance identities in deterministic order to avoid deadlocks and serialize lifecycle changes.
+5. **Stage:** download/cache and verify declared artifacts, create isolated environments, prepare Service configuration/data, stage package files, and stage proposed graph mutations.
+6. **Provision and verify:** perform supported strategy actions; verify artifact integrity, runtime import/launch, provider health, and required Service readiness. Do not publish consumer edges yet.
+7. **Prepare commit:** persist the operation journal and all staged identifiers; stop/switch runtime resources only where the plan requires it and leases permit it.
+8. **Commit:** atomically publish the new package/provider/consumer graph state at one logical commit point. Existing package filesystem rename/registry primitives remain reusable within this coordinated operation.
+9. **Activate:** start/restart resources according to aggregate desired state and verify post-commit readiness. If activation is a required install condition and fails, compensate to the prior committed state.
+10. **Cleanup:** remove quarantined old files and unreferenced staging artifacts. Cleanup failure becomes a durable cleanup-pending record, not a false report of full cleanup.
+11. **Report:** return operation ID, final state, resource/component readiness, retained resources, and any cleanup/recovery work.
+
+The precise commit ordering between package registry, provider state, and graph state must be implemented as a recoverable journaled protocol because these stores do not currently share one atomic transaction. The design must not claim cross-filesystem atomicity that the platform cannot provide.
+
+#### Initial provisioning strategy set
+
+For the first usable Installation Manager, keep the strategy surface intentionally narrow:
+
+1. **Existing package payload:** validate and publish files already inside a `.bvrplugin`; no code execution during extraction.
+2. **Pinned Python wheel set:** install a fully resolved, hash-pinned wheel closure into a provider-isolated environment using the application-owned Python installer path. The manifest declares exact artifacts/constraints; it does not invoke arbitrary pip commands or setup scripts.
+3. **Managed Service:** provision a Service from a supported provider-isolated Python runtime, generate configuration through application-owned code, then launch through the Managed Service host and verify readiness.
+4. **Already-installed provider:** reuse an existing compatible provider installation after integrity/readiness checks.
+5. **Application capability:** bind a requirement to a built-in betterVRAMd capability explicitly registered by the application.
+
+Defer source repository builds, native package managers, system-wide libraries, arbitrary binaries, and general-purpose language runtimes. They require separate provenance, sandboxing, platform, rollback, and uninstall contracts. A future strategy may add them without changing the common provider/consumer/plan model.
+
+For Python dependencies, package preparation/build tooling may resolve a complete pinned closure before installation. At runtime, provisioning must use the declared finite strategy and integrity data; it must not execute a package-authored preparation script or perform unconstrained online dependency resolution.
+
+
 #### Persistence and transaction boundary recommendation
 
 The dependency graph, provider installation records, resource ownership/provenance, user retention pins, and durable operation journal must be committed as one coherent manager state. Do not scatter authoritative ownership across package manifests, Integration config, and runtime process state.
