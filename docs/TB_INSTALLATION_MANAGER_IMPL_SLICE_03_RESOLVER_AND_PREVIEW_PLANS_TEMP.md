@@ -285,6 +285,10 @@ Added `vramd/plugins/installation_manager_plans.py` and exported its public API 
   tests/test_plugin_manifest.py
 ```
 
+Result: `184 passed in 1.44s`.
+
+The install preview, provider resolver, manager state store, and manifest suites all passed. Checkpoint C is validated.
+
 ## 11. Implementation — checkpoint D (2026-12-19)
 
 Extended `vramd/plugins/installation_manager_plans.py` with `build_uninstall_preview_plan(...)` and exported it from `vramd/plugins/__init__.py`.
