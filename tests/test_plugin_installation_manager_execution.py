@@ -28,6 +28,7 @@ from vramd.plugins.installation_manager_execution import (
     compensate_python_provider_publication_operation,
     recover_precommit_package_install_operation,
     recover_installation_manager_operations,
+    execute_package_install_operation,
 )
 from vramd.plugins.installation_manager_plans import build_package_install_preview_plan
 from vramd.plugins.installation_manager_state import InstallationManagerStateStore
@@ -1449,3 +1450,70 @@ def test_recovery_rejects_replaced_package_directory_without_registry_write(tmp_
     assert error.value.code == "published_package_identity_mismatch"
     assert registry.list_entries() == []
     assert store.read_state()["operations"][0]["commit_marker"] is True
+
+def test_package_install_executor_commits_graph_and_registry_without_new_providers(tmp_path: Path):
+    source = tmp_path / "sample.bvrplugin"
+    source_digest = make_package(source)
+    managed_root = tmp_path / "managed"
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    registry = PluginRegistry(tmp_path / "registry.json")
+    manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+
+    result = execute_package_install_operation(
+        store, plan, source, registry, manager, managed_root=managed_root
+    )
+
+    assert result["operation_id"] == operation["operation_id"]
+    assert result["registry_entry"].plugin_id == "sample.plugin"
+    assert result["registry_entry"].plugin_version == "1.0.0"
+    assert (managed_root / "sample.plugin").is_dir()
+    assert registry.get_entry("sample.plugin") == result["registry_entry"]
+    committed = next(
+        item for item in store.read_state()["operations"]
+        if item["operation_id"] == operation["operation_id"]
+    )
+    assert committed["phase"] == "committed"
+    assert committed["commit_marker"] is True
+    assert {step["step_id"]: step["status"] for step in committed["steps"]}[
+        "plugin_registry_publication"
+    ] == "completed"
+
+
+def test_package_install_executor_compensates_before_graph_commit(tmp_path: Path, monkeypatch):
+    import vramd.plugins.installation_manager_execution as execution
+
+    source = tmp_path / "sample.bvrplugin"
+    source_digest = make_package(source)
+    managed_root = tmp_path / "managed"
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    registry = PluginRegistry(tmp_path / "registry.json")
+    manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+
+    def fail_graph_commit(*args, **kwargs):
+        raise InstallationExecutionError("injected_graph_commit_failure", "injected failure")
+
+    monkeypatch.setattr(execution, "commit_package_install_graph_operation", fail_graph_commit)
+    with pytest.raises(InstallationExecutionError, match="injected failure"):
+        execute_package_install_operation(
+            store, plan, source, registry, manager, managed_root=managed_root
+        )
+
+    assert not (managed_root / "sample.plugin").exists()
+    assert registry.get_entry("sample.plugin") is None
+    failed = next(
+        item for item in store.read_state()["operations"]
+        if item["operation_id"] == operation["operation_id"]
+    )
+    assert failed["phase"] == "failed"
+    assert failed["commit_marker"] is False
+    assert all(
+        step["status"] == "compensated"
+        for step in failed["steps"]
+        if step["step_id"].startswith("compensate_")
+    )
+
+
