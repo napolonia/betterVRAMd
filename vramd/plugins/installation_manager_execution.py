@@ -866,6 +866,7 @@ def stage_python_provider_installation_operation(
             result={
                 "provider_installation_id": provider_installation_id,
                 "location": relative,
+                "managed_root": str(environment_manager.root.expanduser().absolute()),
                 "directory_identity": list(identity),
             },
         )
@@ -993,6 +994,118 @@ def stage_python_provider_installation_operation(
             "python_provider_staging_failed",
             "The planned Python provider environment and wheel closure could not be staged.",
         ) from exc
+
+
+
+
+def compensate_python_provider_staging_operation(
+    store: InstallationManagerStateStore,
+    operation_id: str,
+    provider_installation_id: str,
+    environment_manager: PythonProviderEnvironmentManager,
+) -> bool:
+    """Remove an exact journal-owned Python provider staging directory after restart."""
+    if not isinstance(store, InstallationManagerStateStore):
+        raise InstallationExecutionError("invalid_state_store", "An InstallationManagerStateStore is required.")
+    if not isinstance(operation_id, str) or not operation_id:
+        raise InstallationExecutionError("invalid_operation_id", "A non-empty operation id is required.")
+    if not isinstance(provider_installation_id, str) or not provider_installation_id:
+        raise InstallationExecutionError("invalid_provider_installation_id", "A non-empty provider installation id is required.")
+    if not isinstance(environment_manager, PythonProviderEnvironmentManager):
+        raise InstallationExecutionError("invalid_environment_manager", "A PythonProviderEnvironmentManager is required.")
+
+    state = store.read_state()
+    operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
+    if (
+        operation is None
+        or operation["operation_type"] != "install"
+        or operation["phase"] not in {"applying", "compensating"}
+        or operation["commit_marker"] is not False
+    ):
+        raise InstallationExecutionError("operation_not_compensatable", "Provider staging compensation requires an applying or compensating uncommitted install.")
+
+    providers = operation["plan_snapshot"].get("proposed_provider_installations")
+    matches = [
+        item for item in providers
+        if isinstance(item, dict) and item.get("installation_id") == provider_installation_id
+    ] if isinstance(providers, list) else []
+    if len(matches) != 1 or matches[0].get("kind") != "python-runtime":
+        raise InstallationExecutionError("provider_plan_not_found", "The provider installation is not uniquely present in the journaled install plan.")
+
+    prefix = f"python_provider_{provider_installation_id}"
+    stage_step_id = f"{prefix}_staging"
+    compensation_step_id = f"{prefix}_staging_compensation"
+    steps = {item["step_id"]: item for item in operation["steps"]}
+    stage_step = steps.get(stage_step_id)
+    if stage_step is None or stage_step["status"] != "completed":
+        raise InstallationExecutionError("provider_staging_identity_not_journaled", "A completed provider staging identity is required; an unresolved staging directory will not be removed.")
+    result = stage_step["result"]
+    location = result.get("location")
+    identity_value = result.get("directory_identity")
+    recorded_root = result.get("managed_root")
+    expected_location = f".staging/{operation_id}--{provider_installation_id}"
+    if location != expected_location:
+        raise InstallationExecutionError("invalid_provider_staging_location", "The journaled provider staging location does not match its operation-owned path.")
+    if (
+        not isinstance(identity_value, list)
+        or len(identity_value) != 3
+        or any(type(value) is not int for value in identity_value)
+    ):
+        raise InstallationExecutionError("provider_identity_not_journaled", "The provider staging directory identity is missing or invalid.")
+    if not isinstance(recorded_root, str) or not recorded_root or not Path(recorded_root).is_absolute():
+        raise InstallationExecutionError("provider_root_not_journaled", "The provider environment root is unavailable for safe restart compensation.")
+    root = environment_manager.root.expanduser().absolute()
+    if root != Path(recorded_root):
+        raise InstallationExecutionError("provider_root_mismatch", "The environment manager root differs from the journaled provider root.")
+
+    current_step = steps.get(compensation_step_id)
+    if current_step is not None and current_step["status"] == "compensated":
+        return True
+    if current_step is None:
+        if operation["phase"] == "applying":
+            store.transition_operation(operation_id, "compensating", outcome="python_provider_staging_compensation")
+        store.record_operation_step_intent(
+            operation_id,
+            step_id=compensation_step_id,
+            action="remove_operation_owned_python_provider_staging_directory",
+            resource_ids=[provider_installation_id],
+        )
+
+    staging_root = root / ".staging"
+    try:
+        root_info = root.lstat()
+        staging_info = staging_root.lstat()
+    except OSError as exc:
+        raise InstallationExecutionError("provider_staging_root_unavailable", "The provider staging root is unavailable.") from exc
+    if (
+        stat.S_ISLNK(root_info.st_mode) or not stat.S_ISDIR(root_info.st_mode)
+        or stat.S_ISLNK(staging_info.st_mode) or not stat.S_ISDIR(staging_info.st_mode)
+    ):
+        raise InstallationExecutionError("unsafe_provider_staging_root", "The provider staging root must contain only real directories.")
+
+    target = root / location
+    try:
+        info = target.lstat()
+    except FileNotFoundError:
+        info = None
+    except OSError as exc:
+        raise InstallationExecutionError("provider_staging_unavailable", "The provider staging target could not be inspected.") from exc
+    if info is not None:
+        identity = (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode))
+        if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode) or identity != tuple(identity_value):
+            raise InstallationExecutionError("provider_staging_identity_mismatch", "The staging target is not the exact directory owned by this operation.")
+        try:
+            shutil.rmtree(target)
+        except OSError as exc:
+            raise InstallationExecutionError("provider_staging_compensation_failed", "The operation-owned provider staging directory could not be removed.") from exc
+
+    store.record_operation_step_result(
+        operation_id,
+        compensation_step_id,
+        result={"location": location, "directory_removed": info is not None, "directory_identity": identity_value},
+        status="compensated",
+    )
+    return True
 
 
 
