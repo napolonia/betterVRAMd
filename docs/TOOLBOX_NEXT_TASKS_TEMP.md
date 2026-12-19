@@ -6,6 +6,15 @@
 
 ## 1. First-milestone capabilities
 
+### 1.0 Self-contained package runtime and dependency provisioning
+- Extend the `.bvrplugin` install contract so a package can carry everything required by its declared Tool and Integration components, including pinned runtime dependencies. Installing a package must leave its components ready to initialize without manual package installation or edits to betterVRAMd's application environment.
+- Define an application-owned, declarative provisioning process that prepares package-owned runtime/dependency files from the validated package payload. Do not execute package setup hooks, arbitrary install commands, or package code during installation.
+- Keep package dependencies isolated from betterVRAMd's `.venv` and from other installed packages. Do not resolve or download dependencies from the network during installation or component startup.
+- Make package update transactional across both payload and any prepared runtime: stage and validate the replacement before switching, preserve configuration/credentials and explicitly persistent component data, and retain the prior working installation if provisioning fails.
+- Make uninstall remove the package payload and its managed runtime/dependencies while keeping configuration, credentials, and explicitly persistent data governed by the existing user choice.
+- Decide and document the supported runtime/interpreter strategy, dependency artifact format, platform/ABI compatibility, integrity checks, and package-size limits. The existing 64 MiB uncompressed payload limit must be evaluated against realistic self-contained packages rather than silently bypassed.
+- Treat this as a general Toolbox/package capability, not a Web Search or SearXNG special case. It is a prerequisite for accepting tools whose dependencies are not already supplied by the application.
+
 ### 1.1 Integration connections and lifecycle
 - Implement built-in, direct HTTP/API, and MCP-backed Integration adapters.
 - Implement actual connection lifecycle and map Integration capabilities into the common Tool/action model.
