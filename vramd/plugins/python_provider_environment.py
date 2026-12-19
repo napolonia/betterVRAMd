@@ -1,7 +1,7 @@
-"""Staging primitives for manager-owned, provider-isolated Python environments.
+"""Manager-owned provider-isolated Python environment lifecycle primitives.
 
-This module creates an empty CPython 3.14 virtual environment. Wheel
-installation and publication are deliberately handled by later checkpoints.
+This module stages CPython 3.14 environments, installs validated wheel sets,
+publishes them atomically, and resolves published environments read-only.
 """
 from __future__ import annotations
 
@@ -492,6 +492,7 @@ class PythonProviderEnvironmentManager:
         ):
             raise PythonProviderEnvironmentError("invalid_provider_record", "The provider record is not a supported isolated Python runtime.")
 
+        _validate_interpreter(self.interpreter)
         target = self.environment_path_for(location)
         _check_directory_chain(self.root)
         providers_root = self.root / "providers"
