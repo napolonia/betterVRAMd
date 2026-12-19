@@ -85,6 +85,15 @@ def _check_real_directory(path: Path, *, allow_missing: bool) -> bool:
     return True
 
 
+def _check_existing_path_components(path: Path) -> None:
+    absolute = path.absolute()
+    current = Path(absolute.anchor)
+    for part in absolute.parts[1:]:
+        current = current / part
+        if not _check_real_directory(current, allow_missing=True):
+            return
+
+
 def _ensure_private_directory(path: Path) -> None:
     """Create a directory and reject symlink/reparse substitutions in its path."""
     absolute = path.absolute()
@@ -272,6 +281,7 @@ class PythonArtifactCache:
     ) -> Path:
         descriptor = -1
         temporary: Path | None = None
+        success = False
         try:
             descriptor, raw_path = tempfile.mkstemp(prefix=f".{artifact.sha256}.", suffix=".tmp", dir=shard)
             temporary = Path(raw_path)
@@ -295,21 +305,20 @@ class PythonArtifactCache:
                 os.fsync(output.fileno())
             if digest.hexdigest() != artifact.sha256 or size != downloaded.size:
                 raise PythonArtifactCacheError("download_digest_mismatch", "copied staging bytes failed SHA-256 verification")
+            success = True
             return temporary
         except PythonArtifactCacheError:
             raise
         except OSError as exc:
             raise PythonArtifactCacheError("cache_stage_failed", "verified wheel could not be staged in the cache") from exc
-        except BaseException:
-            if temporary is not None:
+        finally:
+            if descriptor >= 0:
+                os.close(descriptor)
+            if not success and temporary is not None:
                 try:
                     temporary.unlink(missing_ok=True)
                 except OSError:
                     pass
-            raise
-        finally:
-            if descriptor >= 0:
-                os.close(descriptor)
 
     def clear(self) -> int:
         """Explicitly clear cache artifacts; never called by provider removal."""
