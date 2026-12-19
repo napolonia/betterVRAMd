@@ -76,6 +76,8 @@ def test_journaled_package_stage_persists_identity_before_returning_handle(tmp_p
         assert staged.plugin_id == "sample.plugin"
         assert staged.plugin_version == "1.0.0"
         assert not staged.published
+        assert staged.staging_dir.is_dir()
+        assert staged.staging_dir.name.startswith(".bvrplugin-staging-op_")
         assert not (managed_root / "sample.plugin").exists()
 
         saved = store.read_state()
