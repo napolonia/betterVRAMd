@@ -1,6 +1,6 @@
 # Toolbox Installation Manager — Implementation Slice 03: Resolver and Preview Plans (Temporary)
 
-**Status:** Checkpoints A, B, and C user-validated; Checkpoint D uninstall preview implementation in progress.
+**Status:** Checkpoints A, B, and C user-validated; Checkpoint D uninstall preview implemented, focused validation pending.
 **Branch:** \`vmm-sleep-wake\`
 **Prerequisites:** Implementation Slice 01 (provider/requirement manifest contract) and Slice 02 (Installation Manager state store and operation journal), both user-validated.
 **Accepted design:** \`TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md\`, especially checkpoints 5 and 6.
@@ -245,7 +245,7 @@ Installed discovery records are adapted from their validated manifest component 
 
 Result: `173 passed in 1.31s`.
 
-The resolver, manager state store, and manifest suites all passed. Checkpoint B is validated; install/uninstall preview tests remain pending.
+The resolver, manager state store, and manifest suites all passed. Checkpoint B is validated.
 
 ## 10. Implementation — checkpoint C (2026-12-19)
 
@@ -285,7 +285,48 @@ Added `vramd/plugins/installation_manager_plans.py` and exported its public API 
   tests/test_plugin_manifest.py
 ```
 
-## 11. Acceptance criteria
+## 11. Implementation — checkpoint D (2026-12-19)
+
+Extended `vramd/plugins/installation_manager_plans.py` with `build_uninstall_preview_plan(...)` and exported it from `vramd/plugins/__init__.py`.
+
+### Inputs and ownership boundary
+
+The planner receives:
+- The target package ID and optional component ID (omitted means the whole package).
+- A validated manager-state snapshot.
+- An explicit active-reference snapshot. Each reference identifies a live provider installation and/or managed resource; this is a read-only input, not a persisted lease store.
+- Explicit provider-ownership records linking an installation to its supplying package/component and identifying whether its implementation is `manager-owned`, `package-owned`, or `unknown`.
+
+The state schema does not currently persist the supplying package/component identity for a provider installation. The planner therefore does not infer supplier ownership from provider IDs or location tokens. If other consumers still reference a provider and ownership is absent/unknown, the plan is blocked. If the supplying package is the package being removed, shared use is allowed only when the implementation is explicitly proven manager-owned.
+
+### Plan behavior
+
+- Releases only committed edges belonging to the requested package/component. Staged and pending-removal edges remain unchanged and are surfaced as warnings.
+- Preserves all remaining consumer edges and reports their identities per provider/resource. It never cascades removal into another consumer.
+- Retains shared providers/resources while any remaining edge references them.
+- Uses explicit active references to defer provider/resource cleanup while in use.
+- Applies resource retention policy and explicit `retain_data` user intent. A `user_choice` resource without an intent record blocks cleanup; a positive retention choice preserves it.
+- Identifies cleanup-eligible, retained, deferred, and blocked resources separately.
+- Retains the provider ownership record while a retained/deferred resource still references it.
+- Blocks supplier-package removal when other consumers need a provider whose package ownership or independent manager ownership cannot be proven.
+- Separates package payload removal, existing Integration configuration-store lifecycle, and manager-owned provider resource decisions. Package removal does not implicitly delete credentials or persistent configuration/data.
+- Binds the result to a deterministic input snapshot digest and canonical plan digest. The planner is read-only and performs no filesystem deletion, process actions, state writes, journal creation, or cleanup execution.
+
+### Focused tests added
+
+`tests/test_plugin_installation_manager_plans.py` now covers two consumers sharing a provider/resource, explicit retention, user-choice retention, active-use deferral, supplier-package ownership proof and blocking, staged/pending edge preservation, component-scoped removal, deterministic digest, and input immutability.
+
+**Focused validation pending user execution.** Suggested command:
+
+```bash
+.venv/bin/python -m pytest -q \\
+  tests/test_plugin_installation_manager_plans.py \\
+  tests/test_plugin_installation_manager_resolver.py \\
+  tests/test_plugin_installation_manager_state.py \\
+  tests/test_plugin_manifest.py
+```
+
+## 12. Acceptance criteria
 
 Slice 03 is complete when:
 
@@ -297,7 +338,7 @@ Slice 03 is complete when:
 6. No provisioning, network, process, package mutation, or journal execution occurs.
 7. Focused tests pass and the user validates the checkpoint.
 
-## 12. Checkpoint record
+## 13. Checkpoint record
 
-Checkpoint A audit and Checkpoint B resolver implementation are complete and user-validated on 2026-12-19 (`173 passed in 1.31s`). Checkpoint C install preview is implemented and user-validated on 2026-12-19 (`184 passed in 1.44s`). Checkpoint D uninstall preview implementation is in progress.
+Checkpoint A audit and Checkpoint B resolver implementation are complete and user-validated on 2026-12-19 (`173 passed in 1.31s`). Checkpoint C install preview is implemented and user-validated on 2026-12-19 (`184 passed in 1.44s`). Checkpoint D uninstall preview is implemented with focused tests added; its validation is pending.
 
