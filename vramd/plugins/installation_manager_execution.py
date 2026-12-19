@@ -1183,6 +1183,18 @@ def commit_package_install_graph_operation(
             consumers=consumer_records,
             resources=resource_records,
             expected_graph_digest=expected_graph_digest,
+            commit_step={
+                "step_id": "manager_graph_commit",
+                "action": "commit_manager_dependency_graph",
+                "resource_ids": [],
+                "status": "completed",
+                "result": {
+                    "provider_installation_ids": sorted(item["installation_id"] for item in provider_records),
+                    "resource_ids": sorted(item["resource_id"] for item in resource_records),
+                    "consumer_edge_ids": sorted(item["edge_id"] for item in consumer_records),
+                },
+                "compensation": None,
+            },
         )
     except InstallationManagerStateError as exc:
         raise InstallationExecutionError(exc.code, str(exc)) from exc
