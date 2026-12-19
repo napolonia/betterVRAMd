@@ -17,6 +17,7 @@ import zlib
 
 from .manifest import parse_manifest
 from .validation import MAX_MANIFEST_BYTES, ManifestIssue, ManifestValidationError
+from .wheel_validation import WheelValidationError, validate_wheel
 
 
 class PackageInspectionError(ValueError):
@@ -544,6 +545,22 @@ def _read_and_validate_members(
                     "runtime wheel SHA-256 does not match its manifest declaration",
                     member=wheel_path,
                 )
+            try:
+                with zipfile.ZipFile(stream, mode="r") as package_archive:
+                    wheel_payload = package_archive.read(wheel_path)
+                validate_wheel(wheel_payload, wheel_path.rsplit("/", 1)[-1])
+            except WheelValidationError as exc:
+                raise PackageInspectionError(
+                    "runtime_wheel_invalid",
+                    f"declared runtime wheel is invalid ({exc.code}): {exc}",
+                    member=wheel_path if exc.member is None else f"{wheel_path}!{exc.member}",
+                ) from exc
+            except (OSError, zipfile.BadZipFile, EOFError, KeyError) as exc:
+                raise PackageInspectionError(
+                    "runtime_wheel_read_failed",
+                    f"could not read declared runtime wheel: {exc}",
+                    member=wheel_path,
+                ) from exc
 
     files.sort(key=lambda item: item.path)
     return PackageInspectionResult(manifest=manifest, files=tuple(files))
