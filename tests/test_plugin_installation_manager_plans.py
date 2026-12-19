@@ -925,10 +925,7 @@ def test_supplier_package_uninstall_checks_providers_even_without_own_consumer_e
 
 
 def test_supplier_package_uninstall_is_blocked_while_its_provider_is_in_active_use():
-    state = uninstall_snapshot(
-        edges=[uninstall_edge("edge_other", "second.consumer", "tool")],
-        resources=[],
-    )
+    state = uninstall_snapshot(edges=[], resources=[])
     plan = uninstall(
         state_snapshot=state,
         active_references=[{
