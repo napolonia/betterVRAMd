@@ -140,6 +140,11 @@ from .registry import (
     PluginRegistryError,
     default_plugin_registry_path,
 )
+from .installation_manager_state import (
+    InstallationManagerStateError,
+    InstallationManagerStateStore,
+    default_installation_manager_state_path,
+)
 from .package import PackageFile, PackageInspectionError, PackageInspectionResult, inspect_package
 from .package_builder import PackageBuildError, PackageBuildResult, build_package
 from .uninstallation import PluginUninstallError, PluginUninstallResult, uninstall_plugin
@@ -288,6 +293,9 @@ __all__ = [
     "PluginRegistryEntry",
     "PluginRegistryError",
     "default_plugin_registry_path",
+    "InstallationManagerStateError",
+    "InstallationManagerStateStore",
+    "default_installation_manager_state_path",
     "default_plugin_root",
     "install_package",
     "inspect_package",
