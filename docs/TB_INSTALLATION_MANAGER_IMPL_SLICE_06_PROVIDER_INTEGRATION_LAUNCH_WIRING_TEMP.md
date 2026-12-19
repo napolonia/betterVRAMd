@@ -1,6 +1,6 @@
 # Installation Manager Implementation Slice 06: Provider-Specific Integration Launch Wiring (Temporary)
 
-**Status:** Active, Checkpoints B and C user-validated (90 and 159 focused tests passed, respectively, 2026-12-19). Checkpoint D provider-backed Bubblewrap smoke harness is implemented; actual WSL/Linux execution and acceptance remain pending. Existing package-carried launch behavior remains the default.
+**Status:** Complete and user-accepted (2026-12-19). Checkpoints A–D are complete. Existing package-carried launch behavior remains the compatibility path; provider-backed launch is explicit.
 **Branch:** vmm-sleep-wake
 **Previous slice:** Slice 05, Provider-Isolated Python Environment.
 **Related active work:** Integration Connections Slice 02, Integration Subprocess Launch.
@@ -121,9 +121,9 @@ Result: **90 passed in 2.88s**. Checkpoint B is accepted; proceed to Checkpoint 
 - [x] Run existing package-carried Integration runtime/materialization tests unchanged as part of the same focused command; legacy launch coverage passed.
 - [x] Run the relevant Integration process-launch regression tests unchanged as part of the same focused command; process coverage passed.
 - [x] Add a real WSL/Bubblewrap smoke test that stages, installs a locally generated test wheel into, publishes, and resolves a provider environment before launching a fixture Integration. It verifies provider-only import resolution, excludes app-venv/user-site/PYTHONPATH/other-provider paths, checks provider-root write denial, and exercises stdin/stdout, stderr diagnostics, and clean process exit.
-- [ ] User runs the provider-backed real Bubblewrap smoke test in WSL/Linux with the actual kernel sandbox prerequisites available; a skipped test is not acceptance.
+- [x] User ran the provider-backed real Bubblewrap smoke test in WSL/Linux with actual sandbox prerequisites: **1 passed, 16 deselected in 2.41s** (2026-12-19). This was a real execution, not a skip.
 - [x] User ran the Checkpoint C focused validation command and confirmed 159 passed in 2.95s (2026-12-19).
-- [ ] Update permanent Toolbox Architecture/Implementation documents only after acceptance; record the explicit compatibility boundary and leave package migration for its own slice.
+- [x] Update permanent Toolbox Architecture and Implementation documents with the accepted provider-backed launch boundary, WSL smoke evidence, and explicit package-carried compatibility boundary.
 
 **Checkpoint D real-provider smoke command (run in WSL/Linux):**
 
