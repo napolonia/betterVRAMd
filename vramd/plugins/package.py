@@ -553,7 +553,11 @@ def _read_and_validate_members(
                 raise PackageInspectionError(
                     "runtime_wheel_invalid",
                     f"declared runtime wheel is invalid ({exc.code}): {exc}",
-                    member=wheel_path if exc.member is None else f"{wheel_path}!{exc.member}",
+                    member=(
+                        wheel_path
+                        if exc.member in {None, wheel_path.rsplit("/", 1)[-1]}
+                        else f"{wheel_path}!{exc.member}"
+                    ),
                 ) from exc
             except (OSError, zipfile.BadZipFile, EOFError, KeyError) as exc:
                 raise PackageInspectionError(
