@@ -630,7 +630,18 @@ def build_uninstall_preview_plan(
     ]
     released_ids = {edge["edge_id"] for edge in released}
     remaining_edges = [edge for edge in edges if edge["edge_id"] not in released_ids]
-    affected_provider_ids = sorted({edge["provider_installation_id"] for edge in released})
+    # Include providers implemented by the package even when the package
+    # does not itself consume them. Removing a supplier package must account
+    # for every remaining consumer of its package-owned provider payload.
+    supplied_provider_ids = {
+        provider_id
+        for provider_id, record in ownership.items()
+        if record["supplier_plugin_id"] == package_id
+        and (component_id is None or record["supplier_component_id"] == component_id)
+    }
+    affected_provider_ids = sorted(
+        {edge["provider_installation_id"] for edge in released} | supplied_provider_ids
+    )
     released_edges = [
         {
             "edge_id": edge["edge_id"],
@@ -688,7 +699,9 @@ def build_uninstall_preview_plan(
         active_use = provider_id in active_provider_ids
         if remaining:
             action = "retain_shared"
-            if ownership_record is None or (supplier_is_target and ownership_status != "manager-owned"):
+            if ownership_record is None or ownership_status == "unknown" or (
+                supplier_is_target and ownership_status != "manager-owned"
+            ):
                 ownership_unknown = ownership_record is None or ownership_status == "unknown"
                 blocking_issues.append({
                     "code": "supplier_ownership_unproven" if ownership_unknown else "provider_payload_package_owned",
