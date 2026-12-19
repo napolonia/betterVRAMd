@@ -244,7 +244,7 @@ def test_provider_backed_integration_uses_only_provider_libraries_and_read_only_
     provider_grants = [
         item for item in payload["filesystem"] if item["path"] == str(provider_root)
     ]
-    assert provider_grants == [{"path": str(provider_root), "access": "read-only"}]
+    assert provider_grants == [{"path": str(provider_root), "access": "read_only"}]
 
 
 def test_provider_backed_integration_rejects_non_symlink_interpreter(tmp_path):
