@@ -203,10 +203,21 @@ def validate_wheel(data: bytes, filename: str) -> ValidatedWheel:
                 _fail("wheel_expanded_too_large", "wheel exceeds the total expanded-size limit", filename)
 
             lower_parts = [part.lower() for part in path.split("/")]
-            if ".data" in lower_parts:
-                index = lower_parts.index(".data")
-                if len(lower_parts) <= index + 2 or lower_parts[index + 1] not in {"purelib", "platlib"}:
-                    _fail("wheel_data_scheme_unsupported", "only purelib and platlib wheel data are permitted", path)
+            data_segments = [
+                index for index, part in enumerate(lower_parts)
+                if part.endswith(".data")
+            ]
+            if data_segments:
+                expected_data_dir = dist_info.removesuffix(".dist-info") + ".data"
+                index = data_segments[0]
+                if (
+                    len(data_segments) != 1
+                    or index != 0
+                    or path.split("/")[0] != expected_data_dir
+                    or len(lower_parts) <= index + 2
+                    or lower_parts[index + 1] not in {"purelib", "platlib"}
+                ):
+                    _fail("wheel_data_scheme_unsupported", "only the wheel's top-level purelib and platlib data schemes are permitted", path)
             if any(part in {"scripts", "bin", "headers"} for part in lower_parts):
                 _fail("wheel_executable_payload", "wheel script and header payloads are not permitted", path)
             files[path] = _read_member(archive, info, MAX_WHEEL_MEMBER_BYTES)
