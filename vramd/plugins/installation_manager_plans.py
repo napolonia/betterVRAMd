@@ -582,6 +582,7 @@ def build_uninstall_preview_plan(
     component_id: str | None = None,
     active_references: Sequence[Mapping[str, Any]] = (),
     provider_ownership: Sequence[Mapping[str, Any]] = (),
+    data_policy: str = "retain",
 ) -> dict[str, Any]:
     """Preview removal of one package or component without changing manager state.
 
@@ -593,6 +594,8 @@ def build_uninstall_preview_plan(
         raise InstallationPlanError("invalid_package_identity", "Package ID is required.")
     if component_id is not None and (not isinstance(component_id, str) or not component_id):
         raise InstallationPlanError("invalid_component_identity", "Component ID must be null or a non-empty string.")
+    if data_policy not in {"retain", "delete"}:
+        raise InstallationPlanError("invalid_data_policy", "Removal data policy must be 'retain' or 'delete'.")
     if not isinstance(state_snapshot, Mapping):
         raise InstallationPlanError("invalid_state_snapshot", "Manager state snapshot must be an object.")
     required = {"providers", "consumers", "resources", "user_intents"}
@@ -603,6 +606,7 @@ def build_uninstall_preview_plan(
     inputs = {
         "package_id": package_id,
         "component_id": component_id,
+        "data_policy": data_policy,
         "state_snapshot": deepcopy(dict(state_snapshot)),
         "active_references": active,
         "provider_ownership": sorted(
@@ -854,6 +858,7 @@ def build_uninstall_preview_plan(
         "plan_version": 1,
         "operation_type": "remove",
         "target": {"plugin_id": package_id, "component_id": component_id},
+        "data_policy": data_policy,
         "input_snapshot_digest": input_digest,
         "released_consumer_edges": released_edges,
         "unchanged_target_edges": outstanding_edges,
