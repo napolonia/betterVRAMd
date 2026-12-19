@@ -1,6 +1,6 @@
 # Installation Manager Implementation Slice 07: Package and Provider Transaction Orchestration (Temporary)
 
-**Status:** Active, Checkpoints A, B, B.1, and C implemented and user-validated; Checkpoint D journaled execution is in progress (D.2m and D.2n validated; remaining package staging, provider compensation, and operation recovery work is outstanding).
+**Status:** Active, Checkpoints A, B, B.1, and C implemented and user-validated; Checkpoint D journaled execution is in progress (D.2m and D.2n validated; D.2o package-staging compensation implementation pending focused validation; provider compensation and operation recovery remain).
 **Branch:** vmm-sleep-wake
 **Previous slice:** Slice 06, Provider-Specific Integration Launch Wiring (accepted 2026-12-19).
 **Primary objective:** Make a validated `.bvrplugin` install an application-owned transaction that stages package content and all required shared providers, then commits the package/provider graph with recoverable compensation.
@@ -638,6 +638,35 @@ the durable journal.
   provider environments, or complete whole-operation recovery.
 
 **Focused validation result (user-run, passed):** 74 passed in 1.48s. D.2n is validated.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py
+```
+
+
+### Checkpoint D.2o implementation status
+
+Added `compensate_package_install_staging_operation()` to remove a package
+staging directory after restart using only its durable journal identity.
+
+- The operation must remain an uncommitted install in `applying` or
+  `compensating`; committed operations are rejected.
+- The staging step must have a completed identity result and journaled managed
+  root. An unresolved staging intent is deliberately not treated as proof of
+  directory ownership.
+- The journaled staging location must be one relative path component. Recovery
+  verifies the managed root and exact directory identity before deletion.
+- A missing staging directory is an idempotent success, including when the
+  package publication rename already moved that directory to its canonical
+  target. This function never removes the canonical package target.
+- Compensation intent and result are persisted in the existing
+  `compensating` phase. Tests cover reopened-store cleanup, the post-rename
+  no-op, replacement refusal, and unresolved-identity refusal.
+- Stale package-install lock recovery remains explicitly out of scope. A lock
+  left by process death has no persisted ownership proof yet and must not be
+  unlinked based on its filename alone.
+
+**Focused validation pending (user-run).**
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py
