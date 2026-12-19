@@ -161,6 +161,10 @@ def spawn_bubblewrap_integration(
                     process.wait(timeout=2)
                 except Exception:
                     pass
+        if process is not None:
+            for stream in (getattr(process, "stdin", None), getattr(process, "stdout", None)):
+                if stream is not None and not stream.closed:
+                    stream.close()
         diagnostics.close()
         if isinstance(exc, IntegrationProcessError):
             raise
