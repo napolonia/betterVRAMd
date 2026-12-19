@@ -451,14 +451,16 @@ class PythonProviderEnvironmentManager:
         _check_directory(staged.path.parent, allow_missing=False)
         if not _check_directory(staged.path, allow_missing=True):
             return False
-        _reject_unsafe_tree(staged.path)
+        _reject_unsafe_tree(staged.path, trusted_interpreter=self.interpreter)
         shutil.rmtree(staged.path)
         return True
 
     def rollback_published(self, published: PublishedPythonEnvironment) -> bool:
         """Remove a published environment only after its complete marker matches."""
+        if not _check_directory(published.path, allow_missing=True):
+            return False
         self._verify_published_marker(published)
-        _reject_unsafe_tree(published.path)
+        _reject_unsafe_tree(published.path, trusted_interpreter=self.interpreter)
         shutil.rmtree(published.path)
         return True
 
@@ -518,7 +520,7 @@ def _rename_directory_noreplace(source: Path, target: Path) -> None:
         raise PythonProviderEnvironmentError(code, "The staged provider environment could not be atomically published.")
 
 
-def _reject_unsafe_tree(root: Path) -> None:
+def _reject_unsafe_tree(root: Path, *, trusted_interpreter: Path) -> None:
     """Reject symlinks, reparse points, and special files before owned cleanup."""
     for directory, names, files in os.walk(root, topdown=True, followlinks=False):
         base = Path(directory)
@@ -528,7 +530,15 @@ def _reject_unsafe_tree(root: Path) -> None:
                 info = path.lstat()
             except OSError as exc:
                 raise PythonProviderEnvironmentError("unsafe_environment_tree", "The provider environment changed during ownership verification.") from exc
-            if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)):
+            if stat.S_ISLNK(info.st_mode):
+                if path.parent.name == "bin" and path.name in {"python", "python3", "python3.14"}:
+                    try:
+                        if path.resolve(strict=True) == trusted_interpreter:
+                            continue
+                    except OSError:
+                        pass
+                raise PythonProviderEnvironmentError("unsafe_environment_tree", "The provider environment contains an unsafe symlink.")
+            if _is_reparse_point(info) or not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)):
                 raise PythonProviderEnvironmentError("unsafe_environment_tree", "The provider environment contains an unsafe filesystem entry.")
 
 
