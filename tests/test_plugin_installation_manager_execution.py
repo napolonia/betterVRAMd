@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import stat
@@ -84,6 +85,15 @@ def make_plan(source_digest: str) -> dict:
         },
     )
 
+
+
+def abandon_staged_handle_after_simulated_process_exit(staged) -> None:
+    """Drop the live handle without running its graceful staging cleanup."""
+    descriptor = staged._lock_descriptor
+    if descriptor is not None:
+        os.close(descriptor)
+        staged._lock_descriptor = None
+    staged._closed = True
 
 def test_journaled_package_stage_persists_identity_before_returning_handle(tmp_path: Path):
     source = tmp_path / "sample.bvrplugin"
@@ -918,7 +928,7 @@ def test_compensates_staging_directory_from_reopened_journal(tmp_path: Path):
     operation = store.create_operation_from_plan(plan)
     staged = stage_package_install_operation(store, plan, source, managed_root=managed_root)
     staging_path = staged.staging_dir
-    staged.close()
+    abandon_staged_handle_after_simulated_process_exit(staged)
     assert staging_path.is_dir()
 
     reopened = InstallationManagerStateStore(tmp_path / "state.json")
@@ -961,7 +971,7 @@ def test_staging_compensation_refuses_replaced_staging_directory(tmp_path: Path)
     operation = store.create_operation_from_plan(plan)
     staged = stage_package_install_operation(store, plan, source, managed_root=managed_root)
     staging_path = staged.staging_dir
-    staged.close()
+    abandon_staged_handle_after_simulated_process_exit(staged)
     staging_path.rename(managed_root / "displaced-staging")
     staging_path.mkdir()
 
