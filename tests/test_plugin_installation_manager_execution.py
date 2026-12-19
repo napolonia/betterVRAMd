@@ -25,6 +25,7 @@ from vramd.plugins.installation_manager_execution import (
     compensate_package_install_publication_operation,
     compensate_package_install_staging_operation,
     compensate_python_provider_staging_operation,
+    compensate_python_provider_publication_operation,
 )
 from vramd.plugins.installation_manager_plans import build_package_install_preview_plan
 from vramd.plugins.installation_manager_state import InstallationManagerStateStore
@@ -661,6 +662,112 @@ def test_python_provider_staging_compensation_refuses_replaced_directory(tmp_pat
     assert error.value.code == "provider_staging_identity_mismatch"
     assert sentinel.read_text(encoding="utf-8") == "keep"
     assert displaced.is_dir()
+
+
+
+def _publish_test_python_provider(store, operation, staged_package, manager, staged_provider):
+    def publish(staged, *, provider_version):
+        target = manager.environment_path_for(staged.location_id)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        staged.path.rename(target)
+        return PublishedPythonEnvironment(
+            provider_installation_id=staged.provider_installation_id,
+            operation_id=staged.operation_id,
+            location_id=staged.location_id,
+            provider_version=provider_version,
+            path=target,
+            lock_digest="a" * 64,
+        )
+    manager.publish = publish
+    published = publish_python_provider_installation_operation(
+        store,
+        make_python_provider_plan_from_operation(operation),
+        staged_provider,
+        manager,
+    )
+    return published
+
+
+def make_python_provider_plan_from_operation(operation):
+    return {**operation["plan_snapshot"], "plan_digest": operation["plan_digest"]}
+
+
+def test_compensates_published_python_provider_from_reopened_journal(tmp_path: Path, monkeypatch):
+    store, operation, staged_package, manager, staged_provider = _stage_test_python_provider(tmp_path, monkeypatch)
+    published = _publish_test_python_provider(store, operation, staged_package, manager, staged_provider)
+    target = published.environment.path
+    identity = published.directory_identity
+    assert target.is_dir()
+    staged_package.rollback()
+
+    reopened = InstallationManagerStateStore(tmp_path / "state.json")
+    recovered_manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+    monkeypatch.setattr(recovered_manager, "_verify_published_marker", lambda environment: None)
+    assert compensate_python_provider_publication_operation(
+        reopened, operation["operation_id"], "prv_test_runtime", recovered_manager
+    ) is True
+    assert not target.exists()
+
+    saved = reopened.read_state()
+    journal = next(item for item in saved["operations"] if item["operation_id"] == operation["operation_id"])
+    steps = {item["step_id"]: item for item in journal["steps"]}
+    compensation = steps["python_provider_prv_test_runtime_publication_compensation"]
+    assert compensation["status"] == "compensated"
+    assert compensation["result"]["directory_identity"] == list(identity)
+    assert journal["phase"] == "compensating"
+
+
+def test_published_python_provider_compensation_is_idempotent_after_removal(tmp_path: Path, monkeypatch):
+    store, operation, staged_package, manager, staged_provider = _stage_test_python_provider(tmp_path, monkeypatch)
+    published = _publish_test_python_provider(store, operation, staged_package, manager, staged_provider)
+    target = published.environment.path
+    staged_package.rollback()
+    shutil.rmtree(target)
+
+    reopened = InstallationManagerStateStore(tmp_path / "state.json")
+    recovered_manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+    assert compensate_python_provider_publication_operation(
+        reopened, operation["operation_id"], "prv_test_runtime", recovered_manager
+    ) is True
+    assert compensate_python_provider_publication_operation(
+        reopened, operation["operation_id"], "prv_test_runtime", recovered_manager
+    ) is True
+    assert not target.exists()
+
+
+def test_published_python_provider_compensation_refuses_replaced_directory(tmp_path: Path, monkeypatch):
+    store, operation, staged_package, manager, staged_provider = _stage_test_python_provider(tmp_path, monkeypatch)
+    published = _publish_test_python_provider(store, operation, staged_package, manager, staged_provider)
+    target = published.environment.path
+    displaced = target.with_name("displaced-provider")
+    staged_package.rollback()
+    target.rename(displaced)
+    target.mkdir()
+    sentinel = target / "keep.txt"
+    sentinel.write_text("keep", encoding="utf-8")
+
+    reopened = InstallationManagerStateStore(tmp_path / "state.json")
+    recovered_manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+    with pytest.raises(InstallationExecutionError) as error:
+        compensate_python_provider_publication_operation(
+            reopened, operation["operation_id"], "prv_test_runtime", recovered_manager
+        )
+    assert error.value.code == "provider_publication_identity_mismatch"
+    assert sentinel.read_text(encoding="utf-8") == "keep"
+    assert displaced.is_dir()
+
+
+def test_published_python_provider_compensation_rejects_committed_operation(tmp_path: Path, monkeypatch):
+    store, operation, staged_package, manager, staged_provider = _stage_test_python_provider(tmp_path, monkeypatch)
+    _publish_test_python_provider(store, operation, staged_package, manager, staged_provider)
+    store.transition_operation(operation["operation_id"], "committed", outcome="test")
+    reopened = InstallationManagerStateStore(tmp_path / "state.json")
+    recovered_manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+    with pytest.raises(InstallationExecutionError) as error:
+        compensate_python_provider_publication_operation(
+            reopened, operation["operation_id"], "prv_test_runtime", recovered_manager
+        )
+    assert error.value.code == "operation_not_compensatable"
 
 
 def test_provider_publication_never_replaces_existing_shared_environment(tmp_path: Path, monkeypatch):
