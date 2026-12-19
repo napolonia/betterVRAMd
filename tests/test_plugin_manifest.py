@@ -47,6 +47,21 @@ def manifest(components):
     }
 
 
+def service(component_id="search-engine", *, dependencies=None, runtime=None):
+    return {
+        "id": component_id,
+        "type": "service",
+        "name": "Search engine",
+        "description": "Package-managed local HTTP search engine",
+        "dependencies": dependencies or [],
+        "runtime": runtime if runtime is not None else {
+            "kind": "python",
+            "entrypoint": "searxng/__main__.py",
+            "wheels": [],
+        },
+    }
+
+
 def errors(payload):
     with pytest.raises(ManifestValidationError) as caught:
         validate_manifest(payload)
@@ -78,6 +93,32 @@ def test_invalid_tool_settings_config_schema_is_rejected():
 def test_valid_integration_only_manifest():
     result = validate_manifest(manifest([integration()]))
     assert result["components"][0]["integration_type"] == "http.api"
+
+
+def test_valid_package_managed_service_component_has_python_runtime():
+    result = validate_manifest(manifest([service()]))
+    component = result["components"][0]
+    assert component["type"] == "service"
+    assert component["runtime"]["entrypoint"] == "searxng/__main__.py"
+    assert component["runtime"]["wheels"] == []
+    assert "integration_type" not in component
+
+
+def test_service_component_must_declare_a_python_runtime():
+    component = service()
+    del component["runtime"]
+    assert "$.components[0].runtime" in errors(manifest([component]))
+
+
+@pytest.mark.parametrize("runtime", [
+    {},
+    {"kind": "shell", "entrypoint": "start.sh", "wheels": []},
+    {"kind": "python", "entrypoint": "../start.py", "wheels": []},
+    {"kind": "python", "entrypoint": "engine.py"},
+])
+def test_service_runtime_uses_the_same_restricted_offline_python_contract(runtime):
+    component = service(runtime=runtime)
+    assert any(path.startswith("$.components[0].runtime") for path in errors(manifest([component])))
 
 
 def test_one_manifest_can_describe_tools_and_integrations():
