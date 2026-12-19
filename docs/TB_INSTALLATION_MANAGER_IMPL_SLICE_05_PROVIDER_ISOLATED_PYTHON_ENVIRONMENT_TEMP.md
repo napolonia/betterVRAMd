@@ -129,10 +129,10 @@ Implementation: `PythonProviderEnvironmentManager.publish` writes a bounded `.bv
 
 ### Checkpoint E — Acceptance
 
-- [ ] Run focused provider-environment, wheel-cache, lockfile, wheel-validation, and package-carried runtime regression tests.
-- [ ] Record exact user-run commands and results.
-- [ ] Reconcile the accepted behavior into permanent Toolbox Architecture and update the next-task backlog.
-- [ ] Keep provider-specific Integration launch wiring and Installation Manager transaction orchestration as separate follow-up slices.
+- [ ] Run the combined focused provider-environment, publication, wheel-installation, artifact-cache/download, lockfile, wheel-validation, package-inspection, and package-carried runtime regression tests.
+- [x] Reconcile accepted behavior into permanent Toolbox Architecture and Toolbox Implementation; close Slice 05 in the active next-task backlog.
+- [x] Keep provider-specific Integration launch wiring and Installation Manager transaction orchestration as separate follow-up tasks.
+- [ ] Record the exact final user-run command and result before closing this temporary slice.
 
 ## 6. Acceptance boundary
 
@@ -168,7 +168,7 @@ The existing package-carried runtime remains the active Integration runtime unti
   ```
 
 - Checkpoint C user validation result: **75 passed in 0.60s**.
-- Checkpoint D implementation completed on 2026-12-19; awaiting user-run validation.
+- Checkpoint D implementation and user validation completed on 2026-12-19.
 - Checkpoint D focused validation command:
 
   ```bash
@@ -179,3 +179,21 @@ The existing package-carried runtime remains the active Integration runtime unti
   ```
 
 - Checkpoint D user validation result: **23 passed in 0.40s**.
+- Checkpoint E acceptance command:
+
+  ```bash
+  .venv/bin/python -m pytest -q \
+    tests/test_plugin_python_provider_environment.py \
+    tests/test_plugin_python_provider_wheel_installation.py \
+    tests/test_plugin_python_provider_publication.py \
+    tests/test_plugin_python_artifact_cache.py \
+    tests/test_plugin_python_artifact_download.py \
+    tests/test_plugin_python_lockfile.py \
+    tests/test_plugin_wheel_validation.py \
+    tests/test_plugin_package.py \
+    tests/test_plugin_package_builder.py \
+    tests/test_plugin_manifest.py \
+    tests/test_plugin_runtime_materialization.py
+  ```
+
+- Checkpoint E user validation result: pending.
