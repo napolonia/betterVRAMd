@@ -261,7 +261,7 @@ def _validate_provider_metadata(
                 issues.append(ManifestIssue(f"{p}.scopes[{scope_index}]", "duplicate provider scope"))
             else:
                 norm_scopes.append(item_scope)
-        expected_scope = {"integration": "package", "service": "service-instance", "python-runtime": "provider-isolated"}.get(kind if isinstance(kind, str) else None)
+        expected_scope = {"integration": "package", "service": "service-instance", "python-runtime": "provider-isolated", "application-capability": "application"}.get(kind if isinstance(kind, str) else None)
         if expected_scope is not None and expected_scope not in norm_scopes:
             issues.append(ManifestIssue(f"{p}.scopes", f"must include '{expected_scope}' for a {kind} requirement"))
         selection = req.get("selection")
