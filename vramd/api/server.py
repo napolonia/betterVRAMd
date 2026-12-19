@@ -1236,7 +1236,7 @@ class BetterVRAMdAPI:
         plan: dict[str, Any],
         operation_id: str,
         expected_graph_digest: str,
-        quarantine_path: Path,
+        quarantine_path: Path | None,
     ) -> None:
         """Publish the removal graph and journal marker before registry deletion."""
         provider_ids = [
@@ -1269,12 +1269,15 @@ class BetterVRAMdAPI:
             item["edge_id"] for item in plan["released_consumer_edges"]
         ]
         try:
-            quarantine_info = quarantine_path.lstat()
-            quarantine_identity = [
-                quarantine_info.st_dev,
-                quarantine_info.st_ino,
-                stat.S_IFMT(quarantine_info.st_mode),
-            ]
+            quarantine_info = quarantine_path.lstat() if quarantine_path is not None else None
+            quarantine_identity = (
+                [
+                    quarantine_info.st_dev,
+                    quarantine_info.st_ino,
+                    stat.S_IFMT(quarantine_info.st_mode),
+                ]
+                if quarantine_info is not None else None
+            )
         except FileNotFoundError:
             quarantine_identity = None
         commit_step = {
@@ -7853,7 +7856,7 @@ class BetterVRAMdAPI:
                                     owner._prepare_plugin_removal(plugin_id, data_policy=data_policy)
                                 )
 
-                                def commit_dependency_graph(quarantine_path: Path) -> None:
+                                def commit_dependency_graph(quarantine_path: Path | None) -> None:
                                     owner._commit_plugin_removal_graph(
                                         plan=removal_plan,
                                         operation_id=removal_operation_id,
