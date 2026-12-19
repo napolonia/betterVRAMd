@@ -19,7 +19,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from vramd.api.server import BetterVRAMdAPI, _continuation_generation_options
+from vramd.api.server import (
+    BetterVRAMdAPI,
+    _continuation_generation_options,
+    _fresh_retry_conversation_context,
+)
 from vramd.core.config import load_config
 from vramd.inference.base import InferenceCancelledError, InferenceResult, InferenceToolCall
 from vramd.core.scheduler import InferenceRequest, RequestStatus
@@ -1361,6 +1365,39 @@ def test_request_cancellation_route_reports_active_cancellation_request(api_serv
     assert status == 200
     assert payload == {"cancellation_requested": 42}
     assert manager.cancelled == 42
+
+
+def test_regeneration_context_drops_previous_attempt_tool_protocol_state():
+    original_protocol = [
+        {"role": "assistant", "content": None, "tool_calls": [{"id": "old-call"}]},
+        {"role": "tool", "tool_call_id": "old-call", "content": "old-result"},
+    ]
+    original = {
+        "conversation_id": "conversation-1",
+        "current_client_message_id": "user-1",
+        "client_message_ids": ["user-1"],
+        "image_context_attachment_ids": None,
+        "completed_tool_protocol_messages": original_protocol,
+        "pending_native_tool_protocol_calls": {"event-1": {"id": "pending-call"}},
+        "tool_protocol_messages": original_protocol,
+        "base_message_count": 3,
+        "tool_rounds": [{"tool_calls": [{"id": "old-call"}]}],
+        "resumed_tool_outcomes": [{"tool_call_id": "old-call"}],
+    }
+
+    first_retry = _fresh_retry_conversation_context(original)
+    assert first_retry == {
+        "conversation_id": "conversation-1",
+        "current_client_message_id": "user-1",
+        "client_message_ids": ["user-1"],
+        "image_context_attachment_ids": None,
+    }
+    assert original["completed_tool_protocol_messages"] == original_protocol
+
+    # Repeated regenerations each receive the same clean conversation scope.
+    second_retry = _fresh_retry_conversation_context(first_retry)
+    assert second_retry == first_retry
+    assert second_retry is not first_retry
 
 
 def test_tool_call_request_is_not_persisted_as_an_incomplete_assistant_answer(api_server, tmp_path):
