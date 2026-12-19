@@ -161,6 +161,7 @@ from .installation_manager_resolver import (
 from .installation_manager_plans import (
     InstallationPlanError,
     build_install_preview_plan,
+    build_package_install_preview_plan,
     build_uninstall_preview_plan,
     canonical_json_digest,
     operation_id_for_plan,
