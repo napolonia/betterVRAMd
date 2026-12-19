@@ -297,3 +297,33 @@ orchestration increment.
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_python_provider_environment.py tests/test_plugin_python_provider_wheel_installation.py tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation.py
 ```
+
+### Checkpoint D.2e implementation status
+
+Added a narrow package-relative Python provider lockfile reader on top of the
+existing staged package handle.
+
+- The reader accepts only the safe relative JSON path contract already enforced
+  by manifest validation. Absolute paths, traversal, backslashes, and non-JSON
+  references are rejected.
+- It inspects each directory component and requires the final lockfile to be a
+  regular non-symlink file. The file is opened with no-follow semantics and
+  checked again through the opened descriptor.
+- It enforces the existing Python lockfile byte limit and delegates content
+  validation/normalization to `validate_python_lockfile()`. It does not duplicate
+  the lockfile schema or perform network/cache/provider side effects.
+- The API accepts the open `StagedPackageInstallation` handle, so callers cannot
+  accidentally resolve package-relative lockfile references against an unrelated
+  path without first obtaining the verified staging directory.
+
+This increment only resolves and validates package-carried provider lockfiles.
+The next increment will connect validated lockfiles to the existing artifact
+cache, provider environment manager, and exact wheel-set installer, with journaled
+provider staging identity. Provider publication and graph commit remain later
+steps.
+
+**Focused validation command (pending user run):**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_python_provider_environment.py tests/test_plugin_python_provider_wheel_installation.py tests/test_plugin_installation.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_plans.py
+```
