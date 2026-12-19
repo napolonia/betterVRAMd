@@ -19,6 +19,7 @@ from vramd.plugins.installation_manager_execution import (
     publish_package_install_operation,
     commit_package_install_graph_operation,
     publish_package_install_registry_operation,
+    recover_package_install_registry_operation,
 )
 from vramd.plugins.installation_manager_plans import build_package_install_preview_plan
 from vramd.plugins.installation_manager_state import InstallationManagerStateStore
@@ -903,3 +904,47 @@ def test_registry_publication_rejects_uncommitted_operation(tmp_path: Path):
     assert error.value.code == "operation_not_committed"
     assert registry.list_entries() == []
     staged.rollback()
+
+
+def test_recovers_registry_publication_from_committed_journal_without_package_handle(tmp_path: Path):
+    store, plan, published = _committed_package_for_registry(tmp_path)
+    operation_id = store.read_state()["operations"][0]["operation_id"]
+    registry = PluginRegistry(tmp_path / "registry.json")
+
+    # Simulate a fresh process: reopen the durable state and do not pass the
+    # in-memory PublishedPackageInstallation handle to recovery.
+    reopened_store = InstallationManagerStateStore(tmp_path / "state.json")
+    entry = recover_package_install_registry_operation(
+        reopened_store,
+        operation_id,
+        registry,
+        managed_root=tmp_path / "managed",
+    )
+
+    assert entry.plugin_id == "sample.plugin"
+    assert entry.plugin_version == "1.0.0"
+    operation = reopened_store.read_state()["operations"][0]
+    assert operation["phase"] == "committed"
+    step = next(item for item in operation["steps"] if item["step_id"] == "plugin_registry_publication")
+    assert step["status"] == "completed"
+
+
+def test_recovery_rejects_replaced_package_directory_without_registry_write(tmp_path: Path):
+    store, plan, published = _committed_package_for_registry(tmp_path)
+    operation_id = store.read_state()["operations"][0]["operation_id"]
+    target = tmp_path / "managed" / "sample.plugin"
+    target.rename(tmp_path / "managed" / "displaced.plugin")
+    target.mkdir()
+    registry = PluginRegistry(tmp_path / "registry.json")
+
+    with pytest.raises(InstallationExecutionError) as error:
+        recover_package_install_registry_operation(
+            store,
+            operation_id,
+            registry,
+            managed_root=tmp_path / "managed",
+        )
+
+    assert error.value.code == "published_package_identity_mismatch"
+    assert registry.list_entries() == []
+    assert store.read_state()["operations"][0]["commit_marker"] is True
