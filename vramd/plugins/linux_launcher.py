@@ -156,6 +156,21 @@ def _spawn_with_parent_guard(
     return value, guard
 
 
+
+def spawn_with_parent_guard(
+    popen_factory: Callable[..., Any],
+    command: Sequence[str],
+    **popen_kwargs: Any,
+) -> tuple[Any, threading.Thread]:
+    """Spawn a child while retaining its Bubblewrap parent-guard thread.
+
+    This lower-level process-ownership primitive is shared by plugin and
+    application-owned Integration launch paths. It has no plugin protocol or
+    credential-channel behavior.
+    """
+    return _spawn_with_parent_guard(popen_factory, command, **popen_kwargs)
+
+
 def spawn_bubblewrap_plugin(
     plugin_id: str,
     command_factory: Callable[[int, int], Sequence[str]],
@@ -356,4 +371,5 @@ __all__ = [
     "LinuxPluginLaunchError",
     "LinuxPluginProcess",
     "spawn_bubblewrap_plugin",
+    "spawn_with_parent_guard",
 ]
