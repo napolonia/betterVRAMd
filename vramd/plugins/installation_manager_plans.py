@@ -339,8 +339,309 @@ def build_install_preview_plan(
     return result
 
 
+def _active_reference_records(values: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    for value in values:
+        expected = {"reference_id", "provider_installation_id", "resource_id"}
+        if not isinstance(value, Mapping) or set(value) != expected:
+            raise InstallationPlanError(
+                "invalid_active_reference",
+                "Active references require reference_id, provider_installation_id, and resource_id.",
+            )
+        reference_id = value["reference_id"]
+        provider_id = value["provider_installation_id"]
+        resource_id = value["resource_id"]
+        if not isinstance(reference_id, str) or not reference_id or len(reference_id) > 160:
+            raise InstallationPlanError("invalid_active_reference", "Active reference identity is invalid.")
+        if provider_id is None and resource_id is None:
+            raise InstallationPlanError("invalid_active_reference", "An active reference must identify a provider or resource.")
+        if provider_id is not None and (not isinstance(provider_id, str) or not provider_id):
+            raise InstallationPlanError("invalid_active_reference", "Active provider installation identity is invalid.")
+        if resource_id is not None and (not isinstance(resource_id, str) or not resource_id):
+            raise InstallationPlanError("invalid_active_reference", "Active resource identity is invalid.")
+        records.append(dict(value))
+    records.sort(key=lambda item: (item["reference_id"], item["provider_installation_id"] or "", item["resource_id"] or ""))
+    return records
+
+
+def _provider_ownership_records(values: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
+    records: dict[str, dict[str, Any]] = {}
+    for value in values:
+        expected = {
+            "provider_installation_id", "supplier_plugin_id",
+            "supplier_component_id", "ownership",
+        }
+        if not isinstance(value, Mapping) or set(value) != expected:
+            raise InstallationPlanError(
+                "invalid_provider_ownership",
+                "Provider ownership records require installation, supplier, and ownership fields.",
+            )
+        installation_id = value["provider_installation_id"]
+        plugin_id = value["supplier_plugin_id"]
+        component_id = value["supplier_component_id"]
+        ownership = value["ownership"]
+        if not isinstance(installation_id, str) or not installation_id:
+            raise InstallationPlanError("invalid_provider_ownership", "Provider installation identity is invalid.")
+        if not isinstance(plugin_id, str) or not plugin_id or not isinstance(component_id, str) or not component_id:
+            raise InstallationPlanError("invalid_provider_ownership", "Provider supplier identity is invalid.")
+        if ownership not in {"manager-owned", "package-owned", "unknown"}:
+            raise InstallationPlanError("invalid_provider_ownership", "Provider ownership must be manager-owned, package-owned, or unknown.")
+        if installation_id in records:
+            raise InstallationPlanError("duplicate_provider_ownership", "Provider ownership contains duplicate installation identities.")
+        records[installation_id] = dict(value)
+    return records
+
+
+def build_uninstall_preview_plan(
+    *,
+    package_id: str,
+    state_snapshot: Mapping[str, Any],
+    component_id: str | None = None,
+    active_references: Sequence[Mapping[str, Any]] = (),
+    provider_ownership: Sequence[Mapping[str, Any]] = (),
+) -> dict[str, Any]:
+    """Preview removal of one package or component without changing manager state.
+
+    Ownership and active-use facts are explicit caller snapshots. Missing
+    supplier ownership is treated as unknown, never inferred from provider IDs
+    or location tokens.
+    """
+    if not isinstance(package_id, str) or not package_id:
+        raise InstallationPlanError("invalid_package_identity", "Package ID is required.")
+    if component_id is not None and (not isinstance(component_id, str) or not component_id):
+        raise InstallationPlanError("invalid_component_identity", "Component ID must be null or a non-empty string.")
+    if not isinstance(state_snapshot, Mapping):
+        raise InstallationPlanError("invalid_state_snapshot", "Manager state snapshot must be an object.")
+    required = {"providers", "consumers", "resources", "user_intents"}
+    if not required.issubset(state_snapshot) or any(not isinstance(state_snapshot[key], list) for key in required):
+        raise InstallationPlanError("invalid_state_snapshot", "Manager state snapshot is missing required arrays.")
+    active = _active_reference_records(active_references)
+    ownership = _provider_ownership_records(provider_ownership)
+    inputs = {
+        "package_id": package_id,
+        "component_id": component_id,
+        "state_snapshot": deepcopy(dict(state_snapshot)),
+        "active_references": active,
+        "provider_ownership": list(ownership.values()),
+    }
+    _reject_secrets(inputs)
+    input_digest = canonical_json_digest(inputs)
+
+    providers = {item["installation_id"]: item for item in state_snapshot["providers"]}
+    resources = {item["resource_id"]: item for item in state_snapshot["resources"]}
+    intents = {item["resource_id"]: item for item in state_snapshot["user_intents"]}
+    edges = list(state_snapshot["consumers"])
+
+    def targets_package(edge: Mapping[str, Any]) -> bool:
+        identity = edge.get("consumer", {})
+        return (
+            identity.get("plugin_id") == package_id
+            and (component_id is None or identity.get("component_id") == component_id)
+        )
+
+    released = [
+        edge for edge in edges
+        if targets_package(edge) and edge.get("state") == "committed"
+    ]
+    released_ids = {edge["edge_id"] for edge in released}
+    remaining_edges = [edge for edge in edges if edge["edge_id"] not in released_ids]
+    affected_provider_ids = sorted({edge["provider_installation_id"] for edge in released})
+    released_edges = [
+        {
+            "edge_id": edge["edge_id"],
+            "consumer": deepcopy(edge["consumer"]),
+            "requirement_id": edge["requirement_id"],
+            "provider_installation_id": edge["provider_installation_id"],
+            "resource_id": edge["resource_id"],
+            "action": "release",
+        }
+        for edge in sorted(released, key=lambda item: item["edge_id"])
+    ]
+    outstanding_edges = [
+        {
+            "edge_id": edge["edge_id"],
+            "state": edge["state"],
+            "consumer": deepcopy(edge["consumer"]),
+            "action": "unchanged",
+        }
+        for edge in sorted(edges, key=lambda item: item["edge_id"])
+        if targets_package(edge) and edge["state"] != "committed"
+    ]
+
+    active_provider_ids = {item["provider_installation_id"] for item in active if item["provider_installation_id"]}
+    active_resource_ids = {item["resource_id"] for item in active if item["resource_id"]}
+    provider_plans: list[dict[str, Any]] = []
+    resource_plans: list[dict[str, Any]] = []
+    blocking_issues: list[dict[str, Any]] = []
+    warnings: list[dict[str, Any]] = []
+
+    for provider_id in affected_provider_ids:
+        provider = providers.get(provider_id)
+        if provider is None:
+            blocking_issues.append({
+                "code": "provider_missing",
+                "provider_installation_id": provider_id,
+                "message": "A released consumer edge references a missing provider installation.",
+            })
+            continue
+        remaining = [
+            edge for edge in remaining_edges
+            if edge["provider_installation_id"] == provider_id
+        ]
+        ownership_record = ownership.get(provider_id)
+        supplier_is_target = bool(
+            ownership_record and ownership_record["supplier_plugin_id"] == package_id
+            and (component_id is None or ownership_record["supplier_component_id"] == component_id)
+        )
+        ownership_status = ownership_record["ownership"] if ownership_record else "unknown"
+        active_use = provider_id in active_provider_ids
+        if remaining:
+            action = "retain_shared"
+            if supplier_is_target and ownership_status != "manager-owned":
+                blocking_issues.append({
+                    "code": "supplier_ownership_unproven" if ownership_status == "unknown" else "provider_payload_package_owned",
+                    "provider_installation_id": provider_id,
+                    "remaining_consumer_edge_ids": sorted(edge["edge_id"] for edge in remaining),
+                    "message": (
+                        "Other consumers still require this provider, but its implementation ownership cannot be proven independent of the package being removed."
+                        if ownership_status == "unknown"
+                        else "Other consumers still require a provider implementation owned by the package being removed."
+                    ),
+                })
+                action = "blocked_supplier_ownership"
+        elif active_use:
+            action = "defer_active_use"
+        else:
+            action = "cleanup_eligible"
+
+        provider_resource_ids = sorted(
+            resource_id for resource_id, resource in resources.items()
+            if resource["provider_installation_id"] == provider_id
+        )
+        provider_plans.append({
+            "provider_installation_id": provider_id,
+            "provider_id": provider["provider_id"],
+            "provider_version": provider["provider_version"],
+            "remaining_consumer_edge_ids": sorted(edge["edge_id"] for edge in remaining),
+            "shared": bool(remaining),
+            "supplier_plugin_id": ownership_record["supplier_plugin_id"] if ownership_record else None,
+            "supplier_component_id": ownership_record["supplier_component_id"] if ownership_record else None,
+            "supplier_ownership": ownership_status,
+            "active_use": active_use,
+            "resource_ids": provider_resource_ids,
+            "action": action,
+        })
+
+    # Include resources directly bound to released edges, even if they do not
+    # carry a provider_installation_id in a future state representation.
+    affected_resource_ids = {
+        resource_id for resource_id, resource in resources.items()
+        if resource["provider_installation_id"] in affected_provider_ids
+    }
+    affected_resource_ids.update(edge["resource_id"] for edge in released if edge["resource_id"])
+    for resource_id in sorted(affected_resource_ids):
+        resource = resources.get(resource_id)
+        if resource is None:
+            blocking_issues.append({
+                "code": "resource_missing",
+                "resource_id": resource_id,
+                "message": "A released consumer edge references a missing managed resource.",
+            })
+            continue
+        remaining = [
+            edge for edge in remaining_edges
+            if edge.get("resource_id") == resource_id
+            or edge["provider_installation_id"] == resource["provider_installation_id"]
+        ]
+        active_use = resource_id in active_resource_ids or (
+            resource["provider_installation_id"] is not None
+            and resource["provider_installation_id"] in active_provider_ids
+        )
+        intent = intents.get(resource_id)
+        retention = resource["retention_policy"]
+        reason = None
+        if remaining:
+            action, reason = "retain_shared", "remaining_consumer_reference"
+        elif active_use:
+            action, reason = "defer_cleanup", "active_use"
+        elif resource["cleanup_state"] == "blocked":
+            action, reason = "cleanup_blocked", "existing_cleanup_block"
+        elif resource["cleanup_state"] == "pending":
+            action, reason = "cleanup_deferred", "cleanup_already_pending"
+        elif retention == "retain":
+            action, reason = "retain", "retention_policy"
+        elif retention == "user_choice" and intent is None:
+            action, reason = "cleanup_blocked", "retention_choice_missing"
+            blocking_issues.append({
+                "code": "retention_choice_missing",
+                "resource_id": resource_id,
+                "message": "The resource requires an explicit user retention choice; no intent record exists.",
+            })
+        elif retention == "user_choice" and intent["retain_data"]:
+            action, reason = "retain", "user_retained"
+        else:
+            action, reason = "cleanup_eligible", "unreferenced_and_not_retained"
+
+        resource_plans.append({
+            "resource_id": resource_id,
+            "kind": resource["kind"],
+            "provider_installation_id": resource["provider_installation_id"],
+            "location_id": resource["location_id"],
+            "data_location_id": resource["data_location_id"],
+            "config_location_id": resource["config_location_id"],
+            "retention_policy": retention,
+            "user_retain_data": intent["retain_data"] if intent else None,
+            "remaining_consumer_edge_ids": sorted(edge["edge_id"] for edge in remaining),
+            "active_use": active_use,
+            "action": action,
+            "reason": reason,
+        })
+
+    # A provider record cannot be removed while a retained manager resource
+    # still points to it; keep the ownership record until a later cleanup plan.
+    resource_actions = {item["resource_id"]: item["action"] for item in resource_plans}
+    for item in provider_plans:
+        if item["action"] == "cleanup_eligible" and any(
+            resource_actions.get(resource_id) in {"retain", "retain_shared", "defer_cleanup", "cleanup_deferred", "cleanup_blocked"}
+            for resource_id in item["resource_ids"]
+        ):
+            item["action"] = "retain_for_resource"
+
+    package_content = {
+        "package_payload": "remove_with_package",
+        "package_configuration": "delegate_to_existing_configuration_store_lifecycle",
+        "manager_owned_provider_resources": "apply_individual_resource_decisions",
+    }
+    released_edges.sort(key=lambda item: item["edge_id"])
+    provider_plans.sort(key=lambda item: item["provider_installation_id"])
+    resource_plans.sort(key=lambda item: item["resource_id"])
+    blocking_issues.sort(key=lambda item: (item.get("provider_installation_id", ""), item.get("resource_id", ""), item["code"]))
+    warnings.sort(key=lambda item: item["code"])
+
+    body = {
+        "plan_version": 1,
+        "operation_type": "remove",
+        "target": {"plugin_id": package_id, "component_id": component_id},
+        "input_snapshot_digest": input_digest,
+        "released_consumer_edges": released_edges,
+        "unchanged_target_edges": outstanding_edges,
+        "provider_decisions": provider_plans,
+        "resource_decisions": resource_plans,
+        "package_owned_content": package_content,
+        "blocking_issues": blocking_issues,
+        "warnings": warnings,
+        "executable": not blocking_issues,
+    }
+    plan_digest = canonical_json_digest(body)
+    result = {**body, "plan_digest": plan_digest}
+    _json_bytes(result)
+    return result
+
+
+
 __all__ = [
     "InstallationPlanError",
     "build_install_preview_plan",
+    "build_uninstall_preview_plan",
     "canonical_json_digest",
 ]
