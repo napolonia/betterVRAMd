@@ -334,7 +334,7 @@ def build_integration_sandbox_bootstrap_argv(
             raise SandboxBootstrapError("Provider Python interpreter must be inside its provider environment.")
         if not any(executable_target.is_relative_to(root) for root in runtime):
             raise SandboxBootstrapError("Provider Python base interpreter must be inside an approved runtime root.")
-        dependency_root = Path(launch_spec.dependency_root)
+        dependency_root = ""
         provider_libraries = libraries
     if package_root == app_package or package_root.is_relative_to(app_package) or app_package.is_relative_to(package_root):
         raise SandboxBootstrapError(
