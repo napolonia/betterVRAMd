@@ -214,6 +214,15 @@ def test_dependant_of_cycle_is_blocked_by_cycle_dependency():
     assert result.get(third).blockers == (first,)
 
 
+def test_disabled_service_cannot_be_marked_runtime_ready():
+    ref = ComponentRef("sample.plugin", "engine")
+    with pytest.raises(ComponentCatalogError, match="Disabled Service"):
+        resolve_components(
+            discovery(plugin("sample.plugin", [service("engine")])),
+            ready_services=[ref],
+        )
+
+
 def test_only_known_service_components_can_be_marked_runtime_ready():
     ref = ComponentRef("sample.plugin", "tool")
     with pytest.raises(ComponentCatalogError, match="Only Service"):
