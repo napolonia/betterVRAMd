@@ -141,6 +141,7 @@ from .registry import (
     default_plugin_registry_path,
 )
 from .package import PackageFile, PackageInspectionError, PackageInspectionResult, inspect_package
+from .package_builder import PackageBuildError, PackageBuildResult, build_package
 from .uninstallation import PluginUninstallError, PluginUninstallResult, uninstall_plugin
 from .updates import PluginUpdateError, PluginUpdateResult, update_plugin_package
 from .transaction import (
@@ -275,6 +276,9 @@ __all__ = [
     "MANIFEST_VERSION",
     "ManifestIssue",
     "ManifestValidationError",
+    "PackageBuildError",
+    "PackageBuildResult",
+    "build_package",
     "PackageFile",
     "PackageInstallationError",
     "PackageInstallationResult",
