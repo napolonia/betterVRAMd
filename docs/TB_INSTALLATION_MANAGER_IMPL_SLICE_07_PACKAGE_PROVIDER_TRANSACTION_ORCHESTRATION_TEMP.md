@@ -920,9 +920,46 @@ The live route remains unchanged. The next required piece is an explicit
 reconciliation/bootstrap policy for pre-existing registry installations and
 their provider graph, followed by API wiring and startup recovery.
 
-**Focused validation pending (user-run).**
+**Focused validation result (user-run, passed):** 126 passed in 3.07s. D.2v is validated.
+
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_plans.py tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py
+```
+
+### Checkpoint D.2w — legacy provider-graph bootstrap audit
+
+Added `audit_registered_provider_graph()` to the API planning adapters.
+
+This is a read-only readiness audit, not an automatic migration:
+
+- Inspects only registered manifests already classified as `installed`.
+- Compares each declared provider with manager records by provider identity,
+  version, kind, scope, installed lifecycle state, and eligible verification
+  status.
+- Checks each non-application-capability requirement for exactly one matching
+  committed consumer edge.
+- Reports missing or ambiguous provider records and consumer bindings.
+- Ignores broken installations and application capabilities, because the
+  latter do not have a persisted consumer-edge representation in this slice.
+- Returns `ready` only when all represented declarations and requirements
+  have exactly one corresponding manager record.
+- Never writes state or invents installation IDs, ownership, verification,
+  resources, or historical dependency bindings.
+
+The audit deliberately does not attempt to adopt legacy packages. Their
+manifest metadata cannot establish the durable installation and relationship
+facts needed by the manager graph. Those cases are surfaced as
+`migration_required` and must be reconciled through a separately designed
+migration path before the new install route can safely rely on the graph.
+
+Regression coverage checks an empty legacy graph, an exact verified provider
+and committed edge, and exclusion of broken packages and external
+application-capability requirements.
+
+**Focused validation pending (user-run).**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_plans.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_execution.py
 ```
 
