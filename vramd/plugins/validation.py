@@ -33,6 +33,8 @@ _LOCKFILE_PATH = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Z
 _RANGE_CLAUSE = re.compile(r"^(>=|<=|>|<|=)(.+)$")
 _PROVIDER_KINDS = frozenset({"integration", "service", "python-runtime"})
 _PROVIDER_SCOPES = frozenset({"package", "service-instance", "provider-isolated"})
+_REQUIREMENT_KINDS = _PROVIDER_KINDS | {"application-capability"}
+_REQUIREMENT_SCOPES = _PROVIDER_SCOPES | {"application"}
 _SELECTION_POLICIES = frozenset({"reuse-compatible", "dedicated", "user-selected"})
 
 
@@ -143,8 +145,8 @@ def _validate_provider_metadata(
         if ver is not None and not _VERSION.fullmatch(ver):
             issues.append(ManifestIssue(f"{p}.version", "must be a semantic version such as 1.2.3"))
         kind = provider.get("kind")
-        if not _is_choice(kind, _PROVIDER_KINDS):
-            issues.append(ManifestIssue(f"{p}.kind", "must be 'integration', 'service', or 'python-runtime'"))
+        if not _is_choice(kind, _REQUIREMENT_KINDS):
+            issues.append(ManifestIssue(f"{p}.kind", "must be 'integration', 'service', 'python-runtime', or 'application-capability'"))
         coexist = provider.get("coexistence")
         if not _is_choice(coexist, {"singleton", "side-by-side"}):
             issues.append(ManifestIssue(f"{p}.coexistence", "must be 'singleton' or 'side-by-side'"))
@@ -196,7 +198,7 @@ def _validate_provider_metadata(
                 if isinstance(strategy, str):
                     norm_provisioning = {"strategy": strategy}
 
-        expected_scope = {"integration": "package", "service": "service-instance", "python-runtime": "provider-isolated"}.get(kind if isinstance(kind, str) else None)
+        expected_scope = {"integration": "package", "service": "service-instance", "python-runtime": "provider-isolated", "application-capability": "application"}.get(kind if isinstance(kind, str) else None)
         if expected_scope is not None and scope != expected_scope:
             issues.append(ManifestIssue(f"{p}.scope", f"must be '{expected_scope}' for a {kind} provider"))
         if _is_choice(kind, {"integration", "service"}) and component_type != kind:
@@ -246,14 +248,14 @@ def _validate_provider_metadata(
             issues.append(ManifestIssue(f"{p}.version", "must be one to four space-separated SemVer comparator clauses using =, >, >=, <, or <="))
         kind = req.get("kind")
         if not _is_choice(kind, _PROVIDER_KINDS):
-            issues.append(ManifestIssue(f"{p}.kind", "must be 'integration', 'service', or 'python-runtime'"))
+            issues.append(ManifestIssue(f"{p}.kind", "must be 'integration', 'service', 'python-runtime', or 'application-capability'"))
         scopes = req.get("scopes")
         norm_scopes: list[str] = []
         if not isinstance(scopes, list) or not scopes or len(scopes) > len(_PROVIDER_SCOPES):
             issues.append(ManifestIssue(f"{p}.scopes", "must be a non-empty array of supported provider scopes"))
             scopes = []
         for scope_index, item_scope in enumerate(scopes):
-            if not _is_choice(item_scope, _PROVIDER_SCOPES):
+            if not _is_choice(item_scope, _REQUIREMENT_SCOPES):
                 issues.append(ManifestIssue(f"{p}.scopes[{scope_index}]", "unsupported provider scope"))
             elif item_scope in norm_scopes:
                 issues.append(ManifestIssue(f"{p}.scopes[{scope_index}]", "duplicate provider scope"))
@@ -271,8 +273,9 @@ def _validate_provider_metadata(
         if (
             rid is not None and _IDENTIFIER.fullmatch(rid)
             and pid is not None and _PROVIDER_ID.fullmatch(pid)
-            and _valid_version_range(version_range) and _is_choice(kind, _PROVIDER_KINDS)
+            and _valid_version_range(version_range) and _is_choice(kind, _REQUIREMENT_KINDS)
             and norm_scopes and _is_choice(selection, _SELECTION_POLICIES) and type(optional) is bool
+            and (kind != "application-capability" or selection == "reuse-compatible")
         ):
             requires.append({"id": rid, "provider": pid, "version": version_range, "kind": kind, "scopes": norm_scopes, "selection": selection, "optional": optional})
     return provides, requires
