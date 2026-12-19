@@ -509,3 +509,28 @@ def test_provider_metadata_matches_manifest_strategy_contract(tmp_path: Path, ch
             "operations": [],
         })
     assert error.value.code == code
+
+
+def test_failed_graph_commit_leaves_journal_and_provider_graph_uncommitted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    path = tmp_path / "state.json"
+    store = InstallationManagerStateStore(path)
+    store.create_operation(operation())
+    store.transition_operation("op_001", "applying")
+    before = path.read_bytes()
+
+    def fail_replace(*_args, **_kwargs):
+        raise OSError("simulated commit replacement failure")
+
+    monkeypatch.setattr("vramd.plugins.installation_manager_state.os.replace", fail_replace)
+    with pytest.raises(InstallationManagerStateError) as error:
+        store.commit_operation("op_001", providers=[provider()])
+    assert error.value.code == "state_write_failed"
+    assert path.read_bytes() == before
+
+    monkeypatch.undo()
+    state = store.read_state()
+    assert state["providers"] == []
+    assert state["operations"][0]["phase"] == "applying"
+    assert state["operations"][0]["commit_marker"] is False
