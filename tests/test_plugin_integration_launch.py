@@ -109,14 +109,15 @@ def test_integration_bubblewrap_command_uses_shared_sandbox_base(tmp_path):
     separator = command.index("--")
     bootstrap = command[separator + 1:]
     assert bootstrap[:5] == (spec.executable, "-I", "-S", "-B", "-c")
-    assert "apply_landlock_policy(policy)" in bootstrap[4]
-    assert "apply_seccomp_policy(" in bootstrap[4]
-    assert "runpy.run_path(argv[0], run_name=\"__main__\")" in bootstrap[4]
+    assert "apply_landlock_policy(policy)" in bootstrap[5]
+    assert "apply_seccomp_policy(" in bootstrap[5]
+    assert "runpy.run_path(argv[0], run_name=\"__main__\")" in bootstrap[5]
+    assert "sys.path[:] = [dependency_root, *base_sys_path]" in bootstrap[5]
     assert "announce_unix_credential_channel" not in bootstrap[5]
     assert str(spec.argv[0]) in bootstrap[8]
-    assert bootstrap[-3] == spec.cwd
-    assert bootstrap[-2] == spec.package_root
-    assert bootstrap[-1] == spec.dependency_root
+    assert bootstrap[9] == spec.cwd
+    assert bootstrap[10] == spec.package_root
+    assert bootstrap[11] == spec.dependency_root
 
 
 def test_integration_network_denial_is_enforced_by_existing_namespace_policy(tmp_path):
