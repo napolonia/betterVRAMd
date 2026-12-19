@@ -157,7 +157,8 @@ The existing install/transaction regression suite remains green with the new sta
 - [ ] Stage package payload and all required provider resources; use the existing provider environment manager/cache for Python providers.
 - [ ] Publish operation-owned provider environments and package payload only at the documented stage in the transaction.
 - [ ] Atomically commit manager provider/resource/consumer graph records with the operation commit marker.
-- [ ] Coordinate PluginRegistry publication as a separate idempotent step and define recovery for every ordering window.
+- [x] Implement separate, journaled, idempotent PluginRegistry publication after the manager graph commit. (D.2j)
+- [ ] Implement restart recovery for every registry-publication ordering window.
 - [ ] On pre-commit failure, compensate only resources proven to be created by this operation; preserve prior installed package/provider state.
 - [ ] After graph commit, record activation/cleanup as pending rather than undoing committed graph state.
 - [ ] Add failure-injection tests at every persisted step boundary.
@@ -485,8 +486,34 @@ Focused tests cover a package install with no providers, stale graph rejection w
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_plans.py tests/test_plugin_python_provider_environment.py tests/test_plugin_python_provider_wheel_installation.py tests/test_plugin_installation.py
 ```
 
-**Focused validation command:**
 
-```bash
-.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_plans.py tests/test_plugin_python_provider_environment.py tests/test_plugin_python_provider_wheel_installation.py tests/test_plugin_installation.py
-```
+
+### Checkpoint D.2j implementation status
+
+Added `publish_package_install_registry_operation()` as the first post-commit
+follow-up step.
+
+- It requires the exact immutable install plan, the durable manager graph commit
+  marker, the completed package-publication journal step, and the live package
+  directory identity to agree before touching PluginRegistry.
+- It records a post-commit journal intent before registering the package. The
+  state store now permits journal step intent/results while an operation is in
+  a committed follow-up phase, without weakening the pre-commit phase checks.
+- It treats an already-present matching registry entry as the idempotent
+  completion case. A conflicting version is rejected rather than overwritten.
+- If registry publication fails, the operation transitions to
+  `activation_pending` with a durable pending-work reference. The committed
+  graph and published package/provider resources are retained; this step never
+  compensates or rolls back the graph.
+- If the registry write succeeds but recording its journal result is interrupted,
+  a retry inspects the registry and completes the existing journal intent instead
+  of registering a second entry.
+- Component activation and restart recovery remain later work. A successful
+  registry publication does not mark the overall operation complete.
+
+Focused tests cover publication after commit, retry after the registry write but
+before the journal result, failure preserving the committed graph and recording
+pending work, and rejection before graph commit.
+
+**Focused validation pending user-run.** D.2j is implemented but not yet
+validated. Do not proceed to D.2k until the focused group passes.
