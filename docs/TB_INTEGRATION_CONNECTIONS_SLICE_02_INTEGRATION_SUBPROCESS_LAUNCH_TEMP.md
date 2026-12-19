@@ -208,7 +208,7 @@ The first implementation increment adds `vramd/plugins/integration_process.py` a
 - [x] Prepare Integration dependencies inside update staging before quarantining/replacing the old package.
 - [x] Translate runtime preparation errors into the existing install/update error types so the existing cleanup and rollback paths remain in control.
 - [x] Deduplicate wheel artifacts shared by multiple Integration components within one package.
-- [ ] Add/confirm failure-injection coverage proving an Integration runtime preparation failure leaves the existing install and registry untouched, and leaves no fresh-install staging directory behind.
+- [x] Add failure-injection coverage proving an Integration runtime preparation failure leaves the existing install and registry untouched, and leaves no fresh-install staging directory behind. Focused local test execution remains pending.
 
 ### Implementation checkpoint: package-local wheel materializer
 
