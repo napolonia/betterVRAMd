@@ -752,8 +752,11 @@ def _reject_unsafe_tree(root: Path, *, trusted_interpreter: Path) -> None:
                 # CPython's venv builder creates interpreter links in bin and,
                 # on some Linux layouts, a root-level lib64 -> lib alias.
                 # Permit only these exact standard-library-owned links.
-                if path.parent.name == "bin" and path.name in {"python", "python3", "python3.14"}:
+                if path.parent == root / "bin":
                     try:
+                        # venv may create additional interpreter aliases (including
+                        # platform-specific Unicode aliases). They are safe only
+                        # when they resolve all the way to the trusted base binary.
                         if path.resolve(strict=True) == trusted_interpreter:
                             continue
                     except OSError:
@@ -764,7 +767,7 @@ def _reject_unsafe_tree(root: Path, *, trusted_interpreter: Path) -> None:
                             continue
                     except OSError:
                         pass
-                raise PythonProviderEnvironmentError("unsafe_environment_tree", f"The provider environment contains an unsafe symlink: {path} -> {os.readlink(path)}.")
+                raise PythonProviderEnvironmentError("unsafe_environment_tree", "The provider environment contains an unsafe symlink.")
             if _is_reparse_point(info) or not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)):
                 raise PythonProviderEnvironmentError("unsafe_environment_tree", "The provider environment contains an unsafe filesystem entry.")
 
