@@ -8,8 +8,7 @@ remain owned by their existing stores/hosts.
 from __future__ import annotations
 
 from copy import deepcopy
-from datetime import datetime
-import hashlib
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -17,7 +16,6 @@ import re
 import stat
 import tempfile
 import threading
-from datetime import timezone
 from typing import Any, Mapping, Sequence
 
 from .registry import default_plugin_registry_path
