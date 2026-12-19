@@ -469,6 +469,17 @@ class PythonProviderEnvironmentManager:
         expected = self.environment_path_for(published.location_id)
         if published.path != expected:
             raise PythonProviderEnvironmentError("published_identity_mismatch", "The published path does not match its manager-owned location.")
+        _check_directory(self.root, allow_missing=False)
+        providers_root = self.root / "providers"
+        _check_directory(providers_root, allow_missing=False)
+        try:
+            relative_parent = expected.parent.relative_to(providers_root)
+        except ValueError as exc:
+            raise PythonProviderEnvironmentError("published_identity_mismatch", "The published parent is outside the manager-owned provider root.") from exc
+        current = providers_root
+        for part in relative_parent.parts:
+            current = current / part
+            _check_directory(current, allow_missing=False)
         _check_directory(published.path, allow_missing=False)
         marker_path = published.path / _ENVIRONMENT_MARKER
         try:
