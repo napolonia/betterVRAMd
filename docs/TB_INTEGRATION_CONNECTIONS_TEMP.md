@@ -136,7 +136,7 @@ These are separate Integration components, not four separate model-facing Tools.
 - Do not silently introduce paid credentials, subscriptions, or a paid fallback. Report provider limitations/failures truthfully.
 - Keep provider-specific behavior replaceable. Do not make the Web Search Tool depend on a particular provider's response format.
 
-The first provider used for the initial end-to-end implementation remains to be chosen. Prefer the simplest provider that can prove the full lifecycle without account setup or payment; add the other three as subsequent provider integrations.
+The first end-to-end implementation will be the **SearXNG-backed Web Search Integration using a locally run MCP server**. This deliberately exercises the native MCP client/connection path first. SearXNG itself is a metasearch engine with an HTTP search interface; an MCP server/wrapper is a separate process or service that translates MCP requests into SearXNG API requests. Do not describe the SearXNG engine itself as an MCP server. Before implementation, select and validate a suitable wrapper, its transport (local stdio or Streamable HTTP), its license, maintenance status, and whether it expects an independently running SearXNG instance or bundles/provisions one. The local SearXNG instance queries configured upstream search engines; it does not build its own web-wide index. Bing RSS, DuckDuckGo, and Firecrawl remain subsequent provider Integrations.
 
 ## 6. Remaining implementation decisions
 
@@ -165,8 +165,8 @@ Persistence principles and the rule against persisting live connection/session o
 ### Stage 1 — Agree the remaining implementation contract
 
 - Agree the concrete adapter API and connection state machine.
-- Choose the first provider for the Web Search vertical slice.
-- Choose the first MCP transport and define its required protocol lifecycle.
+- Choose and validate the SearXNG MCP server implementation and its first transport (local stdio or Streamable HTTP); define the required protocol lifecycle.
+- Confirm how the SearXNG engine itself is installed, configured, and started for the local setup.
 - Agree credential delivery for each adapter strategy.
 - Specify Tool dispatch integration, lease/credential lifetime, cancellation, and shutdown.
 - Record these decisions here before implementation.
@@ -175,7 +175,7 @@ Persistence principles and the rule against persisting live connection/session o
 
 - Add application-owned connection management around the agreed adapter contract.
 - Implement the Web Search Tool plugin declaration and its Integration dependency.
-- Connect the first real search provider end to end using existing instance/configuration foundations.
+- Connect the local SearXNG-backed MCP server end to end using existing instance/configuration foundations.
 - Wire the dependent Tool invocation through the exact selected Integration instance.
 - Verify active-use lease acquisition/release, protected credential handling where applicable, and safe disconnect/removal.
 
@@ -226,9 +226,11 @@ Persistence principles and the rule against persisting live connection/session o
 - [x] API wiring, credential call-site, and Tool-dispatch audit for the inspected paths. Confirmed IntegrationConfigStore and its credential-resolution bundle are not wired into the inspected API dispatch path.
 - [x] Reviewed permanent Toolbox Architecture, Design, and Implementation documents and reconciled already-settled decisions into §2.
 - [x] Replaced broad/duplicated design questions with the narrower implementation decisions in §6.
-- [x] Agreed Web Search as the first real Tool vertical slice, using four provider Integrations: Bing RSS, DuckDuckGo HTML, Firecrawl keyless search, and locally hosted SearXNG.
+- [x] Agreed Web Search as the first real Tool vertical slice, with four provider Integrations: Bing RSS, DuckDuckGo HTML, Firecrawl keyless search, and locally hosted SearXNG.
+- [x] Chose the SearXNG-backed local MCP server as the first end-to-end implementation so the native MCP connection path is exercised first; the MCP wrapper is distinct from the SearXNG engine.
 - [ ] Agree the remaining adapter/lifecycle implementation contract.
-- [ ] Implement first end-to-end Web Search provider vertical slice.
+- [ ] Validate the SearXNG MCP wrapper, transport, license, and local deployment model.
+- [ ] Implement first end-to-end SearXNG-backed Web Search vertical slice.
 - [ ] Implement remaining provider Integrations, adapter types, and MCP connection infrastructure.
 - [ ] Complete lifecycle/failure/shutdown integration and focused acceptance tests.
 - [ ] Reconcile permanent documentation and retire this temporary file.
