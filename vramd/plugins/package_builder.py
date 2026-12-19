@@ -1,0 +1,254 @@
+"""Build validated .bvrplugin archives from declarative package source directories."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import stat
+import tempfile
+from typing import Any
+import zipfile
+
+from .manifest import parse_manifest
+from .package import (
+    MAX_PACKAGE_ARCHIVE_BYTES,
+    PackageInspectionError,
+    inspect_package,
+)
+
+
+_EXCLUDED_DIRECTORIES = frozenset({
+    ".git",
+    ".venv",
+    "__pycache__",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+})
+_EXCLUDED_FILES = frozenset({".DS_Store"})
+
+
+class PackageBuildError(ValueError):
+    """A package source tree cannot be safely turned into a .bvrplugin."""
+
+
+@dataclass(frozen=True, slots=True)
+class PackageBuildResult:
+    path: Path
+    plugin_id: str
+    version: str
+    file_count: int
+    archive_size: int
+
+
+def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON object key {key!r}")
+        result[key] = value
+    return result
+
+
+def _collect_source_files(source_root: Path) -> dict[str, Path]:
+    files: dict[str, Path] = {}
+
+    def visit(directory: Path, relative: PurePosixPath) -> None:
+        try:
+            entries = sorted(os.scandir(directory), key=lambda item: item.name)
+        except OSError as exc:
+            raise PackageBuildError(f"cannot read package source directory {directory}: {exc}") from exc
+
+        for entry in entries:
+            if entry.name in _EXCLUDED_FILES:
+                continue
+            path = Path(entry.path)
+            member = relative / entry.name
+            try:
+                mode = path.lstat().st_mode
+            except OSError as exc:
+                raise PackageBuildError(f"cannot inspect package source member {member}: {exc}") from exc
+
+            if stat.S_ISLNK(mode):
+                raise PackageBuildError(f"symbolic links are not allowed in package sources: {member}")
+            if stat.S_ISDIR(mode):
+                if entry.name in _EXCLUDED_DIRECTORIES:
+                    continue
+                visit(path, member)
+                continue
+            if not stat.S_ISREG(mode):
+                raise PackageBuildError(f"only regular files and directories are allowed: {member}")
+            if path.suffix == ".pyc":
+                continue
+
+            member_name = member.as_posix()
+            if member_name in files:
+                raise PackageBuildError(f"duplicate package source path: {member_name}")
+            files[member_name] = path
+
+    visit(source_root, PurePosixPath())
+    if "manifest.json" not in files:
+        raise PackageBuildError("package source directory must contain a root manifest.json")
+    return files
+
+
+def _load_build_manifest(source: Path, files: dict[str, Path]) -> dict[str, Any]:
+    manifest_path = files["manifest.json"]
+    try:
+        raw = json.loads(
+            manifest_path.read_text(encoding="utf-8"),
+            object_pairs_hook=_reject_duplicate_keys,
+            parse_constant=lambda value: (_ for _ in ()).throw(ValueError(
+                f"non-standard JSON constant {value!r} is not allowed"
+            )),
+        )
+    except (OSError, UnicodeError, json.JSONDecodeError, ValueError, RecursionError) as exc:
+        raise PackageBuildError(f"cannot read package manifest: {exc}") from exc
+
+    # Package authors may omit wheel digests in their source manifest. The
+    # builder computes them from the exact wheel payload; the installed
+    # manifest always contains the required SHA-256 value.
+    if isinstance(raw, dict):
+        components = raw.get("components")
+        if isinstance(components, list):
+            for component in components:
+                if not isinstance(component, dict):
+                    continue
+                runtime = component.get("runtime")
+                if not isinstance(runtime, dict):
+                    continue
+                wheels = runtime.get("wheels")
+                if not isinstance(wheels, list):
+                    continue
+                for wheel in wheels:
+                    if not isinstance(wheel, dict) or set(wheel) not in (
+                        {"path"},
+                        {"path", "sha256"},
+                    ):
+                        continue
+                    wheel_path = wheel.get("path")
+                    if not isinstance(wheel_path, str):
+                        continue
+                    source_file = files.get(wheel_path)
+                    if source_file is None:
+                        continue
+                    if set(wheel) == {"path"}:
+                        try:
+                            wheel["sha256"] = hashlib.sha256(source_file.read_bytes()).hexdigest()
+                        except OSError as exc:
+                            raise PackageBuildError(
+                                f"cannot hash declared runtime wheel {wheel_path}: {exc}"
+                            ) from exc
+
+    try:
+        return parse_manifest(raw)
+    except Exception as exc:
+        raise PackageBuildError(f"package manifest is invalid: {exc}") from exc
+
+
+def build_package(
+    source_directory: str | os.PathLike[str],
+    output_path: str | os.PathLike[str],
+    *,
+    overwrite: bool = False,
+) -> PackageBuildResult:
+    """Create and inspect a deterministic .bvrplugin without executing payload code."""
+    source_input = Path(source_directory).expanduser()
+    output = Path(output_path).expanduser()
+
+    try:
+        source_mode = source_input.lstat().st_mode
+    except OSError as exc:
+        raise PackageBuildError(f"package source directory does not exist: {source_input}") from exc
+    if stat.S_ISLNK(source_mode) or not stat.S_ISDIR(source_mode):
+        raise PackageBuildError("package source must be a real directory, not a symlink")
+    source_root = source_input.resolve()
+
+    if output.suffix.casefold() != ".bvrplugin":
+        raise PackageBuildError("output filename must use the .bvrplugin extension")
+    output_parent = output.parent.resolve()
+    if not output_parent.is_dir():
+        raise PackageBuildError(f"output directory does not exist: {output_parent}")
+    output = output_parent / output.name
+    try:
+        output.relative_to(source_root)
+    except ValueError:
+        pass
+    else:
+        raise PackageBuildError("output file must be outside the package source directory")
+
+    if output.exists() and not overwrite:
+        raise PackageBuildError(f"output already exists (use --force to replace it): {output}")
+
+    files = _collect_source_files(source_root)
+    manifest = _load_build_manifest(source_root, files)
+    manifest_bytes = (json.dumps(
+        manifest, ensure_ascii=False, indent=2, sort_keys=True
+    ) + "\n").encode("utf-8")
+
+    temporary_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            prefix=f".{output.name}.",
+            suffix=".tmp",
+            dir=output_parent,
+            delete=False,
+        ) as temporary:
+            temporary_path = Path(temporary.name)
+
+        with zipfile.ZipFile(
+            temporary_path,
+            mode="w",
+            compression=zipfile.ZIP_DEFLATED,
+            compresslevel=9,
+        ) as archive:
+            members = [("manifest.json", None)] + [
+                (name, path) for name, path in sorted(files.items()) if name != "manifest.json"
+            ]
+            for name, path in members:
+                payload = manifest_bytes if path is None else path.read_bytes()
+                info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+                info.compress_type = zipfile.ZIP_DEFLATED
+                info.external_attr = (stat.S_IFREG | 0o644) << 16
+                archive.writestr(info, payload, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+
+        archive_size = temporary_path.stat().st_size
+        if archive_size > MAX_PACKAGE_ARCHIVE_BYTES:
+            raise PackageBuildError(
+                f"built archive exceeds the {MAX_PACKAGE_ARCHIVE_BYTES}-byte package limit"
+            )
+
+        try:
+            inspection = inspect_package(temporary_path)
+        except PackageInspectionError as exc:
+            raise PackageBuildError(
+                f"built package failed installation-format validation ({exc.code}): {exc}"
+            ) from exc
+
+        if output.exists() and not overwrite:
+            raise PackageBuildError(f"output already exists (use --force to replace it): {output}")
+        os.replace(temporary_path, output)
+        temporary_path = None
+
+        return PackageBuildResult(
+            path=output,
+            plugin_id=inspection.manifest["plugin"]["id"],
+            version=inspection.manifest["plugin"]["version"],
+            file_count=len(inspection.files),
+            archive_size=archive_size,
+        )
+    except PackageBuildError:
+        raise
+    except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
+        raise PackageBuildError(f"could not build package: {exc}") from exc
+    finally:
+        if temporary_path is not None:
+            try:
+                temporary_path.unlink()
+            except FileNotFoundError:
+                pass
+
+
+__all__ = ["PackageBuildError", "PackageBuildResult", "build_package"]
