@@ -14,7 +14,7 @@ from vramd.plugins.python_artifact_download import (
     _AllowedRedirectHandler,
     acquire_python_wheel,
 )
-from vramd.plugins.python_lockfile import validate_python_lockfile
+from vramd.plugins.python_lockfile import PythonWheelArtifact, validate_python_lockfile
 
 
 FILES_URL = "https://files.pythonhosted.org/packages/example/example.whl"
@@ -306,4 +306,48 @@ def test_http_failure_does_not_leave_temporary_files(tmp_path: Path):
     with pytest.raises(PythonArtifactDownloadError) as error:
         acquire_python_wheel(artifact, temporary_root=tmp_path, opener=opener)
     assert error.value.code == "http_error"
+    assert list(tmp_path.iterdir()) == []
+
+
+
+def test_revalidates_constructed_artifact_records_before_network_access(tmp_path: Path):
+    invalid = PythonWheelArtifact(
+        name="../not-a-project",
+        version="2.4.1",
+        filename="example_library-2.4.1-py3-none-any.whl",
+        sha256="a" * 64,
+        requires_python=">=3.14",
+        tags=("py3-none-any",),
+    )
+    opener = FakeOpener()
+    with pytest.raises(PythonArtifactDownloadError) as error:
+        acquire_python_wheel(invalid, temporary_root=tmp_path, opener=opener)
+    assert error.value.code == "invalid_lock_entry"
+    assert opener.requests == []
+
+
+def test_interrupted_wheel_stream_is_reported_and_cleaned_up(tmp_path: Path):
+    artifact = artifact_for()
+    metadata_response = FakeResponse(
+        metadata(artifact, size=len(WHEEL_BYTES)),
+        "https://pypi.org/metadata",
+    )
+
+    class InterruptedResponse(FakeResponse):
+        def read(self, size=-1):
+            if self.offset:
+                raise OSError("connection reset")
+            chunk = self.body[:5]
+            self.offset += len(chunk)
+            return chunk
+
+    interrupted = InterruptedResponse(
+        WHEEL_BYTES,
+        FILES_URL,
+        headers={"Content-Length": str(len(WHEEL_BYTES))},
+    )
+    opener = FakeOpener(metadata_response, interrupted)
+    with pytest.raises(PythonArtifactDownloadError) as error:
+        acquire_python_wheel(artifact, temporary_root=tmp_path, opener=opener)
+    assert error.value.code == "network_error"
     assert list(tmp_path.iterdir()) == []
