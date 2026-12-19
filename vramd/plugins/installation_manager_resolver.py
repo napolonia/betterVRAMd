@@ -344,6 +344,7 @@ def resolve_provider_requirements(
             active_installations
             if singleton_present and (
                 len(active_installations) > 1
+                or not eligible
                 or len(active_singleton_versions) > 1
                 or any(version not in requested_singleton_versions for version in active_singleton_versions)
             )
