@@ -947,3 +947,23 @@ def test_supplier_package_uninstall_is_blocked_while_its_provider_is_in_active_u
     assert plan["executable"] is False
     assert plan["provider_decisions"][0]["action"] == "defer_active_use"
     assert plan["blocking_issues"][0]["code"] == "supplier_provider_active_use"
+
+
+def test_supplier_package_removes_provider_but_retains_detached_service_data():
+    state = uninstall_snapshot(
+        edges=[],
+        resources=[managed_resource(retention="retain")],
+    )
+    plan = uninstall(
+        state_snapshot=state,
+        provider_ownership=[{
+            "provider_installation_id": "prv_001",
+            "supplier_plugin_id": "consumer.plugin",
+            "supplier_component_id": "search",
+            "ownership": "package-owned",
+        }],
+    )
+
+    assert plan["executable"] is True
+    assert plan["provider_decisions"][0]["action"] == "cleanup_eligible"
+    assert plan["resource_decisions"][0]["action"] == "retain"
