@@ -629,7 +629,7 @@ def test_python_provider_staging_compensation_is_idempotent_after_removal(tmp_pa
     store, operation, staged_package, manager, staged_provider = _stage_test_python_provider(tmp_path, monkeypatch)
     staging_path = staged_provider.environment.path
     staged_package.rollback()
-    staging_path.rmdir()
+    shutil.rmtree(staging_path)
 
     reopened = InstallationManagerStateStore(tmp_path / "state.json")
     recovered_manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
