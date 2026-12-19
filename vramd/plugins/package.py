@@ -6,6 +6,7 @@ on stable result and error types without coupling to ZIP internals.
 from __future__ import annotations
 
 from contextlib import contextmanager
+import hashlib
 from dataclasses import dataclass
 import os
 import stat
@@ -394,6 +395,7 @@ def _read_and_validate_members(
 ) -> PackageInspectionResult:
     """Read every regular member to EOF, validating CRC and manifest content."""
     files: list[PackageFile] = []
+    member_hashes: dict[str, str] = {}
     manifest_bytes: bytes | None = None
 
     try:
@@ -403,6 +405,7 @@ def _read_and_validate_members(
                     continue
 
                 member_data = bytearray() if info.filename == "manifest.json" else None
+                member_digest = hashlib.sha256()
                 bytes_read = 0
                 try:
                     with archive.open(info, mode="r") as member_stream:
@@ -417,6 +420,7 @@ def _read_and_validate_members(
                                     "ZIP member expanded beyond its declared size",
                                     member=info.filename,
                                 )
+                            member_digest.update(chunk)
                             if member_data is not None:
                                 if len(member_data) + len(chunk) > MAX_PACKAGE_MANIFEST_BYTES:
                                     raise PackageInspectionError(
@@ -456,6 +460,7 @@ def _read_and_validate_members(
                         crc32=info.CRC,
                     )
                 )
+                member_hashes[normalized_path] = member_digest.hexdigest()
                 if member_data is not None:
                     manifest_bytes = bytes(member_data)
     except PackageInspectionError:
@@ -481,10 +486,11 @@ def _read_and_validate_members(
             manifest_issues=exc.issues,
         ) from exc
 
+    inventory = {item.path: item for item in files}
+
     runtime = manifest.get("runtime")
     if runtime is not None:
         entrypoint = runtime["entrypoint"]
-        inventory = {item.path: item for item in files}
         entrypoint_file = inventory.get(entrypoint)
         if entrypoint_file is None:
             raise PackageInspectionError(
@@ -498,6 +504,46 @@ def _read_and_validate_members(
                 "declared runtime entrypoint must not be empty",
                 member=entrypoint,
             )
+
+    for component in manifest["components"]:
+        component_runtime = component.get("runtime")
+        if component_runtime is None:
+            continue
+        entrypoint = component_runtime["entrypoint"]
+        entrypoint_file = inventory.get(entrypoint)
+        if entrypoint_file is None:
+            raise PackageInspectionError(
+                "integration_runtime_entrypoint_missing",
+                "declared Integration runtime entrypoint is not a regular file in the package",
+                member=entrypoint,
+            )
+        if entrypoint_file.size == 0:
+            raise PackageInspectionError(
+                "integration_runtime_entrypoint_empty",
+                "declared Integration runtime entrypoint must not be empty",
+                member=entrypoint,
+            )
+        for wheel in component_runtime["wheels"]:
+            wheel_path = wheel["path"]
+            wheel_file = inventory.get(wheel_path)
+            if wheel_file is None:
+                raise PackageInspectionError(
+                    "runtime_wheel_missing",
+                    "declared runtime wheel is not a regular file in the package",
+                    member=wheel_path,
+                )
+            if wheel_file.size == 0:
+                raise PackageInspectionError(
+                    "runtime_wheel_empty",
+                    "declared runtime wheel must not be empty",
+                    member=wheel_path,
+                )
+            if member_hashes.get(wheel_path) != wheel["sha256"]:
+                raise PackageInspectionError(
+                    "runtime_wheel_hash_mismatch",
+                    "runtime wheel SHA-256 does not match its manifest declaration",
+                    member=wheel_path,
+                )
 
     files.sort(key=lambda item: item.path)
     return PackageInspectionResult(manifest=manifest, files=tuple(files))
