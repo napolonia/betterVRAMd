@@ -154,7 +154,7 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
         issues.append(ManifestIssue("$.components", "must be an array"))
         components = []
     elif not components:
-        issues.append(ManifestIssue("$.components", "must contain at least one Tool or Integration component"))
+        issues.append(ManifestIssue("$.components", "must contain at least one Tool, Integration, or Service component"))
     elif len(components) > MAX_COMPONENTS:
         issues.append(ManifestIssue("$.components", f"must contain no more than {MAX_COMPONENTS} components"))
 
