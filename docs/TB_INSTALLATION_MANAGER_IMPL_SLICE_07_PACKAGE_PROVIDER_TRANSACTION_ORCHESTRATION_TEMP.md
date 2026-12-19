@@ -290,7 +290,9 @@ wheels, provision Python environments through the journal, publish environments,
 or commit provider graph records. Those actions belong to the next provider
 orchestration increment.
 
-**Focused validation command (pending user run):**
+**Focused validation result (user-run):** 35 passed in 0.95s. D.2d is validated.
+
+**Focused validation command:**
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_python_provider_environment.py tests/test_plugin_python_provider_wheel_installation.py tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation.py
