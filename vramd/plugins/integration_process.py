@@ -81,6 +81,7 @@ class IntegrationProcess:
             if stream is not None and not stream.closed:
                 stream.close()
         self.stderr_stream = None
+        self.parent_guard_thread.join()
 
 
 def _validate_timeout(value: float) -> None:
