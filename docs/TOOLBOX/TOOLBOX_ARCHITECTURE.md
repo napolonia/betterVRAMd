@@ -1251,7 +1251,7 @@ The accepted design is being implemented in independently validated stages. The 
 
 The following capabilities are not yet implemented and must not be inferred from those foundations:
 
-- Exact upstream wheel acquisition, SHA-256-verified downloads, and a verified content-addressed cache.
+- A strict Python lock-file contract, exact PyPI wheel metadata/artifact acquisition over HTTPS, SHA-256 verification, and a manager-owned verified content-addressed cache. Cache hits are re-hashed; cache storage is separate from provider installations. Slice 04 is implemented and user-validated.
 - Provider-isolated Python environment creation and installation from verified wheel artifacts.
 - Journaled package/provider transaction orchestration, graph commit/recovery coordination, and end-to-end install/update/remove/repair execution.
 - Integration/Service instance ownership, active-use leases, shared lifecycle aggregation, and dependency-aware Auto-start reconciliation.
