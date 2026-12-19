@@ -431,6 +431,8 @@ class FakePythonProviderEnvironmentManager(PythonProviderEnvironmentManager):
         staging_root.mkdir(parents=True, exist_ok=True)
         stage = staging_root / f"{operation_id}--{provider_installation_id}"
         stage.mkdir()
+        (stage / "bin").mkdir()
+        (stage / "lib" / "python3.14" / "site-packages").mkdir(parents=True)
         info = stage.lstat()
         identity = (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode))
         if on_staging_created is not None:
