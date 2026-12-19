@@ -24,6 +24,7 @@ from vramd.plugins.installation_manager_execution import (
     recover_pending_package_install_registry_operations,
     compensate_package_install_publication_operation,
     compensate_package_install_staging_operation,
+    compensate_python_provider_staging_operation,
 )
 from vramd.plugins.installation_manager_plans import build_package_install_preview_plan
 from vramd.plugins.installation_manager_state import InstallationManagerStateStore
@@ -577,6 +578,89 @@ def test_journals_atomic_python_provider_publication_without_graph_commit(tmp_pa
         target = manager.environment_path_for("providers/prv_test_runtime")
         if target.exists():
             shutil.rmtree(target)
+
+
+
+def _stage_test_python_provider(tmp_path: Path, monkeypatch):
+    source = tmp_path / "sample.bvrplugin"
+    source_digest = make_package(source)
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_python_provider_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    staged_package = stage_package_install_operation(
+        store, plan, source, managed_root=tmp_path / "managed"
+    )
+    add_package_provider_lockfile(staged_package)
+    manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+    monkeypatch.setattr(
+        "vramd.plugins.installation_manager_execution.install_provider_wheel_set",
+        lambda staged, cache=None: PythonProviderWheelInstallationResult(0, 0, 0),
+    )
+    staged_provider = stage_python_provider_installation_operation(
+        store, plan, staged_package, "prv_test_runtime", manager
+    )
+    return store, operation, staged_package, manager, staged_provider
+
+
+def test_compensates_python_provider_staging_from_reopened_journal(tmp_path: Path, monkeypatch):
+    store, operation, staged_package, manager, staged_provider = _stage_test_python_provider(tmp_path, monkeypatch)
+    staging_path = staged_provider.environment.path
+    identity = staged_provider.directory_identity
+    assert staging_path.is_dir()
+    staged_package.rollback()
+
+    reopened = InstallationManagerStateStore(tmp_path / "state.json")
+    recovered_manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+    assert compensate_python_provider_staging_operation(
+        reopened, operation["operation_id"], "prv_test_runtime", recovered_manager
+    ) is True
+    assert not staging_path.exists()
+
+    saved = reopened.read_state()
+    journal = next(item for item in saved["operations"] if item["operation_id"] == operation["operation_id"])
+    steps = {item["step_id"]: item for item in journal["steps"]}
+    compensation = steps["python_provider_prv_test_runtime_staging_compensation"]
+    assert compensation["status"] == "compensated"
+    assert compensation["result"]["directory_identity"] == list(identity)
+    assert journal["phase"] == "compensating"
+
+
+def test_python_provider_staging_compensation_is_idempotent_after_removal(tmp_path: Path, monkeypatch):
+    store, operation, staged_package, manager, staged_provider = _stage_test_python_provider(tmp_path, monkeypatch)
+    staging_path = staged_provider.environment.path
+    staged_package.rollback()
+    staging_path.rmdir()
+
+    reopened = InstallationManagerStateStore(tmp_path / "state.json")
+    recovered_manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+    assert compensate_python_provider_staging_operation(
+        reopened, operation["operation_id"], "prv_test_runtime", recovered_manager
+    ) is True
+    assert compensate_python_provider_staging_operation(
+        reopened, operation["operation_id"], "prv_test_runtime", recovered_manager
+    ) is True
+    assert not staging_path.exists()
+
+
+def test_python_provider_staging_compensation_refuses_replaced_directory(tmp_path: Path, monkeypatch):
+    store, operation, staged_package, manager, staged_provider = _stage_test_python_provider(tmp_path, monkeypatch)
+    staging_path = staged_provider.environment.path
+    displaced = staging_path.with_name("displaced-provider-staging")
+    staged_package.rollback()
+    staging_path.rename(displaced)
+    staging_path.mkdir()
+    sentinel = staging_path / "keep.txt"
+    sentinel.write_text("keep", encoding="utf-8")
+
+    reopened = InstallationManagerStateStore(tmp_path / "state.json")
+    recovered_manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+    with pytest.raises(InstallationExecutionError) as error:
+        compensate_python_provider_staging_operation(
+            reopened, operation["operation_id"], "prv_test_runtime", recovered_manager
+        )
+    assert error.value.code == "provider_staging_identity_mismatch"
+    assert sentinel.read_text(encoding="utf-8") == "keep"
+    assert displaced.is_dir()
 
 
 def test_provider_publication_never_replaces_existing_shared_environment(tmp_path: Path, monkeypatch):
