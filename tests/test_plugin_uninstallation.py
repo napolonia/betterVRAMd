@@ -365,3 +365,65 @@ def test_registry_failure_after_graph_commit_preserves_quarantine_for_recovery(t
     assert caught.value.recovery_path is not None
     assert caught.value.recovery_path.is_dir()
     assert registry.get_entry("sample.plugin") is not None
+
+
+def test_recover_committed_uninstall_finishes_registry_and_quarantine_cleanup(tmp_path: Path):
+    from vramd.plugins.uninstallation import recover_committed_uninstall
+
+    root, package, registry = _registered_package(tmp_path)
+    quarantine = root / ".bvrplugin-uninstall-sample.plugin-recovery"
+    package.rename(quarantine)
+    info = quarantine.lstat()
+    identity = [info.st_dev, info.st_ino, __import__("stat").S_IFMT(info.st_mode)]
+
+    recover_committed_uninstall(
+        "sample.plugin",
+        root,
+        registry,
+        quarantine_path=str(quarantine),
+        quarantine_identity=identity,
+    )
+
+    assert registry.get_entry("sample.plugin") is None
+    assert not quarantine.exists()
+
+
+def test_recover_committed_uninstall_rejects_replaced_quarantine(tmp_path: Path):
+    from vramd.plugins.uninstallation import recover_committed_uninstall
+
+    root, package, registry = _registered_package(tmp_path)
+    quarantine = root / ".bvrplugin-uninstall-sample.plugin-recovery"
+    package.rename(quarantine)
+    info = quarantine.lstat()
+    identity = [info.st_dev, info.st_ino, __import__("stat").S_IFMT(info.st_mode)]
+    quarantine.rename(root / "displaced")
+    quarantine.mkdir()
+
+    with pytest.raises(PluginUninstallError) as caught:
+        recover_committed_uninstall(
+            "sample.plugin",
+            root,
+            registry,
+            quarantine_path=str(quarantine),
+            quarantine_identity=identity,
+        )
+
+    assert caught.value.code == "recovery_required"
+    assert quarantine.is_dir()
+    assert registry.get_entry("sample.plugin") is not None
+
+
+def test_recover_committed_uninstall_handles_missing_original_payload(tmp_path: Path):
+    from vramd.plugins.uninstallation import recover_committed_uninstall
+
+    root, package, registry = _registered_package(tmp_path)
+    package.rmdir()
+    recover_committed_uninstall(
+        "sample.plugin",
+        root,
+        registry,
+        quarantine_path=None,
+        quarantine_identity=None,
+    )
+
+    assert registry.get_entry("sample.plugin") is None
