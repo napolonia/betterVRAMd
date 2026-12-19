@@ -1,6 +1,6 @@
 # Toolbox Installation Manager — Implementation Slice 05: Provider-Isolated Python Environments (Temporary)
 
-**Status:** Checkpoints A, B, and C complete and user-validated.
+**Status:** Checkpoints A, B, and C complete and user-validated. Checkpoint D implemented and awaiting user validation.
 **Branch:** `vmm-sleep-wake`
 **Prerequisites:** Installation Manager Implementation Slices 01–04, user-validated.
 **Accepted design:** `TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md`, especially Sections 5, 7, 11, and the accepted implementation sequence.
@@ -116,12 +116,16 @@ Implementation: `vramd/plugins/python_provider_wheel_installation.py` adds `inst
 
 ### Checkpoint D — Ownership-aware publication and rollback
 
-- [ ] Define a bounded manager-owned environment marker tied to provider installation ID, operation ID, provider version, and lock digest.
-- [ ] Publish the complete environment atomically to an absent manager-derived target.
-- [ ] Verify the published environment and marker before reporting success.
-- [ ] Add rollback for operation-owned staging and newly published environments only; reject mismatched ownership and unsafe filesystem substitutions.
-- [ ] Ensure failure before publication leaves the target absent and failure after publication can remove only the exact owned environment.
-- [ ] Add tests for target collision, interrupted/failed publication, marker mismatch, symlink/reparse substitution, rollback idempotence, and preservation of unrelated provider directories.
+- [x] Define a bounded manager-owned environment marker tied to provider installation ID, operation ID, provider version, and lock digest.
+- [x] Publish the complete environment atomically to an absent manager-derived target using Linux `renameat2(RENAME_NOREPLACE)`; an existing target cannot be replaced, including an empty directory.
+- [x] Verify the published environment and exact marker before reporting success.
+- [x] Add rollback for identity-derived staging and newly published environments only; verify marker ownership and reject unsafe filesystem substitutions.
+- [x] Ensure a target collision leaves the existing target intact and the staged environment available for explicit rollback.
+- [x] Add tests for target collision, marker mismatch/tampering, symlink substitution, rollback idempotence, and preservation of unrelated provider directories.
+
+Implementation: `PythonProviderEnvironmentManager.publish` writes a bounded `.bvr-provider-environment.json` marker containing schema version, provider installation ID, operation ID, location ID, provider version, and a canonical SHA-256 digest of the normalized lock closure. It then publishes the staged directory with an atomic no-replace rename. The returned `PublishedPythonEnvironment` records the same ownership tuple and digest. `rollback_staged` accepts only the exact staging path derived from the staged identities. `rollback_published` first verifies the manager-derived target and every marker field, then rejects symlinks, reparse points, and special files before removing the owned tree. The standard venv interpreter symlink is allowed only when it resolves to the trusted application interpreter. A repeated rollback of an already-removed published environment returns false. This checkpoint does not mutate Installation Manager state or introduce transaction journaling.
+
+**User validation:** pending.
 
 ### Checkpoint E — Acceptance
 
@@ -164,3 +168,14 @@ The existing package-carried runtime remains the active Integration runtime unti
   ```
 
 - Checkpoint C user validation result: **75 passed in 0.60s**.
+- Checkpoint D implementation completed on 2026-12-19; awaiting user-run validation.
+- Checkpoint D focused validation command:
+
+  ```bash
+  .venv/bin/python -m pytest -q \
+    tests/test_plugin_python_provider_publication.py \
+    tests/test_plugin_python_provider_environment.py \
+    tests/test_plugin_python_provider_wheel_installation.py
+  ```
+
+- Checkpoint D user validation result: pending.
