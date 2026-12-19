@@ -451,10 +451,10 @@ Current gaps: no central orchestration for install/register/uninstall; no persis
 
 #### Remaining audit checkpoints
 
-- [ ] Inspect auto-start/enablement persistence and UI/API operations in detail, including behavior when a package contains multiple Tools.
-- [ ] Trace component dependency readiness against package enablement and runtime process state.
-- [ ] Review package config/credential cleanup and persistent Service data ownership/retention.
-- [ ] Record the complete current-state/gap matrix before finalizing the proposed domain model.
+- [x] Inspect auto-start/enablement persistence and UI/API operations in detail, including behavior when a package contains multiple Tools.
+- [x] Trace component dependency readiness against package enablement and runtime process state.
+- [x] Review package config/credential cleanup and persistent Service data ownership/retention.
+- [x] Record the complete current-state/gap matrix before finalizing the proposed domain model.
 
 
 ### Existing implementation audit — checkpoint 3: enablement, readiness, and data cleanup
@@ -1002,10 +1002,10 @@ For the first implementation, use a dedicated versioned Installation Manager sta
 - [x] Define Installation Manager state ownership, write-ahead journal, commit point, and restart recovery rules.
 - [x] Audit compatibility with permanent Toolbox Architecture, Integration Connections parent/Slice 02, and active task backlog without changing those documents.
 - [x] Remove obsolete package-carried-wheel provisioning instructions from the active task backlog while preserving the existing materializer as interim code.
-- [ ] Obtain user acceptance of the Installation Manager design and migration boundaries.
-- [ ] Reconcile accepted architectural decisions into the permanent Toolbox Architecture document.
-- [ ] Produce small implementation slices from the accepted design.
-- [ ] Mark this design slice accepted before starting implementation.
+- [x] Obtain user acceptance of the Installation Manager design and migration boundaries.
+- [x] Reconcile accepted architectural decisions into the permanent Toolbox Architecture document.
+- [x] Produce small implementation slices from the accepted design.
+- [x] Mark this design slice accepted before starting implementation.
 
 ## 12. References
 
