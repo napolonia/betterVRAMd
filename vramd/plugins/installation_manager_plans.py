@@ -257,11 +257,12 @@ def build_install_preview_plan(
                 "strategy": strategy,
             }
             installation_id = _stable_id("prv_", provider_seed)
-            location_id = (
-                f"packages/{package_id}"
-                if strategy == "package-payload"
-                else "providers/" + installation_id
-            )
+            if strategy == "package-payload":
+                location_id = f"packages/{package_id}"
+            elif strategy == "managed-service":
+                location_id = f"services/{installation_id}"
+            else:
+                location_id = "providers/" + installation_id
             provider_source = deepcopy(source_pin)
             provider_source["artifact"] = provider_source["artifact"] or f"{package_id}@{package_version}"
             provider_source["lock_reference"] = provisioning.get("lockfile") or provider_source["lock_reference"]
@@ -294,6 +295,18 @@ def build_install_preview_plan(
                     "provider_installation_id": installation_id,
                     "kind": "python-environment",
                     "location_id": location_id + "/environment",
+                    "action": "create",
+                })
+            elif provider["kind"] == "service":
+                resource_id = _stable_id("res_", {"installation_id": installation_id, "kind": "service-instance"})
+                proposed_resources.append({
+                    "resource_id": resource_id,
+                    "provider_installation_id": installation_id,
+                    "kind": "service-instance",
+                    "location_id": location_id,
+                    "data_location_id": f"service-data/{installation_id}",
+                    "config_location_id": f"service-config/{installation_id}",
+                    "retention_policy": "user_choice",
                     "action": "create",
                 })
             edge_seed = {
