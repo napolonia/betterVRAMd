@@ -304,6 +304,10 @@ def build_integration_sandbox_bootstrap_argv(
         raise SandboxBootstrapError(
             "Integration Python executable target must be inside an approved runtime root."
         )
+    if not executable_target.is_file() or not os.access(executable_target, os.X_OK):
+        raise SandboxBootstrapError(
+            "Integration Python executable must be an executable regular file."
+        )
 
     effective = _with_bootstrap_read_grants(
         policy, application_package=app_package, runtime_roots=runtime
