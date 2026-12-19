@@ -11,7 +11,7 @@ import re
 import threading
 from typing import Any, Callable, Mapping
 
-from .managed_service import ManagedServiceHost, ManagedServiceState
+from .managed_service import ManagedServiceState
 
 
 class ManagedServiceRuntimeError(RuntimeError):
@@ -28,7 +28,7 @@ class ManagedServiceRuntime:
     def __init__(
         self,
         *,
-        host_factory: Callable[[Mapping[str, Any]], ManagedServiceHost],
+        host_factory: Callable[[Mapping[str, Any]], Any],
     ) -> None:
         if not callable(host_factory):
             raise TypeError("host_factory must be callable")
@@ -77,7 +77,7 @@ class ManagedServiceRuntime:
                     host = self._hosts.get(installation_id)
                     if host is None:
                         host = self._host_factory(normalized[installation_id])
-                        if not isinstance(host, ManagedServiceHost):
+                        if any(not callable(getattr(host, name, None)) for name in ("start", "stop")) or not hasattr(host, "state") or not hasattr(host, "endpoint"):
                             raise ManagedServiceRuntimeError("Service host factory returned an invalid host.")
                         self._hosts[installation_id] = host
                     state = host.state
