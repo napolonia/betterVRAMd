@@ -1,8 +1,9 @@
 """Trusted application-owned launch inputs for a local Integration process."""
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 
 class IntegrationLaunchError(ValueError):
@@ -43,4 +44,83 @@ class IntegrationLaunchSpec:
                 raise IntegrationLaunchError(f"Integration {label} must be NUL-free.")
 
 
-__all__ = ["IntegrationLaunchError", "IntegrationLaunchSpec"]
+def resolve_integration_launch_spec(
+    *,
+    executable: str,
+    package_root: str | Path,
+    runtime: Mapping[str, object],
+    arguments: Sequence[str] = (),
+) -> IntegrationLaunchSpec:
+    """Resolve a validated component runtime into a package-owned launch spec.
+
+    The manifest selects only a relative Python entrypoint. The application
+    supplies the interpreter and arguments; dependencies always come from the
+    reserved package-local materialization directory.
+    """
+    if not isinstance(runtime, Mapping) or runtime.get("kind") != "python":
+        raise IntegrationLaunchError("Integration runtime must declare kind 'python'.")
+    entrypoint = runtime.get("entrypoint")
+    if not isinstance(entrypoint, str):
+        raise IntegrationLaunchError("Integration runtime entrypoint must be relative text.")
+    relative = PurePosixPath(entrypoint)
+    if (
+        relative.is_absolute()
+        or not relative.parts
+        or any(part in {"", ".", ".."} for part in relative.parts)
+        or not entrypoint.endswith(".py")
+    ):
+        raise IntegrationLaunchError("Integration entrypoint must be a safe package-relative Python path.")
+    if not isinstance(arguments, Sequence) or isinstance(arguments, (str, bytes)):
+        raise IntegrationLaunchError("Integration arguments must be a sequence of strings.")
+    if any(not isinstance(item, str) or chr(0) in item for item in arguments):
+        raise IntegrationLaunchError("Integration arguments must contain NUL-free strings.")
+
+    root = Path(package_root)
+    if not root.is_absolute():
+        raise IntegrationLaunchError("Integration package root must be an absolute path.")
+    try:
+        current = Path(root.anchor)
+        for part in root.parts[1:]:
+            current = current / part
+            info = current.lstat()
+            if current.is_symlink() or not current.is_dir():
+                raise IntegrationLaunchError("Integration package root cannot contain symlinks or non-directory components.")
+        resolved_root = root.resolve(strict=True)
+        dependency = resolved_root / ".bvrplugin-runtime" / "dependencies"
+        for candidate in (
+            resolved_root / ".bvrplugin-runtime",
+            dependency,
+        ):
+            info = candidate.lstat()
+            if candidate.is_symlink() or not candidate.is_dir():
+                raise IntegrationLaunchError("Prepared Integration dependency directory is unavailable or unsafe.")
+        script = resolved_root.joinpath(*relative.parts)
+        current = resolved_root
+        for part in relative.parts:
+            current = current / part
+            info = current.lstat()
+            if current.is_symlink():
+                raise IntegrationLaunchError("Integration entrypoint cannot contain symlinks.")
+        if not script.is_file():
+            raise IntegrationLaunchError("Integration entrypoint is not a regular file.")
+    except IntegrationLaunchError:
+        raise
+    except OSError as exc:
+        raise IntegrationLaunchError("Integration package entrypoint or prepared dependencies are unavailable.") from exc
+
+    return IntegrationLaunchSpec(
+        executable=executable,
+        argv=(str(script), *arguments),
+        cwd=str(resolved_root),
+        package_root=str(resolved_root),
+        dependency_root=str(dependency),
+    )
+
+
+
+
+__all__ = [
+    "IntegrationLaunchError",
+    "IntegrationLaunchSpec",
+    "resolve_integration_launch_spec",
+]
