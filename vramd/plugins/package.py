@@ -494,6 +494,26 @@ def _read_and_validate_members(
 
     inventory = {item.path: item for item in files}
 
+    for component in manifest["components"]:
+        for provider in component.get("provides", []):
+            provisioning = provider.get("provisioning", {})
+            lockfile = provisioning.get("lockfile") if isinstance(provisioning, dict) else None
+            if lockfile is None:
+                continue
+            lockfile_entry = inventory.get(lockfile)
+            if lockfile_entry is None:
+                raise PackageInspectionError(
+                    "provider_lockfile_missing",
+                    "declared provider dependency lock file is not a regular file in the package",
+                    member=lockfile,
+                )
+            if lockfile_entry.size == 0:
+                raise PackageInspectionError(
+                    "provider_lockfile_empty",
+                    "declared provider dependency lock file must not be empty",
+                    member=lockfile,
+                )
+
     runtime = manifest.get("runtime")
     if runtime is not None:
         entrypoint = runtime["entrypoint"]
