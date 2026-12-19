@@ -244,9 +244,11 @@ install plan to the existing package staging handle.
 - After materialization, the executor records the package identity and confirms
   the returned handle remains unpublished. The caller retains responsibility
   for the handle and package transaction lock.
-- If materialization fails, unresolved step intents are resolved as failed and
-  the pre-commit operation is marked failed. If journal persistence itself
-  fails, the applying record is left for recovery rather than guessed complete.
+- If materialization fails, unresolved step intents are resolved as failed. A
+  successful cleanup marks the pre-commit operation failed; if rollback of a
+  returned staging handle fails, the operation moves to compensating. If journal
+  persistence itself fails, the applying record is left for recovery rather than
+  guessed complete.
 - The executor does not provision providers, publish the package directory,
   mutate PluginRegistry, commit manager graph records, or implement restart
   recovery. Those remain later Checkpoint D/E work.
