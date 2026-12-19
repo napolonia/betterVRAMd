@@ -191,7 +191,7 @@ Supported phases: `planned`, `applying`, `compensating`, `committed`, `activatio
 - `cleanup_pending -> cleanup_pending | complete | blocked`
 - `complete`, `failed`, and `blocked` are terminal.
 
-A commit transition must atomically set `commit_marker=true) and publish the provider/consumer/resource mutations supplied in the same store update. No API in this slice performs external side effects. Journal helper methods only persist and validate state transitions.
+A commit transition must atomically set `commit_marker=true` and publish the provider/consumer/resource mutations supplied in the same store update. No API in this slice performs external side effects. Journal helper methods only persist and validate state transitions.
 
 ### Recovery classification
 
