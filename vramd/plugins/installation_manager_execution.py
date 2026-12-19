@@ -1369,7 +1369,7 @@ def verify_package_payload_provider_installation_operation(
     published_package: PublishedPackageInstallation,
     provider_installation_id: str,
 ) -> PublishedPackagePayloadProviderInstallation:
-    """Journal that a package-payload Integration is present in the published package.
+    """Journal that a package-owned Integration or Service is published.
 
     No package-authored code is imported or executed. The package directory is
     already atomically published by the package installer; this step binds the
@@ -1381,7 +1381,7 @@ def verify_package_payload_provider_installation_operation(
         raise InstallationExecutionError("invalid_published_package", "A published package handle is required.")
     body, digest = _plan_body(plan)
     if body.get("operation_type") != "install" or body.get("executable") is not True:
-        raise InstallationExecutionError("unsupported_operation", "Only executable package install plans can verify package-payload providers.")
+        raise InstallationExecutionError("unsupported_operation", "Only executable package install plans can verify package-owned providers.")
     operation_id = operation_id_for_plan(plan)
     state = store.read_state()
     operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
@@ -1654,7 +1654,7 @@ def commit_package_install_graph_operation(
                 provider_resource_ids[installation_id] = matching_resources[0]["resource_id"]
 
         else:
-            raise InstallationExecutionError("unsupported_provider_strategy", "The package executor supports Python wheel-set runtimes and package-payload Integration providers.")
+            raise InstallationExecutionError("unsupported_provider_strategy", "The package executor supports Python wheel-set, package-payload Integration, and managed Service providers.")
 
         provider_records.append({
             "installation_id": installation_id,
