@@ -1129,12 +1129,15 @@ start/stop/lease methods for an Integration component's committed Service
 dependencies. This is intentionally not connected to `PluginRuntimeService`:
 that service owns Tool plugin processes, while Integration activation has its
 own lifecycle. The returned endpoint map is the input for the Integration
-runtime to inject when that activation path is connected.
+runtime to inject when that activation path is connected. API shutdown and
+startup rollback also stop all managed Service processes; a Tool runtime stop
+does not implicitly release Integration-owned Service references.
 
 Focused validation pending (user-run):
 
 ```bash
 .venv/bin/python -m pytest -q \
+  tests/test_api_server.py \
   tests/test_plugin_managed_service.py \
   tests/test_plugin_managed_service_runtime.py \
   tests/test_plugin_runtime_service.py \
