@@ -673,7 +673,7 @@ abandoning the handle without invoking its cleanup path, while closing the
 process-local descriptor and leaving the lock file as a crash would. This
 changes the test setup only; the compensation implementation is unchanged.
 
-**Focused validation pending (user-run).**
+**Focused validation result (user-run, passed):** 78 passed in 2.48s. D.2o is validated.
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py
