@@ -59,7 +59,7 @@ class PackageInspectionError(ValueError):
 
 # ZIP inspection limits. These are deliberately centralized so a later
 # compatibility review can tune them without changing the inspection contract.
-MAX_ARCHIVE_ENTRIES = 256  # Includes explicit directory entries.
+MAX_ARCHIVE_ENTRIES = 4096  # Includes explicit directory entries; supports bundled runtime source trees and wheels.
 MAX_PACKAGE_FILE_BYTES = 16 * 1024 * 1024
 MAX_PACKAGE_TOTAL_BYTES = 64 * 1024 * 1024
 MAX_PACKAGE_ARCHIVE_BYTES = 64 * 1024 * 1024
