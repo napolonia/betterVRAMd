@@ -204,3 +204,22 @@ The existing install/transaction regression suite remains green with the new sta
 - Provider cache eviction/reference counting and garbage collection.
 - Windows provider environment/sandbox support.
 - Changes to model inference, Worker/Scheduler, or Tool execution.
+
+
+### Checkpoint D.2b implementation status
+
+The existing package staging API now accepts an operation-derived staging directory
+name and an `on_staging_created` callback. For operation-owned staging, the callback
+is mandatory and runs immediately after exclusive directory creation and directory
+identity capture, before package members or runtime wheels are materialized. The
+callback is the point where the coordinator must durably record the exact relative
+location and identity using the D.2a journal result primitive.
+
+The operation staging name is constrained to
+`.bvrplugin-staging-op_[20 lowercase hex characters]`, matching the stable manager
+operation ID suffix. Existing callers retain random staging names and unchanged
+behavior. A collision is rejected without touching the pre-existing directory.
+
+This increment establishes the package-installer hook and its focused tests; it does
+not yet wire the Installation Manager coordinator or recovery path. That integration
+is the next D.2 increment.
