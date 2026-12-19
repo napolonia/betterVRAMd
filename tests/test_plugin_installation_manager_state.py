@@ -742,3 +742,82 @@ def test_operation_step_intent_is_rejected_outside_applying_phase(tmp_path: Path
         )
     assert error.value.code == "invalid_operation_transition"
 
+
+
+def _applying_remove_operation(store: InstallationManagerStateStore) -> str:
+    body = {
+        "plan_version": 1,
+        "operation_type": "remove",
+        "executable": True,
+        "target": {"plugin_id": "consumer.plugin", "component_id": None},
+    }
+    encoded = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    plan = {**body, "plan_digest": hashlib.sha256(encoded).hexdigest()}
+    operation_record = store.create_operation_from_plan(plan)
+    store.transition_operation(operation_record["operation_id"], "applying")
+    return operation_record["operation_id"]
+
+
+def test_remove_operation_atomically_releases_edges_and_unreferenced_graph_records(tmp_path: Path):
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    store.replace_state(full_state())
+    operation_id = _applying_remove_operation(store)
+    expected_digest = manager_graph_snapshot_digest(store.read_state())
+
+    committed = store.commit_remove_operation(
+        operation_id,
+        remove_consumer_edge_ids=["edge_001"],
+        remove_provider_installation_ids=["prv_001"],
+        remove_resource_ids=["res_001"],
+        remove_user_intent_resource_ids=["res_001"],
+        expected_graph_digest=expected_digest,
+        commit_step={
+            "step_id": "manager_graph_remove_commit",
+            "action": "commit_manager_dependency_graph_removal",
+            "resource_ids": ["prv_001", "res_001", "edge_001"],
+            "status": "completed",
+            "result": {"removed_consumer_edge_ids": ["edge_001"]},
+            "compensation": None,
+        },
+    )
+
+    state = store.read_state()
+    assert state["consumers"] == []
+    assert state["providers"] == []
+    assert state["resources"] == []
+    assert state["user_intents"] == []
+    assert committed["phase"] == "committed"
+    assert committed["commit_marker"] is True
+
+
+def test_remove_operation_cannot_remove_a_provider_still_used_by_another_consumer(tmp_path: Path):
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    snapshot = full_state()
+    snapshot["consumers"].append(consumer(
+        edge_id="edge_002",
+        consumer={
+            "plugin_id": "other.plugin",
+            "component_id": "search",
+            "instance_id": None,
+        },
+    ))
+    store.replace_state(snapshot)
+    operation_id = _applying_remove_operation(store)
+    expected_digest = manager_graph_snapshot_digest(store.read_state())
+    before = store.read_state()
+
+    with pytest.raises(InstallationManagerStateError) as error:
+        store.commit_remove_operation(
+            operation_id,
+            remove_consumer_edge_ids=["edge_001"],
+            remove_provider_installation_ids=["prv_001"],
+            remove_resource_ids=["res_001"],
+            remove_user_intent_resource_ids=["res_001"],
+            expected_graph_digest=expected_digest,
+        )
+
+    assert error.value.code == "provider_in_use"
+    after = store.read_state()
+    assert after["providers"] == before["providers"]
+    assert after["consumers"] == before["consumers"]
+    assert after["resources"] == before["resources"]
