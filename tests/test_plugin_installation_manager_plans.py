@@ -292,7 +292,15 @@ def test_uninstall_releases_only_target_edges_and_retains_shared_provider():
         uninstall_edge("edge_a", "consumer.plugin", "search", resource_id="res_001"),
         uninstall_edge("edge_b", "second.consumer", "tool", resource_id="res_001"),
     ]
-    plan = uninstall(state_snapshot=uninstall_snapshot(edges=edges))
+    plan = uninstall(
+        state_snapshot=uninstall_snapshot(edges=edges),
+        provider_ownership=[{
+            "provider_installation_id": "prv_001",
+            "supplier_plugin_id": "database.provider",
+            "supplier_component_id": "database",
+            "ownership": "package-owned",
+        }],
+    )
     assert plan["executable"] is True
     assert [edge["edge_id"] for edge in plan["released_consumer_edges"]] == ["edge_a"]
     assert plan["unchanged_target_edges"] == []
@@ -406,7 +414,16 @@ def test_component_uninstall_only_releases_edges_for_that_component():
         uninstall_edge("edge_a", "consumer.plugin", "search"),
         uninstall_edge("edge_b", "consumer.plugin", "other"),
     ]
-    plan = uninstall(component_id="search", state_snapshot=uninstall_snapshot(edges=edges, resources=[]))
+    plan = uninstall(
+        component_id="search",
+        state_snapshot=uninstall_snapshot(edges=edges, resources=[]),
+        provider_ownership=[{
+            "provider_installation_id": "prv_001",
+            "supplier_plugin_id": "database.provider",
+            "supplier_component_id": "database",
+            "ownership": "package-owned",
+        }],
+    )
     assert [edge["edge_id"] for edge in plan["released_consumer_edges"]] == ["edge_a"]
     assert plan["provider_decisions"][0]["remaining_consumer_edge_ids"] == ["edge_b"]
 
