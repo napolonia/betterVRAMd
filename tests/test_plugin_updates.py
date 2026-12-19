@@ -36,12 +36,12 @@ def _package(path: Path, version: str = "1.1.0", plugin_id: str = "sample.plugin
 def _integration_package(path: Path, version: str = "1.1.0") -> bytes:
     dist_info = "sample_dep-1.0.0.dist-info"
     files = {
-        "sample_dep/__init__.py": b"VALUE = 42\\n",
-        f"{dist_info}/METADATA": b"Metadata-Version: 2.1\\nName: sample-dep\\nVersion: 1.0.0\\n\\n",
-        f"{dist_info}/WHEEL": b"Wheel-Version: 1.0\\nGenerator: test\\nRoot-Is-Purelib: true\\nTag: py3-none-any\\n\\n",
+        "sample_dep/__init__.py": b"VALUE = 42\n",
+        f"{dist_info}/METADATA": b"Metadata-Version: 2.1\nName: sample-dep\nVersion: 1.0.0\n\n",
+        f"{dist_info}/WHEEL": b"Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n\n",
     }
     record = io.StringIO(newline="")
-    writer = csv.writer(record, lineterminator="\\n")
+    writer = csv.writer(record, lineterminator="\n")
     for name, payload in sorted(files.items()):
         digest = base64.urlsafe_b64encode(hashlib.sha256(payload).digest()).decode()
         writer.writerow((name, f"sha256={digest}", str(len(payload))))
@@ -72,7 +72,7 @@ def _integration_package(path: Path, version: str = "1.1.0") -> bytes:
     }
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("manifest.json", json.dumps(manifest).encode())
-        archive.writestr("src/server.py", b"print('ready')\\n")
+        archive.writestr("src/server.py", b"print('ready')\n")
         archive.writestr(wheel_path, wheel)
     return path.read_bytes()
 
@@ -97,7 +97,7 @@ def test_update_prepares_integration_wheels_before_package_swap(tmp_path: Path):
 
     dependency = package_dir / ".bvrplugin-runtime" / "dependencies" / "sample_dep" / "__init__.py"
     assert result.status == "updated"
-    assert dependency.read_bytes() == b"VALUE = 42\\n"
+    assert dependency.read_bytes() == b"VALUE = 42\n"
     assert registry.get_entry("sample.plugin").plugin_version == "1.1.0"
 
 
