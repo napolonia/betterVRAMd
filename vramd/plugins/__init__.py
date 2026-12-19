@@ -165,6 +165,13 @@ from .python_lockfile import (
     ValidatedPythonLockfile,
     validate_python_lockfile,
 )
+from .python_artifact_download import (
+    MAX_PYPI_METADATA_BYTES,
+    MAX_PYTHON_WHEEL_DOWNLOAD_BYTES,
+    PythonArtifactDownloadError,
+    DownloadedPythonWheel,
+    acquire_python_wheel,
+)
 from .package import PackageFile, PackageInspectionError, PackageInspectionResult, inspect_package
 from .package_builder import PackageBuildError, PackageBuildResult, build_package
 from .uninstallation import PluginUninstallError, PluginUninstallResult, uninstall_plugin
@@ -304,6 +311,11 @@ __all__ = [
     "PythonWheelArtifact",
     "ValidatedPythonLockfile",
     "validate_python_lockfile",
+    "MAX_PYPI_METADATA_BYTES",
+    "MAX_PYTHON_WHEEL_DOWNLOAD_BYTES",
+    "PythonArtifactDownloadError",
+    "DownloadedPythonWheel",
+    "acquire_python_wheel",
     "MANIFEST_VERSION",
     "ManifestIssue",
     "ManifestValidationError",
