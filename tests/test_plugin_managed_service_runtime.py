@@ -139,3 +139,30 @@ def test_service_lease_requires_a_provider_reference_from_that_plugin():
     with pytest.raises(ManagedServiceRuntimeError, match="no committed runtime reference"):
         with runtime.lease("first.plugin", "prv_service_one"):
             pass
+
+
+def test_distinct_integration_components_share_service_without_sharing_lifecycle():
+    hosts = {}
+
+    def factory(record):
+        return hosts.setdefault(record["installation_id"], FakeHost())
+
+    runtime = ManagedServiceRuntime(host_factory=factory)
+    first_id = "web-search/search-integration"
+    second_id = "other-plugin/other-integration"
+    first = runtime.start_for_consumer(first_id, [provider()])
+    second = runtime.start_for_consumer(second_id, [provider()])
+
+    assert second == first
+    assert hosts["prv_service_one"].starts == 1
+
+    runtime.stop_for_consumer(first_id)
+    assert hosts["prv_service_one"].stops == 0
+    assert runtime.endpoint("prv_service_one") == first["prv_service_one"]
+
+    with runtime.lease_for_consumer(second_id, "prv_service_one") as endpoint:
+        assert endpoint == first["prv_service_one"]
+        runtime.stop_for_consumer(second_id)
+        assert hosts["prv_service_one"].stops == 0
+
+    assert hosts["prv_service_one"].stops == 1
