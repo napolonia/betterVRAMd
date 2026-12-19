@@ -107,6 +107,17 @@ Focused implementation tests added:
 - `tests/test_plugin_python_lockfile.py`
 - Additional package-inspection tests in `tests/test_plugin_package.py`
 
+Suggested focused validation command:
+
+```bash
+.venv/bin/python -m pytest -q \
+  tests/test_plugin_python_lockfile.py \
+  tests/test_plugin_package.py \
+  tests/test_plugin_package_builder.py \
+  tests/test_plugin_wheel_validation.py \
+  tests/test_plugin_manifest.py
+```
+
 ## 6. Implementation tasklist
 
 ### Checkpoint B — lock-file validation
