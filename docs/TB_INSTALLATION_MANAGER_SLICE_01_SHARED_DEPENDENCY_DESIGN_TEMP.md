@@ -470,6 +470,109 @@ For authored provider code physically located inside the supplying package, do n
 | Shared singleton provider update would violate one consumer's version range | Block the update and show the affected consumers; do not silently replace/downgrade. |
 | One consumer is disabled while another remains enabled | Recompute aggregate desired state; retain/start the provider if the remaining consumer requires it. |
 
+
+### Manifest and provider-resolution proposal — checkpoint 5
+
+This section proposes a future manifest contract only. It does not change the current manifest version or validator. The current schema's `dependencies` entries are exact `plugin_id`/`component_id` references; they remain valid as the legacy/local component-reference mechanism during a separately designed migration.
+
+#### Proposed component contract
+
+Each component may declare:
+- `provides`: zero or more versioned provider definitions implemented by that component.
+- `requires`: zero or more named requirements resolved by the Installation Manager.
+- `instances`: optional policy metadata for components that support configured instances (Integration and Service).
+- Existing component fields such as `runtime`, `integration_type`, and `config_schema` remain component implementation details. They are not replaced by provider identity.
+
+Illustrative future manifest fragment:
+
+```json
+{
+  "components": [
+    {
+      "id": "searxng-mcp",
+      "type": "integration",
+      "name": "SearXNG MCP",
+      "integration_type": "mcp.stdio",
+      "dependencies": [],
+      "provides": [
+        {
+          "id": "org.bettervramd.integration.searxng-mcp",
+          "version": "1.0.0",
+          "kind": "integration",
+          "instances": {
+            "mode": "multiple",
+            "sharing": "explicit"
+          }
+        }
+      ],
+      "requires": [
+        {
+          "id": "searxng-engine",
+          "provider": "org.bettervramd.service.searxng-engine",
+          "version": "^1.0.0",
+          "kind": "service",
+          "scope": "service-instance",
+          "selection": "managed"
+        }
+      ]
+    }
+  ]
+}
+```
+
+This example is intentionally illustrative, not an accepted schema. The exact field names and nesting must be settled alongside manifest validation and migration design.
+
+#### Provider definition fields
+
+The first-version provider definition should be limited to fields the manager can enforce:
+
+- `id`: stable globally namespaced provider identity, independent of package/component IDs.
+- `version`: version of the provider contract/implementation, not necessarily the package version.
+- `kind`: finite manager-recognized kind.
+- `coexistence`: whether multiple versions may be installed side-by-side or the provider is singleton within a declared scope.
+- `scope`: supported isolation/ownership boundary.
+- `instances`: for Integration/Service providers, whether the implementation supports one or multiple configured instances and whether instance sharing is allowed.
+- `provisioning`: a reference to a finite application-supported provisioning strategy and its declarative inputs, not commands or scripts.
+
+Provider ID remains stable when a package version changes without changing the provider contract. Provider version changes when compatibility or behavior exposed to consumers changes. Package version continues to version the distributable package. These three versions must not be conflated.
+
+#### Requirement fields
+
+A requirement should contain:
+
+- `id`: stable identifier unique within the declaring component.
+- `provider`: exact provider ID required.
+- `version`: supported semantic-version range.
+- `kind`: expected provider kind, used as a consistency check.
+- `scope`: allowed runtime/instance scope or a bounded set of allowed scopes.
+- `selection`: whether the manager may select an existing compatible installation, must create a dedicated instance, or must use an explicitly user-selected instance.
+- Optional `optional`: true only when the component can operate correctly without the dependency. Required is the default.
+
+Do not put secrets, endpoints, user-specific credentials, arbitrary paths, shell commands, or executable hook names in dependency declarations. Those belong in configured instance data, supported provisioning inputs, or application-owned runtime configuration.
+
+#### Resolution rules
+
+1. Validate all declarations structurally and reject unknown strategy/kind/scope values.
+2. Build the proposed graph from installed provider records plus providers declared by the package under inspection.
+3. Match exact provider IDs and enforce provider kind, version range, platform, interpreter, and scope compatibility.
+4. Prefer a compatible existing Toolbox-managed installation when it satisfies the requested scope and sharing policy.
+5. If no compatible installation exists, choose a supported provisioning recipe declared by the package/provider and show its source, pins, and actions in the plan.
+6. If more than one candidate remains and no explicit pin or deterministic policy distinguishes them, report an ambiguity requiring resolution.
+7. Reject cycles that cannot be satisfied by the supported staged provisioning model. Do not start a component before all required dependencies are verified and ready.
+8. Persist the selected provider installation/instance on the committed dependency edge. Do not re-resolve an existing edge opportunistically on every startup.
+9. Re-resolve only during explicit install/update/repair or when the selected provider becomes unavailable and the user approves an alternate plan.
+
+The current exact component dependency references can be translated to a provider requirement only when the referenced package/component declares a matching provider definition. Until that migration is designed, legacy references continue through the existing component readiness resolver and are not silently reinterpreted.
+
+#### Initial version/coexistence policy
+
+- Isolated provider installations may coexist at different versions when their storage/runtime scopes are separate.
+- A singleton provider has one active version per declared singleton scope. A request incompatible with that version is a conflict, not permission to replace it.
+- The manager does not automatically upgrade a shared provider because a new consumer requests a newer version.
+- A coordinated provider update must evaluate every consumer's range, stage the replacement, verify it, and switch all affected edges atomically. If any consumer would be broken, block the update or require a separately planned consumer migration.
+- Downgrade is never an implicit resolution action. It requires an explicit plan and the same consumer-impact checks as an upgrade.
+
+
 #### Persistence and transaction boundary recommendation
 
 The dependency graph, provider installation records, resource ownership/provenance, user retention pins, and durable operation journal must be committed as one coherent manager state. Do not scatter authoritative ownership across package manifests, Integration config, and runtime process state.
