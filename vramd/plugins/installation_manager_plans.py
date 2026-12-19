@@ -306,7 +306,7 @@ def build_install_preview_plan(
                     "location_id": location_id,
                     "data_location_id": f"service-data/{installation_id}",
                     "config_location_id": f"service-config/{installation_id}",
-                    "retention_policy": "user_choice",
+                    "retention_policy": "retain",
                     "action": "create",
                 })
             edge_seed = {
