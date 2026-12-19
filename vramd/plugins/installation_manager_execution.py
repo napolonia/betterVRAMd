@@ -294,7 +294,7 @@ def load_package_python_provider_lockfile(
         or not lockfile_reference
         or len(lockfile_reference) > 512
         or not re.fullmatch(
-            r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*\\.json",
+            r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*\.json",
             lockfile_reference,
         )
         or any(part in {".", ".."} for part in lockfile_reference.split("/"))
