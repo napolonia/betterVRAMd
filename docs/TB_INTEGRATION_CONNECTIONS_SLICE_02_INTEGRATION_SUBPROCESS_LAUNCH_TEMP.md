@@ -278,7 +278,7 @@ The Integration component's declared wheel inventory is now inspected as part of
 
 This checkpoint does not yet materialize wheel files or prove that a platform-specific manylinux wheel's glibc floor is met by the actual WSL runtime. That host compatibility check belongs in the runtime-preparation/install staging step. Existing legacy Tool package runtime behavior is unchanged.
 
-## 7. Explicit non-goals
+## 8. Explicit non-goals
 
 - MCP JSON-RPC framing, initialization, capability negotiation, request/notification handling, cancellation, or protocol shutdown. Slice 03.
 - Integration instance selection, shared connection manager, leases, credential resolution, or Tool dispatch wiring. Slice 04.
@@ -288,7 +288,7 @@ This checkpoint does not yet materialize wheel files or prove that a platform-sp
 - Refactoring plugin runtime lifecycle or changing the existing plugin JSON-RPC protocol.
 - New sandbox primitives, endpoint-specific network filtering, or a broad security-policy redesign.
 
-## 8. Acceptance criteria
+## 9. Acceptance criteria
 
 - An application-owned caller can launch the pinned SearXNG MCP server as a local STDIO subprocess through the existing WSL/Linux Bubblewrap substrate.
 - The launcher resolves the Integration implementation from the installed, registered `.bvrplugin` component payload. It does not use the plugin Python entrypoint contract, `PluginProcessHost`/`PluginRuntimeService`, plugin initialization or status handshake, plugin credential channel, or plugin JSON-RPC.
@@ -300,7 +300,7 @@ This checkpoint does not yet materialize wheel files or prove that a platform-sp
 - Sandbox permissions remain application-resolved and no broader network/filesystem/process access is silently introduced.
 - Permanent architecture documentation is updated only if the delivered process seam changes or clarifies an existing documented contract; temporary implementation progress stays in this slice.
 
-## 9. Progress
+## 10. Progress
 
 - [x] Slice 01 accepted: `searXNG==0.1.2`, AGPL-3.0-or-later.
 - [x] Inspect current launcher/process contracts and focused direct callers/tests.
@@ -315,7 +315,7 @@ This checkpoint does not yet materialize wheel files or prove that a platform-sp
 - [ ] Confirm the configured local SearXNG endpoint is reachable with the intended existing Bubblewrap mount/network policy; document the coarse network grant accurately.
 - [ ] Close Slice 02 and create Slice 03 only after acceptance.
 
-## 10. References
+## 11. References
 
 - [Parent task and repository audit](TB_INTEGRATION_CONNECTIONS_TEMP.md)
 - [Slice 01 — SearXNG MCP server selection](TB_INTEGRATION_CONNECTIONS_SLICE_01_MCP_SERVER_SELECTION_TEMP.md)
