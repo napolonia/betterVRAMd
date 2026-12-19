@@ -724,6 +724,7 @@ def test_commits_published_package_and_graph_atomically(tmp_path: Path):
         assert committed["phase"] == "committed"
         assert committed["commit_marker"] is True
         assert journal["commit_marker"] is True
+        assert any(item["step_id"] == "manager_graph_commit" and item["status"] == "completed" for item in journal["steps"])
         assert saved["providers"] == []
         assert saved["resources"] == []
         assert saved["consumers"] == []
@@ -797,6 +798,7 @@ def test_commits_published_python_provider_graph_with_package(tmp_path: Path, mo
         assert [item["edge_id"] for item in saved["consumers"]] == ["edg_test_runtime"]
         assert saved["providers"][0]["lifecycle_state"] == "installed"
         assert saved["consumers"][0]["state"] == "committed"
+        assert any(item["step_id"] == "manager_graph_commit" and item["status"] == "completed" for item in committed["steps"])
     finally:
         staged_package.rollback()
         target = manager.environment_path_for("providers/prv_test_runtime")
