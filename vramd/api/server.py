@@ -1020,16 +1020,16 @@ class BetterVRAMdAPI:
         service_start_callback = None
         service_stop_callback = None
         if plugin_runtime_enabled and sys.platform.startswith("linux"):
+            self.managed_service_runtime = ManagedServiceRuntime(
+                host_factory=self._create_managed_service_host
+            )
+            service_start_callback = self._start_plugin_service_dependencies
+            service_stop_callback = self._stop_plugin_service_dependencies
             try:
                 self._managed_service_launcher = LinuxBubblewrapIntegrationLauncher(
                     application_package=Path(__file__).resolve().parents[1],
                     runtime_roots=tuple(dict.fromkeys((Path(sys.prefix), Path(sys.base_prefix)))),
                 )
-                self.managed_service_runtime = ManagedServiceRuntime(
-                    host_factory=self._create_managed_service_host
-                )
-                service_start_callback = self._start_plugin_service_dependencies
-                service_stop_callback = self._stop_plugin_service_dependencies
             except Exception:
                 logger.exception("Managed Service runtime initialization failed")
         self.plugin_runtime_service = PluginRuntimeService.from_application(
