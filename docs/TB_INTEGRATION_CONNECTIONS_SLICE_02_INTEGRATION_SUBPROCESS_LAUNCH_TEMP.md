@@ -158,7 +158,8 @@ Evidence:
 - [x] Define the Integration wheel archive contract and validate declared wheel filename/identity, CPython 3.14/Linux x86_64 compatibility tags, WHEEL/METADATA identity, RECORD SHA-256/size integrity, safe member paths/types, startup customization rejection, supported data schemes, and independent per-wheel plus aggregate expanded-size/member-count limits. This is inspection only: no extraction or package code execution occurs.
 - [x] Implement bounded offline wheel materialization into the package-local dependency directory and connect it to install/update staging. The installed package uses the single application-managed interpreter and does not import betterVRAMd `.venv` packages or dependencies from other packages.
 - [x] Update the trusted Integration bootstrap to execute the package-owned component entrypoint with the application-managed interpreter and only the selected package's prepared dependencies. Verify isolated interpreter flags and import paths. The existing plugin bootstrap intentionally retains its application-venv behavior.
-- [ ] Verify the packaged wrapper's launch arguments and stdout/stderr behavior using the actual installed `.bvrplugin` payload after application-owned runtime provisioning.
+- [x] Audit the pinned SearXNG 0.1.2 source contract: `searxng/__main__.py` imports and invokes `searxng.main()`; `--instance-url`, `--transport=stdio`, `--timeout=30`, and `--log-level=WARNING` are accepted; logging is explicitly directed to stderr and the MCP STDIO transport owns stdin/stdout.
+- [ ] Execute the actual installed `.bvrplugin` payload under the WSL sandbox and verify startup, MCP STDIO handshake, stderr separation, tool discovery/call, and clean shutdown. Source inspection and launch-spec fixture coverage do not substitute for this runtime verification.
 - [ ] Confirm the exact mount and network policy needed for the child to reach the configured local SearXNG endpoint. Preserve the existing coarse-network-policy limitation in documentation.
 
 ### Implement
@@ -175,13 +176,31 @@ Evidence:
 ### Test
 
 - [x] Unit-test generic process launch input validation and Integration-specific executable/instance URL/STDIO argv construction. This validates generated argv, not the installed wrapper artifact.
+- [x] Add manifest-runtime-to-launch-spec resolution for package-owned entrypoints, including safe relative path, symlink, and package-local dependency checks. The SearXNG `searxng/__main__.py` path and explicit STDIO arguments are covered by a focused fixture test.
 - [x] Unit-test that stdout and stderr remain separate and stdin is writable.
 - [x] Unit-test early child exit, stderr output, pipe closure, graceful termination, forced SIGTERM-to-SIGKILL escalation, and reaping (8 process tests passed).
 - [x] Unit-test denied and granted network namespace behavior using the existing coarse network policy, without claiming endpoint-specific isolation.
-- [x] Add a real WSL/Bubblewrap smoke test that imports a fixture dependency from the package-local dependency directory. Focused local execution is pending.
+- [x] Add a real WSL/Bubblewrap smoke test that imports a fixture dependency from the package-local dependency directory. The user ran the focused regression set including this test: 116 passed.
 - [x] Keep and run existing plugin sandbox tests, including the generated mock Tool end-to-end fixture (68 passed).
 - [ ] Do not add timeouts to Tool tests as a side effect of this slice.
 
+### Implementation checkpoint: SearXNG package entrypoint contract
+
+The selected wrapper was audited at the accepted upstream source commit `85f2abd9da32d2b1f16c26ddff0694b8045ca2a4`:
+
+- Its declared console script is `searxng = searxng.__init__:main`, but the wheel materializer intentionally rejects wheel `scripts/` payloads. The package-owned Python entrypoint is therefore `searxng/__main__.py`, which imports `main` from `searxng` and invokes it.
+- `main()` accepts `--instance-url`, `--timeout`, `--log-level`, and `--transport`. The STDIO launch contract is the package entrypoint followed by `--instance-url=<configured endpoint>`, `--transport=stdio`, `--timeout=30`, and `--log-level=WARNING`.
+- The wrapper explicitly configures application logging to `sys.stderr`; its STDIO transport uses the MCP SDK's `stdio_server()` streams for protocol input/output. This is the required separation for an MCP client.
+- The package's default transport is already STDIO, but the launch arguments make the intended transport explicit. The endpoint remains Integration instance configuration, not a package hard-code or a secret.
+- `resolve_integration_launch_spec` now converts the validated component runtime declaration into the package-owned launch spec. It checks the package-relative Python entrypoint and prepared dependency directory, rejects symlinked path components, and accepts only application-supplied argument vectors.
+
+Upstream evidence at the pinned commit:
+- `pyproject.toml`: https://github.com/danchev/searXNG/blob/85f2abd/pyproject.toml
+- `searxng/__main__.py`: https://github.com/danchev/searXNG/blob/85f2abd/searxng/__main__.py
+- `searxng/__init__.py`: https://github.com/danchev/searXNG/blob/85f2abd/searxng/__init__.py
+- `searxng/server.py`: https://github.com/danchev/searXNG/blob/85f2abd/searxng/server.py
+
+This is source-level launch-contract verification plus fixture coverage. It is not yet a run of the actual installed `.bvrplugin` payload. That runtime check remains open until the package artifact and a configured SearXNG endpoint are exercised through the application.
 ### Implementation checkpoint: package-owned Integration launch and import isolation
 
 The launch contract now targets the installed Integration component rather than an application-runtime console script:
@@ -193,7 +212,7 @@ The launch contract now targets the installed Integration component rather than 
 - The Integration entrypoint is run in-process with `runpy` after the existing Landlock/seccomp controls are installed. No plugin identity or credential/status handshake is introduced.
 - The real Bubblewrap smoke fixture imports a private dependency from the package-local dependency directory, exercising the new path under the actual sandbox when host prerequisites are available.
 
-Focused local execution of `tests/test_plugin_integration_launch.py` is pending. The installed SearXNG package/endpoint invocation remains an environment-verification task.
+The user ran the focused regression set including `tests/test_plugin_integration_launch.py`: 116 passed. The installed SearXNG package/endpoint invocation remains an environment-verification task.
 
 ### Implementation checkpoint: Integration sandbox launch
 
