@@ -822,9 +822,20 @@ def build_uninstall_preview_plan(
     # still points to it; keep the ownership record until a later cleanup plan.
     resource_actions = {item["resource_id"]: item["action"] for item in resource_plans}
     for item in provider_plans:
-        if item["action"] == "cleanup_eligible" and any(
-            resource_actions.get(resource_id) in {"retain", "retain_shared", "defer_cleanup", "cleanup_deferred", "cleanup_blocked"}
-            for resource_id in item["resource_ids"]
+        ownership_record = ownership.get(item["provider_installation_id"])
+        package_owned_supplier = bool(
+            ownership_record
+            and ownership_record["supplier_plugin_id"] == package_id
+            and ownership_record["ownership"] == "package-owned"
+            and (component_id is None or ownership_record["supplier_component_id"] == component_id)
+        )
+        if (
+            item["action"] == "cleanup_eligible"
+            and not package_owned_supplier
+            and any(
+                resource_actions.get(resource_id) in {"retain", "retain_shared", "defer_cleanup", "cleanup_deferred", "cleanup_blocked"}
+                for resource_id in item["resource_ids"]
+            )
         ):
             item["action"] = "retain_for_resource"
 
