@@ -308,6 +308,20 @@ def bootstrap_registered_provider_graph(
             for declaration in component.get("provides", []):
                 if declaration.get("kind") == "python-runtime":
                     continue
+                existing_matches = [
+                    item for item in providers
+                    if item.get("provider_id") == declaration["id"]
+                    and item.get("provider_version") == declaration["version"]
+                    and item.get("kind") == declaration["kind"]
+                    and item.get("scope") == declaration["scope"]
+                    and item.get("coexistence") == declaration["coexistence"]
+                    and item.get("instances") == declaration.get("instances")
+                    and item.get("provisioning") == declaration["provisioning"]
+                    and item.get("lifecycle_state") == "installed"
+                    and item.get("verification_status") in {"verified", "not_required"}
+                ]
+                if existing_matches:
+                    continue
                 seed = f"{plugin_id}:{component['id']}:{declaration['id']}:{declaration['version']}"
                 installation_id = "prv_" + hashlib.sha256(seed.encode("utf-8")).hexdigest()[:20]
                 if installation_id in known_installations:
@@ -343,7 +357,10 @@ def bootstrap_registered_provider_graph(
     unresolved: list[dict[str, Any]] = []
     for plugin_id, manifest, _status in manifests:
         for component in manifest.get("components", []):
-            requirements = component.get("requires", [])
+            requirements = [
+                item for item in component.get("requires", [])
+                if item.get("kind") != "application-capability"
+            ]
             if not requirements:
                 continue
             resolution = resolve_provider_requirements(
