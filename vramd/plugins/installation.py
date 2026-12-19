@@ -8,11 +8,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 import os
+import re
 import shutil
 import stat
 import tempfile
 import zlib
 from pathlib import Path
+from typing import Callable
 import zipfile
 
 from .runtime_materialization import RuntimeMaterializationError, materialize_runtime_wheels
@@ -129,11 +131,30 @@ def _ensure_managed_root(path: str | os.PathLike[str]) -> Path:
     return root
 
 
-def _create_staging_directory(managed_root: Path) -> Path:
+def _create_staging_directory(
+    managed_root: Path, *, staging_name: str | None = None
+) -> Path:
     """Create a private staging directory directly beneath the managed root."""
     try:
-        staging = Path(tempfile.mkdtemp(prefix=_STAGE_PREFIX, dir=managed_root))
+        if staging_name is None:
+            staging = Path(tempfile.mkdtemp(prefix=_STAGE_PREFIX, dir=managed_root))
+        else:
+            if not isinstance(staging_name, str) or not re.fullmatch(
+                r"\.bvrplugin-staging-op_[a-f0-9]{20}", staging_name
+            ):
+                raise PackageInstallationError(
+                    "invalid_staging_name",
+                    "operation staging name must be a deterministic manager operation identity",
+                )
+            staging = managed_root / staging_name
+            staging.mkdir(mode=0o700)
         info = staging.lstat()
+    except PackageInstallationError:
+        raise
+    except FileExistsError as exc:
+        raise PackageInstallationError(
+            "staging_collision", "the operation-owned staging location already exists"
+        ) from exc
     except OSError as exc:
         raise PackageInstallationError(
             "staging_unavailable", f"could not create a plugin staging directory: {exc}"
@@ -453,11 +474,16 @@ def prepare_package_install(
     managed_root: str | os.PathLike[str],
     *,
     expected_sha256: str | None = None,
+    staging_name: str | None = None,
+    on_staging_created: Callable[[Path, tuple[int, int, int]], None] | None = None,
 ) -> StagedPackageInstallation:
     """Inspect and fully materialize a package without publishing its directory.
 
     When supplied, expected_sha256 pins the exact package payload selected by
-    the immutable Installation Manager plan.
+    the immutable Installation Manager plan. Installation Manager operations
+    may also supply a deterministic staging_name and a callback; the callback
+    runs after exclusive directory creation and identity capture, but before
+    any package payload is materialized.
     """
     if expected_sha256 is not None and (
         not isinstance(expected_sha256, str)
@@ -466,6 +492,15 @@ def prepare_package_install(
     ):
         raise PackageInstallationError(
             "invalid_source_digest", "expected_sha256 must be a lowercase SHA-256 digest"
+        )
+    if staging_name is not None and on_staging_created is None:
+        raise PackageInstallationError(
+            "missing_staging_callback",
+            "operation-owned staging requires a callback to persist its directory identity",
+        )
+    if on_staging_created is not None and not callable(on_staging_created):
+        raise PackageInstallationError(
+            "invalid_staging_callback", "on_staging_created must be callable"
         )
     _, stream = _open_source(source_path)
     staging: Path | None = None
@@ -522,7 +557,9 @@ def prepare_package_install(
                     plugin_id=plugin_id,
                 )
 
-            staging = _create_staging_directory(root)
+            staging = _create_staging_directory(root, staging_name=staging_name)
+            if on_staging_created is not None:
+                on_staging_created(staging, _directory_identity(staging))
             stream.seek(0)
             _materialize(stream, staging, inspection.files, plugin_id)
             component_runtimes = [
