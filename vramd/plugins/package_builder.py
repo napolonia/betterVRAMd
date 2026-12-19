@@ -57,7 +57,8 @@ def _collect_source_files(source_root: Path) -> dict[str, Path]:
 
     def visit(directory: Path, relative: PurePosixPath) -> None:
         try:
-            entries = sorted(os.scandir(directory), key=lambda item: item.name)
+            with os.scandir(directory) as iterator:
+                entries = sorted(iterator, key=lambda item: item.name)
         except OSError as exc:
             raise PackageBuildError(f"cannot read package source directory {directory}: {exc}") from exc
 
@@ -94,7 +95,7 @@ def _collect_source_files(source_root: Path) -> dict[str, Path]:
     return files
 
 
-def _load_build_manifest(source: Path, files: dict[str, Path]) -> dict[str, Any]:
+def _load_build_manifest(files: dict[str, Path]) -> dict[str, Any]:
     manifest_path = files["manifest.json"]
     try:
         raw = json.loads(
@@ -183,7 +184,7 @@ def build_package(
         raise PackageBuildError(f"output already exists (use --force to replace it): {output}")
 
     files = _collect_source_files(source_root)
-    manifest = _load_build_manifest(source_root, files)
+    manifest = _load_build_manifest(files)
     manifest_bytes = (json.dumps(
         manifest, ensure_ascii=False, indent=2, sort_keys=True
     ) + "\n").encode("utf-8")
