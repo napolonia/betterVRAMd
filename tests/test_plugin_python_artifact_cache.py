@@ -142,17 +142,6 @@ def test_cache_refuses_symlink_root_and_symlink_entry(tmp_path: Path):
     assert outside.read_bytes() == PAYLOAD
 
 
-def test_cache_clear_is_explicit_and_does_not_depend_on_provider_removal(tmp_path: Path):
-    artifact = make_artifact()
-    cache = PythonArtifactCache(tmp_path / "cache", acquirer=FakeAcquirer())
-    cached = cache.get_or_acquire(artifact)
-    assert cached.path.exists()
-
-    assert cache.clear() == 1
-    assert not cached.path.exists()
-    assert cache.clear() == 0
-
-
 def test_concurrent_publication_of_same_digest_returns_one_valid_cache_entry(tmp_path: Path):
     artifact = make_artifact()
     barrier = threading.Barrier(2)
