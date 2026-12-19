@@ -90,12 +90,14 @@ The current Integration launch resolver requires that package-local dependency d
 
 ### Checkpoint B — Provider environment staging primitive
 
-- [ ] Define the application-owned provider installation root and safe mapping from manager location identity to filesystem location.
-- [ ] Add a focused provider environment module with explicit trusted interpreter, provider installation identity, operation identity, validated lockfile, and artifact cache inputs.
-- [ ] Validate interpreter implementation/version/platform against the supported profile before creating anything.
-- [ ] Create a fresh isolated venv with no pip and no system site-packages.
-- [ ] Determine the staged venv's purelib/platlib destination without trusting package input.
-- [ ] Add tests for interpreter compatibility, venv isolation flags, safe root/staging creation, empty lock closure, and cleanup on creation failure.
+- [x] Define the application-owned provider installation root and safe mapping from manager location identity to filesystem location.
+- [x] Add a focused provider environment module with explicit trusted interpreter, provider installation identity, operation identity, and validated lockfile inputs. Artifact-cache consumption is intentionally deferred to Checkpoint C.
+- [x] Validate interpreter implementation/version/platform against the supported profile before creating anything.
+- [x] Create a fresh isolated venv with no pip and no system site-packages.
+- [x] Determine the staged venv's purelib/platlib destination without trusting package input, rejecting symlinked library paths.
+- [x] Add tests for interpreter compatibility, venv isolation flags, safe root/staging creation, empty lock closure, and cleanup on creation failure.
+
+Implementation: `vramd/plugins/python_provider_environment.py` exports `PythonProviderEnvironmentManager`, `StagedPythonEnvironment`, `PythonProviderEnvironmentError`, and `default_python_provider_environment_root`. The manager validates an explicit trusted interpreter as CPython 3.14/Linux x86_64, validates the normalized lockfile, creates an operation-specific private staging directory, and invokes the standard-library `venv` builder with `with_pip=False` and `system_site_packages=False`. It validates `pyvenv.cfg`, interpreter prefix, and purelib/platlib locations. It does not acquire or install wheels, publish the environment, mutate manager state, or change the package-carried runtime path. Failed creation removes only the staging directory created by that call.
 
 ### Checkpoint C — Verified wheel-set installation
 
@@ -130,4 +132,16 @@ The existing package-carried runtime remains the active Integration runtime unti
 
 ## 7. Checkpoint record
 
-Checkpoint A audit completed on 2026-12-19. No production code was changed during the audit.
+- Checkpoint A audit completed on 2026-12-19.
+- Checkpoint B implementation completed on 2026-12-19; awaiting user-run validation.
+- Focused validation command:
+
+  ```bash
+  .venv/bin/python -m pytest -q \
+    tests/test_plugin_python_provider_environment.py \
+    tests/test_plugin_python_lockfile.py \
+    tests/test_plugin_python_artifact_cache.py \
+    tests/test_plugin_runtime_materialization.py
+  ```
+
+- User validation result: pending.
