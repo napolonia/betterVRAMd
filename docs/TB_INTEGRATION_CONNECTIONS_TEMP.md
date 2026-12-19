@@ -175,8 +175,8 @@ Implementation work is split into small temporary slice documents. Only one slic
 
 | Slice | Focus | Status |
 |---|---|---|
-| [Slice 01 — SearXNG MCP server selection](TB_INTEGRATION_CONNECTIONS_SLICE_01_MCP_SERVER_SELECTION_TEMP.md) | Compare wrapper candidates, license, runtime, STDIO and launch requirements | Active; awaiting final selection |
-| Slice 02 | Minimal MCP subprocess launch and connection contract, reusing existing WSL Bubblewrap/process infrastructure | Not started |
+| [Slice 01 — SearXNG MCP server selection](TB_INTEGRATION_CONNECTIONS_SLICE_01_MCP_SERVER_SELECTION_TEMP.md) | Compare wrapper candidates, license, runtime, STDIO and launch requirements | Accepted: `danchev/searXNG` 0.1.2 (AGPL-3.0-or-later) |
+| [Slice 02 — Integration subprocess launch](TB_INTEGRATION_CONNECTIONS_SLICE_02_INTEGRATION_SUBPROCESS_LAUNCH_TEMP.md) | Minimal application-owned MCP subprocess launch contract, reusing existing WSL Bubblewrap/process infrastructure | Active |
 | Slice 03 | Native MCP STDIO client and protocol lifecycle | Not started |
 | Slice 04 | SearXNG Integration instance resolution, leases and adapter | Not started |
 | Slice 05 | Web Search Tool end-to-end chat path and regression coverage | Not started |
@@ -214,13 +214,15 @@ Create each later slice only when the previous slice is accepted. Do not copy th
 - [x] Recorded what can be reused and what is plugin-protocol-specific in §3.
 - [x] Split the implementation into bounded temporary slices with one active slice at a time.
 - [x] Created Slice 01 and completed the initial SearXNG MCP wrapper research.
-- [ ] Accept the wrapper/license decision and close Slice 01.
+- [x] User selected the simplest route: `danchev/searXNG` 0.1.2, with its AGPL-3.0-or-later license accepted for this separate local dependency.
+- [x] Closed Slice 01 and created Slice 02 for the minimal Integration subprocess launch contract.
 - [ ] Complete subsequent slices in order, updating permanent documentation as capabilities are delivered.
 - [ ] Retire the parent and slice temporary documents after all decisions and implementation evidence have been reconciled.
 
 ## 10. Related documents
 
 - [Slice 01 — SearXNG MCP server selection](TB_INTEGRATION_CONNECTIONS_SLICE_01_MCP_SERVER_SELECTION_TEMP.md)
+- [Slice 02 — Integration subprocess launch](TB_INTEGRATION_CONNECTIONS_SLICE_02_INTEGRATION_SUBPROCESS_LAUNCH_TEMP.md)
 - [Toolbox Next Tasks](TOOLBOX_NEXT_TASKS_TEMP.md)
 - [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md)
 - [Toolbox Design](TOOLBOX/TOOLBOX_DESIGN.md)
