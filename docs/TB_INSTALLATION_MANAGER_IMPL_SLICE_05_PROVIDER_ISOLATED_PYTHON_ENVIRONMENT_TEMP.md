@@ -1,6 +1,6 @@
 # Toolbox Installation Manager — Implementation Slice 05: Provider-Isolated Python Environments (Temporary)
 
-**Status:** Checkpoint A audit complete. Implementation has not started.
+**Status:** Checkpoint A complete. Checkpoint B implemented and awaiting user validation.
 **Branch:** `vmm-sleep-wake`
 **Prerequisites:** Installation Manager Implementation Slices 01–04, user-validated.
 **Accepted design:** `TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md`, especially Sections 5, 7, 11, and the accepted implementation sequence.
