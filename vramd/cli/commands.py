@@ -9,6 +9,7 @@ from vramd.cli import (
     queue,
     resource,
     shell,
+    toolbox,
 )
 
 
@@ -22,3 +23,4 @@ def register_commands(subparsers) -> None:
     cache.register_commands(subparsers)
     config.register_commands(subparsers)
     shell.register_commands(subparsers)
+    toolbox.register_commands(subparsers)
