@@ -69,9 +69,9 @@
 - [x] Define the package-level transaction plan over every component's declared provider requirements using one immutable manager-state snapshot.
 - [x] Deduplicate proposed provider installations and provider resources across components while preserving every distinct consumer edge.
 - [x] Define deterministic operation IDs, plan digest/snapshot validation, package source identity, exact lockfile references, and the package target identity.
-- [ ] Define package staging, provider staging/publication, registry publication, graph commit, activation, cleanup, and compensation ordering.
-- [ ] Define the one logical graph commit point and exact pre-/post-commit failure semantics.
-- [ ] Define concurrency handling for registry/state changes between preview and apply. Do not overwrite a newer manager state snapshot.
+- [x] Define package staging, provider staging/publication, registry publication, graph commit, activation, cleanup, and compensation ordering.
+- [x] Define the one logical graph commit point and exact pre-/post-commit failure semantics.
+- [x] Define concurrency handling for manager-state changes between preview and apply. Do not overwrite a newer manager state snapshot.
 - [x] Add focused pure-plan tests before adding side effects.
 
 
@@ -85,7 +85,22 @@
 - Exported the aggregate builder through `vramd.plugins`.
 - Added tests for shared installed-provider reuse, one proposed Python provider/resource shared by multiple components, a blocked component, invalid component inventories, deterministic ordering, and input snapshot immutability.
 
-**Validation accepted (2026-12-19):** `.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_plans.py` → **28 passed in 0.25s** for the initial aggregate planner. The next Checkpoint B increment now carries the exact package source pin in the immutable plan and exposes `operation_id_for_plan()`, which derives a stable `op_` identity from the verified plan digest. Focused validation for this increment is pending. This work still does not execute package/provider side effects or create journal operations.
+**Validation accepted (2026-12-19):** `.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_plans.py` → **28 passed in 0.25s** for the initial aggregate planner, followed by **31 passed in 0.28s** after adding the exact package source pin and `operation_id_for_plan()`. The operation ID is derived from the verified canonical plan digest. These are pure planning/identity increments; no package/provider side effects or journal execution are performed yet.
+
+
+**Checkpoint B transaction ordering contract (design decision, 2026-12-19):**
+
+1. Build the immutable package plan from one manager graph snapshot. The plan includes the exact package source pin, all component requirements/resolutions, proposed provider/resource records, consumer edges, and deterministic digest/operation ID.
+2. Persist the complete plan snapshot as a `planned` journal operation before side effects. An identical active operation ID is a duplicate/recovery case, not permission to start a second execution.
+3. Before applying, revalidate the package source against its pin, confirm the package target is still available, and compare the current manager graph snapshot with the plan's captured graph digest. A changed snapshot invalidates the plan; rebuild it rather than merging against newer state.
+4. Persist the transition to `applying` before the first side effect. Stage package content through the existing archive inspection/materialization path and stage all required provider resources through their existing strategy-specific managers. Staging is private and not yet committed.
+5. Publish operation-owned provider environments to their stable provider locations, but leave them unreferenced in the manager graph. Publish the package directory to its canonical location, but do not register it yet. Persist each intent and result in the journal so recovery can identify exactly which operation-owned paths exist.
+6. **Logical commit point:** atomically publish provider/resource/consumer graph records and set the journal commit marker in one InstallationManager state-store replacement. The commit must compare the expected manager graph digest again while holding the state-store lock. A mismatch aborts before commit and triggers compensation; it must never overwrite concurrent graph changes.
+7. After graph commit, publish the PluginRegistry entry, then perform component activation and any deferred cleanup. Registry publication is post-commit follow-up because it is a separate atomic store: if it fails or the process stops after graph commit, keep the committed graph and package/provider resources, mark `activation_pending`, and let recovery complete the registry/activation work. Never compensate committed graph state.
+8. Pre-commit failure transitions to compensation. Remove only provider/package resources whose exact operation-owned identity was durably journaled, and undo any pre-commit registry mutation if the implementation later introduces one. Preserve all prior package/provider graph state. If compensation cannot finish, retain a recoverable `compensating`/terminal failure record with the outstanding work.
+9. Post-commit registry, activation, or cleanup failures become `activation_pending` or `cleanup_pending`; successful follow-up transitions to `complete`. A failed post-commit step is never a reason to roll back the committed graph.
+
+The manager graph digest is a digest of the canonical graph projection (`providers`, `consumers`, `resources`, and `user_intents`), not the full journal-bearing state file. It must be stored separately from the broader plan-input digest. The final compare belongs inside `commit_operation()` under the store lock, closing the preview/apply race at the graph commit boundary. The coordinator must also serialize operations targeting the same package ID and recheck the package target immediately before publication. This design does not introduce a cross-file atomicity claim: the manager graph commit is authoritative, and the registry is recoverable post-commit work.
 
 ### Checkpoint C — Safe package staging seam
 
