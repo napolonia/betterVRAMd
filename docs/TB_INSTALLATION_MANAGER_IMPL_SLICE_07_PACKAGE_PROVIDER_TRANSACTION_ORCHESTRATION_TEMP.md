@@ -524,3 +524,27 @@ pending work, and rejection before graph commit.
 ```
 
 D.2j is complete. D.2k is the next planned increment.
+
+
+### Checkpoint D.2k implementation status
+
+Added `recover_package_install_registry_operation()` to resume registry
+publication after a process restart without requiring the in-memory
+`PublishedPackageInstallation` handle.
+
+- The package publication journal now records the managed package root for new
+  operations. Recovery also supports earlier journal entries by accepting an
+  explicit managed root or falling back to the configured default plugin root.
+- Recovery loads the committed operation by ID, verifies its immutable plan
+  digest, commit marker, package publication step, graph commit step, and exact
+  package directory identity before touching PluginRegistry.
+- It reconstructs only the durable package facts needed by the existing
+  idempotent registry publisher. It does not reconstruct or fabricate a package
+  lock/rollback handle.
+- A replaced, linked, missing, or otherwise identity-mismatched package
+  directory is rejected. The committed graph is retained.
+- Tests cover recovery using a reopened state store with no package handle and
+  rejection of a replaced package directory before registry mutation.
+
+**Focused validation pending user-run.** D.2k is implemented but not yet
+validated. Do not proceed to D.2l until the focused group passes.
