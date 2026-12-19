@@ -555,3 +555,50 @@ def test_action_payloads_reject_python_values_that_json_would_coerce(launch_cont
     with pytest.raises(PluginRuntimeServiceError) as result_error:
         service.invoke_action("example.plugin", "search", "query", {"query": "x"})
     assert result_error.value.code == "invalid_action_result"
+
+
+def test_service_dependencies_start_before_plugin_and_release_after_stop(launch_context):
+    events = []
+    launcher = FakeLauncher()
+
+    class OrderedLauncher(FakeLauncher):
+        def launch(self, plugin_id, policy):
+            events.append("plugin-launch")
+            return super().launch(plugin_id, policy)
+
+    launcher = OrderedLauncher()
+    service = PluginRuntimeService(
+        enabled=True,
+        resolver=lambda plugin_id: (events.append("resolve") or launch_context),
+        launcher=launcher,
+        service_start_callback=lambda plugin_id: events.append("service-start"),
+        service_stop_callback=lambda plugin_id: events.append("service-stop"),
+    )
+
+    service.start("example.plugin")
+    assert events == ["service-start", "resolve", "plugin-launch"]
+
+    service.stop("example.plugin")
+    assert events[-1] == "service-stop"
+
+
+def test_failed_plugin_start_releases_services_started_for_that_plugin(launch_context):
+    events = []
+
+    class FailingLauncher:
+        def launch(self, plugin_id, policy):
+            raise RuntimeError("controlled plugin launch failure")
+
+    service = PluginRuntimeService(
+        enabled=True,
+        resolver=lambda plugin_id: launch_context,
+        launcher=FailingLauncher(),
+        service_start_callback=lambda plugin_id: events.append("service-start"),
+        service_stop_callback=lambda plugin_id: events.append("service-stop"),
+    )
+
+    with pytest.raises(PluginRuntimeServiceError) as error:
+        service.start("example.plugin")
+
+    assert error.value.code == "plugin_start_failed"
+    assert events == ["service-start", "service-stop"]
