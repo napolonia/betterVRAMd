@@ -1183,6 +1183,7 @@ Focused validation pending (user-run):
   tests/test_plugin_uninstallation.py \
   tests/test_plugin_installation_manager_plans.py \
   tests/test_plugin_installation_manager_state.py \
+  tests/test_plugin_installation_manager_execution.py \
   tests/test_plugin_managed_service_runtime.py
 ```
 
