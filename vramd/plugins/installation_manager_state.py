@@ -763,7 +763,7 @@ class InstallationManagerStateStore:
         if actual_digest != supplied_digest:
             _fail("invalid_operation_plan", "Plan digest does not match its canonical snapshot.")
         operation_type = snapshot.get("operation_type")
-        if operation_type not in _OPERATION_TYPES:
+        if not isinstance(operation_type, str) or operation_type not in _OPERATION_TYPES:
             _fail("invalid_operation_plan", "Plan operation_type is unsupported.")
         if type(snapshot.get("plan_version")) is not int or snapshot.get("plan_version") != 1:
             _fail("invalid_operation_plan", "Plan version must be integer 1.")
