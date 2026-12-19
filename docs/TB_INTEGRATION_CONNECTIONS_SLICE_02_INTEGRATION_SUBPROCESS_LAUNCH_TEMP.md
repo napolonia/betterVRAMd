@@ -103,7 +103,7 @@ Do not assume the console script's interpreter path or its behavior under Python
 
 - [x] Fetch and inspect the current implementations and focused tests for launcher, Bubblewrap, process connection, and mock Tool integration.
 - [x] Document which low-level Bubblewrap/process primitives can be reused unchanged and which are plugin-protocol-specific.
-- [ ] Identify the smallest plugin-independent launch context/spec and process-handle seam from the confirmed audit.
+- [x] Identify the smallest plugin-independent process-handle seam from the confirmed audit. A separate Integration launch spec and sandbox command builder remain outstanding.
 - [ ] Verify the selected wrapper's installed executable, interpreter, arguments, and stdout/stderr behavior in the project's WSL Python environment.
 - [ ] Confirm the exact mount and network policy needed for the child to reach the configured local SearXNG endpoint. Preserve the existing coarse-network-policy limitation in documentation.
 
@@ -111,22 +111,32 @@ Do not assume the console script's interpreter path or its behavior under Python
 
 - [ ] Add the smallest application-owned Integration launch context/spec needed to represent a trusted executable and argv without plugin package identity or plugin manifest entrypoint assumptions.
 - [ ] Reuse existing Bubblewrap command construction and OS process ownership/reaping facilities. Do not fork/copy their implementation.
-- [ ] Provide separate stdin/stdout/stderr pipes suitable for a future MCP STDIO client.
-- [ ] Ensure stderr draining cannot block the child if diagnostics are not actively consumed; retain bounded diagnostic behavior.
-- [ ] Ensure unexpected process exit is observable by the owning connection.
-- [ ] Provide graceful stop and existing kill/reap escalation, with deterministic pipe/thread cleanup.
+- [x] Provide separate stdin/stdout/stderr ownership suitable for a future MCP STDIO client.
+- [x] Ensure stderr cannot block the child when diagnostics are not actively consumed; retain the existing tail-diagnostics behavior.
+- [x] Ensure unexpected process exit is observable by the owning connection.
+- [x] Provide graceful stop and kill/reap escalation, with deterministic pipe cleanup.
 - [ ] Keep launch policy application-owned and deny process spawning unless an explicit future requirement proves it necessary.
 - [ ] Keep plugin launch and runtime paths behaviorally unchanged.
 
 ### Test
 
-- [ ] Unit-test launch input validation and argv construction, including explicit executable, instance URL, and STDIO transport.
-- [ ] Unit-test that stdout and stderr remain separate and stdin is writable.
-- [ ] Unit-test early child exit, stderr output, pipe closure, graceful termination, forced termination, and reaping.
+- [x] Unit-test generic process launch input validation. Integration-specific executable/instance URL/STDIO argv construction remains outstanding.
+- [x] Unit-test that stdout and stderr remain separate and stdin is writable.
+- [x] Unit-test early child exit, stderr output, pipe closure, graceful termination, and reaping. Forced escalation coverage remains outstanding.
 - [ ] Unit-test denied network and granted network policy behavior without claiming endpoint-specific isolation.
 - [ ] Add a real WSL/Bubblewrap smoke test for launching a trivial trusted child process; skip only when the existing sandbox prerequisite probe says the environment cannot run it.
 - [ ] Keep and run existing plugin sandbox tests, especially the generated mock Tool end-to-end fixture.
 - [ ] Do not add timeouts to Tool tests as a side effect of this slice.
+
+### Implementation checkpoint: process ownership seam
+
+The first implementation increment adds `vramd/plugins/integration_process.py` and exposes the generic `spawn_with_parent_guard` primitive from `linux_launcher.py`.
+
+- Integration subprocesses receive independent stdin/stdout pipes and a temporary-file-backed stderr stream, so unread diagnostics cannot block the child.
+- The process handle exposes PID, poll/wait, diagnostic-tail retrieval, graceful terminate with kill/reap escalation, and explicit stream closure.
+- Launch inputs require an absolute executable and working directory, an argv sequence, and NUL-free environment/arguments. No shell or PATH lookup is used.
+- The existing plugin launcher continues to use its original private helper and credential/status handshake. The public helper is a thin shared entry point over the same parent-guard implementation.
+- This increment is a process-handle foundation only. It does **not** yet build Bubblewrap argv, apply Landlock/seccomp, mount the trusted runtime, or verify the SearXNG executable. Direct-child tests exercise the handle contract, not sandbox activation.
 
 ## 7. Explicit non-goals
 
@@ -154,8 +164,8 @@ Do not assume the console script's interpreter path or its behavior under Python
 
 - [x] Slice 01 accepted: `searXNG==0.1.2`, AGPL-3.0-or-later.
 - [x] Inspect current launcher/process contracts and focused direct callers/tests.
-- [ ] Finalize the minimal launch/process-handle seam from repository evidence.
-- [ ] Implement and test the application-owned Integration subprocess path.
+- [x] Finalize the generic process-handle seam from repository evidence.
+- [ ] Implement the Integration-specific Bubblewrap command/context and sandbox enforcement path.
 - [ ] Verify the real WSL/Bubblewrap smoke test and existing plugin sandbox regression tests.
 - [ ] Close Slice 02 and create Slice 03 only after acceptance.
 
