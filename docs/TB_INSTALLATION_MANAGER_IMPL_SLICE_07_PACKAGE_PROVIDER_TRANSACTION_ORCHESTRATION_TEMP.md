@@ -1,6 +1,6 @@
 # Installation Manager Implementation Slice 07: Package and Provider Transaction Orchestration (Temporary)
 
-**Status:** Active, Checkpoints A, B, B.1, and C implemented and user-validated; Checkpoint D journaled execution/recovery is in progress (D.2m through D.2s user-validated; D.2t package-only coordinator user-validated; D.2u provider-aware coordinator pending focused validation).
+**Status:** Active, Checkpoints A, B, B.1, and C implemented and user-validated; Checkpoint D journaled execution/recovery and legacy graph bootstrap are in progress (D.2m through D.2z user-validated; API startup bootstrap implemented, awaiting focused validation).
 **Branch:** vmm-sleep-wake
 **Previous slice:** Slice 06, Provider-Specific Integration Launch Wiring (accepted 2026-12-19).
 **Primary objective:** Make a validated `.bvrplugin` install an application-owned transaction that stages package content and all required shared providers, then commits the package/provider graph with recoverable compensation.
@@ -1012,8 +1012,32 @@ into the manager over reconstructing every historical detail. Any remaining
 unresolved dependency can be handled directly rather than blocking the whole
 migration design.
 
-**Focused validation pending (user-run).**
+**Focused validation result (user-run, passed):** 134 passed in 3.32s. D.2z is validated.
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_plans.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_execution.py
+```
+
+### Checkpoint D.3 — bootstrap registered provider graph at API startup
+
+The API now creates its `InstallationManagerStateStore` alongside the existing
+plugin registry. Before opening the HTTP listener or starting queue workers,
+API startup discovers registered plugins and passes only successfully
+installed manifests to `bootstrap_registered_provider_graph()`.
+
+- Existing package providers and uniquely resolvable consumer bindings are
+  adopted into manager state on startup.
+- Repeated API starts are safe because the bootstrap is idempotent.
+- Unresolved requirements are logged, but do not prevent the API from
+  starting; this keeps a legacy package with an unavailable dependency from
+  blocking the application.
+- Discovery or manager-state errors still fail startup rather than silently
+  running with an unusable manager graph.
+- The existing `/v1/plugins/install` route is unchanged. This checkpoint only
+  makes existing installations visible to the manager.
+
+**Focused validation pending (user-run).**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_api_entrypoint.py tests/test_plugin_installation_manager_plans.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_execution.py
 ```
