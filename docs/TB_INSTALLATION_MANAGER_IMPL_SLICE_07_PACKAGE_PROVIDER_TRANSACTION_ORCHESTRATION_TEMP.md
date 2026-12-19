@@ -857,9 +857,41 @@ subsequent integration work.
 Added a focused end-to-end regression test for a package that provisions a new
 Python runtime provider.
 
-**Focused validation pending (user-run).**
+**Focused validation result (user-run, passed):** 92 passed in 1.75s. D.2u is validated.
+
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py
 ```
+
+### Checkpoint D.2v — live install-route integration audit
+
+The D.2u coordinator is now user-validated. The existing HTTP route still
+calls `install_and_register()`, while the coordinator requires a deterministic
+preview plan and a durable manager-state snapshot.
+
+The route currently supplies only the uploaded archive, plugin root, and
+PluginRegistry. A safe route adapter must therefore establish, before replacing
+the legacy call:
+
+- how the validated package manifest becomes the aggregate component/provider
+  plan, including all package components and their requirements;
+- how installed provider definitions are discovered from registered packages;
+- how the Installation Manager graph is initialized or reconciled with
+  pre-existing installed packages/providers, rather than treating an empty
+  journal as the complete installed state;
+- how the Python provider environment root and artifact cache are configured
+  consistently with the existing application data directories;
+- how API errors from planning, staging, recovery, and post-commit registry
+  publication map to existing HTTP responses.
+
+The package inspector and pure resolver already provide the underlying
+contracts. The remaining work is to connect them without changing Tool,
+Integration, or Service activation behavior. The legacy endpoint remains
+unchanged during this audit.
+
+**Next implementation increment:** add a focused API-side planning adapter
+with tests for manifest aggregation and installed-provider snapshot assembly.
+Do not switch the HTTP route until this adapter and recovery startup behavior
+are validated.
 
