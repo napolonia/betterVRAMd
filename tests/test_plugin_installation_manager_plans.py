@@ -354,9 +354,11 @@ def test_active_use_defers_provider_and_resource_cleanup():
 
 
 def test_supplier_package_removal_requires_proven_manager_owned_provider_for_remaining_consumers():
+    # This case isolates provider supplier-ownership decisions. Do not attach
+    # a resource ID because the fixture intentionally has no resource record.
     edges = [
-        uninstall_edge("edge_a", "consumer.plugin", "search", resource_id="res_001"),
-        uninstall_edge("edge_b", "second.consumer", "tool", resource_id="res_001"),
+        uninstall_edge("edge_a", "consumer.plugin", "search"),
+        uninstall_edge("edge_b", "second.consumer", "tool"),
     ]
     state = uninstall_snapshot(edges=edges, resources=[])
     ownership = [{
