@@ -136,12 +136,12 @@ Focused tests added in `tests/test_plugin_python_artifact_download.py` cover exa
 Suggested focused validation command:
 
 ```bash
-.venv/bin/python -m pytest -q \\
-  tests/test_plugin_python_artifact_download.py \\
-  tests/test_plugin_python_lockfile.py \\
-  tests/test_plugin_package.py \\
-  tests/test_plugin_package_builder.py \\
-  tests/test_plugin_wheel_validation.py \\
+.venv/bin/python -m pytest -q \
+  tests/test_plugin_python_artifact_download.py \
+  tests/test_plugin_python_lockfile.py \
+  tests/test_plugin_package.py \
+  tests/test_plugin_package_builder.py \
+  tests/test_plugin_wheel_validation.py \
   tests/test_plugin_manifest.py
 ```
 
@@ -160,12 +160,12 @@ Suggested focused validation command:
 
 ### Checkpoint C — exact artifact acquisition
 
-- [ ] Implement a downloader that accepts only validated lock entries.
-- [ ] Stream to a private temporary file with a documented artifact-size bound.
-- [ ] Enforce HTTPS for the initial URL and every redirect; do not follow a redirect to an undeclared host.
-- [ ] Compute SHA-256 while streaming and reject a mismatch before cache publication.
-- [ ] Handle HTTP errors, interrupted transfers, oversized bodies, malformed responses, and cancellation/cleanup without leaving partial cache entries.
-- [ ] Do not retry with another version, filename, source, or mirror.
+- [x] Implement a downloader that accepts only validated lock entries.
+- [x] Stream to a private temporary file with a documented artifact-size bound.
+- [x] Enforce HTTPS for the initial URL and every redirect; do not follow a redirect to an undeclared host.
+- [x] Compute SHA-256 while streaming and reject a mismatch before cache publication.
+- [x] Handle HTTP errors, interrupted transfers, oversized bodies, malformed responses, and cancellation/cleanup without leaving partial cache entries.
+- [x] Do not retry with another version, filename, source, or mirror.
 
 ### Checkpoint D — verified content-addressed cache
 
