@@ -468,19 +468,18 @@ def build_uninstall_preview_plan(
         if targets_package(edge) and edge["state"] != "committed"
     ]
 
-    if outstanding_edges:
-        warnings.append({
-            "code": "target_edges_not_committed",
-            "edge_ids": sorted(item["edge_id"] for item in outstanding_edges),
-            "message": "Staged or pending-removal edges are not released by this preview and remain unchanged.",
-        })
-
     active_provider_ids = {item["provider_installation_id"] for item in active if item["provider_installation_id"]}
     active_resource_ids = {item["resource_id"] for item in active if item["resource_id"]}
     provider_plans: list[dict[str, Any]] = []
     resource_plans: list[dict[str, Any]] = []
     blocking_issues: list[dict[str, Any]] = []
     warnings: list[dict[str, Any]] = []
+    if outstanding_edges:
+        warnings.append({
+            "code": "target_edges_not_committed",
+            "edge_ids": sorted(item["edge_id"] for item in outstanding_edges),
+            "message": "Staged or pending-removal edges are not released by this preview and remain unchanged.",
+        })
 
     for provider_id in affected_provider_ids:
         provider = providers.get(provider_id)
