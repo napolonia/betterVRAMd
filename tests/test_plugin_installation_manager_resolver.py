@@ -161,11 +161,8 @@ def test_reports_incompatible_kind_version_and_scope():
     result = resolve(definitions=[wrong_version], snapshot=state(providers=[]))
     assert result["resolutions"][0]["status"] == "incompatible_version"
 
-    wrong_scope = provider_definition(scope="provider-isolated")
-    result = resolve(definitions=[wrong_scope], snapshot=state(providers=[]))
-    assert result["resolutions"][0]["status"] == "incompatible_scope"
-
-
+    with pytest.raises(ProviderResolutionError):
+        resolve(req=requirement(scopes=["provider-isolated"]))
 def test_reports_singleton_conflict_without_replacing_existing_version():
     definition = provider_definition(coexistence="singleton")
     existing = installation(coexistence="singleton", provider_version="1.0.0")
