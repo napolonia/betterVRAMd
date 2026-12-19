@@ -1108,3 +1108,38 @@ the existing `package-payload` strategy.
 ```bash
 .venv/bin/python -m pytest -q tests/test_api_server.py tests/test_plugin_installation_manager_plans.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_execution.py
 ```
+
+
+### Checkpoint D.6 — managed-Service provider publication and component-scoped runtime ownership
+
+The package transaction now accepts the manifest's `service` provider with
+`managed-service` provisioning. It verifies the provider against the exact
+published package directory, commits its Service-instance resource and
+consumer edges with the package operation, and keeps Service data/config
+locations under application-managed storage. Service data defaults to retain.
+
+The application owns shared Service processes through
+`ManagedServiceRuntime`. One process is started per provider installation,
+shared across consumers, and stopped after the last consumer releases it and
+all active-use leases have ended. Startup failure rolls back providers started
+by that request.
+
+Runtime references are now component-scoped. The API exposes explicit
+start/stop/lease methods for an Integration component's committed Service
+dependencies. This is intentionally not connected to `PluginRuntimeService`:
+that service owns Tool plugin processes, while Integration activation has its
+own lifecycle. The returned endpoint map is the input for the Integration
+runtime to inject when that activation path is connected.
+
+Focused validation pending (user-run):
+
+```bash
+.venv/bin/python -m pytest -q \
+  tests/test_plugin_managed_service.py \
+  tests/test_plugin_managed_service_runtime.py \
+  tests/test_plugin_runtime_service.py \
+  tests/test_plugin_installation_manager_plans.py \
+  tests/test_plugin_installation_manager_execution.py \
+  tests/test_plugin_installation_manager_state.py
+```
+
