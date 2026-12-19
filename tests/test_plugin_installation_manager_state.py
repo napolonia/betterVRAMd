@@ -560,3 +560,88 @@ def test_failed_graph_commit_leaves_journal_and_provider_graph_uncommitted(
     assert state["providers"] == []
     assert state["operations"][0]["phase"] == "applying"
     assert state["operations"][0]["commit_marker"] is False
+
+
+def executable_plan(**changes):
+    body = {
+        "plan_version": 1,
+        "operation_type": "install",
+        "package": {"plugin_id": "consumer.plugin", "version": "1.0.0"},
+        "package_source": {
+            "source_type": "package-payload",
+            "canonical_source": None,
+            "artifact": "consumer.plugin-1.0.0.bvrplugin",
+            "sha256": "a" * 64,
+            "lock_reference": None,
+        },
+        "manager_graph_snapshot_digest": "b" * 64,
+        "components": [{"component_id": "search", "instance_id": None}],
+        "proposed_provider_installations": [],
+        "proposed_resources": [],
+        "proposed_consumer_edges": [],
+        "executable": True,
+    }
+    body.update(changes)
+    digest = hashlib.sha256(json.dumps(
+        body, ensure_ascii=False, sort_keys=True,
+        separators=(",", ":"), allow_nan=False,
+    ).encode("utf-8")).hexdigest()
+    return {**body, "plan_digest": digest}
+
+
+def test_create_operation_from_plan_persists_exact_plan_before_side_effects(tmp_path: Path):
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = executable_plan()
+
+    created = store.create_operation_from_plan(plan)
+
+    expected_identity = hashlib.sha256(json.dumps(
+        {"operation_type": "install", "plan_digest": plan["plan_digest"]},
+        ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False,
+    ).encode("utf-8")).hexdigest()[:20]
+    assert created["operation_id"] == f"op_{expected_identity}"
+    assert created["phase"] == "planned"
+    assert created["operation_type"] == "install"
+    assert created["plan_digest"] == plan["plan_digest"]
+    assert created["plan_snapshot"] == {
+        key: value for key, value in plan.items() if key != "plan_digest"
+    }
+    assert created["steps"] == []
+    assert created["commit_marker"] is False
+    assert created["pending_work"] == []
+    state = store.read_state()
+    assert state["operations"] == [created]
+    assert state["providers"] == []
+    assert state["consumers"] == []
+    assert state["resources"] == []
+
+
+def test_create_operation_from_plan_rejects_modified_or_blocked_plan(tmp_path: Path):
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    modified = executable_plan()
+    modified["package_source"]["sha256"] = "c" * 64
+    with pytest.raises(InstallationManagerStateError) as digest:
+        store.create_operation_from_plan(modified)
+    assert digest.value.code == "invalid_operation_plan"
+
+    blocked = executable_plan(executable=False)
+    blocked["plan_digest"] = hashlib.sha256(json.dumps(
+        {key: value for key, value in blocked.items() if key != "plan_digest"},
+        ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False,
+    ).encode("utf-8")).hexdigest()
+    with pytest.raises(InstallationManagerStateError) as executable:
+        store.create_operation_from_plan(blocked)
+    assert executable.value.code == "operation_plan_blocked"
+    assert store.read_state()["operations"] == []
+
+
+def test_create_operation_from_same_plan_is_idempotently_rejected_as_duplicate(tmp_path: Path):
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = executable_plan()
+    first = store.create_operation_from_plan(plan)
+
+    with pytest.raises(InstallationManagerStateError) as duplicate:
+        store.create_operation_from_plan(plan)
+
+    assert duplicate.value.code == "duplicate_operation"
+    assert store.read_state()["operations"] == [first]
