@@ -216,7 +216,10 @@ import runpy
 import sys
 
 application_package, policy_json, argv_json, cwd, package_root, dependency_root = sys.argv[1:7]
-base_sys_path = list(sys.path)
+base_sys_path = [
+    item for item in sys.path
+    if item and "site-packages" not in item and "dist-packages" not in item
+]
 application_root = os.path.dirname(application_package)
 sys.path.insert(0, application_root)
 
