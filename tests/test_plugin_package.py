@@ -359,3 +359,13 @@ def test_source_archive_bytes_are_not_modified():
     inspect_package(source)
 
     assert source.getvalue() == original
+
+
+
+def test_accepts_packages_with_bundled_runtime_entry_counts_over_legacy_limit():
+    members = [("manifest.json", valid_manifest())]
+    members.extend((f"runtime/module_{index:03d}.py", b"") for index in range(300))
+
+    result = inspect_package(io.BytesIO(make_package(members)))
+
+    assert len(result.files) == 301
