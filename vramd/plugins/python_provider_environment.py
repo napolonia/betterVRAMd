@@ -87,6 +87,21 @@ class PublishedPythonEnvironment:
     lock_digest: str
 
 
+@dataclass(frozen=True, slots=True)
+class ResolvedPythonProviderEnvironment:
+    """A published provider environment verified against a committed manager record."""
+
+    provider_installation_id: str
+    location_id: str
+    provider_version: str
+    operation_id: str
+    lock_digest: str
+    path: Path
+    python_executable: Path
+    purelib: Path
+    platlib: Path
+
+
 def default_python_provider_environment_root() -> Path:
     """Return the manager-owned provider environment root."""
     return default_installation_manager_state_path().parent / "provider-environments"
@@ -442,6 +457,114 @@ class PythonProviderEnvironmentManager:
         self._verify_published_marker(published)
         return published
 
+    def resolve_published(
+        self,
+        provider_installation: dict[str, Any],
+    ) -> ResolvedPythonProviderEnvironment:
+        """Verify and resolve a published Python environment from a committed provider record."""
+        if not isinstance(provider_installation, dict):
+            raise PythonProviderEnvironmentError("invalid_provider_record", "A committed provider installation record is required.")
+        installation = _require_identity(provider_installation.get("installation_id"), "installation_id")
+        location = _require_location_id(provider_installation.get("location_id"))
+        version = provider_installation.get("provider_version")
+        provisioning = provider_installation.get("provisioning")
+        if (
+            provider_installation.get("kind") != "python-runtime"
+            or provider_installation.get("scope") != "provider-isolated"
+            or not isinstance(provisioning, dict)
+            or provisioning.get("strategy") != "python-wheel-set"
+            or not isinstance(provisioning.get("lockfile"), str)
+            or not provisioning["lockfile"]
+            or not isinstance(version, str)
+            or not version
+            or len(version) > 128
+            or any(ord(char) < 33 for char in version)
+        ):
+            raise PythonProviderEnvironmentError("invalid_provider_record", "The provider record is not a supported isolated Python runtime.")
+
+        target = self.environment_path_for(location)
+        _check_directory_chain(self.root)
+        providers_root = self.root / "providers"
+        _check_directory(providers_root, allow_missing=False)
+        try:
+            relative_parent = target.parent.relative_to(providers_root)
+        except ValueError as exc:
+            raise PythonProviderEnvironmentError("published_identity_mismatch", "The provider environment parent is outside the manager-owned root.") from exc
+        current = providers_root
+        for part in relative_parent.parts:
+            current = current / part
+            _check_directory(current, allow_missing=False)
+        _check_directory(target, allow_missing=False)
+        _reject_unsafe_tree(target, trusted_interpreter=self.interpreter)
+
+        marker_path = target / _ENVIRONMENT_MARKER
+        marker_bytes = _read_bounded_regular_file(marker_path, _MAX_MARKER_BYTES, "marker_invalid")
+        try:
+            marker = json.loads(marker_bytes.decode("utf-8"))
+        except (UnicodeError, json.JSONDecodeError) as exc:
+            raise PythonProviderEnvironmentError("marker_invalid", "Provider ownership metadata is not valid UTF-8 JSON.") from exc
+        if not isinstance(marker, dict) or set(marker) != {
+            "schema", "provider_installation_id", "operation_id",
+            "location_id", "provider_version", "lock_digest",
+        }:
+            raise PythonProviderEnvironmentError("marker_invalid", "Provider ownership metadata has an invalid shape.")
+        if (
+            type(marker.get("schema")) is not int
+            or marker["schema"] != 1
+            or marker.get("provider_installation_id") != installation
+            or marker.get("location_id") != location
+            or marker.get("provider_version") != version
+        ):
+            raise PythonProviderEnvironmentError("ownership_mismatch", "Provider ownership metadata does not match the committed installation.")
+        operation = marker.get("operation_id")
+        digest = marker.get("lock_digest")
+        if not isinstance(operation, str) or not _ID.fullmatch(operation):
+            raise PythonProviderEnvironmentError("marker_invalid", "Provider publication operation identity is invalid.")
+        if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+            raise PythonProviderEnvironmentError("marker_invalid", "Provider lock digest is invalid.")
+
+        executable = target / "bin" / "python"
+        try:
+            executable_info = executable.lstat()
+            executable_target = executable.resolve(strict=True)
+        except OSError as exc:
+            raise PythonProviderEnvironmentError("environment_incomplete", "The published provider environment has no trusted Python executable.") from exc
+        if (
+            not stat.S_ISLNK(executable_info.st_mode)
+            or _is_reparse_point(executable_info)
+            or executable_target != self.interpreter
+        ):
+            raise PythonProviderEnvironmentError("untrusted_environment_interpreter", "The provider environment Python executable does not resolve to the trusted application interpreter.")
+
+        config_path = target / "pyvenv.cfg"
+        config_bytes = _read_bounded_regular_file(config_path, 16 * 1024, "environment_incomplete")
+        try:
+            config_text = config_bytes.decode("utf-8")
+        except UnicodeError as exc:
+            raise PythonProviderEnvironmentError("environment_incomplete", "The provider environment configuration is not valid UTF-8.") from exc
+        settings = {
+            line.split("=", 1)[0].strip().lower(): line.split("=", 1)[1].strip().lower()
+            for line in config_text.splitlines()
+            if "=" in line
+        }
+        if settings.get("include-system-site-packages") != "false":
+            raise PythonProviderEnvironmentError("environment_not_isolated", "The provider environment enables system site-packages.")
+        if tuple((target / "bin").glob("pip*")):
+            raise PythonProviderEnvironmentError("environment_not_isolated", "The provider environment unexpectedly contains pip.")
+
+        _validated_executable, purelib, platlib = _validate_environment_paths(target, self.interpreter)
+        return ResolvedPythonProviderEnvironment(
+            provider_installation_id=installation,
+            location_id=location,
+            provider_version=version,
+            operation_id=operation,
+            lock_digest=digest,
+            path=target,
+            python_executable=executable,
+            purelib=purelib,
+            platlib=platlib,
+        )
+
     def rollback_staged(self, staged: StagedPythonEnvironment) -> bool:
         """Remove only the exact staging directory named by its staged identity."""
         if not isinstance(staged, StagedPythonEnvironment):
@@ -515,6 +638,40 @@ class PythonProviderEnvironmentManager:
 
 
 
+def _check_directory_chain(path: Path) -> None:
+    absolute = path.expanduser().absolute()
+    current = Path(absolute.anchor)
+    _check_directory(current, allow_missing=False)
+    for part in absolute.parts[1:]:
+        current = current / part
+        _check_directory(current, allow_missing=False)
+
+
+def _read_bounded_regular_file(path: Path, maximum: int, error_code: str) -> bytes:
+    descriptor = -1
+    try:
+        descriptor = os.open(
+            path,
+            os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0),
+        )
+        info = os.fstat(descriptor)
+        if not stat.S_ISREG(info.st_mode) or _is_reparse_point(info) or info.st_size > maximum:
+            raise PythonProviderEnvironmentError(error_code, "A provider environment metadata file is not a bounded regular file.")
+        with os.fdopen(descriptor, "rb") as source:
+            descriptor = -1
+            payload = source.read(maximum + 1)
+        if len(payload) > maximum:
+            raise PythonProviderEnvironmentError(error_code, "A provider environment metadata file exceeds its size limit.")
+        return payload
+    except PythonProviderEnvironmentError:
+        raise
+    except OSError as exc:
+        raise PythonProviderEnvironmentError(error_code, "A provider environment metadata file could not be read safely.") from exc
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+
+
 def _rename_directory_noreplace(source: Path, target: Path) -> None:
     """Use Linux renameat2(RENAME_NOREPLACE) to prevent target replacement."""
     if os.name != "posix":
@@ -558,6 +715,7 @@ __all__ = [
     "PythonProviderEnvironmentError",
     "StagedPythonEnvironment",
     "PublishedPythonEnvironment",
+    "ResolvedPythonProviderEnvironment",
     "PythonProviderEnvironmentManager",
     "default_python_provider_environment_root",
 ]
