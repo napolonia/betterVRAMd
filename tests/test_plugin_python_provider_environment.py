@@ -208,3 +208,76 @@ def test_staging_identity_is_unique_and_existing_stage_is_never_reused(tmp_path:
         )
     assert error.value.code == "staging_exists"
     assert existing.is_dir()
+
+
+def test_staging_identity_callback_runs_before_environment_creation(tmp_path: Path, monkeypatch):
+    manager = make_manager(tmp_path / "provider-root")
+    monkeypatch.setattr(
+        environment_module,
+        "_validate_interpreter",
+        lambda _interpreter: {"implementation": "cpython", "version": [3, 14, 4],
+                              "platform": "linux-x86_64", "machine": "x86_64"},
+    )
+    captured = {}
+
+    def fake_run(command, **_kwargs):
+        stage = Path(command[-1])
+        assert captured["path"] == stage
+        assert captured["identity"] == (
+            stage.stat().st_dev, stage.stat().st_ino, __import__("stat").S_IFMT(stage.stat().st_mode)
+        )
+        (stage / "pyvenv.cfg").write_text("include-system-site-packages = false\n", encoding="utf-8")
+        return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(environment_module.subprocess, "run", fake_run)
+    monkeypatch.setattr(
+        environment_module,
+        "_validate_environment_paths",
+        lambda stage, _interpreter: (
+            stage / "bin" / "python",
+            stage / "lib" / "python3.14" / "site-packages",
+            stage / "lib" / "python3.14" / "site-packages",
+        ),
+    )
+
+    def persist(path, identity):
+        captured["path"] = path
+        captured["identity"] = identity
+
+    staged = manager.stage(
+        provider_installation_id="provider_001",
+        operation_id="operation_001",
+        location_id="provider-001",
+        lockfile=empty_lockfile(),
+        on_staging_created=persist,
+    )
+    assert staged.path == captured["path"]
+    assert staged.path.is_dir()
+    assert len(captured["identity"]) == 3
+    manager.rollback_staged(staged)
+
+
+def test_staging_identity_callback_failure_removes_only_new_stage(tmp_path: Path, monkeypatch):
+    manager = make_manager(tmp_path / "provider-root")
+    monkeypatch.setattr(
+        environment_module,
+        "_validate_interpreter",
+        lambda _interpreter: {"implementation": "cpython", "version": [3, 14, 4],
+                              "platform": "linux-x86_64", "machine": "x86_64"},
+    )
+    unrelated = manager.root / ".staging" / "unrelated"
+    unrelated.mkdir(parents=True)
+
+    def fail_persist(_path, _identity):
+        raise RuntimeError("simulated journal write failure")
+
+    with pytest.raises(RuntimeError, match="simulated journal write failure"):
+        manager.stage(
+            provider_installation_id="provider_001",
+            operation_id="operation_001",
+            location_id="provider-001",
+            lockfile=empty_lockfile(),
+            on_staging_created=fail_persist,
+        )
+
+    assert list((manager.root / ".staging").iterdir()) == [unrelated]
