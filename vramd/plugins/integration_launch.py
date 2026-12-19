@@ -12,10 +12,11 @@ class IntegrationLaunchError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class IntegrationLaunchSpec:
-    """Launch a package-owned Python entrypoint with private package dependencies.
+    """Launch an Integration with exactly one dependency source.
 
-    The interpreter is selected by the application. The entrypoint and isolated
-    dependency directory belong to the installed .bvrplugin package.
+    Legacy specs use the application interpreter and package-local dependencies.
+    Provider-backed specs use a manager-verified venv interpreter and its two
+    validated library directories. The two modes are mutually exclusive.
     """
 
     executable: str
@@ -76,9 +77,11 @@ def resolve_integration_launch_spec(
     """Resolve a validated component runtime into a package-owned launch spec.
 
     The manifest selects only a relative Python entrypoint. The application
-    supplies the interpreter and arguments; dependencies always come from the
-    reserved package-local materialization directory.
+    supplies the interpreter and arguments. Legacy mode requires the reserved
+    package-local dependency directory; provider-backed mode omits it.
     """
+    if type(require_package_dependencies) is not bool:
+        raise IntegrationLaunchError("Package dependency mode must be a boolean.")
     if not isinstance(runtime, Mapping) or runtime.get("kind") != "python":
         raise IntegrationLaunchError("Integration runtime must declare kind 'python'.")
     entrypoint = runtime.get("entrypoint")
