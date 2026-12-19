@@ -406,7 +406,7 @@ provider-environment manager.
 The new API is exported through `vramd.plugins`. Focused tests cover successful
 publication and journal identity, the absence of a graph commit, refusal to
 replace an existing shared environment, and a pre-rename failure that leaves
-the staged environment intact. Validation is pending user-run results.
+the staged environment intact. Validation: **120 passed in 1.17s** (user-run focused pytest group listed above).
 
 **Focused validation command:**
 
