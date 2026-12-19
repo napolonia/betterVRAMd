@@ -1551,6 +1551,81 @@ def commit_package_install_graph_operation(
         raise InstallationExecutionError(exc.code, str(exc)) from exc
 
 
+
+def execute_package_install_operation(
+    store: InstallationManagerStateStore,
+    plan: Mapping[str, Any],
+    source_path: str | os.PathLike[str],
+    registry: PluginRegistry,
+    environment_manager: PythonProviderEnvironmentManager,
+    *,
+    managed_root: str | os.PathLike[str] | None = None,
+) -> dict[str, Any]:
+    """Execute the package transaction when no new provider must be provisioned.
+
+    Existing-provider reuse is supported through the immutable graph proposals.
+    New provider provisioning is deliberately rejected until its staged and
+    published handles are coordinated by the provider-aware executor.
+    """
+    if not isinstance(store, InstallationManagerStateStore):
+        raise InstallationExecutionError("invalid_state_store", "An InstallationManagerStateStore is required.")
+    if not isinstance(registry, PluginRegistry):
+        raise InstallationExecutionError("invalid_registry", "A PluginRegistry is required.")
+    if not isinstance(environment_manager, PythonProviderEnvironmentManager):
+        raise InstallationExecutionError("invalid_environment_manager", "A PythonProviderEnvironmentManager is required.")
+
+    body, _digest = _plan_body(plan)
+    proposals = body.get("proposed_provider_installations")
+    if not isinstance(proposals, list):
+        raise InstallationExecutionError("invalid_provider_plan", "Install plan provider proposals are invalid.")
+    if proposals:
+        raise InstallationExecutionError(
+            "provider_orchestration_required",
+            "This executor handles installs that reuse existing providers or require no new providers.",
+        )
+
+    staged_package: StagedPackageInstallation | None = None
+    try:
+        staged_package = stage_package_install_operation(
+            store, plan, source_path, managed_root=managed_root
+        )
+        published_package = publish_package_install_operation(
+            store, plan, staged_package
+        )
+        graph_commit = commit_package_install_graph_operation(
+            store, plan, published_package, ()
+        )
+        registry_entry = publish_package_install_registry_operation(
+            store, plan, published_package, registry
+        )
+        return {
+            "operation_id": operation_id_for_plan(plan),
+            "graph_commit": graph_commit,
+            "registry_entry": registry_entry,
+        }
+    except Exception:
+        latest = store.read_state()
+        operation_id = operation_id_for_plan(plan)
+        operation = next(
+            (item for item in latest["operations"] if item["operation_id"] == operation_id),
+            None,
+        )
+        if (
+            operation is not None
+            and operation["phase"] in {"applying", "compensating"}
+            and operation["commit_marker"] is False
+        ):
+            recover_precommit_package_install_operation(
+                store,
+                operation_id,
+                environment_manager,
+                managed_root=managed_root,
+            )
+        raise
+    finally:
+        if staged_package is not None:
+            staged_package.close()
+
 def publish_package_install_registry_operation(
     store: InstallationManagerStateStore,
     plan: Mapping[str, Any],
@@ -2144,6 +2219,7 @@ __all__ = [
     "recover_precommit_package_install_operation",
     "recover_pending_package_install_registry_operations",
     "recover_installation_manager_operations",
+    "execute_package_install_operation",
     "publish_python_provider_installation_operation",
     "load_package_python_provider_lockfile",
     "stage_package_install_operation",
