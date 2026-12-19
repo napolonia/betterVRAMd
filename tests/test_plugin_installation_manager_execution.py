@@ -411,6 +411,52 @@ def test_journals_atomic_python_provider_publication_without_graph_commit(tmp_pa
             shutil.rmtree(target)
 
 
+def test_provider_publication_never_replaces_existing_shared_environment(tmp_path: Path, monkeypatch):
+    source = tmp_path / "sample.bvrplugin"
+    source_digest = make_package(source)
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_python_provider_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    staged_package = stage_package_install_operation(
+        store, plan, source, managed_root=tmp_path / "managed"
+    )
+    add_package_provider_lockfile(staged_package)
+    manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+    monkeypatch.setattr(
+        "vramd.plugins.installation_manager_execution.install_provider_wheel_set",
+        lambda staged, cache=None: PythonProviderWheelInstallationResult(0, 0, 0),
+    )
+    staged_provider = stage_python_provider_installation_operation(
+        store, plan, staged_package, "prv_test_runtime", manager
+    )
+    target = manager.environment_path_for("providers/prv_test_runtime")
+    target.mkdir(parents=True)
+    sentinel = target / "shared-provider-data"
+    sentinel.write_text("keep", encoding="utf-8")
+    monkeypatch.setattr(
+        manager,
+        "publish",
+        lambda *args, **kwargs: pytest.fail("publish must not run when the target exists"),
+    )
+    try:
+        with pytest.raises(InstallationExecutionError) as error:
+            publish_python_provider_installation_operation(
+                store, plan, staged_provider, manager
+            )
+        assert error.value.code == "provider_target_exists"
+        assert sentinel.read_text(encoding="utf-8") == "keep"
+        assert staged_provider.environment.path.is_dir()
+        saved = store.read_state()
+        journal = next(item for item in saved["operations"] if item["operation_id"] == operation["operation_id"])
+        assert not any(item["step_id"] == "python_provider_prv_test_runtime_publish" for item in journal["steps"])
+    finally:
+        staged_package.rollback()
+        if staged_provider.environment.path.exists():
+            shutil.rmtree(staged_provider.environment.path)
+        if target.exists():
+            shutil.rmtree(target)
+
+
 def test_provider_publication_failure_resolves_intent_when_stage_is_unchanged(tmp_path: Path, monkeypatch):
     source = tmp_path / "sample.bvrplugin"
     source_digest = make_package(source)
