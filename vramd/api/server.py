@@ -1302,7 +1302,9 @@ class BetterVRAMdAPI:
         commit_step = {
             "step_id": "manager_graph_remove_commit",
             "action": "commit_manager_dependency_graph_removal",
-            "resource_ids": sorted(set(edge_ids + provider_ids + resource_ids + detach_resource_ids)),
+            # The immutable operation plan contains the complete ID inventory;
+            # keep this single journal step's bounded resource list empty.
+            "resource_ids": [],
             "status": "completed",
             "result": {
                 "package_id": plan["target"]["plugin_id"],
