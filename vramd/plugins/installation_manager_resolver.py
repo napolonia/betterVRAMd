@@ -270,7 +270,7 @@ def resolve_provider_requirements(
                 "status": "definition_conflict", "selected_installation_id": None,
                 "candidate_installation_ids": [], "optional": optional,
                 "blocking": not optional,
-                "reason": "Installed packages declare incompatible contracts for the same provider identity and version range.",
+                "reason": "Provider declarations conflict or their supplying package ownership is ambiguous for the same provider identity and version.",
             })
             continue
 
@@ -329,6 +329,10 @@ def resolve_provider_requirements(
             if item.get("provider_id") == pid
             and item.get("lifecycle_state") in {"installed", "staged", "removing", "cleanup_pending"}
         ]
+        singleton_present = (
+            bool(singleton_definitions)
+            or any(item.get("coexistence") == "singleton" for item in active_installations)
+        )
         requested_singleton_versions = {
             item["provider"]["version"] for item in singleton_definitions
             if version_satisfies(item["provider"]["version"], version_range)
@@ -338,8 +342,9 @@ def resolve_provider_requirements(
         }
         singleton_conflicts = (
             active_installations
-            if singleton_definitions and (
-                len(active_singleton_versions) > 1
+            if singleton_present and (
+                len(active_installations) > 1
+                or len(active_singleton_versions) > 1
                 or any(version not in requested_singleton_versions for version in active_singleton_versions)
             )
             else []
@@ -348,7 +353,7 @@ def resolve_provider_requirements(
             results.append({
                 "requirement_id": rid, "provider_id": pid, "kind": kind,
                 "status": "singleton_conflict", "selected_installation_id": None,
-                "candidate_installation_ids": [item["installation_id"] for item in singleton_conflicts],
+                "candidate_installation_ids": sorted(item["installation_id"] for item in singleton_conflicts),
                 "optional": optional, "blocking": not optional,
                 "reason": "A singleton provider identity already has an incompatible installation; replacement is not automatic.",
             })
