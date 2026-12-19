@@ -181,6 +181,7 @@ from .python_artifact_cache import (
 from .python_provider_environment import (
     PythonProviderEnvironmentError,
     StagedPythonEnvironment,
+    PublishedPythonEnvironment,
     PythonProviderEnvironmentManager,
     default_python_provider_environment_root,
 )
@@ -339,6 +340,7 @@ __all__ = [
     "default_python_artifact_cache_root",
     "PythonProviderEnvironmentError",
     "StagedPythonEnvironment",
+    "PublishedPythonEnvironment",
     "PythonProviderEnvironmentManager",
     "default_python_provider_environment_root",
     "PythonProviderWheelInstallationError",
