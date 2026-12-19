@@ -189,7 +189,15 @@ def test_component_must_declare_exactly_one_python_runtime_requirement():
     assert error.value.code == "python_runtime_requirement_ambiguous"
 
 
-def test_only_integration_components_can_resolve_this_launch_binding():
+def test_service_components_can_resolve_their_python_runtime_binding():
+    component = {**COMPONENT, "type": "service"}
+    result, manager = resolve(component=component)
+    assert result.requirement["id"] == "python_runtime"
+    assert result.provider_installation == PROVIDER
+    assert manager.received == PROVIDER
+
+
+def test_non_executable_components_cannot_resolve_this_launch_binding():
     with pytest.raises(ProviderResolutionError) as error:
-        resolve(component={**COMPONENT, "type": "service"})
+        resolve(component={**COMPONENT, "type": "tool"})
     assert error.value.code == "invalid_component"
