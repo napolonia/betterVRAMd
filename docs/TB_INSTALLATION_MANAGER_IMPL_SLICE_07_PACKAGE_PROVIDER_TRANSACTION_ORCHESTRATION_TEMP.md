@@ -1153,8 +1153,9 @@ Focused validation pending (user-run):
 Package DELETE now builds an immutable removal preview from the current provider
 graph, active Service leases, and installed provider declarations. It refuses
 removal when a package-owned provider payload is still required by another
-consumer, when supplier ownership is unknown for a shared provider, or when a
-supplier's provider is in active use. Manager-owned shared providers are kept.
+consumer, when supplier ownership is unknown for a shared provider, when a supplier's
+provider is in active use, or while an Integration from the target package
+holds an active Service lease. Manager-owned shared providers are kept.
 
 The removal operation is journaled before filesystem changes. The package is
 moved to its existing same-root quarantine; the manager graph then atomically
