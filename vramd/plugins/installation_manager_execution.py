@@ -1237,6 +1237,85 @@ def compensate_python_provider_publication_operation(
 
 
 
+
+def recover_precommit_package_install_operation(
+    store: InstallationManagerStateStore,
+    operation_id: str,
+    environment_manager: PythonProviderEnvironmentManager,
+    *,
+    managed_root: str | os.PathLike[str] | None = None,
+) -> bool:
+    """Resume safe compensation for one interrupted, uncommitted package install."""
+    if not isinstance(store, InstallationManagerStateStore):
+        raise InstallationExecutionError("invalid_state_store", "An InstallationManagerStateStore is required.")
+    if not isinstance(operation_id, str) or not operation_id:
+        raise InstallationExecutionError("invalid_operation_id", "A non-empty operation id is required.")
+    if not isinstance(environment_manager, PythonProviderEnvironmentManager):
+        raise InstallationExecutionError("invalid_environment_manager", "A PythonProviderEnvironmentManager is required.")
+
+    state = store.read_state()
+    operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
+    if (
+        operation is None
+        or operation["operation_type"] != "install"
+        or operation["phase"] not in {"applying", "compensating"}
+        or operation["commit_marker"] is not False
+    ):
+        raise InstallationExecutionError("operation_not_compensatable", "Pre-commit recovery requires an applying or compensating uncommitted install.")
+
+    steps = {item["step_id"]: item for item in operation["steps"]}
+    # An unresolved provider publication intent may represent a completed rename.
+    # Until its ownership marker can be reconciled, stop before deleting anything.
+    providers = operation["plan_snapshot"].get("proposed_provider_installations")
+    provider_ids = [
+        item.get("installation_id") for item in providers
+        if isinstance(item, dict) and item.get("kind") == "python-runtime"
+    ] if isinstance(providers, list) else []
+    for provider_id in provider_ids:
+        publish = steps.get(f"python_provider_{provider_id}_publish")
+        staging = steps.get(f"python_provider_{provider_id}_staging")
+        if publish is not None and publish["status"] == "intent":
+            raise InstallationExecutionError("provider_publication_recovery_ambiguous", "A provider publication intent has no durable result; no operation resources were removed.")
+        if staging is not None and staging["status"] == "intent":
+            raise InstallationExecutionError("provider_staging_recovery_ambiguous", "A provider staging intent has no durable identity; no operation resources were removed.")
+
+    if operation["phase"] == "applying":
+        store.transition_operation(operation_id, "compensating", outcome="precommit_install_recovery")
+
+    # Reverse publication order: package payload, then newly published providers.
+    compensate_package_install_publication_operation(store, operation_id, managed_root=managed_root)
+    for provider_id in reversed(provider_ids):
+        publish = next((item for item in store.read_state()["operations"] if item["operation_id"] == operation_id), None)
+        provider_steps = {item["step_id"]: item for item in publish["steps"]}
+        provider_publish = provider_steps.get(f"python_provider_{provider_id}_publish")
+        if provider_publish is not None and provider_publish["status"] == "completed":
+            compensate_python_provider_publication_operation(
+                store, operation_id, provider_id, environment_manager
+            )
+
+    # Remove remaining staging directories after all published resources have
+    # either been compensated or were never published.
+    for provider_id in reversed(provider_ids):
+        provider_steps = next(item for item in store.read_state()["operations"] if item["operation_id"] == operation_id)["steps"]
+        provider_stage = next((item for item in provider_steps if item["step_id"] == f"python_provider_{provider_id}_staging"), None)
+        if provider_stage is not None and provider_stage["status"] == "completed":
+            compensate_python_provider_staging_operation(
+                store, operation_id, provider_id, environment_manager
+            )
+    package_steps = {item["step_id"]: item for item in next(item for item in store.read_state()["operations"] if item["operation_id"] == operation_id)["steps"]}
+    package_stage = package_steps.get("package_staging_directory")
+    if package_stage is not None and package_stage["status"] == "completed":
+        compensate_package_install_staging_operation(store, operation_id, managed_root=managed_root)
+
+    latest = next(item for item in store.read_state()["operations"] if item["operation_id"] == operation_id)
+    unresolved = [item["step_id"] for item in latest["steps"] if item["status"] == "intent"]
+    if unresolved:
+        raise InstallationExecutionError("operation_recovery_incomplete", "Pre-commit recovery left unresolved journal intents: " + ", ".join(unresolved))
+    store.transition_operation(operation_id, "failed", outcome="precommit_install_compensated")
+    return True
+
+
+
 def commit_package_install_graph_operation(
     store: InstallationManagerStateStore,
     plan: Mapping[str, Any],
