@@ -2,7 +2,7 @@ from copy import deepcopy
 
 import pytest
 
-from vramd.plugins.installation_manager_state import manager_graph_snapshot_digest
+from vramd.plugins.installation_manager_state import InstallationManagerStateStore, manager_graph_snapshot_digest
 from vramd.plugins.installation_manager_plans import (
     InstallationPlanError,
     build_install_preview_plan,
@@ -13,6 +13,7 @@ from vramd.plugins.installation_manager_plans import (
 )
 from vramd.plugins.installation_manager_api import (
     audit_registered_provider_graph,
+    bootstrap_registered_provider_graph,
     build_inspected_package_install_plan,
 )
 
@@ -804,5 +805,67 @@ def test_registered_graph_audit_still_rejects_multiple_bindings_for_optional_dep
     assert result["unreconciled_consumer_requirements"][0]["status"] == "ambiguous"
     assert result["unreconciled_consumer_requirements"][0]["matching_edge_count"] == 2
 
+def test_bootstrap_registered_provider_graph_adopts_providers_and_unique_consumer_bindings(tmp_path):
+    store = InstallationManagerStateStore(tmp_path / "manager.json")
+    provider = provider_definition()["provides"][0]
+    manifests = [
+        ("database.provider", {
+            "components": [{"id": "database", "provides": [provider], "requires": []}],
+        }, "installed"),
+        ("consumer.plugin", {
+            "components": [{"id": "search", "provides": [], "requires": [requirement()]}],
+        }, "installed"),
+    ]
+
+    result = bootstrap_registered_provider_graph(installed_manifests=manifests, store=store)
+
+    state = store.read_state()
+    assert len(result["adopted_provider_installation_ids"]) == 1
+    assert len(result["created_consumer_edge_ids"]) == 1
+    assert result["unresolved_requirements"] == []
+    assert len(state["providers"]) == 1
+    assert len(state["consumers"]) == 1
+    assert state["consumers"][0]["provider_installation_id"] == state["providers"][0]["installation_id"]
+    assert audit_registered_provider_graph(
+        installed_manifests=manifests,
+        state_snapshot=state,
+    )["ready"] is True
+
+
+def test_bootstrap_registered_provider_graph_is_idempotent(tmp_path):
+    store = InstallationManagerStateStore(tmp_path / "manager.json")
+    provider = provider_definition()["provides"][0]
+    manifests = [
+        ("database.provider", {
+            "components": [{"id": "database", "provides": [provider], "requires": []}],
+        }, "installed"),
+        ("consumer.plugin", {
+            "components": [{"id": "search", "provides": [], "requires": [requirement()]}],
+        }, "installed"),
+    ]
+
+    first = bootstrap_registered_provider_graph(installed_manifests=manifests, store=store)
+    second = bootstrap_registered_provider_graph(installed_manifests=manifests, store=store)
+
+    assert len(first["adopted_provider_installation_ids"]) == 1
+    assert second["adopted_provider_installation_ids"] == []
+    assert second["created_consumer_edge_ids"] == []
+    assert len(store.read_state()["providers"]) == 1
+    assert len(store.read_state()["consumers"]) == 1
+
+
+def test_bootstrap_registered_provider_graph_leaves_python_runtime_for_provisioning(tmp_path):
+    store = InstallationManagerStateStore(tmp_path / "manager.json")
+    provider = provider_definition(kind="python-runtime")["provides"][0]
+    manifests = [
+        ("runtime.provider", {
+            "components": [{"id": "runtime", "provides": [provider], "requires": []}],
+        }, "installed"),
+    ]
+
+    result = bootstrap_registered_provider_graph(installed_manifests=manifests, store=store)
+
+    assert result["adopted_provider_installation_ids"] == []
+    assert store.read_state()["providers"] == []
 
 
