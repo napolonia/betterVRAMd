@@ -1,23 +1,34 @@
 # Web Search plugin package source
 
-This directory is the source tree for the single-install Web Search `.bvrplugin`.
+This directory is the source workspace for the single-install Web Search .bvrplugin.
 
 ## Package contents
 
-The package will contain these three components:
+The generated package contains three linked components:
 
-1. **Web Search Tool**: the model-facing Tool and betterVRAMd plugin runtime.
-2. **SearXNG MCP Integration**: the local STDIO MCP wrapper, pinned to `danchev/searXNG==0.1.2`.
-3. **SearXNG Engine Service**: the package-managed local search engine. The Integration depends on this Service and connects to its application-assigned loopback endpoint.
+1. **Web Search Tool**: the model-facing search action.
+2. **SearXNG MCP Integration**: the local STDIO MCP wrapper, pinned to danchev/searXNG==0.1.2.
+3. **SearXNG Engine Service**: the pinned SearXNG engine, managed as a local HTTP service by Toolbox.
 
-The package must carry the component source and complete pinned runtime wheel inventories. Toolbox prepares the component runtimes from those included files. Installing this package must not require a separately installed SearXNG instance, a user-created Python environment, manual `pip` commands, or an externally supplied endpoint.
+The Integration depends on the Service, and the Tool depends on the Integration. The package carries the engine source, wrapper source, license texts, and one shared offline wheel inventory. The preparation step resolves and downloads wheels for the current Python/platform and records their exact versions and SHA-256 hashes in the generated manifest.
 
-## Build
+## Prepare and build
 
-Once the package source and all runtime artifacts are present, build it from the repository root:
+Run these commands from the repository root:
 
 ```bash
+.venv/bin/python packages/web-search/prepare.py --python .venv/bin/python
+
 .venv/bin/python -m vramd.cli.main toolbox package ./packages/web-search --output ./dist/web-search.bvrplugin
 ```
 
-This directory is currently the package source workspace. Do not build or install it until the component entrypoints and complete wheel inventories have been added and verified.
+The preparation step is a package-authoring operation. It fetches the two pinned upstream source revisions and uses pip's resolver/download command to assemble binary wheels for the active interpreter. It does not install dependencies into the betterVRAMd environment. It fails if a complete binary-wheel set cannot be resolved for the current platform.
+
+The resulting .bvrplugin is self-contained. Toolbox installation and component startup must not access the network, invoke pip, create a separate virtual environment, or require a manually installed SearXNG endpoint.
+
+## Pinned upstream sources
+
+- SearXNG engine: searxng/searxng@d370bd309721f54f4548c93c13fc2161153c4634
+- MCP wrapper: danchev/searXNG@7d22476b84374896ac1e0ec4745dae9a25ec512f
+
+The engine's version_frozen.py is generated into its bundled source so importing SearXNG does not need to invoke Git at runtime.
