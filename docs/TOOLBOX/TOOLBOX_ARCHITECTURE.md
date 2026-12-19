@@ -84,7 +84,7 @@ An Integration component describes the integration capability and its requiremen
 
 ### Managed Service
 
-A **Service** is a package-owned runtime component that provides a local process or endpoint required by another component. It is not model-facing, is not an Integration instance, and does not expose actions to the model. A Service declares a constrained application-managed runtime and may be a dependency of an Integration or Tool. Toolbox owns its provisioning, startup/readiness, shutdown, and removal; package metadata does not supply arbitrary shell commands or install hooks.
+A **Service** is a package-owned runtime component that provides a local process or endpoint required by another component. It is not model-facing, is not an Integration instance, and does not expose actions to the model. A Service declares a constrained application-managed runtime and may be a dependency of an Integration or Tool. Its dependency-ready state requires an application-reported healthy/running runtime, not merely global enablement. Toolbox owns its provisioning, startup/readiness, shutdown, and removal; package metadata does not supply arbitrary shell commands or install hooks.
 
 A Service is distinct from the external system reached by an Integration. For example, a package may contain a local search-engine Service and an MCP Integration that connects to that engine. The Integration depends on the Service, so dependency readiness can prevent the Integration from starting before its engine is ready.
 
