@@ -653,6 +653,98 @@ Defer source repository builds, native package managers, system-wide libraries, 
 For Python dependencies, package preparation/build tooling may resolve a complete pinned closure before installation. At runtime, provisioning must use the declared finite strategy and integrity data; it must not execute a package-authored preparation script or perform unconstrained online dependency resolution.
 
 
+
+### Web Search / SearXNG worked graph — checkpoint 7
+
+The current Web Search package is the validation example for the generic model. The names below describe intended provider contracts, not finalized manifest fields.
+
+#### First installation
+
+1. The Web Search Tool declares a requirement for the SearXNG MCP Integration provider.
+2. The MCP Integration implementation declares a requirement for the SearXNG Engine Service provider.
+3. The Service provider declares a requirement for its pinned Python runtime dependency set.
+4. The Installation Manager resolves or provisions the Service runtime first, then provisions/verifies the Service, then makes the Integration implementation available, and finally publishes the Tool's committed dependency edges.
+5. The Service instance owns its generated settings, persistent data directory, endpoint, and process identity. The Integration instance connects to that Service endpoint. The Tool consumes the Integration instance through an explicit binding.
+
+Graph:
+
+```text
+Web Search Tool (consumer)
+  └─requires→ SearXNG MCP Integration provider installation
+                 └─instance→ SearXNG MCP configured instance
+                                └─requires→ SearXNG Engine Service instance
+                                               └─uses→ isolated Python runtime installation
+```
+
+The graph distinguishes the Integration implementation installation from its configured instance, and the Service implementation from its configured/running instance. The runtime process is not itself a provider definition or dependency edge.
+
+#### Second Tool sharing the Integration instance
+
+If a second Tool is compatible with the same configured Integration instance and the user explicitly permits sharing, the manager adds a second consumer binding/edge to that instance. It does not install another Integration implementation, create another Service, or launch another process.
+
+```text
+Tool A ──┐
+         ├─consumes→ same SearXNG MCP instance
+Tool B ──┘                    └─uses→ same SearXNG Service instance
+```
+
+Removing Tool A releases only Tool A's edge. Tool B's edge keeps the Integration instance and Service instance required. Their process and runtime remain managed according to Tool B's enablement/Auto-start intent and any active leases.
+
+If Tool B requires different credentials, endpoint settings, or an isolation boundary, it receives a separate configured Integration instance. That second instance may still use the same Integration implementation installation and, if its contract allows it, the same Service instance. Sharing is therefore selected at the instance layer, not inferred merely because two Tools name the same provider.
+
+#### Second Integration sharing the Service
+
+A second Integration implementation may independently require the same SearXNG Engine Service provider. If its version/scope requirements are compatible and the Service provider supports multi-consumer use, the manager adds another consumer edge to the existing Service instance. Removing either Integration does not stop or delete the Service while the other Integration remains a consumer.
+
+If the Service contract is singleton, only one compatible instance is selected in that scope. If it declares per-instance isolation, the manager may create a second Service instance when configuration or data isolation requires it.
+
+#### Removing the original supplying package
+
+The manager first determines which resources are physically package-owned and which have already been provisioned into Toolbox-managed locations.
+
+- The package's Tool and Integration authored files are removed only if no remaining installed component needs those exact files.
+- A Python runtime installation and Service instance provisioned into Toolbox-managed locations remain when another consumer edge or retention pin references them.
+- The provider record retains provenance pointing to the original package/version/recipe, but the original package is not required to remain installed merely to keep the independently provisioned runtime payload alive.
+- If another consumer depends on the original package-authored Integration component itself, removal is blocked unless that component's implementation has first been safely re-provisioned as a manager-owned provider installation. The first implementation should not add that extraction feature implicitly.
+
+#### Active-use lease
+
+If Tool A is removed while an in-flight call holds a lease on the shared Integration or Service instance, its consumer edge can be detached in the committed graph, but the resource enters a pending-stop/pending-cleanup state. The runtime owner waits for the lease to release before stopping the process or deleting data. A crash/restart invalidates process-local leases, but the journal and resource registry must still reconcile the resource against the committed consumer graph before cleanup.
+
+### Deferred decisions for the first implementation
+
+The following are intentionally deferred, not forgotten:
+
+- **Capability aliases and automatic provider substitution:** begin with exact provider IDs; aliases require a trust and compatibility model.
+- **General native package managers and system-wide dependencies:** platform-specific ownership and rollback risks need separate design.
+- **Arbitrary source builds and build backends:** first version accepts pre-resolved, pinned wheel closures only.
+- **Cross-provider shared Python environments:** default to provider isolation; sharing an environment requires a complete conflict and compatibility solver.
+- **Automatic provider migration between implementations:** require explicit user-reviewed plans.
+- **Automatic deletion of retained Service data:** never infer consent from package uninstall.
+- **Unrestricted dependency downloads at startup:** startup only reconciles already-declared installed state; network provisioning belongs to explicit install/update/repair.
+- **General-purpose package scripts/hooks:** unsupported; finite strategies only.
+- **Automatic migration of existing package installations and current Integration instance records:** design a separate migration with backup, dry-run, and rollback before enabling the new manager against existing user state.
+- **Multiple package sources/repositories and publisher trust policy:** establish the initial supported source and integrity policy first; expand source federation separately.
+- **Cross-platform native artifact strategy:** Python wheel platform tags can be validated for the active interpreter/platform; broader OS package support is deferred.
+
+### Proposed implementation sequence after design approval
+
+Each follow-on slice should be independently reviewable and have focused tests. Do not start these until the design is accepted.
+
+1. **Slice A — Provider/requirement manifest contract:** define schema/version migration, strict validation, provider IDs, version ranges, supported kinds/scopes, and legacy dependency compatibility. No runtime provisioning.
+2. **Slice B — Installation state store:** persist provider installations, provenance, consumer edges, retention pins, resource identities, and journal records. Add round-trip, corruption, and recovery tests.
+3. **Slice C — Resolver and preview plans:** resolve exact provider IDs, version ranges, coexistence, conflicts, deterministic selection, and uninstall impact. Pure planning only.
+4. **Slice D — Provider-isolated Python provisioning:** implement the first finite provisioning strategy using pinned/hash-verified wheel closures, safe staging, verification, rollback, and cache policy.
+5. **Slice E — Installation Manager package transaction:** coordinate existing package staging/registry operations with provider state and consumer-edge commit/recovery.
+6. **Slice F — Integration instance ownership and leases:** add consumer bindings, shared-instance policy, coordinated instance removal, and lease-aware lifecycle while retaining existing IntegrationConfigStore semantics.
+7. **Slice G — Managed Service registry/lifecycle:** own Service instances, persistent data identity/retention, aggregate startup/stop, readiness, and leases using the existing ManagedServiceHost.
+8. **Slice H — Enablement and Auto-start reconciliation:** aggregate consumer intent, preserve current global/per-Tool settings, and reconcile dependencies without duplicating package processes.
+9. **Slice I — Update/remove/repair workflows:** shared-provider impact analysis, transactional provider updates, uninstall previews, cleanup-pending recovery, and orphan reconciliation.
+10. **Slice J — Web Search/SearXNG integration:** migrate its package declaration to the accepted contract, provision the pinned runtime through the manager, and verify sharing with a second consumer fixture.
+
+Keep each slice's task list small. A later slice may be split further if a checkpoint would otherwise require a broad code change or a long test run.
+
+
 #### Persistence and transaction boundary recommendation
 
 The dependency graph, provider installation records, resource ownership/provenance, user retention pins, and durable operation journal must be committed as one coherent manager state. Do not scatter authoritative ownership across package manifests, Integration config, and runtime process state.
