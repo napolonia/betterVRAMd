@@ -336,20 +336,20 @@ def acquire_python_wheel(
     if not _SHA256.fullmatch(artifact.sha256):
         raise PythonArtifactDownloadError("invalid_lock_entry", "lock entry SHA-256 is invalid")
     if opener is None:
-        opener = build_opener(_AllowedRedirectHandler(frozenset({"pypi.org"})))
-    url, expected_size = _pypi_artifact_url(artifact, opener)
-    if opener is None or isinstance(opener, type):
+        metadata_opener = build_opener(_AllowedRedirectHandler(frozenset({"pypi.org"})))
+        artifact_opener = build_opener(_AllowedRedirectHandler(frozenset({_FILES_HOST})))
+    else:
+        metadata_opener = opener
+        artifact_opener = opener
+    url, expected_size = _pypi_artifact_url(artifact, metadata_opener)
+    if artifact_opener is None or isinstance(artifact_opener, type):
         raise PythonArtifactDownloadError("invalid_opener", "HTTP opener is invalid")
-    # The artifact request gets a separate redirect policy. Injected openers
-    # are expected to enforce redirects themselves; final URLs are checked too.
-    if opener.__class__.__module__ == "urllib.request":
-        opener = build_opener(_AllowedRedirectHandler(frozenset({_FILES_HOST})))
     return _download_to_private_temp(
         artifact,
         url,
         expected_size,
         temporary_root=temporary_root,
-        opener=opener,
+        opener=artifact_opener,
     )
 
 
