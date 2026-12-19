@@ -1146,3 +1146,42 @@ Focused validation pending (user-run):
   tests/test_plugin_installation_manager_state.py
 ```
 
+
+
+### Checkpoint D.7 — shared-aware package removal transaction
+
+Package DELETE now builds an immutable removal preview from the current provider
+graph, active Service leases, and installed provider declarations. It refuses
+removal when a package-owned provider payload is still required by another
+consumer, when supplier ownership is unknown for a shared provider, or when a
+supplier's provider is in active use. Manager-owned shared providers are kept.
+
+The removal operation is journaled before filesystem changes. The package is
+moved to its existing same-root quarantine; the manager graph then atomically
+releases the package's consumer edges, removes only providers/resources that
+are no longer referenced, and records the graph commit marker before registry
+removal. If graph commit fails, the package is restored. If registry or
+quarantine cleanup fails after graph commit, the quarantine identity/path and
+data policy remain in the journal for API-startup recovery.
+
+Retained Service data is detached from a removed package-owned provider in the
+same graph commit. The provider record is removed while retained data/config
+locations remain as manager resources with no provider binding. Shared
+manager-owned providers and their resources remain attached.
+
+API startup now completes committed removal follow-up: registry removal,
+quarantine cleanup, and explicit config/credential deletion. Successful
+operations reach `complete`; incomplete post-commit cleanup stays
+`cleanup_pending` and is retried on the next API start.
+
+Focused validation pending (user-run):
+
+```bash
+.venv/bin/python -m pytest -q \
+  tests/test_api_server.py \
+  tests/test_plugin_uninstallation.py \
+  tests/test_plugin_installation_manager_plans.py \
+  tests/test_plugin_installation_manager_state.py \
+  tests/test_plugin_managed_service_runtime.py
+```
+
