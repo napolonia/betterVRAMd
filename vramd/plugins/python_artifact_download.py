@@ -14,6 +14,7 @@ import re
 import shutil
 import tempfile
 from typing import Any
+from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
 from urllib.request import (
@@ -67,12 +68,17 @@ class _AllowedRedirectHandler(HTTPRedirectHandler):
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         parsed = urlsplit(newurl)
+        try:
+            port = parsed.port
+        except ValueError:
+            port = -1
         if (
             parsed.scheme != "https"
             or parsed.hostname not in self._allowed_hosts
             or parsed.username is not None
             or parsed.password is not None
-            or parsed.port not in (None, 443)
+            or parsed.fragment
+            or port not in (None, 443)
         ):
             raise PythonArtifactDownloadError(
                 "redirect_not_allowed",
@@ -117,14 +123,17 @@ def _read_bounded(response, limit: int, code: str) -> bytes:
             raise PythonArtifactDownloadError("http_response_invalid", "HTTP Content-Length is invalid") from exc
     chunks: list[bytes] = []
     total = 0
-    while True:
-        chunk = response.read(min(DOWNLOAD_CHUNK_BYTES, limit + 1 - total))
-        if not chunk:
-            break
-        total += len(chunk)
-        if total > limit:
-            raise PythonArtifactDownloadError(code, "HTTP response exceeds its permitted size")
-        chunks.append(chunk)
+    try:
+        while True:
+            chunk = response.read(min(DOWNLOAD_CHUNK_BYTES, limit + 1 - total))
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > limit:
+                raise PythonArtifactDownloadError(code, "HTTP response exceeds its permitted size")
+            chunks.append(chunk)
+    except (OSError, URLError, HTTPException) as exc:
+        raise PythonArtifactDownloadError("network_error", f"upstream response was interrupted: {exc}") from exc
     return b"".join(chunks)
 
 
@@ -138,7 +147,7 @@ def _open_response(opener, request: Request, *, allowed_hosts: frozenset[str]):
             "http_error",
             f"upstream returned HTTP {exc.code}",
         ) from exc
-    except (URLError, OSError, ValueError) as exc:
+    except (URLError, OSError, HTTPException, ValueError) as exc:
         raise PythonArtifactDownloadError(
             "network_error",
             f"could not retrieve the pinned PyPI artifact: {exc}",
@@ -320,7 +329,7 @@ def _download_to_private_temp(
         shutil.rmtree(private_dir, ignore_errors=True)
         if isinstance(exc, PythonArtifactDownloadError):
             raise
-        if isinstance(exc, (OSError, URLError)):
+        if isinstance(exc, (OSError, URLError, HTTPException)):
             raise PythonArtifactDownloadError(
                 "network_error",
                 f"wheel download was interrupted: {exc}",
