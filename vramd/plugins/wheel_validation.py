@@ -47,6 +47,16 @@ class WheelValidationError(ValueError):
 
 
 @dataclass(frozen=True, slots=True)
+class WheelFilename:
+    """Wheel filename identity and expanded compatibility tags."""
+
+    filename: str
+    distribution: str
+    version: str
+    tags: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class ValidatedWheel:
     """Validated wheel identity and bounded archive accounting."""
 
@@ -56,6 +66,16 @@ class ValidatedWheel:
     members: int
     expanded_bytes: int
     tags: tuple[str, ...]
+
+
+class WheelFilenameError(ValueError):
+    """A wheel filename is malformed or incompatible with the runtime profile."""
+
+    __slots__ = ("code",)
+
+    def __init__(self, code: str, message: str) -> None:
+        self.code = code
+        super().__init__(message)
 
 
 def _fail(code: str, message: str, member: str | None = None) -> None:
@@ -127,6 +147,20 @@ def _parse_wheel_tags(filename: str) -> tuple[str, str, str, tuple[str, ...]]:
             filename,
         )
     return distribution, version, match.group("build") or "", tags
+
+
+def parse_wheel_filename(filename: str) -> WheelFilename:
+    """Validate a wheel filename without requiring the wheel archive bytes."""
+    try:
+        distribution, version, _build, tags = _parse_wheel_tags(filename)
+    except WheelValidationError as exc:
+        raise WheelFilenameError(exc.code, str(exc)) from exc
+    return WheelFilename(
+        filename=filename,
+        distribution=distribution,
+        version=version,
+        tags=tags,
+    )
 
 
 def _read_member(archive: zipfile.ZipFile, info: zipfile.ZipInfo, limit: int) -> bytes:
@@ -318,6 +352,9 @@ __all__ = [
     "MAX_RUNTIME_WHEEL_MEMBERS",
     "MAX_RUNTIME_WHEEL_EXPANDED_BYTES",
     "MAX_MANYLINUX_GLIBC_MINOR",
+    "WheelFilename",
+    "WheelFilenameError",
+    "parse_wheel_filename",
     "WheelValidationError",
     "ValidatedWheel",
     "validate_wheel",
