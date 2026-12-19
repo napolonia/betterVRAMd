@@ -119,7 +119,7 @@ The interpreter version and platform/ABI are part of the package compatibility c
 
 ### Package lifecycle and runtime audit (2026-12-19)
 
-The current package lifecycle provides a suitable transaction boundary for package-owned runtime preparation, but it does not prepare runtimes today:
+The package lifecycle provides the transaction boundary used by package-owned runtime preparation:
 
 - `install_package` validates the archive, materializes its regular files into a private staging directory, and atomically renames that directory into place. It does not register the package or execute payload code.
 - `update_plugin_package` materializes the replacement into staging before moving the old installation into quarantine. It then swaps the staged directory into place and commits the registry version; failures restore the prior directory. Configuration and credentials are stored outside this package directory and are not rewritten by the update.
@@ -130,14 +130,14 @@ The manifest and launch contracts have been partially extended:
 
 - Manifest v1 retains its optional package-level `runtime` declaration unchanged for legacy Tool plugins.
 - An Integration component may now declare its own optional Python `runtime` object with a package-relative `entrypoint` and a bounded `wheels` inventory. Each wheel record contains exactly a package-relative `.whl` path and a lowercase SHA-256 digest. The declaration is normalized by side-effect-free manifest validation.
-- Package inspection now verifies that each declared Integration entrypoint and wheel is a non-empty regular package member, and verifies each wheel's SHA-256 against its manifest declaration. This is integrity/containment validation only; wheel filename metadata, platform tags, internal wheel contents, and compatibility are not yet validated.
+- Package inspection verifies each declared Integration entrypoint and wheel is a non-empty regular package member, checks each wheel's declared SHA-256, and performs offline wheel filename/metadata/tag/RECORD/content validation for the supported CPython 3.14 Linux x86_64 profile.
 - `resolve_plugin_launch_spec` continues to use the application-selected Python interpreter with `-I -B`; its documented venv behavior intentionally discovers the application's site-packages. This legacy Tool behavior is unchanged.
 - The Integration bootstrap now executes a manifest-declared script from the installed package and adds only that package's prepared dependency directory. It uses `-I -S -B`, excluding site initialization and user/environment path injection.
 - A package may now declare distinct Tool and Integration runtime entrypoints without changing the legacy package-level runtime contract.
 
 **Remaining provisioning direction:** the pinned wheel inventory, offline structural validation, package-local materializer, install/update staging integration, and isolated package-owned import path are implemented. Remaining runtime work is to verify the accepted SearXNG wheel set and entrypoint against the actual WSL interpreter, then verify the configured endpoint and process IO. No source distributions, package setup hooks, build backends, package code, network resolver, or dependency download may run during install/update/startup. Existing legacy plugin launch behavior remains unchanged.
 
-The selected SearXNG release provides concrete sizing evidence. Its `0.1.2` lockfile resolves the runtime closure, including `mcp[cli]` and `pyjwt[crypto]`, to 36 dependency wheels for Linux CPython 3.14 x86_64. Those wheels total approximately 11.24 MB; the separate `searxng-0.1.2-py3-none-any.whl` is approximately 26.4 KB. The largest selected dependency wheel is the `cryptography` wheel at approximately 4.7 MB. Thus the current outer-package limits (256 entries, 16 MiB per file, 64 MiB total uncompressed payload, and 64 MiB compressed archive) are sufficient for this specific WSL CPython 3.14 x86_64 payload profile. **No global archive-limit increase is justified by this package.** This does not establish cross-platform wheel coverage or the expanded size of extracted wheel contents; the wheel materializer needs its own bounded entry-count and expanded-byte checks.
+The selected SearXNG release provides concrete sizing evidence. Its `0.1.2` lockfile resolves the runtime closure, including `mcp[cli]` and `pyjwt[crypto]`, to 36 dependency wheels for Linux CPython 3.14 x86_64. Those wheels total approximately 11.24 MB; the separate `searxng-0.1.2-py3-none-any.whl` is approximately 26.4 KB. The largest selected dependency wheel is the `cryptography` wheel at approximately 4.7 MB. Thus the current outer-package limits (256 entries, 16 MiB per file, 64 MiB total uncompressed payload, and 64 MiB compressed archive) are sufficient for this specific WSL CPython 3.14 x86_64 payload profile. **No global archive-limit increase is justified by this package.** Cross-platform wheel coverage and the actual host's manylinux/glibc compatibility still require environment verification; nested wheel extraction has independent member and expanded-byte limits.
 
 Evidence:
 - [SearXNG 0.1.2 pyproject.toml](https://github.com/danchev/searXNG/blob/85f2abd/pyproject.toml)
@@ -150,14 +150,14 @@ Evidence:
 
 - [x] Fetch and inspect the current implementations and focused tests for launcher, Bubblewrap, process connection, and mock Tool integration.
 - [x] Document which low-level Bubblewrap/process primitives can be reused unchanged and which are plugin-protocol-specific.
-- [x] Identify the smallest plugin-independent process-handle seam from the confirmed audit. A separate Integration launch spec and sandbox command builder remain outstanding.
-- [ ] Define the general `.bvrplugin` runtime/dependency provisioning contract: declarative package metadata, pinned dependency artifacts, package-local isolation, no package install hooks/code, no network resolution, and transactional update/uninstall behavior. Coordinate this with `TOOLBOX_NEXT_TASKS_TEMP.md`.
+- [x] Identify the smallest plugin-independent process-handle seam and implement the Integration-specific launch spec and sandbox command builder.
+- [x] Define the general `.bvrplugin` runtime/dependency provisioning contract: declarative package metadata, pinned dependency artifacts, package-local isolation, no package install hooks/code, no network resolution, and transactional install/update behavior. Uninstall removes the package-local runtime with the package.
 - [x] Evaluate the current archive limits against the SearXNG 0.1.2 Linux CPython 3.14 x86_64 runtime wheel set: 36 dependency wheels total approximately 11.24 MB, plus the 26.4 KB wrapper wheel; largest dependency wheel approximately 4.7 MB. Current outer-package limits are sufficient for this target profile; no global limit increase is justified. The nested wheel materializer still needs separate expanded-entry/byte bounds.
 - [x] Add an optional Integration-component Python runtime declaration with a package-relative entrypoint and bounded wheel inventory, preserving the legacy package-level Tool runtime contract.
 - [x] Verify declared Integration entrypoint/wheel files exist in the package and verify each wheel's SHA-256 during package inspection.
 - [x] Define the Integration wheel archive contract and validate declared wheel filename/identity, CPython 3.14/Linux x86_64 compatibility tags, WHEEL/METADATA identity, RECORD SHA-256/size integrity, safe member paths/types, startup customization rejection, supported data schemes, and independent per-wheel plus aggregate expanded-size/member-count limits. This is inspection only: no extraction or package code execution occurs.
-- [ ] Implement bounded offline wheel materialization into the package-local dependency directory and connect it to install/update staging. The installed package must use the single application-managed interpreter but must not import betterVRAMd `.venv` packages or dependencies from other packages.
-- [ ] Update the trusted Integration bootstrap to execute the package-owned component entrypoint with the application-managed interpreter and only the selected package's prepared dependencies. Verify isolated interpreter flags and import paths. The current Integration bootstrap uses the application runtime path; the existing plugin bootstrap intentionally uses the application venv. Preserve legacy plugin behavior.
+- [x] Implement bounded offline wheel materialization into the package-local dependency directory and connect it to install/update staging. The installed package uses the single application-managed interpreter and does not import betterVRAMd `.venv` packages or dependencies from other packages.
+- [x] Update the trusted Integration bootstrap to execute the package-owned component entrypoint with the application-managed interpreter and only the selected package's prepared dependencies. Verify isolated interpreter flags and import paths. The existing plugin bootstrap intentionally retains its application-venv behavior.
 - [ ] Verify the packaged wrapper's launch arguments and stdout/stderr behavior using the actual installed `.bvrplugin` payload after application-owned runtime provisioning.
 - [ ] Confirm the exact mount and network policy needed for the child to reach the configured local SearXNG endpoint. Preserve the existing coarse-network-policy limitation in documentation.
 
@@ -178,7 +178,7 @@ Evidence:
 - [x] Unit-test that stdout and stderr remain separate and stdin is writable.
 - [x] Unit-test early child exit, stderr output, pipe closure, graceful termination, forced SIGTERM-to-SIGKILL escalation, and reaping (8 process tests passed).
 - [x] Unit-test denied and granted network namespace behavior using the existing coarse network policy, without claiming endpoint-specific isolation.
-- [x] Run the real WSL/Bubblewrap smoke test for a trivial trusted Python console script; it passed in the focused Integration launch test run.
+- [x] Add a real WSL/Bubblewrap smoke test that imports a fixture dependency from the package-local dependency directory. Focused local execution is pending.
 - [x] Keep and run existing plugin sandbox tests, including the generated mock Tool end-to-end fixture (68 passed).
 - [ ] Do not add timeouts to Tool tests as a side effect of this slice.
 
