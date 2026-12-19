@@ -23,6 +23,9 @@ class IntegrationLaunchSpec:
     cwd: str
     package_root: str
     dependency_root: str
+    provider_environment_root: str | None = None
+    provider_purelib: str | None = None
+    provider_platlib: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.executable, str) or not Path(self.executable).is_absolute():
@@ -42,6 +45,14 @@ class IntegrationLaunchSpec:
                 raise IntegrationLaunchError(f"Integration {label} must be an absolute path.")
             if chr(0) in value:
                 raise IntegrationLaunchError(f"Integration {label} must be NUL-free.")
+        provider_paths = (
+            self.provider_environment_root,
+            self.provider_purelib,
+            self.provider_platlib,
+        )
+        if any(value is not None for value in provider_paths):
+            if any(not isinstance(value, str) or not Path(value).is_absolute() or chr(0) in value for value in provider_paths):
+                raise IntegrationLaunchError("Provider environment and library paths must be supplied together as absolute paths.")
 
 
 def resolve_integration_launch_spec(
@@ -118,9 +129,36 @@ def resolve_integration_launch_spec(
 
 
 
+def resolve_provider_backed_integration_launch_spec(
+    *,
+    provider_environment: object,
+    package_root: str | Path,
+    runtime: Mapping[str, object],
+    arguments: Sequence[str] = (),
+) -> IntegrationLaunchSpec:
+    """Resolve an Integration entrypoint against one verified provider environment."""
+    required = ("path", "python_executable", "purelib", "platlib")
+    if any(not isinstance(getattr(provider_environment, name, None), Path) for name in required):
+        raise IntegrationLaunchError("A verified Python provider environment is required.")
+    base = resolve_integration_launch_spec(
+        executable=str(provider_environment.python_executable),
+        package_root=package_root,
+        runtime=runtime,
+        arguments=arguments,
+    )
+    from dataclasses import replace
+
+    return replace(
+        base,
+        provider_environment_root=str(provider_environment.path),
+        provider_purelib=str(provider_environment.purelib),
+        provider_platlib=str(provider_environment.platlib),
+    )
+
 
 __all__ = [
     "IntegrationLaunchError",
     "IntegrationLaunchSpec",
     "resolve_integration_launch_spec",
+    "resolve_provider_backed_integration_launch_spec",
 ]
