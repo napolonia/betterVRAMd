@@ -223,6 +223,11 @@ def test_staging_identity_callback_runs_before_environment_creation(tmp_path: Pa
     def fake_run(command, **_kwargs):
         stage = Path(command[-1])
         assert captured["path"] == stage
+        stage_bin = stage / "bin"
+        stage_purelib = stage / "lib" / "python3.14" / "site-packages"
+        stage_bin.mkdir()
+        stage_purelib.mkdir(parents=True)
+        (stage_bin / "python").write_text("placeholder", encoding="utf-8")
         assert captured["identity"] == (
             stage.stat().st_dev, stage.stat().st_ino, __import__("stat").S_IFMT(stage.stat().st_mode)
         )
