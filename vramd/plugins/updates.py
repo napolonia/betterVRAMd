@@ -22,6 +22,7 @@ from .installation import (
     _open_source,
 )
 from .package import PackageInspectionError, inspect_package
+from .runtime_materialization import RuntimeMaterializationError, materialize_runtime_wheels
 from .registry import PluginRegistry, PluginRegistryEntry, PluginRegistryError
 
 _UPDATE_QUARANTINE_PREFIX = ".bvrplugin-update-"
@@ -210,6 +211,23 @@ def update_plugin_package(
                     staging = _create_staging_directory(root)
                     source_stream.seek(0)
                     _materialize(source_stream, staging, inspection.files, plugin_id)
+                    runtime_wheels = [
+                        wheel
+                        for component in inspection.manifest["components"]
+                        for wheel in component.get("runtime", {}).get("wheels", [])
+                    ]
+                    if runtime_wheels:
+                        materialize_runtime_wheels(
+                            staging,
+                            {"wheels": runtime_wheels},
+                            plugin_id=plugin_id,
+                        )
+                except RuntimeMaterializationError as exc:
+                    raise PluginUpdateError(
+                        f"package_runtime_{exc.code}",
+                        str(exc),
+                        plugin_id=plugin_id,
+                    ) from exc
                 except PackageInstallationError as exc:
                     code = (
                         "staging_failed"
