@@ -21,6 +21,7 @@ from vramd.plugins.installation_manager_execution import (
     publish_package_install_registry_operation,
     recover_package_install_registry_operation,
     recover_pending_package_install_registry_operations,
+    compensate_package_install_publication_operation,
 )
 from vramd.plugins.installation_manager_plans import build_package_install_preview_plan
 from vramd.plugins.installation_manager_state import InstallationManagerStateStore
@@ -905,6 +906,82 @@ def test_registry_publication_rejects_uncommitted_operation(tmp_path: Path):
     assert error.value.code == "operation_not_committed"
     assert registry.list_entries() == []
     staged.rollback()
+
+
+def test_compensates_published_package_from_reopened_journal(tmp_path: Path):
+    source = tmp_path / "sample.bvrplugin"
+    source_digest = make_package(source)
+    managed_root = tmp_path / "managed"
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    staged = stage_package_install_operation(store, plan, source, managed_root=managed_root)
+    publish_package_install_operation(store, plan, staged)
+    staged.close()
+
+    reopened = InstallationManagerStateStore(tmp_path / "state.json")
+    assert compensate_package_install_publication_operation(
+        reopened, operation["operation_id"]
+    )
+    assert not (managed_root / "sample.plugin").exists()
+    saved = reopened.read_state()["operations"][0]
+    assert saved["phase"] == "compensating"
+    step = next(item for item in saved["steps"] if item["step_id"] == "package_directory_compensation")
+    assert step["status"] == "compensated"
+    assert step["result"]["directory_removed"] is True
+
+    # A retry after restart is idempotent.
+    assert compensate_package_install_publication_operation(
+        InstallationManagerStateStore(tmp_path / "state.json"),
+        operation["operation_id"],
+    )
+
+
+def test_compensation_recovers_ambiguous_package_rename_from_staging_identity(tmp_path: Path):
+    source = tmp_path / "sample.bvrplugin"
+    source_digest = make_package(source)
+    managed_root = tmp_path / "managed"
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    staged = stage_package_install_operation(store, plan, source, managed_root=managed_root)
+    store.record_operation_step_intent(
+        operation["operation_id"],
+        step_id="package_directory_publication",
+        action="publish_package_directory",
+        compensation={"action": "remove_operation_owned_published_package_directory"},
+    )
+    staged.publish()  # Simulate the rename succeeding before its result is journaled.
+    staged.close()
+
+    assert compensate_package_install_publication_operation(
+        InstallationManagerStateStore(tmp_path / "state.json"),
+        operation["operation_id"],
+    )
+    assert not (managed_root / "sample.plugin").exists()
+
+
+def test_package_compensation_refuses_replaced_published_directory(tmp_path: Path):
+    source = tmp_path / "sample.bvrplugin"
+    source_digest = make_package(source)
+    managed_root = tmp_path / "managed"
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    staged = stage_package_install_operation(store, plan, source, managed_root=managed_root)
+    publish_package_install_operation(store, plan, staged)
+    staged.close()
+    target = managed_root / "sample.plugin"
+    target.rename(managed_root / "displaced.plugin")
+    target.mkdir()
+
+    with pytest.raises(InstallationExecutionError) as error:
+        compensate_package_install_publication_operation(
+            InstallationManagerStateStore(tmp_path / "state.json"),
+            operation["operation_id"],
+        )
+    assert error.value.code == "published_package_identity_mismatch"
+    assert target.is_dir()
 
 
 def test_recovers_registry_publication_from_committed_journal_without_package_handle(tmp_path: Path):
