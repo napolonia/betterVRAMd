@@ -462,13 +462,6 @@ def resolve_provider_requirements(
                 "optional": optional, "blocking": False,
                 "reason": "One installed, verified compatible provider installation is available.",
             })
-            results.append({
-                "requirement_id": rid, "provider_id": pid, "kind": kind,
-                "status": "selection_required", "selected_installation_id": None,
-                "candidate_installation_ids": sorted(item[0]["installation_id"] for item in eligible),
-                "optional": optional, "blocking": not optional,
-                "reason": "The requirement explicitly requests user-selected provider installation.",
-            })
         elif len(eligible) > 1:
             results.append({
                 "requirement_id": rid, "provider_id": pid, "kind": kind,
