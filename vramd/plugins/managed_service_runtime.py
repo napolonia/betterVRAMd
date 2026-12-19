@@ -37,7 +37,7 @@ class ManagedServiceRuntime:
         self._host_factory = host_factory
         self._hosts: dict[str, ManagedServiceHost] = {}
         self._consumer_providers: dict[str, set[str]] = {}
-        self._leases: dict[str, int] = {}
+        self._leases: dict[tuple[str, str], int] = {}
         self._lock = threading.RLock()
         self._closed = False
 
@@ -158,27 +158,28 @@ class ManagedServiceRuntime:
             host = self._hosts.get(installation_id)
             if host is None or host.state != ManagedServiceState.RUNNING or not host.endpoint:
                 raise ManagedServiceRuntimeError("Required Service provider is not running.")
-            self._leases[installation_id] = self._leases.get(installation_id, 0) + 1
+            lease_key = (installation_id, consumer_id)
+            self._leases[lease_key] = self._leases.get(lease_key, 0) + 1
             endpoint = host.endpoint
         try:
             yield endpoint
         finally:
             with self._lock:
-                remaining = self._leases.get(installation_id, 0) - 1
+                remaining = self._leases.get(lease_key, 0) - 1
                 if remaining > 0:
-                    self._leases[installation_id] = remaining
+                    self._leases[lease_key] = remaining
                 else:
-                    self._leases.pop(installation_id, None)
+                    self._leases.pop(lease_key, None)
                     self._stop_if_unused(installation_id)
 
     def active_references(self) -> list[dict[str, str | None]]:
         """Return active-use leases in the shape consumed by removal previews."""
         with self._lock:
             references: list[dict[str, str | None]] = []
-            for installation_id, count in sorted(self._leases.items()):
+            for (installation_id, consumer_id), count in sorted(self._leases.items()):
                 for index in range(count):
                     references.append({
-                        "reference_id": f"service-lease:{installation_id}:{index}",
+                        "reference_id": f"integration:{consumer_id}:service-lease:{installation_id}:{index}",
                         "provider_installation_id": installation_id,
                         "resource_id": None,
                     })
@@ -202,6 +203,7 @@ class ManagedServiceRuntime:
                 except Exception as exc:
                     errors.append(f"{installation_id}: {exc}")
             self._consumer_providers.clear()
+            self._leases.clear()
             if errors:
                 raise ManagedServiceRuntimeError("; ".join(errors))
 
@@ -213,7 +215,10 @@ class ManagedServiceRuntime:
             self.stop_all()
 
     def _stop_if_unused(self, installation_id: str) -> None:
-        if self._leases.get(installation_id, 0) > 0:
+        if any(
+            provider_id == installation_id and count > 0
+            for (provider_id, _consumer_id), count in self._leases.items()
+        ):
             return
         if any(installation_id in providers for providers in self._consumer_providers.values()):
             return
