@@ -1655,7 +1655,7 @@ class ConversationDatabase:
                 connection.execute(
                     """UPDATE messages SET content_json = ?, request_id = NULL,
                            client_message_id = ?, generation_options_json = ?,
-                           generation_metadata_json = NULL
+                           generation_metadata_json = NULL, retry_context_json = NULL
                        WHERE id = ? AND conversation_id = ? AND is_backup = 0""",
                     (
                         content_json, new_client_message_id,
