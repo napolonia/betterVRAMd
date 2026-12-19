@@ -88,7 +88,7 @@ def test_journaled_package_stage_persists_identity_before_returning_handle(tmp_p
         staging_path = managed_root / identity_result["location"]
         assert staging_path.is_dir()
         assert identity_result["directory_identity"] == list(
-            __import__("vramd.plugins.installation", fromlist=["_directory_identity"])._directory_identity(staging_path)
+            _directory_identity(staging_path)
         )
         assert steps["package_payload_materialization"]["result"]["plugin_id"] == "sample.plugin"
     finally:
