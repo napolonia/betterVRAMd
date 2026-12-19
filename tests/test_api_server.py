@@ -4720,3 +4720,21 @@ def test_application_startup_skips_plugins_when_global_autostart_is_disabled(api
     monkeypatch.setattr("vramd.api.server.discover_installed_plugins", unexpected_discovery)
     api.plugin_tool_availability_store = SettingsStore()
     api.start_auto_start_tools()
+
+
+def test_api_stop_releases_managed_service_processes():
+    class FakeManagedServiceRuntime:
+        def __init__(self):
+            self.stop_calls = 0
+
+        def stop_all(self):
+            self.stop_calls += 1
+
+    manager = FakeManager()
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    runtime = FakeManagedServiceRuntime()
+    api.managed_service_runtime = runtime
+
+    api.stop()
+
+    assert runtime.stop_calls == 1
