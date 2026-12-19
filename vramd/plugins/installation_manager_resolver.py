@@ -111,7 +111,8 @@ def _definition_records(definitions: Sequence[Mapping[str, Any]]) -> dict[str, l
     for item in definitions:
         if not isinstance(item, Mapping):
             raise ProviderResolutionError("invalid_provider_definitions", "Provider definitions must be mappings.")
-        if item.get("status", "installed") != "installed":
+        source_status = item.get("status", "installed")
+        if source_status not in {"installed", "proposed"}:
             continue
         plugin_id, component_id = item.get("plugin_id"), item.get("component_id")
         provides = item.get("provides")
@@ -126,6 +127,7 @@ def _definition_records(definitions: Sequence[Mapping[str, Any]]) -> dict[str, l
             grouped.setdefault(pid, []).append({
                 "plugin_id": plugin_id,
                 "component_id": component_id,
+                "source_status": source_status,
                 "provider": deepcopy(dict(provider)),
             })
     for values in grouped.values():
@@ -354,7 +356,8 @@ def resolve_provider_requirements(
 
         matching_definitions = [
             definition for definition in definitions
-            if any(
+            if definition["source_status"] == "installed"
+            and any(
                 installation.get("provider_id") == pid
                 and installation.get("lifecycle_state") == "installed"
                 and installation.get("verification_status") in _ELIGIBLE_VERIFICATION
