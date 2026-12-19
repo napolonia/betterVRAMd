@@ -276,6 +276,50 @@ Keep the current package filesystem transaction primitives, component readiness 
 - [ ] Inspect auto-start/enablement persistence and determine how shared consumers currently influence it.
 - [ ] Record the complete current-state/gap matrix before finalizing the proposed domain model.
 
+
+### Existing implementation audit — checkpoint 2: orchestration and lifecycle
+
+#### Application/API orchestration
+
+- `BetterVRAMdAPI` constructs the installed-package registry, package configuration store, and one `PluginRuntimeService`.
+- The API exposes package update and uninstall endpoints. Update is wrapped in `PluginRuntimeService.mutation_guard(plugin_id, stop_if_active=True)`; uninstall uses the same guard without requesting a stop. The runtime lock therefore serializes package mutation against process start/stop for that package.
+- Package installation is implemented as a lower-level `install_package` operation, but the inspected API orchestration does not show a corresponding install/register workflow. The current install primitive publishes package files; registry registration is a separate concern. This separation must be considered when designing a coordinated Installation Manager transaction.
+- There is no application-level Installation Manager or global dependency transaction in the inspected API path. The API currently coordinates package-local operations directly.
+
+#### Plugin process runtime and auto-start
+
+- `PluginRuntimeService` owns one supervised process host per plugin ID, not per component or provider. Its mutation guard protects only that plugin's host.
+- Toolbox auto-start is registered as a Manager component. On application startup, the API reads the global auto-start master switch, discovers installed packages, reads per-Tool preferences from package configuration, and starts the owning plugin process when at least one Tool in that package is enabled for auto-start.
+- Auto-start preferences are currently package-local Tool preferences. Starting one Tool starts the plugin package process; the current model does not resolve shared dependency consumers or start shared provider resources.
+- The API shutdown path must be treated separately from package uninstall: package process hosts are stopped by the runtime service's application shutdown lifecycle. This is not a shared Service lifecycle manager.
+
+#### Integration instance and credential lifecycle
+
+- Configured Integration instances are persisted separately from package manifests in `integrations.json`. Global and chat-specific selections are stored as references to configured instances.
+- `IntegrationUsageTracker` protects active Integration operations. Credential resolution acquires an instance lease and releases it when the resolved credential bundle closes.
+- `IntegrationConfigStore.remove_instance` atomically removes the instance and any global/chat selections referencing it, while holding the usage-tracker lock. This prevents a new lease racing with removal.
+- This is a strong instance-level lifecycle primitive. However, the inspected package uninstall endpoint does not invoke Integration instance removal, nor does it calculate whether other Tools still consume the Integration component. Package configuration/credential cleanup is separate and keyed by the removed package ID.
+- The new design must explicitly coordinate package/component removal with Integration instance/configuration cleanup, preserving shared configured instances where other consumers remain.
+
+#### Managed Service lifecycle
+
+- `ManagedServiceHost` provides process startup, dynamic loopback endpoint allocation, HTTP readiness, failure observation, stop/reap, and state reporting for one Service process.
+- It is currently a standalone host abstraction. The inspected API construction and orchestration do not instantiate or register Managed Service hosts, and the plugin runtime service owns plugin processes only. Therefore shared Service ownership, Service auto-start, and Service shutdown-on-last-consumer are not yet wired into application orchestration.
+- Do not conflate a Service process with an Integration subprocess or a plugin package process. The Installation Manager design needs an explicit runtime owner/registry for Service instances and a shared-consumer policy.
+
+#### Checkpoint 2 conclusion
+
+Reusable foundations: API-level package mutation guards; package-local process supervision; global and per-Tool auto-start preferences; persistent Integration instance selections; active Integration usage leases; and a standalone Managed Service host.
+
+Current gaps: no central orchestration for install/register/uninstall; no persisted cross-package consumer graph; no shared provider ownership; no package-uninstall coordination with Integration instances; and no application-level Service host registry or shared Service lifecycle policy. The Installation Manager must add this coordination without replacing the existing package process host or Integration instance lease mechanisms unnecessarily.
+
+#### Remaining audit checkpoints
+
+- [ ] Inspect auto-start/enablement persistence and UI/API operations in detail, including behavior when a package contains multiple Tools.
+- [ ] Trace component dependency readiness against package enablement and runtime process state.
+- [ ] Review package config/credential cleanup and persistent Service data ownership/retention.
+- [ ] Record the complete current-state/gap matrix before finalizing the proposed domain model.
+
 ## 11. Progress
 
 - [x] Create a separate design-first slice so Slice 02 remains focused on Integration subprocess launch.
