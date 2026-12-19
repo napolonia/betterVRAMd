@@ -899,3 +899,26 @@ def test_managed_service_proposal_includes_service_instance_resource():
     assert resource["config_location_id"] == f"service-config/{provider['installation_id']}"
     assert resource["retention_policy"] == "retain"
     assert plan["proposed_consumer_edges"][0]["resource_id"] == resource["resource_id"]
+
+
+def test_supplier_package_uninstall_checks_providers_even_without_own_consumer_edges():
+    state = uninstall_snapshot(
+        edges=[uninstall_edge("edge_other", "second.consumer", "tool")],
+        resources=[],
+    )
+    ownership = [{
+        "provider_installation_id": "prv_001",
+        "supplier_plugin_id": "consumer.plugin",
+        "supplier_component_id": "search",
+        "ownership": "package-owned",
+    }]
+
+    blocked = uninstall(
+        state_snapshot=state,
+        provider_ownership=ownership,
+    )
+
+    assert blocked["released_consumer_edges"] == []
+    assert blocked["executable"] is False
+    assert blocked["provider_decisions"][0]["action"] == "blocked_supplier_ownership"
+    assert blocked["blocking_issues"][0]["code"] == "provider_payload_package_owned"
