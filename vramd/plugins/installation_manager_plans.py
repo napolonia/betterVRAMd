@@ -15,6 +15,7 @@ from .installation_manager_resolver import (
     ProviderResolutionError,
     resolve_provider_requirements,
 )
+from .installation_manager_state import manager_graph_snapshot_digest
 
 _MAX_PLAN_BYTES = 256 * 1024
 _SECRET_PARTS = ("password", "passwd", "secret", "api_key", "access_token", "refresh_token")
@@ -486,6 +487,7 @@ def build_package_install_preview_plan(
             "package_source": source_pin,
             "application_capabilities": deepcopy(list(application_capabilities)),
         }),
+        "manager_graph_snapshot_digest": manager_graph_snapshot_digest(state_snapshot),
         "components": [
             {"component_id": item["component_id"], "instance_id": item["instance_id"]}
             for item in normalized_components
