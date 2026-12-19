@@ -99,6 +99,8 @@ from vramd.plugins import (
 )
 from vramd.api.image_context import filter_message_image_context, resolve_image_context
 from vramd.plugins.credentials import PluginCredentialStore
+from vramd.plugins.installation_manager_plans import build_uninstall_preview_plan
+from vramd.plugins.installation_manager_state import manager_graph_snapshot_digest
 from vramd.plugins.runtime_service import PluginRuntimeServiceError
 from vramd.plugins.integration_launch import (
     resolve_integration_launch_spec,
@@ -1123,6 +1125,165 @@ class BetterVRAMdAPI:
         self._stopping = False
         self._shutdown_requested = threading.Event()
         self._token = self._read_api_token()
+
+    def _provider_ownership_snapshot(
+        self, state: dict[str, Any]
+    ) -> list[dict[str, str]]:
+        """Resolve provider payload ownership from installed package declarations."""
+        discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
+        manifests = [
+            (item.entry.plugin_id, item.manifest)
+            for item in discovery.plugins
+            if item.status == "installed"
+            and isinstance(item.manifest, dict)
+            and getattr(item, "entry", None) is not None
+        ]
+        ownership: list[dict[str, str]] = []
+        for provider in state["providers"]:
+            installation_id = provider["installation_id"]
+            supplier_plugin_id = "unknown"
+            supplier_component_id = "unknown"
+            status = "unknown"
+            if provider["kind"] == "python-runtime":
+                # Provider-isolated environments are stored and owned by Toolbox,
+                # independently of the package that first requested them.
+                supplier_plugin_id = "bettervramd"
+                supplier_component_id = "runtime"
+                status = "manager-owned"
+            elif provider["kind"] == "integration":
+                location = provider["location_id"]
+                if location.startswith("packages/"):
+                    candidate_id = location[len("packages/"):]
+                    matches = [
+                        (plugin_id, component)
+                        for plugin_id, manifest in manifests
+                        if plugin_id == candidate_id
+                        for component in manifest.get("components", [])
+                        if isinstance(component, dict)
+                        and any(
+                            declaration.get("id") == provider["provider_id"]
+                            and declaration.get("version") == provider["provider_version"]
+                            for declaration in component.get("provides", [])
+                            if isinstance(declaration, dict)
+                        )
+                    ]
+                    if len(matches) == 1:
+                        supplier_plugin_id = matches[0][0]
+                        supplier_component_id = matches[0][1]["id"]
+                        status = "package-owned"
+            elif provider["kind"] == "service":
+                matches = [
+                    (plugin_id, component)
+                    for plugin_id, manifest in manifests
+                    for component in manifest.get("components", [])
+                    if isinstance(component, dict) and component.get("type") == "service"
+                    and any(
+                        declaration.get("id") == provider["provider_id"]
+                        and declaration.get("version") == provider["provider_version"]
+                        for declaration in component.get("provides", [])
+                        if isinstance(declaration, dict)
+                    )
+                ]
+                if len(matches) == 1:
+                    supplier_plugin_id = matches[0][0]
+                    supplier_component_id = matches[0][1]["id"]
+                    # The managed Service process executes the supplying package's
+                    # component entrypoint, so its implementation remains package-owned.
+                    status = "package-owned"
+            ownership.append({
+                "provider_installation_id": installation_id,
+                "supplier_plugin_id": supplier_plugin_id,
+                "supplier_component_id": supplier_component_id,
+                "ownership": status,
+            })
+        return ownership
+
+    def _prepare_plugin_removal(self, plugin_id: str):
+        """Create a durable remove operation only after a safe preview succeeds."""
+        state = self.installation_manager_state_store.read_state()
+        active_references = (
+            self.managed_service_runtime.active_references()
+            if self.managed_service_runtime is not None else []
+        )
+        plan = build_uninstall_preview_plan(
+            package_id=plugin_id,
+            state_snapshot=state,
+            active_references=active_references,
+            provider_ownership=self._provider_ownership_snapshot(state),
+        )
+        if not plan["executable"]:
+            codes = ", ".join(item["code"] for item in plan["blocking_issues"])
+            raise PluginUninstallError(
+                "dependency_removal_blocked",
+                f"Package removal is blocked by dependency ownership or active use: {codes}",
+                plugin_id=plugin_id,
+            )
+        operation = self.installation_manager_state_store.create_operation_from_plan(plan)
+        self.installation_manager_state_store.transition_operation(
+            operation["operation_id"], "applying"
+        )
+        return state, plan, operation["operation_id"], manager_graph_snapshot_digest(state)
+
+    def _commit_plugin_removal_graph(
+        self,
+        *,
+        plan: dict[str, Any],
+        operation_id: str,
+        expected_graph_digest: str,
+        quarantine_path: Path,
+    ) -> None:
+        """Publish the removal graph and journal marker before registry deletion."""
+        provider_ids = [
+            item["provider_installation_id"]
+            for item in plan["provider_decisions"]
+            if item["action"] == "cleanup_eligible"
+        ]
+        resource_ids = [
+            item["resource_id"]
+            for item in plan["resource_decisions"]
+            if item["action"] == "cleanup_eligible"
+        ]
+        intent_ids = [
+            item["resource_id"]
+            for item in plan["resource_decisions"]
+            if item["action"] == "cleanup_eligible"
+            and any(
+                intent["resource_id"] == item["resource_id"]
+                for intent in self.installation_manager_state_store.read_state()["user_intents"]
+            )
+        ]
+        edge_ids = [
+            item["edge_id"] for item in plan["released_consumer_edges"]
+        ]
+        commit_step = {
+            "step_id": "manager_graph_remove_commit",
+            "action": "commit_manager_dependency_graph_removal",
+            "resource_ids": sorted(set(edge_ids + provider_ids + resource_ids)),
+            "status": "completed",
+            "result": {
+                "package_id": plan["target"]["plugin_id"],
+                "quarantine_path": str(quarantine_path),
+            },
+            "compensation": None,
+        }
+        try:
+            self.installation_manager_state_store.commit_remove_operation(
+                operation_id,
+                remove_consumer_edge_ids=edge_ids,
+                remove_provider_installation_ids=provider_ids,
+                remove_resource_ids=resource_ids,
+                remove_user_intent_resource_ids=intent_ids,
+                expected_graph_digest=expected_graph_digest,
+                commit_step=commit_step,
+            )
+        except Exception:
+            try:
+                self.installation_manager_state_store.transition_operation(
+                    operation_id, "failed", outcome="dependency_graph_commit_failed"
+                )
+            except Exception:
+                logger.exception("Could not mark failed package removal operation")
+            raise
 
     @staticmethod
     def _integration_service_consumer_id(plugin_id: str, component_id: str) -> str:
