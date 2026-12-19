@@ -42,6 +42,7 @@ from .installation import (
     prepare_package_install,
 )
 from .installation_manager_plans import canonical_json_digest as canonical_plan_digest, operation_id_for_plan
+from .registry import PluginRegistry, PluginRegistryError
 from .installation_manager_state import (
     InstallationManagerStateError,
     InstallationManagerStateStore,
@@ -1217,6 +1218,162 @@ def commit_package_install_graph_operation(
         raise InstallationExecutionError(exc.code, str(exc)) from exc
 
 
+def publish_package_install_registry_operation(
+    store: InstallationManagerStateStore,
+    plan: Mapping[str, Any],
+    published_package: PublishedPackageInstallation,
+    registry: PluginRegistry,
+) -> Any:
+    """Publish the PluginRegistry entry after the manager graph is committed.
+
+    Registry publication is a post-commit follow-up. A failure records
+    activation-pending work and never compensates the committed package/provider
+    graph. Repeated calls reconcile an already-written registry entry.
+    """
+    if not isinstance(store, InstallationManagerStateStore):
+        raise InstallationExecutionError("invalid_state_store", "An InstallationManagerStateStore is required.")
+    if not isinstance(published_package, PublishedPackageInstallation):
+        raise InstallationExecutionError("invalid_published_package", "A published package handle is required.")
+    if not isinstance(registry, PluginRegistry):
+        raise InstallationExecutionError("invalid_registry", "A PluginRegistry is required.")
+
+    body, digest = _plan_body(plan)
+    if body.get("operation_type") != "install" or body.get("executable") is not True:
+        raise InstallationExecutionError("unsupported_operation", "Only executable package install plans can publish registry entries.")
+    operation_id = operation_id_for_plan(plan)
+    package = body.get("package")
+    if (
+        not isinstance(package, dict)
+        or published_package.plugin_id != package.get("plugin_id")
+        or published_package.plugin_version != package.get("version")
+    ):
+        raise InstallationExecutionError("package_plan_mismatch", "The published package does not match the immutable install plan.")
+
+    state = store.read_state()
+    operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
+    if (
+        operation is None
+        or operation["phase"] not in {"committed", "activation_pending", "cleanup_pending"}
+        or not operation["commit_marker"]
+        or operation["plan_digest"] != digest
+        or operation["plan_snapshot"] != body
+    ):
+        raise InstallationExecutionError("operation_not_committed", "The exact install operation must have its durable graph commit marker before registry publication.")
+
+    steps = {item["step_id"]: item for item in operation["steps"]}
+    package_step = steps.get("package_directory_publication")
+    graph_step = steps.get("manager_graph_commit")
+    if (
+        package_step is None or package_step["status"] != "completed"
+        or graph_step is None or graph_step["status"] != "completed"
+    ):
+        raise InstallationExecutionError("commit_not_journaled", "Package publication and manager graph commit must both be journaled before registry publication.")
+
+    target = published_package.result.install_dir
+    try:
+        info = target.lstat()
+    except OSError as exc:
+        raise InstallationExecutionError("published_package_unavailable", "The published package directory is unavailable.") from exc
+    identity = (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode))
+    if (
+        stat.S_ISLNK(info.st_mode)
+        or not stat.S_ISDIR(info.st_mode)
+        or identity != published_package.directory_identity
+        or package_step["result"].get("directory_identity") != list(identity)
+        or package_step["result"].get("plugin_id") != published_package.plugin_id
+        or package_step["result"].get("plugin_version") != published_package.plugin_version
+        or package_step["result"].get("location") != target.name
+    ):
+        raise InstallationExecutionError("published_package_identity_mismatch", "The package directory does not match its journaled publication identity.")
+
+    step_id = "plugin_registry_publication"
+    existing_step = steps.get(step_id)
+    try:
+        current_entry = registry.get_entry(published_package.plugin_id)
+    except PluginRegistryError as exc:
+        raise InstallationExecutionError("registry_unavailable", "The PluginRegistry could not be read.") from exc
+
+    if current_entry is not None and (
+        current_entry.plugin_version != published_package.plugin_version
+        or current_entry.install_dir != published_package.plugin_id
+    ):
+        raise InstallationExecutionError("registry_conflict", "A different installation is already registered for this package id.")
+
+    if existing_step is not None and existing_step["status"] == "completed":
+        if current_entry is None:
+            raise InstallationExecutionError("registry_journal_mismatch", "The journal records registry publication but the registry entry is missing.")
+        return current_entry
+    if existing_step is None:
+        try:
+            store.record_operation_step_intent(
+                operation_id,
+                step_id=step_id,
+                action="register_installed_package",
+                compensation=None,
+            )
+        except InstallationManagerStateError as exc:
+            raise InstallationExecutionError(exc.code, str(exc)) from exc
+
+    try:
+        if current_entry is None:
+            current_entry = registry.register_installation(
+                published_package.plugin_id,
+                published_package.plugin_version,
+            )
+        store.record_operation_step_result(
+            operation_id,
+            step_id,
+            result={
+                "plugin_id": current_entry.plugin_id,
+                "plugin_version": current_entry.plugin_version,
+                "install_dir": current_entry.install_dir,
+                "installed_at": current_entry.installed_at,
+            },
+        )
+    except Exception as exc:
+        try:
+            latest = store.read_state()
+            latest_operation = next(item for item in latest["operations"] if item["operation_id"] == operation_id)
+            if latest_operation["phase"] == "committed":
+                store.transition_operation(
+                    operation_id,
+                    "activation_pending",
+                    pending_work=[{
+                        "kind": "activation",
+                        "resource_id": operation_id,
+                        "step_id": step_id,
+                    }],
+                    outcome="plugin_registry_publication_pending",
+                )
+            elif latest_operation["phase"] == "activation_pending":
+                store.transition_operation(
+                    operation_id,
+                    "activation_pending",
+                    pending_work=[{
+                        "kind": "activation",
+                        "resource_id": operation_id,
+                        "step_id": step_id,
+                    }],
+                    outcome="plugin_registry_publication_pending",
+                )
+        except Exception:
+            pass
+        if isinstance(exc, InstallationExecutionError):
+            raise
+        raise InstallationExecutionError("registry_publication_pending", "The package graph is committed, but PluginRegistry publication needs recovery.") from exc
+
+    latest = store.read_state()
+    latest_operation = next(item for item in latest["operations"] if item["operation_id"] == operation_id)
+    if latest_operation["phase"] == "activation_pending":
+        store.transition_operation(
+            operation_id,
+            "activation_pending",
+            pending_work=[],
+            outcome="plugin_registry_published",
+        )
+    return current_entry
+
+
 
 
 __all__ = [
@@ -1226,7 +1383,7 @@ __all__ = [
     "PublishedPackageInstallation",
     "publish_package_install_operation",
     "commit_package_install_graph_operation",
-    "commit_package_install_graph_operation",
+    "publish_package_install_registry_operation",
     "publish_python_provider_installation_operation",
     "load_package_python_provider_lockfile",
     "stage_package_install_operation",
