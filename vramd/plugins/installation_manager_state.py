@@ -841,8 +841,8 @@ class InstallationManagerStateStore:
         """Persist the outcome of a previously journaled side-effect intent."""
         _require_id(operation_id, "operation_id")
         _require_id(step_id, "step_id")
-        if status not in {"completed", "failed"}:
-            _fail("invalid_step_status", "A step result status must be completed or failed.")
+        if status not in {"completed", "failed", "compensated"}:
+            _fail("invalid_step_status", "A step result status must be completed, failed, or compensated.")
         if not isinstance(result, Mapping):
             _fail("invalid_step_result", "A step result must be a JSON object.")
         result_value = dict(result)
