@@ -897,5 +897,5 @@ def test_managed_service_proposal_includes_service_instance_resource():
     assert resource["location_id"] == provider["location_id"]
     assert resource["data_location_id"] == f"service-data/{provider['installation_id']}"
     assert resource["config_location_id"] == f"service-config/{provider['installation_id']}"
-    assert resource["retention_policy"] == "user_choice"
+    assert resource["retention_policy"] == "retain"
     assert plan["proposed_consumer_edges"][0]["resource_id"] == resource["resource_id"]
