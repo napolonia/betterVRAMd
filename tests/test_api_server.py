@@ -31,7 +31,11 @@ from vramd.db import ConversationDatabase
 from vramd.plugins import PluginConfigStore, PluginRegistry
 from vramd.plugins.tool_availability import ToolAvailabilityStore
 from vramd.plugins.runtime_service import PluginRuntimeServiceError
-from vramd.plugins.installation_manager_state import InstallationManagerStateStore
+from vramd.plugins.installation_manager_state import (
+    InstallationManagerStateStore,
+    manager_graph_snapshot_digest,
+)
+from vramd.plugins.installation_manager_plans import build_uninstall_preview_plan
 
 
 class FakeManager:
@@ -4751,3 +4755,63 @@ def test_api_stop_releases_managed_service_processes():
     api.stop()
 
     assert runtime.stop_calls == 1
+
+
+def test_api_startup_recovers_committed_plugin_removal(tmp_path):
+    manager = FakeManager()
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    api.plugin_root = tmp_path / "plugins"
+    api.plugin_root.mkdir()
+    api.plugin_registry = PluginRegistry(tmp_path / "config" / "installed_plugins.json")
+    api.plugin_registry.register_installation("sample.plugin", "1.0.0")
+    package = api.plugin_root / "sample.plugin"
+    package.mkdir()
+    (package / "payload.txt").write_text("package", encoding="utf-8")
+    api.installation_manager_state_store = InstallationManagerStateStore(
+        tmp_path / "installation-manager.json"
+    )
+
+    graph = api.installation_manager_state_store.read_state()
+    plan = build_uninstall_preview_plan(
+        package_id="sample.plugin",
+        state_snapshot={
+            key: graph[key]
+            for key in ("providers", "consumers", "resources", "user_intents")
+        },
+    )
+    operation = api.installation_manager_state_store.create_operation_from_plan(plan)
+    api.installation_manager_state_store.transition_operation(
+        operation["operation_id"], "applying"
+    )
+    quarantine = api.plugin_root / ".bvrplugin-uninstall-sample.plugin-recovery"
+    package.rename(quarantine)
+    info = quarantine.lstat()
+    identity = [info.st_dev, info.st_ino, __import__("stat").S_IFMT(info.st_mode)]
+    api.installation_manager_state_store.commit_remove_operation(
+        operation["operation_id"],
+        remove_consumer_edge_ids=[],
+        expected_graph_digest=manager_graph_snapshot_digest(graph),
+        commit_step={
+            "step_id": "manager_graph_remove_commit",
+            "action": "commit_manager_dependency_graph_removal",
+            "resource_ids": [],
+            "status": "completed",
+            "result": {
+                "package_id": "sample.plugin",
+                "quarantine_path": str(quarantine),
+                "quarantine_identity": identity,
+                "data_policy": "retain",
+            },
+            "compensation": None,
+        },
+    )
+
+    api._recover_committed_plugin_removals()
+
+    assert api.plugin_registry.get_entry("sample.plugin") is None
+    assert not quarantine.exists()
+    recovered = next(
+        item for item in api.installation_manager_state_store.read_state()["operations"]
+        if item["operation_id"] == operation["operation_id"]
+    )
+    assert recovered["phase"] == "complete"
