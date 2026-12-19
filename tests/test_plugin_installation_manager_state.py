@@ -12,6 +12,7 @@ from vramd.plugins.installation_manager_state import (
     InstallationManagerStateError,
     InstallationManagerStateStore,
     default_installation_manager_state_path,
+    manager_graph_snapshot_digest,
 )
 
 
@@ -360,6 +361,7 @@ def test_commit_publishes_provider_graph_and_journal_marker_in_one_state_write(t
 
     committed = store.commit_operation(
         "op_001",
+        expected_graph_digest=manager_graph_snapshot_digest(store.read_state()),
         providers=[provider()],
         resources=[resource()],
         consumers=[consumer()],
@@ -375,6 +377,29 @@ def test_commit_publishes_provider_graph_and_journal_marker_in_one_state_write(t
     assert state["operations"][0]["commit_marker"] is True
 
 
+
+
+
+def test_stale_graph_snapshot_rejects_commit_without_overwriting_newer_state(tmp_path: Path):
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    store.create_operation(operation())
+    store.transition_operation("op_001", "applying")
+    planned_digest = manager_graph_snapshot_digest(store.read_state())
+
+    # A separate graph mutation occurs after the plan was captured.
+    store.put_provider(provider())
+    newer_state = store.read_state()
+
+    with pytest.raises(InstallationManagerStateError) as error:
+        store.commit_operation(
+            "op_001",
+            expected_graph_digest=planned_digest,
+            resources=[resource()],
+        )
+    assert error.value.code == "stale_graph_snapshot"
+    assert store.read_state() == newer_state
+
+
 def test_generic_transition_cannot_publish_commit_marker(tmp_path: Path):
     store = InstallationManagerStateStore(tmp_path / "state.json")
     store.create_operation(operation())
@@ -388,7 +413,7 @@ def test_complete_operation_requires_all_pending_work_to_be_cleared(tmp_path: Pa
     store = InstallationManagerStateStore(tmp_path / "state.json")
     store.create_operation(operation())
     store.transition_operation("op_001", "applying")
-    store.commit_operation("op_001")
+    store.commit_operation("op_001", expected_graph_digest=manager_graph_snapshot_digest(store.read_state()))
     pending = {"kind": "cleanup", "resource_id": "res_001", "step_id": None}
     store.transition_operation("op_001", "cleanup_pending", pending_work=[pending])
     with pytest.raises(InstallationManagerStateError) as error:
@@ -407,7 +432,7 @@ def test_recovery_classification_is_read_only_and_deterministic(tmp_path: Path):
         phase="planned",
     ))
     store.transition_operation("op_002", "applying")
-    store.commit_operation("op_002")
+    store.commit_operation("op_002", expected_graph_digest=manager_graph_snapshot_digest(store.read_state()))
     store.transition_operation("op_002", "cleanup_pending")
 
     before = store.read_state()
@@ -525,7 +550,7 @@ def test_failed_graph_commit_leaves_journal_and_provider_graph_uncommitted(
 
     monkeypatch.setattr("vramd.plugins.installation_manager_state.os.replace", fail_replace)
     with pytest.raises(InstallationManagerStateError) as error:
-        store.commit_operation("op_001", providers=[provider()])
+        store.commit_operation("op_001", expected_graph_digest=manager_graph_snapshot_digest(store.read_state()), providers=[provider()])
     assert error.value.code == "state_write_failed"
     assert path.read_bytes() == before
 
