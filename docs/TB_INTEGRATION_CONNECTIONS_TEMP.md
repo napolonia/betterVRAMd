@@ -169,6 +169,26 @@ The first real Tool remains **Web Search**, and the first provider remains **Sea
 - Do not force the MCP server through the existing plugin JSON-RPC host or the plugin `tools/call` protocol.
 - Do not add paid services, account requirements, API keys, or silent paid fallbacks.
 
+### Managed SearXNG engine packaging contract
+
+The SearXNG engine is not a simple dependency that can be installed by adding a PyPI requirement. Its documented reference installation invokes a privileged setup script, installs distribution-level packages and a service account, clones the upstream source, creates a separate virtual environment, installs dependencies, and configures a service. That upstream deployment script is not an acceptable `.bvrplugin` installation hook.
+
+For the local betterVRAMd use case, the package must instead declare a user-scoped, package-managed engine runtime with:
+- a pinned SearXNG source/build artifact and a complete, compatible offline dependency wheel inventory;
+- an application-owned runtime entrypoint and one application-managed Python interpreter, with no package setup/build hooks at installation or startup;
+- package-owned generated settings and state, with a private loopback bind address and a dynamically selected local port;
+- a readiness check against the local HTTP endpoint before starting the dependent MCP wrapper;
+- application-owned process start, stop, exit observation, restart/update ordering, and cleanup;
+- JSON search output enabled for the MCP wrapper;
+- no privileged system package installation, system user creation, uWSGI/nginx/Apache setup, external Redis/Valkey requirement, or external endpoint prerequisite.
+
+The official minimal settings permit Valkey to be disabled (`valkey.url: false`); the local package profile should keep optional Valkey-backed features disabled rather than introduce another service dependency. The engine's own source and Python dependencies still need a reproducible offline artifact set. The CLI packager must be able to assemble that declared payload without executing untrusted package code.
+
+References:
+- https://docs.searxng.org/admin/installation-searxng.html
+- https://docs.searxng.org/admin/installation-scripts.html
+- https://docs.searxng.org/admin/settings/settings_server.html
+- https://docs.searxng.org/admin/settings/settings_valkey.html
 SearXNG itself is an HTTP metasearch engine, not inherently an MCP server. The selected wrapper is a separate MCP server process that calls the package-managed local SearXNG engine. The engine's install/start/configuration contract and the wrapper's STDIO launch contract must both be declared in the same package and managed by Toolbox. Use the existing application-owned interpreter and validated runtime payloads; do not rely on dependencies installed in betterVRAMd's application `.venv`.
 
 ### Retained future provider family
