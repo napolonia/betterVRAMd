@@ -168,6 +168,10 @@ from .installation_manager_execution import (
     stage_python_provider_installation_operation,
     publish_python_provider_installation_operation,
 )
+from .installation_manager_api import (
+    audit_registered_provider_graph,
+    build_inspected_package_install_plan,
+)
 from .installation_manager_state import (
     InstallationManagerStateError,
     InstallationManagerStateStore,
@@ -420,6 +424,8 @@ __all__ = [
     "stage_package_install_operation",
     "stage_python_provider_installation_operation",
     "publish_python_provider_installation_operation",
+    "audit_registered_provider_graph",
+    "build_inspected_package_install_plan",
     "InstallationManagerStateError",
     "InstallationManagerStateStore",
     "default_installation_manager_state_path",
