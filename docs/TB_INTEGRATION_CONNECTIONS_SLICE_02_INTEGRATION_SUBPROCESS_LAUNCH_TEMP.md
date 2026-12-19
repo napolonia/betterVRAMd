@@ -339,8 +339,10 @@ This checkpoint does not yet materialize wheel files or prove that a platform-sp
 - [x] Verify Integration process shutdown escalation and reaping (8 passed).
 - [x] Define the general `.bvrplugin` runtime/dependency contract, verify Integration entrypoint and wheel inventory/hash declarations, and add offline structural wheel inspection. No manual install, package setup hooks, network resolution, or betterVRAMd `.venv` dependency is permitted.
 - [x] Add the declarative `service` component type with a constrained package-owned Python runtime; include Services in the shared component dependency graph without exposing them as Integrations or model-facing Tools.
+- [x] Add the application-owned `ManagedServiceHost` lifecycle seam: dynamic loopback port allocation, HTTP readiness before endpoint publication, early-exit observation, and stop/reap. This is a reusable lifecycle primitive, not yet wired to the SearXNG component or application startup ordering.
+- [x] Add the native MCP STDIO client foundation (`initialize`, `notifications/initialized`, `tools/list`, and `tools/call`) over the existing IntegrationProcess streams. Its protocol fixture tests are added, but real-wrapper acceptance remains pending.
 - [x] Confirm package build and install/update staging already process runtime wheel declarations for all component types; add package-builder coverage for Service wheel hashing.
-- [ ] Implement application-owned Service launch, generated local-only settings, dynamic loopback endpoint allocation, and readiness checks.
+- [ ] Wire `ManagedServiceHost` to the SearXNG Service entrypoint, generated local-only settings, package data directory, and application-resolved launch policy.
 - [ ] Implement dependency-ordered Service/Integration startup and deterministic Service stop/reap, update, and uninstall lifecycle.
 - [x] Implement and transactionally stage the package-local dependency materializer. Fresh install and update prepare the dependency tree inside staging; injected preparation failures are covered for both paths. Focused local regression tests passed (69 tests).
 - [ ] Verify that package update can replace payload and prepared runtime transactionally, preserving configuration/credentials and explicitly persistent data; verify uninstall removes managed runtime/dependencies.
