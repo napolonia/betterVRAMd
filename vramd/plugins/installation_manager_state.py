@@ -463,6 +463,38 @@ def _validate_state(raw: Any) -> dict[str, Any]:
     return result
 
 
+def manager_graph_snapshot_digest(snapshot: Mapping[str, Any]) -> str:
+    """Digest only the manager-owned dependency graph, excluding journal churn."""
+    if not isinstance(snapshot, Mapping):
+        _fail("invalid_graph_snapshot", "Manager graph snapshot must be an object.")
+    identities = {
+        "providers": "installation_id",
+        "consumers": "edge_id",
+        "resources": "resource_id",
+        "user_intents": "resource_id",
+    }
+    projection: dict[str, list[dict[str, Any]]] = {}
+    for collection, identity in identities.items():
+        records = snapshot.get(collection)
+        if not isinstance(records, list) or any(not isinstance(item, Mapping) for item in records):
+            _fail("invalid_graph_snapshot", f"Manager graph {collection} must be an array of objects.")
+        normalized = [deepcopy(dict(item)) for item in records]
+        normalized.sort(key=lambda item: str(item.get(identity, "")))
+        projection[collection] = normalized
+    try:
+        encoded = json.dumps(
+            projection, ensure_ascii=False, sort_keys=True,
+            separators=(",", ":"), allow_nan=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError, RecursionError) as exc:
+        raise InstallationManagerStateError(
+            "invalid_graph_snapshot", "Manager graph snapshot must contain finite JSON data."
+        ) from exc
+    if len(encoded) > _MAX_PLAN_BYTES:
+        _fail("graph_snapshot_too_large", "Manager graph snapshot exceeds 256 KiB.")
+    return hashlib.sha256(encoded).hexdigest()
+
+
 class InstallationManagerStateStore:
     """Strict atomic JSON state store and write-ahead operation journal."""
 
@@ -743,9 +775,12 @@ class InstallationManagerStateStore:
         providers: Sequence[Mapping[str, Any]] = (),
         consumers: Sequence[Mapping[str, Any]] = (),
         resources: Sequence[Mapping[str, Any]] = (),
+        expected_graph_digest: str,
     ) -> dict[str, Any]:
-        """Atomically publish graph records and the operation's logical commit marker."""
+        """Atomically compare and publish graph records plus the logical commit marker."""
         _require_id(operation_id, "operation_id")
+        if not isinstance(expected_graph_digest, str) or not _SHA256.fullmatch(expected_graph_digest):
+            _fail("invalid_graph_digest", "expected_graph_digest must be a lowercase SHA-256 digest.")
         new_providers = [_validate_provider(dict(item)) for item in providers]
         new_consumers = [_validate_consumer(dict(item)) for item in consumers]
         new_resources = [_validate_resource(dict(item)) for item in resources]
@@ -753,6 +788,8 @@ class InstallationManagerStateStore:
             _fail("invalid_commit_graph", "Staged provider records cannot be published as committed installations.")
         with self._lock:
             state = self._read()
+            if manager_graph_snapshot_digest(state) != expected_graph_digest:
+                _fail("stale_graph_snapshot", "Manager dependency graph changed after this operation was planned.")
             operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
             if operation is None:
                 _fail("operation_not_found", "Operation does not exist.")
@@ -819,4 +856,5 @@ __all__ = [
     "InstallationManagerStateError",
     "InstallationManagerStateStore",
     "default_installation_manager_state_path",
+    "manager_graph_snapshot_digest",
 ]
