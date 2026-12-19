@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+import shutil
+import sys
 import zipfile
 
 import pytest
@@ -11,9 +13,19 @@ from vramd.plugins.installation import PackageInstallationError, _directory_iden
 from vramd.plugins.installation_manager_execution import (
     InstallationExecutionError,
     stage_package_install_operation,
+    stage_python_provider_installation_operation,
 )
 from vramd.plugins.installation_manager_plans import build_package_install_preview_plan
 from vramd.plugins.installation_manager_state import InstallationManagerStateStore
+from vramd.plugins.installation_manager_plans import canonical_json_digest
+from vramd.plugins.python_provider_environment import (
+    PythonProviderEnvironmentManager,
+    StagedPythonEnvironment,
+)
+from vramd.plugins.python_provider_wheel_installation import (
+    PythonProviderWheelInstallationError,
+    PythonProviderWheelInstallationResult,
+)
 
 
 def make_package(path: Path, *, manifest: bytes | None = None) -> str:
@@ -230,3 +242,172 @@ def test_rejects_invalid_package_python_lockfile_contents(tmp_path: Path):
         assert error.value.code == "invalid_provider_lockfile"
     finally:
         staged.rollback()
+
+
+def make_python_provider_plan(source_digest: str) -> dict:
+    plan = make_plan(source_digest)
+    body = dict(plan)
+    body.pop("plan_digest")
+    body["proposed_provider_installations"] = [{
+        "installation_id": "prv_test_runtime",
+        "provider_id": "python-runtime",
+        "provider_version": "1.0.0",
+        "kind": "python-runtime",
+        "location_id": "providers/prv_test_runtime",
+        "provisioning": {
+            "strategy": "python-wheel-set",
+            "lockfile": "providers/runtime.json",
+        },
+    }]
+    return {**body, "plan_digest": canonical_json_digest(body)}
+
+
+class FakePythonProviderEnvironmentManager(PythonProviderEnvironmentManager):
+    def __init__(self, root: Path):
+        super().__init__(root, interpreter=sys.executable)
+
+    def stage(
+        self,
+        *,
+        provider_installation_id: str,
+        operation_id: str,
+        location_id: str,
+        lockfile,
+        on_staging_created=None,
+    ):
+        staging_root = self.root / ".staging"
+        staging_root.mkdir(parents=True, exist_ok=True)
+        stage = staging_root / f"{operation_id}--{provider_installation_id}"
+        stage.mkdir()
+        info = stage.lstat()
+        identity = (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode))
+        if on_staging_created is not None:
+            on_staging_created(stage, identity)
+        return StagedPythonEnvironment(
+            provider_installation_id=provider_installation_id,
+            operation_id=operation_id,
+            location_id=location_id,
+            path=stage,
+            python_executable=stage / "bin" / "python",
+            purelib=stage / "lib" / "python3.14" / "site-packages",
+            platlib=stage / "lib" / "python3.14" / "site-packages",
+            lockfile=lockfile,
+        )
+
+    def rollback_staged(self, staged):
+        if not staged.path.exists():
+            return False
+        shutil.rmtree(staged.path)
+        return True
+
+
+def add_package_provider_lockfile(staged_package):
+    lockfile = staged_package.staging_dir / "providers" / "runtime.json"
+    lockfile.parent.mkdir(parents=True)
+    lockfile.write_text(
+        json.dumps({"lock_version": 1, "source": "https://pypi.org", "artifacts": []}),
+        encoding="utf-8",
+    )
+
+
+def test_journals_and_stages_python_provider_environment_and_wheels(tmp_path: Path, monkeypatch):
+    source = tmp_path / "sample.bvrplugin"
+    source_digest = make_package(source)
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_python_provider_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    staged_package = stage_package_install_operation(
+        store, plan, source, managed_root=tmp_path / "managed"
+    )
+    add_package_provider_lockfile(staged_package)
+    manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+    monkeypatch.setattr(
+        "vramd.plugins.installation_manager_execution.install_provider_wheel_set",
+        lambda staged, cache=None: PythonProviderWheelInstallationResult(0, 0, 0),
+    )
+    try:
+        staged_provider = stage_python_provider_installation_operation(
+            store, plan, staged_package, "prv_test_runtime", manager
+        )
+        assert staged_provider.provider_id == "python-runtime"
+        assert staged_provider.provider_version == "1.0.0"
+        assert staged_provider.environment.path.is_dir()
+        assert staged_provider.directory_identity == (
+            staged_provider.environment.path.stat().st_dev,
+            staged_provider.environment.path.stat().st_ino,
+            stat.S_IFMT(staged_provider.environment.path.stat().st_mode),
+        )
+        saved = store.read_state()
+        journal = next(item for item in saved["operations"] if item["operation_id"] == operation["operation_id"])
+        steps = {item["step_id"]: item for item in journal["steps"]}
+        prefix = "python_provider_prv_test_runtime"
+        assert steps[f"{prefix}_staging"]["status"] == "completed"
+        assert steps[f"{prefix}_environment"]["status"] == "completed"
+        assert steps[f"{prefix}_wheels"]["status"] == "completed"
+        assert steps[f"{prefix}_staging"]["result"]["directory_identity"] == list(staged_provider.directory_identity)
+    finally:
+        staged_package.rollback()
+        for path in (tmp_path / "provider-root" / ".staging").glob("*"):
+            shutil.rmtree(path)
+
+
+def test_python_provider_wheel_failure_rolls_back_exact_staging_directory(tmp_path: Path, monkeypatch):
+    source = tmp_path / "sample.bvrplugin"
+    source_digest = make_package(source)
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_python_provider_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    staged_package = stage_package_install_operation(
+        store, plan, source, managed_root=tmp_path / "managed"
+    )
+    add_package_provider_lockfile(staged_package)
+    manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+
+    def fail_install(staged, cache=None):
+        raise PythonProviderWheelInstallationError("test_failure", "wheel installation failed")
+
+    monkeypatch.setattr(
+        "vramd.plugins.installation_manager_execution.install_provider_wheel_set",
+        fail_install,
+    )
+    try:
+        with pytest.raises(PythonProviderWheelInstallationError):
+            stage_python_provider_installation_operation(
+                store, plan, staged_package, "prv_test_runtime", manager
+            )
+        assert not list((tmp_path / "provider-root" / ".staging").glob("*"))
+        saved = store.read_state()
+        journal = next(item for item in saved["operations"] if item["operation_id"] == operation["operation_id"])
+        steps = {item["step_id"]: item for item in journal["steps"]}
+        prefix = "python_provider_prv_test_runtime"
+        assert steps[f"{prefix}_wheels"]["status"] == "failed"
+        assert steps[f"{prefix}_rollback"]["status"] == "completed"
+    finally:
+        staged_package.rollback()
+
+
+def test_python_provider_stager_explicitly_rejects_other_strategies(tmp_path: Path):
+    source = tmp_path / "sample.bvrplugin"
+    source_digest = make_package(source)
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_python_provider_plan(source_digest)
+    body = dict(plan)
+    body.pop("plan_digest")
+    body["proposed_provider_installations"][0]["provisioning"]["strategy"] = "managed-service"
+    plan = {**body, "plan_digest": canonical_json_digest(body)}
+    operation = store.create_operation_from_plan(plan)
+    staged_package = stage_package_install_operation(
+        store, plan, source, managed_root=tmp_path / "managed"
+    )
+    manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+    try:
+        with pytest.raises(InstallationExecutionError) as error:
+            stage_python_provider_installation_operation(
+                store, plan, staged_package, "prv_test_runtime", manager
+            )
+        assert error.value.code == "unsupported_provider_strategy"
+        saved = store.read_state()
+        journal = next(item for item in saved["operations"] if item["operation_id"] == operation["operation_id"])
+        assert [item for item in journal["steps"] if item["step_id"].startswith("python_provider_")] == []
+    finally:
+        staged_package.rollback()
