@@ -7828,6 +7828,11 @@ class BetterVRAMdAPI:
                 self.plugin_runtime_service.stop_all()
             except Exception:
                 logger.exception("Plugin runtime cleanup failed during API startup rollback")
+            if self.managed_service_runtime is not None:
+                try:
+                    self.managed_service_runtime.stop_all()
+                except Exception:
+                    logger.exception("Managed Service cleanup failed during API startup rollback")
             self._worker_stop.set()
             self._wake_queue_workers()
             for worker_thread in started_workers:
@@ -8450,6 +8455,11 @@ class BetterVRAMdAPI:
             self.plugin_runtime_service.stop_all()
         except Exception:
             logger.exception("Plugin runtime shutdown did not complete cleanly")
+        if self.managed_service_runtime is not None:
+            try:
+                self.managed_service_runtime.stop_all()
+            except Exception:
+                logger.exception("Managed Service shutdown did not complete cleanly")
 
         self._worker_stop.set()
         self._wake_queue_workers()
