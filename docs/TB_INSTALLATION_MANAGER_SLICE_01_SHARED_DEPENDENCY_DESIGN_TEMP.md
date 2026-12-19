@@ -1,0 +1,245 @@
+# Toolbox — Slice 03: Installation Manager and Shared Dependency Architecture (Temporary)
+
+**Status:** Design first. No implementation is authorized until this design is reviewed and accepted.
+**Parent:** [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md)
+**Related work:** [Integration Connections](TB_INTEGRATION_CONNECTIONS_TEMP.md), [Slice 02 — Integration Subprocess Launch](TB_INTEGRATION_CONNECTIONS_SLICE_02_INTEGRATION_SUBPROCESS_LAUNCH_TEMP.md)
+**Branch:** `vmm-sleep-wake`
+
+## 1. Objective
+
+Design the general Toolbox installation system before continuing the Web Search/SearXNG vertical integration.
+
+The current package installer is primarily an archive validator, extractor, and atomic package publisher. That remains useful, but it is not sufficient for Tools whose operation depends on third-party runtimes, reusable Integrations, local backend Services, or shared libraries.
+
+This slice defines an application-owned **Installation Manager** that can plan, provision, update, and remove package components and their dependencies. It must support multiple Tools sharing the same Integration implementation or configured Integration instance, and multiple Integrations sharing backend Services or runtime dependencies.
+
+This is a design slice only. Do not implement the manager, change manifest schemas, or alter Slice 02 while this design is being developed.
+
+## 2. Foundational decisions
+
+The design must preserve these distinctions:
+
+1. **Tool** — a model-facing capability made available to chat.
+2. **Integration** — a reusable connection implementation, such as an MCP server or direct API adapter.
+3. **Service** — a locally managed backend process or infrastructure dependency.
+4. **Runtime dependency** — a library, language runtime, binary, source distribution/build output, or other prerequisite required by a component.
+5. **Installation Manager** — the application-owned coordinator that plans and provisions the above.
+6. **Package** — the distributable unit containing our authored code, manifests, configuration templates, and references to external dependencies.
+
+A package is not required to contain third-party binaries, source trees, wheels, or other third-party payloads. It must contain enough declarative information to identify and provision the required external software reproducibly. Include actual files when they are authored/owned by us or are otherwise deliberately part of our distributable payload.
+
+Third-party dependencies may be downloaded, installed, built, or configured during an explicit installation/update operation. Their provisioning must be performed by supported application-owned strategies, not by executing arbitrary package setup scripts.
+
+The installer must manage shared dependencies centrally. A dependency declared by one package is not automatically private to that package. Multiple installed Tools may consume the same compatible Integration, Service, or runtime dependency.
+
+## 3. Domain and ownership model to define
+
+### 3.1 Package ownership versus runtime ownership
+
+The package that provides an implementation and the Toolbox that owns its installed instance/lifecycle are different concepts.
+
+- A package declares what it provides and what it requires.
+- Toolbox resolves the provider, installs/provisions it, records its ownership and consumers, and manages its lifecycle.
+- A consumer package must be able to reference an already-installed compatible provider rather than shipping another copy.
+- Removing one consumer must not remove a provider still required by another consumer.
+
+The design must state how provider identity, package identity, component identity, and installed-instance identity relate.
+
+### 3.2 Shared provider and dependency identity
+
+Dependencies must not be restricted to component IDs local to the same package.
+
+Define stable identifiers for requirements and providers, with version/range constraints and enough type/capability information to resolve them. The design must cover:
+
+- A dependency resolved to a component delivered by another package.
+- A dependency resolved to an already-installed provider.
+- A dependency that is available from more than one provider.
+- Missing providers and incompatible versions.
+- Multiple versions that may coexist versus dependencies that must be singleton.
+- Explicit conflict reporting and resolution. Never silently replace or downgrade a provider that other consumers rely on.
+
+Do not assume broad capability-based matching is required for the first implementation. Exact provider identities with version constraints may be the initial supported contract, provided the model does not prevent future capability aliases.
+
+### 3.3 Shared implementation versus configured instance
+
+An Integration implementation and an Integration instance are not the same object.
+
+The design must distinguish:
+- The reusable Integration provider/implementation.
+- A configured instance containing endpoint, non-secret settings, and credential references.
+- The consumer relationship between Tools and one or more eligible instances.
+
+Several Tools may share one configured instance when its configuration and access semantics are compatible. Other Tools may require separate instances of the same implementation. The design must not force either a single global instance or a separate copy per Tool.
+
+Apply the same distinction where useful to managed Services: one Service implementation may support one or multiple configured/runtime instances, depending on its contract.
+
+### 3.4 Runtime dependency scope
+
+Do not assume every dependency belongs in one global Python environment or that every component needs a private copy.
+
+The design must compare and define supported scopes, including:
+- Application-managed shared runtimes where compatible.
+- Isolated component/provider environments where dependencies conflict or require isolation.
+- Shared service processes consumed by multiple Integrations.
+- Native libraries and binaries with platform-specific requirements.
+
+Sharing is an explicit compatibility and ownership decision, not an accidental consequence of writing dependencies into a common directory. A component must not import arbitrary dependencies from another component's private environment.
+
+## 4. Installation Manager responsibilities
+
+Design the Installation Manager as a planner and orchestrator, separate from ZIP/archive extraction.
+
+At minimum, define these operations:
+
+1. **Inspect** — validate package metadata and declared dependency/provider requirements without installing anything.
+2. **Resolve** — build a dependency graph across installed and proposed packages, identify providers, versions, conflicts, and required operations.
+3. **Plan** — produce an understandable install/update/remove plan before mutating the system.
+4. **Provision** — obtain and prepare dependencies using supported declarative strategies.
+5. **Install** — stage package-owned files and provisioned dependencies, register providers/consumers, then publish the result.
+6. **Verify** — check installed files, dependency compatibility, component initialization, and required Service readiness.
+7. **Update** — plan impact across all consumers, provision the replacement, switch safely, and preserve the previous working state if the operation fails.
+8. **Remove** — remove the requested package/component and release its dependency relationships; only remove shared resources when no remaining consumer or retention rule requires them.
+9. **Repair/reconcile** — detect incomplete or orphaned installation state and provide a deterministic recovery path.
+
+The design must define which operations are previewable, which require user confirmation, and how progress/failure is reported to the Toolbox UI.
+
+## 5. Declarative provisioning strategies
+
+Define a finite, extensible set of application-supported provisioning strategies. Candidate strategy families include:
+
+- Python package requirements resolved and installed into a managed runtime.
+- Pinned Python source repositories fetched and built using an explicitly supported build path.
+- Native libraries or binaries obtained from supported platform sources.
+- Managed local Services with generated configuration and application-owned lifecycle.
+- Application-provided components or capabilities already present in betterVRAMd.
+
+For each strategy, specify:
+- Manifest declaration and stable strategy identifier.
+- Source and version pinning requirements.
+- Platform/interpreter compatibility.
+- Installation target and isolation boundary.
+- Build/install execution ownership.
+- Integrity/provenance information available to the installer.
+- Update and rollback behavior.
+- Uninstall and shared-consumer behavior.
+- Offline/cache behavior where applicable.
+
+The design must not assume every third-party project can be installed with the same mechanism. It must also avoid turning the manifest into an unrestricted shell-script or arbitrary command execution format. If a dependency cannot be expressed through a supported strategy, installation should report that limitation rather than silently inventing an execution path.
+
+## 6. Shared dependency graph and lifecycle
+
+The dependency graph is global to Toolbox's installed state, not confined to one package archive.
+
+The design must model at least:
+- Provider nodes and installed provider instances.
+- Consumer nodes and declared dependency edges.
+- Version/compatibility constraints.
+- Package/provider ownership.
+- Configured Integration instances and Service instances where distinct from their implementation.
+- Installation state and runtime state separately.
+- Enabled consumers and active-use requirements.
+
+Lifecycle rules to define:
+
+- A compatible shared provider is installed once and can satisfy multiple consumers.
+- A provider remains installed while any consumer, explicit user retention choice, or Toolbox-owned requirement needs it.
+- A shared Service/Integration runtime starts when its enabled consumers and auto-start policy require it, and stops when no active consumer requires it.
+- Runtime activity must account for active-use leases/operations, not just a count of enabled dependants.
+- Disabling one consumer must not stop a provider still required by another enabled consumer.
+- Removing one package releases only that package's dependency edges.
+- Uninstalling an unused provider must be an explicit, planned consequence of removal/cleanup, not an accidental side effect.
+- A failed provider must affect its dependants without making unrelated components unavailable.
+
+Define how auto-start settings apply to shared resources. A consumer's auto-start preference must not override another consumer's explicit disablement or cause duplicate provider processes.
+
+## 7. Transaction, update, and recovery model
+
+The existing package installation/update code stages package files and publishes them atomically. Preserve and extend that behavior rather than replacing it without evidence.
+
+The design must define a multi-resource operation model for cases where provisioning requires downloads, environment creation, source builds, configuration generation, or Service preparation before package publication.
+
+Specify:
+- Planning and preflight before mutation.
+- Staging locations and ownership.
+- A durable operation/transaction record sufficient to recover from interruption.
+- Commit order for provider/runtime state, package files, registry, and consumer graph.
+- Compensation/rollback for each supported provisioning strategy.
+- Behavior when rollback itself fails.
+- Preservation of user configuration, credentials, and explicitly persistent Service data.
+- Update impact analysis when a provider has consumers outside the package being updated.
+- Removal behavior when other packages still depend on the target.
+- Orphan detection and cleanup without deleting shared or user-retained data.
+
+A successful package archive extraction alone must not be reported as a successful installation if required dependencies are not provisioned and verified.
+
+## 8. Web Search / SearXNG as the design validation case
+
+Use the current Web Search package as a concrete design exercise, not as a reason to hard-code SearXNG behavior into the installer.
+
+The intended dependency shape is:
+
+```text
+Web Search Tool
+    └── SearXNG MCP Integration
+            └── SearXNG Engine Service
+                    └── Engine runtime dependencies
+```
+
+A second Tool may depend on the same SearXNG MCP Integration or engine Service. Toolbox should resolve the shared provider once when compatible, track both consumers, and preserve it when either Tool/package is removed.
+
+The package should contain:
+- Our Web Search Tool implementation.
+- Our Integration/Service launch and configuration code.
+- Manifest declarations and pinned third-party source/package references.
+- Required configuration templates and licensing/reference metadata.
+
+Third-party engine/wrapper source and runtime dependencies should be provisioned by the installer using the declared supported strategies. Do not solve package size or wheel-member issues by increasing archive limits to bundle third-party dependencies.
+
+Use this case to expose gaps in the generic model: source pinning, Python version compatibility, build requirements, transitive dependency resolution, service configuration, endpoint discovery, readiness, and shared-consumer lifecycle.
+
+## 9. Design deliverables
+
+Before implementation begins, this slice must produce:
+
+- [ ] A reviewed domain model for package, provider, installed provider instance, component, configured Integration instance, Service instance, dependency, consumer, and runtime lease.
+- [ ] A manifest-level dependency/provider declaration proposal, including stable cross-package references and version constraints.
+- [ ] A provider-resolution and conflict policy, including whether/how multiple versions coexist.
+- [ ] A clear separation between shared implementation, configured instances, and running processes.
+- [ ] A runtime dependency scope/isolation policy.
+- [ ] A declarative provisioning strategy contract and initial supported strategy set.
+- [ ] An Installation Manager operation model and plan representation.
+- [ ] Shared dependency lifecycle, auto-start, active-use, update, removal, and retention rules.
+- [ ] Transaction, rollback, crash-recovery, and orphan-reconciliation design.
+- [ ] A worked Web Search/SearXNG dependency graph showing how a second consumer shares the same provider.
+- [ ] A list of decisions deferred from the first implementation, with explicit reasons.
+- [ ] A proposed implementation sequence split into small follow-on slices.
+
+## 10. Explicit non-goals for this slice
+
+- No changes to Slice 02 or its implementation checkpoints.
+- No implementation of the Installation Manager or global dependency registry.
+- No manifest/schema changes yet.
+- No Web Search package rewrite or rebuild yet.
+- No arbitrary package install hooks, shell scripts, or unconstrained command execution.
+- No broad redesign of the existing plugin process sandbox.
+- No automatic migration of existing installed packages until a migration plan is separately designed.
+- No requirement to make every conceivable package ecosystem installable in the first version.
+
+## 11. Progress
+
+- [x] Create a separate design-first slice so Slice 02 remains focused on Integration subprocess launch.
+- [ ] Audit current package manifest, registry, install/update, component dependency, Integration instance, and Service lifecycle contracts against this design.
+- [ ] Complete the domain/provider/consumer model.
+- [ ] Complete the declarative provisioning and runtime-isolation design.
+- [ ] Complete shared lifecycle and transactional operation design.
+- [ ] Work through the Web Search/SearXNG example and a second shared consumer.
+- [ ] Reconcile accepted architectural decisions into the permanent Toolbox Architecture document.
+- [ ] Produce small implementation slices from the accepted design.
+- [ ] Mark this design slice accepted before starting implementation.
+
+## 12. References
+
+- [Permanent Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md)
+- [Toolbox active task backlog](TOOLBOX_NEXT_TASKS_TEMP.md)
+- [Integration Connections parent design](TB_INTEGRATION_CONNECTIONS_TEMP.md)
+- [Integration Connections Slice 02](TB_INTEGRATION_CONNECTIONS_SLICE_02_INTEGRATION_SUBPROCESS_LAUNCH_TEMP.md)
