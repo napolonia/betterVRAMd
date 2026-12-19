@@ -965,6 +965,7 @@ class InstallationManagerStateStore:
         remove_consumer_edge_ids: Sequence[str],
         remove_provider_installation_ids: Sequence[str] = (),
         remove_resource_ids: Sequence[str] = (),
+        detach_resource_ids: Sequence[str] = (),
         remove_user_intent_resource_ids: Sequence[str] = (),
         expected_graph_digest: str,
         commit_step: Mapping[str, Any] | None = None,
@@ -976,11 +977,13 @@ class InstallationManagerStateStore:
         edge_ids = list(remove_consumer_edge_ids)
         provider_ids = list(remove_provider_installation_ids)
         resource_ids = list(remove_resource_ids)
+        detach_ids = list(detach_resource_ids)
         intent_ids = list(remove_user_intent_resource_ids)
         for values, field in (
             (edge_ids, "consumer edge"),
             (provider_ids, "provider installation"),
             (resource_ids, "resource"),
+            (detach_ids, "detached resource"),
             (intent_ids, "user intent resource"),
         ):
             if any(not isinstance(value, str) for value in values) or len(values) != len(set(values)):
@@ -1012,14 +1015,40 @@ class InstallationManagerStateStore:
                 _fail("remove_provider_missing", "A planned provider installation is no longer present.")
             if not set(resource_ids).issubset(existing_resources):
                 _fail("remove_resource_missing", "A planned resource is no longer present.")
+            if not set(detach_ids).issubset(existing_resources) or set(detach_ids) & set(resource_ids):
+                _fail("remove_resource_missing", "A planned retained resource cannot be detached.")
             if not set(intent_ids).issubset(existing_intents):
                 _fail("remove_intent_missing", "A planned user intent is no longer present.")
 
             remaining_edges = [
                 item for item in state["consumers"] if item["edge_id"] not in set(edge_ids)
             ]
+            detached_resources = []
+            for item in state["resources"]:
+                if item["resource_id"] not in set(detach_ids):
+                    continue
+                if item["provider_installation_id"] not in set(provider_ids):
+                    _fail("resource_provider_mismatch", "A retained resource can only be detached from a provider removed by this operation.")
+                if any(edge["resource_id"] == item["resource_id"] for edge in remaining_edges):
+                    _fail("resource_in_use", "A retained resource with remaining consumer edges cannot be detached.")
+                detached = deepcopy(item)
+                detached["provider_installation_id"] = None
+                if detached["data_location_id"] is not None:
+                    detached["kind"] = "data-directory"
+                    detached["location_id"] = detached["data_location_id"]
+                elif detached["config_location_id"] is not None:
+                    detached["kind"] = "config-directory"
+                    detached["location_id"] = detached["config_location_id"]
+                else:
+                    detached["kind"] = "data-directory"
+                detached["updated_at"] = datetime.now(timezone.utc).isoformat()
+                detached_resources.append(_validate_resource(detached))
             remaining_resources = [
                 item for item in state["resources"] if item["resource_id"] not in set(resource_ids)
+            ]
+            remaining_resources = [
+                *[item for item in remaining_resources if item["resource_id"] not in set(detach_ids)],
+                *detached_resources,
             ]
             remaining_intents = [
                 item for item in state["user_intents"] if item["resource_id"] not in set(intent_ids)
