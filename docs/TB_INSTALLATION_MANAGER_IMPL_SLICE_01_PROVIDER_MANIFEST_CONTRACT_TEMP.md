@@ -1,6 +1,6 @@
 # Installation Manager Implementation Slice 01 — Provider and Requirement Manifest Contract
 
-**Status:** Ready for implementation.
+**Status:** Implementation in progress.
 **Parent design:** [Accepted shared dependency design](TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md)
 **Permanent architecture:** [Toolbox Architecture, Section 17](TOOLBOX/TOOLBOX_ARCHITECTURE.md)
 **Branch:** `vmm-sleep-wake`
@@ -34,22 +34,120 @@ This is a contract and validation slice only. It establishes what a package may 
 - Web Search/SearXNG manifest migration or package rebuild.
 - Any edit to Integration Connections Slice 02.
 
-## 3. Contract decisions to finalize in this slice
+## 3. Finalized manifest-v2 contract
 
-The implementation must settle and document the exact v2 contract before changing validation code:
+Manifest version 2 is the first version that may carry provider metadata. Manifest version 1 remains fully supported with its existing shape and exact component-dependency semantics. V2 metadata is declarative only: this slice validates and preserves it but does not resolve providers or activate/provision anything.
 
-1. **Provider identity:** globally namespaced stable `provider_id`, independent of package/component IDs.
-2. **Provider version:** semantic version for the provider contract, distinct from package version.
-3. **Provider kind:** finite enum aligned with the manager's first-version domain (component implementation, Python runtime package set, native artifact, managed Service, or application capability only where the latter is represented by a provider declaration).
-4. **Coexistence:** explicit side-by-side or singleton behavior, with scope rules.
-5. **Scope:** finite supported values; initial executable targets are provider-isolated Python runtime and Service-instance. Existing package payload and application capability are recognized sources/bindings, not arbitrary writable shared directories.
-6. **Instance policy:** for Integration/Service providers, define single/multiple instance cardinality and whether consumer sharing is permitted or must be explicitly bound.
-7. **Requirement identity:** stable ID unique within its declaring component.
-8. **Requirement matching:** exact provider ID, expected kind, supported semantic-version range, allowed scope, and selection policy. No capability aliases or heuristic provider substitution.
-9. **Optionality:** required by default; optional only when the consumer explicitly supports degraded operation.
-10. **Provisioning reference:** finite application-recognized strategy identifier and declarative data reference only. No shell commands, scripts, arbitrary executable names, credentials, user endpoints, or secrets.
+### 3.1 Component-level shape
 
-The contract must avoid accepting fields that the current implementation cannot validate meaningfully. If a proposed field has no enforceable first-version semantics, defer it rather than adding speculative schema surface.
+A component may omit both arrays; the normalized v2 result supplies empty arrays. Provider IDs are globally unique across all components in one manifest. Requirement IDs and required provider IDs are unique within each declaring component. Requirements may refer to providers in other packages or to application-registered capabilities; this validator does not require the provider to be installed or declared in the same archive.
+
+Example:
+
+\`\`\`json
+{
+  "manifest_version": 2,
+  "plugin": {
+    "id": "sample.search",
+    "name": "Sample Search",
+    "version": "1.0.0"
+  },
+  "components": [
+    {
+      "id": "search",
+      "type": "tool",
+      "name": "Search",
+      "description": "Search the web",
+      "dependencies": [],
+      "actions": [
+        {
+          "id": "query",
+          "name": "Search",
+          "description": "Run a search",
+          "permissions": ["network.search"]
+        }
+      ],
+      "provides": [],
+      "requires": [
+        {
+          "id": "search-engine",
+          "provider": "org.example.search.engine",
+          "version": ">=1.0.0 <2.0.0",
+          "kind": "service",
+          "scopes": ["service-instance"],
+          "selection": "reuse-compatible",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "id": "engine",
+      "type": "service",
+      "name": "Search engine",
+      "description": "Managed local search service",
+      "dependencies": [],
+      "provides": [
+        {
+          "id": "org.example.search.engine",
+          "version": "1.2.0",
+          "kind": "service",
+          "coexistence": "side-by-side",
+          "scope": "service-instance",
+          "instances": {
+            "cardinality": "multiple",
+            "sharing": "shared"
+          },
+          "provisioning": {
+            "strategy": "managed-service"
+          }
+        }
+      ],
+      "requires": []
+    }
+  ]
+}
+\`\`\`
+
+### 3.2 Provider declaration
+
+Each entry in \`provides\` has exactly these fields:
+
+- \`id\`: lowercase reverse-domain identifier, at most 160 characters, with at least two dot-separated segments.
+- \`version\`: exact semantic version using the existing package SemVer grammar.
+- \`kind\`: one of \`integration\`, \`service\`, or \`python-runtime\`.
+- \`coexistence\`: \`singleton\` or \`side-by-side\`.
+- \`scope\`: \`package\`, \`service-instance\`, or \`provider-isolated\`.
+- \`instances\`: required for Integration and Service providers, and forbidden for Python runtime providers. Exact shape: \`{"cardinality":"single|multiple","sharing":"shared|dedicated"}\`.
+- \`provisioning\`: an exact strategy object:
+  - Integration: \`{"strategy":"package-payload"}\`, declared by an Integration component with \`scope:"package"\`.
+  - Service: \`{"strategy":"managed-service"}\`, declared by a Service component with \`scope:"service-instance"\`.
+  - Python runtime: \`{"strategy":"python-wheel-set","lockfile":"relative/path.json"}\`, declared by an Integration or Service component with \`scope:"provider-isolated"\`. The lock-file path is package-relative, uses forward slashes and safe path segments, and ends in \`.json\`.
+
+No package may declare an application capability as a provider. Those providers are registered by betterVRAMd itself. Provider strategy inputs beyond the Python lock-file reference are not accepted in v2.
+
+### 3.3 Requirement declaration
+
+Each entry in \`requires\` has exactly these fields:
+
+- \`id\`: lowercase stable identifier, unique within the component.
+- \`provider\`: exact lowercase reverse-domain provider ID.
+- \`version\`: one to four space-separated SemVer comparator clauses. Supported operators are \`=\`, \`>\`, \`>=\`, \`<\`, and \`<=\`; clauses are combined with logical AND. Examples: \`=1.2.3\`, \`>=1.2.0 <2.0.0\`. Wildcards, caret/tilde ranges, OR expressions, commas, and duplicate comparator operators are not supported.
+- \`kind\`: \`integration\`, \`service\`, \`python-runtime\`, or \`application-capability\`.
+- \`scopes\`: a non-empty, duplicate-free array drawn from \`package\`, \`service-instance\`, \`provider-isolated\`, and \`application\`. The requirement must include the scope associated with its kind: Integration/package, Service/service-instance, Python runtime/provider-isolated, application capability/application.
+- \`selection\`: \`reuse-compatible\`, \`dedicated\`, or \`user-selected\`. Application capabilities must use \`reuse-compatible\`.
+- \`optional\`: optional boolean, defaulting to \`false\`.
+
+The validator checks range syntax, not whether the range is satisfiable or whether an installed provider meets it. Runtime semantic-version comparison and candidate resolution belong to the resolver slice.
+
+### 3.4 Validation and normalization
+
+- V1 continues to reject \`provides\`/\`requires\` as unknown fields and returns its existing normalized shape.
+- V2 accepts only the fields above, rejects unknown keys and unsupported enum/strategy values, and returns normalized \`provides\`/\`requires\` arrays on every component.
+- Provider IDs are unique across the manifest. Requirement IDs and provider requirement targets are unique within a component.
+- Provider kind, component type, scope, instance policy, and provisioning strategy combinations are checked as one contract.
+- Application capabilities may be required but cannot be declared by package content.
+- Malformed non-string enum values must produce ordinary \`ManifestValidationError\` issues, never raw \`TypeError\`.
+- Validation remains side-effect-free and performs no file access, network access, package imports, provider lookup, or execution.
 
 ## 4. Compatibility and migration rules
 
