@@ -366,27 +366,7 @@ class PythonArtifactCache:
                 except OSError:
                     pass
 
-    def clear(self) -> int:
-        """Explicitly clear cache artifacts; never called by provider removal."""
-        removed = 0
-        with self._lock:
-            _check_existing_path_components(self.root)
-            sha_root = self.root / "sha256"
-            if not _check_real_directory(self.root, allow_missing=True):
-                return 0
-            if not _check_real_directory(sha_root, allow_missing=True):
-                return 0
-            for shard in sha_root.iterdir():
-                _check_real_directory(shard, allow_missing=False)
-                for entry in shard.iterdir():
-                    info = entry.lstat()
-                    if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISREG(info.st_mode):
-                        raise PythonArtifactCacheError("unsafe_cache_file", "refusing to clear a non-regular cache entry")
-                    entry.unlink()
-                    removed += 1
-                shard.rmdir()
-            sha_root.rmdir()
-        return removed
+
 
 
 __all__ = [
