@@ -308,3 +308,60 @@ def test_failed_registry_commit_never_deletes_user_data(tmp_path: Path, monkeypa
     assert caught.value.code == "registry_update_failed"
     assert package.is_dir()
     assert registry.get_entry("sample.plugin") is not None
+
+
+def test_dependency_graph_commit_hook_runs_after_quarantine_and_before_registry_commit(tmp_path: Path):
+    root, package, registry = _registered_package(tmp_path)
+    observed = {}
+
+    def commit(quarantine):
+        observed["quarantine"] = quarantine
+        observed["package_hidden"] = not package.exists()
+        observed["registry_present"] = registry.get_entry("sample.plugin") is not None
+
+    result = uninstall_plugin(
+        "sample.plugin", root, registry, before_registry_commit=commit
+    )
+
+    assert result.status == "removed"
+    assert observed["package_hidden"] is True
+    assert observed["registry_present"] is True
+    assert observed["quarantine"] is not None
+    assert not observed["quarantine"].exists()
+
+
+def test_dependency_graph_commit_failure_restores_package_and_registry(tmp_path: Path):
+    root, package, registry = _registered_package(tmp_path)
+
+    def fail(_quarantine):
+        raise RuntimeError("injected graph commit failure")
+
+    with pytest.raises(RuntimeError, match="injected graph commit failure"):
+        uninstall_plugin(
+            "sample.plugin", root, registry, before_registry_commit=fail
+        )
+
+    assert package.is_dir()
+    assert registry.get_entry("sample.plugin") is not None
+
+
+def test_registry_failure_after_graph_commit_preserves_quarantine_for_recovery(tmp_path: Path, monkeypatch):
+    root, package, registry = _registered_package(tmp_path)
+
+    def fail(_plugin_id):
+        raise RuntimeError("injected registry failure")
+
+    monkeypatch.setattr(registry, "unregister_installation", fail)
+    with pytest.raises(PluginUninstallError) as caught:
+        uninstall_plugin(
+            "sample.plugin",
+            root,
+            registry,
+            before_registry_commit=lambda _quarantine: None,
+        )
+
+    assert caught.value.code == "recovery_required"
+    assert not package.exists()
+    assert caught.value.recovery_path is not None
+    assert caught.value.recovery_path.is_dir()
+    assert registry.get_entry("sample.plugin") is not None
