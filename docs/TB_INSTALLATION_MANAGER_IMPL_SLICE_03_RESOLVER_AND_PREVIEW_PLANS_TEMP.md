@@ -123,11 +123,11 @@ Never cascade removal into other consumers. Never infer consent to delete persis
 
 ### Checkpoint A — implementation audit
 
-- [ ] Inspect manifest v2 normalized provider/requirement shapes and version-range validation.
-- [ ] Inspect the new manager state record APIs and identify what provider definition metadata is available to resolution.
-- [ ] Inspect PluginRegistry/package inspection APIs and existing component readiness resolution.
-- [ ] Trace current package/component identities and how installed manifests can be obtained without duplicating authorities.
-- [ ] Record the chosen pure resolver inputs/outputs and any required minimal model gap before coding.
+- [x] Inspect manifest v2 normalized provider/requirement shapes and version-range validation.
+- [x] Inspect the new manager state record APIs and identify what provider definition metadata is available to resolution.
+- [x] Inspect PluginRegistry/package inspection APIs and existing component readiness resolution.
+- [x] Trace current package/component identities and how installed manifests can be obtained without duplicating authorities.
+- [x] Record the chosen pure resolver inputs/outputs and required model gaps before coding.
 
 ### Checkpoint B — pure resolution
 
@@ -162,7 +162,40 @@ Never cascade removal into other consumers. Never infer consent to delete persis
 - [ ] Run only the focused resolver/preview tests plus directly affected manifest/state tests.
 - [ ] Record exact user-run test command/result and implementation commits below.
 
-## 8. Acceptance criteria
+## 8. Implementation audit — checkpoint A (2026-12-19)
+
+The current branch was inspected before selecting the resolver boundary.
+
+### Existing authorities and reusable inputs
+
+- \`parse_manifest\` / \`validate_manifest\` return normalized, validated v1/v2 manifests. V2 component declarations already expose normalized \`provides\` and \`requires\`; the version-range grammar is validated in \`validation.py\`, but there is no shared semantic-version comparison/resolution helper.
+- \`discover_installed_plugins\` returns a deterministic, read-only snapshot. Each installed plugin includes its validated normalized manifest, package ID/version, and installed/broken status. This is the correct source for installed provider definitions; do not re-read manifests or create a second package metadata registry.
+- The proposed package is supplied as a validated manifest/package-inspection result. It must not be added to installed discovery or persisted before preview.
+- \`InstallationManagerStateStore.read_state()\` returns an independent validated snapshot containing provider installations, committed consumer edges, resources, user intent, and operation history. The resolver must consume the snapshot and never call mutation methods.
+- \`resolve_components\` in \`components.py\` is a separate readiness resolver. Its \`ComponentRecord\` currently omits \`provides\` and \`requires\`, so do not route provider resolution through that catalog or expand it merely to carry provider metadata. The provider resolver should inspect the validated manifest snapshots directly.
+- \`PluginRegistry\` remains the package index. It records package identity/version/install directory only; provider declarations remain in installed manifests.
+
+### Gaps and boundaries discovered
+
+1. **Semantic-version comparison:** the manifest validator checks the accepted comparator grammar and SemVer syntax, but does not evaluate ranges. Slice 03 needs a small pure comparator implementing the already-accepted SemVer contract. Do not broaden the grammar or add a new package-manager expression language.
+2. **Application capabilities:** manifests can require \`application-capability\`, but the manager state store has no persisted application-capability installation record and consumer edges currently require a manager provider installation ID. No application capability registry/snapshot API was found in the inspected plugin modules. Slice 03 may accept an explicit application-capability snapshot as an input and report a match in preview; persistence/binding of such edges must remain outside this slice until its ownership representation is designed.
+3. **Provider supplier provenance:** manager provider records persist provider identity, version, kind, source/artifact/hash, and lock reference, but not the supplying package/component identity. Installed manifests can identify possible definitions, but cannot always prove which package supplied an existing provider installation. For supplier-package removal, the preview must block or mark ownership as unknown when provenance cannot be uniquely established. Do not infer ownership from a matching provider ID alone.
+4. **Active-use leases:** the manager state store intentionally does not persist live leases. Existing \`IntegrationUsageTracker\` is an instance-specific runtime authority, not a global provider lease store. Uninstall preview should accept an explicit read-only active-resource/lease snapshot from its caller; it must not invent or persist leases.
+5. **Provider definitions versus installations:** provider definitions come from validated package manifests; provider installations come from manager state. Keep those as separate input collections and join them by exact provider ID/version. Never treat a manifest declaration alone as an installed provider.
+
+### Chosen pure resolver boundary
+
+Use explicit input snapshots:
+- installed discovery result (validated manifests and package identities);
+- proposed validated package manifest plus requested consumer identity;
+- manager state snapshot;
+- optional application-capability definitions and active-resource/lease references supplied by the caller.
+
+Keep the resolver and preview builder independent of API/Manager wiring in this slice. This allows deterministic unit tests and avoids premature lifecycle integration. Any missing ownership/application-capability information must become a visible unresolved/blocked result, not a guessed binding.
+
+**Audit complete.** The above constraints are now part of this slice's implementation contract. No production code was changed during the audit.
+
+## 9. Acceptance criteria
 
 Slice 03 is complete when:
 
@@ -174,7 +207,7 @@ Slice 03 is complete when:
 6. No provisioning, network, process, package mutation, or journal execution occurs.
 7. Focused tests pass and the user validates the checkpoint.
 
-## 9. Checkpoint record
+## 10. Checkpoint record
 
-Implementation has not started. The audit must be completed before selecting code integration points.
+Implementation has not started. Checkpoint A audit is complete; the resolver boundary and known model gaps are documented above.
 
