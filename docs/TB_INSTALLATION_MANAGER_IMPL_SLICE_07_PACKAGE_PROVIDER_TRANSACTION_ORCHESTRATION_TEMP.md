@@ -784,7 +784,7 @@ the currently implemented install-recovery paths.
 Tests cover pre-commit compensation and repeated dispatcher invocation, plus
 committed registry publication without compensation.
 
-**Focused validation pending (user-run).**
+**Focused validation result (user-run, passed):** 89 passed in 1.44s. D.2s is validated.
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py
