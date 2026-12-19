@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from .linux_launcher import _spawn_with_parent_guard
+from .linux_launcher import spawn_with_parent_guard
 
 
 class IntegrationProcessError(RuntimeError):
@@ -132,8 +132,9 @@ def spawn_bubblewrap_integration(
         raise IntegrationProcessError("Environment must contain NUL-free string keys and values.")
 
     diagnostics = tempfile.TemporaryFile(mode="w+b")
+    process = None
     try:
-        process, guard = _spawn_with_parent_guard(
+        process, guard = spawn_with_parent_guard(
             popen_factory,
             argv,
             stdin=subprocess.PIPE,
@@ -150,6 +151,16 @@ def spawn_bubblewrap_integration(
             raise IntegrationProcessError("Integration process standard streams were not created.")
         return IntegrationProcess(process, diagnostics, guard)
     except Exception as exc:
+        if process is not None and process.poll() is None:
+            try:
+                process.terminate()
+                process.wait(timeout=2)
+            except Exception:
+                try:
+                    process.kill()
+                    process.wait(timeout=2)
+                except Exception:
+                    pass
         diagnostics.close()
         if isinstance(exc, IntegrationProcessError):
             raise
