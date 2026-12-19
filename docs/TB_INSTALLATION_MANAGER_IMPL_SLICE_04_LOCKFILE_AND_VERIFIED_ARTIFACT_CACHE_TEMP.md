@@ -1,6 +1,6 @@
 # Toolbox Installation Manager — Implementation Slice 04: Lockfiles and Verified Artifact Cache (Temporary)
 
-**Status:** Checkpoint A audit complete; implementation not started.
+**Status:** Checkpoint A audit complete; Checkpoint B implemented, focused user validation pending.
 **Branch:** `vmm-sleep-wake`
 **Prerequisites:** Implementation Slices 01–03, all user-validated.
 **Accepted design:** `TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md`, especially the dependency source, pinning, SHA-256, cache, and Python wheel strategy sections.
@@ -87,9 +87,7 @@ Initial shape:
 }
 ```
 
-The URL and digest above are illustrative placeholders, not a real artifact.
-
-The implementation checkpoint must finalize exact field validation and normalization before adding network behavior. The source URL is the exact artifact location returned by the declared official package source; the SHA-256 remains the independently reviewed expected digest. The downloader must not discover a substitute artifact.
+The digest above is an illustrative placeholder, not a real artifact. The lock pins the canonical PyPI index once and identifies each artifact by exact normalized name, version, filename, tags, Requires-Python constraint, and SHA-256. The downloader resolves the actual file URL from the exact PyPI project/version metadata response, then requires its filename and published SHA-256 to match the lock before downloading. It must not discover a substitute artifact.
 
 ## 5. Checkpoint B — lock-file validation implementation
 
