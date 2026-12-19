@@ -1,6 +1,6 @@
 # Installation Manager Implementation Slice 07: Package and Provider Transaction Orchestration (Temporary)
 
-**Status:** Active, Checkpoints A, B, B.1, and C implemented and user-validated; Checkpoint D journaled execution/recovery and legacy graph bootstrap are in progress (D.2m through D.2z user-validated; API startup bootstrap implemented, awaiting focused validation).
+**Status:** Active, Checkpoints A, B, B.1, and C implemented and user-validated; Checkpoint D journaled execution/recovery and API integration are in progress (D.2m through D.2z and D.3 user-validated; D.4 install-route integration implemented, awaiting focused validation).
 **Branch:** vmm-sleep-wake
 **Previous slice:** Slice 06, Provider-Specific Integration Launch Wiring (accepted 2026-12-19).
 **Primary objective:** Make a validated `.bvrplugin` install an application-owned transaction that stages package content and all required shared providers, then commits the package/provider graph with recoverable compensation.
@@ -1040,4 +1040,37 @@ installed manifests to `bootstrap_registered_provider_graph()`.
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_api_entrypoint.py tests/test_plugin_installation_manager_plans.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_execution.py
+```
+
+**Focused validation result (user-run, passed):** 136 passed in 5.59s. D.3 is validated.
+
+### Checkpoint D.4 — route package installation through the transaction coordinator
+
+The existing `POST /v1/plugins/install` request still accepts the same
+`package_base64` payload, but installation now uses the Installation Manager:
+
+1. Decode and save the uploaded `.bvrplugin` as before.
+2. Inspect its manifest and calculate the package SHA-256.
+3. Discover currently installed packages and read the manager graph.
+4. Build and persist the aggregate package install plan.
+5. Execute the journaled package transaction, including package publication,
+   graph commit, and registry publication.
+6. Return the existing plugin ID, version, installed timestamp, and status
+   response.
+
+The legacy `install_and_register()` path is no longer used by the install
+endpoint. Package update and uninstall routes are unchanged.
+
+The coordinator currently supports package installs with reused providers and
+new Python wheel-set providers. Other newly proposed provider strategies are
+rejected by the coordinator and remain a follow-up; this route change does not
+pretend those providers are provisioned.
+
+The manager state file is placed beside the active plugin registry, keeping
+custom registry locations and their manager graph together.
+
+**Focused validation pending (user-run).**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_api_server.py tests/test_plugin_installation_manager_plans.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_execution.py
 ```
