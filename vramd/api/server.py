@@ -422,6 +422,27 @@ def _generation_options(
         "thinking": thinking,
     }
 
+def _fresh_retry_conversation_context(context: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Copy conversation selection metadata without inheriting a prior attempt's Tool state."""
+    if not isinstance(context, dict):
+        return None
+    fresh = dict(context)
+    # A regeneration is a new assistant attempt for the same user turn. Its
+    # Tool protocol must be rebuilt from scratch, not copied from the answer
+    # being regenerated. Continuation-only fields also belong to the previous
+    # attempt and must not leak into a fresh retry.
+    for key in (
+        "completed_tool_protocol_messages",
+        "pending_native_tool_protocol_calls",
+        "tool_protocol_messages",
+        "base_message_count",
+        "tool_rounds",
+        "resumed_tool_outcomes",
+    ):
+        fresh.pop(key, None)
+    return fresh
+
+
 def _continuation_generation_options(saved_options: dict[str, Any]) -> dict[str, Any]:
     """Restore saved generation settings, treating an unset thinking preference as absent."""
     normalized = dict(saved_options)
@@ -3886,12 +3907,8 @@ class BetterVRAMdAPI:
                                 409, "Only completed, failed, or cancelled requests can be retried."
                             )
                         with owner._queued_conversation_contexts_lock:
-                            original_context = owner._queued_conversation_contexts.get(
-                                retry_request_id
-                            )
-                            original_context = (
-                                dict(original_context)
-                                if original_context is not None else None
+                            original_context = _fresh_retry_conversation_context(
+                                owner._queued_conversation_contexts.get(retry_request_id)
                             )
                         model = retry_request.model_name
                         options = {
