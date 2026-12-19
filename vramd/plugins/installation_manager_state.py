@@ -35,6 +35,7 @@ _MAX_JSON_DEPTH = 32
 
 _PLUGIN_ID = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
 _COMPONENT_ID = re.compile(r"^[a-z][a-z0-9._-]{0,63}$")
+_REQUIREMENT_ID = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
 _PROVIDER_ID = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?:\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*)+$")
 _VERSION = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$")
 _SHA256 = re.compile(r"^[a-f0-9]{64}$")
@@ -213,9 +214,9 @@ def _validate_provider(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict) or set(raw) != expected:
         _fail("invalid_provider", "Provider installation has missing or unknown fields.")
     _require_id(raw["installation_id"], "installation_id")
-    if not isinstance(raw["provider_id"], str) or not _PROVIDER_ID.fullmatch(raw["provider_id"]):
+    if not isinstance(raw["provider_id"], str) or len(raw["provider_id"]) > 160 or not _PROVIDER_ID.fullmatch(raw["provider_id"]):
         _fail("invalid_provider", "provider_id is invalid.")
-    if not isinstance(raw["provider_version"], str) or not _VERSION.fullmatch(raw["provider_version"]):
+    if not isinstance(raw["provider_version"], str) or len(raw["provider_version"]) > 64 or not _VERSION.fullmatch(raw["provider_version"]):
         _fail("invalid_provider", "provider_version is invalid.")
     kind = _require_choice(raw["kind"], _PROVIDER_KINDS, "kind")
     scope = _require_choice(raw["scope"], _PROVIDER_SCOPES, "scope")
@@ -272,7 +273,7 @@ def _validate_consumer(raw: Any) -> dict[str, Any]:
         not isinstance(instance_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", instance_id)
     ):
         _fail("invalid_consumer", "Consumer instance_id is invalid.")
-    if not isinstance(raw["requirement_id"], str) or not _COMPONENT_ID.fullmatch(raw["requirement_id"]):
+    if not isinstance(raw["requirement_id"], str) or not _REQUIREMENT_ID.fullmatch(raw["requirement_id"]):
         _fail("invalid_consumer", "requirement_id is invalid.")
     if not isinstance(raw["provider_id"], str) or not _PROVIDER_ID.fullmatch(raw["provider_id"]):
         _fail("invalid_consumer", "provider_id is invalid.")
