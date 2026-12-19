@@ -100,6 +100,7 @@ from vramd.plugins import (
 )
 from vramd.api.image_context import filter_message_image_context, resolve_image_context
 from vramd.plugins.credentials import PluginCredentialStore
+from vramd.plugins.uninstallation import recover_committed_uninstall
 from vramd.plugins.installation_manager_plans import build_uninstall_preview_plan
 from vramd.plugins.installation_manager_state import manager_graph_snapshot_digest
 from vramd.plugins.runtime_service import PluginRuntimeServiceError
@@ -4027,6 +4028,99 @@ class BetterVRAMdAPI:
         with self._lifecycle_lock:
             self._start_locked()
 
+    def _recover_committed_plugin_removals(self) -> None:
+        """Finish registry, quarantine, and explicit data cleanup after graph commit."""
+        state = self.installation_manager_state_store.read_state()
+        for operation in state["operations"]:
+            if (
+                operation["operation_type"] != "remove"
+                or not operation["commit_marker"]
+                or operation["phase"] not in {"committed", "cleanup_pending"}
+            ):
+                continue
+            plan = operation["plan_snapshot"]
+            target = plan.get("target")
+            if not isinstance(target, dict) or not isinstance(target.get("plugin_id"), str):
+                logger.error(
+                    "Committed package removal %s has no valid target identity",
+                    operation["operation_id"],
+                )
+                continue
+            plugin_id = target["plugin_id"]
+            steps = {item["step_id"]: item for item in operation["steps"]}
+            commit_step = steps.get("manager_graph_remove_commit")
+            result = commit_step.get("result") if commit_step is not None else None
+            if commit_step is None or commit_step["status"] != "completed" or not isinstance(result, dict):
+                logger.error(
+                    "Committed package removal %s has no completed graph commit record",
+                    operation["operation_id"],
+                )
+                continue
+            try:
+                recover_committed_uninstall(
+                    plugin_id,
+                    self.plugin_root,
+                    self.plugin_registry,
+                    quarantine_path=result.get("quarantine_path"),
+                    quarantine_identity=result.get("quarantine_identity"),
+                )
+            except PluginUninstallError:
+                logger.exception(
+                    "Committed package removal recovery remains pending for %s",
+                    plugin_id,
+                )
+                continue
+
+            cleanup_failed = False
+            if plan.get("data_policy", "retain") == "delete":
+                try:
+                    self.plugin_config_store._delete_plugin_config_after_uninstall(plugin_id)
+                except Exception:
+                    cleanup_failed = True
+                    logger.exception("Configuration cleanup recovery failed for %s", plugin_id)
+                if self.plugin_credential_store is None:
+                    try:
+                        self.plugin_credential_store = PluginCredentialStore(
+                            registry=self.plugin_registry
+                        )
+                    except Exception:
+                        self.plugin_credential_store = None
+                if self.plugin_credential_store is None:
+                    cleanup_failed = True
+                else:
+                    try:
+                        self.plugin_credential_store._delete_plugin_credentials_after_uninstall(
+                            plugin_id
+                        )
+                    except Exception:
+                        cleanup_failed = True
+                        logger.exception("Credential cleanup recovery failed for %s", plugin_id)
+
+            if cleanup_failed:
+                try:
+                    self.installation_manager_state_store.transition_operation(
+                        operation["operation_id"],
+                        "cleanup_pending",
+                        pending_work=[{
+                            "kind": "cleanup",
+                            "resource_id": "pkg_" + plugin_id.replace(".", "_").replace("-", "_"),
+                            "step_id": "manager_graph_remove_commit",
+                        }],
+                        outcome="package_removed_cleanup_pending",
+                    )
+                except Exception:
+                    logger.exception("Could not retain pending package removal recovery for %s", plugin_id)
+            else:
+                try:
+                    self.installation_manager_state_store.transition_operation(
+                        operation["operation_id"],
+                        "complete",
+                        pending_work=[],
+                        outcome="package_removal_recovered",
+                    )
+                except Exception:
+                    logger.exception("Could not complete recovered package removal for %s", plugin_id)
+
     def _bootstrap_installation_manager_graph(self) -> None:
         """Adopt provider metadata for packages already in the plugin registry."""
         discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
@@ -4070,6 +4164,7 @@ class BetterVRAMdAPI:
         self._worker_threads = []
         self._worker_thread = None
         self._bootstrap_installation_manager_graph()
+        self._recover_committed_plugin_removals()
         self._reconcile_conversation_turns()
         with self._request_condition:
             self._stopping = False
