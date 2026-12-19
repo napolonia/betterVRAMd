@@ -329,3 +329,44 @@ steps.
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_python_provider_environment.py tests/test_plugin_python_provider_wheel_installation.py tests/test_plugin_installation.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_plans.py
 ```
+
+
+### Checkpoint D.2f implementation status
+
+Added `stage_python_provider_installation_operation()` to connect one planned
+`python-runtime` / `python-wheel-set` provider to the existing package lockfile
+reader, provider environment manager, artifact cache, and exact wheel-set installer.
+
+- The executor verifies the exact journaled install plan is still applying and
+  that the staged package identity matches the plan before provisioning.
+- It resolves the lockfile from the provider's declared provisioning reference,
+  falling back to the already-normalized provider source lock reference, then
+  reads it only through the open staged package handle.
+- It persists separate intents for provider staging-directory creation,
+  environment creation, and wheel installation. The environment manager's
+  staging callback records the relative path and exact directory identity before
+  CPython environment creation begins.
+- The existing `install_provider_wheel_set()` performs verified cache acquisition,
+  wheel validation, destination preflight, and installation. Its result is
+  persisted in the operation journal.
+- On wheel-install failure, the executor verifies the current staging directory
+  still has the exact identity captured in the journal before asking the existing
+  environment manager to remove it. Rollback intent/result is journaled.
+- The returned provider environment remains staged and unpublished. This step
+  does not publish provider environments, publish the package, update PluginRegistry,
+  or commit manager graph records.
+- Non-Python strategies are explicitly rejected by this Python-specific executor
+  before any provider staging side effect. They remain for their own strategy
+  executors and are not silently treated as completed.
+
+The executor stages one provider per call so the later package transaction
+coordinator can control ordering and compensation across multiple providers.
+A provider staging error leaves the package staging handle with its caller; the
+caller remains responsible for package rollback and final operation disposition.
+Restart recovery and cross-resource orchestration remain later Checkpoint D/E work.
+
+**Focused validation command (pending user run):**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_python_provider_environment.py tests/test_plugin_python_provider_wheel_installation.py tests/test_plugin_installation.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_plans.py
+```
