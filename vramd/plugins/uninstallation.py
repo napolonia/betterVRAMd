@@ -179,9 +179,21 @@ def uninstall_plugin(
         try:
             identity = _identity(destination)
         except FileNotFoundError:
+            if before_registry_commit is not None:
+                try:
+                    before_registry_commit(destination)
+                except Exception:
+                    raise
             try:
                 registry.unregister_installation(plugin_id)
             except Exception as exc:
+                if before_registry_commit is not None:
+                    raise PluginUninstallError(
+                        "recovery_required",
+                        "Dependency graph removal committed, but stale registry removal is pending.",
+                        plugin_id=plugin_id,
+                        recovery_path=None,
+                    ) from exc
                 raise PluginUninstallError(
                     "registry_update_failed", "The missing installation could not be removed from the registry.",
                     plugin_id=plugin_id,
