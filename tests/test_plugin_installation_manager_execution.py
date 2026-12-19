@@ -760,7 +760,10 @@ def test_published_python_provider_compensation_refuses_replaced_directory(tmp_p
 def test_published_python_provider_compensation_rejects_committed_operation(tmp_path: Path, monkeypatch):
     store, operation, staged_package, manager, staged_provider = _stage_test_python_provider(tmp_path, monkeypatch)
     _publish_test_python_provider(store, operation, staged_package, manager, staged_provider)
-    store.transition_operation(operation["operation_id"], "committed", outcome="test")
+    store.commit_operation(
+        operation["operation_id"],
+        expected_graph_digest=operation["plan_snapshot"]["manager_graph_snapshot_digest"],
+    )
     reopened = InstallationManagerStateStore(tmp_path / "state.json")
     recovered_manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
     with pytest.raises(InstallationExecutionError) as error:
