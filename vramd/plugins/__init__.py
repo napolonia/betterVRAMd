@@ -183,7 +183,8 @@ from .python_provider_environment import (
     StagedPythonEnvironment,
     PythonProviderEnvironmentManager,
     default_python_provider_environment_root,
-)\nfrom .package import PackageFile, PackageInspectionError, PackageInspectionResult, inspect_package
+)
+from .package import PackageFile, PackageInspectionError, PackageInspectionResult, inspect_package
 from .package_builder import PackageBuildError, PackageBuildResult, build_package
 from .uninstallation import PluginUninstallError, PluginUninstallResult, uninstall_plugin
 from .updates import PluginUpdateError, PluginUpdateResult, update_plugin_package
