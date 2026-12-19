@@ -89,7 +89,7 @@ def _compatible_tag(tag: str) -> bool:
     elif platform_tag in {"manylinux2014_x86_64"}:
         platform_ok = True
     else:
-        match = re.fullmatch(r"manylinux_2_(\\d+)_x86_64", platform_tag)
+        match = re.fullmatch(r"manylinux_2_(\d+)_x86_64", platform_tag)
         platform_ok = bool(match and int(match.group(1)) <= 17)
     if not platform_ok:
         return False
@@ -165,6 +165,7 @@ def validate_wheel(data: bytes, filename: str) -> ValidatedWheel:
             _fail("wheel_member_count", f"wheel must contain between 1 and {MAX_WHEEL_MEMBERS} members", filename)
 
         seen: set[str] = set()
+        file_paths: set[str] = set()
         total_expanded = 0
         files: dict[str, bytes] = {}
         for info in infos:
@@ -187,6 +188,9 @@ def validate_wheel(data: bytes, filename: str) -> ValidatedWheel:
                 continue
             if kind == stat.S_IFDIR:
                 _fail("wheel_invalid_file", "wheel file entry has directory metadata", path)
+            if info.compress_type not in {zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED}:
+                _fail("wheel_compression_unsupported", "wheel uses an unsupported ZIP compression method", path)
+            file_paths.add(path.casefold())
             if info.file_size < 0 or info.file_size > MAX_WHEEL_MEMBER_BYTES:
                 _fail("wheel_member_too_large", "wheel member exceeds its expanded-size limit", path)
             if info.file_size and (not info.compress_size or info.file_size / info.compress_size > MAX_WHEEL_COMPRESSION_RATIO):
@@ -203,6 +207,12 @@ def validate_wheel(data: bytes, filename: str) -> ValidatedWheel:
             if any(part in {"scripts", "bin", "headers"} for part in lower_parts):
                 _fail("wheel_executable_payload", "wheel script and header payloads are not permitted", path)
             files[path] = _read_member(archive, info, MAX_WHEEL_MEMBER_BYTES)
+
+    for path in file_paths:
+        parts = path.split("/")
+        for index in range(1, len(parts)):
+            if "/".join(parts[:index]) in file_paths:
+                _fail("wheel_path_conflict", "a wheel file is also used as a parent directory", path)
 
     dist_info_dirs = {
         path.split("/", 1)[0]
