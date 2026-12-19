@@ -64,8 +64,10 @@ def resolve_components(
 
     Only plugins with installed discovery status and a validated manifest are
     included. Components are disabled unless explicitly enabled. A component
-    is ready only when it is enabled and every dependency is also enabled and
-    ready. Missing, broken, disabled, and cyclic dependencies block dependants.
+    is ready only when it is enabled and every dependency is also ready. A
+    Service additionally requires its reference in ready_services, supplied
+    from the application-owned runtime health snapshot. Missing, broken,
+    disabled, unready, and cyclic dependencies block dependants.
 
     This is a pure snapshot calculation. It never changes plugin state or
     starts a runtime.
