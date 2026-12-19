@@ -135,6 +135,20 @@ The existing install/transaction regression suite remains green with the new sta
 
 ### Checkpoint D — Journaled install execution
 
+**Checkpoint D.1 implementation status:** immutable plan-to-journal creation seam implemented; focused user validation pending.
+
+- Added `InstallationManagerStateStore.create_operation_from_plan(plan)`. It verifies the plan's canonical SHA-256 digest and size, requires supported operation type/version and an executable plan, derives the same deterministic `op_` identity from operation type plus plan digest, and persists the exact plan body as a `planned` operation through the existing atomic `create_operation()` path.
+- The journal snapshot deliberately excludes only the outer `plan_digest` field; the digest is stored separately and revalidated by the journal schema. No package/provider staging, filesystem publication, registry mutation, or graph mutation occurs in this increment.
+- Repeating the same plan is rejected by the existing duplicate-operation rule, making it a recovery/duplicate case rather than a second execution.
+- Added tests for exact plan persistence, deterministic operation identity, blocked/modified plan rejection, and duplicate-plan rejection.
+- Corrected the package-level public import for `build_package_install_preview_plan`; it was listed in `__all__` but absent from the import block.
+
+**Focused validation command (pending user run):**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_plans.py
+```
+
 - [ ] Persist the exact immutable plan and operation intent before side effects.
 - [ ] Stage package payload and all required provider resources; use the existing provider environment manager/cache for Python providers.
 - [ ] Publish operation-owned provider environments and package payload only at the documented stage in the transaction.
