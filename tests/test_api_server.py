@@ -31,6 +31,7 @@ from vramd.db import ConversationDatabase
 from vramd.plugins import PluginConfigStore, PluginRegistry
 from vramd.plugins.tool_availability import ToolAvailabilityStore
 from vramd.plugins.runtime_service import PluginRuntimeServiceError
+from vramd.plugins.installation_manager_state import InstallationManagerStateStore
 
 
 class FakeManager:
@@ -3910,6 +3911,9 @@ def test_plugin_api_uninstalls_registered_package(api_server, tmp_path):
     _, api, base = api_server
     api.plugin_root = tmp_path / "plugins"
     api.plugin_registry = PluginRegistry(tmp_path / "config" / "installed_plugins.json")
+    api.installation_manager_state_store = InstallationManagerStateStore(
+        tmp_path / "installation-manager.json"
+    )
 
     status, installed = _install_plugin_package(base, _plugin_package_bytes())
     assert status == 200
@@ -3981,6 +3985,9 @@ def test_plugin_api_explicit_delete_policy_removes_configuration(api_server, tmp
     _, api, base = api_server
     api.plugin_root = tmp_path / "plugins"
     api.plugin_registry = PluginRegistry(tmp_path / "config" / "installed_plugins.json")
+    api.installation_manager_state_store = InstallationManagerStateStore(
+        tmp_path / "installation-manager.json"
+    )
     api.plugin_config_store = PluginConfigStore(
         tmp_path / "plugin-config", registry=api.plugin_registry
     )
