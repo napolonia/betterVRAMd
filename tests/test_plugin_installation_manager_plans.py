@@ -967,3 +967,10 @@ def test_supplier_package_removes_provider_but_retains_detached_service_data():
     assert plan["executable"] is True
     assert plan["provider_decisions"][0]["action"] == "cleanup_eligible"
     assert plan["resource_decisions"][0]["action"] == "retain"
+
+
+@pytest.mark.parametrize("data_policy", ["purge", None, [], True])
+def test_uninstall_preview_rejects_invalid_data_policy(data_policy):
+    with pytest.raises(InstallationPlanError) as error:
+        uninstall(data_policy=data_policy)
+    assert error.value.code == "invalid_data_policy"
