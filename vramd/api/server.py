@@ -77,7 +77,15 @@ from vramd.plugins import (
     update_plugin_package,
     PluginRuntimeService,
     bootstrap_registered_provider_graph,
+    build_inspected_package_install_plan,
+    execute_package_install_operation,
+    InstallationExecutionError,
+    InstallationPlanError,
+    InstallationManagerStateError,
     InstallationManagerStateStore,
+    PythonProviderEnvironmentManager,
+    PythonArtifactCache,
+    inspect_package,
     ActionApprovalStore,
     ActionAuthorizationError,
     ActionAuthorizationService,
@@ -5890,12 +5898,62 @@ class BetterVRAMdAPI:
                             handle.write(package_bytes)
                             handle.flush()
                             os.fsync(handle.fileno())
-                        result = install_and_register(temporary_path, owner.plugin_root, owner.plugin_registry)
+                        inspection = inspect_package(temporary_path)
+                        discovered = discover_installed_plugins(
+                            owner.plugin_registry, owner.plugin_root
+                        )
+                        installed_manifests = [
+                            (item.entry.plugin_id, item.manifest, item.status)
+                            for item in discovered.plugins
+                            if item.status == "installed" and isinstance(item.manifest, dict)
+                        ]
+                        expected_state_path = owner.plugin_registry.path.parent / "installation_manager.json"
+                        if owner.installation_manager_state_store.path != expected_state_path:
+                            owner.installation_manager_state_store = InstallationManagerStateStore(
+                                expected_state_path
+                            )
+                        state_store = owner.installation_manager_state_store
+                        plan = build_inspected_package_install_plan(
+                            package_path=temporary_path,
+                            package_manifest=inspection.manifest,
+                            package_sha256=hashlib.sha256(package_bytes).hexdigest(),
+                            installed_manifests=installed_manifests,
+                            state_snapshot=state_store.read_state(),
+                        )
+                        if not plan["executable"]:
+                            raise ApiRequestError(
+                                409,
+                                "The package has dependencies that cannot currently be installed.",
+                                "installation_plan_blocked",
+                            )
+                        state_store.create_operation_from_plan(plan)
+                        transaction_result = execute_package_install_operation(
+                            state_store,
+                            plan,
+                            temporary_path,
+                            owner.plugin_registry,
+                            PythonProviderEnvironmentManager(interpreter=sys.executable),
+                            managed_root=owner.plugin_root,
+                            artifact_cache=PythonArtifactCache(),
+                        )
+                        result = transaction_result["registry_entry"]
                     except PluginInstallTransactionError as exc:
                         status = 409 if exc.code == "already_registered" else 500
                         raise ApiRequestError(status, str(exc), exc.code) from exc
                     except PackageInspectionError as exc:
                         raise ApiRequestError(400, str(exc), exc.code) from exc
+                    except InstallationPlanError as exc:
+                        raise ApiRequestError(400, str(exc), exc.code) from exc
+                    except InstallationManagerStateError as exc:
+                        logger.exception("Installation Manager state update failed during plugin installation")
+                        raise ApiRequestError(500, str(exc), exc.code) from exc
+                    except InstallationExecutionError as exc:
+                        status = 409 if exc.code in {
+                            "package_already_installed", "package_target_exists",
+                            "stale_graph_snapshot", "unsupported_provider_strategy",
+                            "operation_plan_blocked", "operation_not_planned",
+                        } else 500
+                        raise ApiRequestError(status, str(exc), exc.code) from exc
                     except PackageInstallationError as exc:
                         status = 409 if exc.code in {"already_installed", "installation_busy"} else 400
                         raise ApiRequestError(status, str(exc), exc.code) from exc
