@@ -732,6 +732,63 @@ class InstallationManagerStateStore:
             self._write(state)
             return deepcopy(validated)
 
+    def create_operation_from_plan(self, plan: Mapping[str, Any]) -> dict[str, Any]:
+        """Persist one intact, executable preview plan as a planned journal operation.
+
+        The exact plan body is stored before any package/provider side effects.
+        Its deterministic operation identity is derived using the same
+        operation-type plus plan-digest contract as the pure plan builder.
+        """
+        if not isinstance(plan, Mapping):
+            _fail("invalid_operation_plan", "An immutable Installation Manager plan object is required.")
+        snapshot = deepcopy(dict(plan))
+        supplied_digest = snapshot.pop("plan_digest", None)
+        if (
+            not isinstance(supplied_digest, str)
+            or not _SHA256.fullmatch(supplied_digest)
+        ):
+            _fail("invalid_operation_plan", "Plan must contain a lowercase SHA-256 plan_digest.")
+        try:
+            encoded = json.dumps(
+                snapshot, ensure_ascii=False, sort_keys=True,
+                separators=(",", ":"), allow_nan=False,
+            ).encode("utf-8")
+        except (TypeError, ValueError, RecursionError) as exc:
+            raise InstallationManagerStateError(
+                "invalid_operation_plan", "Plan must contain finite JSON data."
+            ) from exc
+        if len(encoded) > _MAX_PLAN_BYTES:
+            _fail("operation_plan_too_large", "Operation plan snapshot exceeds 256 KiB.")
+        actual_digest = hashlib.sha256(encoded).hexdigest()
+        if actual_digest != supplied_digest:
+            _fail("invalid_operation_plan", "Plan digest does not match its canonical snapshot.")
+        operation_type = snapshot.get("operation_type")
+        if operation_type not in _OPERATION_TYPES:
+            _fail("invalid_operation_plan", "Plan operation_type is unsupported.")
+        if snapshot.get("plan_version") != 1:
+            _fail("invalid_operation_plan", "Plan version must be integer 1.")
+        if snapshot.get("executable") is not True:
+            _fail("operation_plan_blocked", "A blocked or non-executable plan cannot be journaled for execution.")
+        operation_identity = hashlib.sha256(json.dumps(
+            {"operation_type": operation_type, "plan_digest": supplied_digest},
+            ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False,
+        ).encode("utf-8")).hexdigest()[:20]
+        now = datetime.now(timezone.utc).isoformat()
+        return self.create_operation({
+            "operation_id": f"op_{operation_identity}",
+            "operation_type": operation_type,
+            "phase": "planned",
+            "plan_version": 1,
+            "plan_digest": supplied_digest,
+            "plan_snapshot": snapshot,
+            "steps": [],
+            "commit_marker": False,
+            "pending_work": [],
+            "outcome": None,
+            "created_at": now,
+            "updated_at": now,
+        })
+
     def transition_operation(
         self,
         operation_id: str,
