@@ -1788,7 +1788,7 @@ def make_managed_service_provider_plan(source_digest: str) -> dict:
         "location_id": "services/prv_test_service",
         "data_location_id": "service-data/prv_test_service",
         "config_location_id": "service-config/prv_test_service",
-        "retention_policy": "user_choice",
+        "retention_policy": "retain",
         "action": "create",
     }]
     body["proposed_consumer_edges"] = [{
@@ -1837,7 +1837,7 @@ def test_package_install_executor_commits_managed_service_provider_and_instance_
         "location_id": "services/prv_test_service",
         "data_location_id": "service-data/prv_test_service",
         "config_location_id": "service-config/prv_test_service",
-        "retention_policy": "user_choice",
+        "retention_policy": "retain",
         "cleanup_state": "none",
         "created_at": state["resources"][0]["created_at"],
         "updated_at": state["resources"][0]["updated_at"],
