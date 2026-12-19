@@ -112,7 +112,9 @@ The manager graph digest is a digest of the canonical graph projection (`provide
 - A mismatch raises `stale_graph_snapshot`; no graph or journal state is written. This prevents a stale preview from overwriting newer graph state.
 - Updated direct commit tests to supply the expected digest. Added coverage for package-plan digest exposure, journal-only changes remaining valid, and stale graph rejection preserving newer state.
 
-**Focused validation command (pending user run):**
+**Focused validation result:** 89 passed in 0.57s (user-reported). D.2c is validated.
+
+**Focused validation command:**
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_plans.py
