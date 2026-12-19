@@ -49,7 +49,8 @@
 
 - [x] Design accepted and reconciled into `docs/TOOLBOX/TOOLBOX_ARCHITECTURE.md`; see `docs/TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md` for the detailed decision record.
 - [x] **Implementation Slice 01:** provider/requirement manifest contract implemented and user-validated with strict validation and manifest-v1 compatibility. Focused suite: 167 passed (2026-12-19). Checkpoint: `docs/TB_INSTALLATION_MANAGER_IMPL_SLICE_01_PROVIDER_MANIFEST_CONTRACT_TEMP.md`.
-- [ ] **Implementation Slice 02:** manager-owned provider state store and write-ahead operation journal. Follow with pure resolution/preview plans, then the pinned Python wheel provisioning strategy and coordinated package transactions. Keep each stage independently reviewable and tested.
+- [x] **Implementation Slice 02:** manager-owned provider state store and write-ahead operation journal implemented and user-validated (79 focused tests passed, 2026-12-19). Checkpoint: `docs/TB_INSTALLATION_MANAGER_IMPL_SLICE_02_STATE_STORE_AND_OPERATION_JOURNAL_TEMP.md`.
+- [ ] **Implementation Slice 03:** pure provider resolver and install/remove preview plans. Resolve exact provider IDs, version ranges, coexistence, conflicts, deterministic selection, and uninstall impact without provisioning or mutating state.
 - [ ] Keep active Integration subprocess work in Slice 02 separate. Reconcile its older package-carried runtime assumptions only in a deliberate follow-up after Slice 02 is safely closed or explicitly re-scoped.
 - [ ] Migrate Web Search/SearXNG from package-carried third-party payloads to the accepted Installation Manager provisioning contract in a dedicated migration slice. Preserve authored Tool, Integration, and Service code.
 - Until the relevant migration is implemented and accepted, the existing wheel materializer remains current code. Do not remove it or claim upstream download/provisioning is implemented.
