@@ -14,6 +14,7 @@ import pytest
 from vramd.plugins import (
     PackageInstallationError,
     install_package,
+    prepare_package_install,
 )
 from vramd.plugins.installation import default_plugin_root
 
@@ -108,6 +109,48 @@ def test_installs_validated_package_and_preserves_source(tmp_path: Path):
     assert (result.install_dir / "assets" / "icon.svg").read_bytes() == b"<svg/>"
     assert (result.install_dir / "nested" / "data.txt").read_bytes() == b"payload"
     assert source.read_bytes() == original
+    assert not list(managed.glob(".bvrplugin-staging-*"))
+    assert not (managed / ".bvrplugin-install.lock").exists()
+
+
+def test_prepare_package_install_stages_without_publishing_and_can_publish_then_rollback(tmp_path: Path):
+    source = tmp_path / "sample.bvrplugin"
+    make_package(source, [
+        ("manifest.json", valid_manifest()),
+        ("assets/icon.svg", b"<svg/>"),
+    ])
+    managed = tmp_path / "managed"
+
+    staged = prepare_package_install(source, managed)
+    try:
+        assert staged.plugin_id == "sample.plugin"
+        assert not staged.published
+        assert not (managed / "sample.plugin").exists()
+        assert len(list(managed.glob(".bvrplugin-staging-*"))) == 1
+        assert (managed / ".bvrplugin-install.lock").exists()
+
+        result = staged.publish()
+        assert staged.published
+        assert result.install_dir == managed / "sample.plugin"
+        assert (result.install_dir / "manifest.json").read_bytes() == valid_manifest()
+        assert (managed / ".bvrplugin-install.lock").exists()
+
+        staged.rollback()
+        assert not (managed / "sample.plugin").exists()
+        assert not (managed / ".bvrplugin-install.lock").exists()
+    finally:
+        staged.close()
+
+
+def test_closing_unpublished_package_stage_discards_only_staging(tmp_path: Path):
+    source = tmp_path / "sample.bvrplugin"
+    make_package(source, [("manifest.json", valid_manifest())])
+    managed = tmp_path / "managed"
+
+    staged = prepare_package_install(source, managed)
+    assert not (managed / "sample.plugin").exists()
+    staged.close()
+
     assert not list(managed.glob(".bvrplugin-staging-*"))
     assert not (managed / ".bvrplugin-install.lock").exists()
 
