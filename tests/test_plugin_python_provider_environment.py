@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 
@@ -229,7 +230,7 @@ def test_staging_identity_callback_runs_before_environment_creation(tmp_path: Pa
         stage_purelib.mkdir(parents=True)
         (stage_bin / "python").write_text("placeholder", encoding="utf-8")
         assert captured["identity"] == (
-            stage.stat().st_dev, stage.stat().st_ino, __import__("stat").S_IFMT(stage.stat().st_mode)
+            stage.stat().st_dev, stage.stat().st_ino, stat.S_IFMT(stage.stat().st_mode)
         )
         (stage / "pyvenv.cfg").write_text("include-system-site-packages = false\n", encoding="utf-8")
         return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
