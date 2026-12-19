@@ -17,6 +17,7 @@ from vramd.plugins.installation_manager_execution import (
     stage_python_provider_installation_operation,
     publish_python_provider_installation_operation,
     publish_package_install_operation,
+    commit_package_install_graph_operation,
 )
 from vramd.plugins.installation_manager_plans import build_package_install_preview_plan
 from vramd.plugins.installation_manager_state import InstallationManagerStateStore
@@ -381,11 +382,34 @@ def make_python_provider_plan(source_digest: str) -> dict:
         "provider_id": "python-runtime",
         "provider_version": "1.0.0",
         "kind": "python-runtime",
+        "scope": "provider-isolated",
+        "coexistence": "side_by_side",
+        "instances": None,
         "location_id": "providers/prv_test_runtime",
         "provisioning": {
             "strategy": "python-wheel-set",
             "lockfile": "providers/runtime.json",
         },
+        "source": dict(body["package_source"]),
+        "supplier": {"plugin_id": "sample.plugin", "component_id": "search"},
+        "action": "provision",
+    }]
+    body["proposed_resources"] = [{
+        "resource_id": "res_test_runtime",
+        "provider_installation_id": "prv_test_runtime",
+        "kind": "python-environment",
+        "location_id": "providers/prv_test_runtime/environment",
+        "action": "create",
+    }]
+    body["proposed_consumer_edges"] = [{
+        "edge_id": "edg_test_runtime",
+        "consumer": {"plugin_id": "sample.plugin", "component_id": "search", "instance_id": None},
+        "requirement_id": "runtime",
+        "provider_id": "python-runtime",
+        "provider_installation_id": "prv_test_runtime",
+        "resource_id": "res_test_runtime",
+        "state": "staged",
+        "action": "provision",
     }]
     return {**body, "plan_digest": canonical_json_digest(body)}
 
@@ -682,3 +706,102 @@ def test_python_provider_stager_explicitly_rejects_other_strategies(tmp_path: Pa
         assert [item for item in journal["steps"] if item["step_id"].startswith("python_provider_")] == []
     finally:
         staged_package.rollback()
+
+
+
+def test_commits_published_package_and_graph_atomically(tmp_path: Path):
+    source = tmp_path / "sample.bvrplugin"
+    source_digest = make_package(source)
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    staged = stage_package_install_operation(store, plan, source, managed_root=tmp_path / "managed")
+    try:
+        published = publish_package_install_operation(store, plan, staged)
+        committed = commit_package_install_graph_operation(store, plan, published)
+        saved = store.read_state()
+        journal = next(item for item in saved["operations"] if item["operation_id"] == operation["operation_id"])
+        assert committed["phase"] == "committed"
+        assert committed["commit_marker"] is True
+        assert journal["commit_marker"] is True
+        assert saved["providers"] == []
+        assert saved["resources"] == []
+        assert saved["consumers"] == []
+    finally:
+        staged.rollback()
+
+
+def test_package_graph_commit_rejects_stale_snapshot(tmp_path: Path):
+    source = tmp_path / "sample.bvrplugin"
+    source_digest = make_package(source)
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    staged = stage_package_install_operation(store, plan, source, managed_root=tmp_path / "managed")
+    published = publish_package_install_operation(store, plan, staged)
+    store.put_resource({
+        "resource_id": "res_external_change",
+        "kind": "data-directory",
+        "provider_installation_id": None,
+        "location_id": "resources/external",
+        "data_location_id": None,
+        "config_location_id": None,
+        "retention_policy": "retain",
+        "cleanup_state": "none",
+        "created_at": "2026-12-19T00:00:00+00:00",
+        "updated_at": "2026-12-19T00:00:00+00:00",
+    })
+    try:
+        with pytest.raises(InstallationExecutionError) as error:
+            commit_package_install_graph_operation(store, plan, published)
+        assert error.value.code == "stale_graph_snapshot"
+        saved = store.read_state()
+        journal = next(item for item in saved["operations"] if item["operation_id"] == operation["operation_id"])
+        assert journal["phase"] == "applying"
+        assert journal["commit_marker"] is False
+        assert saved["providers"] == []
+        assert saved["consumers"] == []
+    finally:
+        staged.rollback()
+
+
+def test_commits_published_python_provider_graph_with_package(tmp_path: Path, monkeypatch):
+    source = tmp_path / "sample.bvrplugin"
+    source_digest = make_package(source)
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_python_provider_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    staged_package = stage_package_install_operation(store, plan, source, managed_root=tmp_path / "managed")
+    add_package_provider_lockfile(staged_package)
+    manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+    monkeypatch.setattr(
+        "vramd.plugins.installation_manager_execution.install_provider_wheel_set",
+        lambda staged, cache=None: PythonProviderWheelInstallationResult(0, 0, 0),
+    )
+    try:
+        staged_provider = stage_python_provider_installation_operation(
+            store, plan, staged_package, "prv_test_runtime", manager
+        )
+        published_provider = publish_python_provider_installation_operation(
+            store, plan, staged_provider, manager
+        )
+        published_package = publish_package_install_operation(store, plan, staged_package)
+        committed = commit_package_install_graph_operation(
+            store, plan, published_package, [published_provider]
+        )
+        saved = store.read_state()
+        assert committed["phase"] == "committed"
+        assert committed["commit_marker"] is True
+        assert [item["installation_id"] for item in saved["providers"]] == ["prv_test_runtime"]
+        assert [item["resource_id"] for item in saved["resources"]] == ["res_test_runtime"]
+        assert [item["edge_id"] for item in saved["consumers"]] == ["edg_test_runtime"]
+        assert saved["providers"][0]["lifecycle_state"] == "installed"
+        assert saved["consumers"][0]["state"] == "committed"
+    finally:
+        staged_package.rollback()
+        target = manager.environment_path_for("providers/prv_test_runtime")
+        if target.exists():
+            shutil.rmtree(target)
+        staging = manager.root / ".staging"
+        if staging.exists():
+            shutil.rmtree(staging)
