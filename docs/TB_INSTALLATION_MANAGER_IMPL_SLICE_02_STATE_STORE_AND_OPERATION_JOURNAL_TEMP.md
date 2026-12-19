@@ -1,6 +1,6 @@
 # Installation Manager Implementation Slice 02 — State Store and Operation Journal
 
-**Status:** Ready for implementation.
+**Status:** Implementation in progress.
 **Parent design:** [Accepted shared dependency design](TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md), especially “Installation state persistence and crash recovery” and “Persistence and transaction boundary recommendation”.
 **Permanent architecture:** [Toolbox Architecture, Section 17](TOOLBOX/TOOLBOX_ARCHITECTURE.md).
 **Branch:** `vmm-sleep-wake`.
@@ -83,6 +83,127 @@ Each mutating operation record must be able to represent:
 
 The journal must be durable before any future slice performs an external side effect. In this slice, exercise journal transitions with synthetic operations only.
 
+
+## 3.5 Repository persistence audit and concrete schema
+
+### Existing persistence conventions
+
+The audit of `PluginRegistry` (`vramd/plugins/registry.py`) and `IntegrationConfigStore` (`vramd/plugins/integration_config.py`) establishes the implementation baseline:
+
+- Both use a dedicated JSON file, explicit schema version, exact top-level fields, bounded file size, duplicate-key rejection, and rejection of non-standard JSON constants.
+- Both reject symlinked/non-regular state files, inspect the opened descriptor, use `O_NOFOLLOW` where available, and validate the parent directory as a real directory.
+- Both create private parent directories (POSIX `0700`), write private temporary files (POSIX `0600`), flush and fsync the file, atomically replace in the same directory, and best-effort fsync the parent directory.
+- Both serialize operations with an instance-local `threading.RLock`. They do not provide cross-process locking. Slice 02 retains this established single-application-process convention; it must not imply multi-process writer safety.
+- Their error types expose stable machine-readable `code` values. Corrupt and unsupported state raises an error rather than silently resetting the file.
+- The package registry owns package installation facts only. IntegrationConfigStore owns Integration instances, non-secret configuration, credential references, and selections. The credential backend owns secret bytes. None of these authorities is to be copied into the new manager store.
+
+The credential service confirms that secret values belong only in the native OS credential backend. The manager store must contain no credential values. The existing stores duplicate a small amount of persistence plumbing rather than sharing a generic storage framework; Slice 02 should follow their behavior without introducing a broad persistence refactor.
+
+### Store location
+
+Use `default_plugin_registry_path().parent / "installation_manager.json"`. This places manager metadata alongside the existing application-owned plugin registry and Integration settings, not inside package directories, provider runtime directories, or the artifact cache. Allow an explicit path in the store constructor for tests and controlled callers.
+
+### Schema version 1
+
+The exact top-level object is:
+
+```json
+{
+  "schema_version": 1,
+  "providers": [],
+  "consumers": [],
+  "resources": [],
+  "user_intents": [],
+  "operations": []
+}
+```
+
+All collections are sorted deterministically before persistence. Initial bounds: 4 MiB encoded file size; 512 provider installations; 4096 consumer edges; 1024 resources; 1024 user-intent records; 256 journal operations; 256 KiB per operation plan snapshot; and 256 steps per operation. These are storage-integrity bounds, not package/runtime resource limits.
+
+#### Provider installation record
+
+Exact fields:
+
+- `installation_id`: stable opaque manager ID.
+- `provider_id`, `provider_version`, `kind`, `scope`, `coexistence`: validated against the manifest provider contract.
+- `location_id`: safe manager-relative identity token, never an arbitrary filesystem path.
+- `source`: exact object containing `source_type`, `canonical_source`, `artifact`, `sha256`, and `lock_reference`. Nullable source details are permitted only where the source type does not require them; this store records provenance but does not download or verify artifacts.
+- `verification_status`: `pending`, `verified`, `failed`, or `not_required`.
+- `lifecycle_state`: `staged`, `installed`, `removing`, or `cleanup_pending`.
+- `created_at`, `updated_at`: UTC ISO-8601 timestamps.
+
+#### Consumer edge
+
+Exact fields:
+
+- `edge_id`: stable opaque manager ID.
+- `consumer`: exact object containing `plugin_id`, `component_id`, and nullable `instance_id`.
+- `requirement_id`, `provider_id`, `provider_installation_id`.
+- `resource_id`: nullable stable reference to a configured/shared resource.
+- `state`: `staged`, `committed`, or `pending_removal`.
+
+The uniqueness key is the consumer identity plus requirement ID. Multiple distinct consumers may reference the same provider installation/resource.
+
+#### Managed resource record
+
+Exact fields:
+
+- `resource_id`, `kind`, nullable `provider_installation_id`.
+- `location_id`, nullable `data_location_id`, nullable `config_location_id`: safe location identity tokens, not arbitrary paths.
+- `retention_policy`: `retain`, `remove_with_provider`, or `user_choice`.
+- `cleanup_state`: `none`, `pending`, or `blocked`.
+- `created_at`, `updated_at`.
+
+#### Explicit user intent
+
+Exact fields:
+
+- `resource_id`.
+- `start_override`: `automatic`, `start`, or `stop`.
+- `retain_data`: boolean.
+
+Derived desired state is not persisted as user intent. A resource's retention policy and explicit user retention choice remain distinguishable.
+
+#### Operation journal record
+
+Exact fields:
+
+- `operation_id`, `operation_type`, `phase`, `plan_version`, `plan_digest`, `plan_snapshot`.
+- `steps`: ordered records with exact fields `step_id`, `action`, `resource_ids`, `status`, `result`, and `compensation`.
+- `commit_marker`: boolean.
+- `pending_work`: records identifying retryable activation/cleanup work.
+- `outcome`: nullable bounded diagnostic outcome code.
+- `created_at`, `updated_at`.
+
+The plan snapshot is bounded JSON data, not executable instructions. It must reject non-JSON values, non-finite numbers, excessive nesting/size, and secret-bearing field names. Step result/compensation data is similarly bounded and non-secret.
+
+Supported phases: `planned`, `applying`, `compensating`, `committed`, `activation_pending`, `cleanup_pending`, `complete`, `failed`, and `blocked`. The commit marker is false through pre-commit phases and true from `committed` onward. Terminal `complete`, `failed`, and `blocked` records are retained only within the bounded journal history; pruning is allowed only for completed operations with no pending work.
+
+### Journal transition table
+
+- `planned -> applying | blocked | failed`
+- `applying -> applying | compensating | committed | blocked | failed`
+- `compensating -> compensating | failed | blocked`
+- `committed -> activation_pending | cleanup_pending | complete | blocked`
+- `activation_pending -> activation_pending | cleanup_pending | complete | blocked`
+- `cleanup_pending -> cleanup_pending | complete | blocked`
+- `complete`, `failed`, and `blocked` are terminal.
+
+A commit transition must atomically set `commit_marker=true) and publish the provider/consumer/resource mutations supplied in the same store update. No API in this slice performs external side effects. Journal helper methods only persist and validate state transitions.
+
+### Recovery classification
+
+Recovery is a pure read of validated journal records:
+
+- `planned`: `safe_to_resume` because no side-effect step has been started.
+- `applying`: `safe_to_compensate`; inspect the persisted step intents/results in a later transaction slice before any compensation is attempted.
+- `compensating`: `resume_compensation`.
+- `committed`, `activation_pending`, or `cleanup_pending`: `committed_needs_follow_up`.
+- `complete`: `complete`.
+- `failed` or `blocked`: `manual_or_terminal`.
+
+Classification never executes a step, deletes a path, resumes a process, or mutates a record.
+
 ## 4. Persistence and recovery rules
 
 - Use an explicit schema version and exact/known fields.
@@ -112,9 +233,9 @@ This slice implements the data model, persistence operations, transition validat
 
 ## 6. Implementation approach
 
-1. Inspect and compare existing persistence implementations before designing new abstractions. Reuse conventions where appropriate; do not blindly copy unrelated domain models.
-2. Identify the existing application state/config directory resolution and test fixtures used by current stores.
-3. Propose the minimal state schema and journal transition table in this document before coding.
+1. [x] Inspect and compare existing persistence implementations. The package registry and IntegrationConfigStore conventions are summarized in §3.5.
+2. [x] Confirm the application config path. The manager store will live beside the existing plugin registry at `default_plugin_registry_path().parent / installation_manager.json`.
+3. [x] Define the schema, record bounds, journal phases, and read-only recovery classification in §3.5.
 4. Implement the store with strict parse/validate and atomic save semantics.
 5. Implement journal transition helpers that reject invalid state changes and preserve deterministic operation history.
 6. Implement restart recovery classification as a pure/read-only operation. No automatic cleanup or provider/package mutation in this slice.
