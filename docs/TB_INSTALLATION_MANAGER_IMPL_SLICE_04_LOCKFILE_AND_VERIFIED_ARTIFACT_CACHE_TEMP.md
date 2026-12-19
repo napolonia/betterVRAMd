@@ -1,6 +1,6 @@
 # Toolbox Installation Manager — Implementation Slice 04: Lockfiles and Verified Artifact Cache (Temporary)
 
-**Status:** Checkpoints A–C complete and user-validated; Checkpoint D not started.
+**Status:** Checkpoints A–C complete and user-validated; Checkpoint D implemented and awaiting user validation.
 **Branch:** `vmm-sleep-wake`
 **Prerequisites:** Implementation Slices 01–03, all user-validated.
 **Accepted design:** `TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md`, especially the dependency source, pinning, SHA-256, cache, and Python wheel strategy sections.
@@ -195,6 +195,14 @@ Suggested focused validation command:
 ```
 
 **Implementation is complete; user validation is pending.**
+
+- [x] Choose a manager-owned cache root and deterministic SHA-256 path layout.
+- [x] Use private directories/files and reject symlink/reparse-point substitutions.
+- [x] Publish verified temporary downloads atomically.
+- [x] Re-hash cache hits before returning them.
+- [x] Remove a corrupt cache entry and reacquire only the exact pinned artifact.
+- [x] Keep cache eviction/reference management outside provider installation deletion.
+- [x] Add focused tests for cache reuse, corruption, races/collisions, atomicity, and cleanup.
 
 ### Checkpoint E — acceptance
 
