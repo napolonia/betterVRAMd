@@ -207,6 +207,7 @@ def audit_registered_provider_graph(
                     "requirement_id": requirement.get("id"),
                     "provider_id": requirement.get("provider"),
                     "kind": requirement.get("kind"),
+                    "optional": requirement.get("optional", False),
                 })
 
     providers = list(state_snapshot["providers"])
@@ -243,6 +244,8 @@ def audit_registered_provider_graph(
             and edge.get("provider_id") == requirement["provider_id"]
         ]
         if len(matches) != 1:
+            if len(matches) == 0 and requirement["optional"] is True:
+                continue
             missing_bindings.append({
                 **requirement,
                 "matching_edge_count": len(matches),
