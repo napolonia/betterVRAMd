@@ -32,14 +32,15 @@ def resolve_integration_python_provider(
 ) -> ResolvedIntegrationPythonProvider:
     """Resolve exactly one committed component-level Python runtime provider.
 
-    The caller must supply a normalized, validated installed manifest component
+    This is used by Integration and managed Service launchers. The caller must
+    supply a normalized, validated installed manifest component
     and a validated Installation Manager state snapshot. No discovery,
     persistence, provisioning, repair, or cleanup is performed here.
     """
     if not isinstance(plugin_id, str) or not plugin_id:
         raise ProviderResolutionError("invalid_consumer", "An installed plugin identity is required.")
-    if not isinstance(component, Mapping) or component.get("type") != "integration":
-        raise ProviderResolutionError("invalid_component", "A validated Integration component is required.")
+    if not isinstance(component, Mapping) or component.get("type") not in {"integration", "service"}:
+        raise ProviderResolutionError("invalid_component", "A validated Integration or Service component is required.")
     component_id = component.get("id")
     if not isinstance(component_id, str) or not component_id:
         raise ProviderResolutionError("invalid_component", "The Integration component has no valid identity.")
