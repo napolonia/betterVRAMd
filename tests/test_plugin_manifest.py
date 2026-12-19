@@ -85,6 +85,59 @@ def test_one_manifest_can_describe_tools_and_integrations():
     assert [item["type"] for item in result["components"]] == ["tool", "integration"]
 
 
+def test_integration_can_declare_an_isolated_python_runtime_and_wheel_inventory():
+    component = integration()
+    component["runtime"] = {
+        "kind": "python",
+        "entrypoint": "src/server.py",
+        "wheels": [{
+            "path": "wheels/example-1.2.3-py3-none-any.whl",
+            "sha256": "a" * 64,
+        }],
+    }
+
+    result = validate_manifest(manifest([component]))
+
+    assert result["components"][0]["runtime"] == component["runtime"]
+
+
+@pytest.mark.parametrize("runtime", [
+    "python",
+    None,
+    {},
+    {"kind": "node", "entrypoint": "src/server.py", "wheels": []},
+    {"kind": "python", "entrypoint": "../server.py", "wheels": []},
+    {"kind": "python", "entrypoint": "src/server.py"},
+    {"kind": "python", "entrypoint": "src/server.py", "wheels": "not-an-array"},
+    {"kind": "python", "entrypoint": "src/server.py", "wheels": [{"path": "../bad.whl", "sha256": "a" * 64}]},
+    {"kind": "python", "entrypoint": "src/server.py", "wheels": [{"path": "wheels/good.whl", "sha256": "not-a-hash"}]},
+    {"kind": "python", "entrypoint": "src/server.py", "wheels": [{"path": "wheels/good.whl", "sha256": "A" * 64}]},
+    {"kind": "python", "entrypoint": "src/server.py", "wheels": [{"path": "wheels/good.zip", "sha256": "a" * 64}]},
+    {"kind": "python", "entrypoint": "src/server.py", "wheels": [{"path": "wheels/good.whl", "sha256": "a" * 64, "command": "evil"}]},
+    {"kind": "python", "entrypoint": "src/server.py", "wheels": [
+        {"path": "wheels/good.whl", "sha256": "a" * 64},
+        {"path": "wheels/good.whl", "sha256": "b" * 64},
+    ]},
+])
+def test_invalid_integration_runtime_declarations_are_rejected(runtime):
+    component = integration()
+    component["runtime"] = runtime
+    assert "$.components[0].runtime" in errors(manifest([component])) or any(
+        path.startswith("$.components[0].runtime")
+        for path in errors(manifest([component]))
+    )
+
+
+def test_tool_cannot_declare_an_integration_runtime():
+    component = tool()
+    component["runtime"] = {
+        "kind": "python",
+        "entrypoint": "src/server.py",
+        "wheels": [],
+    }
+    assert "$.components[0].runtime" in errors(manifest([component]))
+
+
 def test_component_dependency_can_reference_another_local_component():
     dependent = tool(dependencies=[{
         "plugin_id": "sample.plugin",
