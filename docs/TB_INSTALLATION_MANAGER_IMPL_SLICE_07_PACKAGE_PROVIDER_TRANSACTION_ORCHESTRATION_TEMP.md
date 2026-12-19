@@ -372,3 +372,44 @@ Restart recovery and cross-resource orchestration remain later Checkpoint D/E wo
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_python_provider_environment.py tests/test_plugin_python_provider_wheel_installation.py tests/test_plugin_installation.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_plans.py
 ```
+
+
+### Checkpoint D.2g implementation status
+
+Added `publish_python_provider_installation_operation()` to publish one
+previously staged Python provider environment through the existing atomic
+provider-environment manager.
+
+- The executor verifies the exact immutable install plan is still applying and
+  that the staged provider proposal matches its planned provider identity,
+  version, kind, strategy, and location.
+- Before publication, it checks the staged directory against the exact
+  filesystem identity persisted by D.2f. It also confirms the canonical provider
+  target is absent.
+- It journals a provider-publication intent before calling the existing
+  `PythonProviderEnvironmentManager.publish()`. That manager retains its
+  ownership-marker creation and atomic no-replace rename behavior.
+- After publication, the executor verifies that the published directory retains
+  the exact staged filesystem identity, then records its manager-relative
+  location, identity, and lock digest in the journal.
+- The result is an unreferenced published provider resource. This increment does
+  not publish the package directory, update PluginRegistry, commit provider or
+  consumer graph records, or activate the provider.
+- If publication fails while the exact staging directory remains in place and
+  the target is confirmed absent, the publication intent is marked failed. If
+  the rename may have happened or the target cannot be inspected, the intent is
+  deliberately left unresolved for later recovery. The executor does not guess
+  ownership or delete either path.
+- Shared provider environments are never replaced: an existing target blocks
+  publication before the manager is called.
+
+The new API is exported through `vramd.plugins`. Focused tests cover successful
+publication and journal identity, the absence of a graph commit, and a
+pre-rename failure that leaves the staged environment intact. Validation is
+pending user-run results.
+
+**Focused validation command:**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_python_provider_environment.py tests/test_plugin_python_provider_wheel_installation.py tests/test_plugin_installation.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_plans.py
+```
