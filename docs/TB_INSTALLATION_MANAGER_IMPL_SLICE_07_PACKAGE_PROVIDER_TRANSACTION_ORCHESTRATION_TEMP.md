@@ -1,6 +1,6 @@
 # Installation Manager Implementation Slice 07: Package and Provider Transaction Orchestration (Temporary)
 
-**Status:** Active, Checkpoints A, B, B.1, and C implemented and user-validated; Checkpoint D journaled execution/recovery and API integration are in progress (D.2m through D.2z and D.3 user-validated; D.4 install-route integration implemented, awaiting focused validation).
+**Status:** Checkpoints A, B, B.1, C, and D implemented and user-validated. D.4 install-route integration passed its focused validation (345 passed, 2026-12-19). The documented limitation for newly proposed non-Python provider strategies remains.
 **Branch:** vmm-sleep-wake
 **Previous slice:** Slice 06, Provider-Specific Integration Launch Wiring (accepted 2026-12-19).
 **Primary objective:** Make a validated `.bvrplugin` install an application-owned transaction that stages package content and all required shared providers, then commits the package/provider graph with recoverable compensation.
@@ -1069,7 +1069,7 @@ pretend those providers are provisioned.
 The manager state file is placed beside the active plugin registry, keeping
 custom registry locations and their manager graph together.
 
-**Focused validation pending (user-run).**
+**Focused validation result (user-run, passed):** 345 passed in 113.03s (2026-12-19). D.4 is validated. The first run exposed an API response-shape regression: the route extracted the `PluginRegistryEntry` from the coordinator result, then incorrectly accessed it through a second `.registry_entry` attribute. The response now reads `plugin_id`, `plugin_version`, and `installed_at` directly from that entry (commit `d15269a`).
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_api_server.py tests/test_plugin_installation_manager_plans.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_execution.py
