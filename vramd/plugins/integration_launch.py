@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from collections.abc import Sequence
 
 
 class IntegrationLaunchError(ValueError):
@@ -21,7 +20,7 @@ class IntegrationLaunchSpec:
 
     executable: str
     argv: tuple[str, ...]
-    cwd: str = "/"
+    cwd: str
 
     def __post_init__(self) -> None:
         if not isinstance(self.executable, str) or not Path(self.executable).is_absolute():
