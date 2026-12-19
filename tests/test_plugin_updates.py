@@ -101,6 +101,29 @@ def test_update_prepares_integration_wheels_before_package_swap(tmp_path: Path):
     assert registry.get_entry("sample.plugin").plugin_version == "1.1.0"
 
 
+def test_runtime_preparation_failure_preserves_old_update_and_registry(tmp_path: Path, monkeypatch):
+    import vramd.plugins.updates as updates
+    from vramd.plugins.runtime_materialization import RuntimeMaterializationError
+
+    root, package_dir, registry, original_entry = _installed(tmp_path)
+    source = tmp_path / "integration-update.bvrplugin"
+    _integration_package(source, "1.1.0")
+
+    def fail(*_args, **_kwargs):
+        raise RuntimeMaterializationError("injected_failure", "injected runtime preparation failure")
+
+    monkeypatch.setattr(updates, "materialize_runtime_wheels", fail)
+    with pytest.raises(PluginUpdateError) as caught:
+        update_plugin_package(source, "sample.plugin", root, registry)
+
+    assert caught.value.code == "package_runtime_injected_failure"
+    assert (package_dir / "payload.txt").read_text(encoding="utf-8") == "old payload"
+    assert registry.get_entry("sample.plugin") == original_entry
+    assert not list(root.glob(".bvrplugin-staging-*"))
+    assert not list(root.glob(".bvrplugin-update-*"))
+    assert not (root / ".bvrplugin-install.lock").exists()
+
+
 def test_update_replaces_package_and_preserves_install_timestamp_and_external_data(tmp_path: Path):
     root, package_dir, registry, original_entry = _installed(tmp_path)
     source = tmp_path / "update.bvrplugin"
