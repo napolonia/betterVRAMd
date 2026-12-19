@@ -26,6 +26,7 @@ from vramd.plugins.installation_manager_execution import (
     compensate_package_install_staging_operation,
     compensate_python_provider_staging_operation,
     compensate_python_provider_publication_operation,
+    recover_precommit_package_install_operation,
 )
 from vramd.plugins.installation_manager_plans import build_package_install_preview_plan
 from vramd.plugins.installation_manager_state import InstallationManagerStateStore
@@ -771,6 +772,60 @@ def test_published_python_provider_compensation_rejects_committed_operation(tmp_
             reopened, operation["operation_id"], "prv_test_runtime", recovered_manager
         )
     assert error.value.code == "operation_not_compensatable"
+
+
+
+def test_recovers_interrupted_package_install_by_compensating_published_payload(tmp_path: Path):
+    source = tmp_path / "sample.bvrplugin"
+    source_digest = make_package(source)
+    managed_root = tmp_path / "managed"
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    staged = stage_package_install_operation(store, plan, source, managed_root=managed_root)
+    published = publish_package_install_operation(store, plan, staged)
+    target = published.result.install_dir
+    assert target.is_dir()
+    abandon_staged_handle_after_simulated_process_exit(staged)
+
+    reopened = InstallationManagerStateStore(tmp_path / "state.json")
+    manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+    assert recover_precommit_package_install_operation(
+        reopened, operation["operation_id"], manager, managed_root=managed_root
+    ) is True
+    assert not target.exists()
+    saved = reopened.read_state()
+    journal = next(item for item in saved["operations"] if item["operation_id"] == operation["operation_id"])
+    assert journal["phase"] == "failed"
+    assert journal["commit_marker"] is False
+    steps = {item["step_id"]: item for item in journal["steps"]}
+    assert steps["package_directory_compensation"]["status"] == "compensated"
+    assert steps["package_staging_compensation"]["status"] == "compensated"
+
+
+def test_precommit_recovery_refuses_ambiguous_provider_publication_before_cleanup(tmp_path: Path, monkeypatch):
+    store, operation, staged_package, manager, staged_provider = _stage_test_python_provider(tmp_path, monkeypatch)
+    staging_path = staged_provider.environment.path
+    store.record_operation_step_intent(
+        operation["operation_id"],
+        step_id="python_provider_prv_test_runtime_publish",
+        action="publish_python_provider_environment",
+        resource_ids=["prv_test_runtime"],
+    )
+    staged_package.close()
+
+    reopened = InstallationManagerStateStore(tmp_path / "state.json")
+    recovered_manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+    with pytest.raises(InstallationExecutionError) as error:
+        recover_precommit_package_install_operation(
+            reopened, operation["operation_id"], recovered_manager
+        )
+    assert error.value.code == "provider_publication_recovery_ambiguous"
+    assert staging_path.is_dir()
+    saved = reopened.read_state()
+    journal = next(item for item in saved["operations"] if item["operation_id"] == operation["operation_id"])
+    assert journal["phase"] == "applying"
+    assert not any(item["step_id"].endswith("_compensation") for item in journal["steps"])
 
 
 def test_provider_publication_never_replaces_existing_shared_environment(tmp_path: Path, monkeypatch):
