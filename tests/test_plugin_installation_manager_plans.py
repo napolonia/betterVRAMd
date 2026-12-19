@@ -11,6 +11,7 @@ from vramd.plugins.installation_manager_plans import (
     canonical_json_digest,
     operation_id_for_plan,
 )
+from vramd.plugins.installation_manager_api import build_inspected_package_install_plan
 
 
 CONSUMER = {
@@ -611,3 +612,62 @@ def test_operation_id_rejects_a_modified_or_undigested_plan():
     with pytest.raises(InstallationPlanError) as error:
         operation_id_for_plan({"operation_type": "install"})
     assert error.value.code == "invalid_plan_digest"
+
+def test_inspected_package_plan_aggregates_all_components_and_provider_definitions(tmp_path):
+    package_manifest = {
+        "plugin": {"id": "consumer.plugin", "version": "1.0.0"},
+        "components": [
+            {"id": "search", "requires": [requirement()]},
+            {"id": "report", "requires": [requirement(id="database_report")]},
+        ],
+    }
+    installed_manifest = {
+        "plugin": {"id": "database.provider", "version": "1.2.3"},
+        "components": [{
+            "id": "database",
+            "provides": [provider_definition()["provides"][0]],
+        }],
+    }
+    plan = build_inspected_package_install_plan(
+        package_path=tmp_path / "consumer.plugin-1.0.0.bvrplugin",
+        package_manifest=package_manifest,
+        package_sha256="b" * 64,
+        installed_manifests=[
+            ("database.provider", installed_manifest, "installed"),
+            ("broken.plugin", {"components": []}, "broken"),
+        ],
+        state_snapshot=snapshot(),
+    )
+
+    assert plan["executable"] is True
+    assert [item["component_id"] for item in plan["components"]] == ["report", "search"]
+    assert plan["proposed_provider_installations"] == []
+    assert len(plan["proposed_consumer_edges"]) == 2
+    assert {edge["provider_installation_id"] for edge in plan["proposed_consumer_edges"]} == {"prv_001"}
+    assert plan["package_source"]["sha256"] == "b" * 64
+
+
+def test_inspected_package_plan_marks_candidate_providers_as_proposed(tmp_path):
+    candidate_provider = provider_definition(status="proposed")
+    package_manifest = {
+        "plugin": {"id": "consumer.plugin", "version": "1.0.0"},
+        "components": [{
+            "id": "search",
+            "requires": [requirement()],
+            "provides": candidate_provider["provides"],
+        }],
+    }
+    plan = build_inspected_package_install_plan(
+        package_path=tmp_path / "consumer.plugin-1.0.0.bvrplugin",
+        package_manifest=package_manifest,
+        package_sha256="c" * 64,
+        installed_manifests=[],
+        state_snapshot=snapshot(providers=[]),
+    )
+
+    assert plan["executable"] is True
+    assert len(plan["proposed_provider_installations"]) == 1
+    assert plan["proposed_provider_installations"][0]["action"] == "provision"
+
+
+
