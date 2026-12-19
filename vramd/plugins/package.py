@@ -16,6 +16,11 @@ import zipfile
 import zlib
 
 from .manifest import parse_manifest
+from .python_lockfile import (
+    MAX_PYTHON_LOCKFILE_BYTES,
+    PythonLockfileError,
+    validate_python_lockfile,
+)
 from .validation import MAX_MANIFEST_BYTES, ManifestIssue, ManifestValidationError
 from .wheel_validation import (
     MAX_RUNTIME_WHEEL_EXPANDED_BYTES,
@@ -513,6 +518,28 @@ def _read_and_validate_members(
                     "declared provider dependency lock file must not be empty",
                     member=lockfile,
                 )
+            if lockfile_entry.size > MAX_PYTHON_LOCKFILE_BYTES:
+                raise PackageInspectionError(
+                    "provider_lockfile_too_large",
+                    f"declared provider dependency lock file exceeds {MAX_PYTHON_LOCKFILE_BYTES} bytes",
+                    member=lockfile,
+                )
+            try:
+                with zipfile.ZipFile(stream, mode="r") as package_archive:
+                    lockfile_payload = package_archive.read(lockfile)
+                validate_python_lockfile(lockfile_payload)
+            except PythonLockfileError as exc:
+                raise PackageInspectionError(
+                    "provider_lockfile_invalid",
+                    f"declared provider dependency lock file is invalid ({exc.code}): {exc}",
+                    member=lockfile,
+                ) from exc
+            except (OSError, zipfile.BadZipFile, EOFError, KeyError) as exc:
+                raise PackageInspectionError(
+                    "provider_lockfile_read_failed",
+                    f"could not read declared provider dependency lock file: {exc}",
+                    member=lockfile,
+                ) from exc
 
     runtime = manifest.get("runtime")
     if runtime is not None:
