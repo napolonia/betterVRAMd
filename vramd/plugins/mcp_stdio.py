@@ -53,8 +53,8 @@ class MCPStdioClient:
         )
         if not isinstance(result, dict):
             raise MCPStdioError("MCP initialize result must be an object.")
-        if not isinstance(result.get("protocolVersion"), str):
-            raise MCPStdioError("MCP server did not return a protocol version.")
+        if result.get("protocolVersion") != MCP_PROTOCOL_VERSION:
+            raise MCPStdioError("MCP server selected an unsupported protocol version.")
         if not isinstance(result.get("capabilities"), dict):
             raise MCPStdioError("MCP server did not return capabilities.")
         if not isinstance(result.get("serverInfo"), dict):
