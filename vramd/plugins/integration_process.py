@@ -114,7 +114,7 @@ def spawn_bubblewrap_integration(
         not argv
         or not isinstance(argv[0], str)
         or not Path(argv[0]).is_absolute()
-        or any(not isinstance(item, str) or "\\x00" in item for item in argv)
+        or any(not isinstance(item, str) or "\x00" in item for item in argv)
     ):
         raise IntegrationProcessError("Command must contain an absolute executable and NUL-free arguments.")
     if not isinstance(cwd, str) or not Path(cwd).is_absolute():
@@ -124,9 +124,9 @@ def spawn_bubblewrap_integration(
         not isinstance(key, str)
         or not key
         or "=" in key
-        or "\\x00" in key
+        or "\x00" in key
         or not isinstance(value, str)
-        or "\\x00" in value
+        or "\x00" in value
         for key, value in supplied_environment.items()
     ):
         raise IntegrationProcessError("Environment must contain NUL-free string keys and values.")
