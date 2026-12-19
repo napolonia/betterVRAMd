@@ -194,3 +194,24 @@ def test_package_builder_requires_bvrplugin_extension_and_explicit_overwrite(tmp
 
     replacement = build_package(source, output, overwrite=True)
     assert replacement.path == output
+
+
+def test_package_builder_preserves_manifest_v2_provider_requirements(tmp_path):
+    payload = _manifest()
+    payload["manifest_version"] = 2
+    payload["components"][0]["requires"] = [{
+        "id": "workspace-files",
+        "provider": "org.bettervramd.capability.files.readonly",
+        "version": ">=1.0.0 <2.0.0",
+        "kind": "application-capability",
+        "scopes": ["application"],
+        "selection": "reuse-compatible",
+    }]
+    source = tmp_path / "source"
+    _write_source(source, payload, **{"tool.py": b"def run(): return None\n"})
+
+    result = build_package(source, tmp_path / "sample.bvrplugin")
+    inspected = inspect_package(result.path)
+
+    assert inspected.manifest["manifest_version"] == 2
+    assert inspected.manifest["components"][0]["requires"][0]["id"] == "workspace-files"
