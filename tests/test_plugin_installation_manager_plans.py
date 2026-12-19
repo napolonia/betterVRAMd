@@ -391,6 +391,18 @@ def test_uninstall_leaves_noncommitted_target_edges_unchanged():
     assert plan["provider_decisions"] == []
 
 
+
+def test_uninstall_does_not_treat_staged_provider_as_installed_cleanup():
+    staged = provider_installation()
+    staged["lifecycle_state"] = "staged"
+    state = uninstall_snapshot()
+    state["providers"] = [staged]
+    plan = uninstall(state_snapshot=state)
+    assert plan["executable"] is False
+    assert plan["provider_decisions"][0]["action"] == "blocked_provider_state"
+    assert plan["blocking_issues"][0]["code"] == "provider_not_installed"
+
+
 def test_uninstall_preview_is_deterministic_and_does_not_mutate_snapshots():
     state = uninstall_snapshot()
     active = [{
