@@ -268,6 +268,36 @@ The following findings are based on the current branch implementation. This is a
 
 Keep the current package filesystem transaction primitives, component readiness resolver, Integration instance/configuration model, credential separation, and Integration usage leases as reusable foundations. Do not mistake them for the Installation Manager: the missing layer is global provider identity/resolution, persisted consumer ownership, shared-resource lifecycle, and a coordinated plan/transaction across those resources.
 
+
+### Cross-document compatibility review — checkpoint 8
+
+The draft was compared against the permanent Toolbox Architecture and the Integration Connections parent design. The core domain model is compatible with the permanent architecture's component-level dependency graph, independent component lifecycle, Integration implementation/instance distinction, shared Integration use, Service readiness, and separated persistence ownership. Several older packaging/runtime decisions must be explicitly reconciled before implementation.
+
+#### Confirmed compatible foundations
+
+- Permanent Architecture §5 already allows cross-package component dependencies and explicitly says disabling/removing one consumer must not disable a shared Integration still used by another enabled Tool. The proposed persisted consumer graph makes that rule enforceable rather than changing its intent.
+- Permanent Architecture §§5–6 already distinguish component enablement, readiness, runtime state, Integration implementation, configured Integration instances, and active-use leases. The proposed model preserves and extends these distinctions.
+- Permanent Architecture §13 already separates package registry, package configuration, Integration instances/selections, credentials, and runtime state. The proposed manager state is an ownership/relationship layer, not a replacement for those stores.
+- The existing package-level plugin process Start/Stop and per-Tool Auto-start behavior remain valid for plugin processes. The proposed aggregate desired-state logic applies to shared provider/Service resources and must not silently turn package Start/Stop into per-component process control.
+
+#### Decisions that supersede older temporary packaging assumptions
+
+- Integration Connections parent design §2 currently says the Web Search package carries third-party engine/wrapper source and pinned runtime wheel dependencies, with offline materialization from package contents. This predates the user-approved Installation Manager direction in which packages carry authored code, manifests, configuration templates, and pinned dependency references/declarations, while supported third-party dependencies may be obtained/provisioned by the application during explicit install/update.
+- Integration Connections parent design §2 also describes package-local dependency directories and a self-contained .bvrplugin. Under the new model, shareable third-party provider/runtime installations are provisioned into Toolbox-managed provider locations, not duplicated into each consumer package. Provider isolation remains required; Toolbox-managed does not mean globally importable or shared Python site-packages.
+- The permanent Architecture's local-file package workflow and deferred online distribution/signing remain valid for package acquisition itself. They do not yet define the source/provenance/integrity contract for third-party dependency acquisition. The new design must specify trusted source identifiers, immutable pins, hashes/signatures where available, cache behavior, and failure handling before any network provisioning strategy is implemented.
+- Slice 02 contains active implementation work and must remain untouched during this design. Its current Web Search packaging assumptions are therefore recorded as a reconciliation item, not edited here. Once this design is accepted, Slice 02 and the Integration parent design must be updated or retired deliberately so they do not instruct future work to bundle third-party wheels by default.
+- Permanent Architecture §4's package-as-data-container and no-arbitrary-hooks rules remain unchanged. Supported dependency provisioning is application-owned and strategy-driven; package code is never executed as an install hook.
+
+#### Required reconciliation before implementation
+
+1. Decide and document the third-party source/provenance/integrity contract for explicit dependency provisioning. A version pin without an immutable artifact/source identity and integrity verification is insufficient for reproducible installation.
+2. Replace the old "all runtime wheels live inside the package archive" assumption with declarative dependency references and supported provisioning strategy inputs, while retaining package-contained authored entrypoints/configuration.
+3. Clarify that package-supplied Service component definitions remain package metadata/code, while provisioned Service runtime dependencies and persistent Service instance data may be Toolbox-managed resources with independent lifecycle.
+4. Preserve package-level plugin process controls and current Tool Auto-start preferences; add separate dependency-aware reconciliation for shared Services/provider installations.
+5. Define how provider source removal, source package removal, and provenance retention interact without deleting provider files still used by consumers.
+6. Reconcile documentation and active Slice 02 only after the user accepts this design. Do not edit Slice 02 as part of this design checkpoint.
+
+
 ### Remaining audit checkpoints
 
 - [x] Trace application-level orchestration that sequences package install, registry registration, update, and uninstall.
