@@ -459,3 +459,26 @@ Validation: **124 passed in 1.04s** (user-run focused pytest group after the jou
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_python_provider_environment.py tests/test_plugin_python_provider_wheel_installation.py tests/test_plugin_installation.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_plans.py
 ```
+
+
+### Checkpoint D.2i implementation status
+
+Added `commit_package_install_graph_operation()` as the package install's logical graph commit boundary.
+
+- It requires the exact immutable install plan and an applying, uncommitted journal operation.
+- It verifies the package publication handle, live directory identity, and completed package-publication journal result.
+- It verifies every proposed Python wheel-set provider has exactly one published handle, and checks its live directory identity and completed publication journal result.
+- It builds installed provider records, managed Python-environment resource records, and committed consumer edges. Reused providers must already exist in the current graph and match the edge's provider identity.
+- It rejects unsupported provider strategies, missing resources, duplicate graph identities, and stale graph snapshots before attempting the commit.
+- The state store's `commit_operation()` now accepts an optional completed commit-step record. The graph records, completed `manager_graph_commit` journal step, operation phase, and durable commit marker are written in one atomic state replacement.
+- PluginRegistry publication and component activation remain separate post-commit work. This increment does not close the published package handle.
+
+Focused tests cover a package install with no providers, stale graph rejection without a commit marker, and a package plus newly published Python provider/resource/consumer graph.
+
+**Validation pending user-run focused pytest group.**
+
+**Focused validation command:**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_plans.py tests/test_plugin_python_provider_environment.py tests/test_plugin_python_provider_wheel_installation.py tests/test_plugin_installation.py
+```
