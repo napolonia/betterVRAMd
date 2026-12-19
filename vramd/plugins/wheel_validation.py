@@ -208,7 +208,7 @@ def validate_wheel(data: bytes, filename: str) -> ValidatedWheel:
                 if part.endswith(".data")
             ]
             if data_segments:
-                expected_data_dir = dist_info.removesuffix(".dist-info") + ".data"
+                expected_data_dir = f"{filename.split('-', 1)[0]}-{version}.data"
                 index = data_segments[0]
                 if (
                     len(data_segments) != 1
