@@ -81,6 +81,10 @@ def _is_text(value: Any, *, minimum: int = 1, maximum: int = 200) -> bool:
     return isinstance(value, str) and minimum <= len(value.strip()) <= maximum
 
 
+def _is_choice(value: Any, choices: set[str] | frozenset[str]) -> bool:
+    return isinstance(value, str) and value in choices
+
+
 def _unknown_fields(value: dict[str, Any], allowed: set[str], path: str,
                     issues: list[ManifestIssue]) -> None:
     for key in sorted(set(value) - allowed):
@@ -139,28 +143,28 @@ def _validate_provider_metadata(
         if ver is not None and not _VERSION.fullmatch(ver):
             issues.append(ManifestIssue(f"{p}.version", "must be a semantic version such as 1.2.3"))
         kind = provider.get("kind")
-        if kind not in _PROVIDER_KINDS:
+        if not _is_choice(kind, _PROVIDER_KINDS):
             issues.append(ManifestIssue(f"{p}.kind", "must be 'integration', 'service', or 'python-runtime'"))
         coexist = provider.get("coexistence")
-        if coexist not in {"singleton", "side-by-side"}:
+        if not _is_choice(coexist, {"singleton", "side-by-side"}):
             issues.append(ManifestIssue(f"{p}.coexistence", "must be 'singleton' or 'side-by-side'"))
         scope = provider.get("scope")
-        if scope not in _PROVIDER_SCOPES:
+        if not _is_choice(scope, _PROVIDER_SCOPES):
             issues.append(ManifestIssue(f"{p}.scope", "must be 'package', 'service-instance', or 'provider-isolated'"))
 
         instances = provider.get("instances")
         norm_instances = None
-        if kind in {"integration", "service"}:
+        if _is_choice(kind, {"integration", "service"}):
             if not isinstance(instances, dict):
                 issues.append(ManifestIssue(f"{p}.instances", "must declare instance cardinality and sharing"))
             else:
                 _unknown_fields(instances, {"cardinality", "sharing"}, f"{p}.instances", issues)
                 cardinality, sharing = instances.get("cardinality"), instances.get("sharing")
-                if cardinality not in {"single", "multiple"}:
+                if not _is_choice(cardinality, {"single", "multiple"}):
                     issues.append(ManifestIssue(f"{p}.instances.cardinality", "must be 'single' or 'multiple'"))
-                if sharing not in {"shared", "dedicated"}:
+                if not _is_choice(sharing, {"shared", "dedicated"}):
                     issues.append(ManifestIssue(f"{p}.instances.sharing", "must be 'shared' or 'dedicated'"))
-                if cardinality in {"single", "multiple"} and sharing in {"shared", "dedicated"}:
+                if _is_choice(cardinality, {"single", "multiple"}) and _is_choice(sharing, {"shared", "dedicated"}):
                     norm_instances = {"cardinality": cardinality, "sharing": sharing}
         elif "instances" in provider:
             issues.append(ManifestIssue(f"{p}.instances", "is only valid for integration and service providers"))
@@ -195,15 +199,15 @@ def _validate_provider_metadata(
         expected_scope = {"integration": "package", "service": "service-instance", "python-runtime": "provider-isolated"}.get(kind)
         if expected_scope is not None and scope != expected_scope:
             issues.append(ManifestIssue(f"{p}.scope", f"must be '{expected_scope}' for a {kind} provider"))
-        if kind in {"integration", "service"} and component_type != kind:
+        if _is_choice(kind, {"integration", "service"}) and component_type != kind:
             issues.append(ManifestIssue(f"{p}.kind", f"a {kind} provider must be declared by a {kind} component"))
         if kind == "python-runtime" and component_type not in {"integration", "service"}:
             issues.append(ManifestIssue(f"{p}.kind", "a python-runtime provider must be declared by an integration or service component"))
         if (
             pid is not None and _PROVIDER_ID.fullmatch(pid)
             and ver is not None and _VERSION.fullmatch(ver)
-            and kind in _PROVIDER_KINDS and coexist in {"singleton", "side-by-side"}
-            and scope in _PROVIDER_SCOPES and norm_provisioning is not None
+            and _is_choice(kind, _PROVIDER_KINDS) and _is_choice(coexist, {"singleton", "side-by-side"})
+            and _is_choice(scope, _PROVIDER_SCOPES) and norm_provisioning is not None
             and (kind == "python-runtime" or norm_instances is not None)
         ):
             item: dict[str, Any] = {"id": pid, "version": ver, "kind": kind, "coexistence": coexist, "scope": scope, "provisioning": norm_provisioning}
@@ -241,7 +245,7 @@ def _validate_provider_metadata(
         if not _valid_version_range(version_range):
             issues.append(ManifestIssue(f"{p}.version", "must be one to four space-separated SemVer comparator clauses using =, >, >=, <, or <="))
         kind = req.get("kind")
-        if kind not in _PROVIDER_KINDS:
+        if not _is_choice(kind, _PROVIDER_KINDS):
             issues.append(ManifestIssue(f"{p}.kind", "must be 'integration', 'service', or 'python-runtime'"))
         scopes = req.get("scopes")
         norm_scopes: list[str] = []
@@ -249,7 +253,7 @@ def _validate_provider_metadata(
             issues.append(ManifestIssue(f"{p}.scopes", "must be a non-empty array of supported provider scopes"))
             scopes = []
         for scope_index, item_scope in enumerate(scopes):
-            if item_scope not in _PROVIDER_SCOPES:
+            if item_not _is_choice(scope, _PROVIDER_SCOPES):
                 issues.append(ManifestIssue(f"{p}.scopes[{scope_index}]", "unsupported provider scope"))
             elif item_scope in norm_scopes:
                 issues.append(ManifestIssue(f"{p}.scopes[{scope_index}]", "duplicate provider scope"))
@@ -259,7 +263,7 @@ def _validate_provider_metadata(
         if expected_scope is not None and expected_scope not in norm_scopes:
             issues.append(ManifestIssue(f"{p}.scopes", f"must include '{expected_scope}' for a {kind} requirement"))
         selection = req.get("selection")
-        if selection not in _SELECTION_POLICIES:
+        if not _is_choice(selection, _SELECTION_POLICIES):
             issues.append(ManifestIssue(f"{p}.selection", "must be 'reuse-compatible', 'dedicated', or 'user-selected'"))
         optional = req.get("optional", False)
         if type(optional) is not bool:
@@ -267,8 +271,8 @@ def _validate_provider_metadata(
         if (
             rid is not None and _IDENTIFIER.fullmatch(rid)
             and pid is not None and _PROVIDER_ID.fullmatch(pid)
-            and _valid_version_range(version_range) and kind in _PROVIDER_KINDS
-            and norm_scopes and selection in _SELECTION_POLICIES and type(optional) is bool
+            and _valid_version_range(version_range) and _is_choice(kind, _PROVIDER_KINDS)
+            and norm_scopes and _is_choice(selection, _SELECTION_POLICIES) and type(optional) is bool
         ):
             requires.append({"id": rid, "provider": pid, "version": version_range, "kind": kind, "scopes": norm_scopes, "selection": selection, "optional": optional})
     return provides, requires
