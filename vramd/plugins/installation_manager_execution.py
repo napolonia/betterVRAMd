@@ -506,6 +506,7 @@ def publish_package_install_operation(
                 "plugin_id": staged_package.plugin_id,
                 "plugin_version": staged_package.plugin_version,
                 "location": target.name,
+                "managed_root": str(target.parent),
                 "directory_identity": list(published_identity),
             },
         )
@@ -1374,6 +1375,106 @@ def publish_package_install_registry_operation(
     return current_entry
 
 
+def recover_package_install_registry_operation(
+    store: InstallationManagerStateStore,
+    operation_id: str,
+    registry: PluginRegistry,
+    *,
+    managed_root: str | os.PathLike[str] | None = None,
+) -> PluginRegistryEntry:
+    """Resume post-commit registry publication using only durable journal data.
+
+    The published package handle is intentionally not required. Recovery
+    reconstructs the package location from the journaled managed root (or the
+    configured default for older journal entries), then verifies the recorded
+    directory identity before delegating to the idempotent registry publisher.
+    """
+    if not isinstance(store, InstallationManagerStateStore):
+        raise InstallationExecutionError("invalid_state_store", "An InstallationManagerStateStore is required.")
+    if not isinstance(operation_id, str) or not operation_id:
+        raise InstallationExecutionError("invalid_operation_id", "A non-empty operation id is required.")
+    if not isinstance(registry, PluginRegistry):
+        raise InstallationExecutionError("invalid_registry", "A PluginRegistry is required.")
+
+    state = store.read_state()
+    operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
+    if (
+        operation is None
+        or operation["phase"] not in {"committed", "activation_pending", "cleanup_pending"}
+        or operation["commit_marker"] is not True
+    ):
+        raise InstallationExecutionError("operation_not_committed", "Recovery requires a committed install operation.")
+    body = operation["plan_snapshot"]
+    digest = operation["plan_digest"]
+    if (
+        not isinstance(body, dict)
+        or body.get("operation_type") != "install"
+        or body.get("executable") is not True
+        or canonical_plan_digest(body) != digest
+    ):
+        raise InstallationExecutionError("invalid_plan_snapshot", "The committed operation plan snapshot is invalid.")
+    package = body.get("package")
+    if not isinstance(package, dict) or set(package) != {"plugin_id", "version"}:
+        raise InstallationExecutionError("invalid_package_target", "The committed operation package identity is invalid.")
+    plugin_id, plugin_version = package["plugin_id"], package["version"]
+
+    steps = {item["step_id"]: item for item in operation["steps"]}
+    package_step = steps.get("package_directory_publication")
+    graph_step = steps.get("manager_graph_commit")
+    if (
+        package_step is None or package_step["status"] != "completed"
+        or graph_step is None or graph_step["status"] != "completed"
+    ):
+        raise InstallationExecutionError("commit_not_journaled", "Package publication and graph commit must be completed before recovery.")
+    result = package_step["result"]
+    identity_value = result.get("directory_identity")
+    if (
+        result.get("plugin_id") != plugin_id
+        or result.get("plugin_version") != plugin_version
+        or result.get("location") != plugin_id
+        or not isinstance(identity_value, list)
+        or len(identity_value) != 3
+        or any(type(value) is not int for value in identity_value)
+    ):
+        raise InstallationExecutionError("package_publication_not_journaled", "The package publication journal identity is invalid.")
+
+    recorded_root = result.get("managed_root")
+    if managed_root is not None:
+        root = Path(managed_root).expanduser().absolute()
+        if recorded_root is not None and root != Path(recorded_root):
+            raise InstallationExecutionError("managed_root_mismatch", "The supplied managed root differs from the journaled package root.")
+    elif isinstance(recorded_root, str) and recorded_root:
+        root = Path(recorded_root)
+    else:
+        root = default_plugin_root()
+    target = root / plugin_id
+    try:
+        root_info = root.lstat()
+        target_info = target.lstat()
+    except OSError as exc:
+        raise InstallationExecutionError("published_package_unavailable", "The committed package directory or its managed root is unavailable.") from exc
+    identity = (target_info.st_dev, target_info.st_ino, stat.S_IFMT(target_info.st_mode))
+    if (
+        stat.S_ISLNK(root_info.st_mode)
+        or not stat.S_ISDIR(root_info.st_mode)
+        or stat.S_ISLNK(target_info.st_mode)
+        or not stat.S_ISDIR(target_info.st_mode)
+        or identity != tuple(identity_value)
+    ):
+        raise InstallationExecutionError("published_package_identity_mismatch", "The package directory does not match the committed journal identity.")
+
+    plan = dict(body)
+    plan["plan_digest"] = digest
+    reconstructed = PublishedPackageInstallation(
+        plugin_id=plugin_id,
+        plugin_version=plugin_version,
+        directory_identity=identity,
+        result=PackageInstallationResult(plugin_id, plugin_version, target, ()),
+        handle=None,  # The registry follow-up uses only durable package facts.
+    )
+    return publish_package_install_registry_operation(store, plan, reconstructed, registry)
+
+
 
 
 __all__ = [
@@ -1384,6 +1485,7 @@ __all__ = [
     "publish_package_install_operation",
     "commit_package_install_graph_operation",
     "publish_package_install_registry_operation",
+    "recover_package_install_registry_operation",
     "publish_python_provider_installation_operation",
     "load_package_python_provider_lockfile",
     "stage_package_install_operation",
