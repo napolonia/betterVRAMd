@@ -1129,7 +1129,7 @@ class BetterVRAMdAPI:
         self._token = self._read_api_token()
 
     def _provider_ownership_snapshot(
-        self, state: dict[str, Any]
+        self, state: dict[str, Any], *, target_plugin_id: str | None = None
     ) -> list[dict[str, str]]:
         """Resolve provider payload ownership from installed package declarations."""
         discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
@@ -1169,10 +1169,16 @@ class BetterVRAMdAPI:
                             if isinstance(declaration, dict)
                         )
                     ]
-                    if len(matches) == 1:
-                        supplier_plugin_id = matches[0][0]
-                        supplier_component_id = matches[0][1]["id"]
-                        status = "package-owned"
+                    if candidate_id:
+                        supplier_plugin_id = candidate_id
+                        if len(matches) == 1:
+                            supplier_component_id = matches[0][1]["id"]
+                            status = "package-owned"
+                        else:
+                            # The package-relative provider location still proves
+                            # which package owns the payload even if its declaration
+                            # cannot be uniquely reconciled.
+                            status = "unknown"
             elif provider["kind"] == "service":
                 matches = [
                     (plugin_id, component)
@@ -1186,12 +1192,22 @@ class BetterVRAMdAPI:
                         if isinstance(declaration, dict)
                     )
                 ]
+                target_matches = [
+                    item for item in matches
+                    if target_plugin_id is not None and item[0] == target_plugin_id
+                ]
                 if len(matches) == 1:
                     supplier_plugin_id = matches[0][0]
                     supplier_component_id = matches[0][1]["id"]
                     # The managed Service process executes the supplying package's
                     # component entrypoint, so its implementation remains package-owned.
                     status = "package-owned"
+                elif target_matches:
+                    supplier_plugin_id = target_plugin_id
+                    supplier_component_id = (
+                        target_matches[0][1]["id"] if len(target_matches) == 1 else "unknown"
+                    )
+                    status = "unknown"
             ownership.append({
                 "provider_installation_id": installation_id,
                 "supplier_plugin_id": supplier_plugin_id,
@@ -1215,7 +1231,9 @@ class BetterVRAMdAPI:
             package_id=plugin_id,
             state_snapshot=graph_snapshot,
             active_references=active_references,
-            provider_ownership=self._provider_ownership_snapshot(state),
+            provider_ownership=self._provider_ownership_snapshot(
+                state, target_plugin_id=plugin_id
+            ),
             data_policy=data_policy,
         )
         if not plan["executable"]:
