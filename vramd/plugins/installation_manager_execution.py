@@ -42,7 +42,7 @@ from .installation import (
     prepare_package_install,
 )
 from .installation_manager_plans import canonical_json_digest as canonical_plan_digest, operation_id_for_plan
-from .registry import PluginRegistry, PluginRegistryError
+from .registry import PluginRegistry, PluginRegistryEntry, PluginRegistryError
 from .installation_manager_state import (
     InstallationManagerStateError,
     InstallationManagerStateStore,
@@ -1223,7 +1223,7 @@ def publish_package_install_registry_operation(
     plan: Mapping[str, Any],
     published_package: PublishedPackageInstallation,
     registry: PluginRegistry,
-) -> Any:
+) -> PluginRegistryEntry:
     """Publish the PluginRegistry entry after the manager graph is committed.
 
     Registry publication is a post-commit follow-up. A failure records
