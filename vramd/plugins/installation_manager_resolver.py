@@ -460,6 +460,7 @@ def resolve_provider_requirements(
                 "provider_definition": {
                     "plugin_id": definition["plugin_id"],
                     "component_id": definition["component_id"],
+                    "source_status": definition["source_status"],
                     "provider": deepcopy(definition["provider"]),
                 },
                 "optional": optional, "blocking": False,
@@ -500,6 +501,7 @@ def resolve_provider_requirements(
                     {
                         "plugin_id": item["plugin_id"],
                         "component_id": item["component_id"],
+                        "source_status": item["source_status"],
                         "provider": deepcopy(item["provider"]),
                     }
                     for item in definitions
