@@ -182,7 +182,7 @@ def _validate_provider_metadata(
                 "python-runtime": ("python-wheel-set", "provider-isolated"),
             }.get(kind if isinstance(kind, str) else None)
             if expected is None or strategy != expected[0]:
-                allowed = {"integration": "'package-payload'", "service": "'managed-service'", "python-runtime": "'python-wheel-set'"}.get(kind, "a strategy compatible with the provider kind")
+                allowed = {"integration": "'package-payload'", "service": "'managed-service'", "python-runtime": "'python-wheel-set'"}.get(kind if isinstance(kind, str) else None, "a strategy compatible with the provider kind")
                 issues.append(ManifestIssue(f"{p}.provisioning.strategy", f"must be {allowed}"))
             lockfile = provisioning.get("lockfile")
             if strategy == "python-wheel-set":
@@ -196,7 +196,7 @@ def _validate_provider_metadata(
                 if isinstance(strategy, str):
                     norm_provisioning = {"strategy": strategy}
 
-        expected_scope = {"integration": "package", "service": "service-instance", "python-runtime": "provider-isolated"}.get(kind)
+        expected_scope = {"integration": "package", "service": "service-instance", "python-runtime": "provider-isolated"}.get(kind if isinstance(kind, str) else None)
         if expected_scope is not None and scope != expected_scope:
             issues.append(ManifestIssue(f"{p}.scope", f"must be '{expected_scope}' for a {kind} provider"))
         if _is_choice(kind, {"integration", "service"}) and component_type != kind:
