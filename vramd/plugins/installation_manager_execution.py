@@ -6,6 +6,7 @@ publication, and manager graph commit.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 import hashlib
 import os
 from pathlib import Path
@@ -18,6 +19,17 @@ from .python_lockfile import (
     PythonLockfileError,
     ValidatedPythonLockfile,
     validate_python_lockfile,
+)
+
+from .python_provider_environment import (
+    PythonProviderEnvironmentError,
+    PythonProviderEnvironmentManager,
+    StagedPythonEnvironment,
+)
+from .python_provider_wheel_installation import (
+    PythonProviderWheelInstallationError,
+    PythonProviderWheelInstallationResult,
+    install_provider_wheel_set,
 )
 
 from .installation import (
@@ -340,4 +352,267 @@ def load_package_python_provider_lockfile(
         raise InstallationExecutionError("invalid_provider_lockfile", "Provider lockfile failed strict validation.") from exc
 
 
-__all__ = ["InstallationExecutionError", "load_package_python_provider_lockfile", "stage_package_install_operation"]
+@dataclass(frozen=True, slots=True)
+class StagedPythonProviderInstallation:
+    """One operation-owned Python provider environment with its verified wheel closure."""
+
+    provider_installation_id: str
+    provider_id: str
+    provider_version: str
+    directory_identity: tuple[int, int, int]
+    environment: StagedPythonEnvironment
+    wheel_installation: PythonProviderWheelInstallationResult
+
+
+def stage_python_provider_installation_operation(
+    store: InstallationManagerStateStore,
+    plan: Mapping[str, Any],
+    staged_package: StagedPackageInstallation,
+    provider_installation_id: str,
+    environment_manager: PythonProviderEnvironmentManager,
+    *,
+    artifact_cache: Any = None,
+) -> StagedPythonProviderInstallation:
+    """Stage one planned Python wheel-set provider and journal its exact ownership.
+
+    The provider lockfile is read from the already-staged package. The staging
+    directory identity is persisted by the environment manager callback before
+    CPython environment creation; wheel installation is separately journaled.
+    The returned environment remains unpublished and unreferenced.
+    """
+    if not isinstance(store, InstallationManagerStateStore):
+        raise InstallationExecutionError("invalid_state_store", "An InstallationManagerStateStore is required.")
+    if not isinstance(staged_package, StagedPackageInstallation):
+        raise InstallationExecutionError("invalid_staged_package", "An open staged package handle is required.")
+    if not isinstance(environment_manager, PythonProviderEnvironmentManager):
+        raise InstallationExecutionError("invalid_environment_manager", "A PythonProviderEnvironmentManager is required.")
+
+    body, digest = _plan_body(plan)
+    if body.get("operation_type") != "install" or body.get("executable") is not True:
+        raise InstallationExecutionError("unsupported_operation", "Only executable package install plans can stage providers.")
+    operation_id = operation_id_for_plan(plan)
+    state = store.read_state()
+    operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
+    if (
+        operation is None
+        or operation["phase"] != "applying"
+        or operation["commit_marker"]
+        or operation["plan_digest"] != digest
+        or operation["plan_snapshot"] != body
+    ):
+        raise InstallationExecutionError("operation_not_applying", "The exact journaled install operation must be applying before provider staging.")
+
+    package = body.get("package")
+    if (
+        not isinstance(package, dict)
+        or staged_package.plugin_id != package.get("plugin_id")
+        or staged_package.plugin_version != package.get("version")
+    ):
+        raise InstallationExecutionError("package_plan_mismatch", "The staged package does not match the immutable install plan.")
+
+    providers = body.get("proposed_provider_installations")
+    if not isinstance(providers, list):
+        raise InstallationExecutionError("invalid_provider_plan", "The install plan provider proposals are invalid.")
+    matches = [
+        item for item in providers
+        if isinstance(item, dict) and item.get("installation_id") == provider_installation_id
+    ]
+    if len(matches) != 1:
+        raise InstallationExecutionError("provider_plan_not_found", "The requested provider installation is not uniquely present in the install plan.")
+    provider = matches[0]
+    provisioning = provider.get("provisioning")
+    if (
+        not isinstance(provisioning, dict)
+        or provisioning.get("strategy") != "python-wheel-set"
+        or provider.get("kind") != "python-runtime"
+    ):
+        raise InstallationExecutionError(
+            "unsupported_provider_strategy",
+            "This staging step handles only python-runtime providers using python-wheel-set; other planned strategies remain for their own executors.",
+        )
+    lockfile_reference = provisioning.get("lockfile")
+    if not isinstance(lockfile_reference, str) or not lockfile_reference:
+        raise InstallationExecutionError("missing_provider_lockfile", "The planned Python provider has no package lockfile reference.")
+    location_id = provider.get("location_id")
+    provider_id = provider.get("provider_id")
+    provider_version = provider.get("provider_version")
+    if not all(isinstance(value, str) and value for value in (location_id, provider_id, provider_version)):
+        raise InstallationExecutionError("invalid_provider_plan", "The planned Python provider identity is incomplete.")
+
+    lockfile = load_package_python_provider_lockfile(staged_package, lockfile_reference)
+    step_prefix = f"python_provider_{provider_installation_id}"
+    stage_step = f"{step_prefix}_staging"
+    environment_step = f"{step_prefix}_environment"
+    wheel_step = f"{step_prefix}_wheels"
+    rollback_step = f"{step_prefix}_rollback"
+    resource_ids = [provider_installation_id]
+    store.record_operation_step_intent(
+        operation_id,
+        step_id=stage_step,
+        action="create_python_provider_staging_directory",
+        resource_ids=resource_ids,
+        compensation={
+            "action": "remove_operation_owned_python_provider_staging_directory",
+            "location_id": location_id,
+            "identity_required": True,
+        },
+    )
+    store.record_operation_step_intent(
+        operation_id,
+        step_id=environment_step,
+        action="create_python_provider_environment",
+        resource_ids=resource_ids,
+        compensation={
+            "action": "remove_operation_owned_python_provider_staging_directory",
+            "identity_step": stage_step,
+        },
+    )
+
+    captured: dict[str, Any] = {}
+
+    def persist_staging_identity(path: Path, identity: tuple[int, int, int]) -> None:
+        relative = path.relative_to(environment_manager.root).as_posix()
+        captured["identity"] = identity
+        captured["location"] = relative
+        store.record_operation_step_result(
+            operation_id,
+            stage_step,
+            result={
+                "provider_installation_id": provider_installation_id,
+                "location": relative,
+                "directory_identity": list(identity),
+            },
+        )
+
+    staged_environment: StagedPythonEnvironment | None = None
+    wheel_intent_recorded = False
+    try:
+        staged_environment = environment_manager.stage(
+            provider_installation_id=provider_installation_id,
+            operation_id=operation_id,
+            location_id=location_id,
+            lockfile=lockfile,
+            on_staging_created=persist_staging_identity,
+        )
+        identity = captured.get("identity")
+        if (
+            not isinstance(identity, tuple)
+            or staged_environment.provider_installation_id != provider_installation_id
+            or staged_environment.operation_id != operation_id
+            or staged_environment.location_id != location_id
+            or staged_environment.lockfile != lockfile
+            or staged_environment.path != environment_manager.root / ".staging" / f"{operation_id}--{provider_installation_id}"
+        ):
+            raise InstallationExecutionError("provider_staging_identity_mismatch", "The provider environment manager returned a stage that does not match its journaled identity.")
+        store.record_operation_step_result(
+            operation_id,
+            environment_step,
+            result={
+                "provider_installation_id": provider_installation_id,
+                "location": captured["location"],
+                "directory_identity": list(identity),
+                "python_executable": staged_environment.python_executable.relative_to(staged_environment.path).as_posix(),
+            },
+        )
+        store.record_operation_step_intent(
+            operation_id,
+            step_id=wheel_step,
+            action="install_verified_python_provider_wheel_set",
+            resource_ids=resource_ids,
+            compensation={
+                "action": "remove_operation_owned_python_provider_staging_directory",
+                "identity_step": stage_step,
+            },
+        )
+        wheel_intent_recorded = True
+        wheel_result = install_provider_wheel_set(staged_environment, artifact_cache)
+        store.record_operation_step_result(
+            operation_id,
+            wheel_step,
+            result={
+                "wheel_count": wheel_result.wheel_count,
+                "file_count": wheel_result.file_count,
+                "installed_bytes": wheel_result.installed_bytes,
+            },
+        )
+        return StagedPythonProviderInstallation(
+            provider_installation_id=provider_installation_id,
+            provider_id=provider_id,
+            provider_version=provider_version,
+            directory_identity=identity,
+            environment=staged_environment,
+            wheel_installation=wheel_result,
+        )
+    except Exception as exc:
+        # The environment manager removes its own directory if environment
+        # creation fails. Once a handle exists, compensate only after confirming
+        # the exact directory identity persisted by the callback.
+        if staged_environment is not None and captured.get("identity") is not None:
+            try:
+                store.record_operation_step_intent(
+                    operation_id,
+                    step_id=rollback_step,
+                    action="rollback_python_provider_staging_directory",
+                    resource_ids=resource_ids,
+                )
+                info = staged_environment.path.lstat()
+                actual_identity = (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode))
+                if actual_identity != captured["identity"] or stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+                    raise InstallationExecutionError("provider_staging_identity_mismatch", "Refusing to remove a provider staging directory whose identity changed.")
+                removed = environment_manager.rollback_staged(staged_environment)
+                store.record_operation_step_result(
+                    operation_id,
+                    rollback_step,
+                    result={"removed": removed, "directory_identity": list(actual_identity)},
+                )
+            except Exception as rollback_error:
+                try:
+                    current = store.read_state()
+                    journal = next(item for item in current["operations"] if item["operation_id"] == operation_id)
+                    rollback = next(item for item in journal["steps"] if item["step_id"] == rollback_step)
+                    if rollback["status"] == "intent":
+                        store.record_operation_step_result(
+                            operation_id,
+                            rollback_step,
+                            status="failed",
+                            result={"error_type": type(rollback_error).__name__},
+                        )
+                except Exception:
+                    pass
+                raise InstallationExecutionError(
+                    "provider_staging_compensation_failed",
+                    "Python provider staging failed and its exact operation-owned directory could not be removed.",
+                ) from rollback_error
+        try:
+            current = store.read_state()
+            journal = next(item for item in current["operations"] if item["operation_id"] == operation_id)
+            for step_id in (stage_step, environment_step, wheel_step):
+                if step_id == wheel_step and not wheel_intent_recorded:
+                    continue
+                step = next((item for item in journal["steps"] if item["step_id"] == step_id), None)
+                if step is not None and step["status"] == "intent":
+                    store.record_operation_step_result(
+                        operation_id,
+                        step_id,
+                        status="failed",
+                        result={"error_type": type(exc).__name__},
+                    )
+                    current = store.read_state()
+                    journal = next(item for item in current["operations"] if item["operation_id"] == operation_id)
+        except Exception:
+            pass
+        if isinstance(exc, (InstallationExecutionError, PythonProviderEnvironmentError, PythonProviderWheelInstallationError, InstallationManagerStateError)):
+            raise
+        raise InstallationExecutionError(
+            "python_provider_staging_failed",
+            "The planned Python provider environment and wheel closure could not be staged.",
+        ) from exc
+
+
+__all__ = [
+    "InstallationExecutionError",
+    "StagedPythonProviderInstallation",
+    "load_package_python_provider_lockfile",
+    "stage_package_install_operation",
+    "stage_python_provider_installation_operation",
+]
