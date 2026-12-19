@@ -515,5 +515,12 @@ Focused tests cover publication after commit, retry after the registry write but
 before the journal result, failure preserving the committed graph and recording
 pending work, and rejection before graph commit.
 
-**Focused validation pending user-run.** D.2j is implemented but not yet
-validated. Do not proceed to D.2k until the focused group passes.
+**Focused validation result (user-run, passed):** 131 passed in 2.93s. D.2j is validated.
+
+**Focused validation command:**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_plans.py tests/test_plugin_python_provider_environment.py tests/test_plugin_python_provider_wheel_installation.py tests/test_plugin_installation.py
+```
+
+D.2j is complete. D.2k is the next planned increment.
