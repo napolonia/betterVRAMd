@@ -255,4 +255,23 @@ This slice implements the data model, persistence operations, transition validat
 
 ## 8. Checkpoint record
 
-Implementation and user validation results will be recorded here.
+### Implementation checkpoint — 2026-12-19
+
+Implemented and committed the persistence layer and focused tests:
+
+- `vramd/plugins/installation_manager_state.py`: versioned strict JSON store, provider/consumer/resource/user-intent records, reference-integrity validation, atomic writes, journal creation/transitions, atomic graph+commit publication, recovery classification, completed-operation pruning, and reference-safe provider/resource removal.
+- `vramd/plugins/__init__.py`: exports the new store, error, and default path.
+- `tests/test_plugin_installation_manager_state.py`: focused round-trip, validation, corruption, permissions, symlink, atomic-write, shared-reference, journal, commit, and recovery coverage.
+
+Implementation commits include `17294aa` (initial store), `ddde43f` (focused tests), `f616b88` (public exports), and subsequent validation/guard fixes through `77daaa6`.
+
+**User test execution is pending.** Run:
+
+```bash
+.venv/bin/python -m pytest -q \
+  tests/test_plugin_installation_manager_state.py \
+  tests/test_plugin_registry.py \
+  tests/test_plugin_integration_config.py
+```
+
+No provider resolution, network access, artifact verification/download, runtime provisioning, package transaction, Service lifecycle, or Integration Connections Slice 02 behavior has been added or changed.
