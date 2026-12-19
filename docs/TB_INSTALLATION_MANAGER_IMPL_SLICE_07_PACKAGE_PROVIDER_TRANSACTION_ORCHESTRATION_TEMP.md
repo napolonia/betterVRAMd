@@ -1,6 +1,6 @@
 # Installation Manager Implementation Slice 07: Package and Provider Transaction Orchestration (Temporary)
 
-**Status:** Checkpoints A, B, B.1, C, and D implemented and user-validated. D.4 install-route integration passed its focused validation (345 passed, 2026-12-19). The documented limitation for newly proposed non-Python provider strategies remains.
+**Status:** Checkpoints A, B, B.1, C, D.2, D.3, and D.4 implemented and user-validated. D.5 package-payload Integration provider orchestration implemented; focused validation pending. Managed-Service provisioning remains a documented follow-up.
 **Branch:** vmm-sleep-wake
 **Previous slice:** Slice 06, Provider-Specific Integration Launch Wiring (accepted 2026-12-19).
 **Primary objective:** Make a validated `.bvrplugin` install an application-owned transaction that stages package content and all required shared providers, then commits the package/provider graph with recoverable compensation.
@@ -1061,10 +1061,10 @@ The existing `POST /v1/plugins/install` request still accepts the same
 The legacy `install_and_register()` path is no longer used by the install
 endpoint. Package update and uninstall routes are unchanged.
 
-The coordinator currently supports package installs with reused providers and
-new Python wheel-set providers. Other newly proposed provider strategies are
-rejected by the coordinator and remain a follow-up; this route change does not
-pretend those providers are provisioned.
+At the D.4 checkpoint, the coordinator supported package installs with reused
+providers and new Python wheel-set providers. D.5 extends this with package-
+payload Integration providers. Newly proposed managed-Service providers
+remain unsupported and are rejected before package staging.
 
 The manager state file is placed beside the active plugin registry, keeping
 custom registry locations and their manager graph together.

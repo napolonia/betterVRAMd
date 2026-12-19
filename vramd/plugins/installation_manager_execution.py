@@ -1457,7 +1457,7 @@ def commit_package_install_graph_operation(
     store: InstallationManagerStateStore,
     plan: Mapping[str, Any],
     published_package: PublishedPackageInstallation,
-    published_providers: tuple[PublishedPythonProviderInstallation, ...] | list[PublishedPythonProviderInstallation] = (),
+    published_providers: tuple[PublishedPythonProviderInstallation | PublishedPackagePayloadProviderInstallation, ...] | list[PublishedPythonProviderInstallation | PublishedPackagePayloadProviderInstallation] = (),
 ) -> dict[str, Any]:
     """Atomically commit a published package's provider graph and journal marker.
 
