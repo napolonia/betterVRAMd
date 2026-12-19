@@ -2,8 +2,8 @@
 
 This module connects immutable install plans and journal steps to the existing
 package installer, Python environment manager, artifact cache, and wheel installer.
-It stages and publishes Python providers, but stops before package publication,
-registry publication, and graph commit.
+It stages and publishes package content and Python providers, but stops before
+registry publication and graph commit.
 """
 from __future__ import annotations
 
@@ -36,6 +36,7 @@ from .python_provider_wheel_installation import (
 
 from .installation import (
     PackageInstallationError,
+    PackageInstallationResult,
     StagedPackageInstallation,
     default_plugin_root,
     prepare_package_install,
@@ -375,6 +376,189 @@ class PublishedPythonProviderInstallation:
     provider_version: str
     directory_identity: tuple[int, int, int]
     environment: PublishedPythonEnvironment
+
+
+@dataclass(frozen=True, slots=True)
+class PublishedPackageInstallation:
+    """One package directory atomically published but not yet registry/graph committed."""
+
+    plugin_id: str
+    plugin_version: str
+    directory_identity: tuple[int, int, int]
+    result: PackageInstallationResult
+    handle: StagedPackageInstallation
+
+
+def publish_package_install_operation(
+    store: InstallationManagerStateStore,
+    plan: Mapping[str, Any],
+    staged_package: StagedPackageInstallation,
+) -> PublishedPackageInstallation:
+    """Journal publication of the exact staged package directory.
+
+    The canonical package directory remains unregistered and the manager graph
+    remains uncommitted. The returned handle retains the package install lock so
+    the caller can continue the transaction or compensate the publication.
+    """
+    if not isinstance(store, InstallationManagerStateStore):
+        raise InstallationExecutionError("invalid_state_store", "An InstallationManagerStateStore is required.")
+    if not isinstance(staged_package, StagedPackageInstallation):
+        raise InstallationExecutionError("invalid_staged_package", "An open staged package handle is required.")
+
+    body, digest = _plan_body(plan)
+    if body.get("operation_type") != "install" or body.get("executable") is not True:
+        raise InstallationExecutionError("unsupported_operation", "Only executable package install plans can publish package payloads.")
+    operation_id = operation_id_for_plan(plan)
+    state = store.read_state()
+    operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
+    if (
+        operation is None
+        or operation["phase"] != "applying"
+        or operation["commit_marker"]
+        or operation["plan_digest"] != digest
+        or operation["plan_snapshot"] != body
+    ):
+        raise InstallationExecutionError("operation_not_applying", "The exact journaled install operation must be applying before package publication.")
+
+    package = body.get("package")
+    if (
+        not isinstance(package, dict)
+        or staged_package.plugin_id != package.get("plugin_id")
+        or staged_package.plugin_version != package.get("version")
+    ):
+        raise InstallationExecutionError("package_plan_mismatch", "The staged package does not match the immutable install plan.")
+
+    staging_step = "package_staging_directory"
+    materialize_step = "package_payload_materialization"
+    publish_step = "package_directory_publication"
+    steps = {item["step_id"]: item for item in operation["steps"]}
+    stage_record = steps.get(staging_step)
+    materialize_record = steps.get(materialize_step)
+    if (
+        stage_record is None
+        or stage_record["status"] != "completed"
+        or materialize_record is None
+        or materialize_record["status"] != "completed"
+    ):
+        raise InstallationExecutionError("package_stage_not_journaled", "The completed package staging and materialization steps must be journaled before publication.")
+
+    staged_path = staged_package.staging_dir
+    target = staged_package.install_dir
+    try:
+        staged_info = staged_path.lstat()
+    except OSError as exc:
+        raise InstallationExecutionError("package_staging_unavailable", "The staged package directory is unavailable.") from exc
+    staged_identity = (staged_info.st_dev, staged_info.st_ino, stat.S_IFMT(staged_info.st_mode))
+    if (
+        stat.S_ISLNK(staged_info.st_mode)
+        or not stat.S_ISDIR(staged_info.st_mode)
+        or stage_record["result"].get("directory_identity") != list(staged_identity)
+        or materialize_record["result"].get("directory_identity") != list(staged_identity)
+        or stage_record["result"].get("location") != staged_path.relative_to(target.parent).as_posix()
+        or materialize_record["result"].get("location") != stage_record["result"].get("location")
+        or target.name != staged_package.plugin_id
+    ):
+        raise InstallationExecutionError("package_staging_identity_mismatch", "The staged package does not match its journaled directory identity.")
+
+    try:
+        target.lstat()
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        raise InstallationExecutionError("package_target_unavailable", "The canonical package target could not be inspected.") from exc
+    else:
+        raise InstallationExecutionError("package_target_exists", "The canonical package target already exists.")
+
+    store.record_operation_step_intent(
+        operation_id,
+        step_id=publish_step,
+        action="publish_package_directory",
+        resource_ids=[staged_package.plugin_id],
+        compensation={
+            "action": "remove_operation_owned_published_package_directory",
+            "location": target.name,
+            "identity_step": staging_step,
+            "identity_required": True,
+        },
+    )
+    try:
+        result = staged_package.publish()
+        try:
+            published_info = target.lstat()
+        except OSError as exc:
+            raise InstallationExecutionError("package_publication_unverified", "Published package directory could not be inspected.") from exc
+        published_identity = (
+            published_info.st_dev,
+            published_info.st_ino,
+            stat.S_IFMT(published_info.st_mode),
+        )
+        if (
+            result.install_dir != target
+            or published_identity != staged_identity
+            or stat.S_ISLNK(published_info.st_mode)
+            or not stat.S_ISDIR(published_info.st_mode)
+        ):
+            raise InstallationExecutionError("package_publication_identity_mismatch", "Published package directory does not retain the exact staged identity.")
+        store.record_operation_step_result(
+            operation_id,
+            publish_step,
+            result={
+                "plugin_id": staged_package.plugin_id,
+                "plugin_version": staged_package.plugin_version,
+                "location": target.name,
+                "directory_identity": list(published_identity),
+            },
+        )
+        return PublishedPackageInstallation(
+            plugin_id=staged_package.plugin_id,
+            plugin_version=staged_package.plugin_version,
+            directory_identity=published_identity,
+            result=result,
+            handle=staged_package,
+        )
+    except Exception as exc:
+        # Resolve failure only when the original stage remains unchanged and
+        # the canonical target is definitely absent. A possible rename is
+        # retained as an unresolved intent for restart recovery.
+        stage_still_owned = False
+        target_exists = False
+        try:
+            current_info = staged_path.lstat()
+            current_identity = (
+                current_info.st_dev,
+                current_info.st_ino,
+                stat.S_IFMT(current_info.st_mode),
+            )
+            stage_still_owned = (
+                current_identity == staged_identity
+                and stat.S_ISDIR(current_info.st_mode)
+                and not stat.S_ISLNK(current_info.st_mode)
+            )
+        except OSError:
+            pass
+        try:
+            target.lstat()
+            target_exists = True
+        except FileNotFoundError:
+            target_exists = False
+        except OSError:
+            target_exists = True
+        if stage_still_owned and not target_exists:
+            try:
+                store.record_operation_step_result(
+                    operation_id,
+                    publish_step,
+                    status="failed",
+                    result={"error_type": type(exc).__name__},
+                )
+            except Exception:
+                pass
+        if isinstance(exc, (InstallationExecutionError, PackageInstallationError, InstallationManagerStateError)):
+            raise
+        raise InstallationExecutionError(
+            "package_publication_failed",
+            "The staged package directory could not be published.",
+        ) from exc
 
 
 def publish_python_provider_installation_operation(
