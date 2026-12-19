@@ -181,6 +181,39 @@ def build_bubblewrap_command(
         raise TypeError("launch_spec must be a PluginLaunchSpec.")
     if not isinstance(policy, SandboxPolicy):
         raise TypeError("policy must be a SandboxPolicy.")
+    executable = Path(bubblewrap_executable)
+    if not executable.is_absolute():
+        raise BubblewrapError("Bubblewrap executable must be an absolute path.")
+    if not launch_spec.argv or launch_spec.argv[0] != launch_spec.executable:
+        raise BubblewrapError("Launch specification argv must begin with its executable.")
+    if not Path(launch_spec.executable).is_absolute() or not Path(launch_spec.cwd).is_absolute():
+        raise BubblewrapError("Launch executable and working directory must be absolute.")
+
+    package = _trusted_directory(plugin_package, label="Plugin package")
+    data = _trusted_directory(plugin_data, label="Plugin data directory")
+    workspace = _trusted_directory(plugin_workspace, label="Plugin workspace")
+    runtime = tuple(
+        _trusted_directory(item, label="Runtime root") for item in runtime_roots
+    )
+    if not runtime:
+        raise BubblewrapError("At least one trusted runtime root is required.")
+
+    grants: dict[Path, FilesystemAccess] = {}
+    for grant in policy.filesystem:
+        if grant.access == FilesystemAccess.DENIED:
+            continue
+        root = _trusted_directory(grant.path, label="Filesystem grant")
+        if root in grants:
+            raise BubblewrapError("Filesystem grant roots must be unique after resolution.")
+        grants[root] = grant.access
+
+    if grants.get(package) != FilesystemAccess.READ_ONLY:
+        raise BubblewrapError("Plugin package must have an exact read-only filesystem grant.")
+    if grants.get(data) != FilesystemAccess.READ_WRITE:
+        raise BubblewrapError("Plugin data directory must have an exact read/write filesystem grant.")
+    if grants.get(workspace) != FilesystemAccess.READ_WRITE:
+        raise BubblewrapError("Plugin workspace must have an exact read/write filesystem grant.")
+
     mounts: list[tuple[Path, FilesystemAccess]] = [
         (root, FilesystemAccess.READ_ONLY) for root in runtime
     ]
