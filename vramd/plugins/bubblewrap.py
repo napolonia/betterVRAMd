@@ -326,19 +326,19 @@ def build_integration_bubblewrap_command(
     mounts.append((app_package, FilesystemAccess.READ_ONLY))
     mounts.extend(grants.items())
 
-    expected_bootstrap = (
-        launch_spec.executable, "-I", "-B", "-c"
-    )
+    from .sandbox_bootstrap import build_integration_sandbox_bootstrap_argv
+
     bootstrap = tuple(bootstrap_argv)
-    if (
-        len(bootstrap) != 9
-        or bootstrap[:4] != expected_bootstrap
-        or "apply_landlock_policy(policy)" not in bootstrap[4]
-        or "apply_seccomp_policy(" not in bootstrap[4]
-        or "runpy.run_path(argv[0], run_name=\"__main__\")" not in bootstrap[4]
-        or bootstrap[5] != str(app_package)
-    ):
-        raise BubblewrapError("Integration bootstrap arguments do not match the trusted sandbox bootstrap contract.")
+    expected_bootstrap = build_integration_sandbox_bootstrap_argv(
+        launch_spec,
+        policy,
+        application_package=app_package,
+        runtime_roots=runtime,
+    )
+    if bootstrap != expected_bootstrap:
+        raise BubblewrapError(
+            "Integration bootstrap arguments do not match the trusted sandbox bootstrap contract."
+        )
 
     if not any(_is_ancestor(root, Path(launch_spec.executable)) for root in runtime):
         raise BubblewrapError("Trusted runtime roots must contain the Integration interpreter.")
