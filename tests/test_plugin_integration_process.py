@@ -55,9 +55,11 @@ def test_integration_process_kills_and_reaps_child_that_ignores_sigterm():
     )
     child = spawn_bubblewrap_integration((sys.executable, "-c", source))
     try:
-        assert child.stdout.readline() == b"ready\\n"
+        assert child.stdout.readline() == b"ready\n"
         assert child.terminate(timeout=0.1) < 0
     finally:
+        if child.poll() is None:
+            child.terminate(timeout=0.1)
         child.close()
 
 
