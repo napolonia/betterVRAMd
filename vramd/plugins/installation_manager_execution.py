@@ -1439,11 +1439,17 @@ def recover_package_install_registry_operation(
         raise InstallationExecutionError("package_publication_not_journaled", "The package publication journal identity is invalid.")
 
     recorded_root = result.get("managed_root")
+    if recorded_root is not None and (
+        not isinstance(recorded_root, str)
+        or not recorded_root
+        or not Path(recorded_root).is_absolute()
+    ):
+        raise InstallationExecutionError("invalid_managed_root", "The journaled package root must be an absolute path.")
     if managed_root is not None:
         root = Path(managed_root).expanduser().absolute()
         if recorded_root is not None and root != Path(recorded_root):
             raise InstallationExecutionError("managed_root_mismatch", "The supplied managed root differs from the journaled package root.")
-    elif isinstance(recorded_root, str) and recorded_root:
+    elif recorded_root is not None:
         root = Path(recorded_root)
     else:
         root = default_plugin_root()
