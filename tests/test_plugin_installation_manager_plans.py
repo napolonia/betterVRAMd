@@ -8,6 +8,7 @@ from vramd.plugins.installation_manager_plans import (
     build_package_install_preview_plan,
     build_uninstall_preview_plan,
     canonical_json_digest,
+    operation_id_for_plan,
 )
 
 
@@ -570,3 +571,35 @@ def test_package_plan_is_deterministic_and_does_not_mutate_snapshot():
     )
     assert first == second
     assert state == original
+
+
+
+def test_package_plan_persists_exact_package_source_pin_and_target_identity():
+    source = source_pin(sha256="b" * 64)
+    plan = package_plan(package_id="consumer.plugin", package_version="1.0.0", package_source=source)
+    assert plan["package"] == {"plugin_id": "consumer.plugin", "version": "1.0.0"}
+    assert plan["package_source"] == source
+    digest_input = {key: value for key, value in plan.items() if key != "plan_digest"}
+    assert canonical_json_digest(digest_input) == plan["plan_digest"]
+
+
+def test_operation_id_is_stable_for_the_exact_plan_and_changes_with_source_identity():
+    first = package_plan()
+    repeated = package_plan()
+    changed_source = package_plan(package_source=source_pin(sha256="b" * 64))
+    first_id = operation_id_for_plan(first)
+    assert first_id.startswith("op_")
+    assert first_id == operation_id_for_plan(repeated)
+    assert first_id != operation_id_for_plan(changed_source)
+
+
+def test_operation_id_rejects_a_modified_or_undigested_plan():
+    plan = package_plan()
+    plan["package_source"]["sha256"] = "b" * 64
+    with pytest.raises(InstallationPlanError) as error:
+        operation_id_for_plan(plan)
+    assert error.value.code == "invalid_plan_digest"
+
+    with pytest.raises(InstallationPlanError) as error:
+        operation_id_for_plan({"operation_type": "install"})
+    assert error.value.code == "invalid_plan_digest"
