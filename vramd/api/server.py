@@ -76,6 +76,8 @@ from vramd.plugins import (
     PluginUpdateError,
     update_plugin_package,
     PluginRuntimeService,
+    bootstrap_registered_provider_graph,
+    InstallationManagerStateStore,
     ActionApprovalStore,
     ActionAuthorizationError,
     ActionAuthorizationService,
@@ -990,6 +992,7 @@ class BetterVRAMdAPI:
         self.config = config or manager.config
         self.plugin_registry = PluginRegistry()
         self.plugin_root = default_plugin_root()
+        self.installation_manager_state_store = InstallationManagerStateStore()
         self.plugin_config_store = PluginConfigStore(registry=self.plugin_registry)
         self.plugin_credential_store = None
         self.plugin_runtime_service = PluginRuntimeService.from_application(
@@ -3623,6 +3626,30 @@ class BetterVRAMdAPI:
         with self._lifecycle_lock:
             self._start_locked()
 
+    def _bootstrap_installation_manager_graph(self) -> None:
+        """Adopt provider metadata for packages already in the plugin registry."""
+        discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
+        installed_manifests = [
+            (plugin.entry.plugin_id, plugin.manifest, plugin.status)
+            for plugin in discovery.plugins
+            if plugin.status == "installed" and isinstance(plugin.manifest, dict)
+        ]
+        result = bootstrap_registered_provider_graph(
+            installed_manifests=installed_manifests,
+            store=self.installation_manager_state_store,
+        )
+        logger.info(
+            "Installation Manager startup bootstrap: %d provider(s) adopted, %d consumer binding(s) created, %d unresolved requirement(s)",
+            len(result["adopted_provider_installation_ids"]),
+            len(result["created_consumer_edge_ids"]),
+            len(result["unresolved_requirements"]),
+        )
+        if result["unresolved_requirements"]:
+            logger.warning(
+                "Some existing plugin requirements could not be connected to an installed provider: %s",
+                result["unresolved_requirements"],
+            )
+
     def _start_locked(self) -> None:
         if self._server is not None:
             return
@@ -3641,6 +3668,7 @@ class BetterVRAMdAPI:
             )
         self._worker_threads = []
         self._worker_thread = None
+        self._bootstrap_installation_manager_graph()
         self._reconcile_conversation_turns()
         with self._request_condition:
             self._stopping = False
