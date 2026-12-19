@@ -190,10 +190,12 @@ def test_lockfile_size_is_bounded_before_json_parsing():
 
 
 def test_lockfile_nesting_is_bounded():
-    nested = "[" * 20 + "0" + "]" * 20
+    nested = 0
+    for _ in range(20):
+        nested = [nested]
     lock_error(
         {"lock_version": 1, "source": PYPI_INDEX_URL, "artifacts": [], "nested": nested},
-        "lockfile_schema_invalid",
+        "lockfile_too_deep",
     )
 
 
