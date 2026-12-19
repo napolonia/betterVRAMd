@@ -171,6 +171,19 @@ class ManagedServiceRuntime:
                     self._leases.pop(installation_id, None)
                     self._stop_if_unused(installation_id)
 
+    def active_references(self) -> list[dict[str, str | None]]:
+        """Return active-use leases in the shape consumed by removal previews."""
+        with self._lock:
+            references: list[dict[str, str | None]] = []
+            for installation_id, count in sorted(self._leases.items()):
+                for index in range(count):
+                    references.append({
+                        "reference_id": f"service-lease:{installation_id}:{index}",
+                        "provider_installation_id": installation_id,
+                        "resource_id": None,
+                    })
+            return references
+
     def endpoint(self, installation_id: str) -> str | None:
         """Return a live provider endpoint, if its shared host is running."""
         with self._lock:
