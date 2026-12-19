@@ -7644,6 +7644,18 @@ class BetterVRAMdAPI:
                 "timeout": saved_options.get("timeout"),
                 "force": saved_options.get("force", False),
             }
+            # An edited prompt already owns the generation settings selected
+            # when the edit was saved. Re-submitting that same client message
+            # must not compare a normalized streaming-options shape against
+            # the intentionally smaller edit payload stored in SQLite.
+            # Branch prompts are different: their pending settings are
+            # explicitly refreshed by the current chat selection below.
+            if (
+                existing is not None
+                and not client_message_id.startswith("branch-")
+                and isinstance(existing.get("generation_options"), dict)
+            ):
+                generation_options = existing["generation_options"]
             retry_context = (
                 {
                     "client_message_ids": list(context_client_message_ids),
