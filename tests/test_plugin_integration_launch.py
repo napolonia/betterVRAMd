@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
+import json
 import sys
 
 import pytest
@@ -9,6 +11,7 @@ from vramd.plugins.integration_launch import (
     IntegrationLaunchError,
     IntegrationLaunchSpec,
     resolve_integration_launch_spec,
+    resolve_provider_backed_integration_launch_spec,
 )
 from vramd.plugins.linux_integration_launcher import (
     LinuxBubblewrapIntegrationLauncher,
@@ -191,6 +194,79 @@ def test_integration_bubblewrap_command_uses_shared_sandbox_base(tmp_path):
     assert bootstrap[9] == spec.cwd
     assert bootstrap[10] == spec.package_root
     assert bootstrap[11] == spec.dependency_root
+
+
+
+def test_provider_backed_integration_uses_only_provider_libraries_and_read_only_mount(tmp_path):
+    application, runtime, data, _legacy_spec, policy, launcher = _fixture(tmp_path)
+    provider_root = tmp_path / "provider-environments" / "provider-a"
+    provider_bin = provider_root / "bin"
+    purelib = provider_root / "lib" / "python3.14" / "site-packages"
+    platlib = provider_root / "lib64" / "python3.14" / "site-packages"
+    provider_bin.mkdir(parents=True)
+    purelib.mkdir(parents=True)
+    platlib.mkdir(parents=True)
+    provider_python = provider_bin / "python"
+    provider_python.symlink_to(runtime / "bin" / "python")
+    provider = SimpleNamespace(
+        path=provider_root,
+        python_executable=provider_python,
+        purelib=purelib,
+        platlib=platlib,
+    )
+
+    spec = resolve_provider_backed_integration_launch_spec(
+        provider_environment=provider,
+        package_root=tmp_path / "installed" / "sample.integration",
+        runtime={"kind": "python", "entrypoint": "src/server.py"},
+        arguments=("--transport=stdio",),
+    )
+    command = launcher.build_command(spec, policy)
+
+    ro_binds = tuple(
+        tuple(command[index:index + 3])
+        for index, value in enumerate(command[:-2])
+        if value == "--ro-bind"
+    )
+    assert ("--ro-bind", str(provider_root), str(provider_root)) in ro_binds
+    assert ("--ro-bind", str(runtime), str(runtime)) in ro_binds
+    separator = command.index("--")
+    bootstrap = command[separator + 1:]
+    assert bootstrap[:5] == (str(provider_python), "-I", "-S", "-B", "-c")
+    assert "sys.path[:] = [provider_purelib, provider_platlib, entrypoint_root, package_root, *base_sys_path]" in bootstrap[5]
+    assert "dependency_root, entrypoint_root" in bootstrap[5]
+    assert bootstrap[12:] == (str(provider_root), str(purelib), str(platlib))
+    payload = json.loads(bootstrap[7])
+    provider_grants = [
+        item for item in payload["filesystem"] if item["path"] == str(provider_root)
+    ]
+    assert provider_grants == [{"path": str(provider_root), "access": "read-only"}]
+
+
+def test_provider_backed_integration_rejects_non_symlink_interpreter(tmp_path):
+    application, runtime, _data, spec, policy, launcher = _fixture(tmp_path)
+    provider_root = tmp_path / "provider-environments" / "provider-a"
+    provider_bin = provider_root / "bin"
+    purelib = provider_root / "lib" / "python3.14" / "site-packages"
+    platlib = provider_root / "lib64" / "python3.14" / "site-packages"
+    provider_bin.mkdir(parents=True)
+    purelib.mkdir(parents=True)
+    platlib.mkdir(parents=True)
+    provider_python = provider_bin / "python"
+    provider_python.write_text("# untrusted interpreter replacement\\n", encoding="utf-8")
+    provider_python.chmod(0o700)
+    provider_spec = IntegrationLaunchSpec(
+        executable=str(provider_python),
+        argv=spec.argv,
+        cwd=spec.cwd,
+        package_root=spec.package_root,
+        dependency_root=spec.dependency_root,
+        provider_environment_root=str(provider_root),
+        provider_purelib=str(purelib),
+        provider_platlib=str(platlib),
+    )
+    with pytest.raises(LinuxIntegrationLaunchError, match="manager-validated venv symlink"):
+        launcher.build_command(provider_spec, policy)
 
 
 def test_integration_network_denial_is_enforced_by_existing_namespace_policy(tmp_path):
