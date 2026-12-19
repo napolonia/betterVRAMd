@@ -74,8 +74,8 @@ def _searxng_runtime_fixture(tmp_path: Path):
     dependencies = package / ".bvrplugin-runtime" / "dependencies"
     entrypoint.parent.mkdir(parents=True)
     dependencies.mkdir(parents=True)
-    entrypoint.write_text("from searxng import main\\nmain()\\n", encoding="utf-8")
-    (package / "searxng" / "__init__.py").write_text("def main(): pass\\n", encoding="utf-8")
+    entrypoint.write_text("from searxng import main\nmain()\n", encoding="utf-8")
+    (package / "searxng" / "__init__.py").write_text("def main(): pass\n", encoding="utf-8")
     return package, entrypoint, dependencies
 
 
@@ -121,7 +121,7 @@ def test_resolve_integration_launch_spec_rejects_unsafe_entrypoint(tmp_path: Pat
 def test_resolve_integration_launch_spec_rejects_symlinked_entrypoint(tmp_path: Path):
     package, entrypoint, _dependencies = _searxng_runtime_fixture(tmp_path)
     outside = tmp_path / "outside.py"
-    outside.write_text("pass\\n", encoding="utf-8")
+    outside.write_text("pass\n", encoding="utf-8")
     entrypoint.unlink()
     entrypoint.symlink_to(outside)
 
