@@ -384,6 +384,8 @@ __all__ = [
     "PluginRegistryEntry",
     "PluginRegistryError",
     "default_plugin_registry_path",
+    "InstallationExecutionError",
+    "stage_package_install_operation",
     "InstallationManagerStateError",
     "InstallationManagerStateStore",
     "default_installation_manager_state_path",
