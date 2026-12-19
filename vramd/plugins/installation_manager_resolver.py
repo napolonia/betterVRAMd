@@ -223,7 +223,7 @@ def resolve_provider_requirements(
                 "requirement_id": rid, "provider_id": pid, "kind": kind,
                 "status": status, "selected_installation_id": None,
                 "candidate_installation_ids": [], "optional": optional,
-                "blocking": not optional and status != "matched_external_unbound",
+                "blocking": not optional,
                 "reason": reason,
                 "application_capability": matches[0] if len(matches) == 1 else None,
             })
@@ -235,16 +235,15 @@ def resolve_provider_requirements(
             and item["provider"]["scope"] in scopes
             and version_satisfies(item["provider"]["version"], version_range)
         ]
-        definition_contracts = {
-            (
-                item["provider"]["version"], item["provider"]["kind"],
-                item["provider"]["scope"], item["provider"]["coexistence"],
-                repr(item["provider"].get("instances")),
-                repr(item["provider"].get("provisioning")),
+        contracts_by_version: dict[str, set[tuple[Any, ...]]] = {}
+        for item in definitions:
+            provider = item["provider"]
+            contract = (
+                provider["kind"], provider["scope"], provider["coexistence"],
+                repr(provider.get("instances")), repr(provider.get("provisioning")),
             )
-            for item in definitions
-        }
-        if len(definition_contracts) > 1:
+            contracts_by_version.setdefault(provider["version"], set()).add(contract)
+        if any(len(contracts) > 1 for contracts in contracts_by_version.values()):
             results.append({
                 "requirement_id": rid, "provider_id": pid, "kind": kind,
                 "status": "definition_conflict", "selected_installation_id": None,
@@ -279,7 +278,10 @@ def resolve_provider_requirements(
                     continue
                 if not version_satisfies(installation["provider_version"], version_range):
                     continue
-                if selection == "dedicated" and provider.get("instances", {}).get("sharing") != "dedicated":
+                instance_policy = provider.get("instances") or {}
+                if selection == "dedicated" and instance_policy.get("sharing") != "dedicated":
+                    continue
+                if selection == "user-selected":
                     continue
                 existing_edges = [
                     edge for edge in edges
@@ -292,7 +294,7 @@ def resolve_provider_requirements(
                 if same_consumer:
                     eligible.append((installation, definition))
                     continue
-                if provider.get("instances", {}).get("sharing") == "dedicated" and existing_edges:
+                if instance_policy.get("sharing") == "dedicated" and existing_edges:
                     continue
                 eligible.append((installation, definition))
         eligible_by_id: dict[str, tuple[Mapping[str, Any], Mapping[str, Any]]] = {
@@ -300,17 +302,30 @@ def resolve_provider_requirements(
         }
         eligible = [eligible_by_id[key] for key in sorted(eligible_by_id)]
 
-        singleton_conflicts = [
+        singleton_definitions = [
+            item for item in definitions
+            if item["provider"]["coexistence"] == "singleton"
+        ]
+        active_installations = [
             item for item in installations
             if item.get("provider_id") == pid
             and item.get("lifecycle_state") in {"installed", "staged", "removing", "cleanup_pending"}
-            and any(
-                definition["provider"]["coexistence"] == "singleton"
-                and definition["provider"]["kind"] == kind
-                and item.get("provider_version") != definition["provider"]["version"]
-                for definition in definitions
-            )
         ]
+        requested_singleton_versions = {
+            item["provider"]["version"] for item in singleton_definitions
+            if version_satisfies(item["provider"]["version"], version_range)
+        }
+        active_singleton_versions = {
+            item.get("provider_version") for item in active_installations
+        }
+        singleton_conflicts = (
+            active_installations
+            if singleton_definitions and (
+                len(active_singleton_versions) > 1
+                or any(version not in requested_singleton_versions for version in active_singleton_versions)
+            )
+            else []
+        )
         if singleton_conflicts:
             results.append({
                 "requirement_id": rid, "provider_id": pid, "kind": kind,
@@ -334,6 +349,14 @@ def resolve_provider_requirements(
                 },
                 "optional": optional, "blocking": False,
                 "reason": "One installed, verified compatible provider installation is available.",
+            })
+        elif selection == "user-selected" and eligible:
+            results.append({
+                "requirement_id": rid, "provider_id": pid, "kind": kind,
+                "status": "selection_required", "selected_installation_id": None,
+                "candidate_installation_ids": sorted(item[0]["installation_id"] for item in eligible),
+                "optional": optional, "blocking": not optional,
+                "reason": "The requirement explicitly requests user-selected provider installation.",
             })
         elif len(eligible) > 1:
             results.append({
