@@ -118,7 +118,7 @@ def materialize_runtime_wheels(
     runtime: dict,
     *,
     plugin_id: str,
-) -> Path | None:
+) -> Path:
     """Safely unpack declared wheels into a private package-local dependency tree.
 
     The caller must pass a fresh package staging directory. The operation never
