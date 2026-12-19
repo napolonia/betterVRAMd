@@ -208,7 +208,7 @@ Suggested focused validation command:
 
 - [x] Run only focused lock, downloader, cache, wheel-validation, and package-inspection tests for the completed checkpoints.
 - [x] Record the exact user-run command and result for Checkpoints B, C, and D.
-- [ ] Confirm the existing package-carried runtime tests remain unchanged and passing.
+- [x] Confirm the existing package-carried runtime tests remain unchanged and passing: `tests/test_plugin_runtime_materialization.py` **7 passed in 0.21s**.
 - [ ] Record implementation commits and close this slice only after user validation.
 
 ## 8. Acceptance criteria
