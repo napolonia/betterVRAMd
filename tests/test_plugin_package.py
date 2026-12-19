@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import csv
 import hashlib
 import io
 import json
@@ -43,6 +45,27 @@ def make_package(members: list[tuple[str, bytes]], *, compression=zipfile.ZIP_DE
     return buffer.getvalue()
 
 
+def make_wheel_payload() -> bytes:
+    dist_info = "example-1.2.3.dist-info"
+    files = {
+        "example/__init__.py": b"VALUE = 1\\n",
+        f"{dist_info}/METADATA": b"Metadata-Version: 2.1\\nName: example\\nVersion: 1.2.3\\n\\n",
+        f"{dist_info}/WHEEL": b"Wheel-Version: 1.0\\nGenerator: test\\nRoot-Is-Purelib: true\\nTag: py3-none-any\\n\\n",
+    }
+    record = io.StringIO(newline="")
+    writer = csv.writer(record, lineterminator="\\n")
+    for path, payload in sorted(files.items()):
+        digest = base64.urlsafe_b64encode(hashlib.sha256(payload).digest()).decode("ascii")
+        writer.writerow((path, f"sha256={digest}", str(len(payload))))
+    writer.writerow((f"{dist_info}/RECORD", "", ""))
+    files[f"{dist_info}/RECORD"] = record.getvalue().encode("utf-8")
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for path, payload in files.items():
+            archive.writestr(path, payload)
+    return output.getvalue()
+
+
 def package_error(source, code: str) -> PackageInspectionError:
     # The public API accepts paths and seekable binary streams, not raw bytes.
     if isinstance(source, (bytes, bytearray)):
@@ -78,7 +101,7 @@ def integration_manifest(*, entrypoint="src/server.py", wheel_path="wheels/examp
 
 def test_integration_runtime_entrypoint_and_wheel_inventory_are_verified():
     wheel_path = "wheels/example-1.2.3-py3-none-any.whl"
-    wheel_bytes = b"wheel-payload"
+    wheel_bytes = make_wheel_payload()
     payload = integration_manifest(wheel_hash=hashlib.sha256(wheel_bytes).hexdigest())
     package = make_package([
         ("manifest.json", json.dumps(payload).encode("utf-8")),
