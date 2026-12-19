@@ -187,7 +187,11 @@ def test_integration_launcher_real_bubblewrap_smoke(tmp_path):
     dependencies = package / ".bvrplugin-runtime" / "dependencies"
     dependencies.mkdir(parents=True)
     script = package / "smoke.py"
-    script.write_text("print('integration-sandbox-ready')\n", encoding="utf-8")
+    (dependencies / "sample_dep").mkdir()
+    (dependencies / "sample_dep" / "__init__.py").write_text(
+        "VALUE = 'private-dependency'\n", encoding="utf-8"
+    )
+    script.write_text("import sample_dep\nprint(sample_dep.VALUE)\n", encoding="utf-8")
     application_package = Path(__file__).resolve().parents[1] / "vramd"
     runtime_roots = tuple(dict.fromkeys((
         Path(sys.prefix).resolve(),
@@ -207,7 +211,7 @@ def test_integration_launcher_real_bubblewrap_smoke(tmp_path):
     )
     child = launcher.launch(spec, SandboxPolicy())
     try:
-        assert child.stdout.readline() == b"integration-sandbox-ready\n"
+        assert child.stdout.readline() == b"private-dependency\n"
         assert child.wait() == 0
     finally:
         if child.poll() is None:
