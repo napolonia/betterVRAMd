@@ -98,7 +98,7 @@ def _compatible_tag(tag: str) -> bool:
         return False
     python_ok = python_tag == "cp314" or (
         python_tag.startswith("cp") and python_tag[2:].isdigit()
-        and len(python_tag) == 5 and int(python_tag[2:]) < 314
+        and len(python_tag[2:]) in {2, 3} and int(python_tag[2:]) < 314
         and abi_tag == "abi3"
     )
     abi_ok = abi_tag in {"cp314", "abi3", "none"}
