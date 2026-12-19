@@ -1,0 +1,156 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from vramd.plugins.integration_launch import IntegrationLaunchError, IntegrationLaunchSpec
+from vramd.plugins.linux_integration_launcher import (
+    LinuxBubblewrapIntegrationLauncher,
+    LinuxIntegrationLaunchError,
+)
+from vramd.plugins.linux_sandbox import LinuxSandboxCapabilities
+from vramd.plugins.sandbox_policy import (
+    FilesystemAccess,
+    FilesystemGrant,
+    SandboxPolicy,
+    SandboxPolicyError,
+)
+
+
+def _fixture(tmp_path: Path, *, network_access: bool = True):
+    application = tmp_path / "application" / "vramd"
+    runtime = tmp_path / "runtime"
+    script = runtime / "bin" / "searxng"
+    data = tmp_path / "integration-data"
+    for path in (application, runtime / "bin", data):
+        path.mkdir(parents=True)
+    interpreter = runtime / "bin" / "python"
+    interpreter.write_text("# trusted interpreter placeholder\n", encoding="utf-8")
+    script.write_text("# generated console script placeholder\n", encoding="utf-8")
+    policy = SandboxPolicy(
+        filesystem=(FilesystemGrant(str(data), FilesystemAccess.READ_WRITE),),
+        network_access=network_access,
+    )
+    spec = IntegrationLaunchSpec(
+        executable=str(interpreter),
+        argv=(
+            str(script),
+            "--instance-url",
+            "http://127.0.0.1:8080",
+            "--transport=stdio",
+        ),
+        cwd=str(runtime),
+    )
+    capabilities = LinuxSandboxCapabilities(
+        platform="linux",
+        bubblewrap_path="/usr/bin/bwrap",
+        bubblewrap_version="bubblewrap 0.11.1",
+        namespace_probe_passed=True,
+        landlock_abi=7,
+        seccomp_library="libseccomp.so.2",
+        cgroup2_controllers=(),
+    )
+    launcher = LinuxBubblewrapIntegrationLauncher(
+        application_package=application,
+        runtime_roots=(runtime,),
+        capabilities=capabilities,
+    )
+    return application, runtime, data, spec, policy, launcher
+
+
+def test_integration_launch_spec_requires_absolute_trusted_paths():
+    with pytest.raises(IntegrationLaunchError, match="absolute"):
+        IntegrationLaunchSpec("python", ("/opt/tool/server",))
+    with pytest.raises(IntegrationLaunchError, match="absolute"):
+        IntegrationLaunchSpec("/opt/python", ("server",))
+    with pytest.raises(IntegrationLaunchError, match="NUL-free"):
+        IntegrationLaunchSpec("/opt/python", ("/opt/server", "bad" + chr(0)))
+
+
+def test_integration_bubblewrap_command_uses_shared_sandbox_base(tmp_path):
+    application, runtime, data, spec, policy, launcher = _fixture(tmp_path)
+
+    command = launcher.build_command(spec, policy)
+
+    assert command[0] == "/usr/bin/bwrap"
+    assert "--die-with-parent" in command
+    assert "--unshare-user" in command
+    assert "--unshare-pid" in command
+    assert "--unshare-net" not in command
+    assert "--json-status-fd" not in command
+    assert ("--ro-bind", str(runtime), str(runtime)) in tuple(
+        tuple(command[index:index + 3])
+        for index, value in enumerate(command[:-2])
+        if value == "--ro-bind"
+    )
+    assert ("--ro-bind", str(application), str(application)) in tuple(
+        tuple(command[index:index + 3])
+        for index, value in enumerate(command[:-2])
+        if value == "--ro-bind"
+    )
+    assert ("--bind", str(data), str(data)) in tuple(
+        tuple(command[index:index + 3])
+        for index, value in enumerate(command[:-2])
+        if value == "--bind"
+    )
+    separator = command.index("--")
+    bootstrap = command[separator + 1:]
+    assert bootstrap[:4] == (spec.executable, "-I", "-B", "-c")
+    assert "apply_landlock_policy(policy)" in bootstrap[4]
+    assert "apply_seccomp_policy(" in bootstrap[4]
+    assert "runpy.run_path(argv[0], run_name=\"__main__\")" in bootstrap[4]
+    assert "announce_unix_credential_channel" not in bootstrap[4]
+    assert bootstrap[-1] == spec.cwd
+
+
+def test_integration_network_denial_is_enforced_by_existing_namespace_policy(tmp_path):
+    _application, _runtime, _data, spec, policy, launcher = _fixture(
+        tmp_path, network_access=False
+    )
+    command = launcher.build_command(spec, policy)
+    assert "--unshare-net" in command
+
+
+def test_integration_launcher_rejects_process_execution_grant(tmp_path):
+    _application, _runtime, _data, spec, policy, launcher = _fixture(tmp_path)
+    permissive = SandboxPolicy(
+        filesystem=policy.filesystem,
+        network_access=policy.network_access,
+        process_execution=True,
+    )
+    with pytest.raises(LinuxIntegrationLaunchError, match="process execution"):
+        launcher.build_command(spec, permissive)
+
+
+def test_integration_launcher_rejects_runtime_or_script_outside_approved_mounts(tmp_path):
+    application, runtime, data, spec, policy, launcher = _fixture(tmp_path)
+    outside = tmp_path / "outside-script"
+    outside.write_text("pass\n", encoding="utf-8")
+    bad_spec = IntegrationLaunchSpec(
+        executable=spec.executable,
+        argv=(str(outside),),
+        cwd=spec.cwd,
+    )
+    with pytest.raises(LinuxIntegrationLaunchError, match="inside an approved runtime"):
+        launcher.build_command(bad_spec, policy)
+
+
+def test_integration_launcher_rejects_missing_sandbox_prerequisites(tmp_path):
+    application, runtime, _data, _spec, _policy, _launcher = _fixture(tmp_path)
+    unavailable = LinuxSandboxCapabilities(
+        platform="linux",
+        bubblewrap_path="/usr/bin/bwrap",
+        bubblewrap_version="bubblewrap 0.11.1",
+        namespace_probe_passed=False,
+        landlock_abi=7,
+        seccomp_library="libseccomp.so.2",
+        cgroup2_controllers=(),
+        failure_code="required_namespaces_unavailable",
+    )
+    with pytest.raises(LinuxIntegrationLaunchError, match="prerequisites are unavailable"):
+        LinuxBubblewrapIntegrationLauncher(
+            application_package=application,
+            runtime_roots=(runtime,),
+            capabilities=unavailable,
+        )
