@@ -55,9 +55,14 @@ class IntegrationLaunchSpec:
             self.provider_purelib,
             self.provider_platlib,
         )
-        if any(value is not None for value in provider_paths):
+        provider_backed = any(value is not None for value in provider_paths)
+        if provider_backed:
             if any(not isinstance(value, str) or not Path(value).is_absolute() or chr(0) in value for value in provider_paths):
                 raise IntegrationLaunchError("Provider environment and library paths must be supplied together as absolute paths.")
+            if self.dependency_root is not None:
+                raise IntegrationLaunchError("Provider-backed launches cannot also select package-local dependencies.")
+        elif self.dependency_root is None:
+            raise IntegrationLaunchError("Package-backed launches require a dependency root.")
 
 
 def resolve_integration_launch_spec(
