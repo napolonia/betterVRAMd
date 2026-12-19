@@ -678,3 +678,31 @@ changes the test setup only; the compensation implementation is unchanged.
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py
 ```
+
+### Checkpoint D.2p implementation status
+
+Added `compensate_python_provider_staging_operation()` for restart-safe
+cleanup of one uncommitted Python provider staging environment.
+
+- The provider staging journal result now records the absolute environment
+  manager root alongside the relative staging location and directory identity.
+- Recovery requires an uncommitted install operation in `applying` or
+  `compensating`, and verifies that the provider installation is uniquely
+  present in the immutable operation plan.
+- The journaled path must be exactly
+  `.staging/{operation_id}--{provider_installation_id}`. The manager root and
+  staging root must be real directories, and the staging target must retain
+  its exact journaled directory identity before deletion.
+- Missing staging directories are treated as idempotent compensation success.
+  Replaced, linked, or mismatched directories are preserved and rejected.
+- Compensation intent and result are persisted in the existing journal.
+  Published provider environments are deliberately not handled by this step.
+- Tests cover recovery from a reopened state store, retry after the directory
+  has already disappeared, and refusal to delete a replacement directory.
+
+**Focused validation pending (user-run).**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py
+```
+
