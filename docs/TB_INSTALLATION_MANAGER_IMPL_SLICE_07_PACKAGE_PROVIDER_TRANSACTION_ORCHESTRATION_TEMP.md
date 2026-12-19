@@ -475,7 +475,7 @@ Added `commit_package_install_graph_operation()` as the package install's logica
 
 Focused tests cover a package install with no providers, stale graph rejection without a commit marker, and a package plus newly published Python provider/resource/consumer graph.
 
-**Initial focused validation (user-run):** 126 passed, 1 failed. The failing provider-graph test exposed an incomplete fake environment fixture: it created the staging root but omitted the `bin` and `lib/python3.14/site-packages` directories that the real provider publisher requires. The fixture now creates that minimal expected layout; production environment-manager behavior is unchanged. Rerun the focused group to validate the fixture correction.
+**Initial focused validation (user-run):** 126 passed, 1 failed. The failing provider-graph test exposed an incomplete fake environment fixture: it created the staging root but omitted the `bin` and `lib/python3.14/site-packages` directories that the real provider publisher requires. The fixture now creates that minimal expected layout; production environment-manager behavior is unchanged. The next rerun exposed a second missing part of the fake: the real staging method also creates the validated provider target-parent tree before publication. The fixture now mirrors that setup by creating `environment_path_for(location_id).parent`. Production environment-manager behavior remains unchanged. Rerun the focused group to validate the complete fixture correction.
 
 **Validation pending user-run rerun.**
 
