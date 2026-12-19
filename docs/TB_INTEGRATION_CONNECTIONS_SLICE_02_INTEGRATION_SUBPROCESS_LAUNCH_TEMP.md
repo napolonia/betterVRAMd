@@ -116,16 +116,16 @@ Do not assume the console script's interpreter path or its behavior under Python
 - [x] Ensure unexpected process exit is observable by the owning connection.
 - [x] Provide graceful stop and kill/reap escalation, with deterministic pipe cleanup.
 - [x] Keep launch policy application-owned and reject Integration policies that grant child-process execution.
-- [ ] Keep plugin launch and runtime paths behaviorally unchanged.
+- [x] Keep plugin launch and runtime paths behaviorally unchanged. The focused plugin sandbox/process/chat regression set passed (68 tests).
 
 ### Test
 
-- [x] Unit-test generic process launch input validation. Integration-specific executable/instance URL/STDIO argv construction remains outstanding.
+- [x] Unit-test generic process launch input validation and Integration-specific executable/instance URL/STDIO argv construction. This validates generated argv, not the installed wrapper artifact.
 - [x] Unit-test that stdout and stderr remain separate and stdin is writable.
-- [x] Unit-test early child exit, stderr output, pipe closure, graceful termination, and reaping. Forced escalation coverage remains outstanding.
+- [x] Unit-test early child exit, stderr output, pipe closure, graceful termination, forced SIGTERM-to-SIGKILL escalation, and reaping (8 process tests passed).
 - [x] Unit-test denied and granted network namespace behavior using the existing coarse network policy, without claiming endpoint-specific isolation.
-- [x] Add a real WSL/Bubblewrap smoke test for a trivial trusted Python console script; it skips only when the existing sandbox prerequisite probe says the environment cannot run it. Runtime execution is awaiting the user's test run.
-- [ ] Keep and run existing plugin sandbox tests, especially the generated mock Tool end-to-end fixture.
+- [x] Run the real WSL/Bubblewrap smoke test for a trivial trusted Python console script; it passed in the focused Integration launch test run.
+- [x] Keep and run existing plugin sandbox tests, including the generated mock Tool end-to-end fixture (68 passed).
 - [ ] Do not add timeouts to Tool tests as a side effect of this slice.
 
 ### Implementation checkpoint: Integration sandbox launch
@@ -136,7 +136,7 @@ The next increment adds `IntegrationLaunchSpec`, `build_integration_sandbox_boot
 - The Integration bootstrap applies the existing Landlock and seccomp policies before executing the console script. It has no plugin ID, credential socket, status handshake, or plugin JSON-RPC behavior.
 - Bubblewrap namespace, mount, environment, resource-limit, and process-exec argument assembly is now shared by the existing plugin builder and the Integration builder. Plugin-specific mount grants, bootstrap validation, and credential/status descriptor handling remain in the plugin path.
 - The Integration launcher uses the existing sandbox prerequisite probe and the same Bubblewrap parent-guard process ownership primitive. Network access remains the existing coarse policy switch.
-- Focused tests cover trusted argv, mount construction, network policy, process-execution denial, and a real sandbox smoke test. The WSL execution result is not yet known.
+- Focused tests cover trusted argv, mount construction, network policy, process-execution denial, and the real WSL/Bubblewrap smoke test, which passed. The installed SearXNG 0.1.2 artifact and configured endpoint still require environment verification.
 
 ### Implementation checkpoint: process ownership seam
 
@@ -176,7 +176,10 @@ The first implementation increment adds `vramd/plugins/integration_process.py` a
 - [x] Inspect current launcher/process contracts and focused direct callers/tests.
 - [x] Finalize the generic process-handle seam from repository evidence.
 - [x] Implement the Integration-specific Bubblewrap command/context and Landlock/seccomp bootstrap path.
-- [ ] Verify the real WSL/Bubblewrap smoke test and existing plugin sandbox regression tests, including the generated mock Tool fixture.
+- [x] Verify the real WSL/Bubblewrap smoke test and existing plugin sandbox regression tests, including the generated mock Tool fixture.
+- [x] Verify Integration process shutdown escalation and reaping (8 passed).
+- [ ] Verify the installed `searXNG==0.1.2` console script, interpreter, exact launch invocation, and real stdout/stderr behavior in the controlled WSL runtime.
+- [ ] Confirm the configured local SearXNG endpoint is reachable with the intended existing Bubblewrap mount/network policy; document the coarse network grant accurately.
 - [ ] Close Slice 02 and create Slice 03 only after acceptance.
 
 ## 10. References
