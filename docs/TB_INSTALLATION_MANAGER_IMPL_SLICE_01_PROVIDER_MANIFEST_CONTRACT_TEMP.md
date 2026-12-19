@@ -172,14 +172,47 @@ The validator checks range syntax, not whether the range is satisfiable or wheth
 
 ## 6. Acceptance criteria
 
-- [ ] The v2 provider/requirement schema is exact, documented, and validated strictly.
-- [ ] V1 manifests continue to validate with unchanged dependency semantics.
-- [ ] Provider IDs, requirement IDs, provider versions, and version ranges have deterministic validation.
-- [ ] Unsupported kinds, scopes, coexistence/instance/selection values, unknown fields, duplicates, and malformed combinations fail clearly.
-- [ ] Validation remains side-effect-free: no filesystem mutation, network access, package imports, or code execution.
-- [ ] Package builder and archive inspection accept valid v1 packages as before and correctly validate v2 packages.
+- [x] The v2 provider/requirement schema is exact, documented, and validated strictly.
+- [x] V1 manifests continue to validate with unchanged dependency semantics.
+- [x] Provider IDs, requirement IDs, provider versions, and version ranges have deterministic validation.
+- [x] Unsupported kinds, scopes, coexistence/instance/selection values, unknown fields, duplicates, and malformed combinations fail clearly.
+- [x] Validation remains side-effect-free: no filesystem mutation, network access, package imports, or code execution.
+- [x] Package builder and archive inspection accept valid v1 packages as before and correctly validate v2 declarations, including required lock-file member presence.
 - [ ] Focused tests pass; no changes were made to Slice 02, runtime provisioning, or Web Search.
 
 ## 7. Checkpoint record
 
-Implementation has not started. Add dated checkpoints here as the contract and validator are completed. Keep this slice focused; provider resolution and persistence belong to later slices.
+### 2026-12-19 — Implementation checkpoint 1: manifest v2 contract and validation
+
+Implemented:
+
+- Added manifest version 2 while retaining manifest-v1 validation and its original normalized component shape.
+- Added strict component-level `provides` and `requires` metadata validation.
+- Added globally unique reverse-domain provider IDs, per-component requirement IDs, provider versions, and deterministic AND-only SemVer comparator ranges.
+- Added finite provider kinds/scopes, coexistence, Integration/Service instance policies, provisioning strategy matching, and safe package-relative Python lock-file references.
+- Added application-capability requirements for betterVRAMd-registered capabilities. Package manifests cannot declare application capabilities as providers.
+- Added package inspection checks that referenced Python provider lock files exist as regular package members and are non-empty.
+- Added focused tests in `tests/test_plugin_manifest.py`, `tests/test_plugin_package.py`, and `tests/test_plugin_package_builder.py`.
+
+Commits:
+
+- Validator and v2 contract: `ac5be7f`
+- Malformed enum hardening: `5ae156c`, `d5a8a12`, `1b287ef`
+- Application capability requirements: `b40824d`, `67cce0b`, `916132f`, `e92f260`, `8011a47`
+- Manifest validation tests: `1c2c2ab`
+- Package inspection lock-file validation: `a62dcd5`
+- Package tests: `65d9bc7`, `29caabe`
+- Package builder v2 requirement test: `d977c1c`
+- Finalized schema contract documentation: `08be859`
+
+**Test execution is pending user validation.** Suggested focused commands:
+
+```bash
+.venv/bin/python -m pytest -q \
+  tests/test_plugin_manifest.py \
+  tests/test_plugin_package.py \
+  tests/test_plugin_package_builder.py \
+  tests/test_plugin_components.py
+```
+
+No provider resolution, state persistence, downloads, runtime provisioning, or Web Search migration has been implemented. Slice 02 remains untouched.
