@@ -216,9 +216,19 @@ import runpy
 import sys
 
 application_package, policy_json, argv_json, cwd, package_root, dependency_root, provider_root, provider_purelib, provider_platlib = sys.argv[1:10]
+provider_real_root = os.path.realpath(provider_root) if provider_root else None
 base_sys_path = [
     item for item in sys.path
-    if item and "site-packages" not in item and "dist-packages" not in item
+    if item
+    and "site-packages" not in item
+    and "dist-packages" not in item
+    and not (
+        provider_real_root
+        and (
+            os.path.realpath(item) == provider_real_root
+            or os.path.realpath(item).startswith(provider_real_root + os.sep)
+        )
+    )
 ]
 application_root = os.path.dirname(application_package)
 sys.path.insert(0, application_root)
