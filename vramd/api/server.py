@@ -76,6 +76,12 @@ from vramd.plugins import (
     PluginUpdateError,
     update_plugin_package,
     PluginRuntimeService,
+    ManagedServiceHost,
+    ManagedServiceRuntime,
+    LinuxBubblewrapIntegrationLauncher,
+    SandboxPolicy,
+    FilesystemGrant,
+    FilesystemAccess,
     bootstrap_registered_provider_graph,
     build_inspected_package_install_plan,
     execute_package_install_operation,
@@ -1003,8 +1009,26 @@ class BetterVRAMdAPI:
         self.installation_manager_state_store = InstallationManagerStateStore()
         self.plugin_config_store = PluginConfigStore(registry=self.plugin_registry)
         self.plugin_credential_store = None
+        plugin_runtime_enabled = bool(getattr(self.config, "plugin_runtime_enabled", False))
+        self._managed_service_launcher = None
+        self.managed_service_runtime = None
+        service_start_callback = None
+        service_stop_callback = None
+        if plugin_runtime_enabled and sys.platform.startswith("linux"):
+            try:
+                self._managed_service_launcher = LinuxBubblewrapIntegrationLauncher(
+                    application_package=Path(__file__).resolve().parents[1],
+                    runtime_roots=tuple(dict.fromkeys((Path(sys.prefix), Path(sys.base_prefix)))),
+                )
+                self.managed_service_runtime = ManagedServiceRuntime(
+                    host_factory=self._create_managed_service_host
+                )
+                service_start_callback = self._start_plugin_service_dependencies
+                service_stop_callback = self._stop_plugin_service_dependencies
+            except Exception:
+                logger.exception("Managed Service runtime initialization failed")
         self.plugin_runtime_service = PluginRuntimeService.from_application(
-            enabled=bool(getattr(self.config, "plugin_runtime_enabled", False)),
+            enabled=plugin_runtime_enabled,
             registry=self.plugin_registry,
             plugin_root=self.plugin_root,
             python_executable=sys.executable,
@@ -1013,6 +1037,8 @@ class BetterVRAMdAPI:
             data_root=getattr(self.config, "plugin_data_directory", Path.home() / ".local/share/vramd/plugin-data"),
             workspace_root=getattr(self.config, "plugin_workspace_directory", Path.home() / ".local/share/vramd/plugin-workspaces"),
             cgroup_root=getattr(self.config, "plugin_cgroup_root", None),
+            service_start_callback=service_start_callback,
+            service_stop_callback=service_stop_callback,
         )
         approval_root = Path(getattr(
             self.config, "plugin_data_directory",
