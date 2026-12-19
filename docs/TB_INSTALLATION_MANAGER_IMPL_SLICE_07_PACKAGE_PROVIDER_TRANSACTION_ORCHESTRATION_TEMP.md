@@ -1,6 +1,6 @@
 # Installation Manager Implementation Slice 07: Package and Provider Transaction Orchestration (Temporary)
 
-**Status:** Active, Checkpoints A and B aggregate-plan increment implemented and focused validation passed.
+**Status:** Active, Checkpoints A, B, B.1, and C implemented and user-validated; journaled execution/recovery remains.
 **Branch:** vmm-sleep-wake
 **Previous slice:** Slice 06, Provider-Specific Integration Launch Wiring (accepted 2026-12-19).
 **Primary objective:** Make a validated `.bvrplugin` install an application-owned transaction that stages package content and all required shared providers, then commits the package/provider graph with recoverable compensation.
@@ -120,7 +120,7 @@ The manager graph digest is a digest of the canonical graph projection (`provide
 
 ### Checkpoint C — Safe package staging seam
 
-**Implementation status:** initial staging/publication lifecycle implemented; focused user validation pending.
+**Implementation status:** initial staging/publication lifecycle implemented and user-validated (17 passed, 2026-12-19).
 
 - Added `prepare_package_install()`, which retains the existing source-file checks, package inspection, archive inventory/integrity materialization, and legacy runtime-wheel materialization, but stops before canonical publication. It accepts the plan's optional `expected_sha256` pin and hashes the open source before and after staging, rejecting a mismatch or source mutation.
 - It returns a `StagedPackageInstallation` handle with explicit `publish()`, `rollback()`, and `close()` operations. The existing per-managed-root install lock remains held for the handle lifetime, including after publication, so a coordinator can perform its graph/registry work before releasing the package transaction lock.
@@ -129,11 +129,9 @@ The manager graph digest is a digest of the canonical graph projection (`provide
 - Added tests for unpublished staging, publish followed by rollback, close-before-publish cleanup, a publication collision that preserves the pre-existing target, and exact source SHA-256 pin enforcement.
 - Remaining within Checkpoint C: stronger interrupted-staging/restart behavior and final focused validation.
 
-**Focused validation command (pending user run):**
+**Focused validation (user-run, passed 2026-12-19):** `.venv/bin/python -m pytest -q tests/test_plugin_installation.py tests/test_plugin_transaction.py` → **17 passed in 0.74s**.
 
-```bash
-.venv/bin/python -m pytest -q tests/test_plugin_installation.py tests/test_plugin_transaction.py
-```
+The existing install/transaction regression suite remains green with the new staging handle. Checkpoint C's staging/publication API is accepted. Interrupted-staging/restart behavior remains a follow-up within this checkpoint before moving to journaled execution.
 
 ### Checkpoint D — Journaled install execution
 
