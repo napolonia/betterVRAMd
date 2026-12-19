@@ -2237,6 +2237,76 @@ def test_edit_latest_conversation_message_replaces_answer_in_place(conversation_
     assert saved["has_backup"] is False
 
 
+def test_edited_latest_prompt_can_be_submitted_with_fresh_retry_context(conversation_api):
+    manager, base = conversation_api
+    conversation = manager.conversation_database.create_conversation("Edit latest and continue")
+    user = manager.conversation_database.append_message(
+        conversation["id"],
+        "user",
+        "Original prompt",
+        request_id=711,
+        client_message_id="original-latest-prompt",
+        retry_context={
+            "client_message_ids": ["original-latest-prompt"],
+            "image_context_attachment_ids": None,
+        },
+    )
+    manager.conversation_database.append_assistant_response(
+        conversation["id"], "Original answer", request_id=711
+    )
+
+    status, edited = call(
+        base,
+        f"/v1/conversations/{conversation['id']}/edit",
+        method="POST",
+        payload={
+            "message_id": user["id"],
+            "content": "Corrected prompt",
+            "generation_options": {
+                "model": "test-model",
+                "max_tokens": 512,
+                "temperature": 0.7,
+                "top_p": 0.95,
+            },
+        },
+    )
+    assert status == 200
+    edited_prompt = edited["data"]
+    assert edited_prompt["client_message_id"].startswith("edit-")
+    assert edited_prompt["retry_context"] is None
+
+    payload = {
+        "model": "test-model",
+        "messages": [{"role": "user", "content": "Corrected prompt"}],
+        "stream": True,
+        "conversation_id": conversation["id"],
+        "client_message_id": edited_prompt["client_message_id"],
+        "conversation_content": edited_prompt["content"],
+        "context_client_message_ids": [edited_prompt["client_message_id"]],
+        "max_tokens": 512,
+        "temperature": 0.7,
+        "top_p": 0.95,
+    }
+    request = urllib.request.Request(
+        base + "/v1/chat/completions",
+        data=json.dumps(payload).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=3) as response:
+        response.read()
+
+    saved = manager.conversation_database.get_conversation(conversation["id"])
+    assert [message["content"] for message in saved["messages"]] == [
+        "Corrected prompt", "persisted answer",
+    ]
+    assert saved["messages"][0]["retry_context"] == {
+        "client_message_ids": [edited_prompt["client_message_id"]],
+        "image_context_attachment_ids": None,
+    }
+    assert saved["has_backup"] is False
+
+
 def test_edit_earlier_message_creates_backup_and_restore_endpoint_restores_it(conversation_api):
     manager, base = conversation_api
     conversation = manager.conversation_database.create_conversation("Edit earlier")
