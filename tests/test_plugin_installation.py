@@ -129,6 +129,33 @@ def test_install_prepares_integration_wheels_inside_staging_package(tmp_path: Pa
     assert (result.install_dir / "src" / "server.py").is_file()
 
 
+def test_runtime_preparation_failure_cleans_fresh_install_staging(tmp_path: Path, monkeypatch):
+    import vramd.plugins.installation as installation
+    from vramd.plugins.runtime_materialization import RuntimeMaterializationError
+
+    source = tmp_path / "integration.bvrplugin"
+    wheel_path = "wheels/sample_dep-1.0.0-py3-none-any.whl"
+    wheel = make_wheel()
+    make_package(source, [
+        ("manifest.json", integration_manifest(wheel_path, wheel)),
+        ("src/server.py", b"print('ready')\\n"),
+        (wheel_path, wheel),
+    ])
+    managed = tmp_path / "managed"
+
+    def fail(*_args, **_kwargs):
+        raise RuntimeMaterializationError("injected_failure", "injected runtime preparation failure")
+
+    monkeypatch.setattr(installation, "materialize_runtime_wheels", fail)
+    with pytest.raises(PackageInstallationError) as caught:
+        install_package(source, managed)
+
+    assert caught.value.code == "runtime_injected_failure"
+    assert not (managed / "sample.integration").exists()
+    assert not list(managed.glob(".bvrplugin-staging-*"))
+    assert not (managed / ".bvrplugin-install.lock").exists()
+
+
 def test_rejects_existing_install_without_modifying_it(tmp_path: Path):
     source = tmp_path / "sample.bvrplugin"
     make_package(source, [("manifest.json", valid_manifest())])
