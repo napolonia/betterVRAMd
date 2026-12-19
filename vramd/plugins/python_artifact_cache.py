@@ -21,7 +21,12 @@ from .python_artifact_download import (
     PythonArtifactDownloadError,
     acquire_python_wheel,
 )
-from .python_lockfile import PythonWheelArtifact
+from .python_lockfile import (
+    PYPI_INDEX_URL,
+    PythonLockfileError,
+    PythonWheelArtifact,
+    validate_python_lockfile,
+)
 from .registry import default_plugin_registry_path
 
 
@@ -153,13 +158,26 @@ def _hash_file(path: Path) -> tuple[str, int] | None:
 
 
 def _validate_artifact(artifact: PythonWheelArtifact) -> None:
-    if (
-        not isinstance(artifact, PythonWheelArtifact)
-        or not isinstance(artifact.sha256, str)
-        or len(artifact.sha256) != 64
-        or any(char not in "0123456789abcdef" for char in artifact.sha256)
-    ):
+    if not isinstance(artifact, PythonWheelArtifact):
         raise PythonArtifactCacheError("invalid_artifact", "cache requires a validated wheel lock entry")
+    try:
+        normalized = validate_python_lockfile({
+            "lock_version": 1,
+            "source": PYPI_INDEX_URL,
+            "artifacts": [{
+                "kind": "python-wheel",
+                "name": artifact.name,
+                "version": artifact.version,
+                "filename": artifact.filename,
+                "sha256": artifact.sha256,
+                "requires_python": artifact.requires_python,
+                "tags": list(artifact.tags),
+            }],
+        }).artifacts[0]
+    except (PythonLockfileError, TypeError, ValueError, AttributeError) as exc:
+        raise PythonArtifactCacheError("invalid_artifact", "cache requires a validated wheel lock entry") from exc
+    if normalized != artifact:
+        raise PythonArtifactCacheError("invalid_artifact", "wheel lock entry is not in normalized form")
 
 
 class PythonArtifactCache:
@@ -207,13 +225,20 @@ class PythonArtifactCache:
                 self._validate_download(artifact, downloaded)
                 staged_target = self._copy_verified_download(downloaded, shard, artifact)
                 try:
-                    os.replace(staged_target, target)
-                    staged_target = None
-                except OSError as exc:
-                    raise PythonArtifactCacheError(
-                        "cache_publish_failed",
-                        "verified wheel could not be atomically published",
-                    ) from exc
+                    try:
+                        os.replace(staged_target, target)
+                        staged_target = None
+                    except OSError as exc:
+                        raise PythonArtifactCacheError(
+                            "cache_publish_failed",
+                            "verified wheel could not be atomically published",
+                        ) from exc
+                finally:
+                    if staged_target is not None:
+                        try:
+                            staged_target.unlink(missing_ok=True)
+                        except OSError:
+                            pass
                 published = self._verified_hit(artifact, target)
                 if published is None:
                     raise PythonArtifactCacheError(
