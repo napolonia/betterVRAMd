@@ -684,6 +684,97 @@ For Python dependencies, package preparation/build tooling may resolve a complet
 
 
 
+### Dependency source, pinning, and SHA-256 contract — checkpoint 9
+
+Keep dependency acquisition deliberately simple. The Installation Manager does not need its own package repository, publisher identity system, signing authority, or trust federation. It needs a declared upstream source, an immutable artifact identity, and a known SHA-256 digest.
+
+#### Source declaration
+
+A provisionable dependency declaration records:
+
+- **Source type:** a finite supported source such as a Python package index artifact, an official upstream release asset, or an immutable source archive.
+- **Canonical upstream:** the actual project/publisher distribution location, not an unrelated mirror chosen by the installer. For Python packages, use the configured/declared package index; for project-specific binaries/source, use the project's documented release/download location.
+- **Exact artifact:** package name and exact version plus wheel filename/platform tags, or an exact release asset/source archive URL and immutable revision.
+- **SHA-256:** the expected digest of the exact downloaded artifact bytes.
+- **Compatibility metadata:** Python version/ABI/platform constraints when relevant.
+
+Do not accept a version-only declaration that leaves the installer free to choose a different artifact later. A pinned Git commit identifies source revision, but the downloaded archive still receives a SHA-256 check before extraction/build. Prefer upstream release assets with published digests when available; otherwise the package's lock metadata records the expected digest generated during dependency preparation.
+
+#### Where the expected hash comes from
+
+The expected hash is part of the package's reviewed dependency lock/declaration, not a value learned from the download being verified.
+
+For example:
+- A Python wheel lock entry records the exact package/version, wheel filename, source index, and SHA-256.
+- A GitHub release dependency records the official repository/release asset, immutable release or commit identity, exact asset filename, and SHA-256.
+- A source archive dependency records the canonical upstream URL, immutable commit/tag identity, and SHA-256 of the archive bytes.
+
+The package author or dependency-preparation workflow resolves these values before publishing/building the `.bvrplugin`. The Installation Manager displays the source and pinned version in its plan, downloads the exact artifact, calculates SHA-256 locally, and compares it before the artifact is extracted, installed, or executed. It does not silently fetch a replacement version or update a missing hash.
+
+SHA-256 verifies that downloaded bytes match the expected bytes. It does not independently prove who published those bytes. The trust decision is therefore explicit and proportionate: the user chooses to install the package, the package declares the upstream source and expected artifact digest, and the manager enforces that declaration. Do not claim that a matching hash is a digital publisher signature.
+
+#### Download and cache behavior
+
+1. Download only during an explicit install, update, or repair operation. Never download dependencies during application startup or ordinary Tool invocation.
+2. Use HTTPS for network sources. Reject insecure HTTP URLs, redirects to insecure locations, unsupported URL schemes, and credentials embedded in URLs.
+3. Restrict redirects to HTTPS and show the final upstream host in the plan/result. Do not silently redirect an official-source declaration to an unrelated host.
+4. Stream downloads to a temporary file with bounded size; do not extract or install directly from the network stream.
+5. Calculate SHA-256 over the completed file and compare it with the declared digest before any use.
+6. Cache only verified artifacts. Cache identity includes source/artifact identity and digest; a filename alone is never a cache key.
+7. Re-verify cached bytes against the expected digest before reuse. A corrupt cache entry is discarded and fetched again from the declared source.
+8. Keep the cache separate from installed provider ownership. Cache eviction must never remove an installed runtime or Service resource.
+9. A source outage, missing asset, incompatible artifact, or digest mismatch fails the operation clearly. Preserve the last committed installation and do not fall back to a different source/version without a new reviewed plan.
+
+The first version does not need a sophisticated cache policy. A simple content-addressed cache keyed by SHA-256, with bounded storage and safe eviction of unreferenced entries, is sufficient.
+
+#### Source-specific rules for the initial strategy
+
+- **Python wheels:** resolve a complete wheel closure during package preparation; record every exact wheel filename, version, compatible tags, canonical index/source, and SHA-256. At install time, download and verify each wheel, then install the verified closure into the provider-isolated environment. Do not perform unconstrained online resolution during installation.
+- **GitHub release assets:** use an exact repository and immutable release/commit reference plus exact asset name and SHA-256. Do not download from a moving branch or a generic `latest` URL.
+- **Source archives:** defer actual source-build provisioning in the first version. If later supported, require immutable source revision, archive SHA-256, bounded extraction, a separately specified build environment, and no package-authored install hooks.
+- **Application-provided components:** no network artifact is needed; the application version/build owns their identity and integrity.
+
+The first implementation should support pinned Python wheel closures and already-installed provider reuse. Official release assets can be added when a concrete dependency requires them. This avoids implementing multiple acquisition backends before the Web Search use case proves the need.
+
+#### Manifest/lock representation
+
+Keep the component manifest declarative and compact. A provider can reference a named dependency lock rather than repeating dozens of wheel records inline. The lock is data, not executable configuration.
+
+Illustrative lock entry (field names are proposed, not current schema):
+
+```json
+{
+  "lock_version": 1,
+  "artifacts": [
+    {
+      "kind": "python-wheel",
+      "name": "example-library",
+      "version": "2.4.1",
+      "filename": "example_library-2.4.1-py3-none-any.whl",
+      "source": "https://files.pythonhosted.org/packages/.../example_library-2.4.1-py3-none-any.whl",
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "requires_python": ">=3.11",
+      "tags": ["py3-none-any"]
+    }
+  ]
+}
+```
+
+The example URL and digest are placeholders, not a real dependency. The final schema should avoid requiring a full URL for every wheel when the official package index plus exact filename/artifact identity can resolve it deterministically; whichever representation is selected must still bind the download to one exact artifact and expected digest.
+
+A lock file is versioned independently from the package manifest. The package builder validates its structure, required pins, digest format, and package-relative references, but does not download dependencies or execute preparation scripts. A dedicated preparation tool may resolve and write lock data before package build; it must report the upstream sources and resulting hashes for review.
+
+#### Failure and update semantics
+
+- Missing or malformed digest: reject the dependency declaration before network access.
+- Digest mismatch: discard the temporary download, fail the operation, and leave the installed provider/package unchanged.
+- Upstream artifact removed: fail with the exact missing source/artifact; require a new package/lock update rather than guessing another asset.
+- New dependency version: produce a changed lock entry and new plan; do not mutate the existing lock or installed provider in place.
+- Same version but changed artifact bytes: treat it as a different artifact identity and require an explicit lock/package update. Never overwrite the cached or installed artifact silently.
+- Cache hit: verify the cached bytes against the same digest and proceed without network access.
+- Offline install: proceed only if every required artifact is already available in the verified cache or included as an explicitly supported package payload.
+
+
 ### Web Search / SearXNG worked graph — checkpoint 7
 
 The current Web Search package is the validation example for the generic model. The names below describe intended provider contracts, not finalized manifest fields.
@@ -754,7 +845,7 @@ The following are intentionally deferred, not forgotten:
 - **Unrestricted dependency downloads at startup:** startup only reconciles already-declared installed state; network provisioning belongs to explicit install/update/repair.
 - **General-purpose package scripts/hooks:** unsupported; finite strategies only.
 - **Automatic migration of existing package installations and current Integration instance records:** design a separate migration with backup, dry-run, and rollback before enabling the new manager against existing user state.
-- **Multiple package sources/repositories and publisher trust policy:** establish the initial supported source and integrity policy first; expand source federation separately.
+- **Multiple package indexes/repositories and publisher trust federation:** use declared official upstream sources and SHA-256 pins in the first version; a central publisher identity/signing federation is not required.
 - **Cross-platform native artifact strategy:** Python wheel platform tags can be validated for the active interpreter/platform; broader OS package support is deferred.
 
 ### Proposed implementation sequence after design approval
