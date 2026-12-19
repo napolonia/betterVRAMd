@@ -155,7 +155,8 @@ Evidence:
 - [x] Evaluate the current archive limits against the SearXNG 0.1.2 Linux CPython 3.14 x86_64 runtime wheel set: 36 dependency wheels total approximately 11.24 MB, plus the 26.4 KB wrapper wheel; largest dependency wheel approximately 4.7 MB. Current outer-package limits are sufficient for this target profile; no global limit increase is justified. The nested wheel materializer still needs separate expanded-entry/byte bounds.
 - [x] Add an optional Integration-component Python runtime declaration with a package-relative entrypoint and bounded wheel inventory, preserving the legacy package-level Tool runtime contract.
 - [x] Verify declared Integration entrypoint/wheel files exist in the package and verify each wheel's SHA-256 during package inspection.
-- [ ] Define and verify the full self-contained `.bvrplugin` runtime payload and implement bounded, hash-verified, offline wheel materialization into a package-local dependency directory. Validate wheel filename metadata, interpreter/platform tags, and internal contents. The installed package must use the single application-managed interpreter but must not import betterVRAMd `.venv` packages or dependencies from other packages.
+- [x] Define the Integration wheel archive contract and validate declared wheel filename/identity, CPython 3.14/Linux x86_64 compatibility tags, WHEEL/METADATA identity, RECORD SHA-256/size integrity, safe member paths/types, startup customization rejection, supported data schemes, and independent per-wheel plus aggregate expanded-size/member-count limits. This is inspection only: no extraction or package code execution occurs.
+- [ ] Implement bounded offline wheel materialization into the package-local dependency directory and connect it to install/update staging. The installed package must use the single application-managed interpreter but must not import betterVRAMd `.venv` packages or dependencies from other packages.
 - [ ] Update the trusted Integration bootstrap to execute the package-owned component entrypoint with the application-managed interpreter and only the selected package's prepared dependencies. Verify isolated interpreter flags and import paths. The current Integration bootstrap uses the application runtime path; the existing plugin bootstrap intentionally uses the application venv. Preserve legacy plugin behavior.
 - [ ] Verify the packaged wrapper's launch arguments and stdout/stderr behavior using the actual installed `.bvrplugin` payload after application-owned runtime provisioning.
 - [ ] Confirm the exact mount and network policy needed for the child to reach the configured local SearXNG endpoint. Preserve the existing coarse-network-policy limitation in documentation.
@@ -201,6 +202,19 @@ The first implementation increment adds `vramd/plugins/integration_process.py` a
 - The existing plugin launcher continues to use its original private helper and credential/status handshake. The public helper is a thin shared entry point over the same parent-guard implementation.
 - This increment is a process-handle foundation only. It does **not** yet build Bubblewrap argv, apply Landlock/seccomp, mount the trusted runtime, or verify the SearXNG executable. Direct-child tests exercise the handle contract, not sandbox activation.
 
+### Implementation checkpoint: offline wheel inspection
+
+The Integration component's declared wheel inventory is now inspected as part of package inspection, after the outer package member SHA-256 check. The new `vramd/plugins/wheel_validation.py` validator:
+
+- Parses the wheel filename and requires a compatible CPython 3.14/Linux x86_64 tag. It accepts pure-Python `py3-none-any`, CPython 3.14 ABI wheels, compatible older CPython `abi3` wheels, and Linux x86_64/manylinux platform tags within the declared profile.
+- Cross-checks the filename against the single `.dist-info` directory and the `Name`/`Version` values in `METADATA`.
+- Checks `WHEEL` format/tag metadata and verifies every `RECORD` path, SHA-256 digest, and file size.
+- Rejects unsafe paths, duplicate paths, links/special files, unsupported compression, `.pth` startup customizations, unsupported `.data` schemes, and script/bin/header payloads.
+- Enforces independent per-wheel member, per-member expanded-size, total per-wheel expanded-size, and aggregate runtime-wheel member/expanded-size limits. Current aggregate limits are 16,384 members and 256 MiB expanded; per-wheel limits are 4,096 members and 128 MiB expanded, with a 32 MiB per-member limit.
+- Does not extract files, import or execute package code, invoke pip, run setup hooks, resolve dependencies, or access the network.
+
+This checkpoint does not yet materialize wheel files or prove that a platform-specific manylinux wheel's glibc floor is met by the actual WSL runtime. That host compatibility check belongs in the runtime-preparation/install staging step. Existing legacy Tool package runtime behavior is unchanged.
+
 ## 7. Explicit non-goals
 
 - MCP JSON-RPC framing, initialization, capability negotiation, request/notification handling, cancellation, or protocol shutdown. Slice 03.
@@ -231,7 +245,8 @@ The first implementation increment adds `vramd/plugins/integration_process.py` a
 - [x] Implement the Integration-specific Bubblewrap command/context and Landlock/seccomp bootstrap path.
 - [x] Verify the real WSL/Bubblewrap smoke test and existing plugin sandbox regression tests, including the generated mock Tool fixture.
 - [x] Verify Integration process shutdown escalation and reaping (8 passed).
-- [ ] Define and verify the general `.bvrplugin` runtime/dependency provisioning contract and the SearXNG package payload. No manual install, package setup hooks, network resolution, or betterVRAMd `.venv` dependency is permitted.
+- [x] Define the general `.bvrplugin` runtime/dependency contract, verify Integration entrypoint and wheel inventory/hash declarations, and add offline structural wheel inspection. No manual install, package setup hooks, network resolution, or betterVRAMd `.venv` dependency is permitted.
+- [ ] Implement and transactionally stage the package-local dependency materializer; verify the SearXNG payload against the accepted runtime profile.
 - [ ] Verify that package update can replace payload and prepared runtime transactionally, preserving configuration/credentials and explicitly persistent data; verify uninstall removes managed runtime/dependencies.
 - [ ] Verify the packaged wrapper's exact launch invocation and real stdout/stderr behavior from the installed package payload.
 - [ ] Confirm the configured local SearXNG endpoint is reachable with the intended existing Bubblewrap mount/network policy; document the coarse network grant accurately.
