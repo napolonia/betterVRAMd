@@ -57,6 +57,7 @@ def resolve_components(
     discovery: PluginDiscoveryResult,
     *,
     enabled_components: Iterable[ComponentRef] = (),
+    ready_services: Iterable[ComponentRef] = (),
 ) -> ComponentCatalog:
     """Build the installed component catalog and resolve dependency readiness.
 
@@ -71,6 +72,9 @@ def resolve_components(
     enabled = set(enabled_components)
     if any(not isinstance(ref, ComponentRef) for ref in enabled):
         raise ComponentCatalogError("enabled_components must contain ComponentRef values")
+    ready = set(ready_services)
+    if any(not isinstance(ref, ComponentRef) for ref in ready):
+        raise ComponentCatalogError("ready_services must contain ComponentRef values")
 
     records: dict[ComponentRef, ComponentRecord] = {}
     for plugin in discovery.plugins:
@@ -120,6 +124,21 @@ def resolve_components(
         first = sorted(unknown_enabled)[0]
         raise ComponentCatalogError(
             f"Cannot enable unknown or unavailable component: {first.plugin_id}/{first.component_id}"
+        )
+
+    unknown_ready = ready - records.keys()
+    if unknown_ready:
+        first = sorted(unknown_ready)[0]
+        raise ComponentCatalogError(
+            f"Cannot mark unknown or unavailable Service ready: {first.plugin_id}/{first.component_id}"
+        )
+    non_service_ready = {
+        ref for ref in ready if records[ref].component_type != "service"
+    }
+    if non_service_ready:
+        first = sorted(non_service_ready)[0]
+        raise ComponentCatalogError(
+            f"Only Service components can be marked runtime-ready: {first.plugin_id}/{first.component_id}"
         )
 
     # Iterative graph traversal avoids Python recursion limits for valid
@@ -196,6 +215,10 @@ def resolve_components(
             if blockers:
                 memo[ref] = ComponentResolution(
                     record, True, "blocked", blockers=tuple(sorted(set(blockers)))
+                )
+            elif record.component_type == "service" and ref not in ready:
+                memo[ref] = ComponentResolution(
+                    record, True, "blocked", error="service_not_running"
                 )
             else:
                 memo[ref] = ComponentResolution(record, True, "ready")
