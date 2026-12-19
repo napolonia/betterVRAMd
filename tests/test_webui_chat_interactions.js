@@ -670,22 +670,56 @@ test("manual previous-image selection is consumed after scheduler admission", ()
 });
 
 
-test("Edit and Regenerate operate within the conversation, with explicit earlier-edit choices and one backup restore", () => {
-  assert.match(app, /window\.betterVRAMdConfirmation\.choose\([\s\S]*?Branch conversation[\s\S]*?Backup and replace/);
-  assert.match(app, /editSavedMessageAndResubmit\(editState\.userMessage, message, false\)/);
+test("Edit, Backup, and Branch preserve the correct conversation timeline through fresh inference", () => {
+  const submitStart = app.indexOf('byId("chat-form").addEventListener("submit"');
+  const submitEnd = app.indexOf("\n  function resetCurrentChat()", submitStart);
+  assert.notEqual(submitStart, -1);
+  assert.notEqual(submitEnd, -1);
+  const submit = app.slice(submitStart, submitEnd);
+  assert.match(submit, /const latestUserMessage = \[\.\.\.chatHistory\]\.reverse\(\)\.find/);
+  assert.match(submit, /if \(isLatest\)[\s\S]*?editSavedMessageAndResubmit\(editState\.userMessage, message, false\)/);
+  assert.match(submit, /confirmLabel: "Branch conversation"/);
+  assert.match(submit, /alternateLabel: "Backup and replace"/);
+  assert.match(submit, /if \(choice === "branch"\)[\s\S]*?createBranchAndResubmit\("edit", editState\.userMessage, message, true\)/);
+  assert.match(submit, /else if \(choice === "clear"\)[\s\S]*?editSavedMessageAndResubmit\(editState\.userMessage, message, true\)/);
+
+  const editStart = app.indexOf("async function editSavedMessageAndResubmit(");
+  const editEnd = app.indexOf("\n  function renderAssistantAttemptSelectors", editStart);
+  assert.notEqual(editStart, -1);
+  assert.notEqual(editEnd, -1);
+  const edit = app.slice(editStart, editEnd);
+  assert.match(edit, /preserve_following_as_backup: preserveFollowingAsBackup/);
+  assert.match(edit, /await loadSavedConversation\(conversationId, true, "replace"\)/);
+  assert.match(edit, /message\.clientMessageId === edited\.client_message_id/);
+  assert.match(edit, /chatHistory = chatHistory\.filter\(\(message\) => message\.messageId !== prompt\.messageId\)/);
+  assert.match(edit, /pendingBranchTurn = \{message: prompt\}/);
+  assert.match(edit, /restoreMessageAttachments\(prompt\.content\)/);
+  assert.match(edit, /restoreMessageGenerationOptions\(prompt\.generationOptions\)/);
+  assert.match(edit, /byId\("chat-form"\)\.requestSubmit\(\)/);
+
+  const branchStart = app.indexOf("async function createBranchAndResubmit(");
+  const branchEnd = app.indexOf("\n  async function createAssistantAnswerBranch", branchStart);
+  assert.notEqual(branchStart, -1);
+  assert.notEqual(branchEnd, -1);
+  const branch = app.slice(branchStart, branchEnd);
+  assert.match(branch, /operation,\s*message_id: userMessage\.messageId/);
+  assert.match(branch, /operation === "edit" \? String\(editedText \|\| ""\) : null/);
+  assert.match(branch, /await loadSavedConversation\(createdBranch\.id, true\)/);
+  assert.match(branch, /pendingBranchTurn = \{message: branchUserMessage\}/);
+  assert.match(branch, /byId\("chat-form"\)\.requestSubmit\(\)/);
+  assert.match(branch, /The original conversation and its later messages will remain unchanged/);
+
   assert.match(app, /preserve_following_as_backup: preserveFollowingAsBackup/);
   assert.match(app, /\/restore-backup/);
   assert.match(app, /Restoring will replace the current edited continuation/);
   assert.match(app, /Restore backup/);
+  assert.match(app, /activeConversationHasBackup/);
+  assert.match(app, /permanently replacing the previous backup/);
+  assert.match(app, /alternateTone: "danger"/);
   assert.match(app, /\/v1\/requests\/.*\/retry/);
   assert.match(app, /function renderAssistantAttemptSelectors\(area\)/);
   assert.match(app, /chat-attempt-selector/);
   assert.doesNotMatch(app, /data-regenerate-message/);
-  assert.match(app, /activeConversationHasBackup/);
-  assert.doesNotMatch(app, /else if \(activeConversationHasBackup\)/);
-  assert.match(app, /permanently replacing the previous backup/);
-  assert.match(app, /alternateTone: "danger"/);
-
 });
 
 
