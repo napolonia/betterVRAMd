@@ -1,6 +1,6 @@
 # Toolbox Installation Manager — Implementation Slice 03: Resolver and Preview Plans (Temporary)
 
-**Status:** Checkpoints A, B, and C user-validated; Checkpoint D uninstall preview is next.
+**Status:** Checkpoints A, B, and C user-validated; Checkpoint D uninstall preview implementation in progress.
 **Branch:** \`vmm-sleep-wake\`
 **Prerequisites:** Implementation Slice 01 (provider/requirement manifest contract) and Slice 02 (Installation Manager state store and operation journal), both user-validated.
 **Accepted design:** \`TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md\`, especially checkpoints 5 and 6.
@@ -299,5 +299,5 @@ Slice 03 is complete when:
 
 ## 12. Checkpoint record
 
-Checkpoint A audit and Checkpoint B resolver implementation are complete and user-validated on 2026-12-19 (`173 passed in 1.31s`). Checkpoint C install preview is implemented and user-validated on 2026-12-19 (`184 passed in 1.44s`). Checkpoint D uninstall preview is next.
+Checkpoint A audit and Checkpoint B resolver implementation are complete and user-validated on 2026-12-19 (`173 passed in 1.31s`). Checkpoint C install preview is implemented and user-validated on 2026-12-19 (`184 passed in 1.44s`). Checkpoint D uninstall preview implementation is in progress.
 
