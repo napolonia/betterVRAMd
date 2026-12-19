@@ -1,6 +1,6 @@
 # Toolbox Installation Manager — Implementation Slice 04: Lockfiles and Verified Artifact Cache (Temporary)
 
-**Status:** Checkpoint A audit complete; Checkpoint B implemented, focused user validation pending.
+**Status:** Checkpoints A–B complete and user-validated; Checkpoint C not started.
 **Branch:** `vmm-sleep-wake`
 **Prerequisites:** Implementation Slices 01–03, all user-validated.
 **Accepted design:** `TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md`, especially the dependency source, pinning, SHA-256, cache, and Python wheel strategy sections.
@@ -170,4 +170,4 @@ Suggested focused validation command:
 
 ## 8. Checkpoint record
 
-Checkpoint A audit completed on 2026-12-19. Checkpoint B implementation is complete and focused user validation is pending. Checkpoints C–E have not started.
+Checkpoint A audit completed on 2026-12-19. Checkpoint B implementation and user validation completed on 2026-12-19. The user ran the focused command listed in Section 5 (lock parser, package inspection, package builder, wheel validation, and manifest tests): **216 passed in 3.94s**. Checkpoints C–E have not started.
