@@ -674,6 +674,45 @@ def test_operation_step_intent_and_result_are_persisted_in_order(tmp_path: Path)
     assert reopened.read_state()["operations"][0]["steps"] == [result]
 
 
+
+def test_compensation_steps_can_be_journaled_after_entering_compensating_phase(tmp_path: Path):
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    store.create_operation(operation())
+    store.transition_operation("op_001", "applying")
+    store.record_operation_step_intent(
+        "op_001",
+        step_id="package_stage",
+        action="stage_package",
+        compensation={"action": "remove_staged_package"},
+    )
+    store.record_operation_step_result(
+        "op_001", "package_stage",
+        result={"location": ".bvrplugin-staging-op_001", "identity": [1, 2, 16384]},
+    )
+
+    store.transition_operation("op_001", "compensating")
+    intent = store.record_operation_step_intent(
+        "op_001",
+        step_id="package_stage_compensation",
+        action="remove_operation_owned_package_directory",
+        compensation=None,
+    )
+    result = store.record_operation_step_result(
+        "op_001",
+        "package_stage_compensation",
+        result={"removed": True},
+    )
+
+    assert intent["status"] == "intent"
+    assert result["status"] == "completed"
+    reopened = InstallationManagerStateStore(tmp_path / "state.json")
+    saved = reopened.read_state()["operations"][0]
+    assert saved["phase"] == "compensating"
+    assert [step["step_id"] for step in saved["steps"]] == [
+        "package_stage", "package_stage_compensation"
+    ]
+    assert saved["steps"][1]["result"] == {"removed": True}
+
 def test_operation_step_result_requires_existing_unresolved_intent(tmp_path: Path):
     store = InstallationManagerStateStore(tmp_path / "state.json")
     store.create_operation(operation())
