@@ -922,3 +922,28 @@ def test_supplier_package_uninstall_checks_providers_even_without_own_consumer_e
     assert blocked["executable"] is False
     assert blocked["provider_decisions"][0]["action"] == "blocked_supplier_ownership"
     assert blocked["blocking_issues"][0]["code"] == "provider_payload_package_owned"
+
+
+def test_supplier_package_uninstall_is_blocked_while_its_provider_is_in_active_use():
+    state = uninstall_snapshot(
+        edges=[uninstall_edge("edge_other", "second.consumer", "tool")],
+        resources=[],
+    )
+    plan = uninstall(
+        state_snapshot=state,
+        active_references=[{
+            "reference_id": "service-lease:prv_001:0",
+            "provider_installation_id": "prv_001",
+            "resource_id": None,
+        }],
+        provider_ownership=[{
+            "provider_installation_id": "prv_001",
+            "supplier_plugin_id": "consumer.plugin",
+            "supplier_component_id": "search",
+            "ownership": "package-owned",
+        }],
+    )
+
+    assert plan["executable"] is False
+    assert plan["provider_decisions"][0]["action"] == "defer_active_use"
+    assert plan["blocking_issues"][0]["code"] == "supplier_provider_active_use"
