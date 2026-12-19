@@ -706,3 +706,30 @@ cleanup of one uncommitted Python provider staging environment.
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py
 ```
 
+### Checkpoint D.2q implementation status
+
+Added `compensate_python_provider_publication_operation()` for restart-safe
+removal of one published but uncommitted Python provider environment.
+
+- Recovery requires the exact uncommitted install operation and a uniquely
+  planned Python runtime provider.
+- It requires completed staging and publication journal results, including the
+  manager root, published relative location, directory identity, and lock
+  digest. An ambiguous publication intent without a completed result is
+  deliberately preserved for a later recovery step.
+- The manager root and provider root are checked as real directories. The
+  published target must retain the exact journaled directory identity.
+- Removal delegates to the existing `rollback_published()` path, which checks
+  the environment ownership marker against the reconstructed operation,
+  provider, version, location, and lock digest before deletion.
+- Missing targets are idempotent success. Replaced or linked targets are
+  rejected. Committed operations cannot be compensated.
+- Tests cover reopened-journal removal, retry after prior removal, replacement
+  refusal, and the commit-marker guard.
+
+**Focused validation pending (user-run).**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py
+```
+
