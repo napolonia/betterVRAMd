@@ -26,6 +26,7 @@ from .python_lockfile import (
     PYPI_INDEX_URL,
     PythonLockfileError,
     PythonWheelArtifact,
+    validate_python_lockfile,
 )
 
 
@@ -340,8 +341,30 @@ def acquire_python_wheel(
             "invalid_lock_entry",
             "artifact must be a validated PythonWheelArtifact",
         )
-    if not _SHA256.fullmatch(artifact.sha256):
-        raise PythonArtifactDownloadError("invalid_lock_entry", "lock entry SHA-256 is invalid")
+    try:
+        normalized = validate_python_lockfile({
+            "lock_version": 1,
+            "source": PYPI_INDEX_URL,
+            "artifacts": [{
+                "kind": "python-wheel",
+                "name": artifact.name,
+                "version": artifact.version,
+                "filename": artifact.filename,
+                "sha256": artifact.sha256,
+                "requires_python": artifact.requires_python,
+                "tags": list(artifact.tags),
+            }],
+        }).artifacts[0]
+    except (PythonLockfileError, TypeError, ValueError) as exc:
+        raise PythonArtifactDownloadError(
+            "invalid_lock_entry",
+            "artifact does not satisfy the validated lock-file contract",
+        ) from exc
+    if normalized != artifact:
+        raise PythonArtifactDownloadError(
+            "invalid_lock_entry",
+            "artifact fields are not in normalized lock-file form",
+        )
     if opener is None:
         metadata_opener = build_opener(_AllowedRedirectHandler(frozenset({"pypi.org"})))
         artifact_opener = build_opener(_AllowedRedirectHandler(frozenset({_FILES_HOST})))
