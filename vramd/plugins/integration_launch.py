@@ -11,16 +11,17 @@ class IntegrationLaunchError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class IntegrationLaunchSpec:
-    """Python console-script launch inputs resolved by the application.
+    """Launch a package-owned Python entrypoint with private package dependencies.
 
-    The interpreter and script path are absolute application-selected paths.
-    The script is executed in-process by the trusted sandbox bootstrap so the
-    child does not need exec/fork permission after seccomp is installed.
+    The interpreter is selected by the application. The entrypoint and isolated
+    dependency directory belong to the installed .bvrplugin package.
     """
 
     executable: str
     argv: tuple[str, ...]
     cwd: str
+    package_root: str
+    dependency_root: str
 
     def __post_init__(self) -> None:
         if not isinstance(self.executable, str) or not Path(self.executable).is_absolute():
@@ -28,13 +29,18 @@ class IntegrationLaunchSpec:
         if not isinstance(self.argv, tuple) or not self.argv:
             raise IntegrationLaunchError("Integration argv must be a non-empty tuple.")
         if not isinstance(self.argv[0], str) or not Path(self.argv[0]).is_absolute():
-            raise IntegrationLaunchError("Integration console-script path must be absolute.")
+            raise IntegrationLaunchError("Integration entrypoint must be an absolute path.")
         if any(not isinstance(item, str) or chr(0) in item for item in self.argv):
             raise IntegrationLaunchError("Integration argv must contain NUL-free strings.")
-        if not isinstance(self.cwd, str) or not Path(self.cwd).is_absolute():
-            raise IntegrationLaunchError("Integration working directory must be absolute.")
-        if chr(0) in self.executable or chr(0) in self.cwd:
-            raise IntegrationLaunchError("Integration paths must be NUL-free.")
+        for value, label in (
+            (self.cwd, "working directory"),
+            (self.package_root, "package root"),
+            (self.dependency_root, "dependency root"),
+        ):
+            if not isinstance(value, str) or not Path(value).is_absolute():
+                raise IntegrationLaunchError(f"Integration {label} must be an absolute path.")
+            if chr(0) in value:
+                raise IntegrationLaunchError(f"Integration {label} must be NUL-free.")
 
 
 __all__ = ["IntegrationLaunchError", "IntegrationLaunchSpec"]
