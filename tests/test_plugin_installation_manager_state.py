@@ -94,7 +94,7 @@ def operation(**changes):
         "operation_type": "install",
         "phase": "planned",
         "plan_version": 1,
-        "plan_digest": hashlib.sha256(b"{}").hexdigest(),
+        "plan_digest": hashlib.sha256(json.dumps({"target": "com.example.runtime"}, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
         "plan_snapshot": {"target": "com.example.runtime"},
         "steps": [],
         "commit_marker": False,
