@@ -645,3 +645,61 @@ def test_create_operation_from_same_plan_is_idempotently_rejected_as_duplicate(t
 
     assert duplicate.value.code == "duplicate_operation"
     assert store.read_state()["operations"] == [first]
+
+
+def test_operation_step_intent_and_result_are_persisted_in_order(tmp_path: Path):
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    store.create_operation(operation())
+    store.transition_operation("op_001", "applying")
+
+    intent = store.record_operation_step_intent(
+        "op_001",
+        step_id="package_stage",
+        action="stage_package",
+        resource_ids=["consumer_package"],
+        compensation={"action": "remove_staged_package"},
+    )
+    assert intent["status"] == "intent"
+    assert intent["result"] is None
+    assert store.read_state()["operations"][0]["steps"] == [intent]
+
+    result = store.record_operation_step_result(
+        "op_001",
+        "package_stage",
+        result={"staging_location": ".staging/package-001", "identity": [1, 2, 16384]},
+    )
+    assert result["status"] == "completed"
+    assert result["result"]["staging_location"] == ".staging/package-001"
+    reopened = InstallationManagerStateStore(tmp_path / "state.json")
+    assert reopened.read_state()["operations"][0]["steps"] == [result]
+
+
+def test_operation_step_result_requires_existing_unresolved_intent(tmp_path: Path):
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    store.create_operation(operation())
+    store.transition_operation("op_001", "applying")
+
+    with pytest.raises(InstallationManagerStateError) as missing:
+        store.record_operation_step_result("op_001", "missing_step", result={})
+    assert missing.value.code == "step_not_found"
+
+    store.record_operation_step_intent(
+        "op_001", step_id="package_stage", action="stage_package"
+    )
+    store.record_operation_step_result(
+        "op_001", "package_stage", result={"error": "archive_invalid"}, status="failed"
+    )
+    with pytest.raises(InstallationManagerStateError) as duplicate:
+        store.record_operation_step_result("op_001", "package_stage", result={})
+    assert duplicate.value.code == "step_already_resolved"
+
+
+def test_operation_step_intent_is_rejected_outside_applying_phase(tmp_path: Path):
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    store.create_operation(operation())
+    with pytest.raises(InstallationManagerStateError) as error:
+        store.record_operation_step_intent(
+            "op_001", step_id="package_stage", action="stage_package"
+        )
+    assert error.value.code == "invalid_operation_transition"
+
