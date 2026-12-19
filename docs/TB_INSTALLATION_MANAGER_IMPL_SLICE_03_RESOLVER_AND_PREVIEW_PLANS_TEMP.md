@@ -1,6 +1,6 @@
 # Toolbox Installation Manager — Implementation Slice 03: Resolver and Preview Plans (Temporary)
 
-**Status:** Tasklist prepared; implementation not started.
+**Status:** Pure provider resolver implemented; focused validation pending. Install/uninstall preview plans are not started.
 **Branch:** \`vmm-sleep-wake\`
 **Prerequisites:** Implementation Slice 01 (provider/requirement manifest contract) and Slice 02 (Installation Manager state store and operation journal), both user-validated.
 **Accepted design:** \`TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md\`, especially checkpoints 5 and 6.
@@ -131,11 +131,11 @@ Never cascade removal into other consumers. Never infer consent to delete persis
 
 ### Checkpoint B — pure resolution
 
-- [ ] Implement exact provider-ID matching and kind/version/scope checks.
-- [ ] Implement installed-provider reuse eligibility and deterministic candidate selection.
-- [ ] Implement side-by-side versus singleton conflict handling.
-- [ ] Implement missing, incompatible, ambiguous, optional, and unsupported-strategy outcomes.
-- [ ] Preserve already committed consumer selections; do not opportunistically re-resolve them.
+- [x] Implement exact provider-ID matching and kind/version/scope checks.
+- [x] Implement installed-provider reuse eligibility and deterministic candidate reporting; ambiguous candidates are sorted and never arbitrarily selected.
+- [x] Implement side-by-side versus singleton conflict handling.
+- [x] Implement missing, incompatible, ambiguous, optional, and unsupported-strategy outcomes.
+- [x] Preserve already committed consumer selections; do not opportunistically re-resolve them.
 
 ### Checkpoint C — install preview
 
@@ -156,7 +156,7 @@ Never cascade removal into other consumers. Never infer consent to delete persis
 
 ### Checkpoint E — tests and acceptance
 
-- [ ] Add focused tests for matching, version ranges, scope, coexistence, deterministic selection, and conflicts.
+- [x] Add focused resolver tests for matching, SemVer ranges, scope-contract validation, coexistence, deterministic candidate reporting, conflicts, committed-edge preservation, and immutability.
 - [ ] Add install-preview tests for missing/optional requirements, reuse, provisioning intent, source pins, plan digest, and immutability.
 - [ ] Add uninstall-preview tests for two consumers sharing a provider, retained resources, active-use blocks, and supplier-package removal.
 - [ ] Run only the focused resolver/preview tests plus directly affected manifest/state tests.
@@ -195,7 +195,57 @@ Keep the resolver and preview builder independent of API/Manager wiring in this 
 
 **Audit complete.** The above constraints are now part of this slice's implementation contract. No production code was changed during the audit.
 
-## 9. Acceptance criteria
+## 9. Implementation — checkpoint B (2026-12-19)
+
+Added \`vramd/plugins/installation_manager_resolver.py\` and exported its public API from \`vramd/plugins/__init__.py\`.
+
+### Public API
+
+- \`compare_versions(left, right)\`: SemVer precedence comparison, including prerelease identifiers and ignoring build metadata.
+- \`version_satisfies(version, version_range)\`: evaluates only the manifest's accepted one-to-four AND comparator clauses.
+- \`resolve_provider_requirements(...)\`: pure resolution against explicit provider-definition records, a validated manager-state snapshot, a consumer identity, and optional application-capability records.
+
+Provider-definition input records use:
+\`\`\`python
+{
+    "plugin_id": "provider.package",
+    "component_id": "provider_component",
+    "status": "installed",  # or "proposed"
+    "provides": [normalized_provider_declaration],
+}
+\`\`\`
+
+Installed discovery records are adapted from their validated manifest component declarations by the caller. Proposed package declarations can be passed with \`status="proposed"\`; they can be identified as provisioning candidates but are never treated as already-installed providers.
+
+### Resolution behavior
+
+- Exact provider ID, kind, SemVer range, and allowed scope matching.
+- Reuse requires an installed manager record with eligible verification status and an exact match to an installed manifest provider contract.
+- Shared/dedicated instance policy and staged/committed/pending-removal consumer references are considered.
+- Singleton conflicts block replacement; side-by-side candidates remain separate and multiple viable installations are reported as ambiguity.
+- Explicit \`user-selected\` policy always asks for selection rather than auto-selecting.
+- Existing committed consumer bindings are preserved when still compatible. If an existing binding is unavailable, incompatible, or points to a different provider ID, the resolver blocks instead of silently rebinding.
+- Missing, optional-missing, incompatible-kind/version/scope, definition-conflict, unsupported-strategy, provisioning-required, selection-required, ambiguous, and application-capability-unbound outcomes are explicit.
+- A matching application capability remains blocking because the current state schema cannot persist that relationship.
+- Results and candidate IDs are sorted deterministically. Inputs are not mutated.
+- No manager store writes, journal creation, package changes, downloads, provisioning, filesystem access, or process actions occur.
+
+### Focused tests added
+
+\`tests/test_plugin_installation_manager_resolver.py\` covers SemVer precedence/ranges, exact matching, installed/verification eligibility, proposed provider declarations, optional/missing/incompatible outcomes, singleton and side-by-side handling, ambiguity, explicit selection, dedicated-provider occupancy, pending-removal reservations, unsupported strategies, committed binding preservation, application-capability limitations, and input immutability.
+
+**Validation pending user execution.** Suggested command:
+
+\`\`\`bash
+.venv/bin/python -m pytest -q \\
+  tests/test_plugin_installation_manager_resolver.py \\
+  tests/test_plugin_installation_manager_state.py \\
+  tests/test_plugin_manifest.py
+\`\`\`
+
+No test result is recorded until the user runs this command.
+
+## 10. Acceptance criteria
 
 Slice 03 is complete when:
 
@@ -207,7 +257,7 @@ Slice 03 is complete when:
 6. No provisioning, network, process, package mutation, or journal execution occurs.
 7. Focused tests pass and the user validates the checkpoint.
 
-## 10. Checkpoint record
+## 11. Checkpoint record
 
-Implementation has not started. Checkpoint A audit is complete; the resolver boundary and known model gaps are documented above.
+Checkpoint A audit and Checkpoint B resolver implementation are complete. Focused validation is pending. Checkpoints C and D (install/uninstall previews) have not started.
 
