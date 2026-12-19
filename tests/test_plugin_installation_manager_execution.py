@@ -1549,6 +1549,44 @@ def make_package_payload_provider_plan(source_digest: str) -> dict:
     return {**body, "plan_digest": canonical_json_digest(body)}
 
 
+
+
+def test_recovery_resolves_interrupted_package_payload_verification_intent(tmp_path: Path):
+    source = tmp_path / "sample-with-integration.bvrplugin"
+    source_digest = make_package(source)
+    managed_root = tmp_path / "managed"
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_package_payload_provider_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+
+    staged = stage_package_install_operation(
+        store, plan, source, managed_root=managed_root
+    )
+    published = publish_package_install_operation(store, plan, staged)
+    package_directory = published.result.install_dir
+    abandon_staged_handle_after_simulated_process_exit(staged)
+    store.record_operation_step_intent(
+        operation["operation_id"],
+        step_id="package_payload_provider_prv_test_integration_verification",
+        action="verify_package_payload_provider",
+        resource_ids=["prv_test_integration"],
+        compensation=None,
+    )
+
+    assert recover_precommit_package_install_operation(
+        store, operation["operation_id"], manager, managed_root=managed_root
+    ) is True
+    assert not package_directory.exists()
+    recovered = next(
+        item for item in store.read_state()["operations"]
+        if item["operation_id"] == operation["operation_id"]
+    )
+    steps = {item["step_id"]: item for item in recovered["steps"]}
+    assert steps["package_payload_provider_prv_test_integration_verification"]["status"] == "failed"
+    assert recovered["phase"] == "failed"
+
+
 def test_package_install_executor_commits_package_payload_integration_provider(tmp_path: Path):
     source = tmp_path / "sample-with-integration.bvrplugin"
     source_digest = make_package(source)

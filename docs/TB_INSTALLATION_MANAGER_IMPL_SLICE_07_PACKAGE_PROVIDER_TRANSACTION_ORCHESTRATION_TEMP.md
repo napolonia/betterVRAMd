@@ -1096,6 +1096,8 @@ the existing `package-payload` strategy.
 - If graph commit fails before the durable commit marker, normal package
   compensation removes the operation-owned package directory. There is no
   second provider payload to clean up.
+- Recovery resolves an interrupted, side-effect-free provider-verification
+  intent as failed before compensating the owning package directory.
 - Package-authored code is not imported or executed during installation.
 - Newly proposed managed-Service providers remain rejected before package
   staging. Their resource preparation and readiness contract is not yet

@@ -1301,6 +1301,29 @@ def recover_precommit_package_install_operation(
     if operation["phase"] == "applying":
         store.transition_operation(operation_id, "compensating", outcome="precommit_install_recovery")
 
+    # Package-payload provider verification has no independent side effect.
+    # Resolve an interrupted intent as failed before removing its owning package.
+    package_payload_ids = [
+        item.get("installation_id") for item in providers
+        if isinstance(item, dict)
+        and item.get("kind") == "integration"
+        and isinstance(item.get("provisioning"), dict)
+        and item["provisioning"].get("strategy") == "package-payload"
+    ] if isinstance(providers, list) else []
+    for provider_id in package_payload_ids:
+        latest = next(item for item in store.read_state()["operations"] if item["operation_id"] == operation_id)
+        step = next(
+            (item for item in latest["steps"] if item["step_id"] == f"package_payload_provider_{provider_id}_verification"),
+            None,
+        )
+        if step is not None and step["status"] == "intent":
+            store.record_operation_step_result(
+                operation_id,
+                step["step_id"],
+                status="failed",
+                result={"reason": "precommit_compensation"},
+            )
+
     # Reverse publication order: package payload, then newly published providers.
     if (
         package_staging is not None
