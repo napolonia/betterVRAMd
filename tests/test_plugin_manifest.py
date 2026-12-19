@@ -122,10 +122,21 @@ def test_integration_can_declare_an_isolated_python_runtime_and_wheel_inventory(
 def test_invalid_integration_runtime_declarations_are_rejected(runtime):
     component = integration()
     component["runtime"] = runtime
-    assert "$.components[0].runtime" in errors(manifest([component])) or any(
-        path.startswith("$.components[0].runtime")
-        for path in errors(manifest([component]))
-    )
+    paths = errors(manifest([component]))
+    assert any(path.startswith("$.components[0].runtime") for path in paths)
+
+
+def test_integration_runtime_wheel_inventory_is_bounded():
+    component = integration()
+    component["runtime"] = {
+        "kind": "python",
+        "entrypoint": "src/server.py",
+        "wheels": [
+            {"path": f"wheels/package-{index}.whl", "sha256": "a" * 64}
+            for index in range(129)
+        ],
+    }
+    assert "$.components[0].runtime.wheels" in errors(manifest([component]))
 
 
 def test_tool_cannot_declare_an_integration_runtime():
