@@ -312,8 +312,15 @@ def _download_to_private_temp(
         if actual_digest != artifact.sha256:
             raise PythonArtifactDownloadError("download_digest_mismatch", "downloaded wheel SHA-256 does not match the lock entry")
         return DownloadedPythonWheel(artifact=artifact, path=path, size=total, sha256=actual_digest)
-    except BaseException:
+    except BaseException as exc:
         shutil.rmtree(private_dir, ignore_errors=True)
+        if isinstance(exc, PythonArtifactDownloadError):
+            raise
+        if isinstance(exc, (OSError, URLError)):
+            raise PythonArtifactDownloadError(
+                "network_error",
+                f"wheel download was interrupted: {exc}",
+            ) from exc
         raise
 
 
