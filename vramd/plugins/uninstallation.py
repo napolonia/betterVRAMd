@@ -109,7 +109,7 @@ def uninstall_plugin(
     data_policy: str = "retain",
     config_store=None,
     credential_store=None,
-    before_registry_commit: Callable[[Path], None] | None = None,
+    before_registry_commit: Callable[[Path | None], None] | None = None,
 ) -> PluginUninstallResult:
     """Unregister and remove one package, then apply an explicit data policy."""
     if not isinstance(data_policy, str) or data_policy not in {"retain", "delete"}:
@@ -182,7 +182,7 @@ def uninstall_plugin(
         except FileNotFoundError:
             if before_registry_commit is not None:
                 try:
-                    before_registry_commit(destination)
+                    before_registry_commit(None)
                 except Exception:
                     raise
             try:
