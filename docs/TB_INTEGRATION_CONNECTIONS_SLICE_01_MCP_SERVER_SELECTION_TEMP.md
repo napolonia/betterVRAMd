@@ -1,6 +1,6 @@
 # Integration Connections — Slice 01: SearXNG MCP Server Selection (Temporary)
 
-**Status:** Active research slice. No betterVRAMd implementation changes are in scope.
+**Status:** Accepted and closed. No betterVRAMd implementation changes were made in this slice.
 **Parent:** [Integration Connections and Lifecycle](TB_INTEGRATION_CONNECTIONS_TEMP.md)
 **Branch:** `vmm-sleep-wake`
 
@@ -83,13 +83,23 @@ Repository: https://github.com/88plug/searxng-mcp
 - `ihor-sokoliuk/mcp-searxng` is a Node-based wrapper. Exclude it to avoid introducing Node/npm solely for this first slice.
 - Some Python wrappers found in the search are Streamable-HTTP-only or require additional local services. They do not improve on the focused STDIO candidates above.
 
-## 4. Current recommendation and unresolved decision
+## 4. Selection decision
 
-Technically, Candidate A (`danchev/searXNG`) is the smallest and most direct existing Python STDIO wrapper found. It matches the existing Python runtime and provides exactly one `web_search` MCP capability.
+**Selected:** Candidate A, `danchev/searXNG`, package version **0.1.2**.
 
-However, it is AGPL-3.0-or-later, while the parent task previously called for a permissively licensed wrapper. Do not silently waive that preference or adopt the dependency without the user's decision.
+The user chose the easiest implementation route and accepted the AGPL-3.0-or-later license for this separate local MCP server dependency. This records the user's project decision; it is not a legal assessment of distribution obligations.
 
-If AGPL is not acceptable, Candidate B is the closest permissively licensed alternative reviewed, but its dependency and packaging footprint is larger. Another option would be to implement a very small first-party SearXNG MCP server, but that changes the premise from reusing an existing wrapper and should be considered only if the user prefers it.
+- PyPI package: `searXNG==0.1.2`.
+- Python requirement: `>=3.11`; package metadata includes Python 3.14.
+- Transport: STDIO by default; the `searxng` console entry point supports an explicit `--transport stdio`.
+- MCP capability: `web_search`.
+- SearXNG endpoint: pass `--instance-url` explicitly; `/search` JSON output must be enabled.
+- Release artifact: `searxng-0.1.2-py3-none-any.whl`.
+- Wheel SHA-256: `6a0289579aef192330d0c7cce25b1e5aefb8efaa82860ddd10cf51143c351a1c`.
+
+Pin the package to `0.1.2` for the first implementation. Verify the wheel hash when preparing the controlled runtime environment. Do not install or resolve packages during connection startup.
+
+The alternatives remain documented for provenance, but are not active candidates for this first slice.
 
 ## 5. Launch contract to carry into the next slice
 
@@ -114,24 +124,24 @@ The next slice must inspect the exact current launcher callers and tests before 
 - [x] Inspect candidate package metadata, licenses, Python requirements, transports, and runtime dependencies.
 - [x] Inspect the smallest candidate's actual MCP tool/result implementation and SearXNG HTTP behavior.
 - [x] Compare a permissively licensed alternative and identify its additional dependency/packaging cost.
-- [ ] User decides whether the AGPL-3.0-or-later Candidate A is acceptable, or whether the permissive-license preference must remain strict.
-- [ ] Record the selected wrapper and pinned version/source.
+- [x] User selected Candidate A and accepted its AGPL-3.0-or-later license for this separate local dependency.
+- [x] Record selected wrapper and pinned version/source: `searXNG==0.1.2`, wheel SHA-256 recorded above.
 
 ### Slice acceptance
 
-- [ ] One wrapper is selected with license explicitly accepted.
-- [ ] Its supported Python version includes the project's WSL Python 3.14 runtime.
-- [ ] STDIO is confirmed as the launch transport, with stdout reserved for MCP messages.
-- [ ] Its SearXNG endpoint requirements and JSON API configuration are documented.
-- [ ] The installation/launch command can be executed without package downloads during connection startup.
-- [ ] The parent task and next slice link to this decision; no implementation work has leaked into this slice.
+- [x] One wrapper is selected with license explicitly accepted.
+- [x] Its supported Python version includes the project's WSL Python 3.14 runtime.
+- [x] STDIO is confirmed as the launch transport, with stdout reserved for MCP messages.
+- [x] Its SearXNG endpoint requirements and JSON API configuration are documented.
+- [ ] Controlled installation and exact launch invocation are validated in Slice 02, without package downloads during connection startup.
+- [x] The parent task links to this decision; no implementation work has leaked into this slice.
 
 ## 7. Progress
 
 - [x] Candidate research and source inspection complete.
-- [x] Technical recommendation recorded.
-- [ ] Awaiting license preference and final wrapper selection.
-- [ ] After acceptance, create Slice 02 for the minimal MCP subprocess launch/connection contract.
+- [x] Technical recommendation accepted by the user.
+- [x] Wrapper and license decision recorded: `searXNG==0.1.2`, AGPL-3.0-or-later.
+- [x] Slice 01 accepted and closed; Slice 02 created for the minimal Integration subprocess launch/connection contract.
 
 ## 8. References
 
