@@ -130,7 +130,7 @@ def test_package_builder_computes_omitted_integration_wheel_hash(tmp_path):
 def test_package_builder_hashes_managed_service_runtime_wheels(tmp_path):
     source = tmp_path / "source"
     wheel = _wheel_payload()
-    wheel_path = "wheels/searxng-1.0.0-py3-none-any.whl"
+    wheel_path = "wheels/example-1.2.3-py3-none-any.whl"
     payload = _manifest()
     payload["components"] = [{
         "id": "searxng-engine",
