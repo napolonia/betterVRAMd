@@ -1,6 +1,6 @@
 # Installation Manager Implementation Slice 07: Package and Provider Transaction Orchestration (Temporary)
 
-**Status:** Active, Checkpoints A, B, B.1, and C implemented and user-validated; journaled execution/recovery remains.
+**Status:** Active, Checkpoints A, B, B.1, and C implemented and user-validated; Checkpoint D journaled execution is in progress.
 **Branch:** vmm-sleep-wake
 **Previous slice:** Slice 06, Provider-Specific Integration Launch Wiring (accepted 2026-12-19).
 **Primary objective:** Make a validated `.bvrplugin` install an application-owned transaction that stages package content and all required shared providers, then commits the package/provider graph with recoverable compensation.
@@ -112,7 +112,9 @@ The manager graph digest is a digest of the canonical graph projection (`provide
 - A mismatch raises `stale_graph_snapshot`; no graph or journal state is written. This prevents a stale preview from overwriting newer graph state.
 - Updated direct commit tests to supply the expected digest. Added coverage for package-plan digest exposure, journal-only changes remaining valid, and stale graph rejection preserving newer state.
 
-**Focused validation command (pending user run):**
+**Focused validation result (user-run):** 64 passed in 0.46s.
+
+**Focused validation command:**
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_plans.py
