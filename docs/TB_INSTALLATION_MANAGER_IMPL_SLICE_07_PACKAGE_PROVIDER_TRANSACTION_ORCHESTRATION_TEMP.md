@@ -365,7 +365,9 @@ A provider staging error leaves the package staging handle with its caller; the
 caller remains responsible for package rollback and final operation disposition.
 Restart recovery and cross-resource orchestration remain later Checkpoint D/E work.
 
-**Focused validation command (pending user run):**
+**Focused validation result (user-run, passed 2026-12-19):** 117 passed in 2.66s. D.2f is validated.
+
+**Focused validation command:**
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_python_provider_environment.py tests/test_plugin_python_provider_wheel_installation.py tests/test_plugin_installation.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_plans.py
