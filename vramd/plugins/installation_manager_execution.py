@@ -536,8 +536,11 @@ def publish_python_provider_installation_operation(
         try:
             target.lstat()
             target_exists = True
+        except FileNotFoundError:
+            target_exists = False
         except OSError:
-            pass
+            # An inaccessible target is ambiguous. Keep the durable intent open.
+            target_exists = True
         if stage_still_owned and not target_exists:
             try:
                 store.record_operation_step_result(
