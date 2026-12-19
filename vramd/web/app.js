@@ -8211,12 +8211,12 @@
       } else {
         const choice = await window.betterVRAMdConfirmation.choose(
           activeConversationHasBackup
-            ? "This conversation already has a Restore backup. Branching leaves it untouched. Choosing Clear following messages replaces that backup with the current continuation, so the previous backup will be permanently discarded."
-            : "This message has later turns. Branching keeps the original conversation intact. Clearing following messages continues here and keeps one Restore backup marker before the edited message.",
+            ? "This conversation already has a backup. Branching leaves it untouched. Choosing Backup and replace following messages saves the current continuation instead, permanently replacing the previous backup."
+            : "This message has later turns. Branching creates a separate chat and leaves this conversation intact. Choosing Backup and replace following messages saves the entire later continuation, then replaces it here with the edited prompt and a fresh answer.",
           {
             title: "Edit an earlier message",
             confirmLabel: "Branch conversation",
-            alternateLabel: "Clear following messages",
+            alternateLabel: "Backup and replace",
             alternateTone: "danger",
           }
         );
