@@ -19,14 +19,14 @@ Toolbox exists to make those capabilities manageable and safely usable by the ap
 The Toolbox subsystem and its architecture cover:
 
 - Discovering, adding, validating, installing, updating, and removing plugin packages.
-- Describing and managing the Tools and Integrations declared by each package.
+- Describing and managing the Tools, Integrations, and package-managed Services declared by each package.
 - Managing component-level enablement, dependencies, readiness, lifecycle, and global availability.
 - Managing Integration instances, non-secret configuration, and securely scoped credential references.
 - Providing the Manage and Settings workspace for package and component administration.
 - Providing the application-side execution boundary used when an eligible Tool is invoked, including interaction with the separately defined authorization, approval, and audit flow.
 - Exposing globally available Tools to the chat layer, where each conversation explicitly selects which eligible Tools it may use.
 
-Tool and Integration dependencies are declared and resolved at component level. Dependencies may exist in either direction; the architecture must not assume that Integrations only support Tools or that every component in a package shares the same dependencies. Components remain independently identifiable and manageable even when one depends on another.
+Component dependencies are declared and resolved at component level. Dependencies may connect any component types; the architecture must not assume that Integrations only support Tools or that every component in a package shares the same dependencies. Components remain independently identifiable and manageable even when one depends on another.
 
 ### Product and system boundaries
 
@@ -50,7 +50,7 @@ This section defines the product and subsystem boundary. Detailed package, execu
 
 ## 2. Terminology and domain model
 
-The terms in this section describe distinct domain objects and states. They must not be used interchangeably: in particular, a plugin is a package, a Tool or Integration is a component provided by that package, an action is an operation exposed by a Tool, and an Integration instance is a configured use of an Integration component.
+The terms in this section describe distinct domain objects and states. They must not be used interchangeably: in particular, a plugin is a package, a Tool, Integration, or Service is a component provided by that package, an action is an operation exposed by a Tool, and an Integration instance is a configured use of an Integration component.
 
 ### Plugin package
 
@@ -302,7 +302,7 @@ The package-level runtime boundary is intentional: a plugin's Start/Stop control
 
 ### Dependency declarations and resolution
 
-Dependencies are declared by the plugin manifest at component level. Each dependency identifies an exact target using both `plugin_id` and `component_id`. Dependencies may connect Tool and Integration components in either direction. A component may depend on zero, one, or multiple other components.
+Dependencies are declared by the plugin manifest at component level. Each dependency identifies an exact target using both `plugin_id` and `component_id`. Dependencies may connect Tool, Integration, and Service components. A component may depend on zero, one, or multiple other components.
 
 The application builds a deterministic component catalogue from installed packages with validated manifests and resolves dependency readiness against an explicit enabled-component state. An enabled component is dependency-ready only when every declared dependency is present, enabled, and itself ready. Missing, disabled, unavailable, or otherwise blocked dependencies make the dependent component unavailable. Dependency cycles are identified explicitly; cycle members are marked as cyclic and their dependants are blocked through normal readiness propagation.
 
