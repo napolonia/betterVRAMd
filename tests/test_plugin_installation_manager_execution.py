@@ -1753,7 +1753,7 @@ def make_managed_service_package(path: Path) -> str:
                     "provisioning": {"strategy": "managed-service"},
                 }],
                 "requires": [],
-                "runtime": {"kind": "python", "entrypoint": "service.py"},
+                "runtime": {"kind": "python", "entrypoint": "service.py", "wheels": []},
             },
         ],
     }
