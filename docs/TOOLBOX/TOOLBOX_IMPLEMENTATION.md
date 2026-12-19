@@ -618,6 +618,20 @@ The Linux launcher was subsequently wired into application lifecycle management 
 
 Passing a package, runtime, API, UI, fake-model, or protocol-adapter test proves only that boundary. The real-model native acceptance applies only to the tested llama.cpp/Qwen3-VL scenarios. It does not close the still-open Integration adapters/MCP, Web Search, workspace-restricted Files, full CLI interaction, cancellation/Force Quit, persistent sandbox controls, delegated cgroup acceptance, Windows sandbox, or VRAM-intensive Tool coordination scope.
 
+### Installation Manager provider-environment acceptance
+
+Implementation Slices 04 and 05 establish the initial verified Python provisioning path. Slice 04 supplies the strict lockfile, exact upstream wheel acquisition, SHA-256 verification, and verified content-addressed cache. Slice 05 consumes that cache to stage a private CPython 3.14/Linux x86_64 environment, install the exact validated wheel closure without pip or package-authored code execution, and atomically publish the environment with operation/provider ownership metadata. Rollback removes only identity-derived staging or a published environment whose marker and manager-owned path are verified. The cache remains independent of provider cleanup.
+
+User-run focused validation evidence:
+
+| Checkpoint | Focus | Result |
+|---|---|---|
+| Slice 05 B | Provider environment staging, lockfile/cache foundations, package-carried runtime regression | **70 passed in 0.68s** |
+| Slice 05 C | Verified wheel-set installation and provider staging/cache regressions | **75 passed in 0.60s** |
+| Slice 05 D | Ownership marker, atomic publication, collision handling, rollback, unsafe-path rejection | **23 passed in 0.40s** |
+
+The existing package-carried runtime materializer and Integration launch behavior remain unchanged and active. This acceptance does not prove provider-specific Integration launch wiring, package/provider transaction orchestration, graph commit/recovery, or Web Search/SearXNG migration. Those remain separate follow-up work.
+
 ## 10. Known gaps and deferred work
 
 ### Incomplete first-milestone capabilities
