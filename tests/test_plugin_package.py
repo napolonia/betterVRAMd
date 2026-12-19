@@ -369,3 +369,25 @@ def test_accepts_packages_with_bundled_runtime_entry_counts_over_legacy_limit():
     result = inspect_package(io.BytesIO(make_package(members)))
 
     assert len(result.files) == 301
+
+
+def test_inspects_manifest_v2_provider_requirements_without_resolving_them():
+    payload = json.loads(valid_manifest())
+    payload["manifest_version"] = 2
+    payload["components"][0]["requires"] = [{
+        "id": "workspace-files",
+        "provider": "org.bettervramd.capability.files.readonly",
+        "version": ">=1.0.0 <2.0.0",
+        "kind": "application-capability",
+        "scopes": ["application"],
+        "selection": "reuse-compatible",
+    }]
+    package = make_package([
+        ("manifest.json", json.dumps(payload).encode("utf-8")),
+        ("tool.py", b"def run(): return None\n"),
+    ])
+
+    result = inspect_package(io.BytesIO(package))
+
+    assert result.manifest["manifest_version"] == 2
+    assert result.manifest["components"][0]["requires"][0]["provider"] == "org.bettervramd.capability.files.readonly"
