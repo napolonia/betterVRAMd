@@ -286,7 +286,7 @@ def build_integration_sandbox_bootstrap_argv(
     application_package: str | Path,
     runtime_roots: Sequence[str | Path],
 ) -> tuple[str, ...]:
-    """Build the trusted bootstrap for a package-owned Python Integration."""
+    """Build the trusted bootstrap for a package- or provider-backed Integration."""
     from .integration_launch import IntegrationLaunchSpec
 
     if not isinstance(launch_spec, IntegrationLaunchSpec):
