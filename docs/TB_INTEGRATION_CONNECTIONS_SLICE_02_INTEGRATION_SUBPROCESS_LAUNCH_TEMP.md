@@ -165,7 +165,26 @@ Evidence:
 - [x] Implement bounded offline wheel materialization into the package-local dependency directory and connect it to install/update staging. The installed package uses the single application-managed interpreter and does not import betterVRAMd `.venv` packages or dependencies from other packages.
 - [x] Update the trusted Integration bootstrap to execute the package-owned component entrypoint with the application-managed interpreter and only the selected package's prepared dependencies. Verify isolated interpreter flags and import paths. The existing plugin bootstrap intentionally retains its application-venv behavior.
 - [x] Audit the pinned SearXNG 0.1.2 source contract: `searxng/__main__.py` imports and invokes `searxng.main()`; `--instance-url`, `--transport=stdio`, `--timeout=30`, and `--log-level=WARNING` are accepted; logging is explicitly directed to stderr and the MCP STDIO transport owns stdin/stdout.
-- [x] Add the CLI package builder and focused package/CLI tests; user execution of those tests is pending.
+- [x] Add the CLI package builder and focused package/CLI tests; user confirmed 49 tests passed across the builder, CLI application, and package-inspection suites.
+### Managed SearXNG engine service work
+
+The upstream reference installer is not suitable for Toolbox package installation: it expects privileged OS package installation, a dedicated system user, a source checkout, a separate virtual environment, pip installation, and service configuration. The package must use a user-scoped runtime instead. The official minimal settings allow Valkey to remain disabled, so it is not an additional dependency for this local profile.
+
+Required implementation tasks:
+- [ ] Extend the manifest/component contract with a declarative managed-service component (or an equivalent generic component runtime contract) that can be a dependency of an Integration. Do not model the HTTP engine as an MCP server.
+- [ ] Reuse the application-managed Python interpreter and offline package-local wheel materializer for the service runtime. Generalize runtime validation/materialization only where the service contract requires it.
+- [ ] Define a bounded, application-owned service launch contract: package-relative Python entrypoint, generated package-owned settings, loopback-only bind, dynamically allocated port, and no package-provided shell commands or install/start hooks.
+- [ ] Add application-owned readiness probing, process exit observation, stop/reap, and dependency ordering so the engine is ready before the MCP wrapper starts and is stopped only after its dependants release it.
+- [ ] Keep generated settings/state outside replaceable package payload where persistence is required; package updates must stage the new runtime and preserve configuration/state.
+- [ ] Make the CLI builder include declared engine source/build artifacts and all pinned wheel payloads, and validate the final package through the existing installer inspector without executing package code.
+- [ ] Build and install the single Web Search `.bvrplugin` through Toolbox, then verify engine startup/readiness, MCP startup/handshake, a real search call, and clean stop/uninstall.
+
+Upstream references:
+- https://docs.searxng.org/admin/installation-searxng.html
+- https://docs.searxng.org/admin/installation-scripts.html
+- https://docs.searxng.org/admin/settings/settings_server.html
+- https://docs.searxng.org/admin/settings/settings_valkey.html
+
 - [ ] Build the actual Web Search `.bvrplugin` from its source directory, then install it through the normal Toolbox UI and verify that Toolbox provisions the SearXNG engine and wrapper runtimes together.
 - [ ] Execute the installed engine and wrapper under their managed runtime/sandbox boundaries and verify engine readiness, MCP STDIO handshake, stderr separation, tool discovery/call, and clean shutdown. Source inspection and launch-spec fixture coverage do not substitute for this runtime verification.
 - [ ] Confirm the exact mount and network policy needed for the wrapper to reach the package-managed local SearXNG engine. Preserve the existing coarse-network-policy limitation in documentation.
