@@ -368,6 +368,117 @@ The current data stores also establish useful boundaries: package config and cre
 
 The audit supports an additive design: introduce an Installation Manager/coordinator and persistent dependency ownership layer, then adapt existing package transactions, component readiness, Integration leases/configuration, and Service hosts behind it. Avoid replacing those foundations wholesale.
 
+
+### Proposed domain model — checkpoint 4
+
+This is the proposed first-version model. It is intentionally identity-first: the manager can later add capability aliases and richer provider discovery without changing the distinction between definitions, installations, instances, and processes.
+
+#### Identity layers
+
+| Record | Stable identity | Meaning |
+|---|---|---|
+| Package | `package_id` | A distributable authored package. |
+| Component definition | `ComponentRef(package_id, component_id)` | A Tool, Integration, or Service declared by a package. |
+| Provider definition | `provider_id` | A versioned implementation contract exposed by a component. |
+| Requirement definition | `ComponentRef + requirement_id` | One named dependency requirement declared by a consumer component. |
+| Provider installation | `installation_id` | One Toolbox-managed provisioned copy of a provider version and its runtime payload. |
+| Configured Integration instance | Existing `IntegrationInstanceRef` | One user-configured instance of an Integration implementation. |
+| Service instance | `service_instance_id` | One configured/managed instance of a Service implementation, with its own data/configuration identity. |
+| Runtime process | Runtime-owned process identity | A transient running process serving an installed provider or configured instance. |
+| Dependency edge | `consumer_ref + requirement_id + target_ref` | The persisted relationship from a consumer to the provider installation/instance satisfying it. |
+| Runtime lease | `lease_id + resource_ref` | A temporary claim that prevents a required shared resource from being stopped or removed while in use. |
+
+A provider definition is not itself an installed copy. For example, the same SearXNG engine provider/version could be installed once and consumed by several Integration instances. If isolation or incompatible versions require two copies, they have separate installation IDs even though they implement the same provider definition.
+
+A configured instance is not a process. A Service instance may be stopped and restarted without changing its identity or persistent data. An Integration instance may connect to a Service instance without owning the Service implementation or process.
+
+#### Provider declaration and requirement resolution
+
+- A component may expose zero or more named provider definitions. Each definition has a stable, reverse-domain-style provider ID, a provider version, and a provider kind (component implementation, runtime package set, native artifact, or managed Service).
+- A requirement has a stable local ID, an exact provider ID, an accepted version range, an expected provider kind, and an optional scope/isolation constraint.
+- The first implementation should resolve exact provider IDs only. Capability aliases, automatic substitution between different provider IDs, and heuristic matching are deferred.
+- Provider resolution considers installed compatible providers first, then providers proposed by the package being installed, then supported provisioning sources. It must not choose an incompatible candidate merely because it is already present.
+- If multiple compatible candidates exist, resolution is deterministic: prefer an explicitly pinned provider installation; otherwise prefer a compatible Toolbox-managed installation already serving consumers; otherwise use the candidate selected in the reviewed plan. Ambiguity is surfaced in the plan rather than silently selecting by discovery order.
+- A provider version change is an update to a shared resource. It is not an incidental side effect of installing another consumer.
+- Provider definitions must declare whether versions can coexist and the scope in which they are isolated. The default should be side-by-side installations for isolated runtime scopes; singleton resources must explicitly declare singleton identity/scope. A singleton version conflict blocks the plan unless all consumers can accept the selected version or the user explicitly approves a coordinated migration.
+- Version constraints use a defined semantic-version range grammar. Invalid or unsupported ranges fail manifest validation; no shell or package-manager expression is interpreted as a version constraint.
+
+#### Ownership and consumer edges
+
+The manager persists three different relationships:
+
+1. **Supplied by:** the package/component that originally supplied the provider definition or provisioning recipe.
+2. **Owned by Toolbox:** the manager's responsibility for the installed provider copy, its files, and its lifecycle.
+3. **Consumed by:** the installed component or configured instance that requires the provider installation/instance.
+
+The supplying package is provenance, not permanent filesystem ownership. Once a provider is provisioned into a Toolbox-managed installation location and registered, its lifecycle belongs to Toolbox. Removing the original package therefore removes its authored component files but does not delete a provider installation still referenced by other consumers. The provider installation remains registered with its original source recorded as provenance; it can be updated or removed only through a manager plan. If the manager cannot safely detach the provider from package-owned files, the supplying package removal is blocked until a safe transfer/re-provisioning plan exists.
+
+A consumer edge is persisted only after the selected target has been provisioned and verified. During an operation, proposed edges live in the transaction's staged graph and are not visible as committed relationships until the operation commits. Removing a consumer releases its own edges; it never recursively removes other consumers' edges.
+
+A configured Integration instance can itself be a consumer of a Service/runtime provider. A Tool may consume an Integration instance through an explicit binding/selection relationship. This makes the graph capable of representing both implementation dependency and user configuration without treating the Integration implementation and its instances as interchangeable.
+
+#### Runtime scope and sharing policy
+
+Use explicit scopes rather than a single global dependency directory:
+
+- **Application-shared:** application-owned dependency used only when compatibility is proven across all consumers and the application explicitly supports that runtime.
+- **Provider-isolated:** dependencies installed into a private environment owned by one provider installation. This is the default for Python package sets and avoids cross-component imports.
+- **Service-instance:** a managed Service instance with its own configuration, data directory, endpoint, process, and dependency installation reference.
+- **Component-private:** a dependency installation that is intentionally not shareable and is removed with its owning component installation.
+
+The first implementation should support provider-isolated Python runtimes and Service-instance scope, reusing existing constrained Python launch and Managed Service primitives where they fit. Application-shared native libraries, arbitrary source builds, and cross-provider environment sharing should remain unavailable until their compatibility and rollback contracts are specified. A shared provider installation may be consumed by many components, but consumers do not gain arbitrary import access to its private environment; access occurs through the provider's declared interface (for example, MCP/HTTP or an application API).
+
+#### Configured Integration and Service instances
+
+- Integration implementation identity is the provider definition/component; configured instance identity remains the existing `IntegrationInstanceRef` in the first migration-compatible design.
+- An Integration instance can be shared by multiple Tools only when the instance's declared sharing/access policy allows it. Consumer-to-instance bindings are explicit and separately persisted from global/chat user selections.
+- If an Integration requires a private configuration, credentials, or authorization boundary, it receives a separate configured instance even when it uses the same implementation installation.
+- Credential ownership remains with the declaring Integration package/component in the current credential store model. Sharing an Integration instance shares its credential bindings through that instance; it does not expose credential values to consumers. Credential transfer between owners is not implicit.
+- A Service implementation may have one or multiple Service instances. Its manifest/provider contract must declare whether it is singleton or supports multiple instances. Each instance has independent config/data/endpoint/process state.
+- Service instance persistent data is owned by Toolbox under a stable instance ID, not by the supplying package's install directory. Retain is the safe default when an instance is explicitly retained or still referenced. Delete requires an explicit plan confirmation and no consumers/leases. Removing an Integration consumer does not delete a Service instance still consumed by another Integration.
+
+#### Enabled state, Auto-start, readiness, and leases
+
+These are separate state dimensions and must remain separate in the model:
+
+- **Installed:** package/provider files and registry state exist and pass verification.
+- **Enabled:** a component is eligible to participate in dependency resolution/use.
+- **Available:** a Tool is allowed by the existing global or conversation-scoped availability controls.
+- **Auto-start requested:** a Tool's persisted preference asks for startup when the application launches.
+- **Ready:** its dependencies and any required runtime/Service health checks currently pass.
+- **Running:** a process is currently alive. Running does not imply ready, and ready does not imply a process must remain running.
+- **Leased:** one or more active operations currently require a resource to remain available.
+
+For a shared resource, desired startup is aggregated from enabled consumers whose own policy requires startup. One consumer's Auto-start preference is not a command to disable another consumer's resource. The manager computes the provider's desired state from all committed consumer edges and preferences, starts it once, and stops it only when no enabled consumer requires it and no active lease remains. Explicit user start/stop/retain actions are recorded as separate user intent and surfaced as conflicts when they contradict dependent consumers; the manager must not silently break those consumers.
+
+Leases are acquired against the narrowest resource actually used (Integration instance, Service instance, or provider runtime). Leases are released on normal completion and all failure/close paths. A lease prevents stop/removal, but does not itself create a permanent consumer edge. Startup and shutdown are serialized by the runtime owner so simultaneous consumers cannot launch duplicate processes or stop a resource between lease acquisition and use.
+
+#### Uninstall and provider ownership decision
+
+Adopt Toolbox-managed ownership transfer as the normal rule: once third-party dependencies have been provisioned into a manager-owned installation, removing the package that originally declared them does not remove a shared installation. The provider installation retains provenance metadata and remains eligible for cleanup only when its consumer set and leases are empty and no retention/user pin exists.
+
+For authored provider code physically located inside the supplying package, do not pretend ownership can transfer by changing a registry field. Either stage/copy the required provider payload into the manager-owned provider installation before committing package removal, or block package removal with an actionable explanation. The first implementation should provision shareable runtime dependencies into manager-owned locations and keep package-authored component code package-local; if another package needs that component implementation, the package supplying it remains installed unless a separately designed component extraction mechanism exists.
+
+#### Concrete lifecycle outcomes
+
+| Scenario | Required outcome |
+|---|---|
+| Two Tools consume one Integration instance; one Tool is removed | Remove only that Tool's edge. Keep the instance, its credentials, and provider installation for the remaining consumer. |
+| Two Integration instances consume one Service instance; one Integration is removed | Remove the selected Integration instance only if no Tool or other consumer still references it. Keep the Service and its data for the remaining Integration. |
+| Original package supplying a runtime provider is removed while another package consumes it | Keep the Toolbox-managed provider installation and its provenance record. Remove only the original package-owned files that are no longer required. |
+| Consumer is removed while a provider/Service has an active lease | Release the consumer edge, mark the resource eligible for later cleanup, but defer stop/removal until the lease is released. |
+| Shared singleton provider update would violate one consumer's version range | Block the update and show the affected consumers; do not silently replace/downgrade. |
+| One consumer is disabled while another remains enabled | Recompute aggregate desired state; retain/start the provider if the remaining consumer requires it. |
+
+#### Persistence and transaction boundary recommendation
+
+The dependency graph, provider installation records, resource ownership/provenance, user retention pins, and durable operation journal must be committed as one coherent manager state. Do not scatter authoritative ownership across package manifests, Integration config, and runtime process state.
+
+The existing package registry remains the package-installation index; IntegrationConfigStore remains authoritative for configured Integration settings/selections; the credential backend remains authoritative for secrets; runtime hosts remain authoritative for live process health. The manager maintains references to these stores and coordinates mutations through a durable operation record. It must not duplicate secret values or make transient process state durable.
+
+For the first implementation, use a dedicated versioned Installation Manager state store with atomic writes and a durable journal. The exact storage backend and migration mechanics are a separate implementation decision to validate against the repository's existing persistence conventions before coding. A transaction records its planned mutations, staged resource IDs, completed steps, commit point, and cleanup-pending work. On restart, reconciliation inspects the journal and actual package/provider/runtime state, then either completes safe cleanup or restores the last committed graph. It must never infer that an unrecorded directory is safe to delete.
+
+
 ### Remaining audit checkpoints
 
 - [x] Trace application-level orchestration that sequences package install, registry registration, update, and uninstall.
