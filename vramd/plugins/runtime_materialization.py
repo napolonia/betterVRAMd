@@ -125,8 +125,6 @@ def materialize_runtime_wheels(
     invokes pip or package code and does not access the network.
     """
     wheels = runtime.get("wheels", [])
-    if not wheels:
-        return None
 
     package = Path(package_root)
     prepared: list[tuple[str, bytes]] = []
