@@ -546,5 +546,13 @@ publication after a process restart without requiring the in-memory
 - Tests cover recovery using a reopened state store with no package handle and
   rejection of a replaced package directory before registry mutation.
 
-**Focused validation pending user-run.** D.2k is implemented but not yet
-validated. Do not proceed to D.2l until the focused group passes.
+**Focused validation result (user-run, passed):** 133 passed in 1.78s. D.2k is validated.
+
+**Focused validation command:**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_plans.py tests/test_plugin_python_provider_environment.py tests/test_plugin_python_provider_wheel_installation.py tests/test_plugin_installation.py
+```
+
+D.2k is complete. Before D.2l, reconcile the next increment against the remaining
+slice scope and current execution/recovery APIs.
