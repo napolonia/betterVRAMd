@@ -308,8 +308,17 @@ def build_integration_bubblewrap_command(
     app_package = _trusted_directory(
         application_package, label="Application package"
     )
-    if any(_is_ancestor(root, app_package) or _is_ancestor(app_package, root) for root in runtime):
-        raise BubblewrapError("Application package and runtime roots cannot overlap.")
+    integration_package = _trusted_directory(
+        launch_spec.package_root, label="Integration package"
+    )
+    if any(
+        _is_ancestor(root, app_package) or _is_ancestor(app_package, root)
+        or _is_ancestor(root, integration_package) or _is_ancestor(integration_package, root)
+        for root in runtime
+    ):
+        raise BubblewrapError("Application, Integration package, and runtime roots cannot overlap.")
+    if _is_ancestor(app_package, integration_package) or _is_ancestor(integration_package, app_package):
+        raise BubblewrapError("Application and Integration package roots cannot overlap.")
 
     grants: dict[Path, FilesystemAccess] = {}
     for grant in policy.filesystem:
@@ -324,6 +333,7 @@ def build_integration_bubblewrap_command(
         (root, FilesystemAccess.READ_ONLY) for root in runtime
     ]
     mounts.append((app_package, FilesystemAccess.READ_ONLY))
+    mounts.append((integration_package, FilesystemAccess.READ_ONLY))
     mounts.extend(grants.items())
 
     from .sandbox_bootstrap import build_integration_sandbox_bootstrap_argv
@@ -342,8 +352,8 @@ def build_integration_bubblewrap_command(
 
     if not any(_is_ancestor(root, Path(launch_spec.executable)) for root in runtime):
         raise BubblewrapError("Trusted runtime roots must contain the Integration interpreter.")
-    if not any(_is_ancestor(root, Path(launch_spec.argv[0])) for root, access in mounts if access == FilesystemAccess.READ_ONLY):
-        raise BubblewrapError("Integration console script must be inside an approved read-only mount.")
+    if not Path(launch_spec.argv[0]).is_relative_to(integration_package):
+        raise BubblewrapError("Integration entrypoint must be inside its installed package.")
     cwd_path = _trusted_directory(
         launch_spec.cwd, label="Integration working directory"
     )
