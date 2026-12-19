@@ -578,7 +578,7 @@ recovery pass for the registry-publication follow-up.
 A focused test verifies journal selection, registry publication, and that a
 second pass does not repeat completed work.
 
-**Focused validation command (user-run pending):**
+**Focused validation:** 134 passed in 2.06s (user-run).
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_plans.py tests/test_plugin_python_provider_environment.py tests/test_plugin_python_provider_wheel_installation.py tests/test_plugin_installation.py
