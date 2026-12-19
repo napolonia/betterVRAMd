@@ -1481,6 +1481,52 @@ def recover_package_install_registry_operation(
     return publish_package_install_registry_operation(store, plan, reconstructed, registry)
 
 
+def recover_pending_package_install_registry_operations(
+    store: InstallationManagerStateStore,
+    registry: PluginRegistry,
+    *,
+    managed_root: str | os.PathLike[str] | None = None,
+) -> list[PluginRegistryEntry]:
+    """Recover every committed package install awaiting registry publication.
+
+    The journal is the source of truth for eligibility and deterministic
+    operation ordering. Pre-commit, terminal, non-install, and already-published
+    operations are left untouched. Each selected operation is delegated to the
+    single-operation recovery path, which revalidates its durable identities.
+    """
+    if not isinstance(store, InstallationManagerStateStore):
+        raise InstallationExecutionError("invalid_state_store", "An InstallationManagerStateStore is required.")
+    if not isinstance(registry, PluginRegistry):
+        raise InstallationExecutionError("invalid_registry", "A PluginRegistry is required.")
+
+    state = store.read_state()
+    candidates = []
+    for operation in state["operations"]:
+        if (
+            operation["operation_type"] != "install"
+            or operation["phase"] not in {"committed", "activation_pending", "cleanup_pending"}
+            or operation["commit_marker"] is not True
+        ):
+            continue
+        steps = {item["step_id"]: item for item in operation["steps"]}
+        registry_step = steps.get("plugin_registry_publication")
+        if registry_step is not None and registry_step["status"] == "completed":
+            continue
+        candidates.append(operation["operation_id"])
+
+    recovered: list[PluginRegistryEntry] = []
+    for operation_id in sorted(candidates):
+        recovered.append(
+            recover_package_install_registry_operation(
+                store,
+                operation_id,
+                registry,
+                managed_root=managed_root,
+            )
+        )
+    return recovered
+
+
 
 
 __all__ = [
@@ -1492,6 +1538,7 @@ __all__ = [
     "commit_package_install_graph_operation",
     "publish_package_install_registry_operation",
     "recover_package_install_registry_operation",
+    "recover_pending_package_install_registry_operations",
     "publish_python_provider_installation_operation",
     "load_package_python_provider_lockfile",
     "stage_package_install_operation",
