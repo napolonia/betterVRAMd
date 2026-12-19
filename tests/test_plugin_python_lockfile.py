@@ -122,7 +122,6 @@ def test_sha256_must_be_lowercase_64_character_hex(digest):
 @pytest.mark.parametrize("requires_python", [
     ">=3.15",
     "=>3.14",
-    ">=3.14, <4",
     ">=3.14 || <4",
     "===3.14",
     "~=3.14.1",
@@ -141,6 +140,7 @@ def test_requires_python_must_be_supported_and_include_cpython_314(requires_pyth
     None,
     ">=3.14",
     ">=3.10,<4",
+    ">=3.14, <4",
     "==3.14.*",
     "!=3.13.*",
     "~=3.14",
