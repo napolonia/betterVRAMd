@@ -1,6 +1,6 @@
 # Toolbox Installation Manager — Implementation Slice 04: Lockfiles and Verified Artifact Cache (Temporary)
 
-**Status:** Checkpoints A–B complete and user-validated; Checkpoint C not started.
+**Status:** Checkpoints A–B complete and user-validated; Checkpoint C implemented, focused user validation pending.
 **Branch:** `vmm-sleep-wake`
 **Prerequisites:** Implementation Slices 01–03, all user-validated.
 **Accepted design:** `TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md`, especially the dependency source, pinning, SHA-256, cache, and Python wheel strategy sections.
@@ -118,7 +118,34 @@ Suggested focused validation command:
   tests/test_plugin_manifest.py
 ```
 
-## 6. Implementation tasklist
+## 6. Checkpoint C — exact artifact acquisition implementation
+
+Implemented on 2026-12-19:
+
+- Added `vramd/plugins/python_artifact_download.py` with `acquire_python_wheel`, which accepts a normalized `PythonWheelArtifact` and re-validates its complete lock-entry contract before any network request.
+- Resolves only the exact `https://pypi.org/pypi/{normalized-name}/{exact-version}/json` endpoint. Metadata is bounded to 8 MiB and parsed with duplicate-key and non-finite JSON rejection.
+- Requires the PyPI project name/version, exact wheel filename, `bdist_wheel` package type, published SHA-256, and `Requires-Python` value to match the lock entry. Missing or duplicate exact filenames are rejected.
+- Accepts only HTTPS URLs on the exact `files.pythonhosted.org` host, without credentials or non-default ports. The standard-library redirect handlers enforce separate host allowlists for PyPI metadata and wheel downloads, and the final response URL is checked again.
+- Streams wheel bytes in 64 KiB chunks into a newly-created private temporary directory/file (POSIX modes 0700/0600), enforces a 512 MiB artifact limit and PyPI/HTTP size agreement, computes SHA-256 while streaming, flushes and fsyncs the file, and rejects any mismatch.
+- HTTP errors, malformed metadata, identity/digest/compatibility/size mismatches, disallowed redirects, and interrupted streams fail without leaving partial temporary artifacts. The returned `DownloadedPythonWheel` exposes explicit cleanup.
+- Exported the downloader API from `vramd.plugins`.
+- No cache publication, environment creation, wheel installation, pip invocation, dependency resolution, or changes to the existing package-carried runtime materializer.
+
+Focused tests added in `tests/test_plugin_python_artifact_download.py` cover exact endpoint/filename selection, metadata identity, duplicate/missing files, source and redirect restrictions, published and downloaded hashes, Requires-Python, size limits, private permissions, interrupted transfers, cleanup, and invalid lock-entry objects.
+
+Suggested focused validation command:
+
+```bash
+.venv/bin/python -m pytest -q \\
+  tests/test_plugin_python_artifact_download.py \\
+  tests/test_plugin_python_lockfile.py \\
+  tests/test_plugin_package.py \\
+  tests/test_plugin_package_builder.py \\
+  tests/test_plugin_wheel_validation.py \\
+  tests/test_plugin_manifest.py
+```
+
+## 7. Implementation tasklist
 
 ### Checkpoint B — lock-file validation
 
@@ -157,7 +184,7 @@ Suggested focused validation command:
 - [ ] Confirm the existing package-carried runtime tests remain unchanged and passing.
 - [ ] Record implementation commits and close this slice only after user validation.
 
-## 7. Acceptance criteria
+## 8. Acceptance criteria
 
 1. A provider lock file is strictly parsed and validated before network access.
 2. Every downloaded artifact is selected by exact declared identity and HTTPS source.
@@ -168,6 +195,6 @@ Suggested focused validation command:
 7. Existing package-carried runtime materialization remains behaviorally unchanged.
 8. Focused tests pass and the user validates the result.
 
-## 8. Checkpoint record
+## 9. Checkpoint record
 
-Checkpoint A audit completed on 2026-12-19. Checkpoint B implementation and user validation completed on 2026-12-19. The user ran the focused command listed in Section 5 (lock parser, package inspection, package builder, wheel validation, and manifest tests): **216 passed in 3.94s**. Checkpoints C–E have not started.
+Checkpoint A audit completed on 2026-12-19. Checkpoint B implementation and user validation completed on 2026-12-19. The user ran the focused command listed in Section 5 (lock parser, package inspection, package builder, wheel validation, and manifest tests): **216 passed in 3.94s**. Checkpoint C implementation completed on 2026-12-19; focused user validation is pending. Checkpoints D–E have not started.
