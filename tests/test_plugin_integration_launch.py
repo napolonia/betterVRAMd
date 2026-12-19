@@ -264,7 +264,7 @@ def test_provider_backed_integration_rejects_non_symlink_interpreter(tmp_path):
         argv=spec.argv,
         cwd=spec.cwd,
         package_root=spec.package_root,
-        dependency_root=spec.dependency_root,
+        dependency_root=None,
         provider_environment_root=str(provider_root),
         provider_purelib=str(purelib),
         provider_platlib=str(platlib),
