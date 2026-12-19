@@ -155,6 +155,27 @@ def test_closing_unpublished_package_stage_discards_only_staging(tmp_path: Path)
     assert not (managed / ".bvrplugin-install.lock").exists()
 
 
+def test_staged_publish_collision_preserves_existing_directory(tmp_path: Path):
+    source = tmp_path / "sample.bvrplugin"
+    make_package(source, [("manifest.json", valid_manifest())])
+    managed = tmp_path / "managed"
+    staged = prepare_package_install(source, managed)
+    existing = managed / "sample.plugin"
+    existing.mkdir()
+    marker = existing / "keep.txt"
+    marker.write_text("keep", encoding="utf-8")
+
+    try:
+        with pytest.raises(PackageInstallationError) as caught:
+            staged.publish()
+        assert caught.value.code == "already_installed"
+        staged.rollback()
+        assert marker.read_text(encoding="utf-8") == "keep"
+        assert not list(managed.glob(".bvrplugin-staging-*"))
+    finally:
+        staged.close()
+
+
 def test_install_prepares_integration_wheels_inside_staging_package(tmp_path: Path):
     source = tmp_path / "integration.bvrplugin"
     wheel_path = "wheels/sample_dep-1.0.0-py3-none-any.whl"
