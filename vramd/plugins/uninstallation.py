@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import os
+import re
 from pathlib import Path
 import shutil
 import stat
@@ -315,4 +316,99 @@ def uninstall_plugin(
             pass
 
 
-__all__ = ["PluginUninstallError", "PluginUninstallResult", "uninstall_plugin"]
+def recover_committed_uninstall(
+    plugin_id: str,
+    managed_root: str | os.PathLike[str],
+    registry: PluginRegistry,
+    *,
+    quarantine_path: str | os.PathLike[str] | None,
+    quarantine_identity: list[int] | tuple[int, int, int] | None,
+) -> None:
+    """Finish registry/quarantine cleanup after the dependency graph committed."""
+    if not isinstance(plugin_id, str) or not re.fullmatch(r"^[a-z][a-z0-9._-]{1,63}$", plugin_id):
+        raise PluginUninstallError("invalid_plugin_id", "Plugin identity is invalid.", plugin_id=plugin_id)
+    root = Path(managed_root).expanduser().absolute()
+    try:
+        root_info = root.lstat()
+    except OSError as exc:
+        raise PluginUninstallError(
+            "recovery_required", "Managed plugin root is unavailable during uninstall recovery.",
+            plugin_id=plugin_id,
+        ) from exc
+    if _is_reparse_point(root_info) or not stat.S_ISDIR(root_info.st_mode):
+        raise PluginUninstallError(
+            "recovery_required", "Managed plugin root is not a real directory during uninstall recovery.",
+            plugin_id=plugin_id,
+        )
+
+    lock_path, lock_descriptor = _acquire_lock(root)
+    try:
+        quarantine = None
+        expected_identity = None
+        if quarantine_identity is not None:
+            if (
+                not isinstance(quarantine_identity, (list, tuple))
+                or len(quarantine_identity) != 3
+                or any(type(value) is not int for value in quarantine_identity)
+            ):
+                raise PluginUninstallError(
+                    "recovery_required", "Journaled quarantine identity is invalid.", plugin_id=plugin_id
+                )
+            expected_identity = tuple(quarantine_identity)
+        if quarantine_path is not None:
+            quarantine = Path(quarantine_path).expanduser().absolute()
+            if (
+                quarantine.parent != root
+                or not quarantine.name.startswith(f"{_UNINSTALL_PREFIX}{plugin_id}-")
+            ):
+                raise PluginUninstallError(
+                    "recovery_required", "Journaled quarantine path is outside the expected package root.",
+                    plugin_id=plugin_id,
+                )
+            try:
+                actual_identity = _identity(quarantine)
+            except FileNotFoundError:
+                actual_identity = None
+            except OSError as exc:
+                raise PluginUninstallError(
+                    "recovery_required", "Journaled quarantine directory is not safe to inspect.",
+                    plugin_id=plugin_id, recovery_path=quarantine,
+                ) from exc
+            if actual_identity is not None:
+                if expected_identity is None or actual_identity != expected_identity:
+                    raise PluginUninstallError(
+                        "recovery_required", "Journaled quarantine directory identity does not match.",
+                        plugin_id=plugin_id, recovery_path=quarantine,
+                    )
+                _assert_plain_tree(quarantine)
+
+        try:
+            if registry.get_entry(plugin_id) is not None:
+                registry.unregister_installation(plugin_id)
+        except Exception as exc:
+            raise PluginUninstallError(
+                "recovery_required", "Registry removal is still pending during uninstall recovery.",
+                plugin_id=plugin_id, recovery_path=quarantine,
+            ) from exc
+
+        if quarantine is not None and quarantine.exists():
+            try:
+                if expected_identity is None or _identity(quarantine) != expected_identity:
+                    raise OSError("quarantine identity changed before recovery cleanup")
+                _assert_plain_tree(quarantine)
+                shutil.rmtree(quarantine)
+            except Exception as exc:
+                raise PluginUninstallError(
+                    "recovery_required", "Quarantined package cleanup is still pending.",
+                    plugin_id=plugin_id, recovery_path=quarantine,
+                ) from exc
+    finally:
+        os.close(lock_descriptor)
+        try:
+            lock_path.unlink()
+        except OSError:
+            pass
+
+
+
+__all__ = ["PluginUninstallError", "PluginUninstallResult", "uninstall_plugin", "recover_committed_uninstall"]
