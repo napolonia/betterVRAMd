@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import base64
+import csv
+import hashlib
+import io
 import json
 from pathlib import Path
 import zipfile
@@ -29,6 +33,50 @@ def _package(path: Path, version: str = "1.1.0", plugin_id: str = "sample.plugin
     return path.read_bytes()
 
 
+def _integration_package(path: Path, version: str = "1.1.0") -> bytes:
+    dist_info = "sample_dep-1.0.0.dist-info"
+    files = {
+        "sample_dep/__init__.py": b"VALUE = 42\\n",
+        f"{dist_info}/METADATA": b"Metadata-Version: 2.1\\nName: sample-dep\\nVersion: 1.0.0\\n\\n",
+        f"{dist_info}/WHEEL": b"Wheel-Version: 1.0\\nGenerator: test\\nRoot-Is-Purelib: true\\nTag: py3-none-any\\n\\n",
+    }
+    record = io.StringIO(newline="")
+    writer = csv.writer(record, lineterminator="\\n")
+    for name, payload in sorted(files.items()):
+        digest = base64.urlsafe_b64encode(hashlib.sha256(payload).digest()).decode()
+        writer.writerow((name, f"sha256={digest}", str(len(payload))))
+    writer.writerow((f"{dist_info}/RECORD", "", ""))
+    files[f"{dist_info}/RECORD"] = record.getvalue().encode()
+    wheel_output = io.BytesIO()
+    with zipfile.ZipFile(wheel_output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name, payload in files.items():
+            archive.writestr(name, payload)
+    wheel = wheel_output.getvalue()
+    wheel_path = "wheels/sample_dep-1.0.0-py3-none-any.whl"
+    manifest = {
+        "manifest_version": 1,
+        "plugin": {"id": "sample.plugin", "name": "Sample", "version": version},
+        "components": [{
+            "id": "search",
+            "type": "integration",
+            "name": "Search backend",
+            "description": "A test Integration",
+            "integration_type": "mcp",
+            "dependencies": [],
+            "runtime": {
+                "kind": "python",
+                "entrypoint": "src/server.py",
+                "wheels": [{"path": wheel_path, "sha256": hashlib.sha256(wheel).hexdigest()}],
+            },
+        }],
+    }
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("manifest.json", json.dumps(manifest).encode())
+        archive.writestr("src/server.py", b"print('ready')\\n")
+        archive.writestr(wheel_path, wheel)
+    return path.read_bytes()
+
+
 def _installed(tmp_path: Path):
     root = tmp_path / "plugins"
     package_dir = root / "sample.plugin"
@@ -38,6 +86,19 @@ def _installed(tmp_path: Path):
     registry = PluginRegistry(tmp_path / "config" / "registry.json")
     original_entry = registry.register_installation("sample.plugin", "1.0.0")
     return root, package_dir, registry, original_entry
+
+
+def test_update_prepares_integration_wheels_before_package_swap(tmp_path: Path):
+    root, package_dir, registry, original_entry = _installed(tmp_path)
+    source = tmp_path / "integration-update.bvrplugin"
+    _integration_package(source, "1.1.0")
+
+    result = update_plugin_package(source, "sample.plugin", root, registry)
+
+    dependency = package_dir / ".bvrplugin-runtime" / "dependencies" / "sample_dep" / "__init__.py"
+    assert result.status == "updated"
+    assert dependency.read_bytes() == b"VALUE = 42\\n"
+    assert registry.get_entry("sample.plugin").plugin_version == "1.1.0"
 
 
 def test_update_replaces_package_and_preserves_install_timestamp_and_external_data(tmp_path: Path):
