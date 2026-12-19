@@ -1,8 +1,8 @@
-"""Journaled package-payload staging for Installation Manager install operations.
+"""Journaled package and Python-provider staging for install operations.
 
-This module connects the immutable plan/journal to the existing package installer.
-It deliberately stops before provider provisioning, package publication, registry
-publication, and manager graph commit.
+This module connects immutable install plans and journal steps to the existing
+package installer, Python environment manager, artifact cache, and wheel installer.
+It stops before provider/package publication, registry publication, and graph commit.
 """
 from __future__ import annotations
 
@@ -430,7 +430,10 @@ def stage_python_provider_installation_operation(
             "unsupported_provider_strategy",
             "This staging step handles only python-runtime providers using python-wheel-set; other planned strategies remain for their own executors.",
         )
-    lockfile_reference = provisioning.get("lockfile")
+    provider_source = provider.get("source")
+    lockfile_reference = provisioning.get("lockfile") or (
+        provider_source.get("lock_reference") if isinstance(provider_source, dict) else None
+    )
     if not isinstance(lockfile_reference, str) or not lockfile_reference:
         raise InstallationExecutionError("missing_provider_lockfile", "The planned Python provider has no package lockfile reference.")
     location_id = provider.get("location_id")
