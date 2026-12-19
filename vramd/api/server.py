@@ -5970,9 +5970,9 @@ class BetterVRAMdAPI:
                                 logger.warning("Unable to remove temporary plugin upload %s", temporary_path)
                     return {
                         "data": {
-                            "id": result.registry_entry.plugin_id,
-                            "version": result.registry_entry.plugin_version,
-                            "installed_at": result.registry_entry.installed_at,
+                            "id": result.plugin_id,
+                            "version": result.plugin_version,
+                            "installed_at": result.installed_at,
                             "status": "installed",
                         }
                     }
