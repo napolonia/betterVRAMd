@@ -1077,7 +1077,13 @@ def commit_package_install_graph_operation(
     provider_records: list[dict[str, Any]] = []
     provider_resource_ids: dict[str, str] = {}
     for proposal in proposals:
-        if not isinstance(proposal, dict) or proposal.get("provisioning", {}).get("strategy") != "python-wheel-set" or proposal.get("kind") != "python-runtime":
+        provisioning = proposal.get("provisioning") if isinstance(proposal, dict) else None
+        if (
+            not isinstance(proposal, dict)
+            or not isinstance(provisioning, dict)
+            or provisioning.get("strategy") != "python-wheel-set"
+            or proposal.get("kind") != "python-runtime"
+        ):
             raise InstallationExecutionError("unsupported_provider_strategy", "Graph commit currently requires each new provider to be a published Python wheel-set provider.")
         installation_id = proposal.get("installation_id")
         published = published_by_id[installation_id]
@@ -1119,12 +1125,21 @@ def commit_package_install_graph_operation(
             "created_at": now,
             "updated_at": now,
         })
-        provider_resource_ids[installation_id] = next(
-            (item["resource_id"] for item in resource_proposals if item.get("provider_installation_id") == installation_id and item.get("kind") == "python-environment"),
-            None,
-        )
+        matching_resources = [
+            item for item in resource_proposals
+            if isinstance(item, dict)
+            and item.get("provider_installation_id") == installation_id
+            and item.get("kind") == "python-environment"
+        ]
+        if len(matching_resources) != 1:
+            raise InstallationExecutionError("provider_resource_mismatch", "Each Python runtime provider must have exactly one planned environment resource.")
+        provider_resource_ids[installation_id] = matching_resources[0]["resource_id"]
 
     current_providers = {item["installation_id"]: item for item in state["providers"]}
+    current_resources = {item["resource_id"] for item in state["resources"]}
+    proposed_resource_ids = {item["resource_id"] for item in resource_proposals if isinstance(item, dict) and isinstance(item.get("resource_id"), str)}
+    if len(proposed_resource_ids) != len(resource_proposals):
+        raise InstallationExecutionError("invalid_install_plan_graph", "Managed resource proposals are malformed or duplicated.")
     for edge in edges:
         if not isinstance(edge, dict):
             raise InstallationExecutionError("invalid_install_plan_graph", "Consumer edge proposal is malformed.")
@@ -1136,6 +1151,9 @@ def commit_package_install_graph_operation(
             raise InstallationExecutionError("consumer_provider_unresolved", "A consumer edge does not resolve to a matching committed or newly published provider.")
         if edge.get("action") == "provision" and proposed is None:
             raise InstallationExecutionError("consumer_provider_unresolved", "A provision edge must resolve to a provider published by this operation.")
+        resource_id = edge.get("resource_id")
+        if resource_id is not None and resource_id not in proposed_resource_ids and resource_id not in current_resources:
+            raise InstallationExecutionError("consumer_resource_unresolved", "A consumer edge references a resource absent from both the plan and committed graph.")
     consumer_records = []
     for edge in edges:
         consumer_records.append({
