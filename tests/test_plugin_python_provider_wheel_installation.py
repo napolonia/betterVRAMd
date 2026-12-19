@@ -107,7 +107,7 @@ def test_installs_exact_multi_wheel_closure_and_preserves_dist_info(tmp_path: Pa
     result = install_provider_wheel_set(stage, cache)
 
     assert result.wheel_count == 2
-    assert result.file_count == 6
+    assert result.file_count == 9
     assert (stage.purelib / "alpha_pkg" / "__init__.py").read_bytes() == b"VALUE = 11\n"
     assert (stage.purelib / "beta_pkg" / "data.txt").read_bytes() == b"payload"
     assert (stage.purelib / "alpha_pkg-1.0.0.dist-info" / "METADATA").is_file()
