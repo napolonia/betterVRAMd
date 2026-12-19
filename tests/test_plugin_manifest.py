@@ -270,8 +270,9 @@ def test_valid_semver_versions_are_accepted(version):
     payload["plugin"]["version"] = version
     assert validate_manifest(payload)["plugin"]["version"] == version
 
-def test_unsupported_manifest_version_is_rejected():
-    assert "$.manifest_version" in errors({**manifest([tool()]), "manifest_version": 2})
+@pytest.mark.parametrize("version", [0, 3, -1, True, "2"])
+def test_unsupported_manifest_version_is_rejected(version):
+    assert "$.manifest_version" in errors({**manifest([tool()]), "manifest_version": version})
 
 
 def test_component_description_dependencies_and_action_permissions_are_required():
