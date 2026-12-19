@@ -171,9 +171,11 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
             allowed = common | {"actions", "config_schema"}
         elif component_type == "integration":
             allowed = common | {"integration_type", "config_schema", "runtime"}
+        elif component_type == "service":
+            allowed = common | {"runtime"}
         else:
             allowed = common
-            issues.append(ManifestIssue(f"{path}.type", "must be 'tool' or 'integration'"))
+            issues.append(ManifestIssue(f"{path}.type", "must be 'tool', 'integration', or 'service'"))
         _unknown_fields(raw, allowed, path, issues)
         component_id = _required_text(raw, "id", path, issues, maximum=64)
         if component_id is not None:
@@ -280,11 +282,14 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
                     for schema_issue in exc.issues:
                         suffix = schema_issue.path[1:] if schema_issue.path.startswith("$") else "." + schema_issue.path
                         issues.append(ManifestIssue(f"{path}.config_schema{suffix}", schema_issue.message))
-        elif component_type == "integration":
-            integration_type = _required_text(raw, "integration_type", path, issues, maximum=80)
-            if integration_type is not None and not _IDENTIFIER.fullmatch(integration_type):
-                issues.append(ManifestIssue(f"{path}.integration_type", "must be a lowercase stable identifier"))
-            normalized["integration_type"] = integration_type
+        elif component_type in ("integration", "service"):
+            if component_type == "integration":
+                integration_type = _required_text(raw, "integration_type", path, issues, maximum=80)
+                if integration_type is not None and not _IDENTIFIER.fullmatch(integration_type):
+                    issues.append(ManifestIssue(f"{path}.integration_type", "must be a lowercase stable identifier"))
+                normalized["integration_type"] = integration_type
+            elif "runtime" not in raw:
+                issues.append(ManifestIssue(f"{path}.runtime", "service components must declare a package-owned Python runtime"))
 
             if "runtime" in raw:
                 component_runtime = raw["runtime"]
@@ -370,7 +375,7 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
                 if normalized_component_runtime is not None:
                     normalized["runtime"] = normalized_component_runtime
 
-            if "config_schema" in raw:
+            if component_type == "integration" and "config_schema" in raw:
                 try:
                     normalized["config_schema"] = validate_config_schema(raw["config_schema"])
                 except ConfigSchemaError as exc:
