@@ -165,6 +165,123 @@ def test_publish_rename_failure_keeps_target_absent_and_stage_available(tmp_path
     assert manager.rollback_staged(staged) is True
 
 
+
+@pytest.mark.skipif(
+    os.name != "posix" or sys.implementation.name != "cpython" or sys.version_info[:2] != (3, 14),
+    reason="provider environments currently target Linux CPython 3.14",
+)
+def test_resolve_published_verifies_provider_record_and_returns_trusted_paths(tmp_path: Path):
+    manager = PythonProviderEnvironmentManager(tmp_path / "provider-root", interpreter=sys.executable)
+    staged = manager.stage(
+        provider_installation_id="provider_001",
+        operation_id="operation_001",
+        location_id="provider-a/runtime",
+        lockfile=empty_lockfile(),
+    )
+    manager.publish(staged, provider_version="1.2.3")
+    provider = {
+        "installation_id": "provider_001",
+        "provider_id": "com.example.python",
+        "provider_version": "1.2.3",
+        "kind": "python-runtime",
+        "scope": "provider-isolated",
+        "provisioning": {"strategy": "python-wheel-set", "lockfile": "runtime.lock.json"},
+        "verification_status": "verified",
+        "lifecycle_state": "installed",
+        "location_id": "provider-a/runtime",
+    }
+    marker_before = (manager.environment_path_for("provider-a/runtime") / ".bvr-provider-environment.json").read_bytes()
+
+    resolved = manager.resolve_published(provider)
+
+    assert resolved.provider_installation_id == "provider_001"
+    assert resolved.provider_version == "1.2.3"
+    assert resolved.location_id == "provider-a/runtime"
+    assert resolved.operation_id == "operation_001"
+    assert len(resolved.lock_digest) == 64
+    assert resolved.path == manager.environment_path_for("provider-a/runtime")
+    assert resolved.python_executable.is_symlink()
+    assert resolved.python_executable.resolve() == manager.interpreter
+    assert resolved.purelib.is_relative_to(resolved.path)
+    assert resolved.platlib.is_relative_to(resolved.path)
+    assert (resolved.path / ".bvr-provider-environment.json").read_bytes() == marker_before
+
+
+@pytest.mark.skipif(
+    os.name != "posix" or sys.implementation.name != "cpython" or sys.version_info[:2] != (3, 14),
+    reason="provider environments currently target Linux CPython 3.14",
+)
+def test_resolve_published_rejects_marker_mismatch_without_mutation(tmp_path: Path):
+    manager = PythonProviderEnvironmentManager(tmp_path / "provider-root", interpreter=sys.executable)
+    staged = manager.stage(
+        provider_installation_id="provider_001",
+        operation_id="operation_001",
+        location_id="provider-a/runtime",
+        lockfile=empty_lockfile(),
+    )
+    published = manager.publish(staged, provider_version="1.2.3")
+    provider = {
+        "installation_id": "provider_001",
+        "provider_id": "com.example.python",
+        "provider_version": "1.2.3",
+        "kind": "python-runtime",
+        "scope": "provider-isolated",
+        "provisioning": {"strategy": "python-wheel-set", "lockfile": "runtime.lock.json"},
+        "verification_status": "verified",
+        "lifecycle_state": "installed",
+        "location_id": "provider-a/runtime",
+    }
+    marker_path = published.path / ".bvr-provider-environment.json"
+    marker = json.loads(marker_path.read_text())
+    marker["provider_version"] = "9.9.9"
+    marker_path.write_text(json.dumps(marker))
+    tampered = marker_path.read_bytes()
+
+    with pytest.raises(PythonProviderEnvironmentError) as error:
+        manager.resolve_published(provider)
+
+    assert error.value.code == "ownership_mismatch"
+    assert marker_path.read_bytes() == tampered
+    assert published.path.is_dir()
+
+
+@pytest.mark.skipif(
+    os.name != "posix" or sys.implementation.name != "cpython" or sys.version_info[:2] != (3, 14),
+    reason="provider environments currently target Linux CPython 3.14",
+)
+def test_resolve_published_rejects_replaced_interpreter_without_executing_it(tmp_path: Path):
+    manager = PythonProviderEnvironmentManager(tmp_path / "provider-root", interpreter=sys.executable)
+    staged = manager.stage(
+        provider_installation_id="provider_001",
+        operation_id="operation_001",
+        location_id="provider-a/runtime",
+        lockfile=empty_lockfile(),
+    )
+    published = manager.publish(staged, provider_version="1.2.3")
+    provider = {
+        "installation_id": "provider_001",
+        "provider_id": "com.example.python",
+        "provider_version": "1.2.3",
+        "kind": "python-runtime",
+        "scope": "provider-isolated",
+        "provisioning": {"strategy": "python-wheel-set", "lockfile": "runtime.lock.json"},
+        "verification_status": "verified",
+        "lifecycle_state": "installed",
+        "location_id": "provider-a/runtime",
+    }
+    executable = published.path / "bin" / "python"
+    executable.unlink()
+    sentinel = tmp_path / "executed"
+    executable.write_text(f"#!/bin/sh\ntouch {sentinel}\n")
+    executable.chmod(0o700)
+
+    with pytest.raises(PythonProviderEnvironmentError) as error:
+        manager.resolve_published(provider)
+
+    assert error.value.code == "untrusted_environment_interpreter"
+    assert not sentinel.exists()
+
+
 def test_rollback_rejects_symlinked_provider_parent(tmp_path: Path):
     manager, staged = make_staged(tmp_path)
     published = manager.publish(staged, provider_version="1.2.3")
