@@ -104,7 +104,7 @@ The manager graph digest is a digest of the canonical graph projection (`provide
 
 ### Checkpoint B.1 — Manager graph snapshot compare/commit seam
 
-**Implementation status:** implemented; focused user validation pending.
+**Implementation status:** implemented and user-validated (64 passed, 2026-12-19).
 
 - Added one canonical `manager_graph_snapshot_digest()` helper over the four graph collections: providers, consumers, resources, and user intents. Records are sorted by their stable collection identity before hashing. Journal operations are deliberately excluded, so writing intent/step progress does not invalidate a graph snapshot.
 - Package install plans now carry `manager_graph_snapshot_digest` separately from the broader `input_snapshot_digest`.
@@ -120,10 +120,20 @@ The manager graph digest is a digest of the canonical graph projection (`provide
 
 ### Checkpoint C — Safe package staging seam
 
-- [ ] Refactor package installation only as needed to expose an application-owned staged package result that preserves all current archive validation, legacy runtime materialization, safe path handling, and cleanup behavior.
-- [ ] Add explicit publish/rollback operations tied to the exact staging/package directory identity.
-- [ ] Keep existing `install_package()` and `install_and_register()` behavior and tests compatible by composing the new primitives.
-- [ ] Verify source-change, collision, symlink/reparse, interrupted staging, and rollback behavior.
+**Implementation status:** initial staging/publication lifecycle implemented; focused user validation pending.
+
+- Added `prepare_package_install()`, which retains the existing source-file checks, package inspection, archive inventory/integrity materialization, and legacy runtime-wheel materialization, but stops before canonical publication.
+- It returns a `StagedPackageInstallation` handle with explicit `publish()`, `rollback()`, and `close()` operations. The existing per-managed-root install lock remains held for the handle lifetime, including after publication, so a coordinator can perform its graph/registry work before releasing the package transaction lock.
+- Rollback is constrained by the exact directory identity captured for the staged directory. It removes only that staging directory or the exact directory published by this handle. If the canonical target changes, rollback refuses to remove it.
+- Existing `install_package()` now composes prepare + publish + close, preserving its result and cleanup behavior. The new API is exported; existing callers do not need to change.
+- Added tests for unpublished staging, publish followed by rollback, close-before-publish cleanup, and a publication collision that preserves the pre-existing target.
+- Remaining within Checkpoint C: source-pin revalidation at the stage boundary, stronger interrupted-staging/restart behavior, and final focused validation.
+
+**Focused validation command (pending user run):**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation.py tests/test_plugin_transaction.py
+```
 
 ### Checkpoint D — Journaled install execution
 
