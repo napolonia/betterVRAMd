@@ -146,6 +146,10 @@ from .registry import (
     PluginRegistryError,
     default_plugin_registry_path,
 )
+from .installation_manager_execution import (
+    InstallationExecutionError,
+    stage_package_install_operation,
+)
 from .installation_manager_state import (
     InstallationManagerStateError,
     InstallationManagerStateStore,
