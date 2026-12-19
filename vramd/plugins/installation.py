@@ -356,39 +356,38 @@ class StagedPackageInstallation:
                 "invalid_staging_state", "staged package is already closed or published",
                 plugin_id=self.plugin_id,
             )
-        try:
-            if _directory_identity(self._staging) != self._staging_identity:
-                raise PackageInstallationError(
-                    "staging_identity_changed", "staged package directory changed before publication",
-                    plugin_id=self.plugin_id,
-                )
-            try:
-                self.install_dir.lstat()
-            except FileNotFoundError:
-                pass
-            else:
-                raise PackageInstallationError(
-                    "already_installed", "a plugin with this id is already installed",
-                    plugin_id=self.plugin_id,
-                )
-            try:
-                os.rename(self._staging, self.install_dir)
-            except FileExistsError as exc:
-                raise PackageInstallationError(
-                    "already_installed", "a plugin with this id is already installed",
-                    plugin_id=self.plugin_id,
-                ) from exc
-            except OSError as exc:
-                raise PackageInstallationError(
-                    "commit_failed", f"could not commit plugin installation: {exc}",
-                    plugin_id=self.plugin_id,
-                ) from exc
-            # Rename preserves the staging directory identity. Retain the lock
-            # until the coordinator closes or rolls back this handle.
-            self._published_identity = self._staging_identity
-            return PackageInstallationResult(
-                self.plugin_id, self.plugin_version, self.install_dir, self.files
+        if _directory_identity(self._staging) != self._staging_identity:
+            raise PackageInstallationError(
+                "staging_identity_changed", "staged package directory changed before publication",
+                plugin_id=self.plugin_id,
             )
+        try:
+            self.install_dir.lstat()
+        except FileNotFoundError:
+            pass
+        else:
+            raise PackageInstallationError(
+                "already_installed", "a plugin with this id is already installed",
+                plugin_id=self.plugin_id,
+            )
+        try:
+            os.rename(self._staging, self.install_dir)
+        except FileExistsError as exc:
+            raise PackageInstallationError(
+                "already_installed", "a plugin with this id is already installed",
+                plugin_id=self.plugin_id,
+            ) from exc
+        except OSError as exc:
+            raise PackageInstallationError(
+                "commit_failed", f"could not commit plugin installation: {exc}",
+                plugin_id=self.plugin_id,
+            ) from exc
+        # Rename preserves the staging directory identity. Retain the lock
+        # until the coordinator closes or rolls back this handle.
+        self._published_identity = self._staging_identity
+        return PackageInstallationResult(
+            self.plugin_id, self.plugin_version, self.install_dir, self.files
+        )
 
     def rollback(self) -> None:
         """Remove only this handle's staging directory or exact published directory."""
