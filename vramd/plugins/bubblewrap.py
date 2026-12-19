@@ -289,7 +289,7 @@ def build_integration_bubblewrap_command(
     environment: Mapping[str, str] | None = None,
     cgroup_enforced: bool = False,
 ) -> tuple[str, ...]:
-    """Build Bubblewrap argv for a package-owned Integration process."""
+    """Build Bubblewrap argv for a package- or provider-backed Integration."""
     from .integration_launch import IntegrationLaunchSpec
 
     if not isinstance(launch_spec, IntegrationLaunchSpec):
