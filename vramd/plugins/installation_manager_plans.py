@@ -716,6 +716,12 @@ def build_uninstall_preview_plan(
                 action = "blocked_supplier_ownership"
         elif active_use:
             action = "defer_active_use"
+            if supplier_is_target:
+                blocking_issues.append({
+                    "code": "supplier_provider_active_use",
+                    "provider_installation_id": provider_id,
+                    "message": "The package supplies a provider that is still in active use; stop the consumer before removing its package payload.",
+                })
         elif provider["lifecycle_state"] in {"removing", "cleanup_pending"}:
             action = "defer_existing_lifecycle"
         elif provider["lifecycle_state"] != "installed":
