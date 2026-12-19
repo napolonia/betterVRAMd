@@ -328,8 +328,10 @@ class PythonProviderEnvironmentManager:
                 for line in config_text.splitlines()
                 if "=" in line
             }
-            if settings.get("include-system-site-packages") != "false" or "pip" in settings.get("command", "").lower():
-                raise PythonProviderEnvironmentError("environment_not_isolated", "The staged environment enabled system packages or pip.")
+            pip_scripts = tuple((stage / "bin").glob("pip*"))
+            pip_package = purelib / "pip"
+            if settings.get("include-system-site-packages") != "false" or pip_scripts or pip_package.exists():
+                raise PythonProviderEnvironmentError("environment_not_isolated", "The staged environment enabled system packages or contains pip.")
             return StagedPythonEnvironment(
                 provider_installation_id=installation,
                 operation_id=operation,
