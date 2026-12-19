@@ -11,6 +11,7 @@ from pathlib import Path
 import shutil
 import stat
 import uuid
+from collections.abc import Callable
 
 from .installation import _INSTALL_LOCK, _is_reparse_point
 from .registry import PluginRegistry, PluginRegistryError
@@ -107,6 +108,7 @@ def uninstall_plugin(
     data_policy: str = "retain",
     config_store=None,
     credential_store=None,
+    before_registry_commit: Callable[[Path], None] | None = None,
 ) -> PluginUninstallResult:
     """Unregister and remove one package, then apply an explicit data policy."""
     if not isinstance(data_policy, str) or data_policy not in {"retain", "delete"}:
@@ -243,11 +245,33 @@ def uninstall_plugin(
                 raise
             raise PluginUninstallError("unsafe_installation", "Package changed during quarantine; uninstall was aborted.", plugin_id=plugin_id) from exc
 
+        graph_committed = False
+        if before_registry_commit is not None:
+            try:
+                before_registry_commit(quarantine)
+                graph_committed = True
+            except Exception:
+                try:
+                    _restore(quarantine, destination, identity)
+                except Exception as restore_error:
+                    raise PluginUninstallError(
+                        "recovery_required",
+                        f"Dependency graph commit failed and the package could not be restored: {restore_error}",
+                        plugin_id=plugin_id, recovery_path=quarantine,
+                    )
+                raise
+
         try:
             removed = registry.unregister_installation(plugin_id)
             if not removed:
                 raise PluginRegistryError("not_registered", "Plugin registry entry disappeared during uninstall.")
         except Exception as registry_error:
+            if graph_committed:
+                raise PluginUninstallError(
+                    "recovery_required",
+                    "Dependency graph removal committed, but registry removal is pending; the package remains quarantined.",
+                    plugin_id=plugin_id, recovery_path=quarantine,
+                ) from registry_error
             try:
                 _restore(quarantine, destination, identity)
             except Exception as restore_error:
