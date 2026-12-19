@@ -432,3 +432,58 @@ def test_pruning_removes_only_completed_operations_without_pending_work(tmp_path
     removed = store.prune_completed_operations(keep=0)
     assert removed == 1
     assert [item["operation_id"] for item in store.read_state()["operations"]] == ["op_002"]
+
+
+def test_incremental_record_writes_preserve_shared_provider_references(tmp_path: Path):
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    store.put_provider(provider())
+    store.put_resource(resource())
+    store.put_consumer(consumer())
+    store.put_user_intent(user_intent())
+
+    second = consumer(
+        edge_id="edge_002",
+        consumer={
+            "plugin_id": "consumer.two",
+            "component_id": "other_tool",
+            "instance_id": None,
+        },
+        requirement_id="shared_runtime",
+    )
+    store.put_consumer(second)
+
+    state = store.read_state()
+    assert len(state["providers"]) == 1
+    assert len(state["consumers"]) == 2
+    assert {edge["provider_installation_id"] for edge in state["consumers"]} == {"prv_001"}
+
+
+def test_provider_and_resource_removal_is_blocked_while_shared_references_remain(tmp_path: Path):
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    second = consumer(
+        edge_id="edge_002",
+        consumer={
+            "plugin_id": "consumer.two",
+            "component_id": "other_tool",
+            "instance_id": None,
+        },
+        requirement_id="shared_runtime",
+    )
+    state = full_state()
+    state["consumers"].append(second)
+    store.replace_state(state)
+
+    with pytest.raises(InstallationManagerStateError) as provider_in_use:
+        store.remove_provider("prv_001")
+    assert provider_in_use.value.code == "provider_in_use"
+
+    with pytest.raises(InstallationManagerStateError) as resource_in_use:
+        store.remove_resource("res_001")
+    assert resource_in_use.value.code == "resource_in_use"
+
+    assert store.remove_consumer("edge_001") is True
+    assert store.remove_consumer("edge_002") is True
+    assert store.remove_user_intent("res_001") is True
+    assert store.remove_resource("res_001") is True
+    assert store.remove_provider("prv_001") is True
+    assert store.read_state()["providers"] == []
