@@ -65,12 +65,12 @@ def integration_manifest(wheel_path: str, wheel_bytes: bytes) -> bytes:
 def make_wheel() -> bytes:
     dist_info = "sample_dep-1.0.0.dist-info"
     files = {
-        "sample_dep/__init__.py": b"VALUE = 42\\n",
-        f"{dist_info}/METADATA": b"Metadata-Version: 2.1\\nName: sample-dep\\nVersion: 1.0.0\\n\\n",
-        f"{dist_info}/WHEEL": b"Wheel-Version: 1.0\\nGenerator: test\\nRoot-Is-Purelib: true\\nTag: py3-none-any\\n\\n",
+        "sample_dep/__init__.py": b"VALUE = 42\n",
+        f"{dist_info}/METADATA": b"Metadata-Version: 2.1\nName: sample-dep\nVersion: 1.0.0\n\n",
+        f"{dist_info}/WHEEL": b"Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n\n",
     }
     record = io.StringIO(newline="")
-    writer = csv.writer(record, lineterminator="\\n")
+    writer = csv.writer(record, lineterminator="\n")
     for name, payload in sorted(files.items()):
         digest = base64.urlsafe_b64encode(hashlib.sha256(payload).digest()).decode()
         writer.writerow((name, f"sha256={digest}", str(len(payload))))
@@ -118,14 +118,14 @@ def test_install_prepares_integration_wheels_inside_staging_package(tmp_path: Pa
     wheel = make_wheel()
     make_package(source, [
         ("manifest.json", integration_manifest(wheel_path, wheel)),
-        ("src/server.py", b"print('ready')\\n"),
+        ("src/server.py", b"print('ready')\n"),
         (wheel_path, wheel),
     ])
 
     result = install_package(source, tmp_path / "managed")
 
     dependency = result.install_dir / ".bvrplugin-runtime" / "dependencies" / "sample_dep" / "__init__.py"
-    assert dependency.read_bytes() == b"VALUE = 42\\n"
+    assert dependency.read_bytes() == b"VALUE = 42\n"
     assert (result.install_dir / "src" / "server.py").is_file()
 
 
@@ -138,7 +138,7 @@ def test_runtime_preparation_failure_cleans_fresh_install_staging(tmp_path: Path
     wheel = make_wheel()
     make_package(source, [
         ("manifest.json", integration_manifest(wheel_path, wheel)),
-        ("src/server.py", b"print('ready')\\n"),
+        ("src/server.py", b"print('ready')\n"),
         (wheel_path, wheel),
     ])
     managed = tmp_path / "managed"
