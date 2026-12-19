@@ -9,7 +9,9 @@ from __future__ import annotations
 
 from copy import deepcopy
 from datetime import datetime, timezone
+import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -34,7 +36,7 @@ _MAX_JSON_DEPTH = 32
 _PLUGIN_ID = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
 _COMPONENT_ID = re.compile(r"^[a-z][a-z0-9._-]{0,63}$")
 _PROVIDER_ID = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?:\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*)+$")
-_VERSION = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
+_VERSION = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$")
 _SHA256 = re.compile(r"^[a-f0-9]{64}$")
 _ID = re.compile(r"^[a-z][a-z0-9_-]{2,127}$")
 _LOCATION_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,191}$")
@@ -159,7 +161,7 @@ def _validate_json_value(value: Any, *, depth: int = 0, reject_secrets: bool = T
             _fail("record_too_large", "Stored string exceeds the permitted size.")
         return
     if isinstance(value, float):
-        if not __import__("math").isfinite(value):
+        if not math.isfinite(value):
             _fail("invalid_json_value", "Non-finite numbers are not allowed.")
         return
     if isinstance(value, list):
@@ -340,9 +342,14 @@ def _validate_operation(raw: Any) -> dict[str, Any]:
     if not isinstance(raw["plan_snapshot"], dict):
         _fail("invalid_operation", "plan_snapshot must be a JSON object.")
     _validate_json_value(raw["plan_snapshot"])
-    plan_bytes = len(json.dumps(raw["plan_snapshot"], ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8"))
-    if plan_bytes > _MAX_PLAN_BYTES:
+    canonical_plan = json.dumps(
+        raw["plan_snapshot"], ensure_ascii=False, sort_keys=True,
+        separators=(",", ":"), allow_nan=False
+    ).encode("utf-8")
+    if len(canonical_plan) > _MAX_PLAN_BYTES:
         _fail("operation_plan_too_large", "Operation plan snapshot exceeds 256 KiB.")
+    if hashlib.sha256(canonical_plan).hexdigest() != raw["plan_digest"]:
+        _fail("invalid_operation", "plan_digest does not match the canonical plan snapshot.")
     if not isinstance(raw["steps"], list) or len(raw["steps"]) > _MAX_STEPS:
         _fail("invalid_operation", "Operation steps must be an array of at most 256 records.")
     steps = [_validate_step(item) for item in raw["steps"]]
