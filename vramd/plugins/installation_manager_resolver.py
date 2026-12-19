@@ -237,6 +237,60 @@ def resolve_provider_requirements(
             })
             continue
 
+        existing_bindings = [
+            edge for edge in edges
+            if edge.get("consumer") == consumer_identity
+            and edge.get("requirement_id") == rid
+        ]
+        if len(existing_bindings) > 1:
+            raise ProviderResolutionError("invalid_state_snapshot", "A consumer requirement has multiple committed provider bindings.")
+        if existing_bindings:
+            existing_edge = existing_bindings[0]
+            existing_installation = next(
+                (
+                    item for item in installations
+                    if item.get("installation_id") == existing_edge.get("provider_installation_id")
+                ),
+                None,
+            )
+            if existing_edge.get("provider_id") != pid:
+                status = "existing_binding_mismatch"
+                reason = "The committed binding uses a different provider ID; automatic rebinding is not permitted."
+            elif (
+                existing_installation is not None
+                and existing_installation.get("provider_id") == pid
+                and existing_installation.get("kind") == kind
+                and existing_installation.get("scope") in scopes
+                and existing_installation.get("lifecycle_state") == "installed"
+                and existing_installation.get("verification_status") in _ELIGIBLE_VERIFICATION
+                and version_satisfies(existing_installation["provider_version"], version_range)
+                and (
+                    selection != "dedicated"
+                    or (existing_installation.get("instances") or {}).get("sharing") == "dedicated"
+                )
+            ):
+                results.append({
+                    "requirement_id": rid, "provider_id": pid, "kind": kind,
+                    "status": "reused", "selected_installation_id": existing_installation["installation_id"],
+                    "candidate_installation_ids": [existing_installation["installation_id"]],
+                    "resource_id": existing_edge.get("resource_id"),
+                    "existing_binding": True,
+                    "optional": optional, "blocking": False,
+                    "reason": "The existing committed consumer binding remains compatible and is preserved.",
+                })
+                continue
+            else:
+                status = "existing_binding_unavailable"
+                reason = "The existing committed provider binding is no longer available or compatible; it will not be silently replaced."
+            results.append({
+                "requirement_id": rid, "provider_id": pid, "kind": kind,
+                "status": status, "selected_installation_id": None,
+                "candidate_installation_ids": [existing_edge.get("provider_installation_id")],
+                "existing_binding": True,
+                "optional": optional, "blocking": True, "reason": reason,
+            })
+            continue
+
         all_definitions = definitions_by_id.get(pid, [])
         kind_definitions = [
             item for item in all_definitions if item["provider"]["kind"] == kind
