@@ -179,7 +179,7 @@ class ManagedServiceRuntime:
             for (installation_id, consumer_id), count in sorted(self._leases.items()):
                 for index in range(count):
                     references.append({
-                        "reference_id": f"integration:{consumer_id}:service-lease:{installation_id}:{index}",
+                        "reference_id": f"integration:{consumer_id}:lease:{index}",
                         "provider_installation_id": installation_id,
                         "resource_id": None,
                     })
