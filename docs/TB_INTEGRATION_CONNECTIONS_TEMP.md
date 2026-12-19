@@ -26,6 +26,17 @@ The following decisions are established in the permanent Toolbox documents. They
 
 **Authority:** `docs/TOOLBOX/TOOLBOX_ARCHITECTURE.md` §6, “Integration implementation strategies” and “Stable Tool interface and MCP adaptation”.
 
+### Package delivery and runtime provisioning
+
+- The Web Search Tool and its SearXNG Integration are two components delivered together in one self-contained `.bvrplugin` package.
+- The package must carry the Integration implementation and all runtime dependencies required by its components. A user installs or updates one package; no separate manual Python/package setup is part of the Web Search workflow.
+- Toolbox owns application-controlled provisioning of package runtime/dependency payloads. Provisioning is declarative and operates on validated package contents; it must not execute package setup hooks, arbitrary install commands, or package code.
+- Package dependencies remain isolated from betterVRAMd's application `.venv` and from other packages. No network package resolution occurs during installation or connection startup.
+- Package update and uninstall must account for prepared runtime/dependency files as well as package payload, while preserving configuration, credentials, and explicitly persistent component data according to the existing package lifecycle contract.
+- The exact dependency artifact format, interpreter strategy, platform compatibility, and size limits remain implementation questions for Slice 02. This is a general Toolbox package capability, not a SearXNG-specific exception.
+
+**Authority:** `docs/TOOLBOX_NEXT_TASKS_TEMP.md` §1.0; Slice 02 owns the first implementation proof.
+
 ### Tool and capability boundary
 
 - A Tool depends on an exact Integration component reference under manifest v1.
@@ -120,7 +131,7 @@ The audit is based on the named implementation and test paths above. Before chan
 - Bing RSS, DuckDuckGo, Firecrawl, other Web Search providers, and multi-provider aggregation.
 - Streamable HTTP, remote MCP, or multiple MCP transports.
 - A generic arbitrary-command or arbitrary-runtime plugin launcher, Node/npm support, or a broad rewrite of the plugin runtime.
-- SearXNG installation, configuration, updates, or service supervision. Use an already-running local SearXNG endpoint.
+- Installation, configuration, updates, or service supervision of the SearXNG search engine itself. Use an already-running local SearXNG endpoint. The MCP wrapper and its runtime dependencies are part of the `.bvrplugin` payload and are in scope for package provisioning.
 - Toolbox UI for creating/editing Integration instances and credentials.
 - Workspace-restricted Files Tool, CLI interactive Tool parity, online Integration discovery, and VRAM-intensive Tool resource coordination.
 - New sandboxing or a second process supervisor.
@@ -189,7 +200,7 @@ Create each later slice only when the previous slice is accepted. Do not copy th
 - Preserve the existing mock Tool end-to-end sandbox test and plugin execution behavior.
 - Reuse the existing WSL/Linux sandbox and process infrastructure; do not create a second sandbox or process supervisor.
 - Keep MCP protocol handling separate from the plugin JSON-RPC host and `tools/call` protocol.
-- Keep SearXNG installation/service management and alternative search providers outside this first vertical slice.
+- Keep SearXNG engine installation/service management and alternative search providers outside this first vertical slice. Provisioning the packaged MCP wrapper and its dependencies is in scope.
 - Preserve the settled Integration selection, configuration, credential, lease, and lifecycle decisions in §2.
 
 ## 8. First-slice acceptance criteria
