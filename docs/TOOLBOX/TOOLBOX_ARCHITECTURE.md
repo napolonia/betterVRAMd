@@ -10,7 +10,7 @@ This is the single permanent architecture document for the Toolbox subsystem and
 
 Toolbox is the application feature and subsystem through which users discover, add, configure, and manage installable plugins and the capabilities those packages provide. It combines a user-facing workspace with application-owned services for package management, component lifecycle, Integration configuration, credentials, and global availability.
 
-A plugin is an installable package that may provide **Tools**, **Integrations**, or both. A Tool is an executable capability that can be made available to a model during a conversation. An Integration provides a connection to, or capability from, an external service. These are component types within a package, not mutually exclusive plugin categories.
+A plugin is an installable package that may provide **Tools**, **Integrations**, and package-managed **Services**. A Tool is an executable capability that can be made available to a model during a conversation. An Integration provides a connection to, or capability from, an external service. A Service is a local runtime dependency managed by Toolbox. These are component types within a package, not mutually exclusive plugin categories.
 
 Toolbox exists to make those capabilities manageable and safely usable by the application. It is not simply a renamed Tools menu, nor is it synonymous with the plugin process/runtime that hosts executable components.
 
@@ -96,9 +96,9 @@ A component may support multiple instances where its contract permits them. Inst
 
 ### Dependency
 
-A **dependency** is a declared requirement from one component to another component or supported runtime capability. Dependencies are declared per component by the plugin package, can point between either component type, and are evaluated independently for each dependent component.
+A **dependency** is a declared requirement from one component to another component or supported runtime capability. Dependencies are declared per component by the plugin package, can point between any component types, and are evaluated independently for each dependent component.
 
-A dependency affects whether its dependent component can become ready and available. It does not automatically disable unrelated components in the same package. A Tool with a missing, disabled, or unready required Integration is unavailable; another Tool in that package with no such dependency can remain usable.
+A dependency affects whether its dependent component can become ready and available. It does not automatically disable unrelated components in the same package. A component with a missing, disabled, or unready dependency is unavailable; another component in that package with no such dependency can remain usable.
 
 ### Installation, enablement, readiness, and runtime state
 
