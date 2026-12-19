@@ -985,69 +985,35 @@ bindings for an optional requirement.
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_plans.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_execution.py
 ```
 
-### Checkpoint D.2y — legacy migration evidence and reconciliation policy
+### Checkpoint D.2y — simplified legacy graph bootstrap
 
-Code inspection confirms that the legacy PluginRegistry stores only package
-identity, package version, install directory, and installation timestamp.
-Read-only discovery adds a validated installed manifest and confirms that the
-registered package directory is a real directory. These facts establish the
-current registered package, but not every manager-owned provider or dependency
-relationship.
+The previous migration policy was too elaborate for the current goal. The
+practical path is to adopt what the installed package manifests already tell
+us, then let the existing resolver establish dependency bindings.
 
-The migration boundary is therefore:
+Added `bootstrap_registered_provider_graph()`:
 
-**Facts that can be verified from existing records and discovery**
+- Adopts installed Integration and Service provider declarations into manager
+  state, using stable IDs derived from package, component, provider, and
+  version.
+- Uses the installed package as the provider payload location.
+- Creates committed consumer edges when the existing resolver finds exactly
+  one compatible installed provider.
+- Leaves optional missing dependencies alone and reports unresolved required
+  dependencies.
+- Leaves Python runtime providers for their existing environment provisioning
+  path rather than pretending a lockfile is an installed environment.
+- Is idempotent and writes the resulting provider and consumer collections in
+  one state replacement.
+- Does not activate components or change the legacy install route.
 
-- A registry entry identifies a package ID, version, canonical ID-named install
-  directory, and recorded installation timestamp.
-- Discovery can establish that the package directory exists as a real,
-  non-linked directory and that its installed manifest parses and agrees with
-  the registry identity and version.
-- The installed manifest establishes the package's current component,
-  provider-declaration, and requirement metadata.
-- A manager-owned Python environment can only be recognized as such when its
-  existing ownership marker and directory identity can be validated against
-  the manager's expected marker contract. A package manifest or lockfile alone
-  does not establish that an environment was installed or is manager-owned.
+The bootstrap deliberately favors getting the common installed-package graph
+into the manager over reconstructing every historical detail. Any remaining
+unresolved dependency can be handled directly rather than blocking the whole
+migration design.
 
-**Facts that must not be invented during bootstrap**
+**Focused validation pending (user-run).**
 
-- A package archive SHA-256 or original source URL when the original archive
-  and acquisition record are unavailable.
-- A Python provider installation identity, location, verification result, or
-  resource record from a lockfile declaration alone.
-- A Service instance or Integration instance merely because a provider is
-  declared in a manifest.
-- A historical consumer edge or selected provider installation from the
-  current set of compatible providers. Current availability is not proof of
-  the dependency that was previously selected.
-- User retention/start intent or data/configuration resource ownership from
-  package metadata.
-
-**Reconciliation policy**
-
-1. Keep the existing read-only graph audit as the initial gate.
-2. Build a deterministic migration report from registry entries, validated
-   discovery results, installed manifests, manager state, and verifiable
-   manager-owned filesystem markers.
-3. Classify each proposed fact as directly verified, deterministically
-   derivable, ambiguous, or unavailable. Include the evidence used for each
-   classification.
-4. Only directly verified or deterministically derivable facts may be offered
-   for automatic bootstrap. Ambiguous historical consumer bindings require
-   explicit reconciliation; unavailable facts remain unrecorded.
-5. Present reconciliation as a new current dependency decision, not as a
-   claim about historical selection. Never overwrite existing manager records
-   or silently rebind an existing committed edge.
-6. Apply accepted migration records atomically against the graph snapshot
-   digest, with a durable migration operation/journal record. Re-running the
-   same migration must be idempotent.
-
-**Next implementation increment:** implement the read-only migration evidence
-report first. It must not write manager state, create identities, or activate
-components. Its output will define the exact subset that a later explicit
-bootstrap operation may safely commit.
-
-The live install route remains on the legacy path until this report, explicit
-reconciliation, and atomic bootstrap are implemented and user-validated.
-
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_plans.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_execution.py
+```
