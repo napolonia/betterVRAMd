@@ -559,6 +559,7 @@ def prepare_package_install(
                     plugin_id=plugin_id,
                 )
 
+            stream.seek(0)
             final_digest = hashlib.file_digest(stream, "sha256").hexdigest()
             if final_digest != initial_digest or (
                 expected_sha256 is not None and final_digest != expected_sha256
