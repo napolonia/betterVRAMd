@@ -7,6 +7,7 @@ import zipfile
 
 import pytest
 
+from vramd.plugins.installation import PackageInstallationError, _directory_identity
 from vramd.plugins.installation_manager_execution import (
     InstallationExecutionError,
     stage_package_install_operation,
@@ -120,11 +121,12 @@ def test_package_materialization_failure_resolves_intents_and_fails_operation(tm
     plan = make_plan(digest)
     operation = store.create_operation_from_plan(plan)
 
-    with pytest.raises(Exception):
+    with pytest.raises(PackageInstallationError):
         stage_package_install_operation(store, plan, source, managed_root=tmp_path / "managed")
 
     saved = store.read_state()
     journal = next(item for item in saved["operations"] if item["operation_id"] == operation["operation_id"])
     assert journal["phase"] == "failed"
     assert {item["status"] for item in journal["steps"]} == {"failed"}
-    assert not list((tmp_path / "managed").glob(".bvrplugin-staging-*")) if (tmp_path / "managed").exists() else True
+    managed_root = tmp_path / "managed"
+    assert not list(managed_root.glob(".bvrplugin-staging-*")) if managed_root.exists() else True
