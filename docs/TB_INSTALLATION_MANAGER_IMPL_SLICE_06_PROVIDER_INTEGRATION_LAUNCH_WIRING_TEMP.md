@@ -1,6 +1,6 @@
 # Installation Manager Implementation Slice 06: Provider-Specific Integration Launch Wiring (Temporary)
 
-**Status:** Active, Checkpoint B user-validated (90 passed, 2026-12-19). Checkpoint C implementation and focused test coverage are in place; user validation pending. Existing package-carried launch behavior remains the default.
+**Status:** Active, Checkpoints B and C user-validated (90 and 159 focused tests passed, respectively, 2026-12-19). Checkpoint D remains: real published-provider WSL/Bubblewrap smoke acceptance. Existing package-carried launch behavior remains the default.
 **Branch:** vmm-sleep-wake
 **Previous slice:** Slice 05, Provider-Isolated Python Environment.
 **Related active work:** Integration Connections Slice 02, Integration Subprocess Launch.
@@ -111,20 +111,22 @@ Result: **90 passed in 2.88s**. Checkpoint B is accepted; proceed to Checkpoint 
 - The provider venv bin/python is the launch executable. The bootstrap requires it to remain a symlink inside the provider environment and requires its resolved target to be inside an approved application runtime root.
 - The provider environment is mounted read-only in Bubblewrap and added as a read-only Landlock grant. It cannot overlap the application package, Integration package, or interpreter runtime roots.
 - The trusted bootstrap runs with -I -S -B, excludes site-packages/dist-packages and any implicit paths under the provider root from the inherited base path, then adds only the validated provider purelib and platlib directories plus the Integration entrypoint/package paths. Legacy package-backed sys.path behavior is unchanged.
-- Focused tests cover provider interpreter argv, read-only provider mount/grant, explicit library-path ordering, no package dependency directory requirement, and rejection of a substituted non-symlink interpreter. User validation is pending.
+- Focused tests cover provider interpreter argv, read-only provider mount/grant, explicit library-path ordering, no package dependency directory requirement, and rejection of a substituted non-symlink interpreter.
+
+**Focused validation, user-confirmed (2026-12-19):** 159 passed in 2.95s. The initial run exposed only a test assertion spelling mismatch (`read-only` versus the established serialized enum value `read_only`); the assertion was corrected without changing implementation. The rerun passed. Checkpoint C is accepted; proceed to Checkpoint D.
 
 ### Checkpoint D — Regression and acceptance
 
-- [ ] Run the focused provider-resolution, provider-environment, Integration-launch, bootstrap, Bubblewrap, and process tests.
-- [ ] Run existing package-carried Integration runtime/materialization tests unchanged.
-- [ ] Run the relevant Slice 02 process-launch regression tests unchanged.
+- [x] Run the focused provider-resolution, provider-environment, Integration-launch, bootstrap, Bubblewrap, and process tests. User validation: 159 passed (2026-12-19).
+- [x] Run existing package-carried Integration runtime/materialization tests unchanged as part of the same focused command; legacy launch coverage passed.
+- [x] Run the relevant Integration process-launch regression tests unchanged as part of the same focused command; process coverage passed.
 - [ ] Add a real WSL/Bubblewrap smoke test using a published provider environment and a fixture Integration entrypoint. Verify import from provider site-packages, stdin/stdout separation, stderr diagnostics, and clean process exit.
-- [ ] User runs the focused validation command and confirms the result.
+- [x] User ran the focused validation command and confirmed 159 passed in 2.95s (2026-12-19).
 - [ ] Update permanent Toolbox Architecture/Implementation documents only after acceptance; record the explicit compatibility boundary and leave package migration for its own slice.
 
 ## 5. Initial focused test surface
 
-**Checkpoint C focused validation command (pending user execution):**
+**Checkpoint C focused validation command (user-confirmed):**
 
 ```bash
 .venv/bin/python -m pytest -q \
