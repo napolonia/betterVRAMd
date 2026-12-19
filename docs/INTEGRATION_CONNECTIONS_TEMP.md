@@ -21,6 +21,9 @@ The first task is the connection/runtime foundation, not the Integration configu
 - `vramd/plugins/runtime_service.py`, `host.py`, and `rpc.py` provide a supervised plugin-process lifecycle and JSON-RPC action transport. The current `invoke_action` path resolves and invokes manifest-declared **Tool** actions on an already-running plugin. It does not expose an Integration connection contract.
 - `vramd/plugins/validation.py` currently treats an Integration declaration as metadata: stable `integration_type`, optional config schema, and component dependencies. It has no adapter/driver declaration or connection lifecycle contract.
 - `vramd/plugins/model_tool_catalog.py` builds the model-facing catalogue from Tool actions. Integration capabilities are not independently published as model actions; the intended relationship is that a Tool consumes its declared Integration dependency.
+- The API's current trusted dispatch path is `build_model_tool_catalog` → request-scoped binding → `invoke_plugin_action` → authorization/event recording → `PluginRuntimeService.invoke_action`. It validates and invokes the Tool action on the owning plugin process. The inspected dispatch path does not resolve an Integration instance or acquire/release an Integration lease.
+- `IntegrationConfigStore` is exported by `vramd.plugins`, but the inspected API module imports and dispatch path do not currently construct/use it. Its `resolve_credentials` method acquires an Integration active-use lease and returns a closeable secret bundle, but the inspected call sites do not consume that bundle. This is a key application-wiring gap, not just a missing transport adapter.
+- The existing plugin credential channel is associated with a running plugin host. It is not yet a general credential-delivery contract for built-in, direct HTTP/API, and native MCP adapters.
 - Focused tests already cover Integration selection, multiple instances, config persistence/validation, credential bindings, and active-use lease/removal behavior.
 
 ### Current gap
@@ -29,7 +32,7 @@ The repository has a useful domain and persistence layer, but no complete connec
 
 The existing plugin runtime is not automatically the Integration runtime. Its current process/action contract is plugin-scoped and Tool-action-oriented. We must decide deliberately whether an Integration adapter runs in-process, through an application-managed plugin process, through a dedicated protocol client, or through a combination. Do not force all adapter types through the existing plugin process merely because that runtime exists.
 
-The initial audit also needs a focused check of API construction/shutdown wiring, credential resolution call sites, and the complete action dispatch path before finalizing the design.
+The initial API/dispatch and credential call-site check is now complete for the inspected paths. The remaining audit item is to inspect repository dependency/configuration files and any existing MCP-related code before finalizing the design.
 
 ## 3. Scope
 
@@ -141,7 +144,7 @@ The order of these adapter additions may change after Stage 0/1 findings.
 - [x] Initial audit: Integration domain, instance selection, and configuration persistence.
 - [x] Initial audit: component catalogue and manifest Integration declaration.
 - [x] Initial audit: plugin process runtime and Tool-action invocation boundary.
-- [ ] Complete API wiring, credential call-site, Tool-dispatch, and MCP dependency audit.
+- [x] Complete API wiring, credential call-site, and Tool-dispatch audit. Confirmed IntegrationConfigStore and its credential-resolution bundle are not wired into the inspected API dispatch path.
 - [ ] Review and agree adapter/lifecycle contract with the user.
 - [ ] Implement first end-to-end Integration vertical slice.
 - [ ] Implement remaining agreed adapter types and MCP connection infrastructure.
