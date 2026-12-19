@@ -1265,7 +1265,7 @@ class BetterVRAMdAPI:
         commit_step = {
             "step_id": "manager_graph_remove_commit",
             "action": "commit_manager_dependency_graph_removal",
-            "resource_ids": sorted(set(edge_ids + provider_ids + resource_ids)),
+            "resource_ids": sorted(set(edge_ids + provider_ids + resource_ids + detach_resource_ids)),
             "status": "completed",
             "result": {
                 "package_id": plan["target"]["plugin_id"],
@@ -7851,11 +7851,35 @@ class BetterVRAMdAPI:
                                     credential_store=owner.plugin_credential_store,
                                     before_registry_commit=commit_dependency_graph,
                                 )
+                                service_cleanup_failed = False
+                                if removal_state is not None:
+                                    service_consumers = {
+                                        edge["consumer"]["component_id"]
+                                        for edge in removal_state["consumers"]
+                                        if edge["consumer"]["plugin_id"] == plugin_id
+                                        and any(
+                                            provider["installation_id"] == edge["provider_installation_id"]
+                                            and provider["kind"] == "service"
+                                            for provider in removal_state["providers"]
+                                        )
+                                    }
+                                    for component_id in sorted(service_consumers):
+                                        try:
+                                            owner.stop_integration_service_dependencies(
+                                                plugin_id, component_id
+                                            )
+                                        except Exception:
+                                            service_cleanup_failed = True
+                                            logger.exception(
+                                                "Managed Service release failed for removed Integration %s/%s",
+                                                plugin_id, component_id,
+                                            )
                                 operation_phase = (
                                     "cleanup_pending"
                                     if result.status == "removed_cleanup_pending"
                                     or result.configuration_cleanup in {"pending", "failed"}
                                     or result.credentials_cleanup in {"pending", "failed"}
+                                    or service_cleanup_failed
                                     else "complete"
                                 )
                                 if operation_phase == "complete":
@@ -7873,21 +7897,6 @@ class BetterVRAMdAPI:
                                         }],
                                         outcome="package_removed_cleanup_pending",
                                     )
-                                if removal_state is not None:
-                                    service_consumers = {
-                                        edge["consumer"]["component_id"]
-                                        for edge in removal_state["consumers"]
-                                        if edge["consumer"]["plugin_id"] == plugin_id
-                                        and any(
-                                            provider["installation_id"] == edge["provider_installation_id"]
-                                            and provider["kind"] == "service"
-                                            for provider in removal_state["providers"]
-                                        )
-                                    }
-                                    for component_id in sorted(service_consumers):
-                                        owner.stop_integration_service_dependencies(
-                                            plugin_id, component_id
-                                        )
                             except PluginUninstallError as exc:
                                 if removal_operation_id is not None:
                                     try:
@@ -7936,6 +7945,7 @@ class BetterVRAMdAPI:
                                         result.status == "removed_cleanup_pending"
                                         or result.configuration_cleanup in {"pending", "failed"}
                                         or result.credentials_cleanup in {"pending", "failed"}
+                                        or service_cleanup_failed
                                     ),
                                     "cleanup_name": result.cleanup_path.name if result.cleanup_path else None,
                                     "data_policy": result.data_policy,
