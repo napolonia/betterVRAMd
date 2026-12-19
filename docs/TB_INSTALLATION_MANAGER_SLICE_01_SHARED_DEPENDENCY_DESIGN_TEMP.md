@@ -270,11 +270,11 @@ Keep the current package filesystem transaction primitives, component readiness 
 
 ### Remaining audit checkpoints
 
-- [ ] Trace application-level orchestration that sequences package install, registry registration, update, and uninstall.
-- [ ] Trace Service host ownership, startup/shutdown orchestration, and how Service instances are identified and shared.
-- [ ] Trace Integration configuration removal and instance lifecycle during package/component removal.
-- [ ] Inspect auto-start/enablement persistence and determine how shared consumers currently influence it.
-- [ ] Record the complete current-state/gap matrix before finalizing the proposed domain model.
+- [x] Trace application-level orchestration that sequences package install, registry registration, update, and uninstall.
+- [x] Trace Service host ownership, startup/shutdown orchestration, and how Service instances are identified and shared.
+- [x] Trace Integration configuration removal and instance lifecycle during package/component removal.
+- [x] Inspect auto-start/enablement persistence and determine how shared consumers currently influence it.
+- [x] Record the complete current-state/gap matrix before finalizing the proposed domain model.
 
 
 ### Existing implementation audit — checkpoint 2: orchestration and lifecycle
@@ -766,11 +766,11 @@ For the first implementation, use a dedicated versioned Installation Manager sta
 ## 11. Progress
 
 - [x] Create a separate design-first slice so Slice 02 remains focused on Integration subprocess launch.
-- [ ] Audit current package manifest, registry, install/update, component dependency, Integration instance, and Service lifecycle contracts against this design.
-- [ ] Complete the domain/provider/consumer model.
-- [ ] Complete the declarative provisioning and runtime-isolation design.
-- [ ] Complete shared lifecycle and transactional operation design.
-- [ ] Work through the Web Search/SearXNG example and a second shared consumer.
+- [x] Audit current package manifest, registry, install/update, component dependency, Integration instance, and Service lifecycle contracts against this design.
+- [x] Draft the domain/provider/consumer model for review.
+- [x] Draft the declarative provisioning and runtime-isolation design for review.
+- [x] Draft shared lifecycle and transactional operation design for review.
+- [x] Work through the Web Search/SearXNG example and a second shared consumer.
 - [ ] Reconcile accepted architectural decisions into the permanent Toolbox Architecture document.
 - [ ] Produce small implementation slices from the accepted design.
 - [ ] Mark this design slice accepted before starting implementation.
