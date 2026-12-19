@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import zipfile
@@ -50,6 +51,77 @@ def package_error(source, code: str) -> PackageInspectionError:
         inspect_package(source)
     assert caught.value.code == code
     return caught.value
+
+
+def integration_manifest(*, entrypoint="src/server.py", wheel_path="wheels/example-1.2.3-py3-none-any.whl", wheel_hash=None):
+    return {
+        "manifest_version": 1,
+        "plugin": {"id": "sample.plugin", "name": "Sample", "version": "1.0.0"},
+        "components": [{
+            "id": "search-provider",
+            "type": "integration",
+            "name": "Search provider",
+            "description": "MCP-backed search provider",
+            "dependencies": [],
+            "integration_type": "mcp.stdio",
+            "runtime": {
+                "kind": "python",
+                "entrypoint": entrypoint,
+                "wheels": [] if wheel_path is None else [{
+                    "path": wheel_path,
+                    "sha256": wheel_hash or hashlib.sha256(b"wheel-payload").hexdigest(),
+                }],
+            },
+        }],
+    }
+
+
+def test_integration_runtime_entrypoint_and_wheel_inventory_are_verified():
+    wheel_path = "wheels/example-1.2.3-py3-none-any.whl"
+    wheel_bytes = b"wheel-payload"
+    payload = integration_manifest(wheel_hash=hashlib.sha256(wheel_bytes).hexdigest())
+    package = make_package([
+        ("manifest.json", json.dumps(payload).encode("utf-8")),
+        ("src/server.py", b"print('ready')"),
+        (wheel_path, wheel_bytes),
+    ])
+
+    result = inspect_package(io.BytesIO(package))
+
+    assert result.manifest["components"][0]["runtime"]["entrypoint"] == "src/server.py"
+
+
+def test_integration_runtime_entrypoint_must_exist_and_be_non_empty():
+    payload = integration_manifest(wheel_path=None)
+    missing = make_package([("manifest.json", json.dumps(payload).encode("utf-8"))])
+    error = package_error(io.BytesIO(missing), "integration_runtime_entrypoint_missing")
+    assert error.member == "src/server.py"
+
+    empty = make_package([
+        ("manifest.json", json.dumps(payload).encode("utf-8")),
+        ("src/server.py", b""),
+    ])
+    error = package_error(io.BytesIO(empty), "integration_runtime_entrypoint_empty")
+    assert error.member == "src/server.py"
+
+
+def test_integration_runtime_wheel_must_exist_and_match_sha256():
+    wheel_path = "wheels/example-1.2.3-py3-none-any.whl"
+    payload = integration_manifest()
+    missing = make_package([
+        ("manifest.json", json.dumps(payload).encode("utf-8")),
+        ("src/server.py", b"print('ready')"),
+    ])
+    error = package_error(io.BytesIO(missing), "runtime_wheel_missing")
+    assert error.member == wheel_path
+
+    wrong_hash = make_package([
+        ("manifest.json", json.dumps(payload).encode("utf-8")),
+        ("src/server.py", b"print('ready')"),
+        (wheel_path, b"different-wheel-payload"),
+    ])
+    error = package_error(io.BytesIO(wrong_hash), "runtime_wheel_hash_mismatch")
+    assert error.member == wheel_path
 
 
 def test_runtime_entrypoint_must_exist_as_non_empty_package_file():
