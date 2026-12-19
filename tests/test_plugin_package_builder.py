@@ -127,6 +127,36 @@ def test_package_builder_computes_omitted_integration_wheel_hash(tmp_path):
     assert declaration["sha256"] == hashlib.sha256(wheel).hexdigest()
 
 
+def test_package_builder_hashes_managed_service_runtime_wheels(tmp_path):
+    source = tmp_path / "source"
+    wheel = _wheel_payload()
+    wheel_path = "wheels/searxng-1.0.0-py3-none-any.whl"
+    payload = _manifest()
+    payload["components"] = [{
+        "id": "searxng-engine",
+        "type": "service",
+        "name": "SearXNG engine",
+        "description": "Package-managed local search engine",
+        "dependencies": [],
+        "runtime": {
+            "kind": "python",
+            "entrypoint": "searxng/__main__.py",
+            "wheels": [{"path": wheel_path}],
+        },
+    }]
+    _write_source(
+        source,
+        payload,
+        **{"searxng/__main__.py": b"pass\n", wheel_path: wheel},
+    )
+
+    result = build_package(source, tmp_path / "search-engine.bvrplugin")
+    inspected = inspect_package(result.path)
+    declaration = inspected.manifest["components"][0]["runtime"]["wheels"][0]
+
+    assert declaration["sha256"] == hashlib.sha256(wheel).hexdigest()
+
+
 def test_package_builder_rejects_missing_manifest_and_invalid_manifest(tmp_path):
     source = tmp_path / "missing"
     source.mkdir()
