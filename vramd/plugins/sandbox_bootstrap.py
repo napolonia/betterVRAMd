@@ -257,8 +257,9 @@ apply_seccomp_policy(
 
 # -I -S starts without environment, user-site, or site-package injection.
 # Restore that interpreter-only path and add only this package's dependencies.
-sys.path[:] = [dependency_root, *base_sys_path]
 argv = json.loads(argv_json)
+entrypoint_root = os.path.dirname(argv[0])
+sys.path[:] = [dependency_root, entrypoint_root, package_root, *base_sys_path]
 os.chdir(cwd)
 sys.argv = argv
 runpy.run_path(argv[0], run_name="__main__")
