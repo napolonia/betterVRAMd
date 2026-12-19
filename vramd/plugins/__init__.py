@@ -182,8 +182,13 @@ from .python_provider_environment import (
     PythonProviderEnvironmentError,
     StagedPythonEnvironment,
     PublishedPythonEnvironment,
+    ResolvedPythonProviderEnvironment,
     PythonProviderEnvironmentManager,
     default_python_provider_environment_root,
+)
+from .integration_provider_resolution import (
+    ResolvedIntegrationPythonProvider,
+    resolve_integration_python_provider,
 )
 from .python_provider_wheel_installation import (
     PythonProviderWheelInstallationError,
@@ -341,8 +346,11 @@ __all__ = [
     "PythonProviderEnvironmentError",
     "StagedPythonEnvironment",
     "PublishedPythonEnvironment",
+    "ResolvedPythonProviderEnvironment",
     "PythonProviderEnvironmentManager",
     "default_python_provider_environment_root",
+    "ResolvedIntegrationPythonProvider",
+    "resolve_integration_python_provider",
     "PythonProviderWheelInstallationError",
     "PythonProviderWheelInstallationResult",
     "install_provider_wheel_set",
