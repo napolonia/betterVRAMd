@@ -53,6 +53,29 @@ def canonical_json_digest(value: Mapping[str, Any]) -> str:
         raise InstallationPlanError("invalid_plan_input", "Digest input must be a JSON object.")
     return hashlib.sha256(_json_bytes(dict(value))).hexdigest()
 
+def operation_id_for_plan(plan: Mapping[str, Any]) -> str:
+    """Return the stable journal operation identity for one immutable plan.
+
+    The plan digest includes the package target, source pin, component inventory,
+    provider proposals, and input manager-state snapshot. Repeating the same
+    logical plan therefore resolves to the same operation identity.
+    """
+    if not isinstance(plan, Mapping):
+        raise InstallationPlanError("invalid_plan_input", "Operation identity requires a plan object.")
+    body = dict(plan)
+    supplied_digest = body.pop("plan_digest", None)
+    if (
+        not isinstance(supplied_digest, str)
+        or len(supplied_digest) != 64
+        or any(char not in "0123456789abcdef" for char in supplied_digest)
+        or canonical_json_digest(body) != supplied_digest
+    ):
+        raise InstallationPlanError("invalid_plan_digest", "Operation identity requires an intact canonical plan digest.")
+    operation_type = body.get("operation_type")
+    if operation_type not in {"install", "update", "remove", "repair", "create_instance", "remove_instance", "start", "stop"}:
+        raise InstallationPlanError("invalid_operation_type", "Plan operation type is unsupported.")
+    return _stable_id("op_", {"operation_type": operation_type, "plan_digest": supplied_digest})
+
 
 def _reject_secrets(value: Any, *, depth: int = 0) -> None:
     if depth > 32:
@@ -454,6 +477,7 @@ def build_package_install_preview_plan(
         "plan_version": 1,
         "operation_type": "install",
         "package": {"plugin_id": package_id, "version": package_version},
+        "package_source": deepcopy(source_pin),
         "input_snapshot_digest": canonical_json_digest({
             "package": {"plugin_id": package_id, "version": package_version},
             "components": normalized_components,
