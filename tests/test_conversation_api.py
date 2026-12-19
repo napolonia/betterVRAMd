@@ -2284,6 +2284,79 @@ def test_edit_earlier_message_creates_backup_and_restore_endpoint_restores_it(co
     assert restored["data"]["has_backup"] is False
 
 
+def test_edited_backup_prompt_can_be_submitted_for_fresh_inference(conversation_api):
+    manager, base = conversation_api
+    conversation = manager.conversation_database.create_conversation("Edit and continue")
+    first = manager.conversation_database.append_message(
+        conversation["id"], "user", "First question", request_id=801
+    )
+    manager.conversation_database.append_assistant_response(
+        conversation["id"], "First answer", request_id=801
+    )
+    selected = manager.conversation_database.append_message(
+        conversation["id"], "user", "Original second question", request_id=802
+    )
+    manager.conversation_database.append_assistant_response(
+        conversation["id"], "Original second answer", request_id=802
+    )
+    manager.conversation_database.append_message(
+        conversation["id"], "user", "Later question"
+    )
+    manager.conversation_database.append_message(
+        conversation["id"], "assistant", "Later answer"
+    )
+
+    status, edited = call(
+        base, f"/v1/conversations/{conversation['id']}/edit",
+        method="POST",
+        payload={
+            "message_id": selected["id"],
+            "content": "Corrected second question",
+            "preserve_following_as_backup": True,
+            "generation_options": {
+                "model": "test-model",
+                "max_tokens": 512,
+                "temperature": 0.7,
+                "top_p": 0.95,
+            },
+        },
+    )
+    assert status == 200
+    edited_prompt = edited["data"]
+    assert edited_prompt["client_message_id"].startswith("edit-")
+
+    payload = {
+        "model": "test-model",
+        "messages": [
+            {"role": "user", "content": "First question"},
+            {"role": "assistant", "content": "First answer"},
+            {"role": "user", "content": "Corrected second question"},
+        ],
+        "stream": True,
+        "conversation_id": conversation["id"],
+        "client_message_id": edited_prompt["client_message_id"],
+        "conversation_content": edited_prompt["content"],
+        "max_tokens": 512,
+        "temperature": 0.7,
+        "top_p": 0.95,
+    }
+    request = urllib.request.Request(
+        base + "/v1/chat/completions",
+        data=json.dumps(payload).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=3) as response:
+        response.read()
+
+    active = manager.conversation_database.get_conversation(conversation["id"])
+    assert [message["content"] for message in active["messages"]] == [
+        "First question", "First answer",
+        "Corrected second question", "persisted answer",
+    ]
+    assert active["has_backup"] is True
+
+
 def test_restore_backup_endpoint_rejects_missing_backup(conversation_api):
     manager, base = conversation_api
     conversation = manager.conversation_database.create_conversation("No backup")
