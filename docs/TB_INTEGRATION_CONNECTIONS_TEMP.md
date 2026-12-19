@@ -76,6 +76,14 @@ The following decisions are established in the permanent Toolbox documents. They
 
 **Authority:** Architecture §§5–6 and §10 failure/lifecycle requirements.
 
+### Accepted Python runtime strategy
+
+Use the single Python interpreter already managed by betterVRAMd. Do not bundle a second interpreter. Each package carries its pinned dependency wheel artifacts, which Toolbox materializes offline into a private package-local dependency directory. The Integration bootstrap uses the shared interpreter in isolated mode and exposes only that package's prepared dependencies, never the application's site-packages, user site-packages, arbitrary `PYTHONPATH`, or another package's dependencies.
+
+Provisioning is application-owned and non-executing. It accepts only compatible wheels with validated identity and hashes, safely materializes allowed files under strict expanded-size/member-count limits, and rejects source distributions, setup/build hooks, path traversal, special files, and `.pth` startup customizations. No pip execution, package hooks, network resolution, or package code execution during installation, update, or startup.
+
+The first compatibility profile is the existing WSL/Linux x86_64 CPython 3.14 interpreter. Packages without a complete compatible wheel set fail clearly rather than falling back to app dependencies or network resolution. Runtime preparation is part of the existing staging transaction, so install/update publishes only a fully prepared package and update rollback preserves the old version. Legacy Tool plugin runtime behavior remains unchanged.
+
 ## 3. Repository implementation audit: existing Tool execution and sandbox
 
 This audit was expanded after reviewing the actual mock Tool integration fixture and the concrete WSL/Linux launch path. The retired interactive Mock-test workspace is not the only evidence: the automated end-to-end fixture still builds and executes a real package through Bubblewrap.
