@@ -27,6 +27,7 @@ def _fixture(tmp_path: Path, *, network_access: bool = True):
         path.mkdir(parents=True)
     interpreter = runtime / "bin" / "python"
     interpreter.write_text("# trusted interpreter placeholder\n", encoding="utf-8")
+    interpreter.chmod(0o700)
     script.write_text("# generated console script placeholder\n", encoding="utf-8")
     policy = SandboxPolicy(
         filesystem=(FilesystemGrant(str(data), FilesystemAccess.READ_WRITE),),
