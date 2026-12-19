@@ -2,6 +2,9 @@ from .runtime import PluginLaunchSpec, PluginRuntimeError, resolve_plugin_launch
 from .cgroup_v2 import CgroupV2Error, CgroupV2ResourceScope, build_cgroup_exec_wrapper
 from .linux_sandbox import LinuxSandboxCapabilities, LinuxSandboxProbeError, probe_linux_sandbox
 from .linux_launcher import LinuxPluginLaunchError, LinuxPluginProcess, spawn_bubblewrap_plugin
+from .integration_launch import IntegrationLaunchError, IntegrationLaunchSpec
+from .integration_process import IntegrationProcess, IntegrationProcessError, spawn_bubblewrap_integration
+from .linux_integration_launcher import LinuxBubblewrapIntegrationLauncher, LinuxIntegrationLaunchError
 from .linux_sandbox_launcher import (
     LinuxBubblewrapPluginLauncher,
     LinuxPluginLaunchContext,
@@ -27,8 +30,8 @@ from .action_authorization import (
 )
 from .landlock import LandlockError, apply_landlock_policy, query_landlock_abi
 from .seccomp import SeccompError, apply_seccomp_policy
-from .bubblewrap import BubblewrapError, build_bubblewrap_command
-from .sandbox_bootstrap import SandboxBootstrapError, build_sandbox_bootstrap_argv
+from .bubblewrap import BubblewrapError, build_bubblewrap_command, build_integration_bubblewrap_command
+from .sandbox_bootstrap import SandboxBootstrapError, build_sandbox_bootstrap_argv, build_integration_sandbox_bootstrap_argv
 from .unix_credential_channel import (
     UnixCredentialChannelError,
     UnixPluginCredentialChannel,
@@ -154,6 +157,13 @@ from .validation import (
 
 __all__ = [
     "PluginLaunchSpec",
+    "IntegrationLaunchError",
+    "IntegrationLaunchSpec",
+    "IntegrationProcess",
+    "IntegrationProcessError",
+    "spawn_bubblewrap_integration",
+    "LinuxBubblewrapIntegrationLauncher",
+    "LinuxIntegrationLaunchError",
     "PluginRuntimeError",
     "resolve_plugin_launch_spec",
     "CgroupV2Error",
@@ -185,8 +195,10 @@ __all__ = [
     "apply_seccomp_policy",
     "BubblewrapError",
     "build_bubblewrap_command",
+    "build_integration_bubblewrap_command",
     "SandboxBootstrapError",
     "build_sandbox_bootstrap_argv",
+    "build_integration_sandbox_bootstrap_argv",
     "UnixCredentialChannelError",
     "UnixPluginCredentialChannel",
     "announce_unix_credential_channel",
