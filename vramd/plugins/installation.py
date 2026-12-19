@@ -359,11 +359,12 @@ def install_package(
             staging = _create_staging_directory(root)
             stream.seek(0)
             _materialize(stream, staging, inspection.files, plugin_id)
-            runtime_wheels = [
-                wheel
+            runtime_wheels_by_path = {
+                wheel["path"]: wheel
                 for component in inspection.manifest["components"]
                 for wheel in component.get("runtime", {}).get("wheels", [])
-            ]
+            }
+            runtime_wheels = list(runtime_wheels_by_path.values())
             if runtime_wheels:
                 try:
                     materialize_runtime_wheels(
