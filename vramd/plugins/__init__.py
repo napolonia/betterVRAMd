@@ -184,6 +184,11 @@ from .python_provider_environment import (
     PythonProviderEnvironmentManager,
     default_python_provider_environment_root,
 )
+from .python_provider_wheel_installation import (
+    PythonProviderWheelInstallationError,
+    PythonProviderWheelInstallationResult,
+    install_provider_wheel_set,
+)
 from .package import PackageFile, PackageInspectionError, PackageInspectionResult, inspect_package
 from .package_builder import PackageBuildError, PackageBuildResult, build_package
 from .uninstallation import PluginUninstallError, PluginUninstallResult, uninstall_plugin
@@ -336,6 +341,9 @@ __all__ = [
     "StagedPythonEnvironment",
     "PythonProviderEnvironmentManager",
     "default_python_provider_environment_root",
+    "PythonProviderWheelInstallationError",
+    "PythonProviderWheelInstallationResult",
+    "install_provider_wheel_set",
     "MANIFEST_VERSION",
     "ManifestIssue",
     "ManifestValidationError",
