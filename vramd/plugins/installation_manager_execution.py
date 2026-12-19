@@ -1109,6 +1109,134 @@ def compensate_python_provider_staging_operation(
 
 
 
+
+def compensate_python_provider_publication_operation(
+    store: InstallationManagerStateStore,
+    operation_id: str,
+    provider_installation_id: str,
+    environment_manager: PythonProviderEnvironmentManager,
+) -> bool:
+    """Remove an exact journal-owned published Python provider environment after restart."""
+    if not isinstance(store, InstallationManagerStateStore):
+        raise InstallationExecutionError("invalid_state_store", "An InstallationManagerStateStore is required.")
+    if not isinstance(operation_id, str) or not operation_id:
+        raise InstallationExecutionError("invalid_operation_id", "A non-empty operation id is required.")
+    if not isinstance(provider_installation_id, str) or not provider_installation_id:
+        raise InstallationExecutionError("invalid_provider_installation_id", "A non-empty provider installation id is required.")
+    if not isinstance(environment_manager, PythonProviderEnvironmentManager):
+        raise InstallationExecutionError("invalid_environment_manager", "A PythonProviderEnvironmentManager is required.")
+
+    state = store.read_state()
+    operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
+    if (
+        operation is None
+        or operation["operation_type"] != "install"
+        or operation["phase"] not in {"applying", "compensating"}
+        or operation["commit_marker"] is not False
+    ):
+        raise InstallationExecutionError("operation_not_compensatable", "Published provider compensation requires an applying or compensating uncommitted install.")
+
+    providers = operation["plan_snapshot"].get("proposed_provider_installations")
+    matches = [
+        item for item in providers
+        if isinstance(item, dict) and item.get("installation_id") == provider_installation_id
+    ] if isinstance(providers, list) else []
+    if len(matches) != 1 or matches[0].get("kind") != "python-runtime":
+        raise InstallationExecutionError("provider_plan_not_found", "The provider installation is not uniquely present in the journaled install plan.")
+    provider = matches[0]
+    location_id = provider.get("location_id")
+    provider_version = provider.get("provider_version")
+    if not isinstance(location_id, str) or not location_id or not isinstance(provider_version, str) or not provider_version:
+        raise InstallationExecutionError("invalid_provider_plan", "The planned provider location and version are required.")
+
+    prefix = f"python_provider_{provider_installation_id}"
+    stage_step = next((item for item in operation["steps"] if item["step_id"] == f"{prefix}_staging"), None)
+    publish_step = next((item for item in operation["steps"] if item["step_id"] == f"{prefix}_publish"), None)
+    if stage_step is None or stage_step["status"] != "completed":
+        raise InstallationExecutionError("provider_staging_identity_not_journaled", "The original provider staging identity is required for publication compensation.")
+    if publish_step is None or publish_step["status"] != "completed":
+        raise InstallationExecutionError("provider_publication_not_journaled", "A completed publication result is required; an ambiguous publication is preserved for separate recovery.")
+    stage_result = stage_step["result"]
+    publish_result = publish_step["result"]
+    identity_value = publish_result.get("directory_identity")
+    location = publish_result.get("location")
+    lock_digest = publish_result.get("lock_digest")
+    recorded_root = stage_result.get("managed_root")
+    if location != f"providers/{location_id}" or not isinstance(recorded_root, str) or not Path(recorded_root).is_absolute():
+        raise InstallationExecutionError("invalid_provider_publication_location", "The published provider location or manager root is invalid.")
+    if (
+        not isinstance(identity_value, list)
+        or len(identity_value) != 3
+        or any(type(value) is not int for value in identity_value)
+    ):
+        raise InstallationExecutionError("provider_identity_not_journaled", "The published provider directory identity is missing or invalid.")
+    if not isinstance(lock_digest, str) or not re.fullmatch(r"[0-9a-f]{64}", lock_digest):
+        raise InstallationExecutionError("provider_lock_digest_not_journaled", "The published provider lock digest is missing or invalid.")
+
+    root = environment_manager.root.expanduser().absolute()
+    if root != Path(recorded_root):
+        raise InstallationExecutionError("provider_root_mismatch", "The environment manager root differs from the journaled provider root.")
+    compensation_step_id = f"{prefix}_publication_compensation"
+    current_step = next((item for item in operation["steps"] if item["step_id"] == compensation_step_id), None)
+    if current_step is not None and current_step["status"] == "compensated":
+        return True
+    if current_step is None:
+        if operation["phase"] == "applying":
+            store.transition_operation(operation_id, "compensating", outcome="python_provider_publication_compensation")
+        store.record_operation_step_intent(
+            operation_id,
+            step_id=compensation_step_id,
+            action="remove_operation_owned_published_python_provider_environment",
+            resource_ids=[provider_installation_id],
+        )
+
+    target = environment_manager.environment_path_for(location_id)
+    try:
+        root_info = root.lstat()
+        providers_root = root / "providers"
+        providers_info = providers_root.lstat()
+    except OSError as exc:
+        raise InstallationExecutionError("provider_publication_root_unavailable", "The published provider root is unavailable.") from exc
+    if (
+        stat.S_ISLNK(root_info.st_mode) or not stat.S_ISDIR(root_info.st_mode)
+        or stat.S_ISLNK(providers_info.st_mode) or not stat.S_ISDIR(providers_info.st_mode)
+    ):
+        raise InstallationExecutionError("unsafe_provider_publication_root", "The published provider root must contain only real directories.")
+
+    try:
+        info = target.lstat()
+    except FileNotFoundError:
+        info = None
+    except OSError as exc:
+        raise InstallationExecutionError("provider_publication_unavailable", "The published provider target could not be inspected.") from exc
+    removed = False
+    if info is not None:
+        identity = (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode))
+        if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode) or identity != tuple(identity_value):
+            raise InstallationExecutionError("provider_publication_identity_mismatch", "The published target is not the exact directory owned by this operation.")
+        published = PublishedPythonEnvironment(
+            provider_installation_id=provider_installation_id,
+            operation_id=operation_id,
+            location_id=location_id,
+            provider_version=provider_version,
+            path=target,
+            lock_digest=lock_digest,
+        )
+        try:
+            removed = environment_manager.rollback_published(published)
+        except PythonProviderEnvironmentError as exc:
+            raise InstallationExecutionError("provider_publication_compensation_failed", "The published provider environment failed its ownership-marker verification or could not be removed.") from exc
+
+    store.record_operation_step_result(
+        operation_id,
+        compensation_step_id,
+        result={"location": location, "directory_removed": removed, "directory_identity": identity_value},
+        status="compensated",
+    )
+    return True
+
+
+
 def commit_package_install_graph_operation(
     store: InstallationManagerStateStore,
     plan: Mapping[str, Any],
