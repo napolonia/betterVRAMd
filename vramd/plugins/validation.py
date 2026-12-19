@@ -289,7 +289,7 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
             if "runtime" in raw:
                 component_runtime = raw["runtime"]
                 runtime_path = f"{path}.runtime"
-                normalized_runtime: dict[str, Any] | None = None
+                normalized_component_runtime: dict[str, Any] | None = None
                 if not isinstance(component_runtime, dict):
                     issues.append(ManifestIssue(runtime_path, "must be an object"))
                 else:
@@ -362,13 +362,13 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
                         and isinstance(wheels, list)
                         and len(wheels) <= MAX_RUNTIME_WHEELS
                     ):
-                        normalized_runtime = {
+                        normalized_component_runtime = {
                             "kind": "python",
                             "entrypoint": entrypoint,
                             "wheels": normalized_wheels,
                         }
-                if normalized_runtime is not None:
-                    normalized["runtime"] = normalized_runtime
+                if normalized_component_runtime is not None:
+                    normalized["runtime"] = normalized_component_runtime
 
             if "config_schema" in raw:
                 try:
