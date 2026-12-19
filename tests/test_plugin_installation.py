@@ -142,6 +142,78 @@ def test_prepare_package_install_stages_without_publishing_and_can_publish_then_
         staged.close()
 
 
+def test_operation_owned_staging_identity_is_reported_before_materialization(tmp_path: Path, monkeypatch):
+    import vramd.plugins.installation as installation
+
+    source = tmp_path / "sample.bvrplugin"
+    make_package(source, [("manifest.json", valid_manifest())])
+    managed = tmp_path / "managed"
+    staging_name = ".bvrplugin-staging-op_" + "a" * 20
+    observed = {}
+
+    def record_staging(path, identity):
+        observed["path"] = path
+        observed["identity"] = identity
+        assert path.name == staging_name
+        assert list(path.iterdir()) == []
+        assert installation._directory_identity(path) == identity
+
+    staged = prepare_package_install(
+        source,
+        managed,
+        staging_name=staging_name,
+        on_staging_created=record_staging,
+    )
+    try:
+        assert observed["path"] == managed / staging_name
+        assert observed["identity"] == installation._directory_identity(observed["path"])
+        assert (staged.install_dir.parent / staging_name / "manifest.json").is_file()
+    finally:
+        staged.close()
+
+    assert not (managed / staging_name).exists()
+    assert not (managed / ".bvrplugin-install.lock").exists()
+
+
+def test_operation_owned_staging_rejects_collision_without_touching_existing_path(tmp_path: Path):
+    source = tmp_path / "sample.bvrplugin"
+    make_package(source, [("manifest.json", valid_manifest())])
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    staging_name = ".bvrplugin-staging-op_" + "b" * 20
+    existing = managed / staging_name
+    existing.mkdir()
+    marker = existing / "keep.txt"
+    marker.write_text("keep", encoding="utf-8")
+
+    with pytest.raises(PackageInstallationError) as caught:
+        prepare_package_install(
+            source,
+            managed,
+            staging_name=staging_name,
+            on_staging_created=lambda *_: None,
+        )
+
+    assert caught.value.code == "staging_collision"
+    assert marker.read_text(encoding="utf-8") == "keep"
+    assert not (managed / ".bvrplugin-install.lock").exists()
+
+
+def test_operation_owned_staging_requires_identity_persistence_callback(tmp_path: Path):
+    source = tmp_path / "sample.bvrplugin"
+    make_package(source, [("manifest.json", valid_manifest())])
+
+    with pytest.raises(PackageInstallationError) as caught:
+        prepare_package_install(
+            source,
+            tmp_path / "managed",
+            staging_name=".bvrplugin-staging-op_" + "c" * 20,
+        )
+
+    assert caught.value.code == "missing_staging_callback"
+    assert not (tmp_path / "managed").exists()
+
+
 def test_prepare_package_install_enforces_exact_source_sha256_pin(tmp_path: Path):
     source = tmp_path / "sample.bvrplugin"
     make_package(source, [("manifest.json", valid_manifest())])
