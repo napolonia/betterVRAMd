@@ -147,6 +147,7 @@ def test_proposed_provider_creates_deterministic_provisioning_intent_and_source_
     assert provider["action"] == "provision"
     assert provider["source"]["artifact"] == "consumer.plugin-1.0.0.bvrplugin"
     assert provider["source"]["sha256"] == "a" * 64
+    assert provider["location_id"] == "packages/consumer.plugin"
     assert plan["proposed_consumer_edges"][0]["provider_installation_id"] == provider["installation_id"]
     assert plan["confirmations"][0]["code"] == "provision_provider"
     assert build(

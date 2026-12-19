@@ -257,7 +257,11 @@ def build_install_preview_plan(
                 "strategy": strategy,
             }
             installation_id = _stable_id("prv_", provider_seed)
-            location_id = "providers/" + installation_id
+            location_id = (
+                f"packages/{package_id}"
+                if strategy == "package-payload"
+                else "providers/" + installation_id
+            )
             provider_source = deepcopy(source_pin)
             provider_source["artifact"] = provider_source["artifact"] or f"{package_id}@{package_version}"
             provider_source["lock_reference"] = provisioning.get("lockfile") or provider_source["lock_reference"]

@@ -1516,6 +1516,103 @@ def test_package_install_executor_compensates_before_graph_commit(tmp_path: Path
         if step["step_id"].startswith("compensate_")
     )
 
+
+def make_package_payload_provider_plan(source_digest: str) -> dict:
+    plan = make_plan(source_digest)
+    body = dict(plan)
+    body.pop("plan_digest")
+    body["proposed_provider_installations"] = [{
+        "installation_id": "prv_test_integration",
+        "provider_id": "example.search-integration",
+        "provider_version": "1.2.3",
+        "kind": "integration",
+        "scope": "package",
+        "coexistence": "side-by-side",
+        "instances": {"cardinality": "single", "sharing": "shared"},
+        "location_id": "packages/sample.plugin",
+        "provisioning": {"strategy": "package-payload", "lockfile": None},
+        "source": dict(body["package_source"]),
+        "supplier": {"plugin_id": "sample.plugin", "component_id": "search-integration"},
+        "action": "provision",
+    }]
+    body["proposed_resources"] = []
+    body["proposed_consumer_edges"] = [{
+        "edge_id": "edg_test_integration",
+        "consumer": {"plugin_id": "sample.plugin", "component_id": "search", "instance_id": None},
+        "requirement_id": "search-integration",
+        "provider_id": "example.search-integration",
+        "provider_installation_id": "prv_test_integration",
+        "resource_id": None,
+        "state": "staged",
+        "action": "provision",
+    }]
+    return {**body, "plan_digest": canonical_json_digest(body)}
+
+
+def test_package_install_executor_commits_package_payload_integration_provider(tmp_path: Path):
+    source = tmp_path / "sample-with-integration.bvrplugin"
+    source_digest = make_package(source)
+    managed_root = tmp_path / "managed"
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_package_payload_provider_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    registry = PluginRegistry(tmp_path / "registry.json")
+    manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+
+    result = execute_package_install_operation(
+        store, plan, source, registry, manager, managed_root=managed_root
+    )
+
+    assert result["operation_id"] == operation["operation_id"]
+    assert (managed_root / "sample.plugin").is_dir()
+    assert registry.get_entry("sample.plugin") == result["registry_entry"]
+    state = store.read_state()
+    assert len(state["providers"]) == 1
+    provider = state["providers"][0]
+    assert provider["installation_id"] == "prv_test_integration"
+    assert provider["kind"] == "integration"
+    assert provider["provisioning"]["strategy"] == "package-payload"
+    assert provider["location_id"] == "packages/sample.plugin"
+    assert state["consumers"][0]["provider_installation_id"] == "prv_test_integration"
+    committed = next(item for item in state["operations"] if item["operation_id"] == operation["operation_id"])
+    steps = {item["step_id"]: item for item in committed["steps"]}
+    verification = steps["package_payload_provider_prv_test_integration_verification"]
+    assert verification["status"] == "completed"
+    assert verification["result"]["component_id"] == "search-integration"
+    assert not (tmp_path / "provider-root").exists()
+
+
+def test_package_install_executor_compensates_package_payload_provider_before_graph_commit(tmp_path: Path, monkeypatch):
+    import vramd.plugins.installation_manager_execution as execution
+
+    source = tmp_path / "sample-with-integration.bvrplugin"
+    source_digest = make_package(source)
+    managed_root = tmp_path / "managed"
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_package_payload_provider_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    registry = PluginRegistry(tmp_path / "registry.json")
+    manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+
+    def fail_graph_commit(*args, **kwargs):
+        raise InstallationExecutionError("injected_graph_commit_failure", "injected failure")
+
+    monkeypatch.setattr(execution, "commit_package_install_graph_operation", fail_graph_commit)
+    with pytest.raises(InstallationExecutionError, match="injected failure"):
+        execute_package_install_operation(
+            store, plan, source, registry, manager, managed_root=managed_root
+        )
+
+    assert not (managed_root / "sample.plugin").exists()
+    assert registry.get_entry("sample.plugin") is None
+    failed = next(item for item in store.read_state()["operations"] if item["operation_id"] == operation["operation_id"])
+    assert failed["phase"] == "failed"
+    assert failed["commit_marker"] is False
+    failed_state = store.read_state()
+    assert failed_state["providers"] == []
+    assert failed_state["consumers"] == []
+
+
 def test_package_install_executor_stages_and_commits_new_python_provider(tmp_path: Path, monkeypatch):
     import vramd.plugins.installation_manager_execution as execution
 

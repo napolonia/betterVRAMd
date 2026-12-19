@@ -1074,3 +1074,35 @@ custom registry locations and their manager graph together.
 ```bash
 .venv/bin/python -m pytest -q tests/test_api_server.py tests/test_plugin_installation_manager_plans.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_execution.py
 ```
+
+
+### Checkpoint D.5 — journal package-payload Integration providers
+
+The install coordinator now supports newly proposed Integration providers using
+the existing `package-payload` strategy.
+
+- The planner records the provider's managed location as
+  `packages/{plugin_id}`, matching the package directory that owns its
+  implementation.
+- The coordinator continues to stage and atomically publish the package through
+  the existing package installer. It does not copy Integration code into a
+  second provider directory.
+- After package publication, a journaled verification step binds each proposed
+  Integration provider to the exact published package directory identity and
+  supplier component ID.
+- The graph commit accepts this verified package-backed provider alongside
+  existing Python wheel-set provider handles. Package-backed Integrations
+  create no separate managed resource.
+- If graph commit fails before the durable commit marker, normal package
+  compensation removes the operation-owned package directory. There is no
+  second provider payload to clean up.
+- Package-authored code is not imported or executed during installation.
+- Newly proposed managed-Service providers remain rejected before package
+  staging. Their resource preparation and readiness contract is not yet
+  implemented by this transaction coordinator.
+
+**Focused validation pending (user-run).**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_api_server.py tests/test_plugin_installation_manager_plans.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_execution.py
+```
