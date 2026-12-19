@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import sys
 
 import pytest
 
@@ -9,7 +10,7 @@ from vramd.plugins.linux_integration_launcher import (
     LinuxBubblewrapIntegrationLauncher,
     LinuxIntegrationLaunchError,
 )
-from vramd.plugins.linux_sandbox import LinuxSandboxCapabilities
+from vramd.plugins.linux_sandbox import LinuxSandboxCapabilities, probe_linux_sandbox
 from vramd.plugins.sandbox_policy import (
     FilesystemAccess,
     FilesystemGrant,
@@ -153,3 +154,39 @@ def test_integration_launcher_rejects_missing_sandbox_prerequisites(tmp_path):
             runtime_roots=(runtime,),
             capabilities=unavailable,
         )
+
+
+
+def test_integration_launcher_real_bubblewrap_smoke(tmp_path):
+    capabilities = probe_linux_sandbox()
+    if not capabilities.ready_for_backend:
+        pytest.skip("Existing Linux sandbox prerequisite probe is not ready.")
+
+    runtime = tmp_path / "integration-runtime"
+    runtime.mkdir()
+    script = runtime / "smoke.py"
+    script.write_text("print('integration-sandbox-ready')\\n", encoding="utf-8")
+    application_package = Path(__file__).resolve().parents[1] / "vramd"
+    runtime_roots = tuple(dict.fromkeys((
+        runtime.resolve(),
+        Path(sys.prefix).resolve(),
+        Path(sys.base_prefix).resolve(),
+    )))
+    spec = IntegrationLaunchSpec(
+        executable=str(Path(sys.executable).absolute()),
+        argv=(str(script),),
+        cwd=str(runtime.resolve()),
+    )
+    launcher = LinuxBubblewrapIntegrationLauncher(
+        application_package=application_package,
+        runtime_roots=runtime_roots,
+        capabilities=capabilities,
+    )
+    child = launcher.launch(spec, SandboxPolicy())
+    try:
+        assert child.stdout.readline() == b"integration-sandbox-ready\\n"
+        assert child.wait() == 0
+    finally:
+        if child.poll() is None:
+            child.terminate()
+        child.close()
