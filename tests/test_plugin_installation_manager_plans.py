@@ -870,3 +870,32 @@ def test_bootstrap_registered_provider_graph_leaves_python_runtime_for_provision
     assert store.read_state()["providers"] == []
 
 
+
+
+def test_managed_service_proposal_includes_service_instance_resource():
+    proposed = provider_definition(
+        status="proposed",
+        kind="service",
+        scope="service-instance",
+    )
+    req = requirement(kind="service", scopes=["service-instance"])
+    plan = build(
+        requirements=[req],
+        provider_definitions=[proposed],
+        state_snapshot=snapshot(providers=[]),
+    )
+
+    assert plan["executable"] is True
+    provider = plan["proposed_provider_installations"][0]
+    assert provider["kind"] == "service"
+    assert provider["provisioning"]["strategy"] == "managed-service"
+    assert provider["location_id"] == f"services/{provider['installation_id']}"
+    assert len(plan["proposed_resources"]) == 1
+    resource = plan["proposed_resources"][0]
+    assert resource["kind"] == "service-instance"
+    assert resource["provider_installation_id"] == provider["installation_id"]
+    assert resource["location_id"] == provider["location_id"]
+    assert resource["data_location_id"] == f"service-data/{provider['installation_id']}"
+    assert resource["config_location_id"] == f"service-config/{provider['installation_id']}"
+    assert resource["retention_policy"] == "user_choice"
+    assert plan["proposed_consumer_edges"][0]["resource_id"] == resource["resource_id"]
