@@ -1,6 +1,6 @@
 # Integration Connections — Slice 02: Integration Subprocess Launch (Temporary)
 
-**Status:** Active. This slice owns the application-managed runtime foundation for the local SearXNG engine Service and MCP STDIO Integration process. It does not implement MCP protocol handling.
+**Status:** Active. This slice owns the application-managed runtime foundation for the local SearXNG engine Service and MCP STDIO Integration process, including the native MCP STDIO client foundation.
 **Parent:** [Integration Connections and Lifecycle](TB_INTEGRATION_CONNECTIONS_TEMP.md)
 **Previous slice:** [Slice 01 — SearXNG MCP server selection](TB_INTEGRATION_CONNECTIONS_SLICE_01_MCP_SERVER_SELECTION_TEMP.md) (accepted)
 **Branch:** `vmm-sleep-wake`
@@ -33,7 +33,7 @@ This slice establishes process creation, stdin/stdout/stderr ownership, exit obs
 
 A package builder is now available through `vramd toolbox package SOURCE_DIR --output FILE`. It gathers the declarative source tree, computes omitted component-runtime wheel SHA-256 digests, builds a deterministic ZIP-based `.bvrplugin`, and runs the completed archive through `inspect_package` before publishing it. It excludes repository/virtual-environment/cache directories and the generated `.bvrplugin-runtime` tree, rejects symlinks and special files, and never executes package code or setup hooks. Existing output requires `--force`.
 
-The builder creates the archive only; it does not install it or execute any component. The next package-level verification must build the actual Web Search source package and install that artifact through the normal Toolbox UI.
+The builder creates the archive only; it does not install it or execute any component. The package workspace now includes `prepare.py`, which fetches pinned upstream source revisions, resolves a complete binary-wheel closure for the selected interpreter/platform, records exact versions and SHA-256 values, and generates the three-component manifest. Run preparation before the CLI package builder. Neither operation installs dependencies into betterVRAMd or executes package code.
 
 ## 4. Repository inspection required before implementation
 
@@ -93,7 +93,7 @@ Do not force the new process through `PluginProcessHost`, `PluginRuntimeService`
 
 ## 6. Selected wrapper launch facts
 
-Package and launch details to validate against the installed 0.1.2 artifact:
+Package and launch details to validate against the pinned 0.1.2 wrapper source and bundled engine source:
 
 - Distribution: `searXNG==0.1.2`.
 - Console command: `searxng`.
@@ -101,7 +101,8 @@ Package and launch details to validate against the installed 0.1.2 artifact:
 - Optional timeout/log level may be configured only if needed; default logging is WARNING and diagnostics are written to stderr.
 - STDIO protocol traffic must remain the only content on stdout.
 - The wrapper calls the SearXNG `/search` endpoint and requires JSON output enabled on that instance.
-- Wheel SHA-256 recorded in Slice 01: `6a0289579aef192330d0c7cce25b1e5aefb8efaa82860ddd10cf51143c351a1c`.
+- Wrapper source pin: `danchev/searXNG@7d22476b84374896ac1e0ec4745dae9a25ec512f`.
+- Engine source pin: `searxng/searxng@d370bd309721f54f4548c93c13fc2161153c4634`.
 
 The Integration launch path now uses the manifest-declared package-relative Python entrypoint directly with the application-managed interpreter. The package-owned dependency directory is added only after the trusted bootstrap has loaded its sandbox modules and applied the existing controls. The real packaged SearXNG entrypoint/arguments still require environment verification.
 
@@ -223,7 +224,7 @@ This checkpoint establishes the declarative component and offline payload contra
 
 The selected wrapper was audited at the accepted upstream source commit `85f2abd9da32d2b1f16c26ddff0694b8045ca2a4`:
 
-- Its declared console script is `searxng = searxng.__init__:main`, but the wheel materializer intentionally rejects wheel `scripts/` payloads. The package-owned Python entrypoint is therefore `searxng/__main__.py`, which imports `main` from `searxng` and invokes it.
+- Its declared console script is `searxng = searxng.__init__:main`, but the wheel materializer intentionally rejects wheel `scripts/` payloads. The package-owned `integration.py` imports `main` from the bundled `searxng` source package and invokes it.
 - `main()` accepts `--instance-url`, `--timeout`, `--log-level`, and `--transport`. The STDIO launch contract is the package entrypoint followed by `--instance-url=<configured endpoint>`, `--transport=stdio`, `--timeout=30`, and `--log-level=WARNING`.
 - The wrapper explicitly configures application logging to `sys.stderr`; its STDIO transport uses the MCP SDK's `stdio_server()` streams for protocol input/output. This is the required separation for an MCP client.
 - The package's default transport is already STDIO, but the launch arguments make the intended transport explicit. The endpoint remains Integration instance configuration, not a package hard-code or a secret.
@@ -342,11 +343,13 @@ This checkpoint does not yet materialize wheel files or prove that a platform-sp
 - [x] Add the application-owned `ManagedServiceHost` lifecycle seam: dynamic loopback port allocation, HTTP readiness before endpoint publication, early-exit observation, and stop/reap. This is a reusable lifecycle primitive, not yet wired to the SearXNG component or application startup ordering.
 - [x] Add the native MCP STDIO client foundation (`initialize`, `notifications/initialized`, `tools/list`, and `tools/call`) over the existing IntegrationProcess streams. Its protocol fixture tests are added, but real-wrapper acceptance remains pending.
 - [x] Confirm package build and install/update staging already process runtime wheel declarations for all component types; add package-builder coverage for Service wheel hashing.
-- [ ] Wire `ManagedServiceHost` to the SearXNG Service entrypoint, package data directory, and application-resolved launch policy. The package-owned entrypoint and atomic loopback-only settings generator are now in `packages/web-search/service.py`; application lifecycle wiring remains.
+- [x] Add the package-owned SearXNG Service entrypoint and atomic loopback-only settings generator in `packages/web-search/service.py`, plus the wrapper Integration entrypoint in `packages/web-search/integration.py`.
+- [x] Add reproducible package-authoring preparation in `packages/web-search/prepare.py`: pinned engine/wrapper source revisions, resolver-produced binary wheel closure, generated manifest, and wheel SHA-256 declarations. The user still needs to run this authoring step on the target WSL Python 3.14 environment.
+- [ ] Wire `ManagedServiceHost` to the SearXNG Service entrypoint, package data directory, and application-resolved launch policy.
 - [ ] Implement dependency-ordered Service/Integration startup and deterministic Service stop/reap, update, and uninstall lifecycle.
 - [x] Implement and transactionally stage the package-local dependency materializer. Fresh install and update prepare the dependency tree inside staging; injected preparation failures are covered for both paths. Focused local regression tests passed (69 tests).
 - [ ] Verify that package update can replace payload and prepared runtime transactionally, preserving configuration/credentials and explicitly persistent data; verify uninstall removes managed runtime/dependencies.
-- [ ] Verify the packaged wrapper's exact launch invocation and real stdout/stderr behavior from the installed package payload.
+- [ ] Build and install the prepared Web Search `.bvrplugin`; verify the packaged wrapper's exact launch invocation and real stdout/stderr behavior from the installed package payload.
 - [ ] Confirm the configured local SearXNG endpoint is reachable with the intended existing Bubblewrap mount/network policy; document the coarse network grant accurately.
 - [ ] Close Slice 02 and create Slice 03 only after acceptance.
 
