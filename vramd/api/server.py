@@ -1205,9 +1205,13 @@ class BetterVRAMdAPI:
             self.managed_service_runtime.active_references()
             if self.managed_service_runtime is not None else []
         )
+        graph_snapshot = {
+            key: state[key]
+            for key in ("providers", "consumers", "resources", "user_intents")
+        }
         plan = build_uninstall_preview_plan(
             package_id=plugin_id,
-            state_snapshot=state,
+            state_snapshot=graph_snapshot,
             active_references=active_references,
             provider_ownership=self._provider_ownership_snapshot(state),
         )
