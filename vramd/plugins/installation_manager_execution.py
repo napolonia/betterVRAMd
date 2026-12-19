@@ -2,8 +2,7 @@
 
 This module connects immutable install plans and journal steps to the existing
 package installer, Python environment manager, artifact cache, and wheel installer.
-It stages and publishes package content and Python providers, but stops before
-registry publication and graph commit.
+It stages and publishes package content and Python providers, then commits the manager graph before registry publication.
 """
 from __future__ import annotations
 
@@ -1226,6 +1225,7 @@ __all__ = [
     "PublishedPythonProviderInstallation",
     "PublishedPackageInstallation",
     "publish_package_install_operation",
+    "commit_package_install_graph_operation",
     "commit_package_install_graph_operation",
     "publish_python_provider_installation_operation",
     "load_package_python_provider_lockfile",
