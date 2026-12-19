@@ -633,6 +633,58 @@ class InstallationManagerStateStore:
             self._write(state)
             return deepcopy(validated)
 
+    def remove_consumer(self, edge_id: str) -> bool:
+        _require_id(edge_id, "edge_id")
+        with self._lock:
+            state = self._read()
+            updated = [item for item in state["consumers"] if item["edge_id"] != edge_id]
+            if len(updated) == len(state["consumers"]):
+                return False
+            state["consumers"] = updated
+            self._write(state)
+            return True
+
+    def remove_user_intent(self, resource_id: str) -> bool:
+        _require_id(resource_id, "resource_id")
+        with self._lock:
+            state = self._read()
+            updated = [item for item in state["user_intents"] if item["resource_id"] != resource_id]
+            if len(updated) == len(state["user_intents"]):
+                return False
+            state["user_intents"] = updated
+            self._write(state)
+            return True
+
+    def remove_resource(self, resource_id: str) -> bool:
+        _require_id(resource_id, "resource_id")
+        with self._lock:
+            state = self._read()
+            if not any(item["resource_id"] == resource_id for item in state["resources"]):
+                return False
+            if any(item["resource_id"] == resource_id for item in state["user_intents"]):
+                _fail("resource_in_use", "Remove explicit user intent before removing its resource record.")
+            if any(item["resource_id"] == resource_id for item in state["consumers"]):
+                _fail("resource_in_use", "A resource referenced by consumer edges cannot be removed.")
+            state["resources"] = [item for item in state["resources"] if item["resource_id"] != resource_id]
+            self._write(state)
+            return True
+
+    def remove_provider(self, installation_id: str) -> bool:
+        _require_id(installation_id, "installation_id")
+        with self._lock:
+            state = self._read()
+            if not any(item["installation_id"] == installation_id for item in state["providers"]):
+                return False
+            if any(item["provider_installation_id"] == installation_id for item in state["consumers"]):
+                _fail("provider_in_use", "A provider installation referenced by consumer edges cannot be removed.")
+            if any(item["provider_installation_id"] == installation_id for item in state["resources"]):
+                _fail("provider_in_use", "A provider installation referenced by managed resources cannot be removed.")
+            state["providers"] = [
+                item for item in state["providers"] if item["installation_id"] != installation_id
+            ]
+            self._write(state)
+            return True
+
     def create_operation(self, record: Mapping[str, Any]) -> dict[str, Any]:
         validated = _validate_operation(dict(record))
         if validated["phase"] != "planned" or validated["commit_marker"]:
