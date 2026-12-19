@@ -199,6 +199,8 @@ def test_integration_bubblewrap_command_uses_shared_sandbox_base(tmp_path):
 
 def test_provider_backed_integration_uses_only_provider_libraries_and_read_only_mount(tmp_path):
     application, runtime, data, _legacy_spec, policy, launcher = _fixture(tmp_path)
+    Path(_legacy_spec.dependency_root).rmdir()
+    Path(_legacy_spec.dependency_root).parent.rmdir()
     provider_root = tmp_path / "provider-environments" / "provider-a"
     provider_bin = provider_root / "bin"
     purelib = provider_root / "lib" / "python3.14" / "site-packages"
