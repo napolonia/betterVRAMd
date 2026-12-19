@@ -6,6 +6,7 @@ import, launch, or execute installed plugin code.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
 import os
 import shutil
 import stat
@@ -451,14 +452,34 @@ class StagedPackageInstallation:
 def prepare_package_install(
     source_path: str | os.PathLike[str],
     managed_root: str | os.PathLike[str],
+    *,
+    expected_sha256: str | None = None,
 ) -> StagedPackageInstallation:
-    """Inspect and fully materialize a package without publishing its directory."""
+    """Inspect and fully materialize a package without publishing its directory.
+
+    When supplied, expected_sha256 pins the exact package payload selected by
+    the immutable Installation Manager plan.
+    """
+    if expected_sha256 is not None and (
+        not isinstance(expected_sha256, str)
+        or len(expected_sha256) != 64
+        or any(char not in "0123456789abcdef" for char in expected_sha256)
+    ):
+        raise PackageInstallationError(
+            "invalid_source_digest", "expected_sha256 must be a lowercase SHA-256 digest"
+        )
     _, stream = _open_source(source_path)
     staging: Path | None = None
     lock_path: Path | None = None
     lock_descriptor: int | None = None
     try:
         with stream:
+            initial_digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            if expected_sha256 is not None and initial_digest != expected_sha256:
+                raise PackageInstallationError(
+                    "source_changed", "package source does not match the plan's SHA-256 pin"
+                )
+            stream.seek(0)
             try:
                 inspection = inspect_package(stream)
             except PackageInspectionError as exc:
@@ -535,6 +556,15 @@ def prepare_package_install(
             else:
                 raise PackageInstallationError(
                     "already_installed", "a plugin with this id is already installed",
+                    plugin_id=plugin_id,
+                )
+
+            final_digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            if final_digest != initial_digest or (
+                expected_sha256 is not None and final_digest != expected_sha256
+            ):
+                raise PackageInstallationError(
+                    "source_changed", "package source changed while it was being staged",
                     plugin_id=plugin_id,
                 )
 
