@@ -61,6 +61,100 @@ def _add_destination_parents(args: list[str], destination: Path, created: set[st
         created.add(value)
 
 
+
+def _build_base_bubblewrap_command(
+    bubblewrap_executable: Path,
+    policy: SandboxPolicy,
+    *,
+    mounts: Sequence[tuple[Path, FilesystemAccess]],
+    cwd: str,
+    command_argv: Sequence[str],
+    environment: Mapping[str, str] | None,
+    status_fd: int | None = None,
+    cgroup_enforced: bool = False,
+) -> tuple[str, ...]:
+    """Build the shared namespace, mount, environment, and exec portion."""
+    if any((policy.system_information, policy.device_access, policy.clipboard_access, policy.desktop_automation)):
+        raise BubblewrapError("Requested system/device/clipboard/desktop capabilities are not supported by this Linux namespace builder.")
+    if type(cgroup_enforced) is not bool:
+        raise BubblewrapError("cgroup_enforced must be a boolean.")
+    limits = policy.resource_limits
+    if (limits.memory_bytes is not None or limits.process_count is not None) and not cgroup_enforced:
+        raise BubblewrapError(
+            "Configured memory and process-count limits require a prepared delegated cgroup v2 resource scope."
+        )
+    if not bubblewrap_executable.is_absolute():
+        raise BubblewrapError("Bubblewrap executable must be an absolute path.")
+    if not isinstance(cwd, str) or not Path(cwd).is_absolute():
+        raise BubblewrapError("Launch working directory must be absolute.")
+    if not command_argv or not Path(command_argv[0]).is_absolute():
+        raise BubblewrapError("Sandbox command must begin with an absolute executable.")
+    if any(not isinstance(item, str) or chr(0) in item for item in command_argv):
+        raise BubblewrapError("Sandbox command arguments must be NUL-free strings.")
+
+    paths = [root for root, _ in mounts]
+    for index, first in enumerate(paths):
+        for second in paths[index + 1:]:
+            if _is_ancestor(first, second) or _is_ancestor(second, first):
+                raise BubblewrapError("Runtime and filesystem mount roots cannot overlap.")
+    if not any(_is_ancestor(root, Path(command_argv[0])) for root in paths):
+        raise BubblewrapError("Trusted runtime roots must contain the sandbox executable.")
+    if not any(_is_ancestor(root, Path(cwd)) for root in paths):
+        raise BubblewrapError("The launch working directory must be inside an approved mount.")
+
+    if status_fd is not None and (
+        isinstance(status_fd, bool) or not isinstance(status_fd, int) or status_fd < 3
+    ):
+        raise BubblewrapError("A valid Bubblewrap child-status descriptor is required.")
+
+    supplied_env = {} if environment is None else dict(environment)
+    if any(not isinstance(key, str) or key not in policy.environment_variables for key in supplied_env):
+        raise BubblewrapError("Environment contains a variable not allowed by the sandbox policy.")
+    if any(not isinstance(value, str) or chr(0) in value for value in supplied_env.values()):
+        raise BubblewrapError("Environment values must be NUL-free strings.")
+
+    args: list[str] = [
+        str(bubblewrap_executable),
+        "--die-with-parent",
+        "--new-session",
+        "--unshare-user",
+        "--unshare-pid",
+        "--unshare-ipc",
+        "--unshare-uts",
+        "--disable-userns",
+    ]
+    if not policy.network_access:
+        args.append("--unshare-net")
+    if limits.cpu_seconds is not None:
+        args.extend(("--rlimit-cpu", str(limits.cpu_seconds)))
+    if limits.open_files is not None:
+        args.extend(("--rlimit-nofile", str(limits.open_files)))
+    if status_fd is not None:
+        args.extend(("--json-status-fd", str(status_fd)))
+    args.extend(("--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--clearenv"))
+    created: set[str] = {"/", "/proc", "/dev", "/tmp"}
+
+    for alias, target in (("/lib", "/usr/lib"), ("/lib64", "/usr/lib64")):
+        alias_path = Path(alias)
+        try:
+            if alias_path.is_symlink() and alias_path.resolve(strict=True) == Path(target):
+                args.extend(("--symlink", target.lstrip("/"), alias))
+        except OSError:
+            continue
+
+    for root, access in sorted(mounts, key=lambda item: len(item[0].parts)):
+        _add_destination_parents(args, root, created)
+        if str(root) not in created:
+            args.extend(("--dir", str(root)))
+        created.add(str(root))
+        option = "--ro-bind" if access == FilesystemAccess.READ_ONLY else "--bind"
+        args.extend((option, str(root), str(root)))
+
+    for name, value in sorted(supplied_env.items()):
+        args.extend(("--setenv", name, value))
+    args.extend(("--chdir", cwd, "--", *command_argv))
+    return tuple(args)
+
 def build_bubblewrap_command(
     bubblewrap_executable: str | os.PathLike[str],
     launch_spec: PluginLaunchSpec,
@@ -87,61 +181,10 @@ def build_bubblewrap_command(
         raise TypeError("launch_spec must be a PluginLaunchSpec.")
     if not isinstance(policy, SandboxPolicy):
         raise TypeError("policy must be a SandboxPolicy.")
-    if any((policy.system_information, policy.device_access, policy.clipboard_access, policy.desktop_automation)):
-        raise BubblewrapError("Requested system/device/clipboard/desktop capabilities are not supported by this Linux namespace builder.")
-    if type(cgroup_enforced) is not bool:
-        raise BubblewrapError("cgroup_enforced must be a boolean.")
-    limits = policy.resource_limits
-    # Bubblewrap applies these rlimits to the sandbox process before executing
-    # the trusted bootstrap. Memory and process-count caps need cgroup v2:
-    # RLIMIT_AS is virtual address space, not a reliable memory cap, and
-    # RLIMIT_NPROC is per-UID rather than per-plugin.
-    if (limits.memory_bytes is not None or limits.process_count is not None) and not cgroup_enforced:
-        raise BubblewrapError(
-            "Configured memory and process-count limits require a prepared delegated cgroup v2 resource scope."
-        )
-    executable = Path(bubblewrap_executable)
-    if not executable.is_absolute():
-        raise BubblewrapError("Bubblewrap executable must be an absolute path.")
-    if not launch_spec.argv or launch_spec.argv[0] != launch_spec.executable:
-        raise BubblewrapError("Launch specification argv must begin with its executable.")
-    if not Path(launch_spec.executable).is_absolute() or not Path(launch_spec.cwd).is_absolute():
-        raise BubblewrapError("Launch executable and working directory must be absolute.")
-
-    package = _trusted_directory(plugin_package, label="Plugin package")
-    data = _trusted_directory(plugin_data, label="Plugin data directory")
-    workspace = _trusted_directory(plugin_workspace, label="Plugin workspace")
-    runtime = tuple(
-        _trusted_directory(item, label="Runtime root") for item in runtime_roots
-    )
-    if not runtime:
-        raise BubblewrapError("At least one trusted runtime root is required.")
-
-    grants: dict[Path, FilesystemAccess] = {}
-    for grant in policy.filesystem:
-        if grant.access == FilesystemAccess.DENIED:
-            continue
-        root = _trusted_directory(grant.path, label="Filesystem grant")
-        if root in grants:
-            raise BubblewrapError("Filesystem grant roots must be unique after resolution.")
-        grants[root] = grant.access
-
-    if grants.get(package) != FilesystemAccess.READ_ONLY:
-        raise BubblewrapError("Plugin package must have an exact read-only filesystem grant.")
-    if grants.get(data) != FilesystemAccess.READ_WRITE:
-        raise BubblewrapError("Plugin data directory must have an exact read/write filesystem grant.")
-    if grants.get(workspace) != FilesystemAccess.READ_WRITE:
-        raise BubblewrapError("Plugin workspace must have an exact read/write filesystem grant.")
-
     mounts: list[tuple[Path, FilesystemAccess]] = [
         (root, FilesystemAccess.READ_ONLY) for root in runtime
     ]
     mounts.extend(grants.items())
-    paths = [root for root, _ in mounts]
-    for index, first in enumerate(paths):
-        for second in paths[index + 1:]:
-            if _is_ancestor(first, second) or _is_ancestor(second, first):
-                raise BubblewrapError("Runtime and filesystem mount roots cannot overlap.")
 
     if launch_spec.argv != (
         launch_spec.executable, "-I", "-B", launch_spec.entrypoint
@@ -190,62 +233,96 @@ def build_bubblewrap_command(
     if credential_fd is not None and status_fd == credential_fd:
         raise BubblewrapError("Credential and child-status descriptors must be distinct.")
 
-    supplied_env = {} if environment is None else dict(environment)
-    if any(not isinstance(key, str) or key not in policy.environment_variables for key in supplied_env):
-        raise BubblewrapError("Environment contains a variable not allowed by the sandbox policy.")
-    if any(not isinstance(value, str) or "\x00" in value for value in supplied_env.values()):
-        raise BubblewrapError("Environment values must be NUL-free strings.")
+    return _build_base_bubblewrap_command(
+        executable,
+        policy,
+        mounts=mounts,
+        cwd=launch_spec.cwd,
+        command_argv=command_argv,
+        environment=environment,
+        status_fd=status_fd,
+        cgroup_enforced=cgroup_enforced,
+    )
 
-    args: list[str] = [
-        str(executable),
-        "--die-with-parent",
-        "--new-session",
-        "--unshare-user",
-        "--unshare-pid",
-        "--unshare-ipc",
-        "--unshare-uts",
-        "--disable-userns",
-    ]
-    if not policy.network_access:
-        args.append("--unshare-net")
-    if limits.cpu_seconds is not None:
-        args.extend(("--rlimit-cpu", str(limits.cpu_seconds)))
-    if limits.open_files is not None:
-        args.extend(("--rlimit-nofile", str(limits.open_files)))
-    if status_fd is not None:
-        # Bubblewrap reports the actual sandbox child PID here. The credential
-        # socket is inherited through Popen(pass_fds), not a bwrap CLI option.
-        args.extend(("--json-status-fd", str(status_fd)))
-    args.extend(("--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--clearenv"))
-    created: set[str] = {"/", "/proc", "/dev", "/tmp"}
 
-    # Ubuntu and other merged-/usr systems expose the ELF loader through
-    # /lib and /lib64 symlinks into /usr. The sandbox intentionally mounts
-    # only trusted runtime roots, so recreate only these exact conventional
-    # aliases when the host uses them. This avoids mounting a symlink (which
-    # is rejected by _trusted_directory) or exposing the host filesystem.
-    for alias, target in (("/lib", "/usr/lib"), ("/lib64", "/usr/lib64")):
-        alias_path = Path(alias)
-        try:
-            if alias_path.is_symlink() and alias_path.resolve(strict=True) == Path(target):
-                args.extend(("--symlink", target.lstrip("/"), alias))
-        except OSError:
+def build_integration_bubblewrap_command(
+    bubblewrap_executable: str | os.PathLike[str],
+    launch_spec: "IntegrationLaunchSpec",
+    policy: SandboxPolicy,
+    *,
+    runtime_roots: Sequence[str | os.PathLike[str]],
+    application_package: str | os.PathLike[str],
+    bootstrap_argv: Sequence[str],
+    environment: Mapping[str, str] | None = None,
+    cgroup_enforced: bool = False,
+) -> tuple[str, ...]:
+    """Build Bubblewrap argv for a trusted application-owned Integration."""
+    from .integration_launch import IntegrationLaunchSpec
+
+    if not isinstance(launch_spec, IntegrationLaunchSpec):
+        raise TypeError("launch_spec must be an IntegrationLaunchSpec.")
+    if not isinstance(policy, SandboxPolicy):
+        raise TypeError("policy must be a SandboxPolicy.")
+    executable = Path(bubblewrap_executable)
+    if not executable.is_absolute():
+        raise BubblewrapError("Bubblewrap executable must be an absolute path.")
+
+    runtime = tuple(
+        _trusted_directory(item, label="Runtime root") for item in runtime_roots
+    )
+    if not runtime:
+        raise BubblewrapError("At least one trusted runtime root is required.")
+    app_package = _trusted_directory(
+        application_package, label="Application package"
+    )
+    if any(_is_ancestor(root, app_package) or _is_ancestor(app_package, root) for root in runtime):
+        raise BubblewrapError("Application package and runtime roots cannot overlap.")
+
+    grants: dict[Path, FilesystemAccess] = {}
+    for grant in policy.filesystem:
+        if grant.access == FilesystemAccess.DENIED:
             continue
+        root = _trusted_directory(grant.path, label="Filesystem grant")
+        if root in grants:
+            raise BubblewrapError("Filesystem grant roots must be unique after resolution.")
+        grants[root] = grant.access
 
-    # Create empty destination parent directories first, then mount only
-    # explicitly approved roots. No host home, /run, D-Bus, or session tree is
-    # mounted implicitly.
-    for root, access in sorted(mounts, key=lambda item: len(item[0].parts)):
-        _add_destination_parents(args, root, created)
-        args.extend(("--dir", str(root))) if str(root) not in created else None
-        created.add(str(root))
-        option = "--ro-bind" if access == FilesystemAccess.READ_ONLY else "--bind"
-        args.extend((option, str(root), str(root)))
+    mounts: list[tuple[Path, FilesystemAccess]] = [
+        (root, FilesystemAccess.READ_ONLY) for root in runtime
+    ]
+    mounts.append((app_package, FilesystemAccess.READ_ONLY))
+    mounts.extend(grants.items())
 
-    for name, value in sorted(supplied_env.items()):
-        args.extend(("--setenv", name, value))
-    args.extend(("--chdir", launch_spec.cwd, "--", *command_argv))
-    return tuple(args)
+    expected_bootstrap = (
+        launch_spec.executable, "-I", "-B", "-c"
+    )
+    bootstrap = tuple(bootstrap_argv)
+    if (
+        len(bootstrap) != 9
+        or bootstrap[:4] != expected_bootstrap
+        or "apply_landlock_policy(policy)" not in bootstrap[4]
+        or "apply_seccomp_policy(" not in bootstrap[4]
+        or "runpy.run_path(argv[0], run_name=\"__main__\")" not in bootstrap[4]
+        or bootstrap[5] != str(app_package)
+    ):
+        raise BubblewrapError("Integration bootstrap arguments do not match the trusted sandbox bootstrap contract.")
+
+    if not any(_is_ancestor(root, Path(launch_spec.executable)) for root in runtime):
+        raise BubblewrapError("Trusted runtime roots must contain the Integration interpreter.")
+    if not any(_is_ancestor(root, Path(launch_spec.argv[0])) for root, access in mounts if access == FilesystemAccess.READ_ONLY):
+        raise BubblewrapError("Integration console script must be inside an approved read-only mount.")
+    if not any(_is_ancestor(root, Path(launch_spec.cwd)) for root, _ in mounts):
+        raise BubblewrapError("Integration working directory must be inside an approved mount.")
+
+    return _build_base_bubblewrap_command(
+        executable,
+        policy,
+        mounts=mounts,
+        cwd=launch_spec.cwd,
+        command_argv=bootstrap,
+        environment=environment,
+        cgroup_enforced=cgroup_enforced,
+    )
 
 
-__all__ = ["BubblewrapError", "build_bubblewrap_command"]
+__all__ = ["BubblewrapError", "build_bubblewrap_command", "build_integration_bubblewrap_command"]
