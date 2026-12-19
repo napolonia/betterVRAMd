@@ -32,7 +32,7 @@ The repository has a useful domain and persistence layer, but no complete connec
 
 The existing plugin runtime is not automatically the Integration runtime. Its current process/action contract is plugin-scoped and Tool-action-oriented. We must decide deliberately whether an Integration adapter runs in-process, through an application-managed plugin process, through a dedicated protocol client, or through a combination. Do not force all adapter types through the existing plugin process merely because that runtime exists.
 
-The initial API/dispatch and credential call-site check is now complete for the inspected paths. The remaining audit item is to inspect repository dependency/configuration files and any existing MCP-related code before finalizing the design.
+The API/dispatch and credential call-site check is complete. The repository's plugin optional-dependency file currently contains Secret Service and JSON Schema dependencies only; no MCP client dependency is declared there. The inspected plugin package contains no MCP-specific module or transport implementation. This confirms native MCP connectivity is new infrastructure rather than an extension of an existing MCP client.
 
 ## 3. Scope
 
