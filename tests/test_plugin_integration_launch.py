@@ -165,7 +165,7 @@ def test_integration_launcher_real_bubblewrap_smoke(tmp_path):
     runtime = tmp_path / "integration-runtime"
     runtime.mkdir()
     script = runtime / "smoke.py"
-    script.write_text("print('integration-sandbox-ready')\\n", encoding="utf-8")
+    script.write_text("print('integration-sandbox-ready')\n", encoding="utf-8")
     application_package = Path(__file__).resolve().parents[1] / "vramd"
     runtime_roots = tuple(dict.fromkeys((
         runtime.resolve(),
@@ -184,7 +184,7 @@ def test_integration_launcher_real_bubblewrap_smoke(tmp_path):
     )
     child = launcher.launch(spec, SandboxPolicy())
     try:
-        assert child.stdout.readline() == b"integration-sandbox-ready\\n"
+        assert child.stdout.readline() == b"integration-sandbox-ready\n"
         assert child.wait() == 0
     finally:
         if child.poll() is None:
