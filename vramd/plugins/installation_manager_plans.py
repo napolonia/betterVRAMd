@@ -422,7 +422,9 @@ def build_uninstall_preview_plan(
         "component_id": component_id,
         "state_snapshot": deepcopy(dict(state_snapshot)),
         "active_references": active,
-        "provider_ownership": list(ownership.values()),
+        "provider_ownership": sorted(
+            ownership.values(), key=lambda item: item["provider_installation_id"]
+        ),
     }
     _reject_secrets(inputs)
     input_digest = canonical_json_digest(inputs)
@@ -518,6 +520,15 @@ def build_uninstall_preview_plan(
                 action = "blocked_supplier_ownership"
         elif active_use:
             action = "defer_active_use"
+        elif provider["lifecycle_state"] in {"removing", "cleanup_pending"}:
+            action = "defer_existing_lifecycle"
+        elif provider["lifecycle_state"] != "installed":
+            action = "blocked_provider_state"
+            blocking_issues.append({
+                "code": "provider_not_installed",
+                "provider_installation_id": provider_id,
+                "message": "The provider installation is not in an installed state and cannot be treated as ordinary uninstall cleanup.",
+            })
         else:
             action = "cleanup_eligible"
 
@@ -529,6 +540,7 @@ def build_uninstall_preview_plan(
             "provider_installation_id": provider_id,
             "provider_id": provider["provider_id"],
             "provider_version": provider["provider_version"],
+            "lifecycle_state": provider["lifecycle_state"],
             "remaining_consumer_edge_ids": sorted(edge["edge_id"] for edge in remaining),
             "shared": bool(remaining),
             "supplier_plugin_id": ownership_record["supplier_plugin_id"] if ownership_record else None,
