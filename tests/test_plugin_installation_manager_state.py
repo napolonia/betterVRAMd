@@ -487,3 +487,25 @@ def test_provider_and_resource_removal_is_blocked_while_shared_references_remain
     assert store.remove_resource("res_001") is True
     assert store.remove_provider("prv_001") is True
     assert store.read_state()["providers"] == []
+
+
+@pytest.mark.parametrize(
+    ("changes", "code"),
+    [
+        ({"provider_version": "1.2.3-"}, "invalid_provider"),
+        ({"scope": "package"}, "invalid_provider"),
+        ({"provisioning": {"strategy": "managed-service", "lockfile": None}}, "invalid_provider"),
+        ({"provisioning": {"strategy": "python-wheel-set", "lockfile": "../escape.json"}}, "invalid_provider"),
+    ],
+)
+def test_provider_metadata_matches_manifest_strategy_contract(tmp_path: Path, changes, code):
+    with pytest.raises(InstallationManagerStateError) as error:
+        InstallationManagerStateStore(tmp_path / "state.json").replace_state({
+            "schema_version": 1,
+            "providers": [provider(**changes)],
+            "consumers": [],
+            "resources": [],
+            "user_intents": [],
+            "operations": [],
+        })
+    assert error.value.code == code
