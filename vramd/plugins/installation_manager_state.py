@@ -1,0 +1,740 @@
+"""Durable metadata and write-ahead journal for shared installations.
+
+This module stores manager-owned identities and relationships only. It does not
+resolve providers, provision artifacts, execute package code, or manage runtime
+processes. Package, Integration configuration, credential, and process state
+remain owned by their existing stores/hosts.
+"""
+from __future__ import annotations
+
+from copy import deepcopy
+from datetime import datetime
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import tempfile
+import threading
+from typing import Any, Mapping, Sequence
+
+from .registry import default_plugin_registry_path
+
+_SCHEMA_VERSION = 1
+_MAX_STORE_BYTES = 4 * 1024 * 1024
+_MAX_PROVIDERS = 512
+_MAX_CONSUMERS = 4096
+_MAX_RESOURCES = 1024
+_MAX_USER_INTENTS = 1024
+_MAX_OPERATIONS = 256
+_MAX_PLAN_BYTES = 256 * 1024
+_MAX_STEPS = 256
+_MAX_JSON_DEPTH = 32
+
+_PLUGIN_ID = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
+_COMPONENT_ID = re.compile(r"^[a-z][a-z0-9._-]{0,63}$")
+_PROVIDER_ID = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?:\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*)+$")
+_VERSION = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
+_SHA256 = re.compile(r"^[a-f0-9]{64}$")
+_ID = re.compile(r"^[a-z][a-z0-9_-]{2,127}$")
+_LOCATION_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,191}$")
+_TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?\+00:00$")
+
+_PROVIDER_KINDS = frozenset({"integration", "service", "python-runtime"})
+_PROVIDER_SCOPES = frozenset({"package", "service-instance", "provider-isolated"})
+_COEXISTENCE = frozenset({"singleton", "side-by-side"})
+_SOURCE_TYPES = frozenset({
+    "package-payload", "python-index", "upstream-release", "source-archive", "application"
+})
+_VERIFICATION = frozenset({"pending", "verified", "failed", "not_required"})
+_PROVIDER_STATES = frozenset({"staged", "installed", "removing", "cleanup_pending"})
+_EDGE_STATES = frozenset({"staged", "committed", "pending_removal"})
+_RESOURCE_KINDS = frozenset({
+    "integration-instance", "service-instance", "python-environment",
+    "data-directory", "config-directory"
+})
+_RETENTION = frozenset({"retain", "remove_with_provider", "user_choice"})
+_CLEANUP = frozenset({"none", "pending", "blocked"})
+_START_OVERRIDE = frozenset({"automatic", "start", "stop"})
+_OPERATION_TYPES = frozenset({
+    "install", "update", "remove", "repair", "create_instance",
+    "remove_instance", "start", "stop"
+})
+_PHASES = frozenset({
+    "planned", "applying", "compensating", "committed",
+    "activation_pending", "cleanup_pending", "complete", "failed", "blocked"
+})
+_STEP_STATES = frozenset({"intent", "completed", "failed", "compensated"})
+_PENDING_KINDS = frozenset({"activation", "cleanup", "verification"})
+
+_TRANSITIONS = {
+    "planned": frozenset({"applying", "blocked", "failed"}),
+    "applying": frozenset({"compensating", "blocked", "failed"}),
+    "compensating": frozenset({"failed", "blocked"}),
+    "committed": frozenset({"activation_pending", "cleanup_pending", "complete", "blocked"}),
+    "activation_pending": frozenset({"cleanup_pending", "complete", "blocked"}),
+    "cleanup_pending": frozenset({"complete", "blocked"}),
+    "complete": frozenset(),
+    "failed": frozenset(),
+    "blocked": frozenset(),
+}
+
+
+class InstallationManagerStateError(ValueError):
+    """The Installation Manager state is invalid or could not be persisted."""
+
+    __slots__ = ("code",)
+
+    def __init__(self, code: str, message: str) -> None:
+        self.code = code
+        super().__init__(message)
+
+
+def default_installation_manager_state_path() -> Path:
+    """Return the manager metadata path beside the existing plugin registry."""
+    return default_plugin_registry_path().parent / "installation_manager.json"
+
+
+def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate object key {key!r}")
+        result[key] = value
+    return result
+
+
+def _reject_constant(value: str) -> None:
+    raise ValueError(f"non-standard JSON constant {value!r} is not allowed")
+
+
+def _fail(code: str, message: str) -> None:
+    raise InstallationManagerStateError(code, message)
+
+
+def _require_text(value: Any, field: str, *, maximum: int = 256, allow_empty: bool = False) -> str:
+    if not isinstance(value, str) or len(value) > maximum or (not allow_empty and not value.strip()):
+        _fail("invalid_record", f"{field} must be a non-empty string of at most {maximum} characters.")
+    return value
+
+
+def _require_choice(value: Any, choices: frozenset[str], field: str) -> str:
+    if not isinstance(value, str) or value not in choices:
+        _fail("invalid_record", f"{field} has an unsupported value.")
+    return value
+
+
+def _require_id(value: Any, field: str) -> str:
+    if not isinstance(value, str) or not _ID.fullmatch(value):
+        _fail("invalid_identity", f"{field} is not a valid manager identity.")
+    return value
+
+
+def _require_location_id(value: Any, field: str) -> str:
+    if not isinstance(value, str) or not _LOCATION_ID.fullmatch(value):
+        _fail("invalid_location_id", f"{field} is not a valid managed location identity.")
+    parts = value.split("/")
+    if any(part in {"", ".", ".."} for part in parts) or value.startswith("/"):
+        _fail("invalid_location_id", f"{field} must be a safe relative identity.")
+    return value
+
+
+def _require_timestamp(value: Any, field: str) -> str:
+    if not isinstance(value, str) or not _TIMESTAMP.fullmatch(value):
+        _fail("invalid_timestamp", f"{field} must be a UTC ISO-8601 timestamp.")
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise InstallationManagerStateError("invalid_timestamp", f"{field} is invalid.") from exc
+    if parsed.utcoffset() is None or parsed.utcoffset().total_seconds() != 0:
+        _fail("invalid_timestamp", f"{field} must use UTC.")
+    return value
+
+
+def _validate_json_value(value: Any, *, depth: int = 0, reject_secrets: bool = True) -> None:
+    if depth > _MAX_JSON_DEPTH:
+        _fail("record_too_deep", "Stored JSON data exceeds the maximum nesting depth.")
+    if value is None or isinstance(value, (str, bool, int)):
+        if isinstance(value, str) and len(value) > _MAX_PLAN_BYTES:
+            _fail("record_too_large", "Stored string exceeds the permitted size.")
+        return
+    if isinstance(value, float):
+        if not __import__("math").isfinite(value):
+            _fail("invalid_json_value", "Non-finite numbers are not allowed.")
+        return
+    if isinstance(value, list):
+        for item in value:
+            _validate_json_value(item, depth=depth + 1, reject_secrets=reject_secrets)
+        return
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if not isinstance(key, str):
+                _fail("invalid_json_value", "Stored object keys must be strings.")
+            normalized = key.casefold().replace("-", "_")
+            if reject_secrets and (
+                any(part in normalized for part in ("password", "passwd", "secret", "api_key", "access_token", "refresh_token"))
+                or normalized in {"token", "credentials", "authorization", "client_secret"}
+            ):
+                _fail("secret_in_state", "Secret values must remain in the native credential store.")
+            _validate_json_value(item, depth=depth + 1, reject_secrets=reject_secrets)
+        return
+    _fail("invalid_json_value", "Stored data must contain only JSON values.")
+
+
+def _validate_source(raw: Any) -> dict[str, Any]:
+    expected = {"source_type", "canonical_source", "artifact", "sha256", "lock_reference"}
+    if not isinstance(raw, dict) or set(raw) != expected:
+        _fail("invalid_source", "Provider source metadata has missing or unknown fields.")
+    source_type = _require_choice(raw["source_type"], _SOURCE_TYPES, "source_type")
+    canonical = raw["canonical_source"]
+    artifact = raw["artifact"]
+    digest = raw["sha256"]
+    lock_ref = raw["lock_reference"]
+    for field, value in (("canonical_source", canonical), ("artifact", artifact), ("lock_reference", lock_ref)):
+        if value is not None:
+            _require_text(value, field, maximum=2048)
+    if digest is not None and (not isinstance(digest, str) or not _SHA256.fullmatch(digest)):
+        _fail("invalid_source", "sha256 must be a lowercase 64-character hexadecimal digest or null.")
+    if source_type in {"python-index", "upstream-release", "source-archive"} and (
+        canonical is None or artifact is None or digest is None
+    ):
+        _fail("invalid_source", "Upstream dependency sources require a canonical source, artifact, and SHA-256.")
+    return dict(raw)
+
+
+def _validate_provider(raw: Any) -> dict[str, Any]:
+    expected = {
+        "installation_id", "provider_id", "provider_version", "kind", "scope",
+        "coexistence", "location_id", "source", "verification_status",
+        "lifecycle_state", "created_at", "updated_at"
+    }
+    if not isinstance(raw, dict) or set(raw) != expected:
+        _fail("invalid_provider", "Provider installation has missing or unknown fields.")
+    _require_id(raw["installation_id"], "installation_id")
+    if not isinstance(raw["provider_id"], str) or not _PROVIDER_ID.fullmatch(raw["provider_id"]):
+        _fail("invalid_provider", "provider_id is invalid.")
+    if not isinstance(raw["provider_version"], str) or not _VERSION.fullmatch(raw["provider_version"]):
+        _fail("invalid_provider", "provider_version is invalid.")
+    _require_choice(raw["kind"], _PROVIDER_KINDS, "kind")
+    _require_choice(raw["scope"], _PROVIDER_SCOPES, "scope")
+    _require_choice(raw["coexistence"], _COEXISTENCE, "coexistence")
+    _require_location_id(raw["location_id"], "location_id")
+    _validate_source(raw["source"])
+    _require_choice(raw["verification_status"], _VERIFICATION, "verification_status")
+    _require_choice(raw["lifecycle_state"], _PROVIDER_STATES, "lifecycle_state")
+    _require_timestamp(raw["created_at"], "created_at")
+    _require_timestamp(raw["updated_at"], "updated_at")
+    return deepcopy(raw)
+
+
+def _validate_consumer(raw: Any) -> dict[str, Any]:
+    expected = {
+        "edge_id", "consumer", "requirement_id", "provider_id",
+        "provider_installation_id", "resource_id", "state"
+    }
+    if not isinstance(raw, dict) or set(raw) != expected:
+        _fail("invalid_consumer", "Consumer edge has missing or unknown fields.")
+    _require_id(raw["edge_id"], "edge_id")
+    consumer = raw["consumer"]
+    if not isinstance(consumer, dict) or set(consumer) != {"plugin_id", "component_id", "instance_id"}:
+        _fail("invalid_consumer", "Consumer identity has missing or unknown fields.")
+    if not isinstance(consumer["plugin_id"], str) or not _PLUGIN_ID.fullmatch(consumer["plugin_id"]):
+        _fail("invalid_consumer", "Consumer plugin_id is invalid.")
+    if not isinstance(consumer["component_id"], str) or not _COMPONENT_ID.fullmatch(consumer["component_id"]):
+        _fail("invalid_consumer", "Consumer component_id is invalid.")
+    instance_id = consumer["instance_id"]
+    if instance_id is not None and (
+        not isinstance(instance_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", instance_id)
+    ):
+        _fail("invalid_consumer", "Consumer instance_id is invalid.")
+    if not isinstance(raw["requirement_id"], str) or not _COMPONENT_ID.fullmatch(raw["requirement_id"]):
+        _fail("invalid_consumer", "requirement_id is invalid.")
+    if not isinstance(raw["provider_id"], str) or not _PROVIDER_ID.fullmatch(raw["provider_id"]):
+        _fail("invalid_consumer", "provider_id is invalid.")
+    _require_id(raw["provider_installation_id"], "provider_installation_id")
+    if raw["resource_id"] is not None:
+        _require_id(raw["resource_id"], "resource_id")
+    _require_choice(raw["state"], _EDGE_STATES, "state")
+    return deepcopy(raw)
+
+
+def _validate_resource(raw: Any) -> dict[str, Any]:
+    expected = {
+        "resource_id", "kind", "provider_installation_id", "location_id",
+        "data_location_id", "config_location_id", "retention_policy",
+        "cleanup_state", "created_at", "updated_at"
+    }
+    if not isinstance(raw, dict) or set(raw) != expected:
+        _fail("invalid_resource", "Managed resource has missing or unknown fields.")
+    _require_id(raw["resource_id"], "resource_id")
+    _require_choice(raw["kind"], _RESOURCE_KINDS, "kind")
+    if raw["provider_installation_id"] is not None:
+        _require_id(raw["provider_installation_id"], "provider_installation_id")
+    _require_location_id(raw["location_id"], "location_id")
+    for field in ("data_location_id", "config_location_id"):
+        if raw[field] is not None:
+            _require_location_id(raw[field], field)
+    _require_choice(raw["retention_policy"], _RETENTION, "retention_policy")
+    _require_choice(raw["cleanup_state"], _CLEANUP, "cleanup_state")
+    _require_timestamp(raw["created_at"], "created_at")
+    _require_timestamp(raw["updated_at"], "updated_at")
+    return deepcopy(raw)
+
+
+def _validate_user_intent(raw: Any) -> dict[str, Any]:
+    expected = {"resource_id", "start_override", "retain_data"}
+    if not isinstance(raw, dict) or set(raw) != expected:
+        _fail("invalid_user_intent", "User intent has missing or unknown fields.")
+    _require_id(raw["resource_id"], "resource_id")
+    _require_choice(raw["start_override"], _START_OVERRIDE, "start_override")
+    if type(raw["retain_data"]) is not bool:
+        _fail("invalid_user_intent", "retain_data must be a boolean.")
+    return deepcopy(raw)
+
+
+def _validate_step(raw: Any) -> dict[str, Any]:
+    expected = {"step_id", "action", "resource_ids", "status", "result", "compensation"}
+    if not isinstance(raw, dict) or set(raw) != expected:
+        _fail("invalid_step", "Journal step has missing or unknown fields.")
+    _require_id(raw["step_id"], "step_id")
+    _require_text(raw["action"], "action", maximum=128)
+    if not isinstance(raw["resource_ids"], list) or len(raw["resource_ids"]) > 64:
+        _fail("invalid_step", "step resource_ids must be an array of at most 64 identities.")
+    for item in raw["resource_ids"]:
+        _require_id(item, "step resource_id")
+    _require_choice(raw["status"], _STEP_STATES, "step status")
+    for field in ("result", "compensation"):
+        if raw[field] is not None:
+            if not isinstance(raw[field], dict):
+                _fail("invalid_step", f"step {field} must be an object or null.")
+            _validate_json_value(raw[field])
+    return deepcopy(raw)
+
+
+def _validate_pending_work(raw: Any) -> dict[str, Any]:
+    expected = {"kind", "resource_id", "step_id"}
+    if not isinstance(raw, dict) or set(raw) != expected:
+        _fail("invalid_pending_work", "Pending work item has missing or unknown fields.")
+    _require_choice(raw["kind"], _PENDING_KINDS, "pending work kind")
+    _require_id(raw["resource_id"], "pending work resource_id")
+    if raw["step_id"] is not None:
+        _require_id(raw["step_id"], "pending work step_id")
+    return deepcopy(raw)
+
+
+def _validate_operation(raw: Any) -> dict[str, Any]:
+    expected = {
+        "operation_id", "operation_type", "phase", "plan_version", "plan_digest",
+        "plan_snapshot", "steps", "commit_marker", "pending_work", "outcome",
+        "created_at", "updated_at"
+    }
+    if not isinstance(raw, dict) or set(raw) != expected:
+        _fail("invalid_operation", "Journal operation has missing or unknown fields.")
+    _require_id(raw["operation_id"], "operation_id")
+    _require_choice(raw["operation_type"], _OPERATION_TYPES, "operation_type")
+    phase = _require_choice(raw["phase"], _PHASES, "phase")
+    if type(raw["plan_version"]) is not int or raw["plan_version"] != 1:
+        _fail("invalid_operation", "plan_version must be integer 1.")
+    if not isinstance(raw["plan_digest"], str) or not _SHA256.fullmatch(raw["plan_digest"]):
+        _fail("invalid_operation", "plan_digest must be a lowercase SHA-256 digest.")
+    if not isinstance(raw["plan_snapshot"], dict):
+        _fail("invalid_operation", "plan_snapshot must be a JSON object.")
+    _validate_json_value(raw["plan_snapshot"])
+    plan_bytes = len(json.dumps(raw["plan_snapshot"], ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8"))
+    if plan_bytes > _MAX_PLAN_BYTES:
+        _fail("operation_plan_too_large", "Operation plan snapshot exceeds 256 KiB.")
+    if not isinstance(raw["steps"], list) or len(raw["steps"]) > _MAX_STEPS:
+        _fail("invalid_operation", "Operation steps must be an array of at most 256 records.")
+    steps = [_validate_step(item) for item in raw["steps"]]
+    if len({item["step_id"] for item in steps}) != len(steps):
+        _fail("duplicate_step", "Operation contains duplicate step identifiers.")
+    if not isinstance(raw["pending_work"], list) or len(raw["pending_work"]) > 64:
+        _fail("invalid_operation", "pending_work must be an array of at most 64 records.")
+    pending = [_validate_pending_work(item) for item in raw["pending_work"]]
+    if type(raw["commit_marker"]) is not bool:
+        _fail("invalid_operation", "commit_marker must be a boolean.")
+    if phase in {"committed", "activation_pending", "cleanup_pending", "complete"} and not raw["commit_marker"]:
+        _fail("invalid_operation", "Committed operation phases require the commit marker.")
+    if phase in {"planned", "applying", "compensating", "failed"} and raw["commit_marker"]:
+        _fail("invalid_operation", "Pre-commit/failed operation phases cannot carry the commit marker.")
+    outcome = raw["outcome"]
+    if outcome is not None:
+        _require_text(outcome, "outcome", maximum=128)
+    _require_timestamp(raw["created_at"], "created_at")
+    _require_timestamp(raw["updated_at"], "updated_at")
+    result = deepcopy(raw)
+    result["steps"] = steps
+    result["pending_work"] = pending
+    return result
+
+
+def _validate_state(raw: Any) -> dict[str, Any]:
+    expected = {"schema_version", "providers", "consumers", "resources", "user_intents", "operations"}
+    if not isinstance(raw, dict) or set(raw) != expected:
+        _fail("unsupported_schema", "Installation Manager state has missing or unknown top-level fields.")
+    if type(raw["schema_version"]) is not int or raw["schema_version"] != _SCHEMA_VERSION:
+        _fail("unsupported_schema", "Installation Manager state schema is unsupported.")
+    limits = {
+        "providers": (_MAX_PROVIDERS, _validate_provider),
+        "consumers": (_MAX_CONSUMERS, _validate_consumer),
+        "resources": (_MAX_RESOURCES, _validate_resource),
+        "user_intents": (_MAX_USER_INTENTS, _validate_user_intent),
+        "operations": (_MAX_OPERATIONS, _validate_operation),
+    }
+    result: dict[str, Any] = {"schema_version": _SCHEMA_VERSION}
+    for collection, (limit, validator) in limits.items():
+        values = raw[collection]
+        if not isinstance(values, list) or len(values) > limit:
+            _fail("state_limit_exceeded", f"{collection} must be an array with at most {limit} records.")
+        result[collection] = [validator(item) for item in values]
+
+    unique_fields = {
+        "providers": "installation_id",
+        "consumers": "edge_id",
+        "resources": "resource_id",
+        "user_intents": "resource_id",
+        "operations": "operation_id",
+    }
+    for collection, field in unique_fields.items():
+        values = result[collection]
+        if len({item[field] for item in values}) != len(values):
+            _fail("duplicate_identity", f"{collection} contains duplicate {field} values.")
+
+    providers = {item["installation_id"]: item for item in result["providers"]}
+    resources = {item["resource_id"]: item for item in result["resources"]}
+    consumer_keys: set[tuple[Any, ...]] = set()
+    for edge in result["consumers"]:
+        provider = providers.get(edge["provider_installation_id"])
+        if provider is None or provider["provider_id"] != edge["provider_id"]:
+            _fail("dangling_consumer", "Consumer edge references a missing or mismatched provider installation.")
+        if edge["resource_id"] is not None and edge["resource_id"] not in resources:
+            _fail("dangling_consumer", "Consumer edge references a missing resource.")
+        identity = edge["consumer"]
+        key = (identity["plugin_id"], identity["component_id"], identity["instance_id"], edge["requirement_id"])
+        if key in consumer_keys:
+            _fail("duplicate_consumer", "A consumer requirement has more than one provider binding.")
+        consumer_keys.add(key)
+
+    for resource in result["resources"]:
+        provider_id = resource["provider_installation_id"]
+        if provider_id is not None and provider_id not in providers:
+            _fail("dangling_resource", "Managed resource references a missing provider installation.")
+    for intent in result["user_intents"]:
+        if intent["resource_id"] not in resources:
+            _fail("dangling_user_intent", "User intent references a missing managed resource.")
+
+    for collection in result.values():
+        if isinstance(collection, list):
+            collection.sort(key=lambda item: (
+                item.get("installation_id") or item.get("edge_id") or item.get("resource_id")
+                or item.get("operation_id") or ""
+            ))
+    return result
+
+
+class InstallationManagerStateStore:
+    """Strict atomic JSON state store and write-ahead operation journal."""
+
+    def __init__(self, path: str | os.PathLike[str] | None = None) -> None:
+        self.path = Path(path).expanduser() if path is not None else default_installation_manager_state_path()
+        self._lock = threading.RLock()
+
+    @staticmethod
+    def _empty() -> dict[str, Any]:
+        return {
+            "schema_version": _SCHEMA_VERSION,
+            "providers": [],
+            "consumers": [],
+            "resources": [],
+            "user_intents": [],
+            "operations": [],
+        }
+
+    def _ensure_parent(self, *, create: bool) -> None:
+        try:
+            if create:
+                self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            info = self.path.parent.lstat()
+        except FileNotFoundError:
+            return
+        except OSError as exc:
+            raise InstallationManagerStateError("state_unavailable", "Installation Manager state directory is unavailable.") from exc
+        if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+            _fail("unsafe_state_directory", "Installation Manager state parent must be a real directory.")
+        if create and os.name == "posix":
+            try:
+                os.chmod(self.path.parent, 0o700)
+            except OSError as exc:
+                raise InstallationManagerStateError("state_unavailable", "Installation Manager state directory permissions could not be secured.") from exc
+
+    def _read(self) -> dict[str, Any]:
+        self._ensure_parent(create=False)
+        try:
+            info = self.path.lstat()
+        except FileNotFoundError:
+            return self._empty()
+        except OSError as exc:
+            raise InstallationManagerStateError("state_unavailable", "Installation Manager state file could not be inspected.") from exc
+        if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+            _fail("unsafe_state_file", "Installation Manager state must be a regular, non-linked file.")
+        if info.st_size > _MAX_STORE_BYTES:
+            _fail("state_too_large", "Installation Manager state exceeds 4 MiB.")
+        descriptor = -1
+        try:
+            flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+            descriptor = os.open(self.path, flags)
+            opened = os.fstat(descriptor)
+            if not stat.S_ISREG(opened.st_mode) or opened.st_size > _MAX_STORE_BYTES:
+                _fail("unsafe_state_file", "Installation Manager state changed or is not a regular file.")
+            with os.fdopen(descriptor, "rb") as handle:
+                descriptor = -1
+                encoded = handle.read(_MAX_STORE_BYTES + 1)
+            if len(encoded) > _MAX_STORE_BYTES:
+                _fail("state_too_large", "Installation Manager state exceeds 4 MiB.")
+            raw = json.loads(
+                encoded.decode("utf-8"),
+                object_pairs_hook=_reject_duplicate_keys,
+                parse_constant=_reject_constant,
+            )
+        except InstallationManagerStateError:
+            raise
+        except (OSError, UnicodeError, json.JSONDecodeError, ValueError, RecursionError) as exc:
+            raise InstallationManagerStateError("state_corrupt", "Installation Manager state JSON is invalid.") from exc
+        finally:
+            if descriptor >= 0:
+                os.close(descriptor)
+        return _validate_state(raw)
+
+    def _write(self, state: dict[str, Any]) -> None:
+        validated = _validate_state(state)
+        self._ensure_parent(create=True)
+        encoded = (json.dumps(validated, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode("utf-8")
+        if len(encoded) > _MAX_STORE_BYTES:
+            _fail("state_too_large", "Installation Manager state exceeds 4 MiB.")
+        descriptor = -1
+        temporary: str | None = None
+        try:
+            descriptor, temporary = tempfile.mkstemp(
+                prefix=f".{self.path.name}.", suffix=".tmp", dir=self.path.parent
+            )
+            if hasattr(os, "fchmod"):
+                os.fchmod(descriptor, 0o600)
+            with os.fdopen(descriptor, "wb") as handle:
+                descriptor = -1
+                handle.write(encoded)
+                handle.flush()
+                os.fsync(handle.fileno())
+            try:
+                existing = self.path.lstat()
+            except FileNotFoundError:
+                existing = None
+            if existing is not None and (stat.S_ISLNK(existing.st_mode) or not stat.S_ISREG(existing.st_mode)):
+                _fail("unsafe_state_file", "Installation Manager state target is unsafe.")
+            os.replace(temporary, self.path)
+            temporary = None
+            if os.name == "posix":
+                try:
+                    directory_fd = os.open(self.path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+                    try:
+                        os.fsync(directory_fd)
+                    finally:
+                        os.close(directory_fd)
+                except OSError:
+                    pass
+        except InstallationManagerStateError:
+            raise
+        except OSError as exc:
+            raise InstallationManagerStateError("state_write_failed", "Installation Manager state could not be written atomically.") from exc
+        finally:
+            if descriptor >= 0:
+                os.close(descriptor)
+            if temporary is not None:
+                try:
+                    os.unlink(temporary)
+                except OSError:
+                    pass
+
+    def read_state(self) -> dict[str, Any]:
+        with self._lock:
+            return deepcopy(self._read())
+
+    def replace_state(self, state: Mapping[str, Any]) -> dict[str, Any]:
+        """Validate and atomically replace the complete manager-owned state."""
+        with self._lock:
+            candidate = _validate_state(dict(state))
+            self._write(candidate)
+            return deepcopy(candidate)
+
+    @staticmethod
+    def _upsert(records: list[dict[str, Any]], record: dict[str, Any], key: str) -> list[dict[str, Any]]:
+        updated = [item for item in records if item[key] != record[key]]
+        updated.append(record)
+        return updated
+
+    def put_provider(self, record: Mapping[str, Any]) -> dict[str, Any]:
+        validated = _validate_provider(dict(record))
+        with self._lock:
+            state = self._read()
+            state["providers"] = self._upsert(state["providers"], validated, "installation_id")
+            self._write(state)
+            return deepcopy(validated)
+
+    def put_consumer(self, record: Mapping[str, Any]) -> dict[str, Any]:
+        validated = _validate_consumer(dict(record))
+        with self._lock:
+            state = self._read()
+            state["consumers"] = self._upsert(state["consumers"], validated, "edge_id")
+            self._write(state)
+            return deepcopy(validated)
+
+    def put_resource(self, record: Mapping[str, Any]) -> dict[str, Any]:
+        validated = _validate_resource(dict(record))
+        with self._lock:
+            state = self._read()
+            state["resources"] = self._upsert(state["resources"], validated, "resource_id")
+            self._write(state)
+            return deepcopy(validated)
+
+    def put_user_intent(self, record: Mapping[str, Any]) -> dict[str, Any]:
+        validated = _validate_user_intent(dict(record))
+        with self._lock:
+            state = self._read()
+            state["user_intents"] = self._upsert(state["user_intents"], validated, "resource_id")
+            self._write(state)
+            return deepcopy(validated)
+
+    def create_operation(self, record: Mapping[str, Any]) -> dict[str, Any]:
+        validated = _validate_operation(dict(record))
+        if validated["phase"] != "planned" or validated["commit_marker"]:
+            _fail("invalid_operation_transition", "New operations must begin in planned state before commit.")
+        with self._lock:
+            state = self._read()
+            if any(item["operation_id"] == validated["operation_id"] for item in state["operations"]):
+                _fail("duplicate_operation", "Operation ID already exists.")
+            if len(state["operations"]) >= _MAX_OPERATIONS:
+                _fail("journal_full", "Operation journal is full; prune eligible completed records first.")
+            state["operations"].append(validated)
+            self._write(state)
+            return deepcopy(validated)
+
+    def transition_operation(
+        self,
+        operation_id: str,
+        phase: str,
+        *,
+        steps: Sequence[Mapping[str, Any]] | None = None,
+        pending_work: Sequence[Mapping[str, Any]] | None = None,
+        outcome: str | None = None,
+    ) -> dict[str, Any]:
+        _require_id(operation_id, "operation_id")
+        _require_choice(phase, _PHASES, "phase")
+        with self._lock:
+            state = self._read()
+            operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
+            if operation is None:
+                _fail("operation_not_found", "Operation does not exist.")
+            if phase not in _TRANSITIONS[operation["phase"]]:
+                _fail("invalid_operation_transition", f"Operation cannot transition from {operation['phase']} to {phase}.")
+            if phase == "committed":
+                _fail("commit_requires_atomic_graph_update", "Use commit_operation to publish graph state and the commit marker together.")
+            updated = deepcopy(operation)
+            updated["phase"] = phase
+            updated["updated_at"] = datetime.now().astimezone().astimezone(__import__("datetime").timezone.utc).isoformat()
+            if steps is not None:
+                updated["steps"] = [dict(item) for item in steps]
+            if pending_work is not None:
+                updated["pending_work"] = [dict(item) for item in pending_work]
+            if outcome is not None:
+                updated["outcome"] = outcome
+            if phase == "complete" and updated["pending_work"]:
+                _fail("pending_work_incomplete", "An operation cannot complete while pending work remains.")
+            validated = _validate_operation(updated)
+            state["operations"] = self._upsert(state["operations"], validated, "operation_id")
+            self._write(state)
+            return deepcopy(validated)
+
+    def commit_operation(
+        self,
+        operation_id: str,
+        *,
+        providers: Sequence[Mapping[str, Any]] = (),
+        consumers: Sequence[Mapping[str, Any]] = (),
+        resources: Sequence[Mapping[str, Any]] = (),
+    ) -> dict[str, Any]:
+        """Atomically publish graph records and the operation's logical commit marker."""
+        _require_id(operation_id, "operation_id")
+        new_providers = [_validate_provider(dict(item)) for item in providers]
+        new_consumers = [_validate_consumer(dict(item)) for item in consumers]
+        new_resources = [_validate_resource(dict(item)) for item in resources]
+        if any(item["lifecycle_state"] == "staged" for item in new_providers):
+            _fail("invalid_commit_graph", "Staged provider records cannot be published as committed installations.")
+        with self._lock:
+            state = self._read()
+            operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
+            if operation is None:
+                _fail("operation_not_found", "Operation does not exist.")
+            if operation["phase"] != "applying" or operation["commit_marker"]:
+                _fail("invalid_operation_transition", "Only an applying, uncommitted operation can commit.")
+            for record, key, collection in (
+                *((item, "installation_id", "providers") for item in new_providers),
+                *((item, "resource_id", "resources") for item in new_resources),
+                *((item, "edge_id", "consumers") for item in new_consumers),
+            ):
+                state[collection] = self._upsert(state[collection], record, key)
+            updated = deepcopy(operation)
+            updated["phase"] = "committed"
+            updated["commit_marker"] = True
+            updated["updated_at"] = datetime.now(__import__("datetime").timezone.utc).isoformat()
+            state["operations"] = self._upsert(state["operations"], _validate_operation(updated), "operation_id")
+            self._write(state)
+            return deepcopy(updated)
+
+    def classify_recovery(self) -> list[dict[str, str]]:
+        """Return deterministic recovery classifications without performing work."""
+        classifications = {
+            "planned": "safe_to_resume",
+            "applying": "safe_to_compensate",
+            "compensating": "resume_compensation",
+            "committed": "committed_needs_follow_up",
+            "activation_pending": "committed_needs_follow_up",
+            "cleanup_pending": "committed_needs_follow_up",
+            "complete": "complete",
+            "failed": "manual_or_terminal",
+            "blocked": "manual_or_terminal",
+        }
+        with self._lock:
+            operations = self._read()["operations"]
+            return [
+                {"operation_id": item["operation_id"], "phase": item["phase"], "classification": classifications[item["phase"]]}
+                for item in sorted(operations, key=lambda value: value["operation_id"])
+            ]
+
+    def prune_completed_operations(self, *, keep: int = 32) -> int:
+        """Prune only completed journal entries with no pending work."""
+        if type(keep) is not int or not 0 <= keep <= _MAX_OPERATIONS:
+            _fail("invalid_prune_limit", "keep must be an integer between 0 and 256.")
+        with self._lock:
+            state = self._read()
+            completed = sorted(
+                (item for item in state["operations"] if item["phase"] == "complete" and not item["pending_work"]),
+                key=lambda item: item["updated_at"],
+                reverse=True,
+            )
+            retained_ids = {item["operation_id"] for item in completed[:keep]}
+            before = len(state["operations"])
+            state["operations"] = [
+                item for item in state["operations"]
+                if item["phase"] != "complete" or item["operation_id"] in retained_ids
+            ]
+            removed = before - len(state["operations"])
+            if removed:
+                self._write(state)
+            return removed
+
+
+__all__ = [
+    "InstallationManagerStateError",
+    "InstallationManagerStateStore",
+    "default_installation_manager_state_path",
+]
