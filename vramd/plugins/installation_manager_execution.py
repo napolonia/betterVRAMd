@@ -1271,6 +1271,10 @@ def recover_precommit_package_install_operation(
         item.get("installation_id") for item in providers
         if isinstance(item, dict) and item.get("kind") == "python-runtime"
     ] if isinstance(providers, list) else []
+    package_staging = steps.get("package_staging_directory")
+    package_publication = steps.get("package_directory_publication")
+    if package_staging is not None and package_staging["status"] == "intent":
+        raise InstallationExecutionError("package_staging_recovery_ambiguous", "The package staging intent has no durable identity; no operation resources were removed.")
     for provider_id in provider_ids:
         publish = steps.get(f"python_provider_{provider_id}_publish")
         staging = steps.get(f"python_provider_{provider_id}_staging")
@@ -1283,7 +1287,13 @@ def recover_precommit_package_install_operation(
         store.transition_operation(operation_id, "compensating", outcome="precommit_install_recovery")
 
     # Reverse publication order: package payload, then newly published providers.
-    compensate_package_install_publication_operation(store, operation_id, managed_root=managed_root)
+    if (
+        package_staging is not None
+        and package_staging["status"] == "completed"
+        and package_publication is not None
+        and package_publication["status"] in {"intent", "completed"}
+    ):
+        compensate_package_install_publication_operation(store, operation_id, managed_root=managed_root)
     for provider_id in reversed(provider_ids):
         publish = next((item for item in store.read_state()["operations"] if item["operation_id"] == operation_id), None)
         provider_steps = {item["step_id"]: item for item in publish["steps"]}
@@ -2077,6 +2087,9 @@ __all__ = [
     "recover_package_install_registry_operation",
     "compensate_package_install_publication_operation",
     "compensate_package_install_staging_operation",
+    "compensate_python_provider_staging_operation",
+    "compensate_python_provider_publication_operation",
+    "recover_precommit_package_install_operation",
     "recover_pending_package_install_registry_operations",
     "publish_python_provider_installation_operation",
     "load_package_python_provider_lockfile",
