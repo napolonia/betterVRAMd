@@ -129,7 +129,7 @@ Exact fields:
 - `instances`: nullable; Integration and Service providers persist exact `cardinality` (`single|multiple`) and `sharing` (`shared|dedicated`) policy, while Python runtimes use null.
 - `provisioning`: exact `strategy` and nullable `lockfile`; strategy must match provider kind (`package-payload`, `managed-service`, or `python-wheel-set`). Python runtime lock-file references must be safe package-relative JSON paths.
 - `location_id`: safe manager-relative identity token, never an arbitrary filesystem path.
-- `source`: exact object containing `source_type`, `canonical_source`, `artifact`, `sha256`, and `lock_reference`. Nullable source details are permitted only where the source type does not require them; this store records provenance but does not download or verify artifacts.
+- `source`: exact object containing `source_type`, `canonical_source`, `artifact`, `sha256`, and `lock_reference`. Supported source types are `package-payload`, `python-index`, `upstream-release`, `source-archive`, and `application`. Upstream source types require a canonical source, artifact identity, and SHA-256. This store records provenance but does not download or verify artifacts.
 - `verification_status`: `pending`, `verified`, `failed`, or `not_required`.
 - `lifecycle_state`: `staged`, `installed`, `removing`, or `cleanup_pending`.
 - `created_at`, `updated_at`: UTC ISO-8601 timestamps.
@@ -144,7 +144,7 @@ Exact fields:
 - `resource_id`: nullable stable reference to a configured/shared resource.
 - `state`: `staged`, `committed`, or `pending_removal`.
 
-The uniqueness key is the consumer identity plus requirement ID. Multiple distinct consumers may reference the same provider installation/resource.
+The uniqueness key is the consumer identity plus requirement ID. Multiple distinct consumers may reference the same provider installation/resource. Store removal helpers refuse to remove a provider or resource while consumer edges or dependent records still reference it.
 
 #### Managed resource record
 
@@ -179,7 +179,7 @@ Exact fields:
 
 The plan snapshot is bounded JSON data, not executable instructions. It must reject non-JSON values, non-finite numbers, excessive nesting/size, and secret-bearing field names. Step result/compensation data is similarly bounded and non-secret.
 
-Supported phases: `planned`, `applying`, `compensating`, `committed`, `activation_pending`, `cleanup_pending`, `complete`, `failed`, and `blocked`. The commit marker is false through pre-commit phases and true from `committed` onward. Terminal `complete`, `failed`, and `blocked` records are retained only within the bounded journal history; pruning is allowed only for completed operations with no pending work.
+Supported phases: `planned`, `applying`, `compensating`, `committed`, `activation_pending`, `cleanup_pending`, `complete`, `failed`, and `blocked`. The commit marker is false through pre-commit phases and true from `committed` onward (a blocked record may be either pre- or post-commit). Terminal `complete`, `failed`, and `blocked` records are retained only within the bounded journal history; pruning is allowed only for completed operations with no pending work. The plan digest is SHA-256 over canonical UTF-8 JSON (`sort_keys=True`, compact separators, non-ASCII preserved).
 
 ### Journal transition table
 
@@ -238,11 +238,10 @@ This slice implements the data model, persistence operations, transition validat
 1. [x] Inspect and compare existing persistence implementations. The package registry and IntegrationConfigStore conventions are summarized in §3.5.
 2. [x] Confirm the application config path. The manager store will live beside the existing plugin registry at `default_plugin_registry_path().parent / installation_manager.json`.
 3. [x] Define the schema, record bounds, journal phases, and read-only recovery classification in §3.5.
-4. Implement the store with strict parse/validate and atomic save semantics.
-5. Implement journal transition helpers that reject invalid state changes and preserve deterministic operation history.
-6. Implement restart recovery classification as a pure/read-only operation. No automatic cleanup or provider/package mutation in this slice.
-7. Add focused tests and run only the relevant store/journal test modules.
-8. Record changed files, test commands/results, and any schema decisions in the completion checkpoint.
+4. [x] Implement the strict JSON store, record validation, graph-reference integrity, atomic persistence, journal transitions, and read-only recovery classification.
+5. [x] Add incremental graph record writes/removal guards; shared provider/resource records cannot be removed while references remain.
+6. Add focused tests and run only the relevant store/journal test modules.
+7. Record changed files, test commands/results, and any schema decisions in the completion checkpoint.
 
 ## 7. Acceptance criteria
 
