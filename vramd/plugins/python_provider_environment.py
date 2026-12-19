@@ -49,7 +49,7 @@ _ENVIRONMENT_PATH_SCRIPT = (
 _EXPECTED_ENVIRONMENT_PATHS_SCRIPT = (
     "import json, sys, sysconfig; "
     "prefix = sys.argv[1]; "
-    "paths = sysconfig.get_paths(vars={'base': prefix, 'platbase': prefix, "
+    "paths = sysconfig.get_paths(scheme='posix_prefix', vars={'base': prefix, 'platbase': prefix, "
     "'installed_base': prefix, 'installed_platbase': prefix, "
     "'prefix': prefix, 'exec_prefix': prefix}); "
     "print(json.dumps({'purelib': paths['purelib'], 'platlib': paths['platlib']}))"
