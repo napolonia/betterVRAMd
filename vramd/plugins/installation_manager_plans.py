@@ -317,7 +317,7 @@ def build_install_preview_plan(
         "warnings": warnings,
         "blocking_issues": blocking_issues,
         "confirmations": confirmations,
-        "executable": not blocking_issues and resolution["executable"],
+        "executable": not blocking_issues,
     }
     plan_digest = canonical_json_digest(body)
     result = {**body, "plan_digest": plan_digest}
