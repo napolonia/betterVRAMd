@@ -993,16 +993,16 @@ us, then let the existing resolver establish dependency bindings.
 
 Added `bootstrap_registered_provider_graph()`:
 
-- Adopts installed Integration and Service provider declarations into manager
-  state, using stable IDs derived from package, component, provider, and
-  version.
+- Reuses an existing matching installed manager provider when one already
+  exists; otherwise adopts the Integration or Service declaration using a
+  stable ID derived from package, component, provider, and version.
 - Uses the installed package as the provider payload location.
+- Skips application-capability requirements and leaves Python runtime
+  providers for their existing environment provisioning path.
 - Creates committed consumer edges when the existing resolver finds exactly
   one compatible installed provider.
 - Leaves optional missing dependencies alone and reports unresolved required
   dependencies.
-- Leaves Python runtime providers for their existing environment provisioning
-  path rather than pretending a lockfile is an installed environment.
 - Is idempotent and writes the resulting provider and consumer collections in
   one state replacement.
 - Does not activate components or change the legacy install route.
