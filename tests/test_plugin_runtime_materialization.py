@@ -89,7 +89,7 @@ def test_rejects_staged_wheel_hash_change(tmp_path: Path):
     with pytest.raises(RuntimeMaterializationError) as caught:
         materialize_runtime_wheels(package, runtime, plugin_id="sample.plugin")
 
-    assert caught.value.code == "runtime_wheel_invalid"
+    assert caught.value.code == "runtime_wheel_hash_mismatch"
     assert not (package / ".bvrplugin-runtime").exists()
 
 
