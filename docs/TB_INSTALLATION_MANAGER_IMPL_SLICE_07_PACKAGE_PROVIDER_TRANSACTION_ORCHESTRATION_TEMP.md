@@ -68,7 +68,7 @@
 
 - [x] Define the package-level transaction plan over every component's declared provider requirements using one immutable manager-state snapshot.
 - [x] Deduplicate proposed provider installations and provider resources across components while preserving every distinct consumer edge.
-- [ ] Define deterministic operation IDs, plan digest/snapshot validation, package source identity, exact lockfile references, and the package target identity.
+- [x] Define deterministic operation IDs, plan digest/snapshot validation, package source identity, exact lockfile references, and the package target identity.
 - [ ] Define package staging, provider staging/publication, registry publication, graph commit, activation, cleanup, and compensation ordering.
 - [ ] Define the one logical graph commit point and exact pre-/post-commit failure semantics.
 - [ ] Define concurrency handling for registry/state changes between preview and apply. Do not overwrite a newer manager state snapshot.
@@ -85,7 +85,7 @@
 - Exported the aggregate builder through `vramd.plugins`.
 - Added tests for shared installed-provider reuse, one proposed Python provider/resource shared by multiple components, a blocked component, invalid component inventories, deterministic ordering, and input snapshot immutability.
 
-**Validation accepted (2026-12-19):** `.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_plans.py` → **28 passed in 0.25s**. This increment does not yet execute package/provider side effects or create journal operations.
+**Validation accepted (2026-12-19):** `.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_plans.py` → **28 passed in 0.25s** for the initial aggregate planner. The next Checkpoint B increment now carries the exact package source pin in the immutable plan and exposes `operation_id_for_plan()`, which derives a stable `op_` identity from the verified plan digest. Focused validation for this increment is pending. This work still does not execute package/provider side effects or create journal operations.
 
 ### Checkpoint C — Safe package staging seam
 
