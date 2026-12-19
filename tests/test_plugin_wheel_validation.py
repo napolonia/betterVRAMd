@@ -21,6 +21,7 @@ def make_wheel(
     *,
     extra_files=None,
     tag="py3-none-any",
+    record_hash="sha256",
 ):
     dist_info = "sample_pkg-1.0.0.dist-info"
     files = {
@@ -35,8 +36,10 @@ def make_wheel(
     record = io.StringIO(newline="")
     writer = csv.writer(record, lineterminator="\n")
     for path, payload in sorted(files.items()):
-        digest = base64.urlsafe_b64encode(hashlib.sha256(payload).digest()).decode()
-        writer.writerow((path, f"sha256={digest}", str(len(payload))))
+        digest = base64.urlsafe_b64encode(
+            hashlib.new(record_hash, payload).digest()
+        ).decode()
+        writer.writerow((path, f"{record_hash}={digest}", str(len(payload))))
     writer.writerow((f"{dist_info}/RECORD", "", ""))
     files[f"{dist_info}/RECORD"] = record.getvalue().encode()
     output = io.BytesIO()
@@ -155,3 +158,22 @@ def test_wheel_archive_member_count_has_an_independent_bound():
 
 def test_expanded_size_limit_is_independent_of_outer_package_limits():
     assert MAX_WHEEL_EXPANDED_BYTES > 64 * 1024 * 1024
+
+
+@pytest.mark.parametrize("algorithm", ["sha384", "sha512"])
+def test_accepts_stronger_standard_record_hash_algorithms(algorithm):
+    filename = "sample_pkg-1.0.0-py3-none-any.whl"
+    result = validate_wheel(
+        make_wheel(filename, record_hash=algorithm),
+        filename,
+    )
+    assert result.distribution == "sample-pkg"
+
+
+def test_rejects_weak_record_hash_algorithms():
+    filename = "sample_pkg-1.0.0-py3-none-any.whl"
+    wheel_error(
+        make_wheel(filename, record_hash="sha1"),
+        filename,
+        "wheel_record_hash_invalid",
+    )
