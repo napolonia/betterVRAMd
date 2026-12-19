@@ -65,28 +65,43 @@ The following decisions are established in the permanent Toolbox documents. They
 
 **Authority:** Architecture §§5–6 and §10 failure/lifecycle requirements.
 
-## 3. Initial repository audit
+## 3. Repository implementation audit: existing Tool execution and sandbox
 
-### Existing foundations
+This audit was expanded after reviewing the actual mock Tool integration fixture and the concrete WSL/Linux launch path. The retired interactive Mock-test workspace is not the only evidence: the automated end-to-end fixture still builds and executes a real package through Bubblewrap.
 
-- `vramd/plugins/components.py` builds an immutable component catalogue and resolves enabled/dependency-ready Tool and Integration components. It is metadata-only.
-- `vramd/plugins/integrations.py` defines Integration instance identity, deterministic selection, dependency checks, and reference-counted active-use leases. It does not connect to services.
-- `vramd/plugins/integration_config.py` persists Integration instances, non-secret configuration, global selections, and chat overrides; validates configuration; supports credential bindings/resolution; and coordinates removal with active-use leases. It does not start connections.
-- `vramd/plugins/credentials.py` and credential-channel modules provide application-owned native credential storage and protected delivery to a running plugin process.
-- `vramd/plugins/runtime_service.py`, `host.py`, and `rpc.py` provide supervised plugin-process lifecycle and JSON-RPC Tool-action transport. This is not an Integration connection contract.
-- `vramd/plugins/validation.py` validates Integration metadata such as `integration_type`, optional config schema, and dependencies. It has no adapter/driver declaration or live connection lifecycle contract.
-- `vramd/plugins/model_tool_catalog.py` builds the model-facing catalogue from Tool actions. Integrations are not independently published as model actions.
-- The inspected API dispatch path is `build_model_tool_catalog` → request-scoped binding → `invoke_plugin_action` → authorization/event recording → `PluginRuntimeService.invoke_action`. It does not yet resolve an Integration instance or acquire/release its lease around Tool execution.
-- `IntegrationConfigStore` is exported by `vramd.plugins`, but the inspected API dispatch path does not construct/use it. Its credential-resolution method acquires an Integration active-use lease and returns a closeable secret bundle; the inspected dispatch path does not consume that bundle.
-- The existing plugin credential channel is associated with a running plugin host. It is not yet a general credential-delivery contract for built-in, direct HTTP/API, and native MCP adapters.
-- Focused tests already cover Integration selection, multiple instances, config persistence/validation, credential bindings, and active-use lease/removal behavior.
-- The inspected plugin optional-dependency file contains Secret Service and JSON Schema dependencies only. No MCP client dependency or MCP transport module was found in the inspected plugin paths.
+### Existing mock Tool path (preserve as the reference)
 
-### Confirmed implementation gap
+- `tests/test_plugin_chat_tool_loop_integration.py` builds a `mock-test-tool` package dynamically in the test. Its manifest declares the `test_tool` component and `echo` / `controlled_failure` actions; the test does not depend on a permanently installed mock package or the retired Toolbox test workspace.
+- The fixture installs that generated package through `install_package`, registers it with `PluginRegistry`, enables the Tool, and starts it using `PluginRuntimeService.from_application(...)`.
+- `from_application` creates `LinuxPluginLaunchContextResolver` and `LinuxBubblewrapPluginLauncher`. The real sandbox integration test first probes the Linux sandbox and skips when WSL/Linux prerequisites are unavailable. It then asserts that the process remains alive after initialization and runs chat orchestration, action dispatch, approvals, event persistence, and continuation behavior.
+- The fixture's plugin speaks the existing **betterVRAMd plugin JSON-RPC protocol**: `initialize` with `protocolVersion` and `pluginId`, `initialized` notification, `tools/call` with `componentId`, `actionId`, and `arguments`, then `shutdown`. This is not MCP.
 
-There is no complete connection layer between a configured Integration instance and a live service. There is no implemented common connection manager/lifecycle, native MCP client/server-connection subsystem, or end-to-end Integration resolution and lease wiring in the inspected Tool dispatch path.
+### Reusable process and sandbox infrastructure
 
-The audit above is bounded to the inspected modules and call sites. Before implementation, verify any newly discovered call sites rather than assuming this list is exhaustive.
+- `vramd/plugins/linux_sandbox.py`: probes the WSL/Linux Bubblewrap, namespace, Landlock, seccomp, and cgroup prerequisites.
+- `vramd/plugins/linux_sandbox_launcher.py`: resolves trusted installed-plugin launch context and implements `LinuxBubblewrapPluginLauncher`.
+- `vramd/plugins/bubblewrap.py`: builds the Bubblewrap argument vector, including namespace isolation, filesystem mounts, and optional network namespace isolation.
+- `vramd/plugins/sandbox_bootstrap.py`, `landlock.py`, and `seccomp.py`: apply the existing in-process filesystem and syscall restrictions before importing plugin code.
+- `vramd/plugins/linux_launcher.py`: creates and owns the Bubblewrap process, private credential socket, status pipe, diagnostics, optional cgroup placement, and parent-guard/reaping thread.
+- `vramd/plugins/process_connection.py`: owns process stdin/stdout and a reader thread, with bounded message queues and process polling.
+- `vramd/plugins/host.py` and `runtime_service.py`: supervise plugin-specific initialization, state, action dispatch, stop/kill escalation, and application shutdown.
+
+These are real, tested facilities. The Integration implementation must inspect and reuse the lowest suitable layer rather than build a second Bubblewrap/process supervisor.
+
+### Boundaries that must not be conflated
+
+- `LinuxPluginLaunchContextResolver` only resolves registered plugin packages and their validated manifest-declared Python entrypoints. `PluginLaunchSpec` and the trusted bootstrap currently enforce a Python `-I -B` / `runpy.run_path` launch contract. The launcher is not yet a generic arbitrary-command or arbitrary-runtime launcher.
+- The current plugin Bubblewrap launch path is coupled to plugin package/data/workspace mounts and the plugin credential/status-channel handshake. It is not automatically a ready-made Integration launcher.
+- The default plugin sandbox policy denies network access and process execution. `build_bubblewrap_command` can omit `--unshare-net` when an application-resolved policy grants network access, but the effective seccomp policy and any required filesystem/runtime mounts must also be checked. Do not silently run an MCP server with broader access than the selected Integration requires.
+- `PluginProcessHost` owns the betterVRAMd plugin protocol and `LinuxPluginRPCConnection` rejects server-initiated JSON-RPC requests/notifications. MCP has its own initialization, capability negotiation, request/notification methods, and transport lifecycle. Do not route MCP through `tools/call` or pretend the existing plugin host is an MCP client.
+- The existing process IO/framing and OS launch primitives may be reusable, but their interfaces must be checked against MCP's STDIO transport requirements before reuse. Keep MCP protocol state and message handling separate from the plugin Tool protocol.
+- The plugin credential channel is process-authenticated and plugin-scoped. It is not automatically the credential-delivery mechanism for a native application-owned MCP Integration.
+
+### Confirmed current gap
+
+The application already has a working WSL/Linux Bubblewrap plugin execution path and end-to-end tests for it. The missing work is **not** to create sandboxing from scratch. The missing work is an application-owned Integration connection path that reuses the appropriate existing sandbox/process primitives while keeping MCP protocol handling distinct, then resolves the selected Integration for a dependent Tool invocation.
+
+The audit is based on the named implementation and test paths above. Before changing launch abstractions, inspect their callers and tests and make the smallest compatible extension; do not duplicate or replace working plugin behavior.
 
 ## 4. Scope
 
@@ -112,128 +127,119 @@ The audit above is bounded to the inspected modules and call sites. Before imple
 - Online Integration catalogue/discovery, package distribution, and broad new trust infrastructure.
 - Reopening settled architectural decisions listed in §2.
 
-## 5. Agreed first vertical slice: Web Search
+## 5. First vertical slice: one SearXNG-backed Web Search path
 
-The first real Tool will be **Web Search**, implemented across both the plugin/Tool and Integration layers. Its purpose is to exercise the architecture end to end: Tool declaration and Integration dependency → selected instance → provider connection/request → structured results → lease and resource cleanup.
+The first real Tool remains **Web Search**, and the first provider remains **SearXNG through a local MCP server**. Keep this initial slice deliberately narrow: one Tool, one Integration implementation, one MCP transport, and the existing WSL/Linux sandbox substrate.
 
-### Provider set
+### First-slice behavior
 
-The initial provider family will contain four distinct Integration implementations behind the same Web Search Tool contract:
+- The model sees one betterVRAMd Web Search Tool with a stable input and normalized result contract.
+- The Tool declares its dependency on the SearXNG Integration component.
+- The application resolves the exact configured Integration instance using the existing selection rules.
+- The application-owned MCP client connects to the selected local SearXNG-backed MCP server over **STDIO** for the first implementation.
+- The MCP server is launched as a managed local subprocess through the existing Bubblewrap/process infrastructure, extended only where required for a non-plugin Integration process.
+- The adapter performs MCP initialization/capability discovery and invokes the server's search capability. MCP messages and results are translated into the Integration contract; raw MCP tools are not exposed directly to the model.
+- The Tool action receives only the normalized search result data through the trusted application invocation boundary.
+- The Integration instance lease covers the complete operation, and connection/process cleanup follows the agreed lifecycle.
 
-1. **Bing RSS** — query Bing's RSS-formatted search results.
-2. **DuckDuckGo** — use its available HTML search interface and parse result entries.
-3. **Firecrawl Search** — use its keyless search access and documented free allowance.
-4. **SearXNG** — connect to a locally hosted SearXNG instance, which aggregates results from configured upstream search engines. SearXNG does not create or maintain its own web-wide index; the upstream engines provide the indexes.
+### Scope kept for later
 
-These are separate Integration components, not four separate model-facing Tools. The model invokes Web Search; betterVRAMd resolves the configured provider Integration behind it. The provider-specific request and response parsing remains inside each Integration adapter, and results are normalized to a common Web Search result structure.
+- Do not install, configure, update, or supervise the SearXNG engine itself in this first slice. It may be an already-running local endpoint consumed by the MCP wrapper.
+- Do not implement Bing RSS, DuckDuckGo, or Firecrawl in this slice.
+- Do not implement Streamable HTTP, remote MCP, multiple MCP transports, generic arbitrary-command execution, or a broad runtime/plugin rewrite.
+- Do not add a new sandbox implementation. Reuse the current WSL/Linux Bubblewrap, Landlock, seccomp, process ownership, and cleanup facilities wherever their contracts fit.
+- Do not force the MCP server through the existing plugin JSON-RPC host or the plugin `tools/call` protocol.
+- Do not add paid services, account requirements, API keys, or silent paid fallbacks.
 
-### Cost and operational constraints
+SearXNG itself is an HTTP metasearch engine, not inherently an MCP server. The selected wrapper is a separate MCP server process that calls the SearXNG endpoint. Choose the simplest maintained, permissively licensed wrapper that can be launched under the existing WSL sandbox constraints without requiring a new service-management stack. Verify its actual runtime and launch requirements before selecting it; prefer a Python/STDIO path compatible with the current application runtime over introducing Node/npm solely for this first slice.
 
-- The user's requirement is **no paid service and no account/API key requirement for the initial providers**.
-- Bing RSS and DuckDuckGo HTML are unofficial access methods, not guaranteed public API contracts. They may change, rate-limit, or block automated requests.
-- Firecrawl keyless access is limited by its free allowance and service policies; it is not an unlimited guarantee.
-- SearXNG software is free/open source, but a local instance requires installation, configuration, and maintenance. Its upstream engines still impose their own availability and access restrictions.
-- Do not silently introduce paid credentials, subscriptions, or a paid fallback. Report provider limitations/failures truthfully.
-- Keep provider-specific behavior replaceable. Do not make the Web Search Tool depend on a particular provider's response format.
+### Retained future provider family
 
-The first end-to-end implementation will be the **SearXNG-backed Web Search Integration using a locally run MCP server**. This deliberately exercises the native MCP client/connection path first. SearXNG itself is a metasearch engine with an HTTP search interface; an MCP server/wrapper is a separate process or service that translates MCP requests into SearXNG API requests. Do not describe the SearXNG engine itself as an MCP server. Before implementation, select and validate a suitable wrapper, its transport (local stdio or Streamable HTTP), its license, maintenance status, and whether it expects an independently running SearXNG instance or bundles/provisions one. The local SearXNG instance queries configured upstream search engines; it does not build its own web-wide index. Bing RSS, DuckDuckGo, and Firecrawl remain subsequent provider Integrations.
+Bing RSS, DuckDuckGo HTML, and Firecrawl keyless search remain possible later Integration implementations behind the same Web Search Tool contract. They are not acceptance requirements for this first slice.
 
-## 6. Remaining implementation decisions
+## 6. Focused implementation questions
 
-These are narrower implementation questions. Resolve them against §2 and the permanent architecture; do not reopen the settled ownership or capability model.
+Resolve only what is needed for the first SearXNG/STDIO vertical slice. Preserve the settled architecture in §2.
 
-1. **Concrete adapter API:** What methods and typed inputs/results are common to all adapters? Which transport-specific operations remain behind adapter-specific interfaces rather than being forced into a lowest-common-denominator abstraction?
-2. **Connection state machine:** Define exact states, transition ownership, concurrency behavior, and observable readiness/error fields. Preserve the architecture's distinction between component enablement, initialization, package runtime, dependency readiness, and effective availability.
-3. **MCP first transport and protocol scope:** Choose the first supported transport based on the intended local/remote server scenarios. Specify initialization, capability discovery, invocation, notifications/reconnection as applicable, and deterministic shutdown.
-4. **Credential delivery per adapter:** Reuse the existing protected channel where its owning-process contract applies; define the protected application-owned path for built-in, direct HTTP/API, and native MCP adapters without leaking secrets into ordinary IPC or logs.
-5. **Tool dispatch integration:** Identify the exact point to resolve the selected Integration instance, acquire its lease, prepare the adapter capability, invoke the dependent Tool, and release resources on every success/failure/cancellation path. Preserve the existing authorization and approval boundary.
-6. **Cancellation and failure contract:** Define how cancellation reaches in-flight adapter operations, how remote disconnect/protocol errors are represented to the Tool, and how partial startup/shutdown is cleaned up.
-7. **Connection startup policy:** Determine whether configured connections are lazy-on-first-use, explicitly connected, or selectively preflighted. Do not infer this from Tool Auto-start or package runtime state; keep Integration readiness distinct.
+1. **Reuse boundary:** Which existing Bubblewrap/process components can be reused directly, and what is the smallest abstraction needed to launch an application-owned Integration process without pretending it is an installed plugin?
+2. **Launch contract:** Can the selected Python MCP wrapper run through the existing trusted Python bootstrap with a narrow application-owned launch context, or does one small generic launch-spec extension need to be made? Do not add Node or arbitrary executable support unless the selected wrapper makes it unavoidable and the user agrees.
+3. **Sandbox policy:** Identify the exact network access required for the MCP server to reach the local SearXNG endpoint. Preserve filesystem restrictions and seccomp controls; grant no broader access than necessary. Verify WSL behavior in the real sandbox test.
+4. **MCP protocol boundary:** Implement MCP initialization, capability discovery, `tools/list` as needed, `tools/call`, server notifications, protocol errors, and deterministic shutdown over STDIO. Keep this separate from the existing plugin JSON-RPC protocol.
+5. **Connection ownership:** Add only the application-owned connection lifecycle needed for one configured Integration instance. Preserve shared-use leases and ensure concurrent Tool calls do not race connection shutdown.
+6. **Tool dispatch point:** Wire Integration selection, lease acquisition, connection access, Tool invocation, and lease release into the existing authorized Tool execution path. Preserve approvals, event recording, and model-facing Tool catalogue behavior.
+7. **Wrapper selection:** Confirm repository, license, maintenance, Python/runtime requirements, STDIO behavior, and whether it requires a separately running SearXNG endpoint. No deployment automation is part of this slice.
 
-Persistence principles and the rule against persisting live connection/session objects are already settled in §2; only the concrete reconstruction behavior needs implementation.
+## 7. Implementation tasklist
 
-## 7. Implementation sequence
+### Stage 0 — Reuse audit (complete before coding)
 
-### Stage 0 — Reconcile architecture and audit (this stage)
+- [x] Inspect the generated `mock-test-tool` package and its end-to-end test fixture.
+- [x] Trace the fixture through `PluginRuntimeService.from_application`, the Linux Bubblewrap launcher, process connection, plugin host handshake, and chat Tool dispatch.
+- [x] Identify the reusable Bubblewrap/process primitives and the plugin-specific boundaries.
+- [x] Confirm that the old interactive Mock-test workspace was removed but the real sandboxed mock Tool fixture remains in automated tests.
+- [ ] Inspect all direct callers and focused tests of any launch primitive proposed for reuse before changing its contract.
+- [ ] Check the effective seccomp/network policy path for a local MCP subprocess and record the minimum required policy.
 
-- [x] Review permanent Toolbox Architecture, Design, and Implementation documents.
-- [x] Identify and record settled Integration decisions in §2.
-- [x] Separate genuinely unresolved implementation details from settled architecture.
-- [x] Record the existing domain/configuration/credential/runtime foundations and the inspected API wiring gap.
-- [ ] Check whether any further permanent-document sections or current code call sites materially change the implementation details before coding.
+### Stage 1 — Select the smallest compatible MCP server
 
-### Stage 1 — Agree the remaining implementation contract
+- [ ] Evaluate only Python-based SearXNG MCP wrappers that support STDIO.
+- [ ] Confirm license, maintenance, package/runtime requirements, MCP protocol compatibility, and the expected SearXNG HTTP endpoint.
+- [ ] Select one wrapper that can run with the existing application Python runtime and Bubblewrap model without adding a separate Node/npm runtime or service manager.
+- [ ] Keep SearXNG engine installation/configuration outside this slice; document the expected already-running endpoint.
 
-- Agree the concrete adapter API and connection state machine.
-- Choose and validate the SearXNG MCP server implementation and its first transport (local stdio or Streamable HTTP); define the required protocol lifecycle.
-- Confirm how the SearXNG engine itself is installed, configured, and started for the local setup.
-- Agree credential delivery for each adapter strategy.
-- Specify Tool dispatch integration, lease/credential lifetime, cancellation, and shutdown.
-- Record these decisions here before implementation.
+### Stage 2 — Add the MCP process and connection path
 
-### Stage 2 — Implement manager and first vertical slice
+- [ ] Define a narrow application-owned launch context for an Integration subprocess, reusing existing trusted Bubblewrap/process primitives where compatible.
+- [ ] Reuse the current WSL sandbox probe, Bubblewrap command construction, Landlock/seccomp enforcement, process ownership, diagnostics, and reaping behavior rather than duplicating them.
+- [ ] Keep Integration launch identity/configuration separate from plugin package identity, plugin manifests, plugin data/workspace, and plugin credential-channel assumptions.
+- [ ] Implement a separate MCP STDIO client/protocol layer; do not reuse the plugin host's custom initialize/tools-call protocol.
+- [ ] Implement initialization, capability discovery, search invocation, notification handling, error propagation, and deterministic shutdown.
+- [ ] Add focused unit tests for MCP framing/protocol and process/connection lifecycle, including startup failure and child exit.
 
-- Add application-owned connection management around the agreed adapter contract.
-- Implement the Web Search Tool plugin declaration and its Integration dependency.
-- Connect the local SearXNG-backed MCP server end to end using existing instance/configuration foundations.
-- Wire the dependent Tool invocation through the exact selected Integration instance.
-- Verify active-use lease acquisition/release, protected credential handling where applicable, and safe disconnect/removal.
+### Stage 3 — Wire one Web Search Tool end to end
 
-### Stage 3 — Add remaining provider and adapter strategies
+- [ ] Add the Web Search Tool declaration and its exact SearXNG Integration dependency.
+- [ ] Add the SearXNG Integration component/adapter and resolve the selected instance through existing configuration/selection rules.
+- [ ] Invoke the MCP search capability only through the Integration adapter and normalize results to the Web Search Tool contract.
+- [ ] Acquire the selected Integration usage lease before use and release it on every success/error/cancellation path.
+- [ ] Integrate with the existing Tool authorization, approval, event, and chat continuation flow without changing the model-facing Tool protocol.
+- [ ] Add an end-to-end test using a deterministic local fake MCP server, then a real SearXNG wrapper smoke test when the local endpoint is available.
 
-- Add the other three Web Search provider Integrations using the same stable Tool result contract.
-- Implement the agreed built-in Integration adapter(s).
-- Implement remaining direct HTTP/API adapters.
-- Implement MCP-backed adapters and native MCP client/server-connection lifecycle.
-- Reuse the common contract where appropriate without hiding materially different transport behavior.
+### Stage 4 — Lifecycle and documentation
 
-### Stage 4 — Complete lifecycle and failure handling
+- [ ] Verify concurrent calls share the configured connection safely and disconnect/removal is blocked while leases remain.
+- [ ] Verify application shutdown closes MCP connections and reaps owned subprocesses; restart reconstructs from persisted config rather than stale session state.
+- [ ] Verify sandbox policy grants only the network/filesystem access needed by the selected wrapper and SearXNG endpoint.
+- [ ] Update permanent Toolbox Architecture/Design/Implementation docs with the delivered launch reuse boundary, MCP protocol boundary, and tested behavior.
+- [ ] Retire this temporary task document after implementation and reconciliation.
 
-- Integrate connection readiness and cleanup into application startup/shutdown according to the agreed startup policy.
-- Handle connection loss, failed initialization, remote errors, cancellation, and partial startup without breaking unrelated Integrations or plugin packages.
-- Ensure no stale connection is reported ready and no connection is removed while active-use leases remain.
-- Preserve the application/Toolbox boundary from model Sleep/Wake and Scheduler policy.
+## 8. First-slice acceptance criteria
 
-### Stage 5 — Validate and reconcile permanent documentation
-
-- Add focused tests at adapter, connection-manager, API/runtime, and Tool-dispatch boundaries.
-- Test success, invalid configuration, missing credentials where applicable, unavailable endpoint, protocol failure, concurrent use, disconnect during use, cancellation, and shutdown.
-- Update permanent Toolbox Architecture/Design/Implementation docs with delivered contracts and acceptance evidence.
-- Remove this temporary task document once its decisions and results have been reconciled.
-
-## 8. Acceptance criteria
-
-- Existing Integration instance selection, configuration persistence, chat overrides, and active-use lease behavior continue to pass.
-- A configured Integration instance establishes a real connection through an agreed adapter and exposes explicit, truthful lifecycle/readiness state.
-- A dependent Tool invocation uses the exact selected Integration instance and cannot silently fall back to another instance.
-- Integration capabilities remain behind the dependent Tool and application authorization boundary.
-- Credentials are resolved only when needed, are not persisted in plaintext or exposed to model context/logs, and are delivered only through the agreed protected boundary.
-- Shared use is safe: active operations hold leases, and normal disconnect/removal is blocked until leases are released.
-- Initialization, invocation, transport, cancellation, and shutdown failures are isolated and produce bounded, actionable outcomes.
-- Application shutdown releases owned connection resources; restart does not replay pending work or trust stale live-session state.
-- MCP server connections are application-managed and do not require plugins to implement or host MCP servers.
-- No Integration or plugin receives authority over model residency, Scheduler decisions, or the one-model-awake constraint.
-- The Web Search Tool can use each of the four provider Integrations through the same model-facing Tool contract.
-- The initial provider path requires no paid service, account, or API key; provider limitations are reported honestly.
-- Focused tests pass and permanent documentation accurately distinguishes implemented behavior from deferred work.
+- The existing mock Tool end-to-end sandbox test remains intact and passing; its behavior is not reimplemented or regressed.
+- The first MCP server is launched and supervised through the existing WSL/Linux Bubblewrap substrate, with only the smallest necessary extension for an application-owned Integration process.
+- No second sandbox implementation or duplicate generic process supervisor is introduced.
+- MCP protocol handling is separate from the existing betterVRAMd plugin JSON-RPC protocol and host lifecycle.
+- A configured SearXNG Integration instance connects over STDIO, initializes, discovers/invokes its search capability, reports failures truthfully, and shuts down cleanly.
+- The Web Search Tool resolves and uses the exact selected Integration instance through the existing application authorization and invocation path.
+- The Integration lease covers the operation and prevents normal disconnect/removal while in use.
+- The local MCP subprocess receives only the minimum required sandbox capabilities; no silent broad network/filesystem/process permissions are added.
+- No SearXNG installer/service manager, alternate provider, remote transport, paid service, account, or API key is required for this first slice.
+- Focused tests cover protocol, process lifecycle, successful search, unavailable endpoint, failure, concurrency, cleanup, and application shutdown.
 
 ## 9. Progress
 
 - [x] User agreed this is the next task.
-- [x] Initial audit: Integration domain, instance selection, and configuration persistence.
-- [x] Initial audit: component catalogue and manifest Integration declaration.
-- [x] Initial audit: plugin process runtime and Tool-action invocation boundary.
-- [x] API wiring, credential call-site, and Tool-dispatch audit for the inspected paths. Confirmed IntegrationConfigStore and its credential-resolution bundle are not wired into the inspected API dispatch path.
-- [x] Reviewed permanent Toolbox Architecture, Design, and Implementation documents and reconciled already-settled decisions into §2.
-- [x] Replaced broad/duplicated design questions with the narrower implementation decisions in §6.
-- [x] Agreed Web Search as the first real Tool vertical slice, with four provider Integrations: Bing RSS, DuckDuckGo HTML, Firecrawl keyless search, and locally hosted SearXNG.
-- [x] Chose the SearXNG-backed local MCP server as the first end-to-end implementation so the native MCP connection path is exercised first; the MCP wrapper is distinct from the SearXNG engine.
-- [ ] Agree the remaining adapter/lifecycle implementation contract.
-- [ ] Validate the SearXNG MCP wrapper, transport, license, and local deployment model.
-- [ ] Implement first end-to-end SearXNG-backed Web Search vertical slice.
-- [ ] Implement remaining provider Integrations, adapter types, and MCP connection infrastructure.
-- [ ] Complete lifecycle/failure/shutdown integration and focused acceptance tests.
-- [ ] Reconcile permanent documentation and retire this temporary file.
+- [x] Initial Integration domain, instance-selection, configuration, credential, and API-dispatch audit.
+- [x] Reviewed permanent Toolbox Architecture, Design, and Implementation documents and preserved settled decisions in §2.
+- [x] Inspected the actual mock Tool package fixture and verified it still exercises the real WSL/Linux Bubblewrap runtime end to end.
+- [x] Traced the mock Tool path through `PluginRuntimeService`, `LinuxBubblewrapPluginLauncher`, `LinuxPluginRPCConnection`, `PluginProcessHost`, and chat Tool dispatch.
+- [x] Recorded what can be reused and what is plugin-protocol-specific in §3.
+- [x] Narrowed the first vertical slice to one SearXNG-backed Web Search Tool over MCP STDIO, using the existing sandbox/process substrate.
+- [ ] Select and validate a Python SearXNG MCP wrapper compatible with the existing runtime.
+- [ ] Agree the smallest Integration-process launch extension and MCP connection contract.
+- [ ] Implement the SearXNG-backed Web Search vertical slice.
+- [ ] Complete focused lifecycle tests and reconcile permanent documentation.
+- [ ] Retire this temporary task document after reconciliation.
 
 ## 10. Related documents
 
