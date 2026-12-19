@@ -218,15 +218,15 @@ def _validate_environment_paths(stage: Path, interpreter: Path) -> tuple[Path, P
     paths = _run_json(executable, _ENVIRONMENT_PATH_SCRIPT)
     try:
         prefix = Path(paths["prefix"]).resolve(strict=True)
-        purelib = Path(paths["purelib"]).resolve(strict=True)
-        platlib = Path(paths["platlib"]).resolve(strict=True)
+        purelib = Path(paths["purelib"])
+        platlib = Path(paths["platlib"])
         stage_real = stage.resolve(strict=True)
     except (KeyError, OSError, TypeError, ValueError) as exc:
         raise PythonProviderEnvironmentError("environment_paths_invalid", "The staged environment returned invalid library paths.") from exc
     if prefix != stage_real:
         raise PythonProviderEnvironmentError("environment_paths_invalid", "The staged interpreter prefix does not match its staging directory.")
     for label, library in (("purelib", purelib), ("platlib", platlib)):
-        if not library.is_relative_to(stage_real) or not library.is_dir():
+        if not library.is_absolute() or not library.is_relative_to(stage_real) or not library.is_dir():
             raise PythonProviderEnvironmentError("environment_paths_invalid", f"The staged {label} directory is outside the environment.")
         current = stage_real
         for part in library.relative_to(stage_real).parts:
