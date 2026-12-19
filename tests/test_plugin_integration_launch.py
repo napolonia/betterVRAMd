@@ -14,7 +14,6 @@ from vramd.plugins.sandbox_policy import (
     FilesystemAccess,
     FilesystemGrant,
     SandboxPolicy,
-    SandboxPolicyError,
 )
 
 
@@ -124,7 +123,7 @@ def test_integration_launcher_rejects_process_execution_grant(tmp_path):
 
 
 def test_integration_launcher_rejects_runtime_or_script_outside_approved_mounts(tmp_path):
-    application, runtime, data, spec, policy, launcher = _fixture(tmp_path)
+    _application, _runtime, _data, spec, policy, launcher = _fixture(tmp_path)
     outside = tmp_path / "outside-script"
     outside.write_text("pass\n", encoding="utf-8")
     bad_spec = IntegrationLaunchSpec(
