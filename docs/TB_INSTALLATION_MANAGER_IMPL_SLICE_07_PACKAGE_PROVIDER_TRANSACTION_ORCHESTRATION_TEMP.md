@@ -322,7 +322,9 @@ cache, provider environment manager, and exact wheel-set installer, with journal
 provider staging identity. Provider publication and graph commit remain later
 steps.
 
-**Focused validation command (pending user run):**
+**Focused validation result (user-run, passed 2026-12-19):** 114 passed in 0.90s. D.2e is validated.
+
+**Focused validation command:**
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_python_provider_environment.py tests/test_plugin_python_provider_wheel_installation.py tests/test_plugin_installation.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_plans.py
