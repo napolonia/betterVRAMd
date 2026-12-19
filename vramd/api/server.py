@@ -1288,7 +1288,7 @@ class BetterVRAMdAPI:
             "status": "completed",
             "result": {
                 "package_id": plan["target"]["plugin_id"],
-                "quarantine_path": str(quarantine_path),
+                "quarantine_path": str(quarantine_path) if quarantine_path is not None else None,
                 "quarantine_identity": quarantine_identity,
                 "data_policy": plan.get("data_policy", "retain"),
             },
