@@ -16,6 +16,7 @@ from vramd.plugins.installation_manager_execution import (
     stage_package_install_operation,
     stage_python_provider_installation_operation,
     publish_python_provider_installation_operation,
+    publish_package_install_operation,
 )
 from vramd.plugins.installation_manager_plans import build_package_install_preview_plan
 from vramd.plugins.installation_manager_state import InstallationManagerStateStore
@@ -148,6 +149,129 @@ def test_package_materialization_failure_resolves_intents_and_fails_operation(tm
     assert {item["status"] for item in journal["steps"]} == {"failed"}
     managed_root = tmp_path / "managed"
     assert not list(managed_root.glob(".bvrplugin-staging-*")) if managed_root.exists() else True
+
+
+def test_journals_package_publication_without_registry_or_graph_commit(tmp_path: Path):
+    source = tmp_path / "sample.bvrplugin"
+    source_digest = make_package(source)
+    managed_root = tmp_path / "managed"
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    staged = stage_package_install_operation(
+        store, plan, source, managed_root=managed_root
+    )
+
+    published = publish_package_install_operation(store, plan, staged)
+
+    target = managed_root / "sample.plugin"
+    assert published.plugin_id == "sample.plugin"
+    assert published.plugin_version == "1.0.0"
+    assert published.result.install_dir == target
+    assert published.directory_identity == _directory_identity(target)
+    assert published.handle is staged
+    saved = store.read_state()
+    journal = next(item for item in saved["operations"] if item["operation_id"] == operation["operation_id"])
+    steps = {item["step_id"]: item for item in journal["steps"]}
+    step = steps["package_directory_publication"]
+    assert step["status"] == "completed"
+    assert step["result"]["directory_identity"] == list(published.directory_identity)
+    assert journal["commit_marker"] is False
+    assert saved["providers"] == []
+    assert saved["consumers"] == []
+    assert target.is_dir()
+    staged.rollback()
+    assert not target.exists()
+
+
+def test_package_publication_refuses_existing_target_before_journaling_intent(tmp_path: Path):
+    source = tmp_path / "sample.bvrplugin"
+    source_digest = make_package(source)
+    managed_root = tmp_path / "managed"
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    staged = stage_package_install_operation(
+        store, plan, source, managed_root=managed_root
+    )
+    target = managed_root / "sample.plugin"
+    target.mkdir()
+    sentinel = target / "keep.txt"
+    sentinel.write_text("existing package", encoding="utf-8")
+
+    try:
+        with pytest.raises(InstallationExecutionError) as error:
+            publish_package_install_operation(store, plan, staged)
+        assert error.value.code == "package_target_exists"
+        assert sentinel.read_text(encoding="utf-8") == "existing package"
+        assert staged.staging_dir.is_dir()
+        saved = store.read_state()
+        journal = next(item for item in saved["operations"] if item["operation_id"] == operation["operation_id"])
+        assert not any(item["step_id"] == "package_directory_publication" for item in journal["steps"])
+    finally:
+        staged.rollback()
+        shutil.rmtree(target)
+
+
+def test_package_publication_failure_resolves_intent_when_stage_is_unchanged(tmp_path: Path, monkeypatch):
+    source = tmp_path / "sample.bvrplugin"
+    source_digest = make_package(source)
+    managed_root = tmp_path / "managed"
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    staged = stage_package_install_operation(
+        store, plan, source, managed_root=managed_root
+    )
+
+    def fail_publish(self):
+        raise PackageInstallationError("commit_failed", "test publication failure")
+
+    monkeypatch.setattr("vramd.plugins.installation_manager_execution.StagedPackageInstallation.publish", fail_publish)
+    try:
+        with pytest.raises(PackageInstallationError):
+            publish_package_install_operation(store, plan, staged)
+        saved = store.read_state()
+        journal = next(item for item in saved["operations"] if item["operation_id"] == operation["operation_id"])
+        step = next(item for item in journal["steps"] if item["step_id"] == "package_directory_publication")
+        assert step["status"] == "failed"
+        assert staged.staging_dir.is_dir()
+        assert not (managed_root / "sample.plugin").exists()
+        assert journal["commit_marker"] is False
+    finally:
+        staged.rollback()
+
+
+def test_package_publication_keeps_ambiguous_post_rename_intent_unresolved(tmp_path: Path, monkeypatch):
+    source = tmp_path / "sample.bvrplugin"
+    source_digest = make_package(source)
+    managed_root = tmp_path / "managed"
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    staged = stage_package_install_operation(
+        store, plan, source, managed_root=managed_root
+    )
+    original_publish = staged.publish
+
+    def publish_then_fail():
+        original_publish()
+        raise RuntimeError("simulated failure after atomic rename")
+
+    monkeypatch.setattr("vramd.plugins.installation_manager_execution.StagedPackageInstallation.publish", lambda self: publish_then_fail())
+    try:
+        with pytest.raises(InstallationExecutionError) as error:
+            publish_package_install_operation(store, plan, staged)
+        assert error.value.code == "package_publication_failed"
+        target = managed_root / "sample.plugin"
+        assert target.is_dir()
+        saved = store.read_state()
+        journal = next(item for item in saved["operations"] if item["operation_id"] == operation["operation_id"])
+        step = next(item for item in journal["steps"] if item["step_id"] == "package_directory_publication")
+        assert step["status"] == "intent"
+        assert journal["commit_marker"] is False
+    finally:
+        staged.rollback()
 
 
 def test_reads_validated_package_relative_python_lockfile_from_staging_handle(tmp_path: Path):
