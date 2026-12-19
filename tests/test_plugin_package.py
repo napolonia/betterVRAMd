@@ -147,6 +147,19 @@ def test_integration_runtime_wheel_must_exist_and_match_sha256():
     assert error.member == wheel_path
 
 
+def test_declared_runtime_wheel_is_structurally_validated_after_hash_check():
+    wheel_path = "wheels/example-1.2.3-py3-none-any.whl"
+    invalid_wheel = b"not a wheel archive"
+    payload = integration_manifest(wheel_hash=hashlib.sha256(invalid_wheel).hexdigest())
+    package = make_package([
+        ("manifest.json", json.dumps(payload).encode("utf-8")),
+        ("src/server.py", b"print('ready')"),
+        (wheel_path, invalid_wheel),
+    ])
+    error = package_error(package, "runtime_wheel_invalid")
+    assert error.member == wheel_path
+
+
 def test_runtime_entrypoint_must_exist_as_non_empty_package_file():
     payload = json.loads(valid_manifest())
     payload["runtime"] = {"kind": "python", "entrypoint": "src/main.py"}
