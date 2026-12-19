@@ -14,6 +14,7 @@ import zlib
 from pathlib import Path
 import zipfile
 
+from .runtime_materialization import RuntimeMaterializationError, materialize_runtime_wheels
 from .package import (
     PackageFile,
     PackageInspectionError,
@@ -358,6 +359,25 @@ def install_package(
             staging = _create_staging_directory(root)
             stream.seek(0)
             _materialize(stream, staging, inspection.files, plugin_id)
+            runtime_wheels = [
+                wheel
+                for component in inspection.manifest["components"]
+                for wheel in component.get("runtime", {}).get("wheels", [])
+            ]
+            if runtime_wheels:
+                try:
+                    materialize_runtime_wheels(
+                        staging,
+                        {"wheels": runtime_wheels},
+                        plugin_id=plugin_id,
+                    )
+                except RuntimeMaterializationError as exc:
+                    raise PackageInstallationError(
+                        f"runtime_{exc.code}",
+                        str(exc),
+                        plugin_id=plugin_id,
+                        member=exc.member,
+                    ) from exc
 
             try:
                 destination.lstat()
