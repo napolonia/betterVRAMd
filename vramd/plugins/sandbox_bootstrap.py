@@ -208,7 +208,115 @@ def build_sandbox_bootstrap_argv(
     )
 
 
+_INTEGRATION_BOOTSTRAP_SOURCE = r'''
+import json
+import os
+import runpy
+import sys
+
+application_package, policy_json, argv_json, cwd = sys.argv[1:5]
+application_root = os.path.dirname(application_package)
+sys.path.insert(0, application_root)
+
+from vramd.plugins.sandbox_policy import (
+    FilesystemAccess, FilesystemGrant, SandboxPolicy, SandboxResourceLimits
+)
+
+raw = json.loads(policy_json)
+policy = SandboxPolicy(
+    filesystem=tuple(
+        FilesystemGrant(item["path"], FilesystemAccess(item["access"]))
+        for item in raw["filesystem"]
+    ),
+    network_access=raw["network_access"],
+    process_execution=raw["process_execution"],
+    environment_variables=tuple(raw["environment_variables"]),
+    system_information=raw["system_information"],
+    device_access=raw["device_access"],
+    clipboard_access=raw["clipboard_access"],
+    desktop_automation=raw["desktop_automation"],
+    resource_limits=SandboxResourceLimits(**raw["resource_limits"]),
+)
+
+from vramd.plugins.landlock import apply_landlock_policy
+from vramd.plugins.seccomp import (
+    apply_seccomp_policy, load_seccomp_library, verify_single_threaded_bootstrap
+)
+
+verify_single_threaded_bootstrap()
+seccomp_library = load_seccomp_library()
+apply_landlock_policy(policy)
+apply_seccomp_policy(
+    policy, thread_state_verified=True, library=seccomp_library
+)
+
+argv = json.loads(argv_json)
+os.chdir(cwd)
+sys.argv = argv
+runpy.run_path(argv[0], run_name="__main__")
+'''
+
+
+def build_integration_sandbox_bootstrap_argv(
+    launch_spec: "IntegrationLaunchSpec",
+    policy: SandboxPolicy,
+    *,
+    application_package: str | Path,
+    runtime_roots: Sequence[str | Path],
+) -> tuple[str, ...]:
+    """Build the trusted bootstrap for an application-owned Python script."""
+    from .integration_launch import IntegrationLaunchSpec
+
+    if not isinstance(launch_spec, IntegrationLaunchSpec):
+        raise TypeError("launch_spec must be an IntegrationLaunchSpec.")
+    if not isinstance(policy, SandboxPolicy):
+        raise TypeError("policy must be a SandboxPolicy.")
+
+    app_package = _real_directory(
+        application_package, label="Application package directory"
+    )
+    raw_runtime_roots = tuple(runtime_roots)
+    if not raw_runtime_roots:
+        raise SandboxBootstrapError("At least one runtime root is required.")
+    runtime = tuple(
+        _real_directory(item, label="Runtime root")
+        for item in raw_runtime_roots
+    )
+    script = Path(launch_spec.argv[0])
+    if not script.is_file() or script.is_symlink():
+        raise SandboxBootstrapError(
+            "Integration console script must be an existing regular, non-symlink file."
+        )
+    if not any(script.is_relative_to(root) for root in runtime):
+        raise SandboxBootstrapError(
+            "Integration console script must be inside an approved runtime root."
+        )
+    if not any(Path(launch_spec.executable).is_relative_to(root) for root in runtime):
+        raise SandboxBootstrapError(
+            "Integration Python executable must be inside an approved runtime root."
+        )
+
+    effective = _with_bootstrap_read_grants(
+        policy, application_package=app_package, runtime_roots=runtime
+    )
+    argv_json = json.dumps(
+        list(launch_spec.argv), separators=(",", ":"), ensure_ascii=True
+    )
+    return (
+        launch_spec.executable,
+        "-I",
+        "-B",
+        "-c",
+        _INTEGRATION_BOOTSTRAP_SOURCE,
+        str(app_package),
+        _policy_payload(effective),
+        argv_json,
+        launch_spec.cwd,
+    )
+
+
 __all__ = [
     "SandboxBootstrapError",
     "build_sandbox_bootstrap_argv",
+    "build_integration_sandbox_bootstrap_argv",
 ]
