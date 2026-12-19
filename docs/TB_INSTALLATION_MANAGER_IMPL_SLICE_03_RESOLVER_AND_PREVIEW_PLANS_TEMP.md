@@ -1,0 +1,180 @@
+# Toolbox Installation Manager — Implementation Slice 03: Resolver and Preview Plans (Temporary)
+
+**Status:** Tasklist prepared; implementation not started.
+**Branch:** \`vmm-sleep-wake\`
+**Prerequisites:** Implementation Slice 01 (provider/requirement manifest contract) and Slice 02 (Installation Manager state store and operation journal), both user-validated.
+**Accepted design:** \`TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md\`, especially checkpoints 5 and 6.
+
+## 1. Objective
+
+Implement the first pure provider resolver and immutable preview-plan builder. It must calculate which installed provider installation can satisfy each declared requirement, identify conflicts and ambiguity, and explain the impact of removing a consumer or package.
+
+This slice is planning only. It must not provision dependencies, download artifacts, create environments, start/stop processes, mutate package/provider state, or execute journal steps.
+
+## 2. Scope
+
+### Included
+
+- Audit the current manifest validator, provider/requirement normalized shape, manager state store, package registry, and existing component readiness resolver before choosing integration points.
+- Resolve exact provider IDs against installed provider installations and provider definitions supplied by the package inspection snapshot.
+- Enforce provider kind, semantic-version range, scope, coexistence, and instance policy compatibility.
+- Prefer a compatible existing Toolbox-managed installation when it satisfies the requirement and sharing policy.
+- Use deterministic selection where the design defines a safe preference; report ambiguity rather than selecting arbitrarily.
+- Detect missing providers, incompatible versions, singleton conflicts, unsupported provisioning strategies, and unsatisfied required dependencies.
+- Produce immutable, serializable install-preview plans containing selected/reused providers, proposed resources/edges, source and integrity metadata, affected consumers, conflicts, warnings, and confirmation requirements.
+- Produce uninstall-preview plans that distinguish released edges, providers/resources retained by other consumers, resources eligible for cleanup, user-retained resources, and removals blocked by active references or ownership constraints.
+- Bind plans to the exact manager-state snapshot and package/provider input identities used to produce them. Revalidation/execution is deferred to a later transaction slice.
+- Add focused pure-function tests. No state-store writes are expected in resolver/preview tests.
+
+### Explicitly excluded
+
+- Provider downloads, cache implementation, SHA-256 verification, wheel resolution/installation, runtime creation, and provisioning rollback.
+- Package install/update/uninstall execution or cross-store transaction coordination.
+- Integration instance creation/binding or Service instance lifecycle.
+- Enablement/Auto-start aggregation, runtime leases, startup/shutdown, and readiness orchestration.
+- Capability aliases or fuzzy provider matching. Provider identity matching is exact.
+- Automatic provider upgrade/downgrade or opportunistic re-resolution of already committed consumer edges.
+- UI/API endpoints and presentation changes.
+- Migration of Web Search/SearXNG or removal of the existing package-carried wheel materializer.
+
+## 3. Resolver contract
+
+### Inputs
+
+The resolver should receive explicit immutable snapshots rather than reaching into global services:
+
+- Validated package/component declarations, including normalized \`provides\` and \`requires\`.
+- A validated Installation Manager state snapshot.
+- Any additional installed provider definitions/package metadata required to associate provider installations with their declared contract.
+- Explicit operation context (for example, target consumer identity and requested operation).
+
+The implementation audit must determine the smallest existing application-owned snapshot APIs needed. Do not duplicate package registry or manifest authorities inside the manager state store.
+
+### Matching
+
+A candidate is eligible only when all of the following hold:
+
+1. Exact \`provider_id\` match.
+2. Provider kind matches the requirement kind.
+3. Provider version satisfies the validated semantic-version range.
+4. Provider scope satisfies the requirement's allowed scope.
+5. The provider installation is in a lifecycle/verification state eligible for reuse.
+6. Coexistence and instance policy permit the requested sharing/selection.
+7. The provider is not blocked by a conflicting singleton installation or an incompatible committed consumer constraint.
+
+The resolver must not assume package version equals provider version.
+
+### Selection and conflicts
+
+- Prefer an already-installed compatible Toolbox-managed provider when it satisfies the declared scope and sharing policy.
+- Do not silently replace, upgrade, or downgrade a provider used by other consumers.
+- Side-by-side providers may coexist only where the provider's declared scope and isolation model permit it.
+- A singleton provider conflict is an explicit conflict, not permission to overwrite the installed provider.
+- If multiple eligible candidates remain and no accepted deterministic rule distinguishes them, return an ambiguity requiring user resolution.
+- Optional requirements may be absent only when the declaration explicitly marks them optional. Required requirements with no candidate are unresolved.
+- Preserve existing committed consumer edges. Do not re-resolve them simply because a different candidate is now available.
+- Report unsupported provisioning strategies as unsupported plan actions. Do not invent a fallback strategy.
+
+## 4. Install preview plan
+
+The preview is a pure, deterministic result. It should include, at minimum:
+
+- Plan format version and operation type.
+- Requested package/component identity and version.
+- Stable snapshot identity/digest and relevant existing provider/consumer identities.
+- Each requirement and its resolution result.
+- Selected provider installation or a proposed new provider installation.
+- Whether a provider is reused or would need provisioning.
+- Proposed consumer edges and resource identities, without publishing them.
+- Exact source/artifact/hash/lock references available from the validated declaration.
+- Affected consumers and any singleton/version conflict.
+- Unsupported strategies, warnings, and unresolved/ambiguous requirements.
+- User confirmations required by the accepted design.
+- A deterministic plan digest using the same canonical JSON convention as the operation journal.
+
+A plan with unresolved required dependencies or blocking conflicts is not executable. This slice does not execute plans.
+
+## 5. Uninstall preview plan
+
+The preview must calculate the consequences of releasing only the target consumer's own committed edges.
+
+For each referenced provider/resource, report:
+
+- Remaining consumer edges after the proposed removal.
+- Whether the provider/resource remains shared.
+- Whether explicit retention/user intent keeps it.
+- Whether an active reference recorded in the supplied snapshot blocks immediate removal.
+- Whether cleanup is eligible, blocked, or deferred.
+- Whether provider provenance points to the package being removed while Toolbox-managed ownership permits the provider installation to remain.
+- Package-owned files/configuration versus manager-owned provider resources as distinct outcomes.
+
+Never cascade removal into other consumers. Never infer consent to delete persistent Service data, credentials, or configuration from package removal. If safe ownership transfer cannot be proven, report a blocking condition rather than assuming files can be retained.
+
+## 6. Determinism and immutability
+
+- Identical validated inputs must produce byte-for-byte equivalent canonical plan data and digest.
+- Sort provider candidates, affected consumers, proposed edges, warnings, and conflicts by stable identity before serialization.
+- Do not include timestamps, random IDs, filesystem traversal order, process state that was not supplied in the snapshot, or other volatile values in the deterministic plan body.
+- Plan output must be JSON-safe, bounded, and secret-free.
+- The planner must not mutate its inputs or the manager state store.
+- The operation journal's existing canonical digest convention should be reused rather than creating a second serialization convention.
+
+## 7. Implementation tasklist
+
+### Checkpoint A — implementation audit
+
+- [ ] Inspect manifest v2 normalized provider/requirement shapes and version-range validation.
+- [ ] Inspect the new manager state record APIs and identify what provider definition metadata is available to resolution.
+- [ ] Inspect PluginRegistry/package inspection APIs and existing component readiness resolution.
+- [ ] Trace current package/component identities and how installed manifests can be obtained without duplicating authorities.
+- [ ] Record the chosen pure resolver inputs/outputs and any required minimal model gap before coding.
+
+### Checkpoint B — pure resolution
+
+- [ ] Implement exact provider-ID matching and kind/version/scope checks.
+- [ ] Implement installed-provider reuse eligibility and deterministic candidate selection.
+- [ ] Implement side-by-side versus singleton conflict handling.
+- [ ] Implement missing, incompatible, ambiguous, optional, and unsupported-strategy outcomes.
+- [ ] Preserve already committed consumer selections; do not opportunistically re-resolve them.
+
+### Checkpoint C — install preview
+
+- [ ] Define a versioned JSON-safe plan/result model.
+- [ ] Include provider selection/reuse/provisioning intent, proposed edges/resources, affected consumers, source pins, warnings, and confirmations.
+- [ ] Bind the plan to a deterministic input snapshot identity and canonical digest.
+- [ ] Ensure blocked plans cannot be represented as executable.
+- [ ] Ensure planning is read-only and does not create journal records.
+
+### Checkpoint D — uninstall preview
+
+- [ ] Calculate released edges for the requested consumer/package only.
+- [ ] Preserve providers/resources with remaining consumers or explicit retention.
+- [ ] Identify cleanup-eligible and cleanup-deferred resources.
+- [ ] Identify active-use/ownership constraints supplied by the snapshot.
+- [ ] Distinguish package-owned data from manager-owned provider resources.
+- [ ] Ensure no implicit cascade into unrelated consumers.
+
+### Checkpoint E — tests and acceptance
+
+- [ ] Add focused tests for matching, version ranges, scope, coexistence, deterministic selection, and conflicts.
+- [ ] Add install-preview tests for missing/optional requirements, reuse, provisioning intent, source pins, plan digest, and immutability.
+- [ ] Add uninstall-preview tests for two consumers sharing a provider, retained resources, active-use blocks, and supplier-package removal.
+- [ ] Run only the focused resolver/preview tests plus directly affected manifest/state tests.
+- [ ] Record exact user-run test command/result and implementation commits below.
+
+## 8. Acceptance criteria
+
+Slice 03 is complete when:
+
+1. Resolution is pure, deterministic, and uses exact provider identities.
+2. All compatibility dimensions in this contract are enforced.
+3. Conflicts and ambiguities are surfaced, never silently resolved by destructive replacement.
+4. Install and uninstall previews are immutable, serializable, secret-free, and snapshot-bound.
+5. Shared provider/resource retention and uninstall impact are correctly represented.
+6. No provisioning, network, process, package mutation, or journal execution occurs.
+7. Focused tests pass and the user validates the checkpoint.
+
+## 9. Checkpoint record
+
+Implementation has not started. The audit must be completed before selecting code integration points.
+
