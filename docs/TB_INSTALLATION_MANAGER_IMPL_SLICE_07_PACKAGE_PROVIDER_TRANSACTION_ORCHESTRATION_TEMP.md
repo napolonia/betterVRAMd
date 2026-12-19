@@ -727,7 +727,7 @@ removal of one published but uncommitted Python provider environment.
 - Tests cover reopened-journal removal, retry after prior removal, replacement
   refusal, and the commit-marker guard.
 
-**Focused validation pending (user-run).**
+**Focused validation result (user-run, passed):** 85 passed in 1.80s. D.2q is validated.
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py
