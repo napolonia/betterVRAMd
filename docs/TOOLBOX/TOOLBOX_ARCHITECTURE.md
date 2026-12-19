@@ -220,7 +220,7 @@ A plugin is distributed as a local **.bvrplugin** package. The container is a pl
 
 The package is a data container. Inspection and installation do not run setup scripts, hooks, install-time commands, or executable entrypoints. Payload files are implementation resources whose runtime use is governed by the separately defined plugin host and component contracts. Nested files named manifest.json are ordinary payload; only the root manifest declares the package.
 
-The initial workflow is local-file based. Online catalog/distribution, download integrity metadata, signing, signature verification, and provenance infrastructure are deferred. A local package is still untrusted input and local origin is not a trust grant.
+The initial package workflow is local-file based. Online package catalog/distribution, package signing, publisher identity verification, and package-signature/provenance infrastructure remain deferred. Runtime dependency acquisition is a separate Installation Manager responsibility: Section 17 accepts explicit upstream artifact acquisition with pinned SHA-256 integrity metadata. A local package is still untrusted input and local origin is not a trust grant.
 
 ### Manifest contract
 
@@ -288,13 +288,13 @@ Updates are package-level operations. They validate the replacement package and 
 
 ### Explicitly deferred package concerns
 
-Package signing/provenance, online catalog and download distribution, manifest-declared payload hashes, package-defined runtime entrypoints, and automatic orphan/staging recovery remain deferred. Cross-platform filesystem behavior and supported-platform enforcement require their own validation; the package contract must not imply acceptance beyond the environments actually tested.
+Package signing/provenance, online package catalog and package download distribution, hashes for files carried inside the package archive, package-defined runtime entrypoints, and automatic recovery of package-extraction staging/orphans remain deferred. These are distinct from the accepted runtime dependency lock digests and Installation Manager operation-journal recovery defined in Section 17. Cross-platform filesystem behavior and supported-platform enforcement require their own validation; the package contract must not imply acceptance beyond the environments actually tested.
 
 ## 5. Components, dependencies, and lifecycle
 
 ### Component identity and independent management
 
-A plugin package declares one or more independently identifiable **components**. The initial component types are **Tool** and **Integration**. A plugin may provide either type or both; neither type is a subtype of the other, and the architecture does not impose a one-way dependency hierarchy.
+A plugin package declares one or more independently identifiable **components**. The component types are **Tool**, **Integration**, and **Service**. A plugin may provide any combination of these types; none is a subtype of another, and the architecture does not impose a one-way dependency hierarchy.
 
 A component is identified by the pair `(plugin_id, component_id)`. Its declared dependencies belong to that component, not to the plugin as a whole. Components without dependencies declare an empty dependency list. Users manage package installation and package runtime controls in Toolbox Manage, while component availability and supported component settings are managed independently where appropriate.
 
