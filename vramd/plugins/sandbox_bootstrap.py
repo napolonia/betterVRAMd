@@ -8,6 +8,7 @@ post-filter execve. The application package directory is mounted read-only.
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 import stat
