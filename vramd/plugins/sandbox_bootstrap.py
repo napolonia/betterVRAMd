@@ -266,7 +266,7 @@ apply_seccomp_policy(
 )
 
 # -I -S starts without environment, user-site, or site-package injection.
-# Restore that interpreter-only path and add only this package's dependencies.
+# Restore the interpreter-only path, then add only the selected dependency source.
 argv = json.loads(argv_json)
 entrypoint_root = os.path.dirname(argv[0])
 if provider_root:
