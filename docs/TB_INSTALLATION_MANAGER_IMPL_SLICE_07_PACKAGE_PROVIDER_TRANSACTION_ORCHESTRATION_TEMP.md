@@ -1,6 +1,6 @@
 # Installation Manager Implementation Slice 07: Package and Provider Transaction Orchestration (Temporary)
 
-**Status:** Active, Checkpoints A, B, B.1, and C implemented and user-validated; Checkpoint D journaled execution/recovery is in progress (D.2m through D.2s user-validated; D.2t package-only coordinator pending focused validation).
+**Status:** Active, Checkpoints A, B, B.1, and C implemented and user-validated; Checkpoint D journaled execution/recovery is in progress (D.2m through D.2s user-validated; D.2t package-only coordinator user-validated; D.2u provider-aware coordinator pending focused validation).
 **Branch:** vmm-sleep-wake
 **Previous slice:** Slice 06, Provider-Specific Integration Launch Wiring (accepted 2026-12-19).
 **Primary objective:** Make a validated `.bvrplugin` install an application-owned transaction that stages package content and all required shared providers, then commits the package/provider graph with recoverable compensation.
@@ -820,6 +820,42 @@ activation or start newly installed plugin code by default.
 
 Tests cover successful package-only transaction completion and pre-commit
 graph-commit failure compensation.
+
+**Focused validation pending (user-run).**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py
+```
+
+### Checkpoint D.2u implementation status
+
+Extended `execute_package_install_operation()` to coordinate newly proposed
+Python runtime providers as part of the same journaled package transaction.
+
+Execution order is now:
+
+1. Stage and verify the package payload.
+2. Stage each planned Python `python-wheel-set` provider from its package-relative
+   lockfile, recording staging identity and wheel-installation result.
+3. Publish the package directory.
+4. Publish each provider environment.
+5. Atomically commit provider, resource, and consumer graph records with the
+   operation commit marker.
+6. Publish the PluginRegistry entry as post-commit work.
+
+The coordinator accepts an optional artifact cache and passes it to the existing
+verified wheel-set installer. Unsupported provider kinds or provisioning
+strategies are rejected before package staging begins.
+
+Any failure before the graph commit invokes the existing identity-checked
+recovery dispatcher, which compensates published and staged providers before
+the package payload. Once the graph commit marker exists, no compensation is
+attempted; registry publication remains recoverable follow-up. The API install
+route remains on the legacy path pending the coordinator's validation and
+subsequent integration work.
+
+Added a focused end-to-end regression test for a package that provisions a new
+Python runtime provider.
 
 **Focused validation pending (user-run).**
 
