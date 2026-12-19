@@ -339,6 +339,146 @@ def build_install_preview_plan(
     return result
 
 
+
+def build_package_install_preview_plan(
+    *,
+    package_id: str,
+    package_version: str,
+    components: Sequence[Mapping[str, Any]],
+    provider_definitions: Sequence[Mapping[str, Any]],
+    state_snapshot: Mapping[str, Any],
+    package_source: Mapping[str, Any],
+    application_capabilities: Sequence[Mapping[str, Any]] = (),
+) -> dict[str, Any]:
+    """Build one deterministic install plan covering every package component.
+
+    Component plans share one manager-state snapshot. Proposed provider
+    installations and resources are deduplicated across the package, while
+    each component requirement retains its own staged consumer edge.
+    """
+    if not isinstance(components, Sequence) or isinstance(components, (str, bytes)) or not components:
+        raise InstallationPlanError("invalid_components", "At least one package component is required.")
+    normalized_components: list[dict[str, Any]] = []
+    seen_components: set[str] = set()
+    for raw in components:
+        if not isinstance(raw, Mapping):
+            raise InstallationPlanError("invalid_components", "Package components must be mappings.")
+        component_id = raw.get("component_id")
+        requirements = raw.get("requirements")
+        instance_id = raw.get("instance_id")
+        if not isinstance(component_id, str) or not component_id or component_id in seen_components:
+            raise InstallationPlanError("invalid_components", "Package component identities must be unique non-empty strings.")
+        if not isinstance(requirements, Sequence) or isinstance(requirements, (str, bytes)):
+            raise InstallationPlanError("invalid_components", "Each component must provide a requirements sequence.")
+        if instance_id is not None and (not isinstance(instance_id, str) or not instance_id):
+            raise InstallationPlanError("invalid_components", "Component instance_id must be null or non-empty text.")
+        seen_components.add(component_id)
+        normalized_components.append({
+            "component_id": component_id,
+            "instance_id": instance_id,
+            "requirements": deepcopy(list(requirements)),
+        })
+    normalized_components.sort(key=lambda item: item["component_id"])
+
+    _reject_secrets({
+        "package_id": package_id,
+        "package_version": package_version,
+        "components": normalized_components,
+        "provider_definitions": provider_definitions,
+        "state_snapshot": state_snapshot,
+        "package_source": package_source,
+        "application_capabilities": application_capabilities,
+    })
+    source_pin = _package_source(package_source)
+    component_plans: list[dict[str, Any]] = []
+    for component in normalized_components:
+        consumer = {
+            "plugin_id": package_id,
+            "component_id": component["component_id"],
+            "instance_id": component["instance_id"],
+        }
+        component_plans.append(build_install_preview_plan(
+            package_id=package_id,
+            package_version=package_version,
+            component_id=component["component_id"],
+            requirements=component["requirements"],
+            provider_definitions=provider_definitions,
+            state_snapshot=state_snapshot,
+            consumer=consumer,
+            package_source=source_pin,
+            application_capabilities=application_capabilities,
+        ))
+
+    def merge_unique(plans: Sequence[Mapping[str, Any]], field: str, identity: str) -> list[dict[str, Any]]:
+        merged: dict[str, dict[str, Any]] = {}
+        for plan in plans:
+            for record in plan[field]:
+                key = record[identity]
+                previous = merged.get(key)
+                if previous is not None and previous != record:
+                    raise InstallationPlanError(
+                        "aggregate_plan_conflict",
+                        f"Component plans disagree about shared {field} identity {key}.",
+                    )
+                merged[key] = deepcopy(record)
+        return [merged[key] for key in sorted(merged)]
+
+    proposed_providers = merge_unique(component_plans, "proposed_provider_installations", "installation_id")
+    proposed_resources = merge_unique(component_plans, "proposed_resources", "resource_id")
+    proposed_edges = merge_unique(component_plans, "proposed_consumer_edges", "edge_id")
+    resolutions = [
+        {
+            "component_id": plan["component_id"],
+            "consumer": deepcopy(plan["target_consumer"]),
+            "requirements": deepcopy(plan["resolutions"]),
+        }
+        for plan in component_plans
+    ]
+    warnings = [
+        {"component_id": plan["component_id"], **deepcopy(item)}
+        for plan in component_plans for item in plan["warnings"]
+    ]
+    confirmations = [
+        {"component_id": plan["component_id"], **deepcopy(item)}
+        for plan in component_plans for item in plan["confirmations"]
+    ]
+    blocking_issues = [
+        {"component_id": plan["component_id"], **deepcopy(item)}
+        for plan in component_plans for item in plan["blocking_issues"]
+    ]
+    warnings.sort(key=lambda item: (item["component_id"], item["code"], item.get("requirement_id", "")))
+    confirmations.sort(key=lambda item: (item["component_id"], item["code"], item.get("requirement_id", "")))
+    blocking_issues.sort(key=lambda item: (item["component_id"], item["code"], item.get("requirement_id", "")))
+
+    body = {
+        "plan_version": 1,
+        "operation_type": "install",
+        "package": {"plugin_id": package_id, "version": package_version},
+        "input_snapshot_digest": canonical_json_digest({
+            "package": {"plugin_id": package_id, "version": package_version},
+            "components": normalized_components,
+            "provider_definitions": deepcopy(list(provider_definitions)),
+            "state_snapshot": deepcopy(dict(state_snapshot)),
+            "package_source": source_pin,
+            "application_capabilities": deepcopy(list(application_capabilities)),
+        }),
+        "components": [
+            {"component_id": item["component_id"], "instance_id": item["instance_id"]}
+            for item in normalized_components
+        ],
+        "component_resolutions": resolutions,
+        "proposed_provider_installations": proposed_providers,
+        "proposed_resources": proposed_resources,
+        "proposed_consumer_edges": proposed_edges,
+        "warnings": warnings,
+        "blocking_issues": blocking_issues,
+        "confirmations": confirmations,
+        "executable": all(plan["executable"] for plan in component_plans),
+    }
+    result = {**body, "plan_digest": canonical_json_digest(body)}
+    _json_bytes(result)
+    return result
+
 def _active_reference_records(values: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     records: list[dict[str, Any]] = []
     for value in values:
@@ -661,6 +801,7 @@ def build_uninstall_preview_plan(
 __all__ = [
     "InstallationPlanError",
     "build_install_preview_plan",
+    "build_package_install_preview_plan",
     "build_uninstall_preview_plan",
     "canonical_json_digest",
 ]
