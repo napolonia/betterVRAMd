@@ -311,6 +311,12 @@ def build_integration_bubblewrap_command(
     integration_package = _trusted_directory(
         launch_spec.package_root, label="Integration package"
     )
+    provider_environment = None
+    if launch_spec.provider_environment_root is not None:
+        provider_environment = _trusted_directory(
+            launch_spec.provider_environment_root,
+            label="Python provider environment",
+        )
     if any(
         _is_ancestor(root, app_package) or _is_ancestor(app_package, root)
         or _is_ancestor(root, integration_package) or _is_ancestor(integration_package, root)
@@ -334,6 +340,8 @@ def build_integration_bubblewrap_command(
     ]
     mounts.append((app_package, FilesystemAccess.READ_ONLY))
     mounts.append((integration_package, FilesystemAccess.READ_ONLY))
+    if provider_environment is not None:
+        mounts.append((provider_environment, FilesystemAccess.READ_ONLY))
     mounts.extend(grants.items())
 
     from .sandbox_bootstrap import build_integration_sandbox_bootstrap_argv
