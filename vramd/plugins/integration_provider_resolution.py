@@ -64,7 +64,8 @@ def resolve_integration_python_provider(
         or not isinstance(provider_id, str) or not provider_id
         or not isinstance(version_range, str) or not version_range
         or requirement.get("optional") is True
-        or requirement.get("scopes") != ["provider-isolated"]
+        or not isinstance(requirement.get("scopes"), list)
+        or "provider-isolated" not in requirement["scopes"]
     ):
         raise ProviderResolutionError("invalid_python_runtime_requirement", "The Python runtime requirement does not match the provider-isolated launch contract.")
 
