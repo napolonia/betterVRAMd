@@ -277,7 +277,6 @@ def resolve_provider_requirements(
             )
         ]
         eligible: list[tuple[Mapping[str, Any], Mapping[str, Any]]] = []
-        rejected_strategy = False
         for installation in installations:
             if installation.get("provider_id") != pid:
                 continue
@@ -347,7 +346,15 @@ def resolve_provider_requirements(
             })
             continue
 
-        if len(eligible) == 1:
+        if selection == "user-selected" and eligible:
+            results.append({
+                "requirement_id": rid, "provider_id": pid, "kind": kind,
+                "status": "selection_required", "selected_installation_id": None,
+                "candidate_installation_ids": sorted(item[0]["installation_id"] for item in eligible),
+                "optional": optional, "blocking": not optional,
+                "reason": "The requirement explicitly requests user-selected provider installation.",
+            })
+        elif len(eligible) == 1:
             installation, definition = eligible[0]
             results.append({
                 "requirement_id": rid, "provider_id": pid, "kind": kind,
@@ -361,7 +368,6 @@ def resolve_provider_requirements(
                 "optional": optional, "blocking": False,
                 "reason": "One installed, verified compatible provider installation is available.",
             })
-        elif selection == "user-selected" and eligible:
             results.append({
                 "requirement_id": rid, "provider_id": pid, "kind": kind,
                 "status": "selection_required", "selected_installation_id": None,
