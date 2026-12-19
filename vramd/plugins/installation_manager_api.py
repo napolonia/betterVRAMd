@@ -199,6 +199,8 @@ def audit_registered_provider_graph(
                         "invalid_provider_manifest",
                         "Installed requirements must be objects.",
                     )
+                if requirement.get("kind") == "application-capability":
+                    continue
                 requirements.append({
                     "plugin_id": plugin_id,
                     "component_id": component_id,
