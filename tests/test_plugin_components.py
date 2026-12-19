@@ -106,18 +106,26 @@ def test_enabled_component_without_dependencies_is_ready():
 def test_service_component_participates_in_dependency_readiness_without_becoming_an_integration():
     engine = ComponentRef("search.plugin", "engine")
     wrapper = ComponentRef("search.plugin", "wrapper")
-    result = resolve_components(
-        discovery(plugin("search.plugin", [
-            service("engine"),
-            integration("wrapper", [engine]),
-        ])),
-        enabled_components=[engine, wrapper],
-    )
+    snapshot = discovery(plugin("search.plugin", [
+        service("engine"),
+        integration("wrapper", [engine]),
+    ]))
 
-    assert result.get(engine).status == "ready"
-    assert result.get(engine).component.component_type == "service"
-    assert result.get(engine).component.integration_type is None
-    assert result.get(wrapper).status == "ready"
+    stopped = resolve_components(snapshot, enabled_components=[engine, wrapper])
+    assert stopped.get(engine).status == "blocked"
+    assert stopped.get(engine).error == "service_not_running"
+    assert stopped.get(wrapper).status == "blocked"
+    assert stopped.get(wrapper).blockers == (engine,)
+
+    running = resolve_components(
+        snapshot,
+        enabled_components=[engine, wrapper],
+        ready_services=[engine],
+    )
+    assert running.get(engine).status == "ready"
+    assert running.get(engine).component.component_type == "service"
+    assert running.get(engine).component.integration_type is None
+    assert running.get(wrapper).status == "ready"
 
 
 def test_cross_plugin_dependency_requires_both_components_enabled():
@@ -204,6 +212,16 @@ def test_dependant_of_cycle_is_blocked_by_cycle_dependency():
     assert result.get(second).error == "dependency_cycle"
     assert result.get(third).status == "blocked"
     assert result.get(third).blockers == (first,)
+
+
+def test_only_known_service_components_can_be_marked_runtime_ready():
+    ref = ComponentRef("sample.plugin", "tool")
+    with pytest.raises(ComponentCatalogError, match="Only Service"):
+        resolve_components(
+            discovery(plugin("sample.plugin", [tool("tool")])),
+            enabled_components=[ref],
+            ready_services=[ref],
+        )
 
 
 def test_unknown_or_unavailable_component_cannot_be_enabled():
