@@ -12,7 +12,8 @@ from typing import Any
 
 from .config_schema import ConfigSchemaError, validate_config_schema
 
-MANIFEST_VERSION = 1
+MANIFEST_VERSION = 2
+SUPPORTED_MANIFEST_VERSIONS = frozenset({1, 2})
 MAX_MANIFEST_BYTES = 256 * 1024
 MAX_JSON_DEPTH = 32
 MAX_COMPONENTS = 128
@@ -27,6 +28,12 @@ _RUNTIME_ENTRYPOINT = re.compile(r"^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*\.py$")
 _WHEEL_PATH = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*\.whl$")
 _SHA256 = re.compile(r"^[a-f0-9]{64}$")
 _VERSION = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$")
+_PROVIDER_ID = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?:\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*)+$")
+_LOCKFILE_PATH = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*\.json$")
+_RANGE_CLAUSE = re.compile(r"^(>=|<=|>|<|=)(.+)$")
+_PROVIDER_KINDS = frozenset({"integration", "service", "python-runtime"})
+_PROVIDER_SCOPES = frozenset({"package", "service-instance", "provider-isolated"})
+_SELECTION_POLICIES = frozenset({"reuse-compatible", "dedicated", "user-selected"})
 
 
 class ManifestIssue:
@@ -89,6 +96,184 @@ def _required_text(value: dict[str, Any], key: str, path: str,
     return item.strip()
 
 
+
+def _valid_version_range(value: Any) -> bool:
+    if not isinstance(value, str) or not value or len(value) > 256:
+        return False
+    clauses = value.split()
+    if not clauses or len(clauses) > 4 or " ".join(clauses) != value:
+        return False
+    operators: set[str] = set()
+    for clause in clauses:
+        match = _RANGE_CLAUSE.fullmatch(clause)
+        if match is None or not _VERSION.fullmatch(match.group(2)) or match.group(1) in operators:
+            return False
+        operators.add(match.group(1))
+    return True
+
+
+def _validate_provider_metadata(
+    raw: dict[str, Any], component_type: str, path: str,
+    issues: list[ManifestIssue], declared_provider_ids: set[str],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    provides: list[dict[str, Any]] = []
+    requires: list[dict[str, Any]] = []
+    raw_provides = raw.get("provides", [])
+    if not isinstance(raw_provides, list) or len(raw_provides) > 16:
+        issues.append(ManifestIssue(f"{path}.provides", "must be an array of at most 16 provider declarations"))
+        raw_provides = []
+    for index, provider in enumerate(raw_provides):
+        p = f"{path}.provides[{index}]"
+        if not isinstance(provider, dict):
+            issues.append(ManifestIssue(p, "must be an object"))
+            continue
+        _unknown_fields(provider, {"id", "version", "kind", "coexistence", "scope", "instances", "provisioning"}, p, issues)
+        pid = _required_text(provider, "id", p, issues, maximum=160)
+        if pid is not None:
+            if not _PROVIDER_ID.fullmatch(pid):
+                issues.append(ManifestIssue(f"{p}.id", "must be a lowercase reverse-domain provider identifier"))
+            if pid in declared_provider_ids:
+                issues.append(ManifestIssue(f"{p}.id", "duplicate provider identifier in this manifest"))
+            declared_provider_ids.add(pid)
+        ver = _required_text(provider, "version", p, issues, maximum=64)
+        if ver is not None and not _VERSION.fullmatch(ver):
+            issues.append(ManifestIssue(f"{p}.version", "must be a semantic version such as 1.2.3"))
+        kind = provider.get("kind")
+        if kind not in _PROVIDER_KINDS:
+            issues.append(ManifestIssue(f"{p}.kind", "must be 'integration', 'service', or 'python-runtime'"))
+        coexist = provider.get("coexistence")
+        if coexist not in {"singleton", "side-by-side"}:
+            issues.append(ManifestIssue(f"{p}.coexistence", "must be 'singleton' or 'side-by-side'"))
+        scope = provider.get("scope")
+        if scope not in _PROVIDER_SCOPES:
+            issues.append(ManifestIssue(f"{p}.scope", "must be 'package', 'service-instance', or 'provider-isolated'"))
+
+        instances = provider.get("instances")
+        norm_instances = None
+        if kind in {"integration", "service"}:
+            if not isinstance(instances, dict):
+                issues.append(ManifestIssue(f"{p}.instances", "must declare instance cardinality and sharing"))
+            else:
+                _unknown_fields(instances, {"cardinality", "sharing"}, f"{p}.instances", issues)
+                cardinality, sharing = instances.get("cardinality"), instances.get("sharing")
+                if cardinality not in {"single", "multiple"}:
+                    issues.append(ManifestIssue(f"{p}.instances.cardinality", "must be 'single' or 'multiple'"))
+                if sharing not in {"shared", "dedicated"}:
+                    issues.append(ManifestIssue(f"{p}.instances.sharing", "must be 'shared' or 'dedicated'"))
+                if cardinality in {"single", "multiple"} and sharing in {"shared", "dedicated"}:
+                    norm_instances = {"cardinality": cardinality, "sharing": sharing}
+        elif "instances" in provider:
+            issues.append(ManifestIssue(f"{p}.instances", "is only valid for integration and service providers"))
+
+        provisioning = provider.get("provisioning")
+        norm_provisioning = None
+        if not isinstance(provisioning, dict):
+            issues.append(ManifestIssue(f"{p}.provisioning", "must declare a supported provisioning strategy"))
+        else:
+            _unknown_fields(provisioning, {"strategy", "lockfile"}, f"{p}.provisioning", issues)
+            strategy = provisioning.get("strategy")
+            expected = {
+                "integration": ("package-payload", "package"),
+                "service": ("managed-service", "service-instance"),
+                "python-runtime": ("python-wheel-set", "provider-isolated"),
+            }.get(kind)
+            if expected is None or strategy != expected[0]:
+                allowed = {"integration": "'package-payload'", "service": "'managed-service'", "python-runtime": "'python-wheel-set'"}.get(kind, "a strategy compatible with the provider kind")
+                issues.append(ManifestIssue(f"{p}.provisioning.strategy", f"must be {allowed}"))
+            lockfile = provisioning.get("lockfile")
+            if strategy == "python-wheel-set":
+                if not isinstance(lockfile, str) or not _LOCKFILE_PATH.fullmatch(lockfile) or any(x in {".", ".."} for x in lockfile.split("/")):
+                    issues.append(ManifestIssue(f"{p}.provisioning.lockfile", "must be a safe package-relative JSON lock-file path"))
+                else:
+                    norm_provisioning = {"strategy": strategy, "lockfile": lockfile}
+            else:
+                if "lockfile" in provisioning:
+                    issues.append(ManifestIssue(f"{p}.provisioning.lockfile", "is only valid with the python-wheel-set strategy"))
+                if isinstance(strategy, str):
+                    norm_provisioning = {"strategy": strategy}
+
+        expected_scope = {"integration": "package", "service": "service-instance", "python-runtime": "provider-isolated"}.get(kind)
+        if expected_scope is not None and scope != expected_scope:
+            issues.append(ManifestIssue(f"{p}.scope", f"must be '{expected_scope}' for a {kind} provider"))
+        if kind in {"integration", "service"} and component_type != kind:
+            issues.append(ManifestIssue(f"{p}.kind", f"a {kind} provider must be declared by a {kind} component"))
+        if kind == "python-runtime" and component_type not in {"integration", "service"}:
+            issues.append(ManifestIssue(f"{p}.kind", "a python-runtime provider must be declared by an integration or service component"))
+        if (
+            pid is not None and _PROVIDER_ID.fullmatch(pid)
+            and ver is not None and _VERSION.fullmatch(ver)
+            and kind in _PROVIDER_KINDS and coexist in {"singleton", "side-by-side"}
+            and scope in _PROVIDER_SCOPES and norm_provisioning is not None
+            and (kind == "python-runtime" or norm_instances is not None)
+        ):
+            item: dict[str, Any] = {"id": pid, "version": ver, "kind": kind, "coexistence": coexist, "scope": scope, "provisioning": norm_provisioning}
+            if norm_instances is not None:
+                item["instances"] = norm_instances
+            provides.append(item)
+
+    raw_requires = raw.get("requires", [])
+    if not isinstance(raw_requires, list) or len(raw_requires) > MAX_DEPENDENCIES:
+        issues.append(ManifestIssue(f"{path}.requires", f"must be an array of at most {MAX_DEPENDENCIES} provider requirements"))
+        raw_requires = []
+    seen_ids: set[str] = set()
+    seen_providers: set[str] = set()
+    for index, req in enumerate(raw_requires):
+        p = f"{path}.requires[{index}]"
+        if not isinstance(req, dict):
+            issues.append(ManifestIssue(p, "must be an object"))
+            continue
+        _unknown_fields(req, {"id", "provider", "version", "kind", "scopes", "selection", "optional"}, p, issues)
+        rid = _required_text(req, "id", p, issues, maximum=64)
+        if rid is not None:
+            if not _IDENTIFIER.fullmatch(rid):
+                issues.append(ManifestIssue(f"{p}.id", "must be a lowercase stable identifier"))
+            if rid in seen_ids:
+                issues.append(ManifestIssue(f"{p}.id", "duplicate requirement identifier"))
+            seen_ids.add(rid)
+        pid = _required_text(req, "provider", p, issues, maximum=160)
+        if pid is not None:
+            if not _PROVIDER_ID.fullmatch(pid):
+                issues.append(ManifestIssue(f"{p}.provider", "must be a lowercase reverse-domain provider identifier"))
+            if pid in seen_providers:
+                issues.append(ManifestIssue(f"{p}.provider", "duplicate provider requirement in this component"))
+            seen_providers.add(pid)
+        version_range = req.get("version")
+        if not _valid_version_range(version_range):
+            issues.append(ManifestIssue(f"{p}.version", "must be one to four space-separated SemVer comparator clauses using =, >, >=, <, or <="))
+        kind = req.get("kind")
+        if kind not in _PROVIDER_KINDS:
+            issues.append(ManifestIssue(f"{p}.kind", "must be 'integration', 'service', or 'python-runtime'"))
+        scopes = req.get("scopes")
+        norm_scopes: list[str] = []
+        if not isinstance(scopes, list) or not scopes or len(scopes) > len(_PROVIDER_SCOPES):
+            issues.append(ManifestIssue(f"{p}.scopes", "must be a non-empty array of supported provider scopes"))
+            scopes = []
+        for scope_index, item_scope in enumerate(scopes):
+            if item_scope not in _PROVIDER_SCOPES:
+                issues.append(ManifestIssue(f"{p}.scopes[{scope_index}]", "unsupported provider scope"))
+            elif item_scope in norm_scopes:
+                issues.append(ManifestIssue(f"{p}.scopes[{scope_index}]", "duplicate provider scope"))
+            else:
+                norm_scopes.append(item_scope)
+        expected_scope = {"integration": "package", "service": "service-instance", "python-runtime": "provider-isolated"}.get(kind)
+        if expected_scope is not None and expected_scope not in norm_scopes:
+            issues.append(ManifestIssue(f"{p}.scopes", f"must include '{expected_scope}' for a {kind} requirement"))
+        selection = req.get("selection")
+        if selection not in _SELECTION_POLICIES:
+            issues.append(ManifestIssue(f"{p}.selection", "must be 'reuse-compatible', 'dedicated', or 'user-selected'"))
+        optional = req.get("optional", False)
+        if type(optional) is not bool:
+            issues.append(ManifestIssue(f"{p}.optional", "must be a boolean when present"))
+        if (
+            rid is not None and _IDENTIFIER.fullmatch(rid)
+            and pid is not None and _PROVIDER_ID.fullmatch(pid)
+            and _valid_version_range(version_range) and kind in _PROVIDER_KINDS
+            and norm_scopes and selection in _SELECTION_POLICIES and type(optional) is bool
+        ):
+            requires.append({"id": rid, "provider": pid, "version": version_range, "kind": kind, "scopes": norm_scopes, "selection": selection, "optional": optional})
+    return provides, requires
+
+
 def validate_manifest(payload: Any) -> dict[str, Any]:
     """Validate and return a normalized copy of a parsed manifest mapping."""
     issues: list[ManifestIssue] = []
@@ -110,8 +295,8 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
     root = dict(payload)
     _unknown_fields(root, {"manifest_version", "plugin", "components", "runtime"}, "$", issues)
     version = root.get("manifest_version")
-    if type(version) is not int or version != MANIFEST_VERSION:
-        issues.append(ManifestIssue("$.manifest_version", f"unsupported manifest version; expected {MANIFEST_VERSION}"))
+    if type(version) is not int or version not in SUPPORTED_MANIFEST_VERSIONS:
+        issues.append(ManifestIssue("$.manifest_version", "unsupported manifest version; expected 1 or 2"))
 
     plugin = root.get("plugin")
     plugin_id: str | None = None
@@ -159,6 +344,7 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
         issues.append(ManifestIssue("$.components", f"must contain no more than {MAX_COMPONENTS} components"))
 
     component_ids: set[str] = set()
+    declared_provider_ids: set[str] = set()
     normalized_components: list[dict[str, Any]] = []
     for index, raw in enumerate(components[:MAX_COMPONENTS]):
         path = f"$.components[{index}]"
@@ -167,6 +353,8 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
             continue
         component_type = raw.get("type")
         common = {"id", "type", "name", "description", "dependencies"}
+        if version == 2:
+            common |= {"provides", "requires"}
         if component_type == "tool":
             allowed = common | {"actions", "config_schema"}
         elif component_type == "integration":
@@ -223,6 +411,12 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
             "description": description.strip() if isinstance(description, str) else "",
             "dependencies": normalized_dependencies,
         }
+        if version == 2:
+            normalized_provides, normalized_requires = _validate_provider_metadata(
+                raw, component_type, path, issues, declared_provider_ids
+            )
+            normalized["provides"] = normalized_provides
+            normalized["requires"] = normalized_requires
         if component_type == "tool":
             actions = raw.get("actions")
             if not isinstance(actions, list) or not actions or len(actions) > MAX_ACTIONS_PER_TOOL:
@@ -398,7 +592,7 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
         raise ManifestValidationError(issues)
 
     return {
-        "manifest_version": MANIFEST_VERSION,
+        "manifest_version": version,
         "plugin": {
             "id": plugin_id,
             "name": name,
