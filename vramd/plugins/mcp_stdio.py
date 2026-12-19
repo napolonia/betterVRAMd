@@ -1,0 +1,176 @@
+"""Minimal MCP client for a locally owned STDIO server process.
+
+This transport is deliberately separate from betterVRAMd's plugin JSON-RPC
+protocol. It implements the MCP initialization and tool request exchange over
+the newline-delimited JSON messages used by MCP STDIO transports.
+"""
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from .integration_process import IntegrationProcess
+
+
+MCP_PROTOCOL_VERSION = "2025-03-26"
+MCP_CLIENT_NAME = "betterVRAMd"
+MCP_CLIENT_VERSION = "0.1.0"
+MAX_MCP_MESSAGE_BYTES = 4 * 1024 * 1024
+
+
+class MCPStdioError(RuntimeError):
+    """An MCP STDIO exchange failed or violated the expected protocol."""
+
+
+class MCPStdioClient:
+    """Synchronous MCP client for one application-owned IntegrationProcess."""
+
+    def __init__(self, process: IntegrationProcess) -> None:
+        if not isinstance(process, IntegrationProcess):
+            raise TypeError("process must be an IntegrationProcess")
+        self._process = process
+        self._next_request_id = 1
+        self._initialized = False
+
+    @property
+    def initialized(self) -> bool:
+        return self._initialized
+
+    def initialize(self) -> dict[str, Any]:
+        """Negotiate MCP and send the required initialized notification."""
+        if self._initialized:
+            raise MCPStdioError("MCP client is already initialized.")
+        result = self._request(
+            "initialize",
+            {
+                "protocolVersion": MCP_PROTOCOL_VERSION,
+                "capabilities": {},
+                "clientInfo": {
+                    "name": MCP_CLIENT_NAME,
+                    "version": MCP_CLIENT_VERSION,
+                },
+            },
+        )
+        if not isinstance(result, dict):
+            raise MCPStdioError("MCP initialize result must be an object.")
+        if not isinstance(result.get("protocolVersion"), str):
+            raise MCPStdioError("MCP server did not return a protocol version.")
+        if not isinstance(result.get("capabilities"), dict):
+            raise MCPStdioError("MCP server did not return capabilities.")
+        if not isinstance(result.get("serverInfo"), dict):
+            raise MCPStdioError("MCP server did not return server information.")
+        self._notify("notifications/initialized", {})
+        self._initialized = True
+        return result
+
+    def list_tools(self) -> tuple[dict[str, Any], ...]:
+        """Return the server's declared MCP tools."""
+        self._require_initialized()
+        result = self._request("tools/list", {})
+        if not isinstance(result, dict) or not isinstance(result.get("tools"), list):
+            raise MCPStdioError("MCP tools/list result must contain a tools array.")
+        tools = result["tools"]
+        if any(not isinstance(item, dict) for item in tools):
+            raise MCPStdioError("MCP tools/list returned an invalid tool record.")
+        return tuple(tools)
+
+    def call_tool(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Invoke one named MCP tool and return its structured result."""
+        self._require_initialized()
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("MCP tool name must be non-empty text.")
+        if not isinstance(arguments, dict):
+            raise TypeError("MCP tool arguments must be an object.")
+        result = self._request(
+            "tools/call",
+            {"name": name, "arguments": arguments},
+        )
+        if not isinstance(result, dict):
+            raise MCPStdioError("MCP tools/call result must be an object.")
+        return result
+
+    def _require_initialized(self) -> None:
+        if not self._initialized:
+            raise MCPStdioError("MCP client must initialize before sending requests.")
+
+    def _request(self, method: str, params: dict[str, Any]) -> Any:
+        request_id = self._next_request_id
+        self._next_request_id += 1
+        self._write({
+            "jsonrpc": "2.0",
+            "id": request_id,
+            "method": method,
+            "params": params,
+        })
+        while True:
+            message = self._read()
+            if "method" in message:
+                if "id" in message:
+                    raise MCPStdioError("MCP server-initiated requests are not supported.")
+                continue
+            if type(message.get("id")) is not int or message["id"] != request_id:
+                raise MCPStdioError("MCP server returned a response with an unexpected request id.")
+            if "error" in message:
+                error = message["error"]
+                if not isinstance(error, dict):
+                    raise MCPStdioError("MCP server returned a malformed JSON-RPC error.")
+                code = error.get("code")
+                detail = error.get("message")
+                raise MCPStdioError(
+                    f"MCP request {method!r} failed"
+                    + (f" ({code})" if isinstance(code, int) else "")
+                    + (f": {detail}" if isinstance(detail, str) else ".")
+                )
+            if "result" not in message:
+                raise MCPStdioError("MCP server response did not contain a result.")
+            return message["result"]
+
+    def _notify(self, method: str, params: dict[str, Any]) -> None:
+        self._write({
+            "jsonrpc": "2.0",
+            "method": method,
+            "params": params,
+        })
+
+    def _write(self, message: dict[str, Any]) -> None:
+        try:
+            encoded = json.dumps(
+                message, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+            ).encode("utf-8")
+            if len(encoded) > MAX_MCP_MESSAGE_BYTES:
+                raise MCPStdioError("MCP request exceeds the message size limit.")
+            self._process.stdin.write(encoded + b"\\n")
+            self._process.stdin.flush()
+        except MCPStdioError:
+            raise
+        except Exception as exc:
+            raise MCPStdioError("Could not write to the MCP server process.") from exc
+
+    def _read(self) -> dict[str, Any]:
+        try:
+            raw = self._process.stdout.readline(MAX_MCP_MESSAGE_BYTES + 2)
+        except Exception as exc:
+            raise MCPStdioError("Could not read from the MCP server process.") from exc
+        if not raw:
+            diagnostics = self._process.diagnostics()
+            suffix = f" stderr: {diagnostics}" if diagnostics else ""
+            raise MCPStdioError(f"MCP server process exited before responding.{suffix}")
+        if len(raw) > MAX_MCP_MESSAGE_BYTES + 1 or not raw.endswith(b"\\n"):
+            raise MCPStdioError("MCP server message is oversized or missing its newline delimiter.")
+        try:
+            message = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise MCPStdioError("MCP server emitted an invalid JSON-RPC message.") from exc
+        if not isinstance(message, dict) or message.get("jsonrpc") != "2.0":
+            raise MCPStdioError("MCP server emitted an invalid JSON-RPC envelope.")
+        return message
+
+
+__all__ = [
+    "MCP_CLIENT_NAME",
+    "MCP_CLIENT_VERSION",
+    "MCP_PROTOCOL_VERSION",
+    "MAX_MCP_MESSAGE_BYTES",
+    "MCPStdioClient",
+    "MCPStdioError",
+]
