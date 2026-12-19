@@ -21,9 +21,11 @@ from vramd.plugins.sandbox_policy import (
 def _fixture(tmp_path: Path, *, network_access: bool = True):
     application = tmp_path / "application" / "vramd"
     runtime = tmp_path / "runtime"
-    script = runtime / "bin" / "searxng"
+    package = tmp_path / "installed" / "sample.integration"
+    dependencies = package / ".bvrplugin-runtime" / "dependencies"
+    script = package / "src" / "server.py"
     data = tmp_path / "integration-data"
-    for path in (application, runtime / "bin", data):
+    for path in (application, runtime / "bin", script.parent, dependencies, data):
         path.mkdir(parents=True)
     interpreter = runtime / "bin" / "python"
     interpreter.write_text("# trusted interpreter placeholder\n", encoding="utf-8")
@@ -41,7 +43,9 @@ def _fixture(tmp_path: Path, *, network_access: bool = True):
             "http://127.0.0.1:8080",
             "--transport=stdio",
         ),
-        cwd=str(runtime),
+        cwd=str(package),
+        package_root=str(package),
+        dependency_root=str(dependencies),
     )
     capabilities = LinuxSandboxCapabilities(
         platform="linux",
@@ -90,6 +94,11 @@ def test_integration_bubblewrap_command_uses_shared_sandbox_base(tmp_path):
         for index, value in enumerate(command[:-2])
         if value == "--ro-bind"
     )
+    assert ("--ro-bind", str(spec.package_root), str(spec.package_root)) in tuple(
+        tuple(command[index:index + 3])
+        for index, value in enumerate(command[:-2])
+        if value == "--ro-bind"
+    )
     assert ("--bind", str(data), str(data)) in tuple(
         tuple(command[index:index + 3])
         for index, value in enumerate(command[:-2])
@@ -97,15 +106,15 @@ def test_integration_bubblewrap_command_uses_shared_sandbox_base(tmp_path):
     )
     separator = command.index("--")
     bootstrap = command[separator + 1:]
-    assert bootstrap[:4] == (spec.executable, "-I", "-B", "-c")
+    assert bootstrap[:5] == (spec.executable, "-I", "-S", "-B", "-c")
     assert "apply_landlock_policy(policy)" in bootstrap[4]
     assert "apply_seccomp_policy(" in bootstrap[4]
     assert "runpy.run_path(argv[0], run_name=\"__main__\")" in bootstrap[4]
-    assert "announce_unix_credential_channel" not in bootstrap[4]
-    assert "--instance-url" in bootstrap[7]
-    assert "http://127.0.0.1:8080" in bootstrap[7]
-    assert "--transport=stdio" in bootstrap[7]
-    assert bootstrap[-1] == spec.cwd
+    assert "announce_unix_credential_channel" not in bootstrap[5]
+    assert str(spec.argv[0]) in bootstrap[8]
+    assert bootstrap[-3] == spec.cwd
+    assert bootstrap[-2] == spec.package_root
+    assert bootstrap[-1] == spec.dependency_root
 
 
 def test_integration_network_denial_is_enforced_by_existing_namespace_policy(tmp_path):
@@ -135,6 +144,8 @@ def test_integration_launcher_rejects_runtime_or_script_outside_approved_mounts(
         executable=spec.executable,
         argv=(str(outside),),
         cwd=spec.cwd,
+        package_root=spec.package_root,
+        dependency_root=spec.dependency_root,
     )
     with pytest.raises(LinuxIntegrationLaunchError, match="inside an approved runtime"):
         launcher.build_command(bad_spec, policy)
@@ -168,20 +179,23 @@ def test_integration_launcher_real_bubblewrap_smoke(tmp_path):
     if not capabilities.ready_for_backend:
         pytest.skip("Existing Linux sandbox prerequisite probe is not ready.")
 
-    runtime = tmp_path / "integration-runtime"
-    runtime.mkdir()
-    script = runtime / "smoke.py"
+    runtime = Path(sys.prefix).resolve()
+    package = tmp_path / "integration-package"
+    dependencies = package / ".bvrplugin-runtime" / "dependencies"
+    dependencies.mkdir(parents=True)
+    script = package / "smoke.py"
     script.write_text("print('integration-sandbox-ready')\n", encoding="utf-8")
     application_package = Path(__file__).resolve().parents[1] / "vramd"
     runtime_roots = tuple(dict.fromkeys((
-        runtime.resolve(),
         Path(sys.prefix).resolve(),
         Path(sys.base_prefix).resolve(),
     )))
     spec = IntegrationLaunchSpec(
         executable=str(Path(sys.executable).absolute()),
         argv=(str(script),),
-        cwd=str(runtime.resolve()),
+        cwd=str(package.resolve()),
+        package_root=str(package.resolve()),
+        dependency_root=str(dependencies.resolve()),
     )
     launcher = LinuxBubblewrapIntegrationLauncher(
         application_package=application_package,
