@@ -99,6 +99,24 @@ Package and launch details to validate against the installed 0.1.2 artifact:
 
 Do not assume the console script's interpreter path or its behavior under Python isolated mode. Verify the actual installed executable and choose the narrowest reliable launch form compatible with the existing sandbox. If this requires a trusted Python bootstrap adjustment, keep it application-owned and do not weaken the plugin bootstrap.
 
+### Runtime strategy decision (2026-12-19)
+
+**Accepted:** use the one Python interpreter managed by betterVRAMd. Do not bundle another interpreter with each `.bvrplugin`. A package carries its own pinned dependency artifacts and receives a private prepared dependency directory. The package runtime must not import dependencies from the betterVRAMd application virtualenv or another package.
+
+The intended runtime boundary is:
+
+1. The application selects its existing Python interpreter and launches the trusted Integration bootstrap under isolated interpreter flags.
+2. The trusted bootstrap starts with the standard library and application-owned bootstrap code only. It then adds the selected package's prepared dependency directory and resolves that Integration component's declared entrypoint.
+3. The Integration process receives only the package-local dependency path for third-party imports. It does not inherit application site-packages, user site-packages, or arbitrary `PYTHONPATH` entries.
+4. The Integration's working directory, entrypoint, and dependency directory are resolved from the installed package and validated manifest, not from package-supplied shell commands.
+5. The existing Tool plugin runtime remains unchanged. This is a new, explicit package-owned Integration runtime path, not a silent change to legacy plugin execution.
+
+A package-owned wheel materializer remains an application-owned implementation detail. It must be offline and non-executing: accept only validated wheel artifacts for the selected interpreter/platform profile; verify their declared identity and SHA-256; safely inspect and extract allowed wheel payload files; reject source distributions, setup/build hooks, path traversal, symlinks/special files, and executable `.pth` startup customizations. It must enforce independent limits on wheel count, archive member count, individual expanded member size, and total expanded runtime size. No pip invocation, package setup hook, build backend, resolver, download, or package code execution is permitted during provisioning.
+
+The runtime preparation step belongs inside the existing package staging transaction. Initial installation publishes the package only after payload validation and runtime materialization succeed. Update prepares the replacement completely before quarantine/swap; any preparation failure leaves the installed version untouched. The package-local runtime is removed with the package on uninstall. Configuration, credentials, and explicitly persistent component data remain governed by their existing external stores and retention rules.
+
+The interpreter version and platform/ABI are part of the package compatibility contract. The first supported target is the existing WSL/Linux x86_64 CPython 3.14 runtime. A package that does not contain a compatible complete wheel set must fail validation/provisioning clearly rather than attempt online resolution or silently fall back to application dependencies.
+
 ### Package lifecycle and runtime audit (2026-12-19)
 
 The current package lifecycle provides a suitable transaction boundary for package-owned runtime preparation, but it does not prepare runtimes today:
@@ -133,8 +151,8 @@ Evidence:
 - [x] Identify the smallest plugin-independent process-handle seam from the confirmed audit. A separate Integration launch spec and sandbox command builder remain outstanding.
 - [ ] Define the general `.bvrplugin` runtime/dependency provisioning contract: declarative package metadata, pinned dependency artifacts, package-local isolation, no package install hooks/code, no network resolution, and transactional update/uninstall behavior. Coordinate this with `TOOLBOX_NEXT_TASKS_TEMP.md`.
 - [x] Evaluate the current archive limits against the SearXNG 0.1.2 Linux CPython 3.14 x86_64 runtime wheel set: 36 dependency wheels total approximately 11.24 MB, plus the 26.4 KB wrapper wheel; largest dependency wheel approximately 4.7 MB. Current outer-package limits are sufficient for this target profile; no global limit increase is justified. The nested wheel materializer still needs separate expanded-entry/byte bounds.
-- [ ] Define and verify the self-contained `.bvrplugin` payload layout and runtime preparation for the selected wrapper and its dependencies. Resolve the component-entrypoint model (the current manifest has one package-level entrypoint) and package-local wheel materialization. The installed package must not depend on a separately prepared Python environment or betterVRAMd `.venv` packages.
-- [ ] Resolve how the trusted Integration bootstrap executes a package-owned component entrypoint and imports only that package's prepared dependencies while preserving isolation. The current Integration bootstrap uses the application runtime path; the existing plugin bootstrap intentionally uses the application venv. Preserve legacy plugin behavior while adding an explicitly isolated package-runtime path.
+- [ ] Define and verify the self-contained `.bvrplugin` payload layout and runtime preparation for the selected wrapper and its dependencies. Add a validated Integration component entrypoint and declarative pinned-wheel inventory to the manifest while preserving the legacy package-level runtime contract. Implement bounded, hash-verified, offline wheel materialization into a package-local dependency directory. The installed package must use the single application-managed interpreter but must not import betterVRAMd `.venv` packages or dependencies from other packages.
+- [ ] Update the trusted Integration bootstrap to execute the package-owned component entrypoint with the application-managed interpreter and only the selected package's prepared dependencies. Verify isolated interpreter flags and import paths. The current Integration bootstrap uses the application runtime path; the existing plugin bootstrap intentionally uses the application venv. Preserve legacy plugin behavior.
 - [ ] Verify the packaged wrapper's launch arguments and stdout/stderr behavior using the actual installed `.bvrplugin` payload after application-owned runtime provisioning.
 - [ ] Confirm the exact mount and network policy needed for the child to reach the configured local SearXNG endpoint. Preserve the existing coarse-network-policy limitation in documentation.
 
