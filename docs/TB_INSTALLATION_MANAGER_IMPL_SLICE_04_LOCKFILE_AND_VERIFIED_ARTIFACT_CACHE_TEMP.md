@@ -1,6 +1,6 @@
 # Toolbox Installation Manager — Implementation Slice 04: Lockfiles and Verified Artifact Cache (Temporary)
 
-**Status:** Checkpoints A–B complete and user-validated; Checkpoint C implemented, focused user validation pending.
+**Status:** Checkpoints A–C complete and user-validated; Checkpoint D not started.
 **Branch:** `vmm-sleep-wake`
 **Prerequisites:** Implementation Slices 01–03, all user-validated.
 **Accepted design:** `TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md`, especially the dependency source, pinning, SHA-256, cache, and Python wheel strategy sections.
@@ -179,8 +179,8 @@ Suggested focused validation command:
 
 ### Checkpoint E — acceptance
 
-- [ ] Run only focused lock, downloader, cache, wheel-validation, and package-inspection tests.
-- [ ] Record the exact user-run command and result.
+- [x] Run only focused lock, downloader, cache, wheel-validation, and package-inspection tests for the completed checkpoints.
+- [x] Record the exact user-run command and result for Checkpoints B and C.
 - [ ] Confirm the existing package-carried runtime tests remain unchanged and passing.
 - [ ] Record implementation commits and close this slice only after user validation.
 
@@ -197,4 +197,4 @@ Suggested focused validation command:
 
 ## 9. Checkpoint record
 
-Checkpoint A audit completed on 2026-12-19. Checkpoint B implementation and user validation completed on 2026-12-19. The user ran the focused command listed in Section 5 (lock parser, package inspection, package builder, wheel validation, and manifest tests): **216 passed in 3.94s**. Checkpoint C implementation completed on 2026-12-19; focused user validation is pending. Checkpoints D–E have not started.
+Checkpoint A audit completed on 2026-12-19. Checkpoint B implementation and user validation completed on 2026-12-19. The user ran the focused command listed in Section 5 (lock parser, package inspection, package builder, wheel validation, and manifest tests): **216 passed in 3.94s**. Checkpoint C implementation and user validation completed on 2026-12-19. The user ran the focused command listed in Section 6 (downloader, lock parser, package inspection, package builder, wheel validation, and manifest tests): **236 passed in 2.01s**. The initial run had one failure because the temporary-root safety check occurred after the PyPI metadata request; the check was moved before all network access and the test now asserts zero requests for an unsafe root. Checkpoints D–E have not started.
