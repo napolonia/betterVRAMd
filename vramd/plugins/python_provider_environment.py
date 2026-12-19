@@ -6,6 +6,9 @@ installation and publication are deliberately handled by later checkpoints.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import ctypes
+import errno
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -26,6 +29,8 @@ from .python_lockfile import (
 
 _SUPPORTED_VERSION = (3, 14)
 _SUPPORTED_PLATFORM = "linux-x86_64"
+_ENVIRONMENT_MARKER = ".bvr-provider-environment.json"
+_MAX_MARKER_BYTES = 4096
 _ID = re.compile(r"^[a-z][a-z0-9_-]{2,127}$")
 _LOCATION_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,191}$")
 _REPARSE_POINT = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
@@ -70,6 +75,16 @@ class StagedPythonEnvironment:
     purelib: Path
     platlib: Path
     lockfile: ValidatedPythonLockfile
+
+
+@dataclass(frozen=True, slots=True)
+class PublishedPythonEnvironment:
+    provider_installation_id: str
+    operation_id: str
+    location_id: str
+    provider_version: str
+    path: Path
+    lock_digest: str
 
 
 def default_python_provider_environment_root() -> Path:
@@ -352,6 +367,127 @@ class PythonProviderEnvironmentManager:
             self._remove_owned_stage(stage, staging_root)
             raise
 
+
+    def publish(self, staged: StagedPythonEnvironment, *, provider_version: str) -> PublishedPythonEnvironment:
+        """Atomically publish a complete staged environment with an ownership marker."""
+        if not isinstance(staged, StagedPythonEnvironment):
+            raise PythonProviderEnvironmentError("invalid_staging", "A staged provider environment is required.")
+        if not isinstance(provider_version, str) or not provider_version or len(provider_version) > 128 or any(ord(ch) < 33 for ch in provider_version):
+            raise PythonProviderEnvironmentError("invalid_provider_version", "Provider version must be a bounded non-empty string.")
+        expected_stage = self.root / ".staging" / f"{staged.operation_id}--{staged.provider_installation_id}"
+        if staged.path != expected_stage:
+            raise PythonProviderEnvironmentError("staging_identity_mismatch", "The staging path does not match its manager-owned identity.")
+        _check_directory(self.root, allow_missing=False)
+        _check_directory(staged.path.parent, allow_missing=False)
+        _check_directory(staged.path, allow_missing=False)
+        for library in (staged.purelib, staged.platlib):
+            if not library.is_relative_to(staged.path) or not _check_directory(library, allow_missing=False):
+                raise PythonProviderEnvironmentError("staging_invalid", "A staged library directory is outside the environment.")
+        lock_payload = {
+            "lock_version": staged.lockfile.lock_version,
+            "source": staged.lockfile.source,
+            "artifacts": [
+                {"name": item.name, "version": item.version, "filename": item.filename,
+                 "sha256": item.sha256, "requires_python": item.requires_python, "tags": list(item.tags)}
+                for item in staged.lockfile.artifacts
+            ],
+        }
+        lock_digest = hashlib.sha256(json.dumps(lock_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
+        marker = {
+            "schema": 1,
+            "provider_installation_id": staged.provider_installation_id,
+            "operation_id": staged.operation_id,
+            "location_id": staged.location_id,
+            "provider_version": provider_version,
+            "lock_digest": lock_digest,
+        }
+        marker_bytes = json.dumps(marker, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        if len(marker_bytes) > _MAX_MARKER_BYTES:
+            raise PythonProviderEnvironmentError("marker_too_large", "Provider ownership metadata exceeds its size limit.")
+        marker_path = staged.path / _ENVIRONMENT_MARKER
+        try:
+            descriptor = os.open(marker_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+            with os.fdopen(descriptor, "wb") as target_file:
+                target_file.write(marker_bytes)
+                target_file.flush()
+                os.fsync(target_file.fileno())
+        except FileExistsError as exc:
+            raise PythonProviderEnvironmentError("marker_exists", "The staged environment already contains ownership metadata.") from exc
+        except OSError as exc:
+            raise PythonProviderEnvironmentError("marker_write_failed", "Provider ownership metadata could not be written.") from exc
+
+        target = self.environment_path_for(staged.location_id)
+        providers_root = self.root / "providers"
+        try:
+            relative_parent = target.parent.relative_to(providers_root)
+        except ValueError as exc:
+            raise PythonProviderEnvironmentError("target_invalid", "The provider target is outside the manager root.") from exc
+        current = providers_root
+        _check_directory(current, allow_missing=False)
+        for part in relative_parent.parts:
+            current = current / part
+            _check_directory(current, allow_missing=False)
+        if target.exists() or target.is_symlink():
+            raise PythonProviderEnvironmentError("target_exists", "The provider environment target already exists.")
+        _rename_directory_noreplace(staged.path, target)
+        published = PublishedPythonEnvironment(
+            provider_installation_id=staged.provider_installation_id,
+            operation_id=staged.operation_id,
+            location_id=staged.location_id,
+            provider_version=provider_version,
+            path=target,
+            lock_digest=lock_digest,
+        )
+        self._verify_published_marker(published)
+        return published
+
+    def rollback_staged(self, staged: StagedPythonEnvironment) -> bool:
+        """Remove only the exact staging directory named by its staged identity."""
+        if not isinstance(staged, StagedPythonEnvironment):
+            raise PythonProviderEnvironmentError("invalid_staging", "A staged provider environment is required.")
+        expected = self.root / ".staging" / f"{staged.operation_id}--{staged.provider_installation_id}"
+        if staged.path != expected:
+            raise PythonProviderEnvironmentError("staging_identity_mismatch", "The staging path does not match its manager-owned identity.")
+        _check_directory(staged.path.parent, allow_missing=False)
+        if not _check_directory(staged.path, allow_missing=True):
+            return False
+        _reject_unsafe_tree(staged.path)
+        shutil.rmtree(staged.path)
+        return True
+
+    def rollback_published(self, published: PublishedPythonEnvironment) -> bool:
+        """Remove a published environment only after its complete marker matches."""
+        self._verify_published_marker(published)
+        _reject_unsafe_tree(published.path)
+        shutil.rmtree(published.path)
+        return True
+
+    def _verify_published_marker(self, published: PublishedPythonEnvironment) -> None:
+        expected = self.environment_path_for(published.location_id)
+        if published.path != expected:
+            raise PythonProviderEnvironmentError("published_identity_mismatch", "The published path does not match its manager-owned location.")
+        _check_directory(published.path, allow_missing=False)
+        marker_path = published.path / _ENVIRONMENT_MARKER
+        try:
+            info = marker_path.lstat()
+            if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISREG(info.st_mode) or info.st_size > _MAX_MARKER_BYTES:
+                raise PythonProviderEnvironmentError("marker_invalid", "Provider ownership metadata is not a bounded regular file.")
+            marker = json.loads(marker_path.read_text(encoding="utf-8"))
+        except PythonProviderEnvironmentError:
+            raise
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise PythonProviderEnvironmentError("marker_invalid", "Provider ownership metadata could not be read.") from exc
+        expected_marker = {
+            "schema": 1,
+            "provider_installation_id": published.provider_installation_id,
+            "operation_id": published.operation_id,
+            "location_id": published.location_id,
+            "provider_version": published.provider_version,
+            "lock_digest": published.lock_digest,
+        }
+        if marker != expected_marker:
+            raise PythonProviderEnvironmentError("ownership_mismatch", "Provider ownership metadata does not match the requested operation.")
+
     @staticmethod
     def _remove_owned_stage(stage: Path, staging_root: Path) -> None:
         try:
@@ -364,9 +500,42 @@ class PythonProviderEnvironmentManager:
             pass
 
 
+
+def _rename_directory_noreplace(source: Path, target: Path) -> None:
+    """Use Linux renameat2(RENAME_NOREPLACE) to prevent target replacement."""
+    if os.name != "posix":
+        raise PythonProviderEnvironmentError("unsupported_platform", "Atomic provider publication currently requires Linux.")
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+        renameat2 = libc.renameat2
+    except (OSError, AttributeError) as exc:
+        raise PythonProviderEnvironmentError("atomic_publish_unavailable", "Atomic no-replace directory publication is unavailable.") from exc
+    renameat2.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
+    renameat2.restype = ctypes.c_int
+    if renameat2(-100, os.fsencode(source), -100, os.fsencode(target), 1) != 0:
+        error = ctypes.get_errno()
+        code = "target_exists" if error == errno.EEXIST else "publish_failed"
+        raise PythonProviderEnvironmentError(code, "The staged provider environment could not be atomically published.")
+
+
+def _reject_unsafe_tree(root: Path) -> None:
+    """Reject symlinks, reparse points, and special files before owned cleanup."""
+    for directory, names, files in os.walk(root, topdown=True, followlinks=False):
+        base = Path(directory)
+        for name in (*names, *files):
+            path = base / name
+            try:
+                info = path.lstat()
+            except OSError as exc:
+                raise PythonProviderEnvironmentError("unsafe_environment_tree", "The provider environment changed during ownership verification.") from exc
+            if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)):
+                raise PythonProviderEnvironmentError("unsafe_environment_tree", "The provider environment contains an unsafe filesystem entry.")
+
+
 __all__ = [
     "PythonProviderEnvironmentError",
     "StagedPythonEnvironment",
+    "PublishedPythonEnvironment",
     "PythonProviderEnvironmentManager",
     "default_python_provider_environment_root",
 ]
