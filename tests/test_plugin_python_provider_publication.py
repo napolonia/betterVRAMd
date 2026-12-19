@@ -146,3 +146,36 @@ def test_marker_tampering_blocks_rollback(tmp_path: Path):
         manager.rollback_published(published)
     assert error.value.code == "ownership_mismatch"
     assert published.path.is_dir()
+
+
+def test_publish_rename_failure_keeps_target_absent_and_stage_available(tmp_path: Path, monkeypatch):
+    import vramd.plugins.python_provider_environment as environment_module
+
+    manager, staged = make_staged(tmp_path)
+
+    def fail_rename(_source, _target):
+        raise PythonProviderEnvironmentError("publish_failed", "simulated rename failure")
+
+    monkeypatch.setattr(environment_module, "_rename_directory_noreplace", fail_rename)
+    with pytest.raises(PythonProviderEnvironmentError) as error:
+        manager.publish(staged, provider_version="1.2.3")
+    assert error.value.code == "publish_failed"
+    assert not manager.environment_path_for(staged.location_id).exists()
+    assert staged.path.is_dir()
+    assert manager.rollback_staged(staged) is True
+
+
+def test_rollback_rejects_symlinked_provider_parent(tmp_path: Path):
+    manager, staged = make_staged(tmp_path)
+    published = manager.publish(staged, provider_version="1.2.3")
+    parent = published.path.parent
+    moved = tmp_path / "moved-provider-parent"
+    parent.rename(moved)
+    try:
+        parent.symlink_to(moved, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("directory symlinks are unavailable")
+    with pytest.raises(PythonProviderEnvironmentError) as error:
+        manager.rollback_published(published)
+    assert error.value.code == "unsafe_directory"
+    assert (moved / published.path.name).is_dir()
