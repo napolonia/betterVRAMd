@@ -8,7 +8,9 @@
 
 Turn the existing Integration instance/configuration foundations into usable, application-managed connections. Integrations must establish connections, report truthful lifecycle/readiness state, provide their declared capabilities to dependent Tools, and release resources predictably.
 
-This task is the connection/runtime foundation, not the Integration configuration UI. The UI work remains a separate follow-up tracked in `docs/TOOLBOX_NEXT_TASKS_TEMP.md` §1.2.
+The first real consumer will be the **Web Search Tool**, implemented through both the plugin/Tool side and the Integration side. This vertical slice will validate the planned end-to-end architecture rather than merely demonstrate an isolated adapter.
+
+This task is the connection/runtime foundation and first Web Search vertical slice, not the Integration configuration UI. The UI work remains a separate follow-up tracked in `docs/TOOLBOX_NEXT_TASKS_TEMP.md` §1.2.
 
 ## 2. Architectural decisions already settled
 
@@ -96,6 +98,7 @@ The audit above is bounded to the inspected modules and call sites. Before imple
 - Resolve a Tool's declared Integration dependency to its selected instance and provide the required Integration capability to that Tool through the existing trusted application invocation boundary.
 - Wire active-use leases and short-lived credential resolution/delivery to the complete operation lifetime.
 - Implement truthful connection state, readiness, error reporting, cleanup, and application shutdown behavior.
+- Implement the Web Search Tool as the first real plugin/Tool consumer, with its provider integrations declared and resolved through the normal Integration mechanism.
 - Add focused automated tests for connection lifecycle, selection, successful use, failure, cleanup, and concurrency.
 - Update permanent Architecture, Design, and Implementation documentation with delivered behavior and evidence.
 
@@ -103,14 +106,39 @@ The audit above is bounded to the inspected modules and call sites. Before imple
 
 - Toolbox UI for creating/editing Integration instances and credentials.
 - Multiple-instance selection UI and chat-specific configuration-value overlays. Existing global/chat instance-selection foundations must be preserved.
-- Web Search Tool implementation itself. It should be a later consumer of the Integration contract.
 - Workspace-restricted Files Tool implementation.
 - CLI interactive Tool parity.
 - VRAM-intensive Tool resource coordination. Integrations and plugins must not control model residency or Scheduler decisions.
 - Online Integration catalogue/discovery, package distribution, and broad new trust infrastructure.
 - Reopening settled architectural decisions listed in §2.
 
-## 5. Remaining implementation decisions
+## 5. Agreed first vertical slice: Web Search
+
+The first real Tool will be **Web Search**, implemented across both the plugin/Tool and Integration layers. Its purpose is to exercise the architecture end to end: Tool declaration and Integration dependency → selected instance → provider connection/request → structured results → lease and resource cleanup.
+
+### Provider set
+
+The initial provider family will contain four distinct Integration implementations behind the same Web Search Tool contract:
+
+1. **Bing RSS** — query Bing's RSS-formatted search results.
+2. **DuckDuckGo** — use its available HTML search interface and parse result entries.
+3. **Firecrawl Search** — use its keyless search access and documented free allowance.
+4. **SearXNG** — connect to a locally hosted SearXNG instance, which aggregates results from configured upstream search engines. SearXNG does not create or maintain its own web-wide index; the upstream engines provide the indexes.
+
+These are separate Integration components, not four separate model-facing Tools. The model invokes Web Search; betterVRAMd resolves the configured provider Integration behind it. The provider-specific request and response parsing remains inside each Integration adapter, and results are normalized to a common Web Search result structure.
+
+### Cost and operational constraints
+
+- The user's requirement is **no paid service and no account/API key requirement for the initial providers**.
+- Bing RSS and DuckDuckGo HTML are unofficial access methods, not guaranteed public API contracts. They may change, rate-limit, or block automated requests.
+- Firecrawl keyless access is limited by its free allowance and service policies; it is not an unlimited guarantee.
+- SearXNG software is free/open source, but a local instance requires installation, configuration, and maintenance. Its upstream engines still impose their own availability and access restrictions.
+- Do not silently introduce paid credentials, subscriptions, or a paid fallback. Report provider limitations/failures truthfully.
+- Keep provider-specific behavior replaceable. Do not make the Web Search Tool depend on a particular provider's response format.
+
+The first provider used for the initial end-to-end implementation remains to be chosen. Prefer the simplest provider that can prove the full lifecycle without account setup or payment; add the other three as subsequent provider integrations.
+
+## 6. Remaining implementation decisions
 
 These are narrower implementation questions. Resolve them against §2 and the permanent architecture; do not reopen the settled ownership or capability model.
 
@@ -121,11 +149,10 @@ These are narrower implementation questions. Resolve them against §2 and the pe
 5. **Tool dispatch integration:** Identify the exact point to resolve the selected Integration instance, acquire its lease, prepare the adapter capability, invoke the dependent Tool, and release resources on every success/failure/cancellation path. Preserve the existing authorization and approval boundary.
 6. **Cancellation and failure contract:** Define how cancellation reaches in-flight adapter operations, how remote disconnect/protocol errors are represented to the Tool, and how partial startup/shutdown is cleaned up.
 7. **Connection startup policy:** Determine whether configured connections are lazy-on-first-use, explicitly connected, or selectively preflighted. Do not infer this from Tool Auto-start or package runtime state; keep Integration readiness distinct.
-8. **First vertical slice:** Choose one real Integration and its dependent Tool to prove instance selection → connection → capability use → lease/credential cleanup → Tool result end to end.
 
 Persistence principles and the rule against persisting live connection/session objects are already settled in §2; only the concrete reconstruction behavior needs implementation.
 
-## 6. Implementation sequence
+## 7. Implementation sequence
 
 ### Stage 0 — Reconcile architecture and audit (this stage)
 
@@ -138,23 +165,25 @@ Persistence principles and the rule against persisting live connection/session o
 ### Stage 1 — Agree the remaining implementation contract
 
 - Agree the concrete adapter API and connection state machine.
+- Choose the first provider for the Web Search vertical slice.
 - Choose the first MCP transport and define its required protocol lifecycle.
 - Agree credential delivery for each adapter strategy.
 - Specify Tool dispatch integration, lease/credential lifetime, cancellation, and shutdown.
-- Select the first end-to-end Integration vertical slice.
 - Record these decisions here before implementation.
 
 ### Stage 2 — Implement manager and first vertical slice
 
 - Add application-owned connection management around the agreed adapter contract.
-- Connect one real Integration end to end using existing instance/configuration/credential foundations.
-- Wire a dependent Tool invocation through the exact selected Integration instance.
-- Verify active-use lease acquisition/release, protected credential handling, and safe disconnect/removal.
+- Implement the Web Search Tool plugin declaration and its Integration dependency.
+- Connect the first real search provider end to end using existing instance/configuration foundations.
+- Wire the dependent Tool invocation through the exact selected Integration instance.
+- Verify active-use lease acquisition/release, protected credential handling where applicable, and safe disconnect/removal.
 
-### Stage 3 — Add remaining adapter strategies
+### Stage 3 — Add remaining provider and adapter strategies
 
+- Add the other three Web Search provider Integrations using the same stable Tool result contract.
 - Implement the agreed built-in Integration adapter(s).
-- Implement direct HTTP/API adapters.
+- Implement remaining direct HTTP/API adapters.
 - Implement MCP-backed adapters and native MCP client/server-connection lifecycle.
 - Reuse the common contract where appropriate without hiding materially different transport behavior.
 
@@ -168,11 +197,11 @@ Persistence principles and the rule against persisting live connection/session o
 ### Stage 5 — Validate and reconcile permanent documentation
 
 - Add focused tests at adapter, connection-manager, API/runtime, and Tool-dispatch boundaries.
-- Test success, invalid configuration, missing credentials, unavailable endpoint, protocol failure, concurrent use, disconnect during use, cancellation, and shutdown.
+- Test success, invalid configuration, missing credentials where applicable, unavailable endpoint, protocol failure, concurrent use, disconnect during use, cancellation, and shutdown.
 - Update permanent Toolbox Architecture/Design/Implementation docs with delivered contracts and acceptance evidence.
 - Remove this temporary task document once its decisions and results have been reconciled.
 
-## 7. Acceptance criteria
+## 8. Acceptance criteria
 
 - Existing Integration instance selection, configuration persistence, chat overrides, and active-use lease behavior continue to pass.
 - A configured Integration instance establishes a real connection through an agreed adapter and exposes explicit, truthful lifecycle/readiness state.
@@ -184,9 +213,11 @@ Persistence principles and the rule against persisting live connection/session o
 - Application shutdown releases owned connection resources; restart does not replay pending work or trust stale live-session state.
 - MCP server connections are application-managed and do not require plugins to implement or host MCP servers.
 - No Integration or plugin receives authority over model residency, Scheduler decisions, or the one-model-awake constraint.
+- The Web Search Tool can use each of the four provider Integrations through the same model-facing Tool contract.
+- The initial provider path requires no paid service, account, or API key; provider limitations are reported honestly.
 - Focused tests pass and permanent documentation accurately distinguishes implemented behavior from deferred work.
 
-## 8. Progress
+## 9. Progress
 
 - [x] User agreed this is the next task.
 - [x] Initial audit: Integration domain, instance selection, and configuration persistence.
@@ -194,14 +225,15 @@ Persistence principles and the rule against persisting live connection/session o
 - [x] Initial audit: plugin process runtime and Tool-action invocation boundary.
 - [x] API wiring, credential call-site, and Tool-dispatch audit for the inspected paths. Confirmed IntegrationConfigStore and its credential-resolution bundle are not wired into the inspected API dispatch path.
 - [x] Reviewed permanent Toolbox Architecture, Design, and Implementation documents and reconciled already-settled decisions into §2.
-- [x] Replaced broad/duplicated design questions with the narrower implementation decisions in §5.
+- [x] Replaced broad/duplicated design questions with the narrower implementation decisions in §6.
+- [x] Agreed Web Search as the first real Tool vertical slice, using four provider Integrations: Bing RSS, DuckDuckGo HTML, Firecrawl keyless search, and locally hosted SearXNG.
 - [ ] Agree the remaining adapter/lifecycle implementation contract.
-- [ ] Implement first end-to-end Integration vertical slice.
-- [ ] Implement remaining agreed adapter types and MCP connection infrastructure.
+- [ ] Implement first end-to-end Web Search provider vertical slice.
+- [ ] Implement remaining provider Integrations, adapter types, and MCP connection infrastructure.
 - [ ] Complete lifecycle/failure/shutdown integration and focused acceptance tests.
 - [ ] Reconcile permanent documentation and retire this temporary file.
 
-## 9. Related documents
+## 10. Related documents
 
 - [Toolbox Next Tasks](TOOLBOX_NEXT_TASKS_TEMP.md)
 - [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md)
