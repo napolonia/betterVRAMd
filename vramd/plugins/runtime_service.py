@@ -69,11 +69,17 @@ class PluginRuntimeService:
         launcher: Any | None = None,
         unavailable_reason: str | None = None,
         policy_factory: Callable[[Any], SandboxPolicy] | None = None,
+        service_start_callback: Callable[[str], Any] | None = None,
+        service_stop_callback: Callable[[str], Any] | None = None,
     ) -> None:
         if type(enabled) is not bool:
             raise ValueError("enabled must be a boolean.")
         if policy_factory is not None and not callable(policy_factory):
             raise TypeError("policy_factory must be callable.")
+        if service_start_callback is not None and not callable(service_start_callback):
+            raise TypeError("service_start_callback must be callable.")
+        if service_stop_callback is not None and not callable(service_stop_callback):
+            raise TypeError("service_stop_callback must be callable.")
         if policy_factory is None:
             policy_factory = lambda context: default_sandbox_policy(
                 plugin_package=context.plugin_package,
@@ -84,6 +90,8 @@ class PluginRuntimeService:
         self._resolver = resolver
         self._launcher = launcher
         self._policy_factory = policy_factory
+        self._service_start_callback = service_start_callback
+        self._service_stop_callback = service_stop_callback
         self._unavailable_reason = unavailable_reason
         self._hosts: dict[str, PluginProcessHost] = {}
         self._lock = threading.RLock()
@@ -109,16 +117,24 @@ class PluginRuntimeService:
         data_root: str | os.PathLike[str],
         workspace_root: str | os.PathLike[str],
         cgroup_root: str | os.PathLike[str] | None = None,
+        service_start_callback: Callable[[str], Any] | None = None,
+        service_stop_callback: Callable[[str], Any] | None = None,
     ) -> "PluginRuntimeService":
         """Build the only supported application launcher, without fallback."""
         if type(enabled) is not bool:
             raise ValueError("enabled must be a boolean.")
         if not enabled:
-            return cls(enabled=False)
+            return cls(
+                enabled=False,
+                service_start_callback=service_start_callback,
+                service_stop_callback=service_stop_callback,
+            )
         if not sys.platform.startswith("linux"):
             return cls(
                 enabled=True,
                 unavailable_reason="The application plugin sandbox is unavailable on this platform.",
+                service_start_callback=service_start_callback,
+                service_stop_callback=service_stop_callback,
             )
         try:
             resolver = LinuxPluginLaunchContextResolver(
@@ -139,8 +155,16 @@ class PluginRuntimeService:
             return cls(
                 enabled=True,
                 unavailable_reason="Linux sandbox prerequisites or application paths are unavailable.",
+                service_start_callback=service_start_callback,
+                service_stop_callback=service_stop_callback,
             )
-        return cls(enabled=True, resolver=resolver, launcher=launcher)
+        return cls(
+            enabled=True,
+            resolver=resolver,
+            launcher=launcher,
+            service_start_callback=service_start_callback,
+            service_stop_callback=service_stop_callback,
+        )
 
     @property
     def availability(self) -> PluginRuntimeAvailability:
@@ -268,7 +292,11 @@ class PluginRuntimeService:
             if host is not None and self._host_may_be_alive(host):
                 code = "plugin_process_unreaped" if host.state == PluginProcessState.FAILED else "plugin_already_active"
                 raise PluginRuntimeServiceError("Plugin process may still be active.", code=code)
+            services_started = False
             try:
+                if self._service_start_callback is not None:
+                    self._service_start_callback(plugin_id)
+                    services_started = True
                 context = self._resolver(plugin_id)
                 policy = self._policy_factory(context)
                 if not isinstance(policy, SandboxPolicy):
@@ -280,8 +308,18 @@ class PluginRuntimeService:
                     host.sandbox_policy = policy
                 host.start()
             except PluginRuntimeServiceError:
+                if services_started and self._service_stop_callback is not None:
+                    try:
+                        self._service_stop_callback(plugin_id)
+                    except Exception:
+                        logger.exception("Service dependency rollback failed for plugin %s", plugin_id)
                 raise
             except Exception as exc:
+                if services_started and self._service_stop_callback is not None:
+                    try:
+                        self._service_stop_callback(plugin_id)
+                    except Exception:
+                        logger.exception("Service dependency rollback failed for plugin %s", plugin_id)
                 logger.exception("Plugin %s failed to start", plugin_id)
                 raise PluginRuntimeServiceError(
                     "Plugin could not be started inside the configured sandbox.",
@@ -456,6 +494,14 @@ class PluginRuntimeService:
                     "Plugin shutdown failed.",
                     code="plugin_shutdown_failed",
                 ) from exc
+            if self._service_stop_callback is not None:
+                try:
+                    self._service_stop_callback(plugin_id)
+                except Exception as exc:
+                    raise PluginRuntimeServiceError(
+                        "Plugin stopped, but a required Service dependency could not be released.",
+                        code="plugin_service_stop_failed",
+                    ) from exc
             return {"plugin_id": plugin_id, **self._snapshot_host(host)}
 
     def credential_channel(self, plugin_id: str):
@@ -476,6 +522,8 @@ class PluginRuntimeService:
                             "Plugin %s may still be alive after shutdown escalation",
                             plugin_id,
                         )
+                    if self._service_stop_callback is not None:
+                        self._service_stop_callback(plugin_id)
                 except Exception:
                     logger.exception("Plugin %s failed during application shutdown", plugin_id)
 
