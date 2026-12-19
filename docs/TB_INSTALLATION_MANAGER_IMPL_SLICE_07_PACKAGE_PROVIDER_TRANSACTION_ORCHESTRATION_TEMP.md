@@ -122,12 +122,12 @@ The manager graph digest is a digest of the canonical graph projection (`provide
 
 **Implementation status:** initial staging/publication lifecycle implemented; focused user validation pending.
 
-- Added `prepare_package_install()`, which retains the existing source-file checks, package inspection, archive inventory/integrity materialization, and legacy runtime-wheel materialization, but stops before canonical publication.
+- Added `prepare_package_install()`, which retains the existing source-file checks, package inspection, archive inventory/integrity materialization, and legacy runtime-wheel materialization, but stops before canonical publication. It accepts the plan's optional `expected_sha256` pin and hashes the open source before and after staging, rejecting a mismatch or source mutation.
 - It returns a `StagedPackageInstallation` handle with explicit `publish()`, `rollback()`, and `close()` operations. The existing per-managed-root install lock remains held for the handle lifetime, including after publication, so a coordinator can perform its graph/registry work before releasing the package transaction lock.
 - Rollback is constrained by the exact directory identity captured for the staged directory. It removes only that staging directory or the exact directory published by this handle. If the canonical target changes, rollback refuses to remove it.
 - Existing `install_package()` now composes prepare + publish + close, preserving its result and cleanup behavior. The new API is exported; existing callers do not need to change.
-- Added tests for unpublished staging, publish followed by rollback, close-before-publish cleanup, and a publication collision that preserves the pre-existing target.
-- Remaining within Checkpoint C: source-pin revalidation at the stage boundary, stronger interrupted-staging/restart behavior, and final focused validation.
+- Added tests for unpublished staging, publish followed by rollback, close-before-publish cleanup, a publication collision that preserves the pre-existing target, and exact source SHA-256 pin enforcement.
+- Remaining within Checkpoint C: stronger interrupted-staging/restart behavior and final focused validation.
 
 **Focused validation command (pending user run):**
 
