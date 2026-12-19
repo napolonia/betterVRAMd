@@ -403,17 +403,17 @@ def _provider_smoke_wheel() -> bytes:
     version = "1.0.0"
     dist_info = f"{distribution}-{version}.dist-info"
     payloads = {
-        "provider_probe/__init__.py": b"VALUE = 'published-provider-wheel'\\n",
+        "provider_probe/__init__.py": b"VALUE = 'published-provider-wheel'\n",
         f"{dist_info}/METADATA": (
-            "Metadata-Version: 2.1\\nName: provider-probe\\nVersion: 1.0.0\\n\\n"
+            "Metadata-Version: 2.1\nName: provider-probe\nVersion: 1.0.0\n\n"
         ).encode(),
         f"{dist_info}/WHEEL": (
-            "Wheel-Version: 1.0\\nGenerator: smoke-test\\n"
-            "Root-Is-Purelib: true\\nTag: py3-none-any\\n\\n"
+            "Wheel-Version: 1.0\nGenerator: smoke-test\n"
+            "Root-Is-Purelib: true\nTag: py3-none-any\n\n"
         ).encode(),
     }
     record = io.StringIO(newline="")
-    writer = csv.writer(record, lineterminator="\\n")
+    writer = csv.writer(record, lineterminator="\n")
     for name, payload in sorted(payloads.items()):
         digest = base64.urlsafe_b64encode(hashlib.sha256(payload).digest()).decode().rstrip("=")
         writer.writerow((name, f"sha256={digest}", str(len(payload))))
@@ -508,36 +508,36 @@ def test_provider_backed_integration_real_bubblewrap_smoke(tmp_path: Path):
         for root in (poison_pythonpath, poison_user_site, other_provider):
             (root / "provider_probe").mkdir(parents=True)
             (root / "provider_probe" / "__init__.py").write_text(
-                "VALUE = 'wrong-provider'\\n", encoding="utf-8"
+                "VALUE = 'wrong-provider'\n", encoding="utf-8"
             )
 
         script.write_text(
-            "import json, pathlib, sys\\n"
-            "import provider_probe\\n"
-            f"provider_root = pathlib.Path({str(resolved.path)!r}).resolve()\\n"
-            f"provider_purelib = pathlib.Path({str(resolved.purelib)!r}).resolve()\\n"
+            "import json, pathlib, sys\n"
+            "import provider_probe\n"
+            f"provider_root = pathlib.Path({str(resolved.path)!r}).resolve()\n"
+            f"provider_purelib = pathlib.Path({str(resolved.purelib)!r}).resolve()\n"
             f"forbidden = [pathlib.Path({str(poison_pythonpath)!r}), "
             f"pathlib.Path({str(poison_user_site)!r}), "
             f"pathlib.Path({str(other_provider)!r}), "
-            "pathlib.Path(sys.prefix) / 'lib' / 'python3.14' / 'site-packages']\\n"
-            "assert pathlib.Path(provider_probe.__file__).resolve().is_relative_to(provider_purelib)\\n"
-            "assert provider_probe.VALUE == 'published-provider-wheel'\\n"
-            "for entry in sys.path:\\n"
-            "    resolved_entry = pathlib.Path(entry or '.').resolve()\\n"
+            "pathlib.Path(sys.prefix) / 'lib' / 'python3.14' / 'site-packages']\n"
+            "assert pathlib.Path(provider_probe.__file__).resolve().is_relative_to(provider_purelib)\n"
+            "assert provider_probe.VALUE == 'published-provider-wheel'\n"
+            "for entry in sys.path:\n"
+            "    resolved_entry = pathlib.Path(entry or '.').resolve()\n"
             "    assert not any(resolved_entry == root or resolved_entry.is_relative_to(root) "
-            "for root in forbidden), (entry, forbidden)\\n"
-            "try:\\n"
-            "    (provider_root / 'write-probe').write_text('not allowed')\\n"
-            "except OSError:\\n"
-            "    write_denied = True\\n"
-            "else:\\n"
-            "    write_denied = False\\n"
-            "sys.stderr.write('provider-smoke-diagnostic\\n'); sys.stderr.flush()\\n"
-            "request = sys.stdin.readline().rstrip('\\n')\\n"
+            "for root in forbidden), (entry, forbidden)\n"
+            "try:\n"
+            "    (provider_root / 'write-probe').write_text('not allowed')\n"
+            "except OSError:\n"
+            "    write_denied = True\n"
+            "else:\n"
+            "    write_denied = False\n"
+            "sys.stderr.write('provider-smoke-diagnostic\n'); sys.stderr.flush()\n"
+            "request = sys.stdin.readline().rstrip('\n')\n"
             "print(json.dumps({'request': request, 'module_value': provider_probe.VALUE, "
             "'module_path': str(pathlib.Path(provider_probe.__file__).resolve()), "
-            "'write_denied': write_denied}), flush=True)\\n"
-            "if not write_denied: raise SystemExit(41)\\n",
+            "'write_denied': write_denied}), flush=True)\n"
+            "if not write_denied: raise SystemExit(41)\n",
             encoding="utf-8",
         )
         spec = resolve_provider_backed_integration_launch_spec(
@@ -568,7 +568,7 @@ def test_provider_backed_integration_real_bubblewrap_smoke(tmp_path: Path):
             },
         )
         try:
-            child.stdin.write(b"provider-smoke-request\\n")
+            child.stdin.write(b"provider-smoke-request\n")
             child.stdin.flush()
             response = json.loads(child.stdout.readline().decode("utf-8"))
             assert response["request"] == "provider-smoke-request"
