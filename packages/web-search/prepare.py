@@ -1,11 +1,12 @@
-"""Prepare the self-contained Web Search .bvrplugin source payload.
+"""Prepare the Web Search package and its provider lock files.
 
-This is a package-authoring command. Network access and pip's resolver are used
-only here; Toolbox installation and component startup consume the resulting
-source and hashed wheels offline.
+Upstream component source is included in the package. Python dependency wheels
+are resolved and hashed here, but are not bundled: Toolbox fetches them into
+separate, reusable provider environments during installation.
 """
 from __future__ import annotations
 
+from email import message_from_bytes
 import hashlib
 import json
 import os
@@ -16,6 +17,9 @@ import sys
 import tarfile
 import tempfile
 from urllib.request import Request, urlopen
+import zipfile
+
+from vramd.plugins.wheel_validation import parse_wheel_filename
 
 
 ROOT = Path(__file__).resolve().parent
@@ -27,7 +31,7 @@ MAX_SOURCE_ARCHIVE_BYTES = 100 * 1024 * 1024
 
 
 class PreparationError(RuntimeError):
-    """The offline-ready Web Search package payload could not be prepared."""
+    """The Web Search package could not be prepared."""
 
 
 def _download_source(repository: str, commit: str) -> bytes:
@@ -49,7 +53,6 @@ def _copy_archive_tree(payload: bytes, source_prefix: str, destination: Path) ->
         archive = tarfile.open(fileobj=__import__("io").BytesIO(payload), mode="r:gz")
     except (tarfile.TarError, OSError) as exc:
         raise PreparationError("A downloaded upstream source archive is invalid.") from exc
-
     found = False
     with archive:
         for member in archive.getmembers():
@@ -71,7 +74,7 @@ def _copy_archive_tree(payload: bytes, source_prefix: str, destination: Path) ->
             target.parent.mkdir(parents=True, exist_ok=True)
             source = archive.extractfile(member)
             if source is None:
-                raise PreparationError("Could not read a file from an upstream source archive.")
+                raise PreparationError("Could not read an upstream source file.")
             with source, target.open("wb") as output:
                 shutil.copyfileobj(source, output)
             found = True
@@ -79,7 +82,7 @@ def _copy_archive_tree(payload: bytes, source_prefix: str, destination: Path) ->
         raise PreparationError(f"Expected upstream source directory {source_prefix!r} was not found.")
 
 
-def _copy_license(payload: bytes, root_name: str, destination: Path) -> None:
+def _copy_license(payload: bytes, destination: Path) -> None:
     with tarfile.open(fileobj=__import__("io").BytesIO(payload), mode="r:gz") as archive:
         matches = [
             item for item in archive.getmembers()
@@ -87,86 +90,113 @@ def _copy_license(payload: bytes, root_name: str, destination: Path) -> None:
             and len(PurePosixPath(item.name).parts) == 2
         ]
         if len(matches) != 1 or not matches[0].isfile():
-            raise PreparationError(f"Could not find the upstream {root_name} license.")
+            raise PreparationError("Could not find an upstream license file.")
         source = archive.extractfile(matches[0])
         if source is None:
-            raise PreparationError(f"Could not read the upstream {root_name} license.")
+            raise PreparationError("Could not read an upstream license file.")
         with source, destination.open("wb") as output:
             shutil.copyfileobj(source, output)
 
 
-def _resolve_runtime(python: Path, report_path: Path) -> list[tuple[str, str]]:
+def _resolve_runtime(python: Path, requirements: Path, report_path: Path) -> list[tuple[str, str]]:
     command = [
-        str(python), "-m", "pip", "install",
-        "--dry-run", "--ignore-installed", "--only-binary=:all:",
-        "--disable-pip-version-check", "--report", str(report_path),
-        "-r", str(ROOT / "requirements-runtime.txt"),
+        str(python), "-m", "pip", "install", "--dry-run", "--ignore-installed",
+        "--only-binary=:all:", "--disable-pip-version-check", "--report",
+        str(report_path), "-r", str(requirements),
     ]
     try:
         subprocess.run(command, cwd=ROOT, check=True)
     except subprocess.CalledProcessError as exc:
         raise PreparationError(
-            "Could not resolve a complete binary-wheel runtime for this Python/platform. "
-            "No package files were installed. See the pip resolver output above."
+            f"Could not resolve a complete binary-wheel runtime from {requirements.name}. "
+            "No dependencies were installed."
         ) from exc
     try:
         report = json.loads(report_path.read_text(encoding="utf-8"))
-        records = report["install"]
-        resolved = {
+        return sorted({
             (str(item["metadata"]["name"]), str(item["metadata"]["version"]))
-            for item in records
-        }
+            for item in report["install"]
+        }, key=lambda item: (item[0].casefold(), item[1]))
     except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
         raise PreparationError("pip did not produce a valid dependency-resolution report.") from exc
 
-    # The wrapper is bundled as source from its pinned upstream commit, not
-    # installed from its PyPI wheel. Its resolved dependencies remain included.
-    return sorted(
-        (name, version) for name, version in resolved
-        if name.casefold().replace("_", "-") != "searxng"
-    )
 
-
-def _download_wheels(python: Path, resolved: list[tuple[str, str]], wheel_dir: Path) -> list[dict[str, str]]:
-    wheel_dir.mkdir(parents=True, exist_ok=True)
-    records: list[dict[str, str]] = []
-    for name, version in resolved:
-        command = [
-            str(python), "-m", "pip", "download",
-            "--no-deps", "--only-binary=:all:", "--disable-pip-version-check",
-            "--dest", str(wheel_dir), f"{name}=={version}",
+def _wheel_metadata(path: Path) -> tuple[str | None, list[str]]:
+    with zipfile.ZipFile(path) as archive:
+        metadata_files = [
+            name for name in archive.namelist()
+            if name.endswith(".dist-info/METADATA") and name.count("/") == 1
         ]
-        try:
-            subprocess.run(command, cwd=ROOT, check=True)
-        except subprocess.CalledProcessError as exc:
-            raise PreparationError(f"Could not download the resolved wheel {name}=={version}.") from exc
-
-    wheels = sorted(wheel_dir.glob("*.whl"), key=lambda item: item.name.casefold())
-    if len(wheels) != len(resolved):
-        raise PreparationError(
-            f"Expected {len(resolved)} distinct runtime wheels but downloaded {len(wheels)}."
-        )
-    for wheel in wheels:
-        digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
-        records.append({"path": f"wheels/{wheel.name}", "sha256": digest})
-    return records
+        if len(metadata_files) != 1:
+            raise PreparationError(f"Wheel {path.name} has no unique METADATA file.")
+        metadata = message_from_bytes(archive.read(metadata_files[0]))
+    parsed = parse_wheel_filename(path.name)
+    return metadata.get("Requires-Python"), list(parsed.tags)
 
 
-def _manifest(wheels: list[dict[str, str]]) -> dict:
-    runtime = {"kind": "python", "entrypoint": "integration.py", "wheels": wheels}
-    service_runtime = {"kind": "python", "entrypoint": "service.py", "wheels": wheels}
-    service_ref = {"plugin_id": "web.search", "component_id": "searxng-engine"}
-    integration_ref = {"plugin_id": "web.search", "component_id": "searxng-mcp"}
+def _download_and_lock(
+    python: Path, resolved: list[tuple[str, str]], lock_path: Path
+) -> None:
+    with tempfile.TemporaryDirectory(prefix="bettervramd-wheel-set-") as temporary:
+        wheel_dir = Path(temporary)
+        for name, version in resolved:
+            command = [
+                str(python), "-m", "pip", "download", "--no-deps",
+                "--only-binary=:all:", "--disable-pip-version-check",
+                "--dest", str(wheel_dir), f"{name}=={version}",
+            ]
+            try:
+                subprocess.run(command, cwd=ROOT, check=True)
+            except subprocess.CalledProcessError as exc:
+                raise PreparationError(f"Could not download {name}=={version} as a wheel.") from exc
+        wheels = sorted(wheel_dir.glob("*.whl"), key=lambda item: item.name.casefold())
+        if len(wheels) != len(resolved):
+            raise PreparationError(
+                f"Expected {len(resolved)} wheels for {lock_path.name}, downloaded {len(wheels)}."
+            )
+        artifacts = []
+        for wheel in wheels:
+            parsed = parse_wheel_filename(wheel.name)
+            requires_python, tags = _wheel_metadata(wheel)
+            artifacts.append({
+                "kind": "python-wheel",
+                "name": parsed.distribution,
+                "version": parsed.version,
+                "filename": wheel.name,
+                "sha256": hashlib.sha256(wheel.read_bytes()).hexdigest(),
+                "requires_python": requires_python,
+                "tags": list(tags),
+            })
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    lock = {"lock_version": 1, "source": "https://pypi.org", "artifacts": artifacts}
+    lock_path.write_text(json.dumps(lock, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def _manifest() -> dict:
+    integration_provider = "org.bettervramd.web-search.integration"
+    service_provider = "org.bettervramd.web-search.engine"
+    integration_python = "org.bettervramd.web-search.integration-python"
+    service_python = "org.bettervramd.web-search.engine-python"
     return {
-        "manifest_version": 1,
-        "plugin": {"id": "web.search", "name": "Web Search", "version": "0.1.0"},
+        "manifest_version": 2,
+        "plugin": {"id": "web.search", "name": "Web Search", "version": "0.2.0"},
         "components": [
             {
                 "id": "web-search",
                 "type": "tool",
                 "name": "Web Search",
                 "description": "Search the web through the package-managed local SearXNG engine.",
-                "dependencies": [integration_ref],
+                "dependencies": [{"plugin_id": "web.search", "component_id": "searxng-mcp"}],
+                "provides": [],
+                "requires": [{
+                    "id": "search-integration",
+                    "provider": integration_provider,
+                    "version": ">=1.0.0 <2.0.0",
+                    "kind": "integration",
+                    "scopes": ["package"],
+                    "selection": "reuse-compatible",
+                    "optional": False,
+                }],
                 "actions": [{
                     "id": "search",
                     "name": "Search the web",
@@ -191,10 +221,37 @@ def _manifest(wheels: list[dict[str, str]]) -> dict:
                 "id": "searxng-mcp",
                 "type": "integration",
                 "name": "SearXNG MCP Integration",
-                "description": "Local MCP STDIO integration for the package-managed SearXNG engine.",
-                "dependencies": [service_ref],
+                "description": "Local MCP STDIO wrapper connected to the package-managed SearXNG Service.",
+                "dependencies": [{"plugin_id": "web.search", "component_id": "searxng-engine"}],
                 "integration_type": "mcp.stdio",
-                "runtime": runtime,
+                "runtime": {"kind": "python", "entrypoint": "integration.py"},
+                "provides": [
+                    {
+                        "id": integration_provider, "version": "1.0.0", "kind": "integration",
+                        "coexistence": "side-by-side", "scope": "package",
+                        "instances": {"cardinality": "single", "sharing": "shared"},
+                        "provisioning": {"strategy": "package-payload"},
+                    },
+                    {
+                        "id": integration_python, "version": "1.0.0", "kind": "python-runtime",
+                        "coexistence": "side-by-side", "scope": "provider-isolated",
+                        "provisioning": {"strategy": "python-wheel-set", "lockfile": "locks/searxng-mcp.json"},
+                    },
+                ],
+                "requires": [
+                    {
+                        "id": "searxng-service", "provider": service_provider,
+                        "version": ">=1.0.0 <2.0.0", "kind": "service",
+                        "scopes": ["service-instance"], "selection": "reuse-compatible",
+                        "optional": False,
+                    },
+                    {
+                        "id": "mcp-python-runtime", "provider": integration_python,
+                        "version": "=1.0.0", "kind": "python-runtime",
+                        "scopes": ["provider-isolated"], "selection": "reuse-compatible",
+                        "optional": False,
+                    },
+                ],
             },
             {
                 "id": "searxng-engine",
@@ -202,7 +259,26 @@ def _manifest(wheels: list[dict[str, str]]) -> dict:
                 "name": "SearXNG Engine Service",
                 "description": "Package-managed local SearXNG HTTP search engine.",
                 "dependencies": [],
-                "runtime": service_runtime,
+                "runtime": {"kind": "python", "entrypoint": "service.py"},
+                "provides": [
+                    {
+                        "id": service_provider, "version": "1.0.0", "kind": "service",
+                        "coexistence": "side-by-side", "scope": "service-instance",
+                        "instances": {"cardinality": "multiple", "sharing": "shared"},
+                        "provisioning": {"strategy": "managed-service"},
+                    },
+                    {
+                        "id": service_python, "version": "1.0.0", "kind": "python-runtime",
+                        "coexistence": "side-by-side", "scope": "provider-isolated",
+                        "provisioning": {"strategy": "python-wheel-set", "lockfile": "locks/searxng-engine.json"},
+                    },
+                ],
+                "requires": [{
+                    "id": "engine-python-runtime", "provider": service_python,
+                    "version": "=1.0.0", "kind": "python-runtime",
+                    "scopes": ["provider-isolated"], "selection": "reuse-compatible",
+                    "optional": False,
+                }],
             },
         ],
     }
@@ -212,30 +288,27 @@ def prepare(python_executable: str | os.PathLike[str] = sys.executable) -> Path:
     python = Path(python_executable).resolve(strict=True)
     if not python.is_file():
         raise PreparationError("The selected Python executable is not a regular file.")
-
-    generated = {
-        ROOT / "engine",
-        ROOT / "searxng",
-        ROOT / "licenses",
-        ROOT / "wheels",
-    }
+    generated = (
+        ROOT / "engine", ROOT / "searxng", ROOT / "licenses", ROOT / "locks",
+        ROOT / "manifest.json", ROOT / "resolved-runtime.txt",
+    )
     for path in generated:
         if path.is_symlink():
             raise PreparationError(f"Refusing to replace generated symlink: {path}")
-        if path.exists():
+        if path.is_dir():
             shutil.rmtree(path)
+        elif path.exists():
+            path.unlink()
 
     engine_archive = _download_source(ENGINE_REPOSITORY, ENGINE_COMMIT)
     wrapper_archive = _download_source(WRAPPER_REPOSITORY, WRAPPER_COMMIT)
     _copy_archive_tree(engine_archive, "searx", ROOT / "engine" / "searx")
     _copy_archive_tree(wrapper_archive, "searxng", ROOT / "searxng")
-
     licenses = ROOT / "licenses"
     licenses.mkdir()
-    _copy_license(engine_archive, "SearXNG engine", licenses / "searxng-engine-LICENSE")
-    _copy_license(wrapper_archive, "SearXNG MCP wrapper", licenses / "searxng-mcp-LICENSE")
+    _copy_license(engine_archive, licenses / "searxng-engine-LICENSE")
+    _copy_license(wrapper_archive, licenses / "searxng-mcp-LICENSE")
 
-    # The upstream version module otherwise shells out to git during import.
     frozen_version = (
         '# SPDX-License-Identifier: AGPL-3.0-or-later\n'
         'VERSION_STRING = "2026.12.18+d370bd3"\n'
@@ -244,25 +317,22 @@ def prepare(python_executable: str | os.PathLike[str] = sys.executable) -> Path:
         'GIT_URL = "https://github.com/searxng/searxng"\n'
         'GIT_BRANCH = "master"\n'
     )
-    (ROOT / "engine" / "searx" / "version_frozen.py").write_text(
-        frozen_version, encoding="utf-8"
-    )
+    (ROOT / "engine" / "searx" / "version_frozen.py").write_text(frozen_version, encoding="utf-8")
 
+    engine_requirements = ROOT / "requirements-engine.txt"
+    integration_requirements = ROOT / "requirements-integration.txt"
     with tempfile.TemporaryDirectory(prefix="bettervramd-web-search-") as temporary:
-        report_path = Path(temporary) / "pip-report.json"
-        resolved = _resolve_runtime(python, report_path)
-    wheels = _download_wheels(python, resolved, ROOT / "wheels")
-    manifest = _manifest(wheels)
-    (ROOT / "manifest.json").write_text(
-        json.dumps(manifest, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
-    lock_lines = [
-        f"{name}=={version}"
-        for name, version in resolved
-    ]
+        temp = Path(temporary)
+        engine_report, integration_report = temp / "engine-report.json", temp / "integration-report.json"
+        engine = _resolve_runtime(python, engine_requirements, engine_report)
+        integration = _resolve_runtime(python, integration_requirements, integration_report)
+    _download_and_lock(python, engine, ROOT / "locks" / "searxng-engine.json")
+    _download_and_lock(python, integration, ROOT / "locks" / "searxng-mcp.json")
+    manifest = _manifest()
+    (ROOT / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     (ROOT / "resolved-runtime.txt").write_text(
-        "\n".join(lock_lines) + "\n",
+        "SearXNG engine:\n" + "\n".join(f"{n}=={v}" for n, v in engine)
+        + "\n\nSearXNG MCP Integration:\n" + "\n".join(f"{n}=={v}" for n, v in integration) + "\n",
         encoding="utf-8",
     )
     return ROOT / "manifest.json"
@@ -270,20 +340,13 @@ def prepare(python_executable: str | os.PathLike[str] = sys.executable) -> Path:
 
 def main() -> int:
     import argparse
-
-    parser = argparse.ArgumentParser(
-        description="Fetch pinned Web Search sources and prepare offline runtime wheels."
-    )
-    parser.add_argument(
-        "--python",
-        default=sys.executable,
-        help="Python 3.14 Linux interpreter used by betterVRAMd (defaults to this interpreter).",
-    )
+    parser = argparse.ArgumentParser(description="Prepare Web Search source and provider lock files.")
+    parser.add_argument("--python", default=sys.executable, help="Python 3.14 interpreter used by betterVRAMd.")
     args = parser.parse_args()
     manifest = prepare(args.python)
     print(f"Prepared Web Search package source: {ROOT}")
     print(f"Generated manifest: {manifest}")
-    print(f"Runtime wheels: {len(list((ROOT / 'wheels').glob('*.whl')))}")
+    print("Generated two independent Python provider lock files.")
     print("Next: run the betterVRAMd toolbox package command to build the .bvrplugin.")
     return 0
 
