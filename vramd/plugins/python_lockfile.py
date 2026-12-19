@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import json
+import math
 import re
 from typing import Any
 
@@ -24,7 +25,7 @@ TARGET_PYTHON_VERSION = (3, 14, 0)
 _NAME = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,212}[A-Za-z0-9])?$")
 _SHA256 = re.compile(r"^[a-f0-9]{64}$")
 _REQUIRES_PYTHON_CLAUSE = re.compile(
-    r"^(===|==|!=|~=|>=|<=|>|<)([0-9]+(?:\\.[0-9]+){0,2})(\\.\\*)?$"
+    r"^(===|==|!=|~=|>=|<=|>|<)([0-9]+(?:\.[0-9]+){0,2})(\.\*)?$"
 )
 
 
@@ -88,7 +89,10 @@ def _check_json_depth(value: Any, depth: int = 0) -> None:
     elif isinstance(value, list):
         for child in value:
             _check_json_depth(child, depth + 1)
-    elif value is None or isinstance(value, (str, bool, int, float)):
+    elif isinstance(value, float):
+        if not math.isfinite(value):
+            _fail("lockfile_invalid_json", "lock file must not contain non-finite numbers")
+    elif value is None or isinstance(value, (str, bool, int)):
         return
     else:
         _fail("lockfile_invalid_json", "lock file contains a non-JSON value")
@@ -191,6 +195,14 @@ def validate_python_lockfile(payload: bytes | str | dict[str, Any]) -> Validated
         _fail("lockfile_invalid_input", "lock file input must be UTF-8 JSON bytes, text, or an object")
 
     _check_json_depth(raw)
+    try:
+        encoded = json.dumps(
+            raw, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+        ).encode("utf-8")
+    except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
+        raise PythonLockfileError("lockfile_invalid_json", "lock file contains invalid JSON data") from exc
+    if len(encoded) > MAX_PYTHON_LOCKFILE_BYTES:
+        _fail("lockfile_too_large", f"lock file exceeds {MAX_PYTHON_LOCKFILE_BYTES} bytes")
     if not isinstance(raw, dict) or set(raw) != {"lock_version", "source", "artifacts"}:
         _fail("lockfile_schema_invalid", "lock file must contain exactly lock_version, source, and artifacts")
     if type(raw["lock_version"]) is not int or raw["lock_version"] != PYTHON_LOCKFILE_VERSION:
