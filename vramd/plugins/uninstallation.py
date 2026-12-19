@@ -329,6 +329,7 @@ def recover_committed_uninstall(
         raise PluginUninstallError("invalid_plugin_id", "Plugin identity is invalid.", plugin_id=plugin_id)
     root = Path(managed_root).expanduser().absolute()
     try:
+        root.mkdir(parents=True, exist_ok=True, mode=0o700)
         root_info = root.lstat()
     except OSError as exc:
         raise PluginUninstallError(
