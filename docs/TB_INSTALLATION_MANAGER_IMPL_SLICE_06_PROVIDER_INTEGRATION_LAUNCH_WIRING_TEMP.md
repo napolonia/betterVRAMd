@@ -1,6 +1,6 @@
 # Installation Manager Implementation Slice 06: Provider-Specific Integration Launch Wiring (Temporary)
 
-**Status:** Active, Checkpoint B implementation complete; focused user validation pending. No Integration launch behavior has been switched to provider environments.
+**Status:** Active, Checkpoint B implemented and user-validated (90 passed, 2026-12-19). No Integration launch behavior has been switched to provider environments.
 **Branch:** vmm-sleep-wake
 **Previous slice:** Slice 05, Provider-Isolated Python Environment.
 **Related active work:** Integration Connections Slice 02, Integration Subprocess Launch.
@@ -82,7 +82,7 @@ The existing package-carried Integration dependency materializer and launch path
 - The marker's operation ID and lock digest are format-checked. They cannot be compared to durable provider-state fields because the current state schema does not retain those values; that accepted limitation remains explicit above.
 - Added focused tests in tests/test_plugin_integration_provider_resolution.py and read-only publication-resolution tests in tests/test_plugin_python_provider_publication.py.
 
-**Focused validation command, awaiting user execution:**
+**Focused validation, user-confirmed (2026-12-19):** 90 passed in 2.88s.
 
 ```bash
 .venv/bin/python -m pytest -q \
@@ -92,6 +92,8 @@ The existing package-carried Integration dependency materializer and launch path
   tests/test_plugin_python_provider_wheel_installation.py \
   tests/test_plugin_python_lockfile.py
 ```
+
+Result: **90 passed in 2.88s**. Checkpoint B is accepted; proceed to Checkpoint C.
 
 ### Checkpoint C — Provider-backed Integration launch specification and sandbox wiring
 
