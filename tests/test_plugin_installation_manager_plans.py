@@ -974,3 +974,27 @@ def test_uninstall_preview_rejects_invalid_data_policy(data_policy):
     with pytest.raises(InstallationPlanError) as error:
         uninstall(data_policy=data_policy)
     assert error.value.code == "invalid_data_policy"
+
+
+def test_uninstall_blocks_while_target_integration_holds_active_service_lease():
+    state = uninstall_snapshot(
+        edges=[uninstall_edge("edge_target", "consumer.plugin", "search")],
+        resources=[],
+    )
+    plan = uninstall(
+        state_snapshot=state,
+        active_references=[{
+            "reference_id": "integration:consumer.plugin/search:service-lease:prv_001:0",
+            "provider_installation_id": "prv_001",
+            "resource_id": None,
+        }],
+        provider_ownership=[{
+            "provider_installation_id": "prv_001",
+            "supplier_plugin_id": "database.provider",
+            "supplier_component_id": "database",
+            "ownership": "manager-owned",
+        }],
+    )
+
+    assert plan["executable"] is False
+    assert any(issue["code"] == "consumer_active_use" for issue in plan["blocking_issues"])
