@@ -227,7 +227,7 @@ Create each later slice only when the previous slice is accepted. Do not copy th
 - Preserve the existing mock Tool end-to-end sandbox test and plugin execution behavior.
 - Reuse the existing WSL/Linux sandbox and process infrastructure; do not create a second sandbox or process supervisor.
 - Keep MCP protocol handling separate from the plugin JSON-RPC host and `tools/call` protocol.
-- Keep SearXNG engine installation/service management and alternative search providers outside this first vertical slice. Provisioning the packaged MCP wrapper and its dependencies is in scope.
+- Include the package-managed SearXNG engine Service in the same `.bvrplugin` as the MCP Integration and Web Search Tool. Do not use the privileged upstream installer, arbitrary package scripts, external endpoint setup, or manual dependency installation.
 - Preserve the settled Integration selection, configuration, credential, lease, and lifecycle decisions in §2.
 
 ## 8. First-slice acceptance criteria
@@ -240,7 +240,7 @@ Create each later slice only when the previous slice is accepted. Do not copy th
 - The Web Search Tool resolves and uses the exact selected Integration instance through the existing application authorization and invocation path.
 - The Integration lease covers the operation and prevents normal disconnect/removal while in use.
 - The local MCP subprocess receives only the minimum required sandbox capabilities; no silent broad network/filesystem/process permissions are added.
-- No SearXNG installer/service manager, alternate provider, remote transport, paid service, account, or API key is required for this first slice.
+- No privileged SearXNG installer, arbitrary service commands, alternate provider, remote transport, paid service, account, or API key is required. The engine is provisioned and supervised as a declarative package-owned Service by Toolbox.
 - Focused tests cover protocol, process lifecycle, successful search, unavailable endpoint, failure, concurrency, cleanup, and application shutdown.
 
 ## 9. Progress
@@ -253,7 +253,8 @@ Create each later slice only when the previous slice is accepted. Do not copy th
 - [x] Split the implementation into bounded temporary slices with one active slice at a time.
 - [x] Created Slice 01 and completed the initial SearXNG MCP wrapper research.
 - [x] User selected the simplest route: `danchev/searXNG` 0.1.2, with its AGPL-3.0-or-later license accepted for this separate local dependency.
-- [x] Closed Slice 01 and created Slice 02 for the minimal Integration subprocess launch contract.
+- [x] Closed Slice 01 and created Slice 02 for the Integration subprocess and package-managed engine runtime contract.
+- [x] Added the manifest-declared Service component foundation and runtime-gated dependency readiness in Slice 02.
 - [ ] Complete subsequent slices in order, updating permanent documentation as capabilities are delivered.
 - [ ] Retire the parent and slice temporary documents after all decisions and implementation evidence have been reconciled.
 
