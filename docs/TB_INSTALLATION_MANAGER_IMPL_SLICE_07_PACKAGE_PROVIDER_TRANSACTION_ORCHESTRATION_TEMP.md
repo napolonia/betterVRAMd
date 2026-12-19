@@ -413,3 +413,42 @@ the staged environment intact. Validation: **120 passed in 1.17s** (user-run foc
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_python_provider_environment.py tests/test_plugin_python_provider_wheel_installation.py tests/test_plugin_installation.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_plans.py
 ```
+
+
+### Checkpoint D.2h implementation status
+
+Added `publish_package_install_operation()` to publish the already-staged package
+directory through the existing `StagedPackageInstallation.publish()` contract.
+
+- The executor verifies the exact immutable install operation is still applying,
+  the staged package identity matches the plan, and both package staging and
+  payload-materialization journal steps completed.
+- It compares the live staging directory identity and relative location with
+  both durable journal results before publication.
+- It refuses an existing canonical package target before writing a publication
+  intent. The existing package handle retains its install lock throughout the
+  publication and follow-up transaction steps.
+- It journals the publication intent before the atomic rename, then verifies the
+  canonical directory retains the exact staged filesystem identity and records
+  the package ID, version, canonical relative location, and identity.
+- The returned `PublishedPackageInstallation` retains the published package
+  handle. The caller can continue the transaction while holding the package
+  lock, or compensate this exact publication with the handle's identity-aware
+  rollback.
+- A failure is marked failed only when the exact original staging directory
+  remains and the canonical target is definitely absent. If the rename may have
+  happened, the intent remains unresolved for recovery rather than guessing or
+  deleting either path.
+- This increment does not update PluginRegistry, commit provider/consumer graph
+  records, activate components, or release the package lock.
+
+The API is exported through `vramd.plugins`. Focused tests cover successful
+journaled publication without registry/graph mutation, preservation of an
+existing target, a pre-rename failure, and an ambiguous failure after rename.
+Validation is pending user-run results.
+
+**Focused validation command:**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_python_provider_environment.py tests/test_plugin_python_provider_wheel_installation.py tests/test_plugin_installation.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_plans.py
+```
