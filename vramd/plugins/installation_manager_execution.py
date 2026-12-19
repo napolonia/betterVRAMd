@@ -2076,6 +2076,58 @@ def recover_pending_package_install_registry_operations(
 
 
 
+def recover_installation_manager_operations(
+    store: InstallationManagerStateStore,
+    registry: PluginRegistry,
+    environment_manager: PythonProviderEnvironmentManager,
+    *,
+    managed_root: str | os.PathLike[str] | None = None,
+) -> dict[str, Any]:
+    """Run the currently supported journal recovery paths in stable order.
+
+    Planned operations are left untouched because they have no side effects to
+    resume. Applying/compensating installs are compensated pre-commit.
+    Committed installs are never rolled back and instead resume registry
+    publication. Component activation and deferred cleanup remain later
+    post-commit phases.
+    """
+    if not isinstance(store, InstallationManagerStateStore):
+        raise InstallationExecutionError("invalid_state_store", "An InstallationManagerStateStore is required.")
+    if not isinstance(registry, PluginRegistry):
+        raise InstallationExecutionError("invalid_registry", "A PluginRegistry is required.")
+    if not isinstance(environment_manager, PythonProviderEnvironmentManager):
+        raise InstallationExecutionError("invalid_environment_manager", "A PythonProviderEnvironmentManager is required.")
+
+    initial = store.read_state()
+    precommit_ids = sorted(
+        item["operation_id"]
+        for item in initial["operations"]
+        if item["operation_type"] == "install"
+        and item["phase"] in {"applying", "compensating"}
+        and item["commit_marker"] is False
+    )
+    compensated: list[str] = []
+    for operation_id in precommit_ids:
+        recover_precommit_package_install_operation(
+            store,
+            operation_id,
+            environment_manager,
+            managed_root=managed_root,
+        )
+        compensated.append(operation_id)
+
+    registry_entries = recover_pending_package_install_registry_operations(
+        store,
+        registry,
+        managed_root=managed_root,
+    )
+    return {
+        "compensated_operation_ids": compensated,
+        "registry_entries": registry_entries,
+    }
+
+
+
 __all__ = [
     "InstallationExecutionError",
     "StagedPythonProviderInstallation",
@@ -2091,6 +2143,7 @@ __all__ = [
     "compensate_python_provider_publication_operation",
     "recover_precommit_package_install_operation",
     "recover_pending_package_install_registry_operations",
+    "recover_installation_manager_operations",
     "publish_python_provider_installation_operation",
     "load_package_python_provider_lockfile",
     "stage_package_install_operation",
