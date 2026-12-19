@@ -757,7 +757,7 @@ uncommitted package install.
 - Tests cover restart recovery of a published package, final journal state,
   and refusal to begin cleanup when provider publication is ambiguous.
 
-**Focused validation pending (user-run).**
+**Focused validation result (user-run, passed):** 87 passed in 2.42s. D.2r is validated.
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py
