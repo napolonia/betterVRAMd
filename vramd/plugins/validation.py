@@ -180,7 +180,7 @@ def _validate_provider_metadata(
                 "integration": ("package-payload", "package"),
                 "service": ("managed-service", "service-instance"),
                 "python-runtime": ("python-wheel-set", "provider-isolated"),
-            }.get(kind)
+            }.get(kind if isinstance(kind, str) else None)
             if expected is None or strategy != expected[0]:
                 allowed = {"integration": "'package-payload'", "service": "'managed-service'", "python-runtime": "'python-wheel-set'"}.get(kind, "a strategy compatible with the provider kind")
                 issues.append(ManifestIssue(f"{p}.provisioning.strategy", f"must be {allowed}"))
@@ -201,7 +201,7 @@ def _validate_provider_metadata(
             issues.append(ManifestIssue(f"{p}.scope", f"must be '{expected_scope}' for a {kind} provider"))
         if _is_choice(kind, {"integration", "service"}) and component_type != kind:
             issues.append(ManifestIssue(f"{p}.kind", f"a {kind} provider must be declared by a {kind} component"))
-        if kind == "python-runtime" and component_type not in {"integration", "service"}:
+        if kind == "python-runtime" and not _is_choice(component_type, {"integration", "service"}):
             issues.append(ManifestIssue(f"{p}.kind", "a python-runtime provider must be declared by an integration or service component"))
         if (
             pid is not None and _PROVIDER_ID.fullmatch(pid)
@@ -253,7 +253,7 @@ def _validate_provider_metadata(
             issues.append(ManifestIssue(f"{p}.scopes", "must be a non-empty array of supported provider scopes"))
             scopes = []
         for scope_index, item_scope in enumerate(scopes):
-            if item_not _is_choice(scope, _PROVIDER_SCOPES):
+            if not _is_choice(item_scope, _PROVIDER_SCOPES):
                 issues.append(ManifestIssue(f"{p}.scopes[{scope_index}]", "unsupported provider scope"))
             elif item_scope in norm_scopes:
                 issues.append(ManifestIssue(f"{p}.scopes[{scope_index}]", "duplicate provider scope"))
