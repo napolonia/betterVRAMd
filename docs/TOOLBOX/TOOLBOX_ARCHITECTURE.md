@@ -1160,3 +1160,96 @@ Security work should remain proportionate to the current milestone: enforce the 
 - [Toolbox Implementation](TOOLBOX_IMPLEMENTATION.md)
 - [Main application architecture](../ARCHITECTURE.md)
 - [Roadmap](../ROADMAP.md)
+
+## 17. Installation Manager and shared dependency architecture
+
+**Status:** Accepted target architecture. The contracts in this section are approved for staged implementation; they are not a claim that the Installation Manager, provider registry, upstream provisioning, or shared lifecycle is already implemented.
+
+### 17.1 Purpose and boundary
+
+The Installation Manager is an application-owned planner and coordinator above the existing package archive, registry, Integration configuration, credential, and Managed Service primitives. It coordinates package installation/update/removal with shared provider provisioning and consumer ownership. It does not replace those primitives or become a second plugin process supervisor.
+
+Package inspection and extraction remain read-only validation plus safe materialization of authored package content. The Installation Manager adds dependency resolution, previewable plans, explicit provisioning, provider ownership, transaction journaling, and reconciliation. It is not a package catalogue, publisher identity system, signing authority, or arbitrary package-script runner.
+
+The package remains a validated, non-executable `.bvrplugin` data container. It carries our authored Tool/Integration/Service code, manifests, configuration templates, and declarative dependency/lock metadata. Third-party wheels, source trees, and binaries are not bundled by default. They are acquired during explicit install/update/repair through finite application-supported strategies. Startup, inference, and ordinary component use must not perform dependency downloads or unconstrained dependency resolution.
+
+### 17.2 Provider and requirement identity
+
+The existing `ComponentRef(package_id, component_id)` remains the current manifest-v1 component identity and compatibility path. A future manifest contract adds stable provider definitions and named requirements:
+
+- A **provider definition** identifies a versioned implementation contract using a stable globally namespaced `provider_id`, provider version, finite kind, coexistence policy, supported scope, and an application-recognized provisioning strategy reference where applicable.
+- A **requirement** identifies a stable requirement ID within its consumer component, an exact provider ID, an accepted semantic-version range, expected kind, allowed scope, and bounded selection/sharing policy.
+- Package version, component identity, and provider version are distinct. A package update does not automatically imply a provider contract change.
+- First-version resolution uses exact provider IDs. Capability aliases, heuristic substitution, and broad capability matching are deferred.
+- Existing manifest-v1 exact component references remain valid until a separately implemented and tested migration translates them. They are not silently reinterpreted as provider requirements.
+
+Provider installations are distinct from provider definitions. Each Toolbox-managed installation has its own stable installation ID, installed version, scope, integrity/source metadata, provenance, and owned files. Side-by-side versions are allowed only where the provider's declared isolation/coexistence contract permits them. Singleton conflicts block a plan; installing a new consumer never silently upgrades or downgrades a shared provider.
+
+### 17.3 Ownership, instances, consumers, and leases
+
+The manager records three separate relationships:
+
+1. **Supplied by:** the package/component that declared or originally supplied a provider definition or provisioning recipe. This is provenance.
+2. **Owned by Toolbox:** the manager's responsibility for the installed provider copy, files, and lifecycle.
+3. **Consumed by:** the component or configured instance that requires a provider installation or instance.
+
+Provisioned third-party dependencies live in Toolbox-managed locations. Removing the package that originally declared a dependency does not remove a Toolbox-managed provider still consumed elsewhere. Authored component code remains package-local; if another package requires that component implementation, its supplying package must remain installed unless a separately designed extraction mechanism exists.
+
+An Integration implementation, configured Integration instance, Service implementation, Service instance, and running process are distinct records. Existing `IntegrationInstanceRef`, `IntegrationConfigStore`, credential storage, `IntegrationUsageTracker`, and `ManagedServiceHost` remain authoritative for their existing responsibilities. The manager adds consumer bindings and coordinated ownership; it must not duplicate configuration or secret stores.
+
+A dependency edge records which installed provider/instance satisfies a consumer requirement. A runtime lease temporarily prevents a shared resource from being stopped or removed while an operation uses it; a lease is not a permanent consumer edge. Secrets never appear in manifests, lock files, plans, provider records, or journals.
+
+### 17.4 Resolution, scope, and lifecycle
+
+Resolution considers compatible Toolbox-managed installations first, then providers proposed by the package/plan, then supported provisioning sources. It validates provider identity, kind, version range, platform/interpreter compatibility, and scope. Ambiguous candidates are surfaced for explicit resolution. Existing committed edges are stable and are not opportunistically rebound on startup.
+
+The initial supported runtime scopes are:
+
+- **Provider-isolated:** a private runtime owned by one provider installation. This is the default for Python dependency closures.
+- **Service-instance:** a configured Service instance with its own data/configuration identity, endpoint, process, and dependency reference.
+- **Existing package payload:** authored files already carried by a package.
+- **Application capability:** an explicitly registered built-in betterVRAMd capability.
+
+Application-shared environments, cross-provider Python imports, arbitrary source builds, native package managers, system-wide libraries, and unrestricted binaries are not first-version strategies. A consumer reaches a provider through its declared interface; it does not gain arbitrary import access to another provider's private environment.
+
+Shared-resource desired state is aggregated from all committed enabled consumers and explicit user intent. A consumer's Auto-start preference cannot stop a resource another consumer needs. The manager starts a shared provider once when policy requires it, and stops it only when no enabled consumer requires it and no active lease remains. Existing package-level Start/Stop and per-Tool Auto-start semantics remain unchanged. Component readiness continues to use the existing resolver, supplied with accurate provider and Service readiness state.
+
+### 17.5 Provisioning sources and integrity
+
+The initial third-party acquisition strategy is deliberately narrow: exact Python wheel artifacts from their declared official upstream package source, installed as a complete pinned closure into a provider-isolated runtime. The package's dependency lock records exact package/version, artifact filename, canonical source, compatibility metadata, and expected SHA-256 for each artifact.
+
+The manager downloads only during explicit install/update/repair, calculates SHA-256 over the downloaded bytes, and compares it with the package's expected digest before extraction or installation. A mismatch, missing digest, unsupported artifact, or unavailable pinned source fails closed. SHA-256 establishes byte equality with the declared digest; it is not a publisher signature or independent proof of authorship.
+
+Verified downloads may be cached by digest. Cache entries are re-verified when used. There is no fallback to another version or source. Offline use is possible only when the exact verified artifact is already available in the package or verified cache. Official release assets may be added when a concrete dependency requires them; source builds and general native provisioning require separate accepted strategies.
+
+### 17.6 Plans, operations, and transactions
+
+Mutating operations use a common immutable, reviewable plan bound to the state snapshot from which it was produced. The plan identifies the target, exact package/provider versions, selected or reused installations, new resources, consumer edges to add/change/release, affected consumers, source and integrity pins, platform requirements, active leases, data-retention outcomes, conflicts, confirmations, staging, rollback, and possible cleanup-pending work.
+
+The manager supports inspect, resolve/preview, install, enable/disable reconciliation, explicit resource start/stop, update, remove, configured-instance operations, and repair/reconcile. Read-only inspection and preview do not mutate state. Installing third-party software, changing shared provider versions, deleting shared installations or persistent data, and changing instances used by other consumers require explicit confirmation. A provider with remaining consumers, an incompatible version constraint, or an active lease is blocked rather than silently cascaded or forcibly removed.
+
+The manager owns a dedicated strict, versioned JSON state store for provider installations, provenance, consumer edges, resource identities, retention intent, and operation journal records. The existing PluginRegistry remains the package index; IntegrationConfigStore and credential storage remain authoritative for their data. This first version follows existing strict JSON, duplicate-key rejection, private permissions, locks, atomic replacement, and fsync conventions; SQLite is not required.
+
+A write-ahead journal records operation intent and each side-effect result. Staged resources are not visible as committed consumer edges. One documented graph commit point atomically publishes the new manager-owned provider/consumer state and committed marker. Existing package registry and configuration stores are separate atomic stores, so the journal coordinates idempotent compensation and restart reconciliation rather than claiming a cross-file atomic transaction.
+
+Recovery runs before dependency auto-start. An uncommitted operation preserves the prior committed graph and cleans only resources proven to be operation-owned staging. A committed operation treats the committed graph as authoritative and retries safe activation/cleanup. Active leases are recreated empty after restart. Unowned directories are never deleted; ambiguous or data-destructive discrepancies stop for repair. Cleanup failure is durable cleanup-pending state, not false success.
+
+### 17.7 Dependency-aware removal and retention
+
+Removing a consumer releases only its own dependency edges. It does not recursively uninstall providers or other consumers. The preview identifies resources that remain shared, resources eligible for removal, blocked resources, active leases, and user data to retain or delete.
+
+A provider with remaining consumers is not removable by default. Removing the original supplying package does not destroy a Toolbox-managed provider still consumed elsewhere; provenance remains recorded while Toolbox owns the installation. Shared Integration instances, Service instances, runtime environments, binaries, and libraries follow the same consumer/lease rules. Configured instances, credentials, Service configuration, and persistent Service data have distinct owners and explicit retention policies. Package removal is not consent to delete them.
+
+### 17.8 Implementation status and migration boundary
+
+The accepted design is implemented in stages. Until each stage is delivered and accepted:
+
+- Manifest v1 exact component references remain the active contract.
+- The current package-carried wheel materializer remains current code and must not be removed casually.
+- No upstream runtime downloads or shared-provider resolution are claimed.
+- Existing package install/update/uninstall behavior remains package-scoped.
+- Slice 02 remains independent. Its package-carried runtime assumptions are reconciled only in a deliberate follow-up after its active work is safely closed or explicitly re-scoped.
+- Web Search/SearXNG preparation and package migration occur only in a dedicated later slice; preserve authored Tool, Integration, and Service code.
+
+The first implementation slice is limited to the provider/requirement manifest contract and strict validation, with manifest-v1 compatibility. It does not implement provider resolution, downloads, state persistence, runtime provisioning, or Web Search migration.
+
