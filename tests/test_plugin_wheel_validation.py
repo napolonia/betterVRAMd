@@ -62,6 +62,18 @@ def test_valid_pure_python_wheel_is_inspected_without_executing_it():
     assert result.members == 4
 
 
+def test_accepts_native_cpython_314_and_compatible_abi3_linux_wheels():
+    native_tag = "cp314-cp314-manylinux_2_17_x86_64"
+    native_name = f"sample_pkg-1.0.0-{native_tag}.whl"
+    native = validate_wheel(make_wheel(native_name, tag=native_tag), native_name)
+    assert native.tags == (native_tag,)
+
+    abi3_tag = "cp39-abi3-manylinux_2_17_x86_64"
+    abi3_name = f"sample_pkg-1.0.0-{abi3_tag}.whl"
+    abi3 = validate_wheel(make_wheel(abi3_name, tag=abi3_tag), abi3_name)
+    assert abi3.tags == (abi3_tag,)
+
+
 def test_rejects_non_wheel_filename_and_incompatible_runtime_tag():
     wheel_error(make_wheel(), "sample_pkg-1.0.0.zip", "wheel_filename_invalid")
     incompatible = "sample_pkg-1.0.0-cp313-cp313-manylinux_2_17_x86_64.whl"
