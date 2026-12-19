@@ -169,49 +169,28 @@ Resolve only what is needed for the first SearXNG/STDIO vertical slice. Preserve
 6. **Tool dispatch point:** Wire Integration selection, lease acquisition, connection access, Tool invocation, and lease release into the existing authorized Tool execution path. Preserve approvals, event recording, and model-facing Tool catalogue behavior.
 7. **Wrapper selection:** Confirm repository, license, maintenance, Python/runtime requirements, STDIO behavior, and whether it requires a separately running SearXNG endpoint. No deployment automation is part of this slice.
 
-## 7. Implementation tasklist
+## 7. Slice index and sequence
 
-### Stage 0 — Reuse audit (complete before coding)
+Implementation work is split into small temporary slice documents. Only one slice should be active at a time. Each slice owns its concrete tasklist, tests, acceptance criteria, and progress; this parent document remains the shared architecture/audit record and overall scope.
 
-- [x] Inspect the generated `mock-test-tool` package and its end-to-end test fixture.
-- [x] Trace the fixture through `PluginRuntimeService.from_application`, the Linux Bubblewrap launcher, process connection, plugin host handshake, and chat Tool dispatch.
-- [x] Identify the reusable Bubblewrap/process primitives and the plugin-specific boundaries.
-- [x] Confirm that the old interactive Mock-test workspace was removed but the real sandboxed mock Tool fixture remains in automated tests.
-- [ ] Inspect all direct callers and focused tests of any launch primitive proposed for reuse before changing its contract.
-- [x] Inspect the effective seccomp/network policy path: Bubblewrap network namespace isolation and seccomp socket/connect denial both follow `SandboxPolicy.network_access`; process execution denial blocks fork/exec. A local MCP process needs an explicit network grant, but should not need permission to spawn children. The existing grant is coarse boolean network access, not endpoint-specific.
+| Slice | Focus | Status |
+|---|---|---|
+| [Slice 01 — SearXNG MCP server selection](TB_INTEGRATION_CONNECTIONS_SLICE_01_MCP_SERVER_SELECTION_TEMP.md) | Compare wrapper candidates, license, runtime, STDIO and launch requirements | Active; awaiting final selection |
+| Slice 02 | Minimal MCP subprocess launch and connection contract, reusing existing WSL Bubblewrap/process infrastructure | Not started |
+| Slice 03 | Native MCP STDIO client and protocol lifecycle | Not started |
+| Slice 04 | SearXNG Integration instance resolution, leases and adapter | Not started |
+| Slice 05 | Web Search Tool end-to-end chat path and regression coverage | Not started |
+| Slice 06 | Lifecycle hardening, shutdown/restart tests and permanent documentation reconciliation | Not started |
 
-### Stage 1 — Select the smallest compatible MCP server
+Create each later slice only when the previous slice is accepted. Do not copy the whole roadmap into each slice; each one should contain only the work needed for its own checkpoint.
 
-- [ ] Evaluate only Python-based SearXNG MCP wrappers that support STDIO.
-- [ ] Confirm license, maintenance, package/runtime requirements, MCP protocol compatibility, and the expected SearXNG HTTP endpoint.
-- [ ] Select one wrapper that can run with the existing application Python runtime and Bubblewrap model without adding a separate Node/npm runtime or service manager.
-- [ ] Keep SearXNG engine installation/configuration outside this slice; document the expected already-running endpoint.
+### Global implementation guardrails
 
-### Stage 2 — Add the MCP process and connection path
-
-- [ ] Define a narrow application-owned launch context for an Integration subprocess, reusing existing trusted Bubblewrap/process primitives where compatible.
-- [ ] Reuse the current WSL sandbox probe, Bubblewrap command construction, Landlock/seccomp enforcement, process ownership, diagnostics, and reaping behavior rather than duplicating them.
-- [ ] Keep Integration launch identity/configuration separate from plugin package identity, plugin manifests, plugin data/workspace, and plugin credential-channel assumptions.
-- [ ] Implement a separate MCP STDIO client/protocol layer; do not reuse the plugin host's custom initialize/tools-call protocol.
-- [ ] Implement initialization, capability discovery, search invocation, notification handling, error propagation, and deterministic shutdown.
-- [ ] Add focused unit tests for MCP framing/protocol and process/connection lifecycle, including startup failure and child exit.
-
-### Stage 3 — Wire one Web Search Tool end to end
-
-- [ ] Add the Web Search Tool declaration and its exact SearXNG Integration dependency.
-- [ ] Add the SearXNG Integration component/adapter and resolve the selected instance through existing configuration/selection rules.
-- [ ] Invoke the MCP search capability only through the Integration adapter and normalize results to the Web Search Tool contract.
-- [ ] Acquire the selected Integration usage lease before use and release it on every success/error/cancellation path.
-- [ ] Integrate with the existing Tool authorization, approval, event, and chat continuation flow without changing the model-facing Tool protocol.
-- [ ] Add an end-to-end test using a deterministic local fake MCP server, then a real SearXNG wrapper smoke test when the local endpoint is available.
-
-### Stage 4 — Lifecycle and documentation
-
-- [ ] Verify concurrent calls share the configured connection safely and disconnect/removal is blocked while leases remain.
-- [ ] Verify application shutdown closes MCP connections and reaps owned subprocesses; restart reconstructs from persisted config rather than stale session state.
-- [ ] Verify sandbox policy grants only the network/filesystem access needed by the selected wrapper and SearXNG endpoint.
-- [ ] Update permanent Toolbox Architecture/Design/Implementation docs with the delivered launch reuse boundary, MCP protocol boundary, and tested behavior.
-- [ ] Retire this temporary task document after implementation and reconciliation.
+- Preserve the existing mock Tool end-to-end sandbox test and plugin execution behavior.
+- Reuse the existing WSL/Linux sandbox and process infrastructure; do not create a second sandbox or process supervisor.
+- Keep MCP protocol handling separate from the plugin JSON-RPC host and `tools/call` protocol.
+- Keep SearXNG installation/service management and alternative search providers outside this first vertical slice.
+- Preserve the settled Integration selection, configuration, credential, lease, and lifecycle decisions in §2.
 
 ## 8. First-slice acceptance criteria
 
@@ -228,21 +207,20 @@ Resolve only what is needed for the first SearXNG/STDIO vertical slice. Preserve
 
 ## 9. Progress
 
-- [x] User agreed this is the next task.
 - [x] Initial Integration domain, instance-selection, configuration, credential, and API-dispatch audit.
 - [x] Reviewed permanent Toolbox Architecture, Design, and Implementation documents and preserved settled decisions in §2.
 - [x] Inspected the actual mock Tool package fixture and verified it still exercises the real WSL/Linux Bubblewrap runtime end to end.
 - [x] Traced the mock Tool path through `PluginRuntimeService`, `LinuxBubblewrapPluginLauncher`, `LinuxPluginRPCConnection`, `PluginProcessHost`, and chat Tool dispatch.
 - [x] Recorded what can be reused and what is plugin-protocol-specific in §3.
-- [x] Narrowed the first vertical slice to one SearXNG-backed Web Search Tool over MCP STDIO, using the existing sandbox/process substrate.
-- [ ] Select and validate a Python SearXNG MCP wrapper compatible with the existing runtime.
-- [ ] Agree the smallest Integration-process launch extension and MCP connection contract.
-- [ ] Implement the SearXNG-backed Web Search vertical slice.
-- [ ] Complete focused lifecycle tests and reconcile permanent documentation.
-- [ ] Retire this temporary task document after reconciliation.
+- [x] Split the implementation into bounded temporary slices with one active slice at a time.
+- [x] Created Slice 01 and completed the initial SearXNG MCP wrapper research.
+- [ ] Accept the wrapper/license decision and close Slice 01.
+- [ ] Complete subsequent slices in order, updating permanent documentation as capabilities are delivered.
+- [ ] Retire the parent and slice temporary documents after all decisions and implementation evidence have been reconciled.
 
 ## 10. Related documents
 
+- [Slice 01 — SearXNG MCP server selection](TB_INTEGRATION_CONNECTIONS_SLICE_01_MCP_SERVER_SELECTION_TEMP.md)
 - [Toolbox Next Tasks](TOOLBOX_NEXT_TASKS_TEMP.md)
 - [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md)
 - [Toolbox Design](TOOLBOX/TOOLBOX_DESIGN.md)
