@@ -13,15 +13,15 @@ from vramd.plugins.integration_process import (
 def test_integration_process_owns_separate_stdio_and_captures_stderr():
     source = (
         "import sys; "
-        "sys.stderr.write('diagnostic line\n'); sys.stderr.flush(); "
+        "sys.stderr.write('diagnostic line' + chr(10)); sys.stderr.flush(); "
         "line = sys.stdin.readline(); "
         "sys.stdout.write(line); sys.stdout.flush()"
     )
     child = spawn_bubblewrap_integration((sys.executable, "-c", source))
     try:
-        child.stdin.write(b"mcp-stdio-message\n")
+        child.stdin.write(b"mcp-stdio-message" + bytes([10]))
         child.stdin.flush()
-        assert child.stdout.readline() == b"mcp-stdio-message\n"
+        assert child.stdout.readline() == b"mcp-stdio-message" + bytes([10])
         assert child.wait() == 0
         assert child.diagnostics() == "diagnostic line"
     finally:
@@ -52,7 +52,7 @@ def test_integration_process_terminate_reaps_a_running_child():
         (),
         "not-an-argv",
         ("relative-executable",),
-        (sys.executable, "bad\x00argument"),
+        (sys.executable, "bad" + chr(0) + "argument"),
     ],
 )
 def test_integration_process_rejects_invalid_command(command):
