@@ -145,6 +145,12 @@ from .installation_manager_state import (
     InstallationManagerStateStore,
     default_installation_manager_state_path,
 )
+from .installation_manager_resolver import (
+    ProviderResolutionError,
+    compare_versions,
+    resolve_provider_requirements,
+    version_satisfies,
+)
 from .package import PackageFile, PackageInspectionError, PackageInspectionResult, inspect_package
 from .package_builder import PackageBuildError, PackageBuildResult, build_package
 from .uninstallation import PluginUninstallError, PluginUninstallResult, uninstall_plugin
@@ -296,6 +302,10 @@ __all__ = [
     "InstallationManagerStateError",
     "InstallationManagerStateStore",
     "default_installation_manager_state_path",
+    "ProviderResolutionError",
+    "compare_versions",
+    "resolve_provider_requirements",
+    "version_satisfies",
     "default_plugin_root",
     "install_package",
     "inspect_package",
