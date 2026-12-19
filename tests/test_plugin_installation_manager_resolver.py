@@ -122,6 +122,7 @@ def test_rejects_ranges_outside_manifest_grammar(constraint):
 def test_reuses_one_installed_verified_provider_that_matches_its_manifest_definition():
     result = resolve()
     assert result["executable"] is True
+    assert len(result["resolutions"]) == 1
     assert result["resolutions"][0]["status"] == "reused"
     assert result["resolutions"][0]["selected_installation_id"] == "prv_001"
 
@@ -152,7 +153,7 @@ def test_reports_missing_and_optional_missing_provider_differently():
     assert optional["executable"] is True
 
 
-def test_reports_incompatible_kind_version_and_scope():
+def test_reports_incompatible_kind_and_version_and_rejects_invalid_scope_contract():
     wrong_kind = provider_definition(kind="service", scope="service-instance", instances={"cardinality": "single", "sharing": "shared"}, provisioning={"strategy": "managed-service"})
     result = resolve(definitions=[wrong_kind], snapshot=state(providers=[]))
     assert result["resolutions"][0]["status"] == "incompatible_kind"
@@ -163,6 +164,8 @@ def test_reports_incompatible_kind_version_and_scope():
 
     with pytest.raises(ProviderResolutionError):
         resolve(req=requirement(scopes=["provider-isolated"]))
+
+
 def test_reports_singleton_conflict_without_replacing_existing_version():
     definition = provider_definition(coexistence="singleton")
     existing = installation(coexistence="singleton", provider_version="1.0.0")
@@ -189,6 +192,7 @@ def test_user_selected_policy_never_auto_selects_even_one_candidate():
     result = resolve(req=requirement(selection="user-selected"))
     assert result["resolutions"][0]["status"] == "selection_required"
     assert result["resolutions"][0]["selected_installation_id"] is None
+    assert len(result["resolutions"]) == 1
 
 
 def test_dedicated_policy_does_not_reuse_shared_provider():
