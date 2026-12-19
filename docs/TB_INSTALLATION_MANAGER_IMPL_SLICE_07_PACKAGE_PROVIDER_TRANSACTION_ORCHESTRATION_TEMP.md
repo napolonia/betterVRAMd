@@ -445,6 +445,13 @@ directory through the existing `StagedPackageInstallation.publish()` contract.
 The API is exported through `vramd.plugins`. Focused tests cover successful
 journaled publication without registry/graph mutation, preservation of an
 existing target, a pre-rename failure, and an ambiguous failure after rename.
+The first user-run validation exposed that plugin IDs (which may contain dots)
+are not valid operation-journal `resource_id` values. Package publication does
+not need a resource ID because its package identity and canonical location are
+already recorded in the step result and compensation metadata. The invalid
+`resource_ids` argument was removed; rerun the focused group to validate this
+correction.
+
 Validation is pending user-run results.
 
 **Focused validation command:**
