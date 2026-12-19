@@ -556,3 +556,32 @@ publication after a process restart without requiring the in-memory
 
 D.2k is complete. Before D.2l, reconcile the next increment against the remaining
 slice scope and current execution/recovery APIs.
+
+
+### Checkpoint D.2l implementation status
+
+Added `recover_pending_package_install_registry_operations()` as the journal-driven
+recovery pass for the registry-publication follow-up.
+
+- It reads the existing Installation Manager journal and selects only committed
+  install operations whose registry-publication step is not already completed.
+- It excludes planned, applying, compensating, terminal, non-install, and
+  already-published operations. Candidate operation IDs are processed in stable
+  sorted order.
+- Each candidate is delegated to the existing
+  `recover_package_install_registry_operation()` path. The pass does not
+  duplicate plan, package-path, or directory-identity validation.
+- Completed registry publication is skipped on subsequent startup passes.
+  Component activation, pre-commit compensation, and shared-aware update or
+  uninstall remain separate work.
+
+A focused test verifies journal selection, registry publication, and that a
+second pass does not repeat completed work.
+
+**Focused validation command (user-run pending):**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_plans.py tests/test_plugin_python_provider_environment.py tests/test_plugin_python_provider_wheel_installation.py tests/test_plugin_installation.py
+```
+
+D.2l implementation is ready for focused validation.
