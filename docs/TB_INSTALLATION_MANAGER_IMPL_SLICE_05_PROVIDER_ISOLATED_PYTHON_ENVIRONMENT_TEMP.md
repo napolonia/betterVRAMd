@@ -1,6 +1,6 @@
 # Toolbox Installation Manager — Implementation Slice 05: Provider-Isolated Python Environments (Temporary)
 
-**Status:** Checkpoint A complete. Checkpoint B implemented and awaiting user validation.
+**Status:** Checkpoint A and Checkpoint B complete and user-validated.
 **Branch:** `vmm-sleep-wake`
 **Prerequisites:** Installation Manager Implementation Slices 01–04, user-validated.
 **Accepted design:** `TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md`, especially Sections 5, 7, 11, and the accepted implementation sequence.
@@ -99,6 +99,8 @@ The current Integration launch resolver requires that package-local dependency d
 
 Implementation: `vramd/plugins/python_provider_environment.py` exports `PythonProviderEnvironmentManager`, `StagedPythonEnvironment`, `PythonProviderEnvironmentError`, and `default_python_provider_environment_root`. The manager validates an explicit trusted interpreter as CPython 3.14/Linux x86_64, validates the normalized lockfile, creates an operation-specific private staging directory, and invokes the standard-library `venv` builder with `with_pip=False` and `system_site_packages=False`. It validates `pyvenv.cfg`, interpreter prefix, and purelib/platlib locations. It does not acquire or install wheels, publish the environment, mutate manager state, or change the package-carried runtime path. Failed creation removes only the staging directory created by that call.
 
+**User validation:** `70 passed in 0.68s`.
+
 ### Checkpoint C — Verified wheel-set installation
 
 - [ ] Acquire/reuse each exact lock entry through the Slice 04 cache.
@@ -133,7 +135,7 @@ The existing package-carried runtime remains the active Integration runtime unti
 ## 7. Checkpoint record
 
 - Checkpoint A audit completed on 2026-12-19.
-- Checkpoint B implementation completed on 2026-12-19; awaiting user-run validation.
+- Checkpoint B implementation and user validation completed on 2026-12-19.
 - Focused validation command:
 
   ```bash
@@ -144,4 +146,4 @@ The existing package-carried runtime remains the active Integration runtime unti
     tests/test_plugin_runtime_materialization.py
   ```
 
-- User validation result: pending.
+- User validation result: **70 passed in 0.68s**.
