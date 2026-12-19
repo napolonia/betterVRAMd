@@ -957,6 +957,27 @@ Regression coverage checks an empty legacy graph, an exact verified provider
 and committed edge, and exclusion of broken packages and external
 application-capability requirements.
 
+**Focused validation result (user-run, passed):** 129 passed in 1.82s. D.2w is validated.
+
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_plans.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_execution.py
+```
+
+### Checkpoint D.2x — optional dependency handling in legacy graph audit
+
+The graph audit now preserves the manifest's optional-dependency semantics.
+
+- An optional non-application requirement with no committed consumer edge does
+  not block readiness. This matches the resolver's `optional_missing` behavior.
+- If an optional requirement does have committed bindings, exactly one is
+  still required. Multiple bindings remain ambiguous and block readiness.
+- Required dependencies continue to require exactly one committed edge.
+- Application capabilities remain outside this persisted-edge audit.
+
+Added regressions for an unbound optional requirement and ambiguous multiple
+bindings for an optional requirement.
+
 **Focused validation pending (user-run).**
 
 ```bash
