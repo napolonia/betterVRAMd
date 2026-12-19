@@ -66,13 +66,26 @@
 
 ### Checkpoint B — Transaction contract and package-level plan
 
-- [ ] Define the package-level transaction plan over every component's declared provider requirements using one immutable manager-state snapshot.
-- [ ] Deduplicate proposed provider installations and provider resources across components while preserving every distinct consumer edge.
+- [x] Define the package-level transaction plan over every component's declared provider requirements using one immutable manager-state snapshot.
+- [x] Deduplicate proposed provider installations and provider resources across components while preserving every distinct consumer edge.
 - [ ] Define deterministic operation IDs, plan digest/snapshot validation, package source identity, exact lockfile references, and the package target identity.
 - [ ] Define package staging, provider staging/publication, registry publication, graph commit, activation, cleanup, and compensation ordering.
 - [ ] Define the one logical graph commit point and exact pre-/post-commit failure semantics.
 - [ ] Define concurrency handling for registry/state changes between preview and apply. Do not overwrite a newer manager state snapshot.
-- [ ] Add focused pure-plan tests before adding side effects.
+- [x] Add focused pure-plan tests before adding side effects.
+
+
+**Checkpoint B implementation notes (initial aggregate-plan increment):**
+
+- Added `build_package_install_preview_plan()`. It builds a component plan for every package component against the same supplied manager-state snapshot and package source pin.
+- Component inventory is normalized and sorted before planning. Duplicate/invalid component identities and malformed requirements collections are rejected.
+- Proposed provider installations and provider resources are deduplicated across component plans by their deterministic identities. If component plans disagree about the same identity, planning fails instead of silently choosing one.
+- Consumer edges remain distinct per component/requirement, including when multiple components reuse or propose the same shared provider.
+- The aggregate plan carries per-component resolutions, warnings, confirmations, blockers, the input snapshot digest, and its own canonical plan digest. It is read-only and performs no filesystem, network, journal, or manager-state operations.
+- Exported the aggregate builder through `vramd.plugins`.
+- Added tests for shared installed-provider reuse, one proposed Python provider/resource shared by multiple components, a blocked component, invalid component inventories, deterministic ordering, and input snapshot immutability.
+
+**Validation pending:** user-run focused command below. This increment does not yet execute package/provider side effects or create journal operations.
 
 ### Checkpoint C — Safe package staging seam
 
@@ -107,6 +120,13 @@
 - [ ] Cover package/component uninstall with shared provider, supplier package removal, active references, retained data/config, and cleanup-pending outcomes.
 - [ ] Preserve existing package install/update/uninstall and legacy runtime materialization tests unchanged.
 - [ ] User runs the focused suite and confirms the results before this slice is accepted.
+
+
+**Checkpoint B focused validation command:**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_plans.py
+```
 
 ## 4. Explicit exclusions
 
