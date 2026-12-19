@@ -237,9 +237,9 @@ Installed discovery records are adapted from their validated manifest component 
 **User validation (2026-12-19):**
 
 \`\`\`bash
-.venv/bin/python -m pytest -q \\
-  tests/test_plugin_installation_manager_resolver.py \\
-  tests/test_plugin_installation_manager_state.py \\
+.venv/bin/python -m pytest -q \
+  tests/test_plugin_installation_manager_resolver.py \
+  tests/test_plugin_installation_manager_state.py \
   tests/test_plugin_manifest.py
 \`\`\`
 
@@ -278,10 +278,10 @@ Added `vramd/plugins/installation_manager_plans.py` and exported its public API 
 **User validation (2026-12-19):**
 
 ```bash
-.venv/bin/python -m pytest -q \\
-  tests/test_plugin_installation_manager_plans.py \\
-  tests/test_plugin_installation_manager_resolver.py \\
-  tests/test_plugin_installation_manager_state.py \\
+.venv/bin/python -m pytest -q \
+  tests/test_plugin_installation_manager_plans.py \
+  tests/test_plugin_installation_manager_resolver.py \
+  tests/test_plugin_installation_manager_state.py \
   tests/test_plugin_manifest.py
 ```
 
@@ -323,10 +323,10 @@ The state schema does not currently persist the supplying package/component iden
 **Focused validation pending user execution.** Suggested command:
 
 ```bash
-.venv/bin/python -m pytest -q \\
-  tests/test_plugin_installation_manager_plans.py \\
-  tests/test_plugin_installation_manager_resolver.py \\
-  tests/test_plugin_installation_manager_state.py \\
+.venv/bin/python -m pytest -q \
+  tests/test_plugin_installation_manager_plans.py \
+  tests/test_plugin_installation_manager_resolver.py \
+  tests/test_plugin_installation_manager_state.py \
   tests/test_plugin_manifest.py
 ```
 
