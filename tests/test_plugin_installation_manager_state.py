@@ -26,6 +26,8 @@ def provider(**changes):
         "kind": "python-runtime",
         "scope": "provider-isolated",
         "coexistence": "side-by-side",
+        "instances": None,
+        "provisioning": {"strategy": "python-wheel-set", "lockfile": "runtime.lock.json"},
         "location_id": "providers/prv_001",
         "source": {
             "source_type": "package-payload",
