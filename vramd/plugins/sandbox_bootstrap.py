@@ -215,7 +215,8 @@ import os
 import runpy
 import sys
 
-application_package, policy_json, argv_json, cwd = sys.argv[1:5]
+application_package, policy_json, argv_json, cwd, package_root, dependency_root = sys.argv[1:7]
+base_sys_path = list(sys.path)
 application_root = os.path.dirname(application_package)
 sys.path.insert(0, application_root)
 
@@ -251,6 +252,9 @@ apply_seccomp_policy(
     policy, thread_state_verified=True, library=seccomp_library
 )
 
+# -I -S starts without environment, user-site, or site-package injection.
+# Restore that interpreter-only path and add only this package's dependencies.
+sys.path[:] = [dependency_root, *base_sys_path]
 argv = json.loads(argv_json)
 os.chdir(cwd)
 sys.argv = argv
@@ -265,7 +269,7 @@ def build_integration_sandbox_bootstrap_argv(
     application_package: str | Path,
     runtime_roots: Sequence[str | Path],
 ) -> tuple[str, ...]:
-    """Build the trusted bootstrap for an application-owned Python script."""
+    """Build the trusted bootstrap for a package-owned Python Integration."""
     from .integration_launch import IntegrationLaunchSpec
 
     if not isinstance(launch_spec, IntegrationLaunchSpec):
@@ -283,19 +287,38 @@ def build_integration_sandbox_bootstrap_argv(
         _real_directory(item, label="Runtime root")
         for item in raw_runtime_roots
     )
+    package_root = _real_directory(
+        launch_spec.package_root, label="Integration package root"
+    )
+    dependency_root = _real_directory(
+        launch_spec.dependency_root, label="Integration dependency root"
+    )
+    if not dependency_root.is_relative_to(package_root) or dependency_root == package_root:
+        raise SandboxBootstrapError(
+            "Integration dependencies must be inside their installed package."
+        )
+    if package_root == app_package or package_root.is_relative_to(app_package) or app_package.is_relative_to(package_root):
+        raise SandboxBootstrapError(
+            "Integration package and application package roots cannot overlap."
+        )
+    if any(package_root.is_relative_to(root) or root.is_relative_to(package_root) for root in runtime):
+        raise SandboxBootstrapError(
+            "Integration package and shared interpreter runtime roots cannot overlap."
+        )
+
     script = Path(launch_spec.argv[0])
     try:
         resolved_script = script.resolve(strict=True)
         executable_target = Path(launch_spec.executable).resolve(strict=True)
     except OSError as exc:
-        raise SandboxBootstrapError("Integration script or interpreter is unavailable.") from exc
+        raise SandboxBootstrapError("Integration entrypoint or interpreter is unavailable.") from exc
     if not script.is_file() or script.is_symlink() or resolved_script != script:
         raise SandboxBootstrapError(
-            "Integration console script must be an existing regular, non-symlink file."
+            "Integration entrypoint must be an existing regular, non-symlink file."
         )
-    if not any(resolved_script.is_relative_to(root) for root in runtime):
+    if not resolved_script.is_relative_to(package_root):
         raise SandboxBootstrapError(
-            "Integration console script must be inside an approved runtime root."
+            "Integration entrypoint must be inside its installed package."
         )
     if not any(Path(launch_spec.executable).is_relative_to(root) for root in runtime):
         raise SandboxBootstrapError(
@@ -309,9 +332,16 @@ def build_integration_sandbox_bootstrap_argv(
         raise SandboxBootstrapError(
             "Integration Python executable must be an executable regular file."
         )
+    cwd = _real_directory(launch_spec.cwd, label="Integration working directory")
+    if not cwd.is_relative_to(package_root):
+        raise SandboxBootstrapError(
+            "Integration working directory must be inside its installed package."
+        )
 
     effective = _with_bootstrap_read_grants(
-        policy, application_package=app_package, runtime_roots=runtime
+        policy,
+        application_package=app_package,
+        runtime_roots=(*runtime, package_root),
     )
     argv_json = json.dumps(
         list(launch_spec.argv), separators=(",", ":"), ensure_ascii=True
@@ -319,13 +349,16 @@ def build_integration_sandbox_bootstrap_argv(
     return (
         launch_spec.executable,
         "-I",
+        "-S",
         "-B",
         "-c",
         _INTEGRATION_BOOTSTRAP_SOURCE,
         str(app_package),
         _policy_payload(effective),
         argv_json,
-        launch_spec.cwd,
+        str(cwd),
+        str(package_root),
+        str(dependency_root),
     )
 
 
