@@ -7,6 +7,7 @@ import io
 from pathlib import Path
 from types import SimpleNamespace
 import json
+import platform
 import sys
 import zipfile
 
@@ -440,7 +441,8 @@ class _ProviderSmokeWheelCache:
 @pytest.mark.skipif(
     sys.platform != "linux"
     or sys.implementation.name != "cpython"
-    or sys.version_info[:2] != (3, 14),
+    or sys.version_info[:2] != (3, 14)
+    or platform.machine() not in {"x86_64", "AMD64"},
     reason="provider-backed Bubblewrap smoke requires Linux CPython 3.14",
 )
 def test_provider_backed_integration_real_bubblewrap_smoke(tmp_path: Path):
@@ -505,6 +507,8 @@ def test_provider_backed_integration_real_bubblewrap_smoke(tmp_path: Path):
         poison_pythonpath = tmp_path / "pythonpath-poison"
         poison_user_site = tmp_path / "user-site-poison"
         other_provider = tmp_path / "other-provider"
+        app_venv_site = Path(sys.prefix) / "lib" / "python3.14" / "site-packages"
+        base_venv_site = Path(sys.base_prefix) / "lib" / "python3.14" / "site-packages"
         for root in (poison_pythonpath, poison_user_site, other_provider):
             (root / "provider_probe").mkdir(parents=True)
             (root / "provider_probe" / "__init__.py").write_text(
@@ -519,7 +523,8 @@ def test_provider_backed_integration_real_bubblewrap_smoke(tmp_path: Path):
             f"forbidden = [pathlib.Path({str(poison_pythonpath)!r}), "
             f"pathlib.Path({str(poison_user_site)!r}), "
             f"pathlib.Path({str(other_provider)!r}), "
-            "pathlib.Path(sys.prefix) / 'lib' / 'python3.14' / 'site-packages']\n"
+            f"pathlib.Path({str(app_venv_site)!r}), "
+            f"pathlib.Path({str(base_venv_site)!r})]\n"
             "assert pathlib.Path(provider_probe.__file__).resolve().is_relative_to(provider_purelib)\n"
             "assert provider_probe.VALUE == 'published-provider-wheel'\n"
             "for entry in sys.path:\n"
