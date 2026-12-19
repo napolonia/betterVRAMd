@@ -3932,6 +3932,12 @@ def test_plugin_api_uninstalls_registered_package(api_server, tmp_path):
     }
     assert not (api.plugin_root / "sample.plugin").exists()
     assert api.plugin_registry.get_entry("sample.plugin") is None
+    manager_state = api.installation_manager_state_store.read_state()
+    assert manager_state["providers"] == []
+    assert manager_state["consumers"] == []
+    assert manager_state["operations"][-1]["operation_type"] == "remove"
+    assert manager_state["operations"][-1]["phase"] == "complete"
+    assert manager_state["operations"][-1]["commit_marker"] is True
 
     status, listing = request_json(base + "/v1/plugins")
     assert status == 200
