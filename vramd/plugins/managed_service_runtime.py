@@ -21,6 +21,7 @@ class ManagedServiceRuntimeError(RuntimeError):
 
 _PROVIDER_INSTALLATION_ID = re.compile(r"^[a-z][a-z0-9_-]{2,127}$")
 _PLUGIN_ID = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
+_CONSUMER_ID = re.compile(r"^[a-z][a-z0-9._-]{1,63}/[a-z][a-z0-9._-]{1,63}$")
 
 
 class ManagedServiceRuntime:
@@ -35,19 +36,25 @@ class ManagedServiceRuntime:
             raise TypeError("host_factory must be callable")
         self._host_factory = host_factory
         self._hosts: dict[str, ManagedServiceHost] = {}
-        self._plugin_providers: dict[str, set[str]] = {}
+        self._consumer_providers: dict[str, set[str]] = {}
         self._leases: dict[str, int] = {}
         self._lock = threading.RLock()
         self._closed = False
 
-    def start_for_plugin(
-        self,
-        plugin_id: str,
-        providers: list[Mapping[str, Any]],
-    ) -> dict[str, str]:
-        """Start all required providers, retaining shared instances by reference."""
+    def start_for_plugin(self, plugin_id: str, providers: list[Mapping[str, Any]]) -> dict[str, str]:
+        """Compatibility wrapper for whole-plugin consumers."""
         if not isinstance(plugin_id, str) or not _PLUGIN_ID.fullmatch(plugin_id):
             raise ManagedServiceRuntimeError("Plugin identity is invalid.")
+        return self._start_for_consumer(plugin_id, providers)
+
+    def start_for_consumer(self, consumer_id: str, providers: list[Mapping[str, Any]]) -> dict[str, str]:
+        """Start providers for one Integration component, independently of its Tool host."""
+        if not isinstance(consumer_id, str) or not _CONSUMER_ID.fullmatch(consumer_id):
+            raise ManagedServiceRuntimeError("Integration consumer identity is invalid.")
+        return self._start_for_consumer(consumer_id, providers)
+
+    def _start_for_consumer(self, consumer_id: str, providers: list[Mapping[str, Any]]) -> dict[str, str]:
+        """Start all required providers, retaining shared instances by reference."""
         if not isinstance(providers, list):
             raise ManagedServiceRuntimeError("Service provider list is invalid.")
         normalized: dict[str, Mapping[str, Any]] = {}
@@ -70,7 +77,7 @@ class ManagedServiceRuntime:
         with self._lock:
             if self._closed:
                 raise ManagedServiceRuntimeError("Managed Service runtime is closed.")
-            previous = set(self._plugin_providers.get(plugin_id, set()))
+            previous = set(self._consumer_providers.get(consumer_id, set()))
             requested = set(normalized)
             started_now: list[str] = []
             endpoints: dict[str, str] = {}
@@ -101,17 +108,26 @@ class ManagedServiceRuntime:
                     raise
                 raise ManagedServiceRuntimeError(f"Required Service provider could not start: {exc}") from exc
 
-            self._plugin_providers[plugin_id] = requested
+            self._consumer_providers[consumer_id] = requested
             for installation_id in sorted(previous - requested):
                 self._stop_if_unused(installation_id)
             return endpoints
 
     def stop_for_plugin(self, plugin_id: str) -> None:
-        """Release one plugin's Service references and stop providers no longer used."""
+        """Compatibility wrapper for whole-plugin consumers."""
         if not isinstance(plugin_id, str) or not _PLUGIN_ID.fullmatch(plugin_id):
             raise ManagedServiceRuntimeError("Plugin identity is invalid.")
+        self._stop_for_consumer(plugin_id)
+
+    def stop_for_consumer(self, consumer_id: str) -> None:
+        """Release one Integration component's Service references."""
+        if not isinstance(consumer_id, str) or not _CONSUMER_ID.fullmatch(consumer_id):
+            raise ManagedServiceRuntimeError("Integration consumer identity is invalid.")
+        self._stop_for_consumer(consumer_id)
+
+    def _stop_for_consumer(self, consumer_id: str) -> None:
         with self._lock:
-            released = self._plugin_providers.pop(plugin_id, set())
+            released = self._consumer_providers.pop(consumer_id, set())
             errors: list[str] = []
             for installation_id in sorted(released):
                 try:
@@ -123,14 +139,22 @@ class ManagedServiceRuntime:
 
     @contextmanager
     def lease(self, plugin_id: str, installation_id: str):
-        """Hold a running shared Service while one consumer operation uses it."""
-        if not isinstance(plugin_id, str) or not _PLUGIN_ID.fullmatch(plugin_id):
-            raise ManagedServiceRuntimeError("Plugin identity is invalid.")
+        """Compatibility wrapper for whole-plugin consumer leases."""
+        with self.lease_for_consumer(plugin_id, installation_id) as endpoint:
+            yield endpoint
+
+    @contextmanager
+    def lease_for_consumer(self, consumer_id: str, installation_id: str):
+        """Hold a running shared Service during one Integration operation."""
+        if not isinstance(consumer_id, str) or not (
+            _PLUGIN_ID.fullmatch(consumer_id) or _CONSUMER_ID.fullmatch(consumer_id)
+        ):
+            raise ManagedServiceRuntimeError("Service consumer identity is invalid.")
         if not isinstance(installation_id, str) or not _PROVIDER_INSTALLATION_ID.fullmatch(installation_id):
             raise ManagedServiceRuntimeError("Service provider installation identity is invalid.")
         with self._lock:
-            if installation_id not in self._plugin_providers.get(plugin_id, set()):
-                raise ManagedServiceRuntimeError("Plugin has no committed runtime reference to this Service.")
+            if installation_id not in self._consumer_providers.get(consumer_id, set()):
+                raise ManagedServiceRuntimeError("Consumer has no committed runtime reference to this Service.")
             host = self._hosts.get(installation_id)
             if host is None or host.state != ManagedServiceState.RUNNING or not host.endpoint:
                 raise ManagedServiceRuntimeError("Required Service provider is not running.")
@@ -164,7 +188,7 @@ class ManagedServiceRuntime:
                     host.stop()
                 except Exception as exc:
                     errors.append(f"{installation_id}: {exc}")
-            self._plugin_providers.clear()
+            self._consumer_providers.clear()
             if errors:
                 raise ManagedServiceRuntimeError("; ".join(errors))
 
@@ -178,7 +202,7 @@ class ManagedServiceRuntime:
     def _stop_if_unused(self, installation_id: str) -> None:
         if self._leases.get(installation_id, 0) > 0:
             return
-        if any(installation_id in providers for providers in self._plugin_providers.values()):
+        if any(installation_id in providers for providers in self._consumer_providers.values()):
             return
         host = self._hosts.get(installation_id)
         if host is not None:
