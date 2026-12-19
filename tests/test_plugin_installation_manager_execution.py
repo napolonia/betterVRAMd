@@ -15,12 +15,15 @@ from vramd.plugins.installation_manager_execution import (
     InstallationExecutionError,
     stage_package_install_operation,
     stage_python_provider_installation_operation,
+    publish_python_provider_installation_operation,
 )
 from vramd.plugins.installation_manager_plans import build_package_install_preview_plan
 from vramd.plugins.installation_manager_state import InstallationManagerStateStore
 from vramd.plugins.installation_manager_plans import canonical_json_digest
 from vramd.plugins.python_provider_environment import (
     PythonProviderEnvironmentManager,
+    PublishedPythonEnvironment,
+    PythonProviderEnvironmentError,
     StagedPythonEnvironment,
 )
 from vramd.plugins.python_provider_wheel_installation import (
@@ -350,6 +353,103 @@ def test_journals_and_stages_python_provider_environment_and_wheels(tmp_path: Pa
         staged_package.rollback()
         for path in (tmp_path / "provider-root" / ".staging").glob("*"):
             shutil.rmtree(path)
+
+
+def test_journals_atomic_python_provider_publication_without_graph_commit(tmp_path: Path, monkeypatch):
+    source = tmp_path / "sample.bvrplugin"
+    source_digest = make_package(source)
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_python_provider_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    staged_package = stage_package_install_operation(
+        store, plan, source, managed_root=tmp_path / "managed"
+    )
+    add_package_provider_lockfile(staged_package)
+    manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+    monkeypatch.setattr(
+        "vramd.plugins.installation_manager_execution.install_provider_wheel_set",
+        lambda staged, cache=None: PythonProviderWheelInstallationResult(0, 0, 0),
+    )
+
+    staged_provider = stage_python_provider_installation_operation(
+        store, plan, staged_package, "prv_test_runtime", manager
+    )
+
+    def publish(staged, *, provider_version):
+        target = manager.environment_path_for(staged.location_id)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        staged.path.rename(target)
+        return PublishedPythonEnvironment(
+            provider_installation_id=staged.provider_installation_id,
+            operation_id=staged.operation_id,
+            location_id=staged.location_id,
+            provider_version=provider_version,
+            path=target,
+            lock_digest="a" * 64,
+        )
+
+    monkeypatch.setattr(manager, "publish", publish)
+    try:
+        published = publish_python_provider_installation_operation(
+            store, plan, staged_provider, manager
+        )
+        assert published.environment.path.is_dir()
+        assert published.directory_identity == staged_provider.directory_identity
+        saved = store.read_state()
+        journal = next(item for item in saved["operations"] if item["operation_id"] == operation["operation_id"])
+        steps = {item["step_id"]: item for item in journal["steps"]}
+        step = steps["python_provider_prv_test_runtime_publish"]
+        assert step["status"] == "completed"
+        assert step["result"]["directory_identity"] == list(staged_provider.directory_identity)
+        assert journal["commit_marker"] is False
+        assert saved["providers"] == []
+        assert saved["consumers"] == []
+    finally:
+        staged_package.rollback()
+        target = manager.environment_path_for("providers/prv_test_runtime")
+        if target.exists():
+            shutil.rmtree(target)
+
+
+def test_provider_publication_failure_resolves_intent_when_stage_is_unchanged(tmp_path: Path, monkeypatch):
+    source = tmp_path / "sample.bvrplugin"
+    source_digest = make_package(source)
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_python_provider_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    staged_package = stage_package_install_operation(
+        store, plan, source, managed_root=tmp_path / "managed"
+    )
+    add_package_provider_lockfile(staged_package)
+    manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+    monkeypatch.setattr(
+        "vramd.plugins.installation_manager_execution.install_provider_wheel_set",
+        lambda staged, cache=None: PythonProviderWheelInstallationResult(0, 0, 0),
+    )
+    staged_provider = stage_python_provider_installation_operation(
+        store, plan, staged_package, "prv_test_runtime", manager
+    )
+
+    def fail_publish(staged, *, provider_version):
+        raise PythonProviderEnvironmentError("publish_failed", "test publication failure")
+
+    monkeypatch.setattr(manager, "publish", fail_publish)
+    try:
+        with pytest.raises(PythonProviderEnvironmentError):
+            publish_python_provider_installation_operation(
+                store, plan, staged_provider, manager
+            )
+        saved = store.read_state()
+        journal = next(item for item in saved["operations"] if item["operation_id"] == operation["operation_id"])
+        step = next(item for item in journal["steps"] if item["step_id"] == "python_provider_prv_test_runtime_publish")
+        assert step["status"] == "failed"
+        assert staged_provider.environment.path.is_dir()
+        assert not manager.environment_path_for("providers/prv_test_runtime").exists()
+        assert journal["commit_marker"] is False
+    finally:
+        staged_package.rollback()
+        if staged_provider.environment.path.exists():
+            shutil.rmtree(staged_provider.environment.path)
 
 
 def test_python_provider_wheel_failure_rolls_back_exact_staging_directory(tmp_path: Path, monkeypatch):
