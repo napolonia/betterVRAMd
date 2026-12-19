@@ -1,6 +1,6 @@
 # Toolbox Installation Manager — Implementation Slice 03: Resolver and Preview Plans (Temporary)
 
-**Status:** Checkpoints A, B, and C user-validated; Checkpoint D uninstall preview implemented, focused validation pending.
+**Status:** Checkpoints A–D implemented and user-validated; Slice 03 acceptance criteria met.
 **Branch:** \`vmm-sleep-wake\`
 **Prerequisites:** Implementation Slice 01 (provider/requirement manifest contract) and Slice 02 (Installation Manager state store and operation journal), both user-validated.
 **Accepted design:** \`TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md\`, especially checkpoints 5 and 6.
@@ -147,20 +147,20 @@ Never cascade removal into other consumers. Never infer consent to delete persis
 
 ### Checkpoint D — uninstall preview
 
-- [ ] Calculate released edges for the requested consumer/package only.
-- [ ] Preserve providers/resources with remaining consumers or explicit retention.
-- [ ] Identify cleanup-eligible and cleanup-deferred resources.
-- [ ] Identify active-use/ownership constraints supplied by the snapshot.
-- [ ] Distinguish package-owned data from manager-owned provider resources.
-- [ ] Ensure no implicit cascade into unrelated consumers.
+- [x] Calculate released edges for the requested consumer/package only.
+- [x] Preserve providers/resources with remaining consumers or explicit retention.
+- [x] Identify cleanup-eligible and cleanup-deferred resources.
+- [x] Identify active-use/ownership constraints supplied by the snapshot.
+- [x] Distinguish package-owned data from manager-owned provider resources.
+- [x] Ensure no implicit cascade into unrelated consumers.
 
 ### Checkpoint E — tests and acceptance
 
 - [x] Add focused resolver tests for matching, SemVer ranges, scope-contract validation, coexistence, deterministic candidate reporting, conflicts, committed-edge preservation, and immutability.
 - [x] Add install-preview tests for missing/optional requirements, reuse, provisioning intent, source pins, plan digest, shared-provider deduplication, and immutability.
-- [ ] Add uninstall-preview tests for two consumers sharing a provider, retained resources, active-use blocks, and supplier-package removal.
-- [ ] Run only the focused resolver/preview tests plus directly affected manifest/state tests.
-- [ ] Record exact user-run test command/result and implementation commits below.
+- [x] Add uninstall-preview tests for two consumers sharing a provider, retained resources, active-use blocks, and supplier-package removal.
+- [x] Run only the focused resolver/preview tests plus directly affected manifest/state tests.
+- [x] Record exact user-run test command/result and implementation commits below.
 
 ## 8. Implementation audit — checkpoint A (2026-12-19)
 
@@ -285,6 +285,10 @@ Added `vramd/plugins/installation_manager_plans.py` and exported its public API 
   tests/test_plugin_manifest.py
 ```
 
+Result: `193 passed in 1.67s`.
+
+The uninstall preview and all directly related resolver, state-store, and manifest tests passed. Checkpoint D is validated.
+
 Result: `184 passed in 1.44s`.
 
 The install preview, provider resolver, manager state store, and manifest suites all passed. Checkpoint C is validated.
@@ -320,7 +324,7 @@ The state schema does not currently persist the supplying package/component iden
 
 `tests/test_plugin_installation_manager_plans.py` now covers two consumers sharing a provider/resource, explicit retention, user-choice retention, active-use deferral, supplier-package ownership proof and blocking, staged/pending edge preservation, component-scoped removal, deterministic digest, and input immutability.
 
-**Focused validation pending user execution.** Suggested command:
+**User validation (2026-12-19):**
 
 ```bash
 .venv/bin/python -m pytest -q \
@@ -344,5 +348,5 @@ Slice 03 is complete when:
 
 ## 13. Checkpoint record
 
-Checkpoint A audit and Checkpoint B resolver implementation are complete and user-validated on 2026-12-19 (`173 passed in 1.31s`). Checkpoint C install preview is implemented and user-validated on 2026-12-19 (`184 passed in 1.44s`). Checkpoint D uninstall preview is implemented with focused tests added; its validation is pending.
+Checkpoint A audit, Checkpoint B resolver, Checkpoint C install preview, and Checkpoint D uninstall preview are implemented and user-validated on 2026-12-19. Checkpoint B passed `173 passed in 1.31s`; Checkpoint C passed `184 passed in 1.44s`; Checkpoint D passed `193 passed in 1.67s`. Slice 03 meets its acceptance criteria.
 
