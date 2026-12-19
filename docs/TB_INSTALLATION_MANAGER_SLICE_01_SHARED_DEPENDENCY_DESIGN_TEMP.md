@@ -320,6 +320,63 @@ Current gaps: no central orchestration for install/register/uninstall; no persis
 - [ ] Review package config/credential cleanup and persistent Service data ownership/retention.
 - [ ] Record the complete current-state/gap matrix before finalizing the proposed domain model.
 
+
+### Existing implementation audit — checkpoint 3: enablement, readiness, and data cleanup
+
+#### Tool auto-start and enablement
+
+- The global Toolbox Auto-start master switch is persisted separately from per-package Tool preferences.
+- Per-Tool Auto-start preferences are stored in the package configuration under `bettervramd_auto_start_tools`. At startup, the API groups eligible Tools by package and starts the package process once if at least one Tool preference is true.
+- Tool availability has a separate global enabled state and conversation-scoped active override. These are not the same as Auto-start: Auto-start controls process startup at application launch; availability controls whether a Tool can be selected/used.
+- Current Auto-start does not evaluate component dependency graphs before starting the package process. It also does not start required Integration or Service providers. The Installation Manager/runtime orchestration must not infer that a package process being active means its dependencies are ready.
+- For shared providers, Auto-start intent must be aggregated across enabled consumers. A provider should be started only when policy says at least one eligible consumer requires it; stopping or disabling one consumer must not stop a provider still required by another.
+
+#### Component readiness
+
+- `resolve_components` is a pure snapshot calculation over installed manifests, explicitly enabled component references, and a supplied ready-Service snapshot.
+- A component is ready only when enabled and all declared component dependencies resolve to ready components. Missing, disabled, unready, and cyclic dependencies block dependants. A Service additionally requires its own reference to appear in the ready-Service snapshot.
+- The resolver neither starts processes nor persists ownership. It is suitable as the readiness layer beneath an Installation Manager, but must be fed by the future shared-provider/runtime orchestration.
+- Dependencies currently reference exact `plugin_id` + `component_id` identities. The resolver can represent cross-package edges, but it does not resolve provider capabilities, version constraints, provider ownership, or multiple candidate providers.
+
+#### Configuration, credentials, and retained data
+
+- Package configuration is stored outside the installed package directory and keyed by package ID. Uninstall supports `data_policy=retain|delete`; configuration cleanup is performed separately from package-directory removal and reports pending/failed cleanup.
+- Credentials are stored in an approved native OS credential backend, keyed by package ID and opaque credential reference. Bulk credential deletion is an after-uninstall operation and is only requested for the explicit delete data policy.
+- Integration configuration is stored separately in `integrations.json`, including configured instance records, non-secret config, enabled state, credential bindings, and global/chat selection references. Removing an Integration instance also removes selections that point to it, and is protected by its active-use lease.
+- The current package uninstall path does not yet coordinate removal of Integration instances owned by the package. This leaves an orchestration gap to resolve: detach/remove only instances belonging to the removed provider/component when no consumer needs them, while preserving any shared instance and its selections where valid.
+- Managed Service persistent data has no fully wired application-level ownership/retention path in the inspected orchestration. The design must define its owner, data directory identity, and retain/delete behavior independently from package files and credentials.
+
+#### Checkpoint 3 conclusion
+
+The existing system has distinct state dimensions that must remain distinct: package installation, component enablement, Tool availability, Auto-start preference, component readiness, configured Integration instance enablement, and runtime process health. The Installation Manager must coordinate these dimensions through a dependency/consumer graph without collapsing them into one generic enabled flag.
+
+The current data stores also establish useful boundaries: package config and credentials are package-scoped; Integration instances/selections are separately persisted and lease-protected; Service runtime state is separate from the component catalog. Uninstall planning must account for each store explicitly and report retained/deleted/pending cleanup.
+
+### Current-state audit summary
+
+| Capability | Existing foundation | Missing for shared Installation Manager |
+|---|---|---|
+| Package identity | Registry package ID/version/install directory | Provider ownership and shared resource records |
+| Component dependency | Exact component references and readiness graph | Provider resolution, version constraints, persisted consumer edges |
+| Package process | One supervised process per package | Shared dependency orchestration beyond package process |
+| Integration instances | Separate configured instances and selections | Consumer-aware detach/removal during package uninstall |
+| Integration active use | Per-instance leases | Unified provider/service/runtime leases |
+| Managed Service | Standalone process host and readiness | Application registry, shared ownership, auto-start/stop policy |
+| Auto-start | Global master + per-Tool preferences | Dependency-aware aggregation and provider startup |
+| Package data | External config and credentials with retain/delete policy | Coordinated plan across package, provider, instance, and Service data |
+| Transactions | Package-local stage/quarantine/rollback | Cross-resource dependency transaction and recovery journal |
+
+The audit supports an additive design: introduce an Installation Manager/coordinator and persistent dependency ownership layer, then adapt existing package transactions, component readiness, Integration leases/configuration, and Service hosts behind it. Avoid replacing those foundations wholesale.
+
+### Remaining audit checkpoints
+
+- [x] Trace application-level orchestration that sequences package install, registry registration, update, and uninstall.
+- [x] Trace Service host ownership, startup/shutdown orchestration, and how Service instances are identified and shared.
+- [x] Trace Integration configuration removal and instance lifecycle during package/component removal.
+- [x] Inspect auto-start/enablement persistence and determine how shared consumers currently influence it.
+- [x] Record the complete current-state/gap matrix before finalizing the proposed domain model.
+
+
 ## 11. Progress
 
 - [x] Create a separate design-first slice so Slice 02 remains focused on Integration subprocess launch.
