@@ -404,9 +404,9 @@ provider-environment manager.
   publication before the manager is called.
 
 The new API is exported through `vramd.plugins`. Focused tests cover successful
-publication and journal identity, the absence of a graph commit, and a
-pre-rename failure that leaves the staged environment intact. Validation is
-pending user-run results.
+publication and journal identity, the absence of a graph commit, refusal to
+replace an existing shared environment, and a pre-rename failure that leaves
+the staged environment intact. Validation is pending user-run results.
 
 **Focused validation command:**
 
