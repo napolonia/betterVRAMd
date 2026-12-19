@@ -62,7 +62,7 @@ The existing package-carried Integration dependency materializer and launch path
 - [x] Confirm the current launcher has no Installation Manager provider-selection seam.
 - [x] Confirm the launch-boundary differences: package-local dependency root today versus provider-owned environment outside the package.
 - [x] Record compatibility and Slice 02 separation requirements.
-- [ ] User review of this audit and checkpoint plan.
+- [x] User approved continuation from the audit into Checkpoint B.
 
 **Audit result:** the clean seam is above LinuxBubblewrapIntegrationLauncher: an application-owned resolver should turn a validated Integration component plus committed Installation Manager state into a trusted launch spec. The launcher should remain concerned only with validated paths, argv, sandbox policy, and process ownership. The provider environment manager should own marker/path verification; the launch resolver should own graph binding and provider eligibility.
 
