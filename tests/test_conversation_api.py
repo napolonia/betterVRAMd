@@ -2324,6 +2324,16 @@ def test_edited_backup_prompt_can_be_submitted_for_fresh_inference(conversation_
     assert status == 200
     edited_prompt = edited["data"]
     assert edited_prompt["client_message_id"].startswith("edit-")
+    persisted_messages = manager.conversation_database.get_conversation(
+        conversation["id"]
+    )["messages"]
+    persisted_prompt = next(
+        message for message in persisted_messages
+        if message["client_message_id"] == edited_prompt["client_message_id"]
+    )
+    # The inference handoff must use the exact durable content associated
+    # with the edit identity, not a UI-rendered or reconstructed prompt.
+    assert persisted_prompt["content"] == edited_prompt["content"]
 
     payload = {
         "model": "test-model",
@@ -2335,7 +2345,7 @@ def test_edited_backup_prompt_can_be_submitted_for_fresh_inference(conversation_
         "stream": True,
         "conversation_id": conversation["id"],
         "client_message_id": edited_prompt["client_message_id"],
-        "conversation_content": edited_prompt["content"],
+        "conversation_content": persisted_prompt["content"],
         "max_tokens": 512,
         "temperature": 0.7,
         "top_p": 0.95,
