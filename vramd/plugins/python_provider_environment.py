@@ -383,6 +383,7 @@ class PythonProviderEnvironmentManager:
         for library in (staged.purelib, staged.platlib):
             if not library.is_relative_to(staged.path) or not _check_directory(library, allow_missing=False):
                 raise PythonProviderEnvironmentError("staging_invalid", "A staged library directory is outside the environment.")
+        _reject_unsafe_tree(staged.path, trusted_interpreter=self.interpreter)
         lock_payload = {
             "lock_version": staged.lockfile.lock_version,
             "source": staged.lockfile.source,
