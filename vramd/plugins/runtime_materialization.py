@@ -1,4 +1,4 @@
-"""Offline materialization of validated Integration wheel dependencies."""
+"""Offline materialization of validated package-component runtime wheel dependencies."""
 from __future__ import annotations
 
 import hashlib
@@ -22,7 +22,7 @@ _COPY_CHUNK_BYTES = 64 * 1024
 
 
 class RuntimeMaterializationError(ValueError):
-    """A package-local Integration runtime could not be prepared."""
+    """A package-local component runtime could not be prepared."""
 
     __slots__ = ("code", "member")
 
