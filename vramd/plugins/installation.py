@@ -370,6 +370,21 @@ class StagedPackageInstallation:
     def published(self) -> bool:
         return self._published_identity is not None
 
+    @property
+    def staging_dir(self) -> Path:
+        """Return the private, unpublished package payload directory."""
+        if self._closed:
+            raise PackageInstallationError(
+                "invalid_staging_state", "staged package is already closed",
+                plugin_id=self.plugin_id,
+            )
+        if _directory_identity(self._staging) != self._staging_identity:
+            raise PackageInstallationError(
+                "staging_identity_changed", "staged package directory changed",
+                plugin_id=self.plugin_id,
+            )
+        return self._staging
+
     def publish(self) -> PackageInstallationResult:
         """Atomically publish the staged directory at its canonical location."""
         if self._closed or self.published:
