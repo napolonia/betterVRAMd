@@ -215,7 +215,7 @@ import os
 import runpy
 import sys
 
-application_package, policy_json, argv_json, cwd, package_root, dependency_root = sys.argv[1:7]
+application_package, policy_json, argv_json, cwd, package_root, dependency_root, provider_root, provider_purelib, provider_platlib = sys.argv[1:10]
 base_sys_path = [
     item for item in sys.path
     if item and "site-packages" not in item and "dist-packages" not in item
@@ -259,7 +259,10 @@ apply_seccomp_policy(
 # Restore that interpreter-only path and add only this package's dependencies.
 argv = json.loads(argv_json)
 entrypoint_root = os.path.dirname(argv[0])
-sys.path[:] = [dependency_root, entrypoint_root, package_root, *base_sys_path]
+if provider_root:
+    sys.path[:] = [provider_purelib, provider_platlib, entrypoint_root, package_root, *base_sys_path]
+else:
+    sys.path[:] = [dependency_root, entrypoint_root, package_root, *base_sys_path]
 os.chdir(cwd)
 sys.argv = argv
 runpy.run_path(argv[0], run_name="__main__")
@@ -294,13 +297,42 @@ def build_integration_sandbox_bootstrap_argv(
     package_root = _real_directory(
         launch_spec.package_root, label="Integration package root"
     )
-    dependency_root = _real_directory(
-        launch_spec.dependency_root, label="Integration dependency root"
-    )
-    if not dependency_root.is_relative_to(package_root) or dependency_root == package_root:
-        raise SandboxBootstrapError(
-            "Integration dependencies must be inside their installed package."
+    provider_root: Path | None = None
+    provider_libraries: tuple[Path, Path] | None = None
+    if launch_spec.provider_environment_root is None:
+        dependency_root = _real_directory(
+            launch_spec.dependency_root, label="Integration dependency root"
         )
+        if not dependency_root.is_relative_to(package_root) or dependency_root == package_root:
+            raise SandboxBootstrapError(
+                "Integration dependencies must be inside their installed package."
+            )
+    else:
+        provider_root = _real_directory(
+            launch_spec.provider_environment_root,
+            label="Python provider environment",
+        )
+        libraries = (
+            _real_directory(launch_spec.provider_purelib, label="Python provider purelib"),
+            _real_directory(launch_spec.provider_platlib, label="Python provider platlib"),
+        )
+        if any(not item.is_relative_to(provider_root) or item == provider_root for item in libraries):
+            raise SandboxBootstrapError("Provider library directories must be inside their provider environment.")
+        if provider_root == package_root or provider_root.is_relative_to(package_root) or package_root.is_relative_to(provider_root):
+            raise SandboxBootstrapError("Provider environment and Integration package cannot overlap.")
+        if any(provider_root.is_relative_to(root) or root.is_relative_to(provider_root) for root in (*runtime, app_package)):
+            raise SandboxBootstrapError("Provider environment cannot overlap application or interpreter runtime roots.")
+        executable_path = Path(launch_spec.executable)
+        try:
+            executable_target = executable_path.resolve(strict=True)
+        except OSError as exc:
+            raise SandboxBootstrapError("Provider Python interpreter is unavailable.") from exc
+        if not executable_path.is_relative_to(provider_root):
+            raise SandboxBootstrapError("Provider Python interpreter must be inside its provider environment.")
+        if not any(executable_target.is_relative_to(root) for root in runtime):
+            raise SandboxBootstrapError("Provider Python base interpreter must be inside an approved runtime root.")
+        dependency_root = Path(launch_spec.dependency_root)
+        provider_libraries = libraries
     if package_root == app_package or package_root.is_relative_to(app_package) or app_package.is_relative_to(package_root):
         raise SandboxBootstrapError(
             "Integration package and application package roots cannot overlap."
@@ -324,14 +356,16 @@ def build_integration_sandbox_bootstrap_argv(
         raise SandboxBootstrapError(
             "Integration entrypoint must be inside its installed package."
         )
-    if not any(Path(launch_spec.executable).is_relative_to(root) for root in runtime):
-        raise SandboxBootstrapError(
-            "Integration Python executable path must be inside an approved runtime root."
-        )
-    if not any(executable_target.is_relative_to(root) for root in runtime):
-        raise SandboxBootstrapError(
-            "Integration Python executable target must be inside an approved runtime root."
-        )
+    executable_path = Path(launch_spec.executable)
+    if launch_spec.provider_environment_root is None:
+        if not any(executable_path.is_relative_to(root) for root in runtime):
+            raise SandboxBootstrapError(
+                "Integration Python executable path must be inside an approved runtime root."
+            )
+        if not any(executable_target.is_relative_to(root) for root in runtime):
+            raise SandboxBootstrapError(
+                "Integration Python executable target must be inside an approved runtime root."
+            )
     if not executable_target.is_file() or not os.access(executable_target, os.X_OK):
         raise SandboxBootstrapError(
             "Integration Python executable must be an executable regular file."
@@ -345,7 +379,7 @@ def build_integration_sandbox_bootstrap_argv(
     effective = _with_bootstrap_read_grants(
         policy,
         application_package=app_package,
-        runtime_roots=(*runtime, package_root),
+        runtime_roots=(*runtime, package_root, *((provider_root,) if provider_root is not None else ())),
     )
     argv_json = json.dumps(
         list(launch_spec.argv), separators=(",", ":"), ensure_ascii=True
@@ -363,6 +397,9 @@ def build_integration_sandbox_bootstrap_argv(
         str(cwd),
         str(package_root),
         str(dependency_root),
+        "" if provider_root is None else str(provider_root),
+        "" if provider_libraries is None else str(provider_libraries[0]),
+        "" if provider_libraries is None else str(provider_libraries[1]),
     )
 
 
