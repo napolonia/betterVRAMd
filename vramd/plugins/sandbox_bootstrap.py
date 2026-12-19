@@ -324,9 +324,12 @@ def build_integration_sandbox_bootstrap_argv(
             raise SandboxBootstrapError("Provider environment cannot overlap application or interpreter runtime roots.")
         executable_path = Path(launch_spec.executable)
         try:
+            executable_info = executable_path.lstat()
             executable_target = executable_path.resolve(strict=True)
         except OSError as exc:
             raise SandboxBootstrapError("Provider Python interpreter is unavailable.") from exc
+        if not stat.S_ISLNK(executable_info.st_mode):
+            raise SandboxBootstrapError("Provider Python interpreter must be the manager-validated venv symlink.")
         if not executable_path.is_relative_to(provider_root):
             raise SandboxBootstrapError("Provider Python interpreter must be inside its provider environment.")
         if not any(executable_target.is_relative_to(root) for root in runtime):
