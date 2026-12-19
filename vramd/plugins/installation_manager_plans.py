@@ -140,6 +140,10 @@ def build_install_preview_plan(
     consumer_identity = _consumer_identity(consumer)
     if consumer_identity["plugin_id"] != package_id or consumer_identity["component_id"] != component_id:
         raise InstallationPlanError("consumer_target_mismatch", "Consumer identity must match the package and component being installed.")
+    # Inspect untrusted source metadata for secret-bearing keys before enforcing
+    # the exact source-pin shape, so the more important secret rejection is not
+    # hidden by a generic unexpected-field error.
+    _reject_secrets(package_source)
     source_pin = _package_source(package_source)
 
     inputs = {
