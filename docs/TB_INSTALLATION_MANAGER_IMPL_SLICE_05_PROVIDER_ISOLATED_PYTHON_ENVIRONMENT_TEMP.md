@@ -129,10 +129,10 @@ Implementation: `PythonProviderEnvironmentManager.publish` writes a bounded `.bv
 
 ### Checkpoint E — Acceptance
 
-- [ ] Run the combined focused provider-environment, publication, wheel-installation, artifact-cache/download, lockfile, wheel-validation, package-inspection, and package-carried runtime regression tests.
+- [x] Run the combined focused provider-environment, publication, wheel-installation, artifact-cache/download, lockfile, wheel-validation, package-inspection, and package-carried runtime regression tests.
 - [x] Reconcile accepted behavior into permanent Toolbox Architecture and Toolbox Implementation; close Slice 05 in the active next-task backlog.
 - [x] Keep provider-specific Integration launch wiring and Installation Manager transaction orchestration as separate follow-up tasks.
-- [ ] Record the exact final user-run command and result before closing this temporary slice.
+- [x] Record the exact final user-run command and result before closing this temporary slice.
 
 ## 6. Acceptance boundary
 
@@ -196,4 +196,21 @@ The existing package-carried runtime remains the active Integration runtime unti
     tests/test_plugin_runtime_materialization.py
   ```
 
-- Checkpoint E user validation result: pending.
+- Checkpoint E user validation command:
+
+  ```bash
+  .venv/bin/python -m pytest -q \
+    tests/test_plugin_python_provider_environment.py \
+    tests/test_plugin_python_provider_wheel_installation.py \
+    tests/test_plugin_python_provider_publication.py \
+    tests/test_plugin_python_artifact_cache.py \
+    tests/test_plugin_python_artifact_download.py \
+    tests/test_plugin_python_lockfile.py \
+    tests/test_plugin_wheel_validation.py \
+    tests/test_plugin_package.py \
+    tests/test_plugin_package_builder.py \
+    tests/test_plugin_manifest.py \
+    tests/test_plugin_runtime_materialization.py
+  ```
+
+- Checkpoint E user validation result: **274 passed in 1.03s**. All Slice 05 checkpoints are complete and user-validated; Slice 05 is closed.
