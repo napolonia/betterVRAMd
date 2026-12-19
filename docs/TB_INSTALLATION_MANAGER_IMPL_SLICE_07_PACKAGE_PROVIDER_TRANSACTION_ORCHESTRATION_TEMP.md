@@ -978,7 +978,8 @@ The graph audit now preserves the manifest's optional-dependency semantics.
 Added regressions for an unbound optional requirement and ambiguous multiple
 bindings for an optional requirement.
 
-**Focused validation pending (user-run).**
+**Focused validation result (user-run, passed):** 131 passed in 3.32s. D.2x is validated.
+
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_plans.py tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_execution.py
