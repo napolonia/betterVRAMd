@@ -41,6 +41,30 @@ Before changing code, inspect current callers and tests for the exact abstractio
 
 The implementation must identify the lowest compatible reusable layer. If an existing helper is coupled to plugin identity or protocol framing, extract or add only the narrow lower-level seam needed; do not generalize the entire plugin subsystem pre-emptively.
 
+
+
+### Audit result: confirmed reuse boundary
+
+The current branch was inspected directly, including the implementation and focused tests:
+
+- `tests/test_plugin_linux_launcher.py`
+- `tests/test_plugin_linux_sandbox_launcher.py`
+- `tests/test_plugin_bubblewrap.py`
+- `tests/test_plugin_process_connection.py`
+- `tests/test_plugin_chat_tool_loop_integration.py`
+
+Confirmed findings:
+
+1. **Reusable unchanged:** `_spawn_with_parent_guard` in `linux_launcher.py` is generic. Its dedicated creator thread is required because Bubblewrap's `--die-with-parent` signal is tied to the thread that created the child. Keep this behavior.
+2. **Reusable lower-level pieces:** `CgroupV2ResourceScope`, the existing sandbox capability probe, the common `SandboxPolicy` data model, and the process/diagnostic cleanup concepts can be reused where the Integration launch contract needs them.
+3. **Not reusable as-is:** `spawn_bubblewrap_plugin` always creates and authenticates a plugin credential channel, expects the plugin-specific status handshake, and returns `LinuxPluginProcess` with a mandatory plugin credential channel. An Integration MCP server must not pretend to be a plugin or perform that handshake.
+4. **Not reusable as-is:** `LinuxPluginRPCConnection` implements the betterVRAMd plugin JSON-RPC contract, including rejecting server-initiated methods. MCP STDIO requires a separate protocol client in Slice 03.
+5. **Bubblewrap builder is plugin-specific:** `build_bubblewrap_command` requires `PluginLaunchSpec`, plugin package/data/workspace mounts, and plugin-specific Python bootstrap arguments. It enforces exact plugin mount grants and validates the plugin entrypoint. A generic Integration launch must not fabricate these values.
+6. **Bootstrap is plugin-specific:** `build_sandbox_bootstrap_argv` imports the plugin sandbox modules, performs the private plugin credential announcement, and then applies seccomp before running a package-relative Python file. The Integration process needs the same Landlock/seccomp enforcement without the plugin identity or credential announcement.
+7. **Tests are well-scoped:** the existing tests separately cover parent-guard behavior, credential/status authentication, Bubblewrap argv/policy, real sandbox filesystem/network/process denials, virtualenv interpreter use, process-tree cleanup, and the mock Tool end-to-end chat path. Preserve these tests; add Integration-specific coverage alongside them.
+
+**Implementation direction:** retain the current plugin path unchanged. Extract only the genuinely shared Bubblewrap command construction and process ownership pieces behind a plugin-independent lower-level seam. Add an Integration-specific trusted bootstrap/process handle without a plugin credential channel. Do not copy the full plugin launcher or adapt the plugin JSON-RPC connection.
+
 ## 4. Target boundary
 
 The resulting boundary should let an application-owned Integration connection request a child process using trusted, validated launch inputs and receive an owned process handle with:
@@ -77,9 +101,9 @@ Do not assume the console script's interpreter path or its behavior under Python
 
 ### Inspect and specify
 
-- [ ] Fetch and inspect the current implementations and all direct callers/tests listed in §3.
-- [ ] Document which low-level Bubblewrap/process primitives can be reused unchanged.
-- [ ] Identify the smallest plugin-independent launch context/spec and process-handle seam.
+- [x] Fetch and inspect the current implementations and focused tests for launcher, Bubblewrap, process connection, and mock Tool integration.
+- [x] Document which low-level Bubblewrap/process primitives can be reused unchanged and which are plugin-protocol-specific.
+- [ ] Identify the smallest plugin-independent launch context/spec and process-handle seam from the confirmed audit.
 - [ ] Verify the selected wrapper's installed executable, interpreter, arguments, and stdout/stderr behavior in the project's WSL Python environment.
 - [ ] Confirm the exact mount and network policy needed for the child to reach the configured local SearXNG endpoint. Preserve the existing coarse-network-policy limitation in documentation.
 
@@ -129,8 +153,8 @@ Do not assume the console script's interpreter path or its behavior under Python
 ## 9. Progress
 
 - [x] Slice 01 accepted: `searXNG==0.1.2`, AGPL-3.0-or-later.
-- [ ] Inspect current launcher/process contracts and direct callers.
-- [ ] Agree the minimal launch/process-handle seam from repository evidence.
+- [x] Inspect current launcher/process contracts and focused direct callers/tests.
+- [ ] Finalize the minimal launch/process-handle seam from repository evidence.
 - [ ] Implement and test the application-owned Integration subprocess path.
 - [ ] Verify the real WSL/Bubblewrap smoke test and existing plugin sandbox regression tests.
 - [ ] Close Slice 02 and create Slice 03 only after acceptance.
