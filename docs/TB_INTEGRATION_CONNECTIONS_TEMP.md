@@ -205,7 +205,7 @@ Resolve only what is needed for the first SearXNG/STDIO vertical slice. Preserve
 4. **MCP protocol boundary:** Implement MCP initialization, capability discovery, `tools/list` as needed, `tools/call`, server notifications, protocol errors, and deterministic shutdown over STDIO. Keep this separate from the existing plugin JSON-RPC protocol.
 5. **Connection ownership:** Add only the application-owned connection lifecycle needed for one configured Integration instance. Preserve shared-use leases and ensure concurrent Tool calls do not race connection shutdown.
 6. **Tool dispatch point:** Wire Integration selection, lease acquisition, connection access, Tool invocation, and lease release into the existing authorized Tool execution path. Preserve approvals, event recording, and model-facing Tool catalogue behavior.
-7. **Engine and wrapper lifecycle:** Confirm the SearXNG engine's supported package/runtime launch contract, configuration requirements, local bind address, readiness signal, and shutdown behavior. Confirm the wrapper's STDIO behavior and endpoint contract. Toolbox must provision and manage both components from the one package without executing arbitrary setup scripts.
+7. **Engine and wrapper lifecycle:** Implement a declarative package-managed service dependency for the SearXNG engine, including offline runtime payload, application-owned Python launch, generated local-only configuration, readiness, stop/reap, update, and removal. Confirm the wrapper's STDIO behavior and endpoint contract. Toolbox must provision and manage both components from the one package without privileged OS setup or arbitrary package scripts.
 
 ## 7. Slice index and sequence
 
@@ -214,7 +214,7 @@ Implementation work is split into small temporary slice documents. Only one slic
 | Slice | Focus | Status |
 |---|---|---|
 | [Slice 01 — SearXNG MCP server selection](TB_INTEGRATION_CONNECTIONS_SLICE_01_MCP_SERVER_SELECTION_TEMP.md) | Compare wrapper candidates, license, runtime, STDIO and launch requirements | Accepted: `danchev/searXNG` 0.1.2 (AGPL-3.0-or-later) |
-| [Slice 02 — Integration subprocess launch](TB_INTEGRATION_CONNECTIONS_SLICE_02_INTEGRATION_SUBPROCESS_LAUNCH_TEMP.md) | Minimal application-owned MCP subprocess launch contract, reusing existing WSL Bubblewrap/process infrastructure | Active |
+| [Slice 02 — Integration subprocess launch](TB_INTEGRATION_CONNECTIONS_SLICE_02_INTEGRATION_SUBPROCESS_LAUNCH_TEMP.md) | CLI package authoring, package-owned runtimes, managed SearXNG engine service, and Integration subprocess launch | Active |
 | Slice 03 | Native MCP STDIO client and protocol lifecycle | Not started |
 | Slice 04 | SearXNG Integration instance resolution, leases and adapter | Not started |
 | Slice 05 | Web Search Tool end-to-end chat path and regression coverage | Not started |
