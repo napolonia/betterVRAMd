@@ -348,12 +348,18 @@ def test_user_choice_retention_requires_intent_and_honors_both_choices():
     assert cleanup["resource_decisions"][0]["action"] == "cleanup_eligible"
 
 
-def test_active_use_defers_provider_and_resource_cleanup():
+def test_active_use_defers_manager_owned_provider_and_resource_cleanup():
     plan = uninstall(
         active_references=[{
             "reference_id": "lease_01",
             "provider_installation_id": "prv_001",
             "resource_id": "res_001",
+        }],
+        provider_ownership=[{
+            "provider_installation_id": "prv_001",
+            "supplier_plugin_id": "database.provider",
+            "supplier_component_id": "database",
+            "ownership": "manager-owned",
         }],
     )
     assert plan["executable"] is True
