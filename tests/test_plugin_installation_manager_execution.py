@@ -20,6 +20,7 @@ from vramd.plugins.installation_manager_execution import (
     commit_package_install_graph_operation,
     publish_package_install_registry_operation,
     recover_package_install_registry_operation,
+    recover_pending_package_install_registry_operations,
 )
 from vramd.plugins.installation_manager_plans import build_package_install_preview_plan
 from vramd.plugins.installation_manager_state import InstallationManagerStateStore
@@ -928,6 +929,33 @@ def test_recovers_registry_publication_from_committed_journal_without_package_ha
     step = next(item for item in operation["steps"] if item["step_id"] == "plugin_registry_publication")
     assert step["status"] == "completed"
 
+
+
+def test_recovery_pass_publishes_pending_registry_entries_once(tmp_path: Path):
+    store, plan, published = _committed_package_for_registry(tmp_path)
+    registry = PluginRegistry(tmp_path / "registry.json")
+    reopened_store = InstallationManagerStateStore(tmp_path / "state.json")
+
+    recovered = recover_pending_package_install_registry_operations(
+        reopened_store,
+        registry,
+        managed_root=tmp_path / "managed",
+    )
+
+    assert len(recovered) == 1
+    assert recovered[0].plugin_id == "sample.plugin"
+    assert recovered[0].plugin_version == "1.0.0"
+    operation = reopened_store.read_state()["operations"][0]
+    step = next(item for item in operation["steps"] if item["step_id"] == "plugin_registry_publication")
+    assert step["status"] == "completed"
+    assert registry.get_entry("sample.plugin") == recovered[0]
+
+    # A second startup pass ignores the completed registry-publication step.
+    assert recover_pending_package_install_registry_operations(
+        reopened_store,
+        registry,
+        managed_root=tmp_path / "managed",
+    ) == []
 
 def test_recovery_rejects_replaced_package_directory_without_registry_write(tmp_path: Path):
     store, plan, published = _committed_package_for_registry(tmp_path)
