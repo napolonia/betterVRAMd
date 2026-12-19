@@ -1,6 +1,6 @@
 # Toolbox Installation Manager — Implementation Slice 03: Resolver and Preview Plans (Temporary)
 
-**Status:** Checkpoints A and B complete and user-validated; install preview (Checkpoint C) is next. Uninstall preview (Checkpoint D) is not started.
+**Status:** Checkpoints A and B user-validated; Checkpoint C install preview implemented, focused validation pending. Checkpoint D uninstall preview is not started.
 **Branch:** \`vmm-sleep-wake\`
 **Prerequisites:** Implementation Slice 01 (provider/requirement manifest contract) and Slice 02 (Installation Manager state store and operation journal), both user-validated.
 **Accepted design:** \`TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md\`, especially checkpoints 5 and 6.
@@ -139,11 +139,11 @@ Never cascade removal into other consumers. Never infer consent to delete persis
 
 ### Checkpoint C — install preview
 
-- [ ] Define a versioned JSON-safe plan/result model.
-- [ ] Include provider selection/reuse/provisioning intent, proposed edges/resources, affected consumers, source pins, warnings, and confirmations.
-- [ ] Bind the plan to a deterministic input snapshot identity and canonical digest.
-- [ ] Ensure blocked plans cannot be represented as executable.
-- [ ] Ensure planning is read-only and does not create journal records.
+- [x] Define a versioned JSON-safe plan/result model.
+- [x] Include provider selection/reuse/provisioning intent, proposed edges/resources, affected consumers, source pins, warnings, and confirmations.
+- [x] Bind the plan to a deterministic input snapshot identity and canonical digest.
+- [x] Ensure blocked plans cannot be represented as executable.
+- [x] Ensure planning is read-only and does not create journal records.
 
 ### Checkpoint D — uninstall preview
 
@@ -157,7 +157,7 @@ Never cascade removal into other consumers. Never infer consent to delete persis
 ### Checkpoint E — tests and acceptance
 
 - [x] Add focused resolver tests for matching, SemVer ranges, scope-contract validation, coexistence, deterministic candidate reporting, conflicts, committed-edge preservation, and immutability.
-- [ ] Add install-preview tests for missing/optional requirements, reuse, provisioning intent, source pins, plan digest, and immutability.
+- [x] Add install-preview tests for missing/optional requirements, reuse, provisioning intent, source pins, plan digest, shared-provider deduplication, and immutability.
 - [ ] Add uninstall-preview tests for two consumers sharing a provider, retained resources, active-use blocks, and supplier-package removal.
 - [ ] Run only the focused resolver/preview tests plus directly affected manifest/state tests.
 - [ ] Record exact user-run test command/result and implementation commits below.
@@ -247,7 +247,45 @@ Result: `173 passed in 1.31s`.
 
 The resolver, manager state store, and manifest suites all passed. Checkpoint B is validated; install/uninstall preview tests remain pending.
 
-## 10. Acceptance criteria
+## 10. Implementation — checkpoint C (2026-12-19)
+
+Added `vramd/plugins/installation_manager_plans.py` and exported its public API from `vramd/plugins/__init__.py`.
+
+### Public API
+
+- `build_install_preview_plan(...)`: builds an immutable JSON-safe install preview from explicit package/component identity, normalized requirements, installed/proposed provider definitions, a manager state snapshot, consumer identity, and an explicit package source pin.
+- `canonical_json_digest(...)`: uses the same canonical JSON serialization convention as the operation journal (UTF-8, sorted keys, compact separators, non-ASCII preserved, non-finite numbers rejected).
+- `InstallationPlanError`: reports invalid preview inputs and plan construction failures.
+
+### Plan behavior
+
+- Records the exact package/component target and a deterministic digest of all planning inputs, including manager state, provider definitions, requirements, source pin, and consumer identity.
+- Reuses compatible installed provider installations by creating proposed staged consumer edges only.
+- Turns a unique provider declaration proposed by the package being installed into a deterministic provisioning intent. It does not treat an installed provider definition without a reusable installation as permission to provision a replacement.
+- Carries the package source pin and provider lock-file reference into the provider intent.
+- Proposes a provider-isolated Python environment resource identity for Python runtime providers.
+- Deduplicates provider/resource intents when multiple requirements share the same proposed provider, while retaining one distinct staged consumer edge per requirement.
+- Reports optional missing requirements as warnings. Missing required providers, ambiguity, conflicts, unsupported strategies, and unbound application capabilities keep the plan non-executable.
+- Lists explicit confirmations for provider provisioning. A planned provisioning action can be executable as a reviewed plan; it has not been executed.
+- Uses deterministic IDs derived from stable input identities. No timestamps or random IDs enter the preview.
+- Rejects secret-bearing input fields and oversized/non-JSON plan data.
+- Does not write manager state, create operation journal entries, inspect package files, download artifacts, verify hashes, provision environments, or perform process actions.
+
+### Focused tests added
+
+`tests/test_plugin_installation_manager_plans.py` covers installed-provider reuse, proposed-provider provisioning and source pins, Python runtime resource identity, shared provider deduplication, required/optional missing dependencies, ambiguity, canonical digests, deterministic output, input immutability, target identity validation, invalid upstream source pins, and secret-bearing input rejection.
+
+**Focused validation pending user execution.** Suggested command:
+
+```bash
+.venv/bin/python -m pytest -q \\
+  tests/test_plugin_installation_manager_plans.py \\
+  tests/test_plugin_installation_manager_resolver.py \\
+  tests/test_plugin_installation_manager_state.py \\
+  tests/test_plugin_manifest.py
+```
+
+## 11. Acceptance criteria
 
 Slice 03 is complete when:
 
@@ -259,7 +297,7 @@ Slice 03 is complete when:
 6. No provisioning, network, process, package mutation, or journal execution occurs.
 7. Focused tests pass and the user validates the checkpoint.
 
-## 11. Checkpoint record
+## 12. Checkpoint record
 
-Checkpoint A audit and Checkpoint B resolver implementation are complete and user-validated on 2026-12-19 (`173 passed in 1.31s`). Checkpoint C (install preview) is next; Checkpoint D (uninstall preview) has not started.
+Checkpoint A audit and Checkpoint B resolver implementation are complete and user-validated on 2026-12-19 (`173 passed in 1.31s`). Checkpoint C install preview is implemented with focused tests added; its validation is pending. Checkpoint D uninstall preview has not started.
 
