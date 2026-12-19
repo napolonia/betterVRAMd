@@ -158,6 +158,8 @@ def test_integration_launcher_rejects_missing_sandbox_prerequisites(tmp_path):
 
 
 def test_integration_launcher_real_bubblewrap_smoke(tmp_path):
+    if sys.platform != "linux":
+        pytest.skip("The real Integration sandbox smoke test requires Linux.")
     capabilities = probe_linux_sandbox()
     if not capabilities.ready_for_backend:
         pytest.skip("Existing Linux sandbox prerequisite probe is not ready.")
