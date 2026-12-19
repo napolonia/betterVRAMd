@@ -1,0 +1,51 @@
+from __future__ import annotations
+
+import json
+
+from vramd.cli.main import main
+
+
+def test_toolbox_package_cli_builds_bvrplugin(tmp_path, capsys):
+    source = tmp_path / "source"
+    source.mkdir()
+    manifest = {
+        "manifest_version": 1,
+        "plugin": {"id": "sample.search", "name": "Sample Search", "version": "1.0.0"},
+        "components": [{
+            "id": "search",
+            "type": "tool",
+            "name": "Search",
+            "description": "Search the web",
+            "dependencies": [],
+            "actions": [{
+                "id": "query",
+                "name": "Search",
+                "description": "Search for a query",
+                "permissions": ["network.search"],
+            }],
+        }],
+    }
+    (source / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    (source / "tool.py").write_text("def run():\n    return 'ok'\n", encoding="utf-8")
+    output = tmp_path / "dist" / "sample-search.bvrplugin"
+    output.parent.mkdir()
+
+    assert main([
+        "toolbox", "package", str(source), "--output", str(output),
+    ]) == 0
+    captured = capsys.readouterr()
+
+    assert output.is_file()
+    assert "Built " in captured.out
+    assert "sample.search" in captured.out
+    assert captured.err == ""
+
+
+def test_toolbox_package_cli_help_describes_package_build(capsys):
+    assert main(["toolbox", "package", "--help"]) == 0
+    output = capsys.readouterr().out
+
+    assert "SOURCE_DIR" in output
+    assert "--output" in output
+    assert "--force" in output
+    assert "never executes package code" in output
