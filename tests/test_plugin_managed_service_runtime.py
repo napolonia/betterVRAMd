@@ -177,7 +177,7 @@ def test_active_service_leases_identify_the_integration_consumer():
         active = runtime.active_references()
 
     assert active == [{
-        "reference_id": "integration:web-search/search-integration:service-lease:prv_service_one:0",
+        "reference_id": "integration:web-search/search-integration:lease:0",
         "provider_installation_id": "prv_service_one",
         "resource_id": None,
     }]
