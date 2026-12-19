@@ -417,7 +417,7 @@ def test_recover_committed_uninstall_handles_missing_original_payload(tmp_path: 
     from vramd.plugins.uninstallation import recover_committed_uninstall
 
     root, package, registry = _registered_package(tmp_path)
-    package.rmdir()
+    package.rename(tmp_path / "displaced-package")
     recover_committed_uninstall(
         "sample.plugin",
         root,
