@@ -24,6 +24,7 @@ from .python_lockfile import (
 from .python_provider_environment import (
     PythonProviderEnvironmentError,
     PythonProviderEnvironmentManager,
+    PublishedPythonEnvironment,
     StagedPythonEnvironment,
 )
 from .python_provider_wheel_installation import (
@@ -362,6 +363,197 @@ class StagedPythonProviderInstallation:
     directory_identity: tuple[int, int, int]
     environment: StagedPythonEnvironment
     wheel_installation: PythonProviderWheelInstallationResult
+
+
+@dataclass(frozen=True, slots=True)
+class PublishedPythonProviderInstallation:
+    """One provider environment atomically published but not yet graph-committed."""
+
+    provider_installation_id: str
+    provider_id: str
+    provider_version: str
+    directory_identity: tuple[int, int, int]
+    environment: PublishedPythonEnvironment
+
+
+def publish_python_provider_installation_operation(
+    store: InstallationManagerStateStore,
+    plan: Mapping[str, Any],
+    staged_provider: StagedPythonProviderInstallation,
+    environment_manager: PythonProviderEnvironmentManager,
+) -> PublishedPythonProviderInstallation:
+    """Journal publication of one staged Python provider environment.
+
+    Publication remains an unreferenced filesystem side effect. The provider
+    graph and package registry are deliberately untouched by this operation.
+    """
+    if not isinstance(store, InstallationManagerStateStore):
+        raise InstallationExecutionError("invalid_state_store", "An InstallationManagerStateStore is required.")
+    if not isinstance(staged_provider, StagedPythonProviderInstallation):
+        raise InstallationExecutionError("invalid_staged_provider", "A staged Python provider installation is required.")
+    if not isinstance(environment_manager, PythonProviderEnvironmentManager):
+        raise InstallationExecutionError("invalid_environment_manager", "A PythonProviderEnvironmentManager is required.")
+
+    body, digest = _plan_body(plan)
+    if body.get("operation_type") != "install" or body.get("executable") is not True:
+        raise InstallationExecutionError("unsupported_operation", "Only executable package install plans can publish providers.")
+    operation_id = operation_id_for_plan(plan)
+    state = store.read_state()
+    operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
+    if (
+        operation is None
+        or operation["phase"] != "applying"
+        or operation["commit_marker"]
+        or operation["plan_digest"] != digest
+        or operation["plan_snapshot"] != body
+    ):
+        raise InstallationExecutionError("operation_not_applying", "The exact journaled install operation must be applying before provider publication.")
+
+    providers = body.get("proposed_provider_installations")
+    matches = [
+        item for item in providers
+        if isinstance(item, dict)
+        and item.get("installation_id") == staged_provider.provider_installation_id
+    ] if isinstance(providers, list) else []
+    if len(matches) != 1:
+        raise InstallationExecutionError("provider_plan_not_found", "The staged provider is not uniquely present in the immutable install plan.")
+    provider = matches[0]
+    if (
+        provider.get("kind") != "python-runtime"
+        or provider.get("provider_id") != staged_provider.provider_id
+        or provider.get("provider_version") != staged_provider.provider_version
+        or provider.get("location_id") != staged_provider.environment.location_id
+        or not isinstance(provider.get("provisioning"), dict)
+        or provider["provisioning"].get("strategy") != "python-wheel-set"
+    ):
+        raise InstallationExecutionError("provider_plan_mismatch", "The staged Python provider does not match its immutable plan proposal.")
+
+    prefix = f"python_provider_{staged_provider.provider_installation_id}"
+    stage_step = f"{prefix}_staging"
+    publish_step = f"{prefix}_publish"
+    steps = {item["step_id"]: item for item in operation["steps"]}
+    stage_record = steps.get(stage_step)
+    if (
+        stage_record is None
+        or stage_record["status"] != "completed"
+        or stage_record["result"].get("provider_installation_id") != staged_provider.provider_installation_id
+        or stage_record["result"].get("directory_identity") != list(staged_provider.directory_identity)
+    ):
+        raise InstallationExecutionError("provider_stage_not_journaled", "The exact provider staging identity must be journaled before publication.")
+
+    staged_path = staged_provider.environment.path
+    expected_stage = environment_manager.root / ".staging" / f"{operation_id}--{staged_provider.provider_installation_id}"
+    if staged_path != expected_stage:
+        raise InstallationExecutionError("provider_staging_identity_mismatch", "The staged provider path does not match its manager-owned identity.")
+    try:
+        info = staged_path.lstat()
+    except OSError as exc:
+        raise InstallationExecutionError("provider_staging_unavailable", "The staged provider directory is unavailable.") from exc
+    actual_identity = (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode))
+    if actual_identity != staged_provider.directory_identity or stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+        raise InstallationExecutionError("provider_staging_identity_mismatch", "The staged provider directory no longer has its journaled identity.")
+
+    target = environment_manager.environment_path_for(staged_provider.environment.location_id)
+    try:
+        target.lstat()
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        raise InstallationExecutionError("provider_target_unavailable", "The provider publication target could not be inspected.") from exc
+    else:
+        raise InstallationExecutionError("provider_target_exists", "The provider publication target already exists.")
+
+    store.record_operation_step_intent(
+        operation_id,
+        step_id=publish_step,
+        action="publish_python_provider_environment",
+        resource_ids=[staged_provider.provider_installation_id],
+        compensation={
+            "action": "remove_operation_owned_published_python_provider_environment",
+            "location_id": staged_provider.environment.location_id,
+            "identity_step": stage_step,
+            "identity_required": True,
+        },
+    )
+    try:
+        published = environment_manager.publish(
+            staged_provider.environment,
+            provider_version=staged_provider.provider_version,
+        )
+        try:
+            published_info = published.path.lstat()
+        except OSError as exc:
+            raise InstallationExecutionError("provider_publication_unverified", "Published provider directory could not be inspected.") from exc
+        published_identity = (
+            published_info.st_dev,
+            published_info.st_ino,
+            stat.S_IFMT(published_info.st_mode),
+        )
+        if (
+            published.path != target
+            or published_identity != staged_provider.directory_identity
+            or stat.S_ISLNK(published_info.st_mode)
+            or not stat.S_ISDIR(published_info.st_mode)
+        ):
+            raise InstallationExecutionError("provider_publication_identity_mismatch", "Published provider directory does not retain the exact staged identity.")
+        store.record_operation_step_result(
+            operation_id,
+            publish_step,
+            result={
+                "provider_installation_id": staged_provider.provider_installation_id,
+                "location": target.relative_to(environment_manager.root).as_posix(),
+                "directory_identity": list(published_identity),
+                "lock_digest": published.lock_digest,
+            },
+        )
+        return PublishedPythonProviderInstallation(
+            provider_installation_id=staged_provider.provider_installation_id,
+            provider_id=staged_provider.provider_id,
+            provider_version=staged_provider.provider_version,
+            directory_identity=published_identity,
+            environment=published,
+        )
+    except Exception as exc:
+        # Resolve a failed publication only when the original staging directory
+        # is still present with its exact identity and no target was created.
+        # If rename may have happened, preserve the unresolved intent for recovery.
+        stage_still_owned = False
+        target_exists = False
+        try:
+            current_info = staged_path.lstat()
+            current_identity = (
+                current_info.st_dev,
+                current_info.st_ino,
+                stat.S_IFMT(current_info.st_mode),
+            )
+            stage_still_owned = (
+                current_identity == staged_provider.directory_identity
+                and stat.S_ISDIR(current_info.st_mode)
+                and not stat.S_ISLNK(current_info.st_mode)
+            )
+        except OSError:
+            pass
+        try:
+            target.lstat()
+            target_exists = True
+        except OSError:
+            pass
+        if stage_still_owned and not target_exists:
+            try:
+                store.record_operation_step_result(
+                    operation_id,
+                    publish_step,
+                    status="failed",
+                    result={"error_type": type(exc).__name__},
+                )
+            except Exception:
+                pass
+        if isinstance(exc, (InstallationExecutionError, PythonProviderEnvironmentError, InstallationManagerStateError)):
+            raise
+        raise InstallationExecutionError(
+            "python_provider_publication_failed",
+            "The staged Python provider environment could not be published.",
+        ) from exc
 
 
 def stage_python_provider_installation_operation(
