@@ -1,6 +1,6 @@
 # Installation Manager Implementation Slice 06: Provider-Specific Integration Launch Wiring (Temporary)
 
-**Status:** Active, Checkpoint B implemented and user-validated (90 passed, 2026-12-19). No Integration launch behavior has been switched to provider environments.
+**Status:** Active, Checkpoint B user-validated (90 passed, 2026-12-19). Checkpoint C implementation and focused test coverage are in place; user validation pending. Existing package-carried launch behavior remains the default.
 **Branch:** vmm-sleep-wake
 **Previous slice:** Slice 05, Provider-Isolated Python Environment.
 **Related active work:** Integration Connections Slice 02, Integration Subprocess Launch.
@@ -97,12 +97,21 @@ Result: **90 passed in 2.88s**. Checkpoint B is accepted; proceed to Checkpoint 
 
 ### Checkpoint C — Provider-backed Integration launch specification and sandbox wiring
 
-- [ ] Add an explicit provider-backed Integration launch input without changing the existing package-carried launch contract.
-- [ ] Use the provider venv interpreter and only its validated purelib/platlib directories for third-party imports.
-- [ ] Extend the trusted Integration bootstrap to accept validated provider library paths and construct the minimal sys.path; retain the existing package-local mode unchanged.
-- [ ] Add the provider environment as a read-only Bubblewrap/runtime mount and retain the base-interpreter mount and existing package/data/config policy boundaries.
-- [ ] Ensure Landlock grants and path-overlap validation cover the provider environment without granting write access or exposing another provider's environment.
-- [ ] Add argv, mount, bootstrap-order, import-isolation, and negative-path tests. Verify that app venv, user site, arbitrary PYTHONPATH, and other provider environments are not imported.
+- [x] Add an explicit provider-backed Integration launch input without changing the existing package-carried launch contract.
+- [x] Use the provider venv interpreter and only its validated purelib/platlib directories for third-party imports.
+- [x] Extend the trusted Integration bootstrap to accept validated provider library paths and construct the minimal sys.path; retain the existing package-local mode unchanged.
+- [x] Add the provider environment as a read-only Bubblewrap/runtime mount and retain the base-interpreter mount and existing package/data/config policy boundaries.
+- [x] Ensure Landlock grants and path-overlap validation cover the provider environment without granting write access or exposing another provider's environment.
+- [x] Add argv, mount, bootstrap-order, import-isolation, and negative-path tests. Verify that app venv, user site, arbitrary PYTHONPATH, and other provider environments are not imported.
+
+**Checkpoint C implementation notes:**
+
+- IntegrationLaunchSpec now has mutually exclusive package-backed and provider-backed modes. Legacy callers still require and use the package-local dependency root. Provider-backed specs omit it and carry the manager-verified provider environment root plus purelib/platlib paths.
+- resolve_provider_backed_integration_launch_spec() builds the provider-backed spec from a ResolvedPythonProviderEnvironment; it does not select or discover providers itself. The caller first resolves the committed provider through resolve_integration_python_provider().
+- The provider venv bin/python is the launch executable. The bootstrap requires it to remain a symlink inside the provider environment and requires its resolved target to be inside an approved application runtime root.
+- The provider environment is mounted read-only in Bubblewrap and added as a read-only Landlock grant. It cannot overlap the application package, Integration package, or interpreter runtime roots.
+- The trusted bootstrap runs with -I -S -B, excludes site-packages/dist-packages and any implicit paths under the provider root from the inherited base path, then adds only the validated provider purelib and platlib directories plus the Integration entrypoint/package paths. Legacy package-backed sys.path behavior is unchanged.
+- Focused tests cover provider interpreter argv, read-only provider mount/grant, explicit library-path ordering, no package dependency directory requirement, and rejection of a substituted non-symlink interpreter. User validation is pending.
 
 ### Checkpoint D — Regression and acceptance
 
