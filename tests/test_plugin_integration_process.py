@@ -46,6 +46,21 @@ def test_integration_process_terminate_reaps_a_running_child():
         child.close()
 
 
+def test_integration_process_kills_and_reaps_child_that_ignores_sigterm():
+    source = (
+        "import signal, time; "
+        "signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+        "print('ready', flush=True); "
+        "time.sleep(60)"
+    )
+    child = spawn_bubblewrap_integration((sys.executable, "-c", source))
+    try:
+        assert child.stdout.readline() == b"ready\\n"
+        assert child.terminate(timeout=0.1) < 0
+    finally:
+        child.close()
+
+
 @pytest.mark.parametrize(
     "command",
     [
