@@ -1,6 +1,6 @@
 # Toolbox Installation Manager — Implementation Slice 05: Provider-Isolated Python Environments (Temporary)
 
-**Status:** Checkpoints A, B, and C complete and user-validated. Checkpoint D implemented and awaiting user validation.
+**Status:** Checkpoints A, B, C, and D complete and user-validated.
 **Branch:** `vmm-sleep-wake`
 **Prerequisites:** Installation Manager Implementation Slices 01–04, user-validated.
 **Accepted design:** `TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md`, especially Sections 5, 7, 11, and the accepted implementation sequence.
@@ -125,7 +125,7 @@ Implementation: `vramd/plugins/python_provider_wheel_installation.py` adds `inst
 
 Implementation: `PythonProviderEnvironmentManager.publish` writes a bounded `.bvr-provider-environment.json` marker containing schema version, provider installation ID, operation ID, location ID, provider version, and a canonical SHA-256 digest of the normalized lock closure. It then publishes the staged directory with an atomic no-replace rename. The returned `PublishedPythonEnvironment` records the same ownership tuple and digest. `rollback_staged` accepts only the exact staging path derived from the staged identities. `rollback_published` first verifies the manager-derived target and every marker field, then rejects symlinks, reparse points, and special files before removing the owned tree. The standard venv interpreter symlink is allowed only when it resolves to the trusted application interpreter. A repeated rollback of an already-removed published environment returns false. This checkpoint does not mutate Installation Manager state or introduce transaction journaling.
 
-**User validation:** pending.
+**User validation:** **23 passed in 0.40s**.
 
 ### Checkpoint E — Acceptance
 
@@ -178,4 +178,4 @@ The existing package-carried runtime remains the active Integration runtime unti
     tests/test_plugin_python_provider_wheel_installation.py
   ```
 
-- Checkpoint D user validation result: pending.
+- Checkpoint D user validation result: **23 passed in 0.40s**.
