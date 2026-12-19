@@ -99,6 +99,31 @@ Package and launch details to validate against the installed 0.1.2 artifact:
 
 Do not assume the console script's interpreter path or its behavior under Python isolated mode. Verify the actual installed executable and choose the narrowest reliable launch form compatible with the existing sandbox. If this requires a trusted Python bootstrap adjustment, keep it application-owned and do not weaken the plugin bootstrap.
 
+### Package lifecycle and runtime audit (2026-12-19)
+
+The current package lifecycle provides a suitable transaction boundary for package-owned runtime preparation, but it does not prepare runtimes today:
+
+- `install_package` validates the archive, materializes its regular files into a private staging directory, and atomically renames that directory into place. It does not register the package or execute payload code.
+- `update_plugin_package` materializes the replacement into staging before moving the old installation into quarantine. It then swaps the staged directory into place and commits the registry version; failures restore the prior directory. Configuration and credentials are stored outside this package directory and are not rewritten by the update.
+- `uninstall_plugin` quarantines and unregisters the package before deleting the quarantined directory. Configuration and credentials follow the existing explicit retain/delete choice. A runtime prepared inside the package directory would therefore be removed with the package without a separate runtime-store lifecycle.
+- These low-level package operations do not themselves stop or verify live plugin/Integration processes. The application lifecycle must continue to prevent package mutation while a managed process may still be using the installation.
+
+The manifest and launch contracts have a gap that must be resolved before implementing provisioning:
+
+- Manifest v1 currently permits one optional package-level `runtime` object containing only `kind: "python"` and one package-relative `entrypoint`. There is no dependency-artifact declaration and no component-specific runtime entrypoint.
+- `resolve_plugin_launch_spec` uses an application-selected Python interpreter with `-I -B`. Its documented venv behavior intentionally discovers the application's site-packages; the real-sandbox test verifies the application virtualenv prefix. This is not package-local dependency isolation.
+- The Integration bootstrap currently executes a script from an approved application runtime root with the application-selected interpreter. It does not yet mount or resolve a package-owned Integration entrypoint and dependency directory.
+- A package that declares both a Tool and an Integration may need distinct component entrypoints even though the current manifest has only one package-level entrypoint. The manifest model must support the actual component execution boundary without changing legacy package behavior.
+
+**Candidate provisioning direction, not yet implemented:** include a pre-resolved set of pinned wheel artifacts in the `.bvrplugin`; validate their names, metadata, platform/ABI tags, and SHA-256 values; then use an application-owned, offline wheel materializer to place their contents under a private package-local runtime directory. No source distributions, package setup hooks, build backends, package code, network resolver, or dependency download should run during install/update/startup. A trusted bootstrap should add only that package's prepared dependency path to the child import path, with application site-packages excluded for the new isolated runtime path. Existing legacy plugin launch behavior must remain unchanged unless a package explicitly opts into the new dependency contract.
+
+The selected SearXNG release provides concrete sizing evidence. Its `0.1.2` lockfile resolves the runtime closure, including `mcp[cli]` and `pyjwt[crypto]`, to 36 dependency wheels for Linux CPython 3.14 x86_64. Those wheels total approximately 11.24 MB; the separate `searxng-0.1.2-py3-none-any.whl` is approximately 26.4 KB. The largest selected dependency wheel is the `cryptography` wheel at approximately 4.7 MB. Thus the current outer-package limits (256 entries, 16 MiB per file, 64 MiB total uncompressed payload, and 64 MiB compressed archive) are sufficient for this specific WSL CPython 3.14 x86_64 payload profile. **No global archive-limit increase is justified by this package.** This does not establish cross-platform wheel coverage or the expanded size of extracted wheel contents; the wheel materializer needs its own bounded entry-count and expanded-byte checks.
+
+Evidence:
+- [SearXNG 0.1.2 pyproject.toml](https://github.com/danchev/searXNG/blob/85f2abd/pyproject.toml)
+- [SearXNG 0.1.2 uv.lock](https://github.com/danchev/searXNG/blob/85f2abd/uv.lock)
+- [SearXNG 0.1.2 PyPI release files](https://pypi.org/project/searXNG/0.1.2/)
+
 ## 6. Implementation tasks
 
 ### Inspect and specify
@@ -107,9 +132,9 @@ Do not assume the console script's interpreter path or its behavior under Python
 - [x] Document which low-level Bubblewrap/process primitives can be reused unchanged and which are plugin-protocol-specific.
 - [x] Identify the smallest plugin-independent process-handle seam from the confirmed audit. A separate Integration launch spec and sandbox command builder remain outstanding.
 - [ ] Define the general `.bvrplugin` runtime/dependency provisioning contract: declarative package metadata, pinned dependency artifacts, package-local isolation, no package install hooks/code, no network resolution, and transactional update/uninstall behavior. Coordinate this with `TOOLBOX_NEXT_TASKS_TEMP.md`.
-- [ ] Evaluate the current archive limits (64 MiB total uncompressed, 16 MiB per file, 256 entries) against the complete SearXNG wrapper/dependency payload. Propose only evidence-based, package-wide limit changes if required.
-- [ ] Define and verify the self-contained `.bvrplugin` payload layout and runtime preparation for the selected wrapper and its dependencies. The installed package must not depend on a separately prepared Python environment or betterVRAMd `.venv` packages.
-- [ ] Resolve how the trusted Integration bootstrap executes the package-owned wrapper and imports only its package-owned dependencies while preserving isolation. Do not assume the current app-runtime console-script path is the final package launch contract.
+- [x] Evaluate the current archive limits against the SearXNG 0.1.2 Linux CPython 3.14 x86_64 runtime wheel set: 36 dependency wheels total approximately 11.24 MB, plus the 26.4 KB wrapper wheel; largest dependency wheel approximately 4.7 MB. Current outer-package limits are sufficient for this target profile; no global limit increase is justified. The nested wheel materializer still needs separate expanded-entry/byte bounds.
+- [ ] Define and verify the self-contained `.bvrplugin` payload layout and runtime preparation for the selected wrapper and its dependencies. Resolve the component-entrypoint model (the current manifest has one package-level entrypoint) and package-local wheel materialization. The installed package must not depend on a separately prepared Python environment or betterVRAMd `.venv` packages.
+- [ ] Resolve how the trusted Integration bootstrap executes a package-owned component entrypoint and imports only that package's prepared dependencies while preserving isolation. The current Integration bootstrap uses the application runtime path; the existing plugin bootstrap intentionally uses the application venv. Preserve legacy plugin behavior while adding an explicitly isolated package-runtime path.
 - [ ] Verify the packaged wrapper's launch arguments and stdout/stderr behavior using the actual installed `.bvrplugin` payload after application-owned runtime provisioning.
 - [ ] Confirm the exact mount and network policy needed for the child to reach the configured local SearXNG endpoint. Preserve the existing coarse-network-policy limitation in documentation.
 
