@@ -151,6 +151,11 @@ from .installation_manager_resolver import (
     resolve_provider_requirements,
     version_satisfies,
 )
+from .installation_manager_plans import (
+    InstallationPlanError,
+    build_install_preview_plan,
+    canonical_json_digest,
+)
 from .package import PackageFile, PackageInspectionError, PackageInspectionResult, inspect_package
 from .package_builder import PackageBuildError, PackageBuildResult, build_package
 from .uninstallation import PluginUninstallError, PluginUninstallResult, uninstall_plugin
@@ -306,6 +311,9 @@ __all__ = [
     "compare_versions",
     "resolve_provider_requirements",
     "version_satisfies",
+    "InstallationPlanError",
+    "build_install_preview_plan",
+    "canonical_json_digest",
     "default_plugin_root",
     "install_package",
     "inspect_package",
