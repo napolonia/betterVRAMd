@@ -241,6 +241,41 @@ Before implementation begins, this slice must produce:
 - No automatic migration of existing installed packages until a migration plan is separately designed.
 - No requirement to make every conceivable package ecosystem installable in the first version.
 
+
+## 10.1 Existing implementation audit — checkpoint 1
+
+The following findings are based on the current branch implementation. This is a baseline audit, not an instruction to replace working modules.
+
+### Existing contracts that can be retained
+
+- Manifest validation is strict and side-effect-free. Component dependencies currently use exact `plugin_id` + `component_id` references. This already permits references outside the declaring package at the data-contract level, but does not provide provider/version resolution.
+- `ComponentRef` is the current stable installed-component identity. `resolve_components` builds a read-only readiness graph from installed manifests and enabled-component state. It handles missing, disabled, unready, and cyclic dependencies.
+- Integration implementations and configured instances are already distinct. `IntegrationInstanceRef` identifies a component plus instance ID; `IntegrationConfigStore` persists non-secret configuration and selection references, while credentials remain in the credential store.
+- `IntegrationUsageTracker` already provides active-operation leases and prevents removal of an Integration instance while an operation is using it. This is a useful existing primitive, but it tracks configured Integration instances only; it is not a global provider/dependency ownership graph.
+- Managed Services have an application-owned process host and readiness state. The component catalog accepts a Service readiness snapshot, keeping runtime health separate from package installation and component enablement.
+- Package install/update/uninstall already use staging or same-root quarantine, an operation lock, registry commit/rollback handling, and cleanup-pending outcomes. Preserve these transactional filesystem behaviors where possible.
+
+### Current gaps relevant to the Installation Manager
+
+- The installed-package registry records only package ID, version, install directory, and installation timestamp. It does not record provided provider identities, dependency edges, consumer references, installed shared resources, or retention/ownership state.
+- Package install stages package files and component runtime payloads, then publishes the package directory. Registration is a separate operation; there is no global dependency-resolution/provisioning transaction spanning package files, shared providers, and consumer relationships.
+- Update replaces one package and updates its registry version. It does not calculate impact on consumers outside that package or negotiate shared-provider version changes.
+- Uninstall removes one package registry entry and quarantines/deletes its package directory. It does not inspect dependent components in other packages or release dependency edges because no persisted global edge graph exists. Configuration and credentials are handled by a separate explicit retain/delete data policy.
+- Existing Integration instance leases protect active use of an instance, but there is not yet a unified lease/ownership contract for shared Services and runtime dependencies.
+- Existing component dependency references are exact component identities without version ranges, provider selection, coexistence policy, or conflict reporting.
+
+### Audit checkpoint 1 conclusion
+
+Keep the current package filesystem transaction primitives, component readiness resolver, Integration instance/configuration model, credential separation, and Integration usage leases as reusable foundations. Do not mistake them for the Installation Manager: the missing layer is global provider identity/resolution, persisted consumer ownership, shared-resource lifecycle, and a coordinated plan/transaction across those resources.
+
+### Remaining audit checkpoints
+
+- [ ] Trace application-level orchestration that sequences package install, registry registration, update, and uninstall.
+- [ ] Trace Service host ownership, startup/shutdown orchestration, and how Service instances are identified and shared.
+- [ ] Trace Integration configuration removal and instance lifecycle during package/component removal.
+- [ ] Inspect auto-start/enablement persistence and determine how shared consumers currently influence it.
+- [ ] Record the complete current-state/gap matrix before finalizing the proposed domain model.
+
 ## 11. Progress
 
 - [x] Create a separate design-first slice so Slice 02 remains focused on Integration subprocess launch.
