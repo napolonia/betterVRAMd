@@ -302,7 +302,6 @@ class PythonArtifactCache:
         if (
             not isinstance(downloaded, DownloadedPythonWheel)
             or downloaded.artifact != artifact
-            or downloaded.sha256 != artifact.sha256
             or not isinstance(downloaded.path, Path)
             or type(downloaded.size) is not int
             or downloaded.size < 0
@@ -312,7 +311,12 @@ class PythonArtifactCache:
         if info is None or stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISREG(info.st_mode):
             raise PythonArtifactCacheError("unverified_download", "download staging path is not a regular file")
         actual = _hash_file(downloaded.path)
-        if actual is None or actual[0] != artifact.sha256 or actual[1] != downloaded.size:
+        if (
+            actual is None
+            or actual[0] != artifact.sha256
+            or actual[1] != downloaded.size
+            or downloaded.sha256 != artifact.sha256
+        ):
             raise PythonArtifactCacheError("download_digest_mismatch", "download staging bytes failed independent SHA-256 verification")
 
     def _copy_verified_download(
