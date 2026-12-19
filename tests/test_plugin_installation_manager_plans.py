@@ -752,5 +752,57 @@ def test_registered_graph_audit_ignores_broken_packages_and_external_capabilitie
     assert result["registered_provider_declaration_count"] == 0
     assert result["registered_consumer_requirement_count"] == 0
 
+def test_registered_graph_audit_does_not_require_unbound_optional_dependency():
+    manifest = {
+        "components": [{
+            "id": "search",
+            "provides": [],
+            "requires": [{
+                **requirement(),
+                "optional": True,
+            }],
+        }],
+    }
+    result = audit_registered_provider_graph(
+        installed_manifests=[("consumer.plugin", manifest, "installed")],
+        state_snapshot=snapshot(providers=[]),
+    )
+
+    assert result["ready"] is True
+    assert result["status"] == "ready"
+    assert result["registered_consumer_requirement_count"] == 1
+    assert result["unreconciled_consumer_requirements"] == []
+
+
+def test_registered_graph_audit_still_rejects_multiple_bindings_for_optional_dependency():
+    manifest = {
+        "components": [{
+            "id": "search",
+            "provides": [],
+            "requires": [{
+                **requirement(),
+                "optional": True,
+            }],
+        }],
+    }
+    first = {
+        "edge_id": "edg_001",
+        "consumer": {"plugin_id": "consumer.plugin", "component_id": "search", "instance_id": None},
+        "requirement_id": "database",
+        "provider_id": "com.example.database",
+        "provider_installation_id": "prv_001",
+        "resource_id": None,
+        "state": "committed",
+    }
+    second = {**first, "edge_id": "edg_002", "provider_installation_id": "prv_002"}
+    result = audit_registered_provider_graph(
+        installed_manifests=[("consumer.plugin", manifest, "installed")],
+        state_snapshot={**snapshot(), "consumers": [first, second]},
+    )
+
+    assert result["ready"] is False
+    assert result["unreconciled_consumer_requirements"][0]["status"] == "ambiguous"
+    assert result["unreconciled_consumer_requirements"][0]["matching_edge_count"] == 2
+
 
 
