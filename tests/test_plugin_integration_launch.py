@@ -5,7 +5,11 @@ import sys
 
 import pytest
 
-from vramd.plugins.integration_launch import IntegrationLaunchError, IntegrationLaunchSpec
+from vramd.plugins.integration_launch import (
+    IntegrationLaunchError,
+    IntegrationLaunchSpec,
+    resolve_integration_launch_spec,
+)
 from vramd.plugins.linux_integration_launcher import (
     LinuxBubblewrapIntegrationLauncher,
     LinuxIntegrationLaunchError,
@@ -62,6 +66,71 @@ def _fixture(tmp_path: Path, *, network_access: bool = True):
         capabilities=capabilities,
     )
     return application, runtime, data, spec, policy, launcher
+
+
+def _searxng_runtime_fixture(tmp_path: Path):
+    package = tmp_path / "installed" / "web-search"
+    entrypoint = package / "searxng" / "__main__.py"
+    dependencies = package / ".bvrplugin-runtime" / "dependencies"
+    entrypoint.parent.mkdir(parents=True)
+    dependencies.mkdir(parents=True)
+    entrypoint.write_text("from searxng import main\\nmain()\\n", encoding="utf-8")
+    (package / "searxng" / "__init__.py").write_text("def main(): pass\\n", encoding="utf-8")
+    return package, entrypoint, dependencies
+
+
+def test_resolve_package_owned_searxng_entrypoint_and_stdio_arguments(tmp_path: Path):
+    package, entrypoint, dependencies = _searxng_runtime_fixture(tmp_path)
+
+    spec = resolve_integration_launch_spec(
+        executable="/opt/bettervramd/.venv/bin/python",
+        package_root=package,
+        runtime={"kind": "python", "entrypoint": "searxng/__main__.py", "wheels": []},
+        arguments=(
+            "--instance-url=http://127.0.0.1:8080",
+            "--transport=stdio",
+            "--timeout=30",
+            "--log-level=WARNING",
+        ),
+    )
+
+    assert spec.argv == (
+        str(entrypoint),
+        "--instance-url=http://127.0.0.1:8080",
+        "--transport=stdio",
+        "--timeout=30",
+        "--log-level=WARNING",
+    )
+    assert spec.package_root == str(package)
+    assert spec.dependency_root == str(dependencies)
+    assert spec.cwd == str(package)
+
+
+@pytest.mark.parametrize("entrypoint", ("../outside.py", "/absolute.py", "searxng/../outside.py", "searxng/server.txt"))
+def test_resolve_integration_launch_spec_rejects_unsafe_entrypoint(tmp_path: Path, entrypoint: str):
+    package, _script, _dependencies = _searxng_runtime_fixture(tmp_path)
+
+    with pytest.raises(IntegrationLaunchError, match="safe package-relative"):
+        resolve_integration_launch_spec(
+            executable="/opt/python",
+            package_root=package,
+            runtime={"kind": "python", "entrypoint": entrypoint},
+        )
+
+
+def test_resolve_integration_launch_spec_rejects_symlinked_entrypoint(tmp_path: Path):
+    package, entrypoint, _dependencies = _searxng_runtime_fixture(tmp_path)
+    outside = tmp_path / "outside.py"
+    outside.write_text("pass\\n", encoding="utf-8")
+    entrypoint.unlink()
+    entrypoint.symlink_to(outside)
+
+    with pytest.raises(IntegrationLaunchError, match="cannot contain symlinks"):
+        resolve_integration_launch_spec(
+            executable="/opt/python",
+            package_root=package,
+            runtime={"kind": "python", "entrypoint": "searxng/__main__.py"},
+        )
 
 
 def test_integration_launch_spec_requires_absolute_trusted_paths(tmp_path):
