@@ -202,6 +202,19 @@ The first implementation increment adds `vramd/plugins/integration_process.py` a
 - The existing plugin launcher continues to use its original private helper and credential/status handshake. The public helper is a thin shared entry point over the same parent-guard implementation.
 - This increment is a process-handle foundation only. It does **not** yet build Bubblewrap argv, apply Landlock/seccomp, mount the trusted runtime, or verify the SearXNG executable. Direct-child tests exercise the handle contract, not sandbox activation.
 
+### Implementation checkpoint: package-local wheel materializer
+
+Added `vramd/plugins/runtime_materialization.py` with a filesystem-only materializer for a fresh package staging directory. It revalidates each staged wheel and its manifest SHA-256, then writes wheel files into the reserved package-local path `.bvrplugin-runtime/dependencies`. Only the supported `purelib`/`platlib` wheel data schemes are remapped into that dependency root.
+
+The materializer:
+- Uses the application's existing Python interpreter model; it does not bundle or create an interpreter.
+- Does not invoke pip, setup hooks, package code, network resolution, or downloads.
+- Rechecks staged wheel content before writing, rejects symlinked runtime destinations and unsafe source files, creates private directories/files, and refuses path collisions across wheels.
+- Enforces the same per-wheel and aggregate inspection limits during preparation.
+- Returns the prepared dependency directory for later launch/bootstrap integration. It does not yet alter the installed package's import path or execute the component entrypoint.
+
+This is currently a separately testable preparation primitive. It has not yet been connected to `install_package` or `update_plugin_package`; that wiring remains the next transaction-focused checkpoint, so package install/update behavior is unchanged at this stage.
+
 ### Implementation checkpoint: offline wheel inspection
 
 The Integration component's declared wheel inventory is now inspected as part of package inspection, after the outer package member SHA-256 check. The new `vramd/plugins/wheel_validation.py` validator:
