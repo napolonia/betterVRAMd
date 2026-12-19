@@ -172,6 +172,12 @@ from .python_artifact_download import (
     DownloadedPythonWheel,
     acquire_python_wheel,
 )
+from .python_artifact_cache import (
+    PythonArtifactCacheError,
+    CachedPythonWheel,
+    PythonArtifactCache,
+    default_python_artifact_cache_root,
+)
 from .package import PackageFile, PackageInspectionError, PackageInspectionResult, inspect_package
 from .package_builder import PackageBuildError, PackageBuildResult, build_package
 from .uninstallation import PluginUninstallError, PluginUninstallResult, uninstall_plugin
@@ -316,6 +322,10 @@ __all__ = [
     "PythonArtifactDownloadError",
     "DownloadedPythonWheel",
     "acquire_python_wheel",
+    "PythonArtifactCacheError",
+    "CachedPythonWheel",
+    "PythonArtifactCache",
+    "default_python_artifact_cache_root",
     "MANIFEST_VERSION",
     "ManifestIssue",
     "ManifestValidationError",
