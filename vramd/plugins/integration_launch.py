@@ -72,7 +72,9 @@ def resolve_integration_launch_spec(
     package_root: str | Path,
     runtime: Mapping[str, object],
     arguments: Sequence[str] = (),
-    require_package_dependencies: bool = True,
+    provider_environment_root: str | None = None,
+    provider_purelib: str | None = None,
+    provider_platlib: str | None = None,
 ) -> IntegrationLaunchSpec:
     """Resolve a validated component runtime into a package-owned launch spec.
 
@@ -80,8 +82,13 @@ def resolve_integration_launch_spec(
     supplies the interpreter and arguments. Legacy mode requires the reserved
     package-local dependency directory; provider-backed mode omits it.
     """
-    if type(require_package_dependencies) is not bool:
-        raise IntegrationLaunchError("Package dependency mode must be a boolean.")
+    provider_paths = (provider_environment_root, provider_purelib, provider_platlib)
+    provider_backed = any(value is not None for value in provider_paths)
+    if provider_backed and any(
+        not isinstance(value, str) or not Path(value).is_absolute() or chr(0) in value
+        for value in provider_paths
+    ):
+        raise IntegrationLaunchError("Provider environment and library paths must be supplied together as absolute paths.")
     if not isinstance(runtime, Mapping) or runtime.get("kind") != "python":
         raise IntegrationLaunchError("Integration runtime must declare kind 'python'.")
     entrypoint = runtime.get("entrypoint")
@@ -112,7 +119,9 @@ def resolve_integration_launch_spec(
                 raise IntegrationLaunchError("Integration package root cannot contain symlinks or non-directory components.")
         resolved_root = root.resolve(strict=True)
         dependency = resolved_root / ".bvrplugin-runtime" / "dependencies"
-        if require_package_dependencies:
+        if provider_backed:
+            dependency = None
+        else:
             for candidate in (
                 resolved_root / ".bvrplugin-runtime",
                 dependency,
@@ -120,8 +129,6 @@ def resolve_integration_launch_spec(
                 candidate.lstat()
                 if candidate.is_symlink() or not candidate.is_dir():
                     raise IntegrationLaunchError("Prepared Integration dependency directory is unavailable or unsafe.")
-        else:
-            dependency = None
         script = resolved_root.joinpath(*relative.parts)
         current = resolved_root
         for part in relative.parts:
@@ -142,6 +149,9 @@ def resolve_integration_launch_spec(
         cwd=str(resolved_root),
         package_root=str(resolved_root),
         dependency_root=None if dependency is None else str(dependency),
+        provider_environment_root=provider_environment_root,
+        provider_purelib=provider_purelib,
+        provider_platlib=provider_platlib,
     )
 
 
@@ -157,18 +167,11 @@ def resolve_provider_backed_integration_launch_spec(
     required = ("path", "python_executable", "purelib", "platlib")
     if any(not isinstance(getattr(provider_environment, name, None), Path) for name in required):
         raise IntegrationLaunchError("A verified Python provider environment is required.")
-    base = resolve_integration_launch_spec(
+    return resolve_integration_launch_spec(
         executable=str(provider_environment.python_executable),
         package_root=package_root,
         runtime=runtime,
         arguments=arguments,
-        require_package_dependencies=False,
-    )
-    from dataclasses import replace
-
-    return replace(
-        base,
-        dependency_root=None,
         provider_environment_root=str(provider_environment.path),
         provider_purelib=str(provider_environment.purelib),
         provider_platlib=str(provider_environment.platlib),
