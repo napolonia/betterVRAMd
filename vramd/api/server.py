@@ -1017,14 +1017,10 @@ class BetterVRAMdAPI:
         plugin_runtime_enabled = bool(getattr(self.config, "plugin_runtime_enabled", False))
         self._managed_service_launcher = None
         self.managed_service_runtime = None
-        service_start_callback = None
-        service_stop_callback = None
         if plugin_runtime_enabled and sys.platform.startswith("linux"):
             self.managed_service_runtime = ManagedServiceRuntime(
                 host_factory=self._create_managed_service_host
             )
-            service_start_callback = self._start_plugin_service_dependencies
-            service_stop_callback = self._stop_plugin_service_dependencies
             try:
                 self._managed_service_launcher = LinuxBubblewrapIntegrationLauncher(
                     application_package=Path(__file__).resolve().parents[1],
@@ -1042,8 +1038,6 @@ class BetterVRAMdAPI:
             data_root=getattr(self.config, "plugin_data_directory", Path.home() / ".local/share/vramd/plugin-data"),
             workspace_root=getattr(self.config, "plugin_workspace_directory", Path.home() / ".local/share/vramd/plugin-workspaces"),
             cgroup_root=getattr(self.config, "plugin_cgroup_root", None),
-            service_start_callback=service_start_callback,
-            service_stop_callback=service_stop_callback,
         )
         approval_root = Path(getattr(
             self.config, "plugin_data_directory",
@@ -1130,29 +1124,60 @@ class BetterVRAMdAPI:
         self._shutdown_requested = threading.Event()
         self._token = self._read_api_token()
 
-    def _start_plugin_service_dependencies(self, plugin_id: str) -> None:
-        """Start the committed shared Service providers required by one plugin."""
+    @staticmethod
+    def _integration_service_consumer_id(plugin_id: str, component_id: str) -> str:
+        """Return the stable runtime reference key for one Integration component."""
+        return f"{plugin_id}/{component_id}"
+
+    def start_integration_service_dependencies(
+        self, plugin_id: str, component_id: str
+    ) -> dict[str, str]:
+        """Start the committed Service dependencies of one Integration component.
+
+        This is deliberately separate from PluginRuntimeService: Tool process
+        lifecycle does not own Integration activation or Service dependencies.
+        The returned map is keyed by provider installation ID and contains the
+        loopback endpoints to inject into that Integration's runtime context.
+        """
         runtime = self.managed_service_runtime
         if runtime is None:
-            return
+            raise RuntimeError("Managed Service runtime is unavailable.")
+        if not isinstance(plugin_id, str) or not plugin_id or not isinstance(component_id, str) or not component_id:
+            raise ValueError("Integration component identity is invalid.")
+        consumer_id = self._integration_service_consumer_id(plugin_id, component_id)
         state = self.installation_manager_state_store.read_state()
         provider_ids = {
             edge["provider_installation_id"]
             for edge in state["consumers"]
             if edge["state"] == "committed"
             and edge["consumer"]["plugin_id"] == plugin_id
+            and edge["consumer"]["component_id"] == component_id
         }
         providers = [
             provider for provider in state["providers"]
             if provider["installation_id"] in provider_ids and provider["kind"] == "service"
         ]
-        runtime.start_for_plugin(plugin_id, providers)
+        return runtime.start_for_consumer(consumer_id, providers)
 
-    def _stop_plugin_service_dependencies(self, plugin_id: str) -> None:
-        """Release one plugin's references to shared managed Services."""
+    def stop_integration_service_dependencies(
+        self, plugin_id: str, component_id: str
+    ) -> None:
+        """Release one Integration component's Service references."""
         runtime = self.managed_service_runtime
-        if runtime is not None:
-            runtime.stop_for_plugin(plugin_id)
+        if runtime is None:
+            return
+        consumer_id = self._integration_service_consumer_id(plugin_id, component_id)
+        runtime.stop_for_consumer(consumer_id)
+
+    def lease_integration_service_dependency(
+        self, plugin_id: str, component_id: str, provider_installation_id: str
+    ):
+        """Hold a shared Service process while this Integration performs work."""
+        runtime = self.managed_service_runtime
+        if runtime is None:
+            raise RuntimeError("Managed Service runtime is unavailable.")
+        consumer_id = self._integration_service_consumer_id(plugin_id, component_id)
+        return runtime.lease_for_consumer(consumer_id, provider_installation_id)
 
     def _create_managed_service_host(self, provider: dict[str, Any]) -> ManagedServiceHost:
         """Resolve one committed Service provider into its application-owned host."""
