@@ -126,4 +126,142 @@ def build_inspected_package_install_plan(
     )
 
 
-__all__ = ["build_inspected_package_install_plan"]
+def audit_registered_provider_graph(
+    *,
+    installed_manifests: Sequence[tuple[str, Mapping[str, Any], str]],
+    state_snapshot: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Classify whether registered installations are represented in manager state.
+
+    This is deliberately an audit, not a migration. A manifest declaration
+    cannot prove provider installation identity, verification, ownership, or
+    historical consumer bindings. Missing graph records therefore block
+    automatic route adoption instead of being synthesized from package files.
+    """
+    required = {"providers", "consumers", "resources", "user_intents"}
+    if not isinstance(state_snapshot, Mapping) or not required.issubset(state_snapshot):
+        raise InstallationPlanError(
+            "invalid_state_snapshot",
+            "Manager state snapshot is missing required collections.",
+        )
+    if any(not isinstance(state_snapshot[key], list) for key in required):
+        raise InstallationPlanError(
+            "invalid_state_snapshot",
+            "Manager state collections must be arrays.",
+        )
+
+    declared: list[dict[str, Any]] = []
+    requirements: list[dict[str, Any]] = []
+    for plugin_id, manifest, status in installed_manifests:
+        if status != "installed":
+            continue
+        if not isinstance(manifest, Mapping) or not isinstance(manifest.get("components"), list):
+            raise InstallationPlanError(
+                "invalid_provider_manifest",
+                "Installed manifest components must be an array.",
+            )
+        for component in manifest["components"]:
+            if not isinstance(component, Mapping):
+                raise InstallationPlanError(
+                    "invalid_provider_manifest",
+                    "Installed manifest components must be objects.",
+                )
+            component_id = component.get("id")
+            if not isinstance(component_id, str) or not component_id:
+                raise InstallationPlanError(
+                    "invalid_provider_manifest",
+                    "Installed component identity is invalid.",
+                )
+            provides = component.get("provides", [])
+            requires = component.get("requires", [])
+            if not isinstance(provides, list) or not isinstance(requires, list):
+                raise InstallationPlanError(
+                    "invalid_provider_manifest",
+                    "Installed provider declarations and requirements must be arrays.",
+                )
+            for provider in provides:
+                if not isinstance(provider, Mapping):
+                    raise InstallationPlanError(
+                        "invalid_provider_manifest",
+                        "Installed provider declarations must be objects.",
+                    )
+                declared.append({
+                    "plugin_id": plugin_id,
+                    "component_id": component_id,
+                    "provider_id": provider.get("id"),
+                    "provider_version": provider.get("version"),
+                    "kind": provider.get("kind"),
+                    "scope": provider.get("scope"),
+                })
+            for requirement in requires:
+                if not isinstance(requirement, Mapping):
+                    raise InstallationPlanError(
+                        "invalid_provider_manifest",
+                        "Installed requirements must be objects.",
+                    )
+                requirements.append({
+                    "plugin_id": plugin_id,
+                    "component_id": component_id,
+                    "requirement_id": requirement.get("id"),
+                    "provider_id": requirement.get("provider"),
+                    "kind": requirement.get("kind"),
+                })
+
+    providers = list(state_snapshot["providers"])
+    untracked: list[dict[str, Any]] = []
+    for declaration in declared:
+        matches = [
+            record for record in providers
+            if record.get("provider_id") == declaration["provider_id"]
+            and record.get("provider_version") == declaration["provider_version"]
+            and record.get("kind") == declaration["kind"]
+            and record.get("scope") == declaration["scope"]
+            and record.get("lifecycle_state") == "installed"
+            and record.get("verification_status") in {"verified", "not_required"}
+        ]
+        if len(matches) != 1:
+            untracked.append({
+                **declaration,
+                "matching_installation_count": len(matches),
+                "status": "missing" if not matches else "ambiguous",
+            })
+
+    missing_bindings: list[dict[str, Any]] = []
+    edges = list(state_snapshot["consumers"])
+    for requirement in requirements:
+        matches = [
+            edge for edge in edges
+            if edge.get("state") == "committed"
+            and edge.get("consumer") == {
+                "plugin_id": requirement["plugin_id"],
+                "component_id": requirement["component_id"],
+                "instance_id": None,
+            }
+            and edge.get("requirement_id") == requirement["requirement_id"]
+            and edge.get("provider_id") == requirement["provider_id"]
+        ]
+        if len(matches) != 1:
+            missing_bindings.append({
+                **requirement,
+                "matching_edge_count": len(matches),
+                "status": "missing" if not matches else "ambiguous",
+            })
+
+    blockers = []
+    if untracked:
+        blockers.append("registered_provider_declarations_unreconciled")
+    if missing_bindings:
+        blockers.append("registered_consumer_bindings_unreconciled")
+    return {
+        "ready": not blockers,
+        "status": "ready" if not blockers else "migration_required",
+        "blockers": blockers,
+        "untracked_provider_declarations": untracked,
+        "unreconciled_consumer_requirements": missing_bindings,
+        "registered_provider_declaration_count": len(declared),
+        "registered_consumer_requirement_count": len(requirements),
+    }
+
+
+__all__ = ["build_inspected_package_install_plan", "audit_registered_provider_graph"]
+
