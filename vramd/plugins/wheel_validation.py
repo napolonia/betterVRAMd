@@ -32,7 +32,7 @@ _WHEEL_FILENAME = re.compile(
     r"-(?P<platform>[A-Za-z0-9_.]+)\.whl$"
 )
 _DIST_INFO = re.compile(r"^(?P<distribution>[A-Za-z0-9_]+)-(?P<version>.+)\.dist-info$")
-_SHA256 = re.compile(r"^[A-Za-z0-9_-]{43}=$")
+_SUPPORTED_RECORD_HASHES = frozenset({"sha256", "sha384", "sha512"})
 
 
 class WheelValidationError(ValueError):
@@ -282,10 +282,22 @@ def validate_wheel(data: bytes, filename: str) -> ValidatedWheel:
             if digest or size:
                 _fail("wheel_record_invalid", "RECORD must not hash or size itself", record_path)
             continue
-        if not digest.startswith("sha256=") or not _SHA256.fullmatch(digest[7:]):
-            _fail("wheel_record_hash_invalid", "RECORD entries must use SHA-256 hashes", path)
-        expected = base64.urlsafe_b64encode(hashlib.sha256(payload).digest()).decode("ascii")
-        if digest[7:] != expected or size != str(len(payload)):
+        algorithm, separator, encoded_digest = digest.partition("=")
+        if (
+            not separator
+            or algorithm not in _SUPPORTED_RECORD_HASHES
+            or not encoded_digest
+            or not re.fullmatch(r"[A-Za-z0-9_-]+={0,2}", encoded_digest)
+        ):
+            _fail(
+                "wheel_record_hash_invalid",
+                "RECORD entries must use SHA-256, SHA-384 or SHA-512 hashes",
+                path,
+            )
+        expected = base64.urlsafe_b64encode(
+            hashlib.new(algorithm, payload).digest()
+        ).decode("ascii")
+        if encoded_digest != expected or size != str(len(payload)):
             _fail("wheel_record_integrity_mismatch", "RECORD hash or size does not match wheel content", path)
 
     return ValidatedWheel(
