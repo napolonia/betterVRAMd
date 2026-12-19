@@ -216,6 +216,33 @@ def test_dedicated_provider_is_not_shared_between_different_consumers():
     assert result["resolutions"][0]["status"] == "provisioning_required"
 
 
+def test_pending_removal_edge_still_reserves_dedicated_provider():
+    definition = provider_definition(instances={"cardinality": "single", "sharing": "dedicated"})
+    installed = installation(instances={"cardinality": "single", "sharing": "dedicated"})
+    edge = {
+        "edge_id": "edge_001",
+        "consumer": {"plugin_id": "another.plugin", "component_id": "tool", "instance_id": None},
+        "requirement_id": "database",
+        "provider_id": "com.example.database",
+        "provider_installation_id": "prv_001",
+        "resource_id": None,
+        "state": "pending_removal",
+    }
+    result = resolve(
+        req=requirement(selection="dedicated"),
+        definitions=[definition],
+        snapshot=state(providers=[installed], consumers=[edge]),
+    )
+    assert result["resolutions"][0]["status"] == "provisioning_required"
+
+
+def test_unsupported_provider_strategy_is_reported_without_fallback():
+    unsupported = provider_definition(provisioning={"strategy": "generic-installer"})
+    result = resolve(definitions=[unsupported], snapshot=state(providers=[]))
+    assert result["resolutions"][0]["status"] == "unsupported_strategy"
+    assert result["executable"] is False
+
+
 def test_existing_binding_for_same_consumer_is_preserved_over_new_candidates():
     edge = {
         "edge_id": "edge_001",
