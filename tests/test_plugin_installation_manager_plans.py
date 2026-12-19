@@ -5,6 +5,7 @@ import pytest
 from vramd.plugins.installation_manager_plans import (
     InstallationPlanError,
     build_install_preview_plan,
+    build_package_install_preview_plan,
     build_uninstall_preview_plan,
     canonical_json_digest,
 )
@@ -449,3 +450,123 @@ def test_secret_bearing_inputs_are_rejected():
     with pytest.raises(InstallationPlanError) as error:
         build(package_source=secret)
     assert error.value.code == "secret_in_plan"
+
+
+
+def package_plan(**changes):
+    args = {
+        "package_id": "consumer.plugin",
+        "package_version": "1.0.0",
+        "components": [
+            {"component_id": "search", "requirements": [requirement()]},
+            {"component_id": "mcp", "requirements": [requirement(id="database-mcp")]},
+        ],
+        "provider_definitions": [provider_definition()],
+        "state_snapshot": snapshot(),
+        "package_source": source_pin(),
+    }
+    args.update(changes)
+    return build_package_install_preview_plan(**args)
+
+
+def test_package_plan_reuses_one_provider_for_distinct_component_consumers():
+    plan = package_plan()
+    assert plan["executable"] is True
+    assert len(plan["components"]) == 2
+    assert plan["proposed_provider_installations"] == []
+    assert plan["proposed_resources"] == []
+    assert len(plan["proposed_consumer_edges"]) == 2
+    assert {
+        edge["consumer"]["component_id"]
+        for edge in plan["proposed_consumer_edges"]
+    } == {"search", "mcp"}
+    assert {
+        edge["provider_installation_id"]
+        for edge in plan["proposed_consumer_edges"]
+    } == {"prv_001"}
+
+
+def test_package_plan_deduplicates_one_proposed_python_provider_across_components():
+    proposed = provider_definition(
+        status="proposed",
+        kind="python-runtime",
+        scope="provider-isolated",
+    )
+    proposed["component_id"] = "shared_runtime"
+    requirements = [
+        requirement(kind="python-runtime", scopes=["provider-isolated"]),
+        requirement(id="database-mcp", kind="python-runtime", scopes=["provider-isolated"]),
+    ]
+    plan = package_plan(
+        components=[
+            {"component_id": "search", "requirements": [requirements[0]]},
+            {"component_id": "mcp", "requirements": [requirements[1]]},
+        ],
+        provider_definitions=[proposed],
+        state_snapshot=snapshot(providers=[]),
+    )
+    assert plan["executable"] is True
+    assert len(plan["proposed_provider_installations"]) == 1
+    assert len(plan["proposed_resources"]) == 1
+    assert len(plan["proposed_consumer_edges"]) == 2
+    assert {
+        edge["provider_installation_id"]
+        for edge in plan["proposed_consumer_edges"]
+    } == {plan["proposed_provider_installations"][0]["installation_id"]}
+    assert {
+        edge["consumer"]["component_id"]
+        for edge in plan["proposed_consumer_edges"]
+    } == {"search", "mcp"}
+
+
+def test_package_plan_keeps_blocked_component_visible_and_non_executable():
+    optional_missing = requirement(
+        id="missing-runtime",
+        provider="com.example.missing",
+        kind="python-runtime",
+        scopes=["provider-isolated"],
+    )
+    plan = package_plan(
+        components=[
+            {"component_id": "search", "requirements": [requirement()]},
+            {"component_id": "mcp", "requirements": [optional_missing]},
+        ],
+        provider_definitions=[provider_definition()],
+        state_snapshot=snapshot(),
+    )
+    assert plan["executable"] is False
+    assert len(plan["proposed_consumer_edges"]) == 1
+    assert plan["blocking_issues"][0]["component_id"] == "mcp"
+    assert plan["blocking_issues"][0]["requirement_id"] == "missing-runtime"
+
+
+@pytest.mark.parametrize(
+    "components",
+    [
+        [
+            {"component_id": "search", "requirements": []},
+            {"component_id": "search", "requirements": []},
+        ],
+        [{"component_id": "", "requirements": []}],
+        [{"component_id": "search", "requirements": "not-a-sequence"}],
+        [],
+    ],
+)
+def test_package_plan_rejects_invalid_component_inventory(components):
+    with pytest.raises(InstallationPlanError):
+        package_plan(components=components)
+
+
+def test_package_plan_is_deterministic_and_does_not_mutate_snapshot():
+    state = snapshot()
+    original = deepcopy(state)
+    first = package_plan(state_snapshot=state)
+    second = package_plan(
+        state_snapshot=state,
+        components=[
+            {"component_id": "mcp", "requirements": [requirement(id="database-mcp")]},
+            {"component_id": "search", "requirements": [requirement()]},
+        ],
+    )
+    assert first == second
+    assert state == original
