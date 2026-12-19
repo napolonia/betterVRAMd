@@ -1,6 +1,6 @@
 # Installation Manager Implementation Slice 07: Package and Provider Transaction Orchestration (Temporary)
 
-**Status:** Active, Checkpoints A, B, B.1, and C implemented and user-validated; Checkpoint D journaled execution is in progress (D.2m implementation pending focused validation).
+**Status:** Active, Checkpoints A, B, B.1, and C implemented and user-validated; Checkpoint D journaled execution is in progress (D.2m validated; pre-commit compensation execution/recovery remains).
 **Branch:** vmm-sleep-wake
 **Previous slice:** Slice 06, Provider-Specific Integration Launch Wiring (accepted 2026-12-19).
 **Primary objective:** Make a validated `.bvrplugin` install an application-owned transaction that stages package content and all required shared providers, then commits the package/provider graph with recoverable compensation.
@@ -605,7 +605,7 @@ recorded after an operation enters the `compensating` phase.
 - This is the journal seam only. It does not yet execute filesystem/provider
   compensation or claim restart recovery is complete.
 
-**Focused validation pending (user-run).**
+**Focused validation result (user-run, passed):** 71 passed in 1.10s. D.2m is validated.
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_execution.py
