@@ -170,7 +170,7 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
         if component_type == "tool":
             allowed = common | {"actions", "config_schema"}
         elif component_type == "integration":
-            allowed = common | {"integration_type", "config_schema"}
+            allowed = common | {"integration_type", "config_schema", "runtime"}
         else:
             allowed = common
             issues.append(ManifestIssue(f"{path}.type", "must be 'tool' or 'integration'"))
