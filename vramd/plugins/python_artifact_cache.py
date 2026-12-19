@@ -180,6 +180,8 @@ class PythonArtifactCache:
         _validate_artifact(artifact)
         with self._lock:
             target = self.path_for(artifact)
+            _ensure_private_directory(self.root)
+            _ensure_private_directory(self.root / "sha256")
             shard = target.parent
             _ensure_private_directory(shard)
 
@@ -298,17 +300,22 @@ class PythonArtifactCache:
             raise
         except OSError as exc:
             raise PythonArtifactCacheError("cache_stage_failed", "verified wheel could not be staged in the cache") from exc
+        except BaseException:
+            if temporary is not None:
+                try:
+                    temporary.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            raise
         finally:
             if descriptor >= 0:
                 os.close(descriptor)
-            if temporary is not None and temporary.exists():
-                # On success the caller moves this path and clears its local reference.
-                pass
 
     def clear(self) -> int:
         """Explicitly clear cache artifacts; never called by provider removal."""
         removed = 0
         with self._lock:
+            _check_existing_path_components(self.root)
             sha_root = self.root / "sha256"
             if not _check_real_directory(self.root, allow_missing=True):
                 return 0
