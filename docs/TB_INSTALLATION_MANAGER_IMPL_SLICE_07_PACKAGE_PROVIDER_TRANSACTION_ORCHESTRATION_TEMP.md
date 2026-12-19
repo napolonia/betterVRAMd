@@ -1,6 +1,6 @@
 # Installation Manager Implementation Slice 07: Package and Provider Transaction Orchestration (Temporary)
 
-**Status:** Active, Checkpoints A, B, B.1, and C implemented and user-validated; Checkpoint D journaled execution and individual pre-commit compensation primitives are in progress (D.2m through D.2q validated; D.2r recovery orchestration pending focused validation).
+**Status:** Active, Checkpoints A, B, B.1, and C implemented and user-validated; Checkpoint D journaled execution/recovery is in progress (D.2m through D.2s implemented; D.2m through D.2r user-validated; D.2s pending focused validation).
 **Branch:** vmm-sleep-wake
 **Previous slice:** Slice 06, Provider-Specific Integration Launch Wiring (accepted 2026-12-19).
 **Primary objective:** Make a validated `.bvrplugin` install an application-owned transaction that stages package content and all required shared providers, then commits the package/provider graph with recoverable compensation.
@@ -758,6 +758,33 @@ uncommitted package install.
   and refusal to begin cleanup when provider publication is ambiguous.
 
 **Focused validation result (user-run, passed):** 87 passed in 2.42s. D.2r is validated.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py
+```
+
+### Checkpoint D.2s implementation status
+
+Added `recover_installation_manager_operations()` as the single dispatcher for
+the currently implemented install-recovery paths.
+
+- It reads the journal once to select uncommitted `applying` and
+  `compensating` installs, processes operation IDs in stable sorted order,
+  and delegates each to `recover_precommit_package_install_operation()`.
+- It then delegates committed registry follow-up to
+  `recover_pending_package_install_registry_operations()`. A committed graph
+  is never sent through pre-commit compensation.
+- Planned operations remain untouched because no side effects have started.
+  Terminal operations are also left untouched.
+- The result reports compensated operation IDs and recovered registry entries.
+- This is not yet a claim that the full post-commit lifecycle is complete:
+  component activation and deferred cleanup still need explicit journaled
+  follow-up handlers and recovery.
+
+Tests cover pre-commit compensation and repeated dispatcher invocation, plus
+committed registry publication without compensation.
+
+**Focused validation pending (user-run).**
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py
