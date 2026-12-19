@@ -16,7 +16,7 @@ import re
 import shutil
 import stat
 import subprocess
-from typing import Any
+from typing import Any, Callable
 
 from .installation_manager_state import default_installation_manager_state_path
 from .python_lockfile import (
@@ -297,6 +297,7 @@ class PythonProviderEnvironmentManager:
         operation_id: str,
         location_id: str,
         lockfile: ValidatedPythonLockfile,
+        on_staging_created: Callable[[Path, tuple[int, int, int]], None] | None = None,
     ) -> StagedPythonEnvironment:
         """Create a fresh, empty venv for one provider installation.
 
@@ -308,6 +309,8 @@ class PythonProviderEnvironmentManager:
         operation = _require_identity(operation_id, "operation_id")
         location = _require_location_id(location_id)
         normalized_lock = _validate_lockfile(lockfile)
+        if on_staging_created is not None and not callable(on_staging_created):
+            raise PythonProviderEnvironmentError("invalid_staging_callback", "staging identity callback must be callable.")
         _validate_interpreter(self.interpreter)
 
         root = _ensure_private_directory_tree(self.root)
@@ -341,6 +344,14 @@ class PythonProviderEnvironmentManager:
             raise PythonProviderEnvironmentError("staging_create_failed", "The provider environment staging directory could not be created.") from exc
 
         try:
+            if on_staging_created is not None:
+                stage_info = stage.lstat()
+                if stat.S_ISLNK(stage_info.st_mode) or not stat.S_ISDIR(stage_info.st_mode):
+                    raise PythonProviderEnvironmentError("unsafe_directory", "The new provider staging path is not a real directory.")
+                on_staging_created(
+                    stage,
+                    (stage_info.st_dev, stage_info.st_ino, stat.S_IFMT(stage_info.st_mode)),
+                )
             completed = subprocess.run(
                 [str(self.interpreter), "-I", "-S", "-c", _CREATE_ENVIRONMENT_SCRIPT, str(stage)],
                 check=True,
