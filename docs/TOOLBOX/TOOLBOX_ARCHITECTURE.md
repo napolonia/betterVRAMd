@@ -1242,14 +1242,20 @@ A provider with remaining consumers is not removable by default. Removing the or
 
 ### 17.8 Implementation status and migration boundary
 
-The accepted design is implemented in stages. Until each stage is delivered and accepted:
+The accepted design is being implemented in independently validated stages. The following Installation Manager foundations have been delivered:
 
-- Manifest v1 exact component references remain the active contract.
-- The current package-carried wheel materializer remains current code and must not be removed casually.
-- No upstream runtime downloads or shared-provider resolution are claimed.
-- Existing package install/update/uninstall behavior remains package-scoped.
-- Slice 02 remains independent. Its package-carried runtime assumptions are reconciled only in a deliberate follow-up after its active work is safely closed or explicitly re-scoped.
-- Web Search/SearXNG preparation and package migration occur only in a dedicated later slice; preserve authored Tool, Integration, and Service code.
+- Manifest v2 provider/requirement declarations and strict validation are implemented. Manifest v1 remains supported with its existing exact component-reference behavior.
+- The manager-owned versioned state store persists provider installations, consumer edges, resources, explicit user intent, and the operation journal using the repository's existing strict JSON and atomic-write conventions.
+- The pure provider resolver evaluates exact provider IDs, version ranges, scope, coexistence, and consumer constraints without mutating state.
+- Deterministic install and uninstall preview plans report proposed provider/resource changes, shared-consumer retention, active-use deferral, ownership constraints, and explicit blockers. Preview generation remains read-only.
 
-The first implementation slice is limited to the provider/requirement manifest contract and strict validation, with manifest-v1 compatibility. It does not implement provider resolution, downloads, state persistence, runtime provisioning, or Web Search migration.
+The following capabilities are not yet implemented and must not be inferred from those foundations:
+
+- Exact upstream wheel acquisition, SHA-256-verified downloads, and a verified content-addressed cache.
+- Provider-isolated Python environment creation and installation from verified wheel artifacts.
+- Journaled package/provider transaction orchestration, graph commit/recovery coordination, and end-to-end install/update/remove/repair execution.
+- Integration/Service instance ownership, active-use leases, shared lifecycle aggregation, and dependency-aware Auto-start reconciliation.
+- Web Search/SearXNG migration to the provider/lock contract.
+
+The current package-carried wheel materializer remains the active runtime path until a separately implemented and accepted migration replaces it. Existing package install/update/uninstall behavior remains package-scoped. Slice 02 remains independent; its older package-carried runtime assumptions are reconciled only in a deliberate follow-up after that work is safely closed or explicitly re-scoped. Web Search/SearXNG preparation and package migration occur only in a dedicated later slice; preserve authored Tool, Integration, and Service code.
 
