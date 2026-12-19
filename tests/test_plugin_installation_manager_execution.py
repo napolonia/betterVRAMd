@@ -142,6 +142,7 @@ def test_reads_validated_package_relative_python_lockfile_from_staging_handle(tm
     managed_root = tmp_path / "managed"
     store = InstallationManagerStateStore(tmp_path / "state.json")
     plan = make_plan(source_digest)
+    store.create_operation_from_plan(plan)
     staged = stage_package_install_operation(store, plan, source, managed_root=managed_root)
     try:
         lockfile_dir = staged.staging_dir / "providers"
@@ -173,6 +174,7 @@ def test_rejects_unsafe_package_python_lockfile_references(tmp_path: Path, refer
     source_digest = make_package(source)
     store = InstallationManagerStateStore(tmp_path / "state.json")
     plan = make_plan(source_digest)
+    store.create_operation_from_plan(plan)
     staged = stage_package_install_operation(store, plan, source, managed_root=tmp_path / "managed")
     try:
         with pytest.raises(InstallationExecutionError) as error:
@@ -189,6 +191,7 @@ def test_rejects_symlinked_package_python_lockfile(tmp_path: Path):
     source_digest = make_package(source)
     store = InstallationManagerStateStore(tmp_path / "state.json")
     plan = make_plan(source_digest)
+    store.create_operation_from_plan(plan)
     staged = stage_package_install_operation(store, plan, source, managed_root=tmp_path / "managed")
     try:
         outside = tmp_path / "outside.json"
@@ -217,6 +220,7 @@ def test_rejects_invalid_package_python_lockfile_contents(tmp_path: Path):
     source_digest = make_package(source)
     store = InstallationManagerStateStore(tmp_path / "state.json")
     plan = make_plan(source_digest)
+    store.create_operation_from_plan(plan)
     staged = stage_package_install_operation(store, plan, source, managed_root=tmp_path / "managed")
     try:
         lockfile = staged.staging_dir / "runtime.json"
