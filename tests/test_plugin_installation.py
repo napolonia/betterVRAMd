@@ -142,6 +142,24 @@ def test_prepare_package_install_stages_without_publishing_and_can_publish_then_
         staged.close()
 
 
+def test_prepare_package_install_enforces_exact_source_sha256_pin(tmp_path: Path):
+    source = tmp_path / "sample.bvrplugin"
+    make_package(source, [("manifest.json", valid_manifest())])
+    managed = tmp_path / "managed"
+    expected = hashlib.sha256(source.read_bytes()).hexdigest()
+
+    staged = prepare_package_install(source, managed, expected_sha256=expected)
+    staged.close()
+    assert not list(managed.glob(".bvrplugin-staging-*"))
+    assert not (managed / ".bvrplugin-install.lock").exists()
+
+    with pytest.raises(PackageInstallationError) as caught:
+        prepare_package_install(source, managed, expected_sha256="0" * 64)
+    assert caught.value.code == "source_changed"
+    assert not list(managed.glob(".bvrplugin-staging-*"))
+    assert not (managed / ".bvrplugin-install.lock").exists()
+
+
 def test_closing_unpublished_package_stage_discards_only_staging(tmp_path: Path):
     source = tmp_path / "sample.bvrplugin"
     make_package(source, [("manifest.json", valid_manifest())])
