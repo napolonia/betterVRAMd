@@ -81,7 +81,7 @@ The resulting boundary should let an application-owned Integration connection re
 
 The launch layer must not know MCP methods, JSON-RPC message types, Integration selection, Tool actions, approval state, or model-facing schemas. Those belong to higher layers.
 
-The launch input should identify the registered package-owned Integration payload and provide an application-resolved executable/runtime, explicit argument vector, working directory, and sandbox policy/context. Avoid shell command strings, implicit PATH resolution where an absolute executable can be supplied, and untrusted manifest-provided arbitrary commands. The manifest's Integration component identity selects the payload; it must not grant arbitrary command execution.
+The launch input identifies the installed Integration package and its manifest-declared entrypoint. The application supplies its one managed Python interpreter and constructs the explicit argument vector, working directory, and sandbox policy/context. Avoid shell command strings, implicit PATH resolution, and manifest-provided arbitrary commands. The manifest's Integration component identity selects the payload; it must not grant arbitrary command execution.
 
 Do not force the new process through `PluginProcessHost`, `PluginRuntimeService`, plugin `initialize`, or plugin `tools/call`.
 
@@ -97,7 +97,7 @@ Package and launch details to validate against the installed 0.1.2 artifact:
 - The wrapper calls the SearXNG `/search` endpoint and requires JSON output enabled on that instance.
 - Wheel SHA-256 recorded in Slice 01: `6a0289579aef192330d0c7cce25b1e5aefb8efaa82860ddd10cf51143c351a1c`.
 
-Do not assume the console script's interpreter path or its behavior under Python isolated mode. Verify the actual installed executable and choose the narrowest reliable launch form compatible with the existing sandbox. If this requires a trusted Python bootstrap adjustment, keep it application-owned and do not weaken the plugin bootstrap.
+The Integration launch path now uses the manifest-declared package-relative Python entrypoint directly with the application-managed interpreter. The package-owned dependency directory is added only after the trusted bootstrap has loaded its sandbox modules and applied the existing controls. The real packaged SearXNG entrypoint/arguments still require environment verification.
 
 ### Runtime strategy decision (2026-12-19)
 
@@ -131,11 +131,11 @@ The manifest and launch contracts have been partially extended:
 - Manifest v1 retains its optional package-level `runtime` declaration unchanged for legacy Tool plugins.
 - An Integration component may now declare its own optional Python `runtime` object with a package-relative `entrypoint` and a bounded `wheels` inventory. Each wheel record contains exactly a package-relative `.whl` path and a lowercase SHA-256 digest. The declaration is normalized by side-effect-free manifest validation.
 - Package inspection now verifies that each declared Integration entrypoint and wheel is a non-empty regular package member, and verifies each wheel's SHA-256 against its manifest declaration. This is integrity/containment validation only; wheel filename metadata, platform tags, internal wheel contents, and compatibility are not yet validated.
-- `resolve_plugin_launch_spec` continues to use the application-selected Python interpreter with `-I -B`; its documented venv behavior intentionally discovers the application's site-packages. This is not package-local dependency isolation.
-- The Integration bootstrap still executes a script from an approved application runtime root. It does not yet resolve a package-owned Integration entrypoint and prepared dependency directory.
+- `resolve_plugin_launch_spec` continues to use the application-selected Python interpreter with `-I -B`; its documented venv behavior intentionally discovers the application's site-packages. This legacy Tool behavior is unchanged.
+- The Integration bootstrap now executes a manifest-declared script from the installed package and adds only that package's prepared dependency directory. It uses `-I -S -B`, excluding site initialization and user/environment path injection.
 - A package may now declare distinct Tool and Integration runtime entrypoints without changing the legacy package-level runtime contract.
 
-**Remaining provisioning direction:** use a pre-resolved set of pinned wheel artifacts in the `.bvrplugin`; validate wheel filename metadata, platform/ABI tags, and internal contents; then use an application-owned, offline wheel materializer to place their contents under a private package-local dependency directory. No source distributions, package setup hooks, build backends, package code, network resolver, or dependency download should run during install/update/startup. A trusted bootstrap should add only that package's prepared dependency path to the child import path, with application site-packages excluded for this new isolated runtime path. Existing legacy plugin launch behavior must remain unchanged.
+**Remaining provisioning direction:** the pinned wheel inventory, offline structural validation, package-local materializer, install/update staging integration, and isolated package-owned import path are implemented. Remaining runtime work is to verify the accepted SearXNG wheel set and entrypoint against the actual WSL interpreter, then verify the configured endpoint and process IO. No source distributions, package setup hooks, build backends, package code, network resolver, or dependency download may run during install/update/startup. Existing legacy plugin launch behavior remains unchanged.
 
 The selected SearXNG release provides concrete sizing evidence. Its `0.1.2` lockfile resolves the runtime closure, including `mcp[cli]` and `pyjwt[crypto]`, to 36 dependency wheels for Linux CPython 3.14 x86_64. Those wheels total approximately 11.24 MB; the separate `searxng-0.1.2-py3-none-any.whl` is approximately 26.4 KB. The largest selected dependency wheel is the `cryptography` wheel at approximately 4.7 MB. Thus the current outer-package limits (256 entries, 16 MiB per file, 64 MiB total uncompressed payload, and 64 MiB compressed archive) are sufficient for this specific WSL CPython 3.14 x86_64 payload profile. **No global archive-limit increase is justified by this package.** This does not establish cross-platform wheel coverage or the expanded size of extracted wheel contents; the wheel materializer needs its own bounded entry-count and expanded-byte checks.
 
@@ -197,7 +197,7 @@ Focused local execution of `tests/test_plugin_integration_launch.py` is pending.
 
 ### Implementation checkpoint: Integration sandbox launch
 
-The next increment adds `IntegrationLaunchSpec`, `build_integration_sandbox_bootstrap_argv`, `build_integration_bubblewrap_command`, and `LinuxBubblewrapIntegrationLauncher`.
+This increment added `IntegrationLaunchSpec`, `build_integration_sandbox_bootstrap_argv`, `build_integration_bubblewrap_command`, and `LinuxBubblewrapIntegrationLauncher`. The launch spec now represents the installed package rather than an application-runtime console script.
 
 - `IntegrationLaunchSpec` now carries the application-selected absolute Python interpreter plus the installed package root, package-owned entrypoint/argv, package-local dependency root, and working directory. The package root is mounted read-only alongside the interpreter runtime and trusted application bootstrap package.
 - The Integration bootstrap runs with `-I -S -B`, imports trusted application sandbox modules before applying Landlock/seccomp, then restores the interpreter-only standard-library search path and prepends only the selected package's prepared dependency directory. It executes the package-owned entrypoint in-process with `runpy`, so the Integration does not need child-process execution after seccomp is applied.
@@ -234,7 +234,7 @@ The materializer:
 - Does not invoke pip, setup hooks, package code, network resolution, or downloads.
 - Rechecks staged wheel content before writing, rejects symlinked runtime destinations and unsafe source files, creates private directories/files, and refuses path collisions across wheels.
 - Enforces the same per-wheel and aggregate inspection limits during preparation.
-- Returns the prepared dependency directory for later launch/bootstrap integration. It does not yet alter the installed package's import path or execute the component entrypoint.
+- Returns the prepared dependency directory used by the package-owned Integration launch spec. Install and update prepare it before publication; the trusted Integration bootstrap adds it to the process import path only for that package.
 
 The materializer is now called by both `install_package` and `update_plugin_package` after the ordinary package members have been copied into the existing private staging directory and before the staged package is published. Runtime preparation failures abort the operation and clean the staging tree; update failures occur before the old package is moved to quarantine, so the existing installation and registry remain untouched. Wheel artifacts shared by multiple Integration components are deduplicated by package-relative path before preparation. The prepared dependency tree is therefore part of the same atomic package directory that is committed or rolled back.
 
