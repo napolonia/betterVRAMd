@@ -205,7 +205,7 @@ This increment added `IntegrationLaunchSpec`, `build_integration_sandbox_bootstr
 - The real Bubblewrap smoke test now imports a fixture module exclusively from the package-local dependency directory. It verifies the new import path in the actual sandbox when the host prerequisites are available; the packaged SearXNG artifact and configured endpoint still require environment verification.
 - Bubblewrap namespace, mount, environment, resource-limit, and process-exec argument assembly is now shared by the existing plugin builder and the Integration builder. Plugin-specific mount grants, bootstrap validation, and credential/status descriptor handling remain in the plugin path.
 - The Integration launcher uses the existing sandbox prerequisite probe and the same Bubblewrap parent-guard process ownership primitive. Network access remains the existing coarse policy switch.
-- Focused tests cover trusted argv, mount construction, network policy, process-execution denial, and the real WSL/Bubblewrap smoke test, which passed. The installed SearXNG 0.1.2 artifact and configured endpoint still require environment verification.
+- Focused tests cover trusted argv, mount construction, network policy, and process-execution denial. The real WSL/Bubblewrap smoke test has been upgraded to import a package-local dependency; local execution of that updated test is pending. The installed SearXNG 0.1.2 artifact and configured endpoint still require environment verification.
 
 ### Implementation checkpoint: process ownership seam
 
