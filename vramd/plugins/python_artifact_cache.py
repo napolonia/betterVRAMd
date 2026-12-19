@@ -16,6 +16,7 @@ from typing import Callable
 
 from .python_artifact_download import (
     DownloadedPythonWheel,
+    MAX_PYTHON_WHEEL_DOWNLOAD_BYTES,
     PythonArtifactDownloadError,
     acquire_python_wheel,
 )
@@ -25,7 +26,6 @@ from .python_lockfile import (
     PythonWheelArtifact,
     validate_python_lockfile,
 )
-from .registry import default_plugin_registry_path
 
 
 _COPY_CHUNK_BYTES = 1024 * 1024
@@ -150,6 +150,8 @@ def _hash_file(path: Path) -> tuple[str, int] | None:
                     break
                 digest.update(chunk)
                 size += len(chunk)
+                if size > MAX_PYTHON_WHEEL_DOWNLOAD_BYTES:
+                    raise PythonArtifactCacheError("cache_entry_too_large", "cached wheel exceeds the permitted artifact size")
     except OSError as exc:
         raise PythonArtifactCacheError("cache_file_unreadable", "cached wheel could not be read") from exc
     return digest.hexdigest(), size
@@ -191,7 +193,7 @@ class PythonArtifactCache:
         *,
         acquirer: Callable[..., DownloadedPythonWheel] | None = None,
     ) -> None:
-        self.root = Path(root) if root is not None else default_python_artifact_cache_root()
+        self.root = (Path(root) if root is not None else default_python_artifact_cache_root()).expanduser().absolute()
         self._acquirer = acquirer or acquire_python_wheel
         self._lock = threading.RLock()
 
@@ -262,7 +264,18 @@ class PythonArtifactCache:
             return None
         if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info) or not stat.S_ISREG(info.st_mode):
             raise PythonArtifactCacheError("unsafe_cache_file", "cache entry is not a regular file")
-        actual = _hash_file(target)
+        try:
+            actual = _hash_file(target)
+        except PythonArtifactCacheError as exc:
+            if exc.code != "cache_entry_too_large":
+                raise
+            try:
+                target.unlink()
+            except FileNotFoundError:
+                return None
+            except OSError as remove_error:
+                raise PythonArtifactCacheError("cache_corrupt_entry_remove_failed", "oversized cache entry could not be removed") from remove_error
+            return None
         if actual is None:
             return None
         digest, size = actual
