@@ -1,6 +1,6 @@
 # Toolbox Installation Manager — Implementation Slice 03: Resolver and Preview Plans (Temporary)
 
-**Status:** Pure provider resolver implemented; focused validation pending. Install/uninstall preview plans are not started.
+**Status:** Checkpoints A and B complete and user-validated; install preview (Checkpoint C) is next. Uninstall preview (Checkpoint D) is not started.
 **Branch:** \`vmm-sleep-wake\`
 **Prerequisites:** Implementation Slice 01 (provider/requirement manifest contract) and Slice 02 (Installation Manager state store and operation journal), both user-validated.
 **Accepted design:** \`TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md\`, especially checkpoints 5 and 6.
@@ -234,7 +234,7 @@ Installed discovery records are adapted from their validated manifest component 
 
 \`tests/test_plugin_installation_manager_resolver.py\` covers SemVer precedence/ranges, exact matching, installed/verification eligibility, proposed provider declarations, optional/missing/incompatible outcomes, singleton and side-by-side handling, ambiguity, explicit selection, dedicated-provider occupancy, pending-removal reservations, unsupported strategies, committed binding preservation, application-capability limitations, and input immutability.
 
-**Validation pending user execution.** Suggested command:
+**User validation (2026-12-19):**
 
 \`\`\`bash
 .venv/bin/python -m pytest -q \\
@@ -243,7 +243,9 @@ Installed discovery records are adapted from their validated manifest component 
   tests/test_plugin_manifest.py
 \`\`\`
 
-No test result is recorded until the user runs this command.
+Result: `173 passed in 1.31s`.
+
+The resolver, manager state store, and manifest suites all passed. Checkpoint B is validated; install/uninstall preview tests remain pending.
 
 ## 10. Acceptance criteria
 
@@ -259,5 +261,5 @@ Slice 03 is complete when:
 
 ## 11. Checkpoint record
 
-Checkpoint A audit and Checkpoint B resolver implementation are complete. Focused validation is pending. Checkpoints C and D (install/uninstall previews) have not started.
+Checkpoint A audit and Checkpoint B resolver implementation are complete and user-validated on 2026-12-19 (`173 passed in 1.31s`). Checkpoint C (install preview) is next; Checkpoint D (uninstall preview) has not started.
 
