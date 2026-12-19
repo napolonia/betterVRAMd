@@ -147,8 +147,7 @@ The manifest and launch contracts have been partially extended:
 The selected SearXNG release provides concrete sizing evidence. Its `0.1.2` lockfile resolves the runtime closure, including `mcp[cli]` and `pyjwt[crypto]`, to 36 dependency wheels for Linux CPython 3.14 x86_64. Those wheels total approximately 11.24 MB; the separate `searxng-0.1.2-py3-none-any.whl` is approximately 26.4 KB. The largest selected dependency wheel is the `cryptography` wheel at approximately 4.7 MB. Thus the current outer-package limits (256 entries, 16 MiB per file, 64 MiB total uncompressed payload, and 64 MiB compressed archive) are sufficient for this specific WSL CPython 3.14 x86_64 payload profile. **No global archive-limit increase is justified by this package.** Cross-platform wheel coverage and the actual host's manylinux/glibc compatibility still require environment verification; nested wheel extraction has independent member and expanded-byte limits.
 
 Evidence:
-- [SearXNG 0.1.2 pyproject.toml](https://github.com/danchev/searXNG/blob/85f2abd/pyproject.toml)
-- [SearXNG 0.1.2 uv.lock](https://github.com/danchev/searXNG/blob/85f2abd/uv.lock)
+- [SearXNG 0.1.2 pyproject.toml](https://github.com/danchev/searXNG/blob/7d22476b84374896ac1e0ec4745dae9a25ec512f/pyproject.toml)
 - [SearXNG 0.1.2 PyPI release files](https://pypi.org/project/searXNG/0.1.2/)
 
 ## 7. Implementation tasks
@@ -222,7 +221,7 @@ This checkpoint establishes the declarative component and offline payload contra
 
 ### Implementation checkpoint: SearXNG package entrypoint contract
 
-The selected wrapper was audited at the accepted upstream source commit `85f2abd9da32d2b1f16c26ddff0694b8045ca2a4`:
+The selected wrapper was audited at the accepted upstream source commit `7d22476b84374896ac1e0ec4745dae9a25ec512f`:
 
 - Its declared console script is `searxng = searxng.__init__:main`, but the wheel materializer intentionally rejects wheel `scripts/` payloads. The package-owned `integration.py` imports `main` from the bundled `searxng` source package and invokes it.
 - `main()` accepts `--instance-url`, `--timeout`, `--log-level`, and `--transport`. The STDIO launch contract is the package entrypoint followed by `--instance-url=<configured endpoint>`, `--transport=stdio`, `--timeout=30`, and `--log-level=WARNING`.
@@ -231,10 +230,10 @@ The selected wrapper was audited at the accepted upstream source commit `85f2abd
 - `resolve_integration_launch_spec` now converts the validated component runtime declaration into the package-owned launch spec. It checks the package-relative Python entrypoint and prepared dependency directory, rejects symlinked path components, and accepts only application-supplied argument vectors.
 
 Upstream evidence at the pinned commit:
-- `pyproject.toml`: https://github.com/danchev/searXNG/blob/85f2abd/pyproject.toml
-- `searxng/__main__.py`: https://github.com/danchev/searXNG/blob/85f2abd/searxng/__main__.py
-- `searxng/__init__.py`: https://github.com/danchev/searXNG/blob/85f2abd/searxng/__init__.py
-- `searxng/server.py`: https://github.com/danchev/searXNG/blob/85f2abd/searxng/server.py
+- `pyproject.toml`: https://github.com/danchev/searXNG/blob/7d22476b84374896ac1e0ec4745dae9a25ec512f/pyproject.toml
+- `searxng/__main__.py`: https://github.com/danchev/searXNG/blob/7d22476b84374896ac1e0ec4745dae9a25ec512f/searxng/__main__.py
+- `searxng/__init__.py`: https://github.com/danchev/searXNG/blob/7d22476b84374896ac1e0ec4745dae9a25ec512f/searxng/__init__.py
+- `searxng/server.py`: https://github.com/danchev/searXNG/blob/7d22476b84374896ac1e0ec4745dae9a25ec512f/searxng/server.py
 
 This is source-level launch-contract verification plus fixture coverage. It is not yet a run of the actual installed `.bvrplugin` payload. That runtime check remains open until the package artifact and a configured SearXNG endpoint are exercised through the application.
 ### Implementation checkpoint: package-owned Integration launch and import isolation
