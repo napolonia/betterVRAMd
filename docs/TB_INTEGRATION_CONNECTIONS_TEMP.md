@@ -92,7 +92,7 @@ These are real, tested facilities. The Integration implementation must inspect a
 
 - `LinuxPluginLaunchContextResolver` only resolves registered plugin packages and their validated manifest-declared Python entrypoints. `PluginLaunchSpec` and the trusted bootstrap currently enforce a Python `-I -B` / `runpy.run_path` launch contract. The launcher is not yet a generic arbitrary-command or arbitrary-runtime launcher.
 - The current plugin Bubblewrap launch path is coupled to plugin package/data/workspace mounts and the plugin credential/status-channel handshake. It is not automatically a ready-made Integration launcher.
-- The default plugin sandbox policy denies network access and process execution. `build_bubblewrap_command` can omit `--unshare-net` when an application-resolved policy grants network access, but the effective seccomp policy and any required filesystem/runtime mounts must also be checked. Do not silently run an MCP server with broader access than the selected Integration requires.
+- The default plugin sandbox policy denies network access and process execution. `build_bubblewrap_command` omits `--unshare-net` only when an application-resolved policy grants network access; `apply_seccomp_policy` also blocks socket/connect operations when network access is denied and blocks fork/vfork/execve/execveat when process execution is denied. Existing tests cover both policy branches. A local SearXNG MCP process will need an explicitly scoped network grant to reach its endpoint, while it should not need child-process execution if launched directly by the trusted application. Verify the endpoint/network behavior in WSL before finalizing the policy.
 - `PluginProcessHost` owns the betterVRAMd plugin protocol and `LinuxPluginRPCConnection` rejects server-initiated JSON-RPC requests/notifications. MCP has its own initialization, capability negotiation, request/notification methods, and transport lifecycle. Do not route MCP through `tools/call` or pretend the existing plugin host is an MCP client.
 - The existing process IO/framing and OS launch primitives may be reusable, but their interfaces must be checked against MCP's STDIO transport requirements before reuse. Keep MCP protocol state and message handling separate from the plugin Tool protocol.
 - The plugin credential channel is process-authenticated and plugin-scoped. It is not automatically the credential-delivery mechanism for a native application-owned MCP Integration.
@@ -105,27 +105,27 @@ The audit is based on the named implementation and test paths above. Before chan
 
 ## 4. Scope
 
-### In scope
+### In scope for this first task
 
-- Implement an application-owned Integration connection manager consistent with the settled architecture.
-- Define the concrete adapter interface and runtime contracts needed to implement the already-agreed built-in, direct HTTP/API, and MCP-backed strategies.
-- Implement native MCP client/server-connection infrastructure as an application capability.
-- Resolve a Tool's declared Integration dependency to its selected instance and provide the required Integration capability to that Tool through the existing trusted application invocation boundary.
-- Wire active-use leases and short-lived credential resolution/delivery to the complete operation lifetime.
-- Implement truthful connection state, readiness, error reporting, cleanup, and application shutdown behavior.
-- Implement the Web Search Tool as the first real plugin/Tool consumer, with its provider integrations declared and resolved through the normal Integration mechanism.
-- Add focused automated tests for connection lifecycle, selection, successful use, failure, cleanup, and concurrency.
-- Update permanent Architecture, Design, and Implementation documentation with delivered behavior and evidence.
+- Reuse the existing WSL/Linux Bubblewrap, Landlock, seccomp, process ownership, diagnostics, and reaping implementation where its contracts fit.
+- Add only the narrow application-owned Integration subprocess/connection support required for one local MCP STDIO server.
+- Keep MCP protocol handling separate from the existing plugin Tool JSON-RPC protocol.
+- Connect one configured SearXNG Integration instance and invoke it through one Web Search Tool.
+- Wire the existing Integration instance selection and active-use lease foundations into the real Tool invocation path.
+- Add focused tests and update permanent Toolbox documentation with the actual delivered behavior.
 
-### Out of scope
+### Out of scope for this first task
 
+- A general-purpose Integration framework for every built-in, HTTP/API, and MCP provider strategy beyond the minimum abstraction needed for this slice.
+- Bing RSS, DuckDuckGo, Firecrawl, other Web Search providers, and multi-provider aggregation.
+- Streamable HTTP, remote MCP, or multiple MCP transports.
+- A generic arbitrary-command or arbitrary-runtime plugin launcher, Node/npm support, or a broad rewrite of the plugin runtime.
+- SearXNG installation, configuration, updates, or service supervision. Use an already-running local SearXNG endpoint.
 - Toolbox UI for creating/editing Integration instances and credentials.
-- Multiple-instance selection UI and chat-specific configuration-value overlays. Existing global/chat instance-selection foundations must be preserved.
-- Workspace-restricted Files Tool implementation.
-- CLI interactive Tool parity.
-- VRAM-intensive Tool resource coordination. Integrations and plugins must not control model residency or Scheduler decisions.
-- Online Integration catalogue/discovery, package distribution, and broad new trust infrastructure.
-- Reopening settled architectural decisions listed in §2.
+- Workspace-restricted Files Tool, CLI interactive Tool parity, online Integration discovery, and VRAM-intensive Tool resource coordination.
+- New sandboxing or a second process supervisor.
+- Paid services, account/API-key requirements, or silent paid fallbacks.
+- Reopening the settled architectural decisions in §2.
 
 ## 5. First vertical slice: one SearXNG-backed Web Search path
 
@@ -178,7 +178,7 @@ Resolve only what is needed for the first SearXNG/STDIO vertical slice. Preserve
 - [x] Identify the reusable Bubblewrap/process primitives and the plugin-specific boundaries.
 - [x] Confirm that the old interactive Mock-test workspace was removed but the real sandboxed mock Tool fixture remains in automated tests.
 - [ ] Inspect all direct callers and focused tests of any launch primitive proposed for reuse before changing its contract.
-- [ ] Check the effective seccomp/network policy path for a local MCP subprocess and record the minimum required policy.
+- [x] Inspect the effective seccomp/network policy path: Bubblewrap network namespace isolation and seccomp socket/connect denial both follow `SandboxPolicy.network_access`; process execution denial blocks fork/exec. A local MCP process needs an explicit network grant, but should not need permission to spawn children.
 
 ### Stage 1 — Select the smallest compatible MCP server
 
