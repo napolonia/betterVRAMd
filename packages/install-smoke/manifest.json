@@ -1,0 +1,67 @@
+{
+  "manifest_version": 2,
+  "plugin": {
+    "id": "install.smoke",
+    "name": "Installation Smoke Test",
+    "version": "1.0.0",
+    "description": "Small package used to exercise real Toolbox package installation."
+  },
+  "components": [
+    {
+      "id": "smoke-tool",
+      "type": "tool",
+      "name": "Smoke Test Tool",
+      "description": "A minimal tool declaration for validating package installation.",
+      "dependencies": [
+        {"plugin_id": "install.smoke", "component_id": "smoke-integration"}
+      ],
+      "actions": [
+        {
+          "id": "ping",
+          "name": "Ping",
+          "description": "Return a simple readiness response.",
+          "permissions": [],
+          "input_schema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          }
+        }
+      ],
+      "requires": [
+        {
+          "id": "smoke-integration",
+          "provider": "org.bettervramd.test.smoke-integration",
+          "version": ">=1.0.0 <2.0.0",
+          "kind": "integration",
+          "scopes": ["package"],
+          "selection": "reuse-compatible"
+        }
+      ]
+    },
+    {
+      "id": "smoke-integration",
+      "type": "integration",
+      "name": "Smoke Test Integration",
+      "description": "A package-owned integration provider used by the installation smoke test.",
+      "dependencies": [],
+      "integration_type": "mcp.stdio",
+      "runtime": {
+        "kind": "python",
+        "entrypoint": "integration.py",
+        "wheels": []
+      },
+      "provides": [
+        {
+          "id": "org.bettervramd.test.smoke-integration",
+          "version": "1.0.0",
+          "kind": "integration",
+          "coexistence": "side-by-side",
+          "scope": "package",
+          "instances": {"cardinality": "multiple", "sharing": "shared"},
+          "provisioning": {"strategy": "package-payload"}
+        }
+      ]
+    }
+  ]
+}
