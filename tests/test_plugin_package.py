@@ -15,6 +15,7 @@ from vramd.plugins.package import (
     MAX_PACKAGE_MANIFEST_BYTES,
     PackageFile,
 )
+from vramd.plugins.python_lockfile import MAX_PYTHON_LOCKFILE_BYTES, PYPI_INDEX_URL
 
 
 def valid_manifest() -> bytes:
@@ -393,6 +394,14 @@ def test_inspects_manifest_v2_provider_requirements_without_resolving_them():
     assert result.manifest["components"][0]["requires"][0]["provider"] == "org.bettervramd.capability.files.readonly"
 
 
+def valid_python_lockfile():
+    return json.dumps({
+        "lock_version": 1,
+        "source": PYPI_INDEX_URL,
+        "artifacts": [],
+    }).encode("utf-8")
+
+
 def _manifest_with_python_runtime_provider(lockfile="locks/runtime.json"):
     return {
         "manifest_version": 2,
@@ -445,9 +454,32 @@ def test_provider_runtime_lockfile_is_included_in_package_inventory():
     package = make_package([
         ("manifest.json", json.dumps(payload).encode("utf-8")),
         ("engine/main.py", b"pass\n"),
-        ("locks/runtime.json", b'{"lock_version":1}\n'),
+        ("locks/runtime.json", valid_python_lockfile()),
     ])
 
     result = inspect_package(io.BytesIO(package))
 
     assert "locks/runtime.json" in {item.path for item in result.files}
+
+
+
+def test_provider_runtime_lockfile_must_be_valid_versioned_json():
+    payload = _manifest_with_python_runtime_provider()
+    package = make_package([
+        ("manifest.json", json.dumps(payload).encode("utf-8")),
+        ("engine/main.py", b"pass\\n"),
+        ("locks/runtime.json", b'{"lock_version":1}'),
+    ])
+    error = package_error(package, "provider_lockfile_invalid")
+    assert error.member == "locks/runtime.json"
+
+
+def test_provider_runtime_lockfile_size_is_bounded():
+    payload = _manifest_with_python_runtime_provider()
+    package = make_package([
+        ("manifest.json", json.dumps(payload).encode("utf-8")),
+        ("engine/main.py", b"pass\\n"),
+        ("locks/runtime.json", b" " * (MAX_PYTHON_LOCKFILE_BYTES + 1)),
+    ], compression=zipfile.ZIP_STORED)
+    error = package_error(package, "provider_lockfile_too_large")
+    assert error.member == "locks/runtime.json"
