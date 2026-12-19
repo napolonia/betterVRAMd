@@ -102,6 +102,22 @@
 
 The manager graph digest is a digest of the canonical graph projection (`providers`, `consumers`, `resources`, and `user_intents`), not the full journal-bearing state file. It must be stored separately from the broader plan-input digest. The final compare belongs inside `commit_operation()` under the store lock, closing the preview/apply race at the graph commit boundary. The coordinator must also serialize operations targeting the same package ID and recheck the package target immediately before publication. This design does not introduce a cross-file atomicity claim: the manager graph commit is authoritative, and the registry is recoverable post-commit work.
 
+### Checkpoint B.1 — Manager graph snapshot compare/commit seam
+
+**Implementation status:** implemented; focused user validation pending.
+
+- Added one canonical `manager_graph_snapshot_digest()` helper over the four graph collections: providers, consumers, resources, and user intents. Records are sorted by their stable collection identity before hashing. Journal operations are deliberately excluded, so writing intent/step progress does not invalidate a graph snapshot.
+- Package install plans now carry `manager_graph_snapshot_digest` separately from the broader `input_snapshot_digest`.
+- `InstallationManagerStateStore.commit_operation()` now requires the expected graph digest and compares it against the current graph while holding the store lock, before applying graph upserts or writing the commit marker.
+- A mismatch raises `stale_graph_snapshot`; no graph or journal state is written. This prevents a stale preview from overwriting newer graph state.
+- Updated direct commit tests to supply the expected digest. Added coverage for package-plan digest exposure, journal-only changes remaining valid, and stale graph rejection preserving newer state.
+
+**Focused validation command (pending user run):**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_plans.py
+```
+
 ### Checkpoint C — Safe package staging seam
 
 - [ ] Refactor package installation only as needed to expose an application-owned staged package result that preserves all current archive validation, legacy runtime materialization, safe path handling, and cleanup behavior.
