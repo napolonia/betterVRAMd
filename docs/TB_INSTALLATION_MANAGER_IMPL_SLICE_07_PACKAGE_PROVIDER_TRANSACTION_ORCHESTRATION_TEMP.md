@@ -158,6 +158,20 @@ The existing install/transaction regression suite remains green with the new sta
 - [ ] After graph commit, record activation/cleanup as pending rather than undoing committed graph state.
 - [ ] Add failure-injection tests at every persisted step boundary.
 
+**Checkpoint D.2a implementation status:** journal step intent/result primitives implemented; focused user validation pending.
+
+- Added `record_operation_step_intent()`, which atomically appends a validated `intent` step only while its operation is applying and uncommitted. The intent records the action, resource identities, and compensation description before the caller performs the side effect.
+- Added `record_operation_step_result()`, which atomically resolves an existing intent to `completed` or `failed` and stores its JSON result. It rejects missing intents, duplicate resolution, and writes outside the applying phase.
+- Each method uses the existing state-store lock, validation, and atomic replacement path. No new journal schema fields or parallel persistence mechanism were introduced.
+- Added focused tests for ordered persistence/reopen, failed and completed outcomes, duplicate/missing result rejection, and phase enforcement.
+- This is the journal primitive only. The next D.2 increment will connect it to the existing package staging handle, persisting the exact operation-owned staging identity before/after materialization. No package staging or publication is invoked by these new state-store methods.
+
+**Focused validation command (pending user run):**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_state.py tests/test_plugin_installation_manager_plans.py
+```
+
 ### Checkpoint E — Recovery and shared-aware removal/update decision
 
 - [ ] Implement operation recovery from journal snapshots and step results, including safe pre-commit compensation and post-commit follow-up.
