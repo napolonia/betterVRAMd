@@ -55,31 +55,6 @@
 - Keep Qwen Coder native Tool-call behavior as a model-specific compatibility observation unless new evidence demonstrates an application defect. The tested Qwen Instruct and Qwen3-VL paths passed their accepted scenarios.
 - A combined deterministic automated Worker IPC → Manager/Scheduler → API/Toolbox → Worker Tool-result → final-completion regression is optional follow-up coverage. Focused boundary tests and the accepted real-model campaign already exist; this is not a live-acceptance blocker.
 
-## 4. WebUI conversation Edit, Backup, and Branch regression
-
-Restore the complete, previously working conversation-edit workflow. The current regression is broader than the reported duplicate client-message ID error.
-
-### Required user flow
-
-1. Normal conversation proceeds as message → inference → output, repeated for subsequent messages.
-2. The user clicks **Edit** on any earlier user message. The UI presents a clear **Backup** or **Branch** choice.
-3. **Backup** rewrites the current conversation from the selected message:
-   - Preserve the displaced conversation tail, including every later user message, assistant output, and associated conversation data, as a recoverable backup.
-   - Replace the selected message with the edited content and run a fresh inference.
-   - The active conversation continues from that new inference. None of the displaced later messages or outputs remain in its active timeline.
-   - The backup must contain the complete displaced tail, not merely the selected prompt or a partial branch.
-4. **Branch** creates a separate chat from the selected point, applies the edited content there, and runs a fresh inference. The original conversation, including its entire later timeline, remains unchanged.
-
-### Investigation and acceptance
-
-- Reproduce both paths in the WebUI, including editing the first message after multiple subsequent user/assistant turns.
-- Trace the full UI → branch/backup creation → persisted message identity → inference submission → active timeline/history restoration flow. Do not assume the client-message ID error is the sole root cause.
-- Preserve strict idempotency: genuinely reusing a client message ID with different content must still be rejected. Fix identity/payload handling at the correct lifecycle boundary rather than weakening server validation.
-- Verify backup contents and restore behavior, active conversation truncation/replacement, and branch isolation. Include attachments and generation settings where applicable.
-- Add focused API, persistence, and browser-source regression tests for both paths, then verify both workflows end-to-end in the WebUI.
-- Reported browser error observed during this regression: `Request failed: Check the submitted values and try again. Client message ID was already used for different content. Review the highlighted fields or request parameters.`
-- Reported request ID: `0462aff9fe7240419140283ac26a0473`.
-
 ## 5. Explicitly deferred scope
 
 These items are not current first-milestone commitments unless the user reprioritizes them:
@@ -99,3 +74,5 @@ These items are not current first-milestone commitments unless the user repriori
 - Worker Readiness Gate: implementation and user validation completed. The readiness check, wake-before-readiness-probe ordering, retained Worker launch-setting reuse, retained GPU/CPU placement behavior, Tool-turn Sleep acknowledgement, and retained-worker limit enforcement are recorded in the permanent Implementation acceptance section.
 - P6 Section E live-model campaign: Phases 0–10 complete and accepted for the tested native llama.cpp scenarios, including Qwen3-VL repeated-call and multi-call reruns. Detailed acceptance evidence is summarized in the permanent Implementation document.
 - Bubblewrap SIGKILL lifecycle issue: resolved by moving launcher ownership to the main application process, independent of WebSocket-bound thread lifetime.
+- WebUI conversation Edit, Backup, and Branch: recovered and user-verified. Editing the latest user prompt now immediately submits fresh inference without a Branch/Backup choice, removes the previous answer from the active timeline, and clears stale retry context. Editing an earlier prompt offers **Branch conversation** or **Backup and replace**: Branch creates a separate chat and leaves the original timeline intact; Backup preserves the displaced continuation as a restorable backup, replaces the active tail with the edited prompt, and runs fresh inference. Edited prompt resubmission preserves its saved generation options while retaining strict client-message identity checks; reusing an ID with genuinely different content/options remains rejected. Regression coverage includes API persistence/resubmission for earlier and latest edits, backup/restore and branch behavior, and WebUI edit/backup/branch timeline handling. Commits: `40aaeeda`, `0da1595e`, `262116c7`, `824469d8`, `4e8ce90e`, `913f6970`, `cfdb52f7`, `913f6970` (latest-edit retry-context regression), and associated implementation/test commits. Acceptance: `.venv/bin/python -m pytest -q tests/test_conversation_api.py -k 'edited_backup_prompt or edit or branch_prompt'` (6 passed); `.venv/bin/python -m pytest -q tests/test_conversation_api.py -k 'edited_latest_prompt or edit_latest_conversation_message'` (2 passed); `node --test tests/test_webui_chat_interactions.js` (69 passed). User confirmed the Edit behavior is fully recovered in the WebUI.
+- Regeneration Tool-protocol isolation: fixed and user-verified. A regenerated assistant answer now starts with fresh attempt-local Tool protocol/continuation state rather than inheriting calls and results from the previous assistant attempt. The retry context retains conversation selection, current message identity, client-message history, and image-context attachment IDs, while removing `completed_tool_protocol_messages`, `pending_native_tool_protocol_calls`, `tool_protocol_messages`, `base_message_count`, `tool_rounds`, and `resumed_tool_outcomes`. This prevents successive regenerations from accumulating prior Tool calls and causing later user turns to request duplicate Tools. Commits: `140eecca` (implementation) and `b0a9aa06` (regression test). Acceptance: `.venv/bin/python -m pytest -q tests/test_api_server.py -k 'regeneration_context_drops_previous_attempt_tool_protocol_state or streaming_regenerate_rebuilds_saved_turn_after_scheduler_restart or native_tool_protocol_is_persisted_with_the_assistant_response'` (3 passed); user verified the browser flow of Tool call → Regenerate → new message, including repeated regeneration, no longer accumulates Tool calls.
