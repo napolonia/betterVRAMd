@@ -391,3 +391,63 @@ def test_inspects_manifest_v2_provider_requirements_without_resolving_them():
 
     assert result.manifest["manifest_version"] == 2
     assert result.manifest["components"][0]["requires"][0]["provider"] == "org.bettervramd.capability.files.readonly"
+
+
+def _manifest_with_python_runtime_provider(lockfile="locks/runtime.json"):
+    return {
+        "manifest_version": 2,
+        "plugin": {"id": "sample.service", "name": "Sample Service", "version": "1.0.0"},
+        "components": [{
+            "id": "engine",
+            "type": "service",
+            "name": "Engine",
+            "description": "Managed engine",
+            "dependencies": [],
+            "runtime": {"kind": "python", "entrypoint": "engine/main.py", "wheels": []},
+            "provides": [{
+                "id": "org.example.engine.runtime",
+                "version": "1.0.0",
+                "kind": "python-runtime",
+                "coexistence": "side-by-side",
+                "scope": "provider-isolated",
+                "provisioning": {
+                    "strategy": "python-wheel-set",
+                    "lockfile": lockfile,
+                },
+            }],
+        }],
+    }
+
+
+def test_provider_runtime_lockfile_must_exist_in_package():
+    payload = _manifest_with_python_runtime_provider()
+    package = make_package([
+        ("manifest.json", json.dumps(payload).encode("utf-8")),
+        ("engine/main.py", b"pass\n"),
+    ])
+    error = package_error(package, "provider_lockfile_missing")
+    assert error.member == "locks/runtime.json"
+
+
+def test_provider_runtime_lockfile_must_be_non_empty():
+    payload = _manifest_with_python_runtime_provider()
+    package = make_package([
+        ("manifest.json", json.dumps(payload).encode("utf-8")),
+        ("engine/main.py", b"pass\n"),
+        ("locks/runtime.json", b""),
+    ])
+    error = package_error(package, "provider_lockfile_empty")
+    assert error.member == "locks/runtime.json"
+
+
+def test_provider_runtime_lockfile_is_included_in_package_inventory():
+    payload = _manifest_with_python_runtime_provider()
+    package = make_package([
+        ("manifest.json", json.dumps(payload).encode("utf-8")),
+        ("engine/main.py", b"pass\n"),
+        ("locks/runtime.json", b'{"lock_version":1}\n'),
+    ])
+
+    result = inspect_package(io.BytesIO(package))
+
+    assert "locks/runtime.json" in {item.path for item in result.files}
