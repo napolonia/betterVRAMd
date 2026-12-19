@@ -382,15 +382,12 @@ class StagedPackageInstallation:
                     "commit_failed", f"could not commit plugin installation: {exc}",
                     plugin_id=self.plugin_id,
                 ) from exc
-            self._published_identity = _directory_identity(self.install_dir)
+            # Rename preserves the staging directory identity. Retain the lock
+            # until the coordinator closes or rolls back this handle.
+            self._published_identity = self._staging_identity
             return PackageInstallationResult(
                 self.plugin_id, self.plugin_version, self.install_dir, self.files
             )
-        finally:
-            # Publication is the package filesystem commit. Keep the handle and
-            # install lock alive so the coordinator can still identity-check rollback.
-            if self.published:
-                self._release_lock()
 
     def rollback(self) -> None:
         """Remove only this handle's staging directory or exact published directory."""
@@ -571,10 +568,12 @@ def install_package(
     """Validate and atomically install a local package without executing it."""
     staged = prepare_package_install(source_path, managed_root)
     try:
-        return staged.publish()
+        result = staged.publish()
     except Exception:
         staged.rollback()
         raise
+    staged.close()
+    return result
 
 
 __all__ = [
