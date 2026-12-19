@@ -471,6 +471,8 @@ class PythonProviderEnvironmentManager:
         if (
             provider_installation.get("kind") != "python-runtime"
             or provider_installation.get("scope") != "provider-isolated"
+            or provider_installation.get("verification_status") != "verified"
+            or provider_installation.get("lifecycle_state") != "installed"
             or not isinstance(provisioning, dict)
             or provisioning.get("strategy") != "python-wheel-set"
             or not isinstance(provisioning.get("lockfile"), str)
@@ -553,6 +555,8 @@ class PythonProviderEnvironmentManager:
             raise PythonProviderEnvironmentError("environment_not_isolated", "The provider environment unexpectedly contains pip.")
 
         _validated_executable, purelib, platlib = _validate_environment_paths(target, self.interpreter)
+        if (purelib / "pip").exists() or (platlib / "pip").exists():
+            raise PythonProviderEnvironmentError("environment_not_isolated", "The provider environment unexpectedly contains pip.")
         return ResolvedPythonProviderEnvironment(
             provider_installation_id=installation,
             location_id=location,
