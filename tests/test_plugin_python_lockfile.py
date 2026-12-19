@@ -205,3 +205,27 @@ def test_lockfile_artifact_count_is_bounded():
         valid_lockfile(artifacts=[dict(artifact, version=f"2.4.{index}", filename=f"example_library-2.4.{index}-py3-none-any.whl") for index in range(257)]),
         "lockfile_artifact_count",
     )
+
+
+
+def test_mapping_input_rejects_non_finite_numbers():
+    lock_error(
+        {
+            "lock_version": 1,
+            "source": PYPI_INDEX_URL,
+            "artifacts": [],
+            "unexpected": float("nan"),
+        },
+        "lockfile_invalid_json",
+    )
+
+
+def test_mapping_input_is_subject_to_encoded_size_limit():
+    lock_error(
+        {
+            "lock_version": 1,
+            "source": "x" * MAX_PYTHON_LOCKFILE_BYTES,
+            "artifacts": [],
+        },
+        "lockfile_too_large",
+    )
