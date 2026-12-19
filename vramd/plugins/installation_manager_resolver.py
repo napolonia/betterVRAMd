@@ -186,13 +186,21 @@ def resolve_provider_requirements(
         kind, version_range = requirement.get("kind"), requirement.get("version")
         scopes, selection = requirement.get("scopes"), requirement.get("selection")
         optional = requirement.get("optional", False)
+        expected_scope = {
+            "integration": "package",
+            "service": "service-instance",
+            "python-runtime": "provider-isolated",
+            "application-capability": "application",
+        }.get(kind)
         if (
             not isinstance(rid, str) or not rid
             or not isinstance(pid, str) or not pid
             or kind not in _REQUIREMENT_KINDS
             or not isinstance(scopes, list) or not scopes
             or any(scope not in _SCOPES for scope in scopes)
+            or expected_scope not in scopes
             or selection not in {"reuse-compatible", "dedicated", "user-selected"}
+            or (kind == "application-capability" and selection != "reuse-compatible")
             or type(optional) is not bool
         ):
             raise ProviderResolutionError("invalid_requirement", "Requirement does not match the normalized manifest contract.")
