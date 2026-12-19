@@ -1,0 +1,146 @@
+# Toolbox Installation Manager — Implementation Slice 04: Lockfiles and Verified Artifact Cache (Temporary)
+
+**Status:** Checkpoint A audit complete; implementation not started.
+**Branch:** `vmm-sleep-wake`
+**Prerequisites:** Implementation Slices 01–03, all user-validated.
+**Accepted design:** `TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md`, especially the dependency source, pinning, SHA-256, cache, and Python wheel strategy sections.
+
+## 1. Objective
+
+Define and implement the concrete versioned Python wheel lock-file contract, then acquire the exact declared wheel artifacts from their declared HTTPS upstream and place only SHA-256-verified bytes into a content-addressed cache.
+
+This is the first half of the accepted provider-isolated Python provisioning strategy. It does not create Python environments or install wheels into a provider runtime; that is a separate follow-on slice.
+
+## 2. Scope
+
+### Included
+
+- Validate the versioned lock-file schema referenced by a manifest v2 Python runtime provider.
+- Validate exact wheel identity, version, filename, source URL, SHA-256, Python compatibility metadata, and supported wheel tags.
+- Reject ambiguous, incomplete, duplicate, unsafe, or unsupported lock entries before network access.
+- Download only exact declared artifacts over HTTPS, with bounded streaming and controlled redirects.
+- Calculate SHA-256 over completed downloaded bytes and compare it with the lock before the bytes can enter the verified cache.
+- Store verified artifacts in a private content-addressed cache keyed by SHA-256.
+- Re-verify cache contents against the requested digest before reuse; discard corrupt cache entries and fetch the exact declared artifact again.
+- Use temporary files and atomic publication so partial downloads never appear as cache hits.
+- Keep cache ownership separate from provider installation/resource ownership.
+- Add focused tests for lock validation, download behavior, digest mismatch, redirects, size limits, cache reuse/corruption, and atomic cleanup.
+
+### Explicitly excluded
+
+- Creating provider-isolated virtual environments or installing wheels into them.
+- Executing pip, setup scripts, package code, or unconstrained dependency resolution.
+- Resolving package versions or dependency closures at install time.
+- General package install/update/uninstall transaction orchestration.
+- Provider state mutations, journal execution, runtime activation, Service provisioning, or Web Search migration.
+- GitHub release assets, source archives, native package managers, source builds, or arbitrary binaries.
+- Replacing or deleting the existing package-carried runtime materializer.
+
+## 3. Checkpoint A — implementation audit (2026-12-19)
+
+The current branch was inspected before choosing the implementation boundary.
+
+### Existing behavior and reusable code
+
+- `vramd/plugins/package.py` already verifies provider lock-file references are safe package members, regular files, and non-empty. It does not parse or validate lock-file contents yet.
+- `vramd/plugins/runtime_materialization.py` is the existing offline package-carried wheel materializer. It checks each declared wheel SHA-256, validates wheel structure, detects aggregate size/member limits and destination collisions before creating the runtime directory, then extracts supported wheel contents. Its current destination is package-local `.bvrplugin-runtime/dependencies`.
+- `vramd/plugins/wheel_validation.py` provides substantial reusable wheel validation: filename and distribution/version identity, supported tags, METADATA/WHEEL/RECORD consistency, RECORD hashes, path and file-type checks, rejection of `.pth` startup customization, and bounded archive expansion. The current compatibility profile is Linux x86_64 CPython 3.14, including pure-Python and supported ABI3/native wheel tags.
+- `vramd/plugins/package_builder.py` computes SHA-256 values for the older manifest-v1 package-carried `runtime.wheels` declarations. It does not currently build provider lock files.
+- `vramd/plugins/installation.py` materializes the older package-carried runtime inside a fresh package staging directory before atomically publishing the package. A materialization failure removes that staging directory and releases the package-operation lock.
+- The manager state store already records source/artifact/hash/lock-reference provenance, but there is no verified artifact downloader or content-addressed cache.
+- `LinuxPluginLaunchContextResolver` receives application-owned runtime roots and an application-owned Python executable. The existing launch path does not yet select a provider-specific interpreter or environment; that belongs to the later runtime-staging/activation slice.
+
+### Decisions and boundaries
+
+1. Reuse the current wheel validator as the structural authority; do not write a second wheel parser.
+2. Keep the existing package-carried materializer working unchanged during this slice. New cache acquisition must not silently change current Integration behavior.
+3. Lock files are data, never executable configuration. Runtime installation must not run package-authored scripts or perform dependency resolution.
+4. A lock entry must pin one exact wheel artifact and expected SHA-256. A version-only requirement is insufficient.
+5. The initial source strategy is exact HTTPS artifact URLs from the declared official Python package source. No mirror fallback, alternate version, or unconstrained index search is permitted during installation.
+6. A cache hit is not trusted by filename or metadata alone; the cached bytes are re-hashed against the expected SHA-256 before use.
+7. Cache paths are manager-owned and separate from provider installation paths. Cache eviction must never remove an installed provider environment.
+8. Keep the current compatibility profile explicit. Broadening wheel/platform support requires a separately reviewed target-runtime compatibility contract, not an accidental widening in the downloader.
+
+**Audit complete.** No production code was changed during this checkpoint.
+
+## 4. Proposed lock-file contract
+
+The lock file is independently versioned and referenced by the provider's validated `provisioning.lockfile` package-relative path.
+
+Initial shape:
+
+```json
+{
+  "lock_version": 1,
+  "artifacts": [
+    {
+      "kind": "python-wheel",
+      "name": "example-library",
+      "version": "2.4.1",
+      "filename": "example_library-2.4.1-py3-none-any.whl",
+      "source": "https://files.pythonhosted.org/packages/.../example_library-2.4.1-py3-none-any.whl",
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "requires_python": ">=3.14",
+      "tags": ["py3-none-any"]
+    }
+  ]
+}
+```
+
+The URL and digest above are illustrative placeholders, not a real artifact.
+
+The implementation checkpoint must finalize exact field validation and normalization before adding network behavior. The source URL is the exact artifact location returned by the declared official package source; the SHA-256 remains the independently reviewed expected digest. The downloader must not discover a substitute artifact.
+
+## 5. Implementation tasklist
+
+### Checkpoint B — lock-file validation
+
+- [ ] Define and document exact lock v1 fields, types, bounds, and normalization.
+- [ ] Validate unique normalized distribution/version/artifact identities.
+- [ ] Validate wheel filename, declared name/version, tags, and `requires_python` against the supported application runtime profile.
+- [ ] Validate HTTPS source URLs; reject credentials, fragments, unsupported schemes, and malformed hosts/paths.
+- [ ] Validate lowercase 64-character SHA-256 digests.
+- [ ] Reject unknown fields, duplicate JSON keys, non-finite values, excessive size/depth/count, and malformed UTF-8/JSON.
+- [ ] Integrate lock validation into package inspection for provider lock-file references without changing manifest-v1 package-carried runtime behavior.
+- [ ] Add focused lock parser and package-inspection tests.
+
+### Checkpoint C — exact artifact acquisition
+
+- [ ] Implement a downloader that accepts only validated lock entries.
+- [ ] Stream to a private temporary file with a documented artifact-size bound.
+- [ ] Enforce HTTPS for the initial URL and every redirect; do not follow a redirect to an undeclared host.
+- [ ] Compute SHA-256 while streaming and reject a mismatch before cache publication.
+- [ ] Handle HTTP errors, interrupted transfers, oversized bodies, malformed responses, and cancellation/cleanup without leaving partial cache entries.
+- [ ] Do not retry with another version, filename, source, or mirror.
+
+### Checkpoint D — verified content-addressed cache
+
+- [ ] Choose a manager-owned cache root and deterministic SHA-256 path layout.
+- [ ] Use private directories/files and reject symlink/reparse-point substitutions.
+- [ ] Publish verified temporary downloads atomically.
+- [ ] Re-hash cache hits before returning them.
+- [ ] Remove a corrupt cache entry and reacquire only the exact pinned artifact.
+- [ ] Keep cache eviction/reference management outside provider installation deletion.
+- [ ] Add focused tests for cache reuse, corruption, races/collisions, atomicity, and cleanup.
+
+### Checkpoint E — acceptance
+
+- [ ] Run only focused lock, downloader, cache, wheel-validation, and package-inspection tests.
+- [ ] Record the exact user-run command and result.
+- [ ] Confirm the existing package-carried runtime tests remain unchanged and passing.
+- [ ] Record implementation commits and close this slice only after user validation.
+
+## 6. Acceptance criteria
+
+1. A provider lock file is strictly parsed and validated before network access.
+2. Every downloaded artifact is selected by exact declared identity and HTTPS source.
+3. The expected SHA-256 comes from the lock, never from the downloaded response.
+4. No unverified or partial artifact is visible in the cache.
+5. Cache hits are re-verified against the requested digest.
+6. No fallback source/version, pip resolver, package script, or package code is executed.
+7. Existing package-carried runtime materialization remains behaviorally unchanged.
+8. Focused tests pass and the user validates the result.
+
+## 7. Checkpoint record
+
+Checkpoint A audit completed on 2026-12-19. Checkpoints B–E have not started.
