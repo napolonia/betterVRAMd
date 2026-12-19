@@ -701,6 +701,21 @@ def build_uninstall_preview_plan(
         )
         ownership_status = ownership_record["ownership"] if ownership_record else "unknown"
         active_use = provider_id in active_provider_ids
+        active_target_use = any(
+            item["provider_installation_id"] == provider_id
+            and item["reference_id"].startswith(f"integration:{package_id}/")
+            and (
+                component_id is None
+                or item["reference_id"].startswith(f"integration:{package_id}/{component_id}:")
+            )
+            for item in active
+        )
+        if active_target_use:
+            blocking_issues.append({
+                "code": "consumer_active_use",
+                "provider_installation_id": provider_id,
+                "message": "An Integration component from the package is actively using a Service; finish that operation before uninstalling its package.",
+            })
         if remaining:
             action = "retain_shared"
             if ownership_record is None or ownership_status == "unknown" or (
@@ -724,7 +739,7 @@ def build_uninstall_preview_plan(
                 blocking_issues.append({
                     "code": "supplier_provider_active_use",
                     "provider_installation_id": provider_id,
-                    "message": "The package supplies a provider that is still in active use; stop the consumer before removing its package payload.",
+                    "message": "The package may supply a provider that is still in active use; stop the consumer before removing its package payload.",
                 })
         elif provider["lifecycle_state"] in {"removing", "cleanup_pending"}:
             action = "defer_existing_lifecycle"
