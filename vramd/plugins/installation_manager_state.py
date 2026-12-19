@@ -789,6 +789,82 @@ class InstallationManagerStateStore:
             "updated_at": now,
         })
 
+    def record_operation_step_intent(
+        self,
+        operation_id: str,
+        *,
+        step_id: str,
+        action: str,
+        resource_ids: Sequence[str] = (),
+        compensation: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Durably record a side-effect intent before executing that side effect."""
+        _require_id(operation_id, "operation_id")
+        step = _validate_step({
+            "step_id": step_id,
+            "action": action,
+            "resource_ids": list(resource_ids),
+            "status": "intent",
+            "result": None,
+            "compensation": None if compensation is None else dict(compensation),
+        })
+        with self._lock:
+            state = self._read()
+            operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
+            if operation is None:
+                _fail("operation_not_found", "Operation does not exist.")
+            if operation["phase"] != "applying" or operation["commit_marker"]:
+                _fail("invalid_operation_transition", "Step intents require an applying, uncommitted operation.")
+            if any(item["step_id"] == step_id for item in operation["steps"]):
+                _fail("duplicate_step", "Operation step identifier already exists.")
+            if len(operation["steps"]) >= _MAX_STEPS:
+                _fail("journal_full", "Operation step journal is full.")
+            updated = deepcopy(operation)
+            updated["steps"].append(step)
+            updated["updated_at"] = datetime.now(timezone.utc).isoformat()
+            validated = _validate_operation(updated)
+            state["operations"] = self._upsert(state["operations"], validated, "operation_id")
+            self._write(state)
+            return deepcopy(step)
+
+    def record_operation_step_result(
+        self,
+        operation_id: str,
+        step_id: str,
+        *,
+        result: Mapping[str, Any],
+        status: str = "completed",
+    ) -> dict[str, Any]:
+        """Persist the outcome of a previously journaled side-effect intent."""
+        _require_id(operation_id, "operation_id")
+        _require_id(step_id, "step_id")
+        if status not in {"completed", "failed"}:
+            _fail("invalid_step_status", "A step result status must be completed or failed.")
+        if not isinstance(result, Mapping):
+            _fail("invalid_step_result", "A step result must be a JSON object.")
+        result_value = dict(result)
+        _validate_json_value(result_value)
+        with self._lock:
+            state = self._read()
+            operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
+            if operation is None:
+                _fail("operation_not_found", "Operation does not exist.")
+            if operation["phase"] != "applying" or operation["commit_marker"]:
+                _fail("invalid_operation_transition", "Step results require an applying, uncommitted operation.")
+            updated = deepcopy(operation)
+            step = next((item for item in updated["steps"] if item["step_id"] == step_id), None)
+            if step is None:
+                _fail("step_not_found", "Operation step intent does not exist.")
+            if step["status"] != "intent":
+                _fail("step_already_resolved", "Operation step intent already has a persisted result.")
+            step["status"] = status
+            step["result"] = result_value
+            updated["updated_at"] = datetime.now(timezone.utc).isoformat()
+            validated = _validate_operation(updated)
+            state["operations"] = self._upsert(state["operations"], validated, "operation_id")
+            self._write(state)
+            return deepcopy(step)
+
     def transition_operation(
         self,
         operation_id: str,
