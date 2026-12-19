@@ -1,6 +1,6 @@
 # Installation Manager Implementation Slice 01 — Provider and Requirement Manifest Contract
 
-**Status:** Implementation in progress.
+**Status:** Completed and user-validated.
 **Parent design:** [Accepted shared dependency design](TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md)
 **Permanent architecture:** [Toolbox Architecture, Section 17](TOOLBOX/TOOLBOX_ARCHITECTURE.md)
 **Branch:** `vmm-sleep-wake`
@@ -178,7 +178,7 @@ The validator checks range syntax, not whether the range is satisfiable or wheth
 - [x] Unsupported kinds, scopes, coexistence/instance/selection values, unknown fields, duplicates, and malformed combinations fail clearly.
 - [x] Validation remains side-effect-free: no filesystem mutation, network access, package imports, or code execution.
 - [x] Package builder and archive inspection accept valid v1 packages as before and correctly validate v2 declarations, including required lock-file member presence.
-- [ ] Focused tests pass; no changes were made to Slice 02, runtime provisioning, or Web Search.
+- [x] Focused tests pass; no changes were made to Slice 02, runtime provisioning, or Web Search.
 
 ## 7. Checkpoint record
 
@@ -205,7 +205,7 @@ Commits:
 - Package builder v2 requirement test: `d977c1c`
 - Finalized schema contract documentation: `08be859`
 
-**Test execution is pending user validation.** Suggested focused commands:
+**User validation completed on 2026-12-19:**
 
 ```bash
 .venv/bin/python -m pytest -q \
@@ -215,4 +215,8 @@ Commits:
   tests/test_plugin_components.py
 ```
 
-No provider resolution, state persistence, downloads, runtime provisioning, or Web Search migration has been implemented. Slice 02 remains untouched.
+Result: **167 passed in 2.11s**.
+
+The initial run exposed one stale test that still expected manifest version 2 to be rejected. The validator correctly supports v2; the test was updated to reject unsupported values (`0`, `3`, `-1`, `True`, and `"2"`) instead. Test-only fix: `b5766f3` (`test: update unsupported manifest version cases`).
+
+No provider resolution, state persistence, downloads, runtime provisioning, or Web Search migration was implemented. Slice 02 remains untouched.
