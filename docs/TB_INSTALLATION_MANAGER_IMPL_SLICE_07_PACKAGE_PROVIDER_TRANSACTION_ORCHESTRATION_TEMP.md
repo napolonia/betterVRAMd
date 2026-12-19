@@ -1,0 +1,119 @@
+# Installation Manager Implementation Slice 07: Package and Provider Transaction Orchestration (Temporary)
+
+**Status:** Active, Checkpoint A audit complete. Implementation has not started.
+**Branch:** vmm-sleep-wake
+**Previous slice:** Slice 06, Provider-Specific Integration Launch Wiring (accepted 2026-12-19).
+**Primary objective:** Make a validated `.bvrplugin` install an application-owned transaction that stages package content and all required shared providers, then commits the package/provider graph with recoverable compensation.
+**Related follow-up:** Shared-aware package update and uninstall behavior must preserve provider installations still consumed elsewhere. This slice will establish the transaction primitives and install path; update/uninstall integration may be split into a subsequent slice if the audit shows it cannot be completed without widening the transaction surface.
+
+## 1. Scope and guardrails
+
+- Build on the existing manifest, package inspection/materialization, provider resolver, preview plans, state store/journal, artifact cache, provider environment staging/publication, and provider-backed Integration launch work.
+- Do not replace or duplicate the existing PluginRegistry, package archive inspector, Integration configuration store, credential store, provider environment manager, or Managed Service host.
+- Keep package-authored code non-executable during installation. Provider provisioning remains application-owned and strategy-specific.
+- Preserve the existing package-carried wheel materializer and package-backed Integration launch path as the compatibility path. Do not silently migrate existing packages.
+- Treat a provider as shared by its committed consumer edges, not by the package that originally declared it. Removing or updating one consumer must not remove a provider still required by another consumer.
+- Do not delete shared files, resources, or persistent data merely because a supplying package is removed.
+- Keep each implementation checkpoint small. User runs focused tests and reports results; do not assume test execution locally.
+- Do not introduce unrelated timeout, security-hardening, UI, catalogue, signing, or distribution work.
+- The journal must distinguish pre-commit compensation from post-commit pending activation/cleanup. Never roll back a graph after the durable commit marker has been written.
+
+## 2. Checkpoint A — Existing implementation audit (complete)
+
+### 2.1 Existing package install boundary
+
+- `installation.py::install_package()` inspects and materializes a package into a private staging directory, materializes legacy package-carried runtime wheels for component runtimes, then renames the staging directory to its canonical package directory. It returns only after package payload publication.
+- `transaction.py::install_and_register()` composes package publication with PluginRegistry registration. If registration fails, it removes only the newly published package after checking its directory identity. It has no InstallationManager state, provider resolution, provider staging, journal, or recovery integration.
+- The current package install primitive does not expose a durable staged-package handle that a higher-level manager can coordinate with provider staging before publication. A deliberate staging/publication seam is required; do not bypass its archive/path/integrity validation.
+
+### 2.2 Existing update and uninstall boundaries
+
+- `updates.py::update_plugin_package()` validates a strictly newer matching package, materializes it (including the legacy runtime wheel path), quarantines the old package, publishes the new directory, updates PluginRegistry, then removes the quarantine. It restores the prior package if the registry update fails and reports cleanup-pending when old-package cleanup fails. It does not reconcile provider requirements or manager graph state.
+- `uninstallation.py::uninstall_plugin()` quarantines the package, unregisters it, then removes the quarantine. It can separately apply the existing config/credential data policy. It does not consult manager consumer edges, shared provider ownership, active provider/resource references, or InstallationManager preview decisions.
+- These existing functions are useful package-level primitives and regression contracts. The new manager must coordinate them deliberately rather than layering a second conflicting lock/quarantine/rollback implementation around them.
+
+### 2.3 Existing manager planning and durable state
+
+- `installation_manager_plans.py::build_install_preview_plan()` creates a deterministic, read-only plan for one target component consumer. It resolves that component's requirements, reuses compatible installed providers or proposes provider installations, resources, and staged consumer edges. Provider/resource/edge proposals are deduplicated within that one plan, not across a whole multi-component package install.
+- The install preview currently takes one `component_id`, one consumer identity, and that component's requirements. A package can declare several components and each can have its own requirements. The transaction boundary must therefore decide how to aggregate per-component plans, deduplicate common proposed providers/resources across components, and produce one package-level commit without silently omitting component requirements.
+- `build_uninstall_preview_plan()` is read-only and can target a package or one component. It releases only committed target edges, retains shared providers/resources, defers active-use cleanup, respects resource retention/user intent, and blocks removal when supplier ownership for remaining consumers cannot be proven. It consumes explicit active-reference and provider-ownership snapshots.
+- `InstallationManagerStateStore` owns provider, consumer-edge, resource, user-intent, and operation-journal records. It uses strict versioned JSON, validation, atomic replacement, and an in-process lock.
+- `create_operation()` persists a planned operation; `transition_operation()` persists phase/step/pending-work changes; `commit_operation()` atomically upserts new provider/resource/consumer records and writes the operation commit marker in the same manager-state file replacement.
+- The current `commit_operation()` API supports additions/upserts but has no explicit atomic remove/update sets for releasing edges or deleting provider/resource records as part of a graph commit. `replace_state()` exists but should not be used as an unguarded read-modify-write substitute because it can overwrite concurrent state changes.
+- `classify_recovery()` is a deterministic read-only classifier. It does not resume operations, compensate external side effects, restore package registry/filesystem state, or reconcile post-commit activation/cleanup.
+- Journal steps have generic action/resource IDs, status, result, and compensation dictionaries. Operation snapshots are digest-validated. The executor contract must make step intent/result persistence and compensation idempotent and specific to the resource being changed.
+
+### 2.4 Existing provider primitives
+
+- Slice 04 supplies the strict Python wheel lockfile, exact artifact acquisition, SHA-256 verification, and verified content-addressed cache.
+- Slice 05 supplies provider-isolated CPython environment staging, exact wheel-closure installation, atomic publication, and ownership-aware staged/published rollback.
+- Slice 06 supplies read-only committed-provider resolution and explicit provider-backed Integration launch. Real WSL/Linux Bubblewrap acceptance passed: **1 passed, 16 deselected in 2.41s** (2026-12-19).
+- Provider environment publication is a prepared resource side effect, not the manager-state graph commit. A published environment must remain unreferenced until the manager graph commit succeeds; pre-commit failure compensates only the exact environment created by that operation.
+- Package registry and InstallationManager state are separate atomic stores. There is no cross-file atomic transaction. The journal must coordinate their ordered side effects, compensation, and restart recovery with one explicit logical graph commit point.
+
+### 2.5 Audit conclusions
+
+1. A real `.bvrplugin` install is not yet available through the Installation Manager. The existing `install_and_register()` path installs package payload plus registry record only; it does not provision shared providers or commit provider consumer edges.
+2. The transaction needs a safe package staging/publication API so the package payload can be validated and staged alongside provider environments before any canonical package/registry/graph state is published.
+3. The manager must create one immutable plan from one state snapshot, persist that plan and digest in the journal before side effects, and revalidate the state snapshot/target before applying it.
+4. Multi-component package requirements need a package-level aggregate plan. Shared proposed providers/resources must be deduplicated across components while retaining one distinct consumer edge per component requirement.
+5. The manager commit must atomically publish all new provider records, resources, consumer edges, and the commit marker. The package registry remains a separate store and requires journaled ordering/recovery.
+6. Pre-commit failure compensates only operation-owned package/provider staging/publication and leaves the previous committed package/provider graph intact. A failure after graph commit is not a rollback; it becomes activation/cleanup-pending work.
+7. Update and uninstall must consume the shared-aware preview decisions. Provider/resource deletion is permitted only after no committed consumers remain, no active lease/reference remains, retention permits cleanup, and ownership is proven. Package removal does not imply provider removal.
+8. The implementation must preserve legacy package-carried runtime materialization until a separately accepted package migration changes the package contract and its Integration launch binding.
+
+## 3. Checkpoints
+
+### Checkpoint B — Transaction contract and package-level plan
+
+- [ ] Define the package-level transaction plan over every component's declared provider requirements using one immutable manager-state snapshot.
+- [ ] Deduplicate proposed provider installations and provider resources across components while preserving every distinct consumer edge.
+- [ ] Define deterministic operation IDs, plan digest/snapshot validation, package source identity, exact lockfile references, and the package target identity.
+- [ ] Define package staging, provider staging/publication, registry publication, graph commit, activation, cleanup, and compensation ordering.
+- [ ] Define the one logical graph commit point and exact pre-/post-commit failure semantics.
+- [ ] Define concurrency handling for registry/state changes between preview and apply. Do not overwrite a newer manager state snapshot.
+- [ ] Add focused pure-plan tests before adding side effects.
+
+### Checkpoint C — Safe package staging seam
+
+- [ ] Refactor package installation only as needed to expose an application-owned staged package result that preserves all current archive validation, legacy runtime materialization, safe path handling, and cleanup behavior.
+- [ ] Add explicit publish/rollback operations tied to the exact staging/package directory identity.
+- [ ] Keep existing `install_package()` and `install_and_register()` behavior and tests compatible by composing the new primitives.
+- [ ] Verify source-change, collision, symlink/reparse, interrupted staging, and rollback behavior.
+
+### Checkpoint D — Journaled install execution
+
+- [ ] Persist the exact immutable plan and operation intent before side effects.
+- [ ] Stage package payload and all required provider resources; use the existing provider environment manager/cache for Python providers.
+- [ ] Publish operation-owned provider environments and package payload only at the documented stage in the transaction.
+- [ ] Atomically commit manager provider/resource/consumer graph records with the operation commit marker.
+- [ ] Coordinate PluginRegistry publication as a separate idempotent step and define recovery for every ordering window.
+- [ ] On pre-commit failure, compensate only resources proven to be created by this operation; preserve prior installed package/provider state.
+- [ ] After graph commit, record activation/cleanup as pending rather than undoing committed graph state.
+- [ ] Add failure-injection tests at every persisted step boundary.
+
+### Checkpoint E — Recovery and shared-aware removal/update decision
+
+- [ ] Implement operation recovery from journal snapshots and step results, including safe pre-commit compensation and post-commit follow-up.
+- [ ] Make recovery idempotent across repeated application starts and interrupted recovery.
+- [ ] Connect package uninstall to the shared-aware preview: release only target consumer edges; retain providers/resources with other consumers; defer active-use cleanup; apply retention/user intent; require proven ownership before deletion.
+- [ ] Determine whether update orchestration belongs in this slice or a separate follow-up. An update must preserve the previous package and its committed graph until the replacement transaction commits, and must not remove provider installations still consumed by other packages.
+- [ ] Preserve the existing package-level update/uninstall behavior for manifest-v1/legacy packages that have no Installation Manager graph.
+
+### Checkpoint F — Focused regression and user acceptance
+
+- [ ] Cover new package install with no providers, reused provider, one new Python provider, multiple component requirements sharing a provider, and multiple distinct providers.
+- [ ] Cover provider artifact/environment failure, package staging failure, registry failure, graph commit failure, rollback failure, process interruption, and restart recovery.
+- [ ] Cover package/component uninstall with shared provider, supplier package removal, active references, retained data/config, and cleanup-pending outcomes.
+- [ ] Preserve existing package install/update/uninstall and legacy runtime materialization tests unchanged.
+- [ ] User runs the focused suite and confirms the results before this slice is accepted.
+
+## 4. Explicit exclusions
+
+- Online package catalogue/download distribution, publisher signing/provenance, and third-party publisher identity.
+- Web Search/SearXNG package migration; preserve its authored Tool/Integration/Service code and current runtime until a dedicated migration slice.
+- Integration connection/MCP lifecycle or changes to Slice 02 subprocess work.
+- UI redesign, new Manage/Settings screens, or CLI interaction.
+- Provider cache eviction/reference counting and garbage collection.
+- Windows provider environment/sandbox support.
+- Changes to model inference, Worker/Scheduler, or Tool execution.
