@@ -170,7 +170,6 @@ def stage_package_install_operation(
         operation_id,
         step_id=staging_step,
         action="create_package_staging_directory",
-        resource_ids=(plugin_id,),
         compensation={
             "action": "remove_operation_owned_package_directory",
             "location": staging_name,
@@ -181,7 +180,6 @@ def stage_package_install_operation(
         operation_id,
         step_id=materialize_step,
         action="materialize_package_payload",
-        resource_ids=(plugin_id,),
         compensation={
             "action": "remove_operation_owned_package_directory",
             "location": staging_name,
