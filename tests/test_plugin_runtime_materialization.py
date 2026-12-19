@@ -109,6 +109,23 @@ def test_rejects_dependency_path_collisions_across_wheels(tmp_path: Path):
     assert caught.value.code == "runtime_path_collision"
 
 
+def test_rejects_file_directory_collisions_before_creating_runtime(tmp_path: Path):
+    first_name = "first_pkg-1.0.0-py3-none-any.whl"
+    second_name = "second_pkg-1.0.0-py3-none-any.whl"
+    first = make_wheel("first_pkg", files={"shared": b"file"})
+    second = make_wheel("second_pkg", files={"shared/child.py": b"child"})
+    package, runtime = stage_package(
+        tmp_path,
+        [(f"wheels/{first_name}", first), (f"wheels/{second_name}", second)],
+    )
+
+    with pytest.raises(RuntimeMaterializationError) as caught:
+        materialize_runtime_wheels(package, runtime, plugin_id="sample.plugin")
+
+    assert caught.value.code == "runtime_path_collision"
+    assert not (package / ".bvrplugin-runtime").exists()
+
+
 def test_rejects_symlinked_runtime_destination(tmp_path: Path):
     name = "sample_pkg-1.0.0-py3-none-any.whl"
     package, runtime = stage_package(tmp_path, [(f"wheels/{name}", make_wheel())])
