@@ -7,6 +7,7 @@ shared by every active plugin consumer.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import re
 import threading
 from typing import Any, Callable, Mapping
@@ -35,6 +36,7 @@ class ManagedServiceRuntime:
         self._host_factory = host_factory
         self._hosts: dict[str, ManagedServiceHost] = {}
         self._plugin_providers: dict[str, set[str]] = {}
+        self._leases: dict[str, int] = {}
         self._lock = threading.RLock()
         self._closed = False
 
@@ -119,6 +121,32 @@ class ManagedServiceRuntime:
             if errors:
                 raise ManagedServiceRuntimeError("; ".join(errors))
 
+    @contextmanager
+    def lease(self, plugin_id: str, installation_id: str):
+        """Hold a running shared Service while one consumer operation uses it."""
+        if not isinstance(plugin_id, str) or not _PLUGIN_ID.fullmatch(plugin_id):
+            raise ManagedServiceRuntimeError("Plugin identity is invalid.")
+        if not isinstance(installation_id, str) or not _PROVIDER_INSTALLATION_ID.fullmatch(installation_id):
+            raise ManagedServiceRuntimeError("Service provider installation identity is invalid.")
+        with self._lock:
+            if installation_id not in self._plugin_providers.get(plugin_id, set()):
+                raise ManagedServiceRuntimeError("Plugin has no committed runtime reference to this Service.")
+            host = self._hosts.get(installation_id)
+            if host is None or host.state != ManagedServiceState.RUNNING or not host.endpoint:
+                raise ManagedServiceRuntimeError("Required Service provider is not running.")
+            self._leases[installation_id] = self._leases.get(installation_id, 0) + 1
+            endpoint = host.endpoint
+        try:
+            yield endpoint
+        finally:
+            with self._lock:
+                remaining = self._leases.get(installation_id, 0) - 1
+                if remaining > 0:
+                    self._leases[installation_id] = remaining
+                else:
+                    self._leases.pop(installation_id, None)
+                    self._stop_if_unused(installation_id)
+
     def endpoint(self, installation_id: str) -> str | None:
         """Return a live provider endpoint, if its shared host is running."""
         with self._lock:
@@ -148,6 +176,8 @@ class ManagedServiceRuntime:
             self.stop_all()
 
     def _stop_if_unused(self, installation_id: str) -> None:
+        if self._leases.get(installation_id, 0) > 0:
+            return
         if any(installation_id in providers for providers in self._plugin_providers.values()):
             return
         host = self._hosts.get(installation_id)
