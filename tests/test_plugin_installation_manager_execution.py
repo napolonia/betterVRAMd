@@ -1708,3 +1708,142 @@ def test_package_install_executor_stages_and_commits_new_python_provider(tmp_pat
     ] == "completed"
 
 
+
+
+def make_managed_service_package(path: Path) -> str:
+    manifest = {
+        "manifest_version": 2,
+        "plugin": {"id": "sample.plugin", "name": "Sample", "version": "1.0.0"},
+        "components": [
+            {
+                "id": "search",
+                "type": "tool",
+                "name": "Search",
+                "description": "Search",
+                "dependencies": [],
+                "provides": [],
+                "requires": [{
+                    "id": "engine",
+                    "provider": "example.search-service",
+                    "version": ">=1.0.0",
+                    "kind": "service",
+                    "scopes": ["service-instance"],
+                    "selection": "reuse-compatible",
+                }],
+                "actions": [{
+                    "id": "query",
+                    "name": "Query",
+                    "description": "Run query",
+                    "permissions": ["network.search"],
+                }],
+            },
+            {
+                "id": "engine",
+                "type": "service",
+                "name": "Search Engine",
+                "description": "Local search engine",
+                "dependencies": [],
+                "provides": [{
+                    "id": "example.search-service",
+                    "version": "1.2.3",
+                    "kind": "service",
+                    "coexistence": "singleton",
+                    "scope": "service-instance",
+                    "instances": {"cardinality": "single", "sharing": "shared"},
+                    "provisioning": {"strategy": "managed-service"},
+                }],
+                "requires": [],
+                "runtime": {"kind": "python", "entrypoint": "service.py"},
+            },
+        ],
+    }
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("manifest.json", json.dumps(manifest))
+        archive.writestr("service.py", "def main():\\n    return None\\n")
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def make_managed_service_provider_plan(source_digest: str) -> dict:
+    plan = make_plan(source_digest)
+    body = dict(plan)
+    body.pop("plan_digest")
+    body["proposed_provider_installations"] = [{
+        "installation_id": "prv_test_service",
+        "provider_id": "example.search-service",
+        "provider_version": "1.2.3",
+        "kind": "service",
+        "scope": "service-instance",
+        "coexistence": "singleton",
+        "instances": {"cardinality": "single", "sharing": "shared"},
+        "location_id": "services/prv_test_service",
+        "provisioning": {"strategy": "managed-service", "lockfile": None},
+        "source": dict(body["package_source"]),
+        "supplier": {"plugin_id": "sample.plugin", "component_id": "engine"},
+        "action": "provision",
+    }]
+    body["proposed_resources"] = [{
+        "resource_id": "res_test_service",
+        "provider_installation_id": "prv_test_service",
+        "kind": "service-instance",
+        "location_id": "services/prv_test_service",
+        "data_location_id": "service-data/prv_test_service",
+        "config_location_id": "service-config/prv_test_service",
+        "retention_policy": "user_choice",
+        "action": "create",
+    }]
+    body["proposed_consumer_edges"] = [{
+        "edge_id": "edg_test_service",
+        "consumer": {"plugin_id": "sample.plugin", "component_id": "search", "instance_id": None},
+        "requirement_id": "engine",
+        "provider_id": "example.search-service",
+        "provider_installation_id": "prv_test_service",
+        "resource_id": "res_test_service",
+        "state": "staged",
+        "action": "provision",
+    }]
+    return {**body, "plan_digest": canonical_json_digest(body)}
+
+
+def test_package_install_executor_commits_managed_service_provider_and_instance_resource(tmp_path: Path):
+    source = tmp_path / "sample-with-service.bvrplugin"
+    source_digest = make_managed_service_package(source)
+    managed_root = tmp_path / "managed"
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_managed_service_provider_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    registry = PluginRegistry(tmp_path / "registry.json")
+    manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+
+    result = execute_package_install_operation(
+        store, plan, source, registry, manager, managed_root=managed_root
+    )
+
+    assert result["operation_id"] == operation["operation_id"]
+    assert result["registry_entry"].plugin_id == "sample.plugin"
+    assert (managed_root / "sample.plugin").is_dir()
+    state = store.read_state()
+    assert len(state["providers"]) == 1
+    provider = state["providers"][0]
+    assert provider["installation_id"] == "prv_test_service"
+    assert provider["kind"] == "service"
+    assert provider["provisioning"]["strategy"] == "managed-service"
+    assert provider["location_id"] == "services/prv_test_service"
+    assert state["consumers"][0]["provider_installation_id"] == "prv_test_service"
+    assert state["consumers"][0]["resource_id"] == "res_test_service"
+    assert state["resources"] == [{
+        "resource_id": "res_test_service",
+        "kind": "service-instance",
+        "provider_installation_id": "prv_test_service",
+        "location_id": "services/prv_test_service",
+        "data_location_id": "service-data/prv_test_service",
+        "config_location_id": "service-config/prv_test_service",
+        "retention_policy": "user_choice",
+        "cleanup_state": "none",
+        "created_at": state["resources"][0]["created_at"],
+        "updated_at": state["resources"][0]["updated_at"],
+    }]
+    committed = next(item for item in state["operations"] if item["operation_id"] == operation["operation_id"])
+    steps = {item["step_id"]: item for item in committed["steps"]}
+    verification = steps["package_payload_provider_prv_test_service_verification"]
+    assert verification["status"] == "completed"
+    assert verification["result"]["component_id"] == "engine"
