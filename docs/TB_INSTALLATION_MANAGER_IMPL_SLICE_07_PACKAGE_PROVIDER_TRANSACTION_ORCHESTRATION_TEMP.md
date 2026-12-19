@@ -1,6 +1,6 @@
 # Installation Manager Implementation Slice 07: Package and Provider Transaction Orchestration (Temporary)
 
-**Status:** Active, Checkpoints A, B, B.1, and C implemented and user-validated; Checkpoint D journaled execution/recovery is in progress (D.2m through D.2s implemented; D.2m through D.2r user-validated; D.2s pending focused validation).
+**Status:** Active, Checkpoints A, B, B.1, and C implemented and user-validated; Checkpoint D journaled execution/recovery is in progress (D.2m through D.2s user-validated; D.2t package-only coordinator pending focused validation).
 **Branch:** vmm-sleep-wake
 **Previous slice:** Slice 06, Provider-Specific Integration Launch Wiring (accepted 2026-12-19).
 **Primary objective:** Make a validated `.bvrplugin` install an application-owned transaction that stages package content and all required shared providers, then commits the package/provider graph with recoverable compensation.
@@ -785,6 +785,43 @@ Tests cover pre-commit compensation and repeated dispatcher invocation, plus
 committed registry publication without compensation.
 
 **Focused validation result (user-run, passed):** 89 passed in 1.44s. D.2s is validated.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py
+```
+
+### Checkpoint D.2t implementation status
+
+Added `execute_package_install_operation()` as the first end-to-end coordinator
+over the journaled package install primitives.
+
+- Supports plans with no new provider installations, including consumer edges
+  that reuse providers already present in the committed manager graph.
+- Rejects plans proposing new providers with
+  `provider_orchestration_required`; it does not silently omit provider work.
+- Runs package staging, package publication, atomic manager graph commit, then
+  PluginRegistry publication in that order.
+- Before the graph commit, failures invoke the existing identity-checked
+  pre-commit recovery path. After the commit marker, failures never trigger
+  compensation; registry publication remains recoverable follow-up.
+- Always closes the package staging handle to release its install lock. A
+  published package is left intact by normal close; pre-commit recovery owns
+  removal when compensation is required.
+- The API `/v1/plugins/install` route is intentionally unchanged and still
+  uses the legacy installer. This coordinator is not wired into the live route
+  until provider-aware execution is complete.
+
+The activation audit found no generic component activator to call here.
+Tool availability is persisted separately from plugin process lifecycle;
+Tool process startup is owned by `PluginRuntimeService` and the existing
+Auto-start preference path. Integration and Service lifecycle are separate
+application-owned paths. Do not treat registry publication as component
+activation or start newly installed plugin code by default.
+
+Tests cover successful package-only transaction completion and pre-commit
+graph-commit failure compensation.
+
+**Focused validation pending (user-run).**
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py tests/test_plugin_installation_manager_state.py
