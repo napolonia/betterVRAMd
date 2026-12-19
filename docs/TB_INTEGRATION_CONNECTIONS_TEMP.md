@@ -20,7 +20,7 @@ The following decisions are established in the permanent Toolbox documents. They
 
 - The application supports **built-in**, **direct HTTP/API**, and **MCP-backed** Integration implementations.
 - MCP is a native betterVRAMd application capability. Plugins are not required to expose or host MCP servers.
-- The application owns Integration instance and shared-connection lifecycle. The remote service is the external endpoint, not a separately hosted betterVRAMd Integration runtime.
+- The application owns Integration instance and shared-connection lifecycle. For the first Web Search package, the SearXNG engine is a separately declared, package-managed local service dependency; the MCP wrapper Integration connects to that managed engine endpoint. The engine service and MCP Integration process remain distinct components with distinct lifecycles.
 - The existing plugin process runtime is not automatically the Integration runtime. Do not force all Integration strategies through it.
 - The adapter is a connection/capability-translation boundary, not the Tool authorization service, plugin execution authority, or model-facing protocol.
 
@@ -28,8 +28,9 @@ The following decisions are established in the permanent Toolbox documents. They
 
 ### Package delivery and runtime provisioning
 
-- The Web Search Tool and its SearXNG Integration are two components delivered together in one self-contained `.bvrplugin` package.
-- The package must carry the Integration implementation and all runtime dependencies required by its components. A user installs or updates one package; no separate manual Python/package setup is part of the Web Search workflow.
+- The Web Search Tool, its SearXNG MCP Integration, and its SearXNG engine dependency are delivered together in one self-contained `.bvrplugin` package. The engine and MCP wrapper are distinct components: the wrapper connects to the engine, while the engine provides the local HTTP search service.
+- The package must carry all component payloads and pinned runtime dependencies. Toolbox provisions, starts, stops, updates, and removes the managed engine dependency as part of package/component lifecycle. A user installs or updates one package; no pre-existing SearXNG endpoint or separate manual Python/service setup is required.
+- The package source is built into a validated `.bvrplugin` with the application CLI. The builder validates the resulting archive through the same package inspector used by installation and never executes package code or setup hooks.
 - Toolbox owns application-controlled provisioning of package runtime/dependency payloads. Provisioning is declarative and operates on validated package contents; it must not execute package setup hooks, arbitrary install commands, or package code.
 - Package dependencies remain isolated from betterVRAMd's application `.venv` and from other packages. No network package resolution occurs during installation or connection startup.
 - Package update and uninstall must account for prepared runtime/dependency files as well as package payload, while preserving configuration, credentials, and explicitly persistent component data according to the existing package lifecycle contract.
@@ -139,7 +140,7 @@ The audit is based on the named implementation and test paths above. Before chan
 - Bing RSS, DuckDuckGo, Firecrawl, other Web Search providers, and multi-provider aggregation.
 - Streamable HTTP, remote MCP, or multiple MCP transports.
 - A generic arbitrary-command or arbitrary-runtime plugin launcher, Node/npm support, or a broad rewrite of the plugin runtime.
-- Installation, configuration, updates, or service supervision of the SearXNG search engine itself. Use an already-running local SearXNG endpoint. The MCP wrapper and its runtime dependencies are part of the `.bvrplugin` payload and are in scope for package provisioning.
+- Other search engines/providers and aggregation beyond the first SearXNG-backed path. The SearXNG engine itself is in scope as a package-managed dependency, not an external prerequisite.
 - Toolbox UI for creating/editing Integration instances and credentials.
 - Workspace-restricted Files Tool, CLI interactive Tool parity, online Integration discovery, and VRAM-intensive Tool resource coordination.
 - New sandboxing or a second process supervisor.
@@ -155,8 +156,9 @@ The first real Tool remains **Web Search**, and the first provider remains **Sea
 - The model sees one betterVRAMd Web Search Tool with a stable input and normalized result contract.
 - The Tool declares its dependency on the SearXNG Integration component.
 - The application resolves the exact configured Integration instance using the existing selection rules.
-- The application-owned MCP client connects to the selected local SearXNG-backed MCP server over **STDIO** for the first implementation.
-- The MCP server is launched as a managed local subprocess through the existing Bubblewrap/process infrastructure, extended only where required for a non-plugin Integration process.
+- Toolbox provisions and manages the SearXNG engine component as a local HTTP service dependency of the SearXNG MCP Integration.
+- The application-owned MCP client connects to the package-owned SearXNG MCP wrapper over **STDIO** for the first implementation.
+- The MCP wrapper is launched as a managed local subprocess through the existing Bubblewrap/process infrastructure, extended only where required for a non-plugin Integration process.
 - The adapter performs MCP initialization/capability discovery and invokes the server's search capability. MCP messages and results are translated into the Integration contract; raw MCP tools are not exposed directly to the model.
 - The Tool action receives only the normalized search result data through the trusted application invocation boundary.
 - The Integration instance lease covers the complete operation, and connection/process cleanup follows the agreed lifecycle.
@@ -164,13 +166,12 @@ The first real Tool remains **Web Search**, and the first provider remains **Sea
 ### Scope kept for later
 
 - Do not install, configure, update, or supervise the SearXNG engine itself in this first slice. It may be an already-running local endpoint consumed by the MCP wrapper.
-- Do not implement Bing RSS, DuckDuckGo, or Firecrawl in this slice.
 - Do not implement Streamable HTTP, remote MCP, multiple MCP transports, generic arbitrary-command execution, or a broad runtime/plugin rewrite.
 - Do not add a new sandbox implementation. Reuse the current WSL/Linux Bubblewrap, Landlock, seccomp, process ownership, and cleanup facilities wherever their contracts fit.
 - Do not force the MCP server through the existing plugin JSON-RPC host or the plugin `tools/call` protocol.
 - Do not add paid services, account requirements, API keys, or silent paid fallbacks.
 
-SearXNG itself is an HTTP metasearch engine, not inherently an MCP server. The selected wrapper is a separate MCP server process that calls the SearXNG endpoint. Choose the simplest maintained, permissively licensed wrapper that can be launched under the existing WSL sandbox constraints without requiring a new service-management stack. Verify its actual runtime and launch requirements before selecting it; prefer a Python/STDIO path compatible with the package-owned dependency provisioning contract and existing trusted sandbox bootstrap over introducing Node/npm solely for this first slice. Do not rely on dependencies installed in betterVRAMd's application `.venv`.
+SearXNG itself is an HTTP metasearch engine, not inherently an MCP server. The selected wrapper is a separate MCP server process that calls the package-managed local SearXNG engine. The engine's install/start/configuration contract and the wrapper's STDIO launch contract must both be declared in the same package and managed by Toolbox. Use the existing application-owned interpreter and validated runtime payloads; do not rely on dependencies installed in betterVRAMd's application `.venv`.
 
 ### Retained future provider family
 
@@ -186,7 +187,7 @@ Resolve only what is needed for the first SearXNG/STDIO vertical slice. Preserve
 4. **MCP protocol boundary:** Implement MCP initialization, capability discovery, `tools/list` as needed, `tools/call`, server notifications, protocol errors, and deterministic shutdown over STDIO. Keep this separate from the existing plugin JSON-RPC protocol.
 5. **Connection ownership:** Add only the application-owned connection lifecycle needed for one configured Integration instance. Preserve shared-use leases and ensure concurrent Tool calls do not race connection shutdown.
 6. **Tool dispatch point:** Wire Integration selection, lease acquisition, connection access, Tool invocation, and lease release into the existing authorized Tool execution path. Preserve approvals, event recording, and model-facing Tool catalogue behavior.
-7. **Wrapper selection:** Confirm repository, license, maintenance, Python/runtime requirements, STDIO behavior, and whether it requires a separately running SearXNG endpoint. No deployment automation is part of this slice.
+7. **Engine and wrapper lifecycle:** Confirm the SearXNG engine's supported package/runtime launch contract, configuration requirements, local bind address, readiness signal, and shutdown behavior. Confirm the wrapper's STDIO behavior and endpoint contract. Toolbox must provision and manage both components from the one package without executing arbitrary setup scripts.
 
 ## 7. Slice index and sequence
 
