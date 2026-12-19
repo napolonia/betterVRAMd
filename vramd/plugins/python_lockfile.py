@@ -113,8 +113,8 @@ def _requires_python_matches(specifier: str | None) -> bool:
         return True
     if not isinstance(specifier, str) or not specifier or len(specifier) > 256:
         return False
-    clauses = specifier.split(",")
-    if any(not clause or clause.strip() != clause for clause in clauses):
+    clauses = [item.strip() for item in specifier.split(",")]
+    if any(not clause for clause in clauses):
         return False
     for clause in clauses:
         match = _REQUIRES_PYTHON_CLAUSE.fullmatch(clause)
