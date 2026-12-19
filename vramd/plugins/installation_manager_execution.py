@@ -12,6 +12,13 @@ from pathlib import Path
 import stat
 from typing import Any, Mapping
 
+from .python_lockfile import (
+    MAX_PYTHON_LOCKFILE_BYTES,
+    PythonLockfileError,
+    ValidatedPythonLockfile,
+    validate_python_lockfile,
+)
+
 from .installation import (
     PackageInstallationError,
     StagedPackageInstallation,
@@ -270,4 +277,59 @@ def stage_package_install_operation(
         ) from exc
 
 
-__all__ = ["InstallationExecutionError", "stage_package_install_operation"]
+def load_package_python_provider_lockfile(
+    staged_package: StagedPackageInstallation,
+    lockfile_reference: str,
+) -> ValidatedPythonLockfile:
+    """Read and validate one manifest-declared package-relative Python lockfile.
+
+    Every path component is inspected without following symlinks. The reference
+    must use the same safe relative JSON path contract as manifest validation.
+    """
+    if not isinstance(staged_package, StagedPackageInstallation):
+        raise InstallationExecutionError("invalid_staged_package", "An open staged package handle is required.")
+    if (
+        not isinstance(lockfile_reference, str)
+        or not lockfile_reference
+        or len(lockfile_reference) > 512
+        or not re.fullmatch(
+            r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*\\.json",
+            lockfile_reference,
+        )
+        or any(part in {".", ".."} for part in lockfile_reference.split("/"))
+    ):
+        raise InstallationExecutionError("invalid_lockfile_reference", "Provider lockfile reference must be a safe package-relative JSON path.")
+
+    root = staged_package.staging_dir
+    current = root
+    parts = lockfile_reference.split("/")
+    for part in parts[:-1]:
+        current = current / part
+        try:
+            info = current.lstat()
+        except OSError as exc:
+            raise InstallationExecutionError("provider_lockfile_unavailable", "A package lockfile directory is unavailable.") from exc
+        if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+            raise InstallationExecutionError("unsafe_provider_lockfile", "Provider lockfile path contains a symlink or non-directory.")
+    target = current / parts[-1]
+    try:
+        info = target.lstat()
+        if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+            raise InstallationExecutionError("unsafe_provider_lockfile", "Provider lockfile must be a regular, non-linked file.")
+        if info.st_size > MAX_PYTHON_LOCKFILE_BYTES:
+            raise InstallationExecutionError("provider_lockfile_too_large", "Provider lockfile exceeds the supported size.")
+        with target.open("rb") as stream:
+            payload = stream.read(MAX_PYTHON_LOCKFILE_BYTES + 1)
+    except InstallationExecutionError:
+        raise
+    except OSError as exc:
+        raise InstallationExecutionError("provider_lockfile_unavailable", "Provider lockfile could not be read.") from exc
+    if len(payload) > MAX_PYTHON_LOCKFILE_BYTES:
+        raise InstallationExecutionError("provider_lockfile_too_large", "Provider lockfile exceeds the supported size.")
+    try:
+        return validate_python_lockfile(payload)
+    except PythonLockfileError as exc:
+        raise InstallationExecutionError("invalid_provider_lockfile", "Provider lockfile failed strict validation.") from exc
+
+
+__all__ = ["InstallationExecutionError", "load_package_python_provider_lockfile", "stage_package_install_operation"]
