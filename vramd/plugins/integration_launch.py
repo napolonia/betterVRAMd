@@ -22,7 +22,7 @@ class IntegrationLaunchSpec:
     argv: tuple[str, ...]
     cwd: str
     package_root: str
-    dependency_root: str
+    dependency_root: str | None
     provider_environment_root: str | None = None
     provider_purelib: str | None = None
     provider_platlib: str | None = None
@@ -39,12 +39,17 @@ class IntegrationLaunchSpec:
         for value, label in (
             (self.cwd, "working directory"),
             (self.package_root, "package root"),
-            (self.dependency_root, "dependency root"),
         ):
             if not isinstance(value, str) or not Path(value).is_absolute():
                 raise IntegrationLaunchError(f"Integration {label} must be an absolute path.")
             if chr(0) in value:
                 raise IntegrationLaunchError(f"Integration {label} must be NUL-free.")
+        if self.dependency_root is not None and (
+            not isinstance(self.dependency_root, str)
+            or not Path(self.dependency_root).is_absolute()
+            or chr(0) in self.dependency_root
+        ):
+            raise IntegrationLaunchError("Integration dependency root must be an absolute, NUL-free path.")
         provider_paths = (
             self.provider_environment_root,
             self.provider_purelib,
@@ -61,6 +66,7 @@ def resolve_integration_launch_spec(
     package_root: str | Path,
     runtime: Mapping[str, object],
     arguments: Sequence[str] = (),
+    require_package_dependencies: bool = True,
 ) -> IntegrationLaunchSpec:
     """Resolve a validated component runtime into a package-owned launch spec.
 
@@ -98,13 +104,16 @@ def resolve_integration_launch_spec(
                 raise IntegrationLaunchError("Integration package root cannot contain symlinks or non-directory components.")
         resolved_root = root.resolve(strict=True)
         dependency = resolved_root / ".bvrplugin-runtime" / "dependencies"
-        for candidate in (
-            resolved_root / ".bvrplugin-runtime",
-            dependency,
-        ):
-            candidate.lstat()
-            if candidate.is_symlink() or not candidate.is_dir():
-                raise IntegrationLaunchError("Prepared Integration dependency directory is unavailable or unsafe.")
+        if require_package_dependencies:
+            for candidate in (
+                resolved_root / ".bvrplugin-runtime",
+                dependency,
+            ):
+                candidate.lstat()
+                if candidate.is_symlink() or not candidate.is_dir():
+                    raise IntegrationLaunchError("Prepared Integration dependency directory is unavailable or unsafe.")
+        else:
+            dependency = None
         script = resolved_root.joinpath(*relative.parts)
         current = resolved_root
         for part in relative.parts:
@@ -124,7 +133,7 @@ def resolve_integration_launch_spec(
         argv=(str(script), *arguments),
         cwd=str(resolved_root),
         package_root=str(resolved_root),
-        dependency_root=str(dependency),
+        dependency_root=None if dependency is None else str(dependency),
     )
 
 
@@ -145,11 +154,13 @@ def resolve_provider_backed_integration_launch_spec(
         package_root=package_root,
         runtime=runtime,
         arguments=arguments,
+        require_package_dependencies=False,
     )
     from dataclasses import replace
 
     return replace(
         base,
+        dependency_root=None,
         provider_environment_root=str(provider_environment.path),
         provider_purelib=str(provider_environment.purelib),
         provider_platlib=str(provider_environment.platlib),
