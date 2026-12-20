@@ -105,6 +105,7 @@ def test_declared_tool_dispatch_creates_single_instance_and_holds_lease(tmp_path
     calls = []
     api = _api(tmp_path)
     api.integration_connections = SimpleNamespace(
+        bind_instance=lambda *_args: None,
         call_tool=lambda *args, **kwargs: calls.append((args, kwargs)) or {
             "isError": False,
             "content": [{"type": "text", "text": "search results"}],
