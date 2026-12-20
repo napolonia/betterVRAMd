@@ -2856,6 +2856,18 @@ def commit_package_update_graph_operation(
                     "removed_provider_installation_ids": body.get("remove_provider_installation_ids", []),
                     "removed_resource_ids": body.get("remove_resource_ids", []),
                     "detached_resource_ids": body.get("detach_resource_ids", []),
+                    "removed_provider_records": [
+                        deepcopy(item) for item in state["providers"]
+                        if item["installation_id"] in set(body.get("remove_provider_installation_ids", []))
+                    ],
+                    "removed_resource_records": [
+                        deepcopy(item) for item in state["resources"]
+                        if item["resource_id"] in set(body.get("remove_resource_ids", []))
+                    ],
+                    "removed_user_intents": [
+                        deepcopy(item) for item in state["user_intents"]
+                        if item["resource_id"] in set(body.get("remove_user_intent_resource_ids", []))
+                    ],
                     "provider_installation_ids": sorted(item["installation_id"] for item in provider_records),
                     "resource_ids": sorted(item["resource_id"] for item in resource_records),
                     "consumer_edge_ids": sorted(item["edge_id"] for item in consumer_records),
