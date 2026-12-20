@@ -1,0 +1,105 @@
+# Integration Connections — Slice 03: Direct MCP Invocation and Web Search Diagnostics (Temporary)
+
+**Status:** Active.
+**Parent:** [Integration Connections and Lifecycle](TB_INTEGRATION_CONNECTIONS_TEMP.md)
+**Previous slice:** [Slice 02 — Integration subprocess launch](TB_INTEGRATION_CONNECTIONS_SLICE_02_INTEGRATION_SUBPROCESS_LAUNCH_TEMP.md)
+**Branch:** `vmm-sleep-wake`
+
+## 1. Objective
+
+Verify the installed Web Search Tool independently of model-generated tool calls. Provide a direct, application-owned way to invoke the declared Web Search action with user-supplied arguments, inspect its real result, and diagnose failures at the MCP boundary. Once direct invocation works, repeat the same query through a real model and compare the arguments and outcomes.
+
+This slice addresses the first real-model report:
+
+- The model appeared to call `web-search.search`.
+- The call arguments were `{"query":"Web","engines":["Google Search","Bing Search"],"language":"Chinese","max_results":5}`, despite the user's request being about current Python 3.14 release notes.
+- The action returned only `integration_tool_error: Tool action reported failure.`
+- The user suspects the model invocation succeeded but the Web Search operation itself did not.
+
+Do not assume the malformed query caused the underlying failure. First make the actual MCP response and error observable, then test the Tool directly with a minimal query.
+
+## 2. Confirmed implementation facts
+
+Repository inspection at the start of this slice found:
+
+- `packages/web-search/manifest.json` declares the Web Search action and maps it to MCP tool `web_search` on Integration component `searxng-mcp`.
+- The action requires only `query`; categories, engines, language, max_results, and time_range are optional.
+- `vramd/plugins/integration_connections.py` validates arguments against the MCP tool's discovered input schema and calls the native MCP client.
+- `vramd/api/server.py::_invoke_declared_tool_action` dispatches the declared action to that Integration.
+- When the MCP response has `isError: true`, the API currently replaces it with a generic `integration_tool_error` and discards the returned error content.
+- `IntegrationConnection.call_tool` also replaces raised `MCPStdioError` details with a generic message.
+
+These are the first diagnostic gaps to address. Preserve the existing application-owned authorization, Tool/action schema, Integration lifecycle, and MCP boundary.
+
+## 3. Scope
+
+### In scope
+
+1. Trace the full direct invocation path from the declared Web Search action through Integration selection/connection, MCP `tools/call`, the SearXNG wrapper, and the local SearXNG HTTP endpoint.
+2. Preserve useful MCP protocol errors and `isError` result content through the application error/event boundary. Report the failing layer and safe diagnostic details without leaking credentials or dumping unbounded server output.
+3. Add a direct Web Search test path that does not require a model, chat completion, or model-generated arguments. Prefer the smallest existing application-owned API/UI seam; do not create a second Tool execution implementation or bypass the normal declared-action dispatch and validation.
+4. Start with only the required argument, `query`. Verify a simple known query and inspect the raw MCP result and normalized Tool result.
+5. Test optional arguments separately only after the minimal call succeeds. Confirm accepted engine names and language values from the actual MCP tool schema/wrapper rather than guessing from UI labels or model output.
+6. Compare the direct-call result with a real-model call using the same intended query. Determine whether any remaining failure is in model argument generation, the action schema, MCP wrapper, SearXNG endpoint, or result translation.
+7. Add focused regression tests for success, MCP `isError`, protocol/request failure, malformed/invalid arguments, and preservation of actionable error information.
+
+### Out of scope
+
+- Replacing SearXNG or adding another search provider.
+- Rewriting the model's native tool-call generation or prompt strategy before the direct Tool path is proven.
+- General MCP transport expansion, remote MCP, or Streamable HTTP.
+- A second execution path that bypasses normal authorization, action validation, Integration connection ownership, or operation leases.
+- Broad logging/telemetry infrastructure or unrelated Toolbox UI redesign.
+- Changing the accepted package/provider architecture or adding package setup/download code.
+
+## 4. Implementation sequence
+
+- [ ] Inspect the installed package's declared MCP `web_search` input schema and actual wrapper behavior.
+- [ ] Inspect the SearXNG HTTP response path and determine how the wrapper handles non-success HTTP responses, empty results, and JSON decoding.
+- [ ] Preserve MCP `isError` content and raised protocol errors through `IntegrationConnection` and `_invoke_declared_tool_action`.
+- [ ] Decide and implement the narrow direct-test entry point using the existing application action dispatcher. The user must be able to supply a query without involving a model.
+- [ ] Direct-test with only `query`; record the returned MCP content and normalized action result.
+- [ ] Test optional arguments individually, using values confirmed by the wrapper/MCP schema.
+- [ ] Re-run the same query through a real model and compare the generated arguments with the direct successful call.
+- [ ] Update permanent Toolbox documentation only if the delivered direct-test or diagnostic behavior establishes a reusable product contract.
+
+## 5. Acceptance criteria
+
+- A user can invoke the installed Web Search action directly, without a model or chat turn, through the normal application-owned declared-action path.
+- A minimal query-only invocation succeeds against the installed package-managed SearXNG Service and returns useful search results.
+- MCP `isError` content and protocol failures remain visible as bounded, actionable error details instead of collapsing to a generic message.
+- The direct test does not bypass argument validation, Integration selection/connection management, authorization policy, or lifecycle ownership.
+- Optional parameters are verified against the actual wrapper/MCP schema; no assumptions based on display labels.
+- A subsequent real-model call can be compared against the direct invocation, clearly distinguishing model argument-generation errors from Tool/Integration failures.
+- Focused tests cover the changed error propagation and direct invocation path.
+- Existing MCP start/stop behavior and Web Search package startup remain intact.
+
+## 6. Initial evidence and constraints
+
+- The focused MCP stdio tests passed: 6 tests.
+- The focused Toolbox navigation tests passed: 19 tests.
+- The user confirmed the Web Search Integration starts and stops without the previous MCP `shutdown (-32601)` error.
+- The package's Tool action schema requires `query` only. The reported model call supplied optional engine and language values, but those values have not yet been validated against the wrapper's actual accepted values.
+- The current API error mapping is known to discard MCP error content; this must be corrected before diagnosing another opaque failure.
+
+## 7. Progress
+
+- [x] Record the first real-model invocation failure and its exact arguments.
+- [x] Audit the Web Search manifest mapping and current MCP/API error propagation.
+- [ ] Implement useful MCP error propagation.
+- [ ] Implement the direct action test path.
+- [ ] Verify a query-only direct search against the installed Service.
+- [ ] Verify optional arguments and compare against a real-model invocation.
+- [ ] User acceptance and reconcile completed behavior into permanent Toolbox documentation.
+
+## 8. References
+
+- [Integration Connections parent task](TB_INTEGRATION_CONNECTIONS_TEMP.md)
+- [Slice 02 — Integration subprocess launch](TB_INTEGRATION_CONNECTIONS_SLICE_02_INTEGRATION_SUBPROCESS_LAUNCH_TEMP.md)
+- `packages/web-search/manifest.json`
+- `packages/web-search/integration.py`
+- `vramd/plugins/integration_connections.py`
+- `vramd/plugins/mcp_stdio.py`
+- `vramd/api/server.py::_invoke_declared_tool_action`
+- `tests/test_plugin_mcp_stdio.py`
+- `tests/test_plugin_chat_tool_loop_integration.py`
