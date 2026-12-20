@@ -21,7 +21,6 @@ MAX_WHEEL_EXPANDED_BYTES = 128 * 1024 * 1024
 # A single legitimate native/data file may occupy most of a wheel. Keep the
 # per-member ceiling aligned with the existing per-wheel expanded-size cap.
 MAX_WHEEL_MEMBER_BYTES = MAX_WHEEL_EXPANDED_BYTES
-MAX_WHEEL_COMPRESSION_RATIO = 100
 MAX_RUNTIME_WHEEL_MEMBERS = 16384
 MAX_RUNTIME_WHEEL_EXPANDED_BYTES = 256 * 1024 * 1024
 MAX_MANYLINUX_GLIBC_MINOR = 39
@@ -232,8 +231,8 @@ def validate_wheel(data: bytes, filename: str) -> ValidatedWheel:
             file_paths.add(path.casefold())
             if info.file_size < 0 or info.file_size > MAX_WHEEL_MEMBER_BYTES:
                 _fail("wheel_member_too_large", "wheel member exceeds its expanded-size limit", path)
-            if info.file_size and (not info.compress_size or info.file_size / info.compress_size > MAX_WHEEL_COMPRESSION_RATIO):
-                _fail("wheel_compression_ratio", "wheel member exceeds the supported compression ratio", path)
+            if info.file_size and not info.compress_size:
+                _fail("wheel_compression_invalid", "non-empty wheel member has zero compressed size", path)
             total_expanded += info.file_size
             if total_expanded > MAX_WHEEL_EXPANDED_BYTES:
                 _fail("wheel_expanded_too_large", "wheel exceeds the total expanded-size limit", filename)
