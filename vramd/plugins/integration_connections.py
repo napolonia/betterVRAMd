@@ -10,6 +10,7 @@ from typing import Any, Callable
 
 from .integration_process import IntegrationProcess
 from .mcp_stdio import MCPStdioClient, MCPStdioError
+from .config_schema import ConfigSchemaError, validate_integration_config
 
 
 class IntegrationConnectionError(RuntimeError):
@@ -69,10 +70,19 @@ class IntegrationConnection:
     def call_tool(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
             self._require_open()
-            if name not in self._tools:
+            declaration = self._tools.get(name)
+            if declaration is None:
                 raise IntegrationConnectionError(
                     f"Integration does not provide MCP tool {name!r}."
                 )
+            input_schema = declaration.get("inputSchema")
+            if isinstance(input_schema, dict):
+                try:
+                    validate_integration_config(input_schema, arguments)
+                except ConfigSchemaError as exc:
+                    raise IntegrationConnectionError(
+                        f"Arguments do not match the MCP tool {name!r} input schema."
+                    ) from exc
             try:
                 return self.client.call_tool(name, arguments)
             except MCPStdioError as exc:
