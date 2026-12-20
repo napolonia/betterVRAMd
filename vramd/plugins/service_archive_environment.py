@@ -22,7 +22,7 @@ from .service_archive_download import (
 )
 
 _MARKER = ".bettervramd-service-provider.json"
-_ID = re.compile(r"[A-Za-z0-9_-]{1,128}\\Z")
+_ID = re.compile(r"[A-Za-z0-9_-]{1,128}Z")
 
 
 class ServiceArchiveEnvironmentError(ValueError):
@@ -107,7 +107,8 @@ class ServiceArchiveEnvironmentManager:
     ) -> StagedServiceArchive:
         installation = _identity_part(provider_installation_id, "provider_installation_id")
         if not isinstance(provider_id, str) or not provider_id or len(provider_id) > 128:
-            raise ServiceArchiveEnvironmentError("provider_id_invalid", "Provider ID is invalid.")\n        provider = provider_id
+            raise ServiceArchiveEnvironmentError("provider_id_invalid", "Provider ID is invalid.")
+        provider = provider_id
         operation = _identity_part(operation_id, "operation_id")
         if not isinstance(provider_version, str) or not provider_version or len(provider_version) > 128:
             raise ServiceArchiveEnvironmentError("provider_version_invalid", "Provider version is invalid.")
