@@ -1499,6 +1499,16 @@ def test_web_search_model_tool_dispatch_uses_trusted_chat_and_integration_path(
     api.plugin_registry.register_installation(
         installed.plugin_id, installed.plugin_version
     )
+    # The fixture has no running Integration process. Model its readiness as
+    # satisfied so this test can focus on the trusted chat-to-MCP dispatch path.
+    api.plugin_tool_availability = ToolAvailabilityService(
+        api.plugin_tool_availability_store,
+        api._resolve_installed_plugin_manifest,
+        dependency_ready=lambda _plugin_id, _component_id, _tool: True,
+        installation_identity=lambda plugin_id: (
+            api.plugin_registry.get_entry(plugin_id).installed_at
+        ),
+    )
     api.plugin_tool_availability.set_global("web.search", "web-search", True)
 
     authorization_context = ActionExecutionContext(
