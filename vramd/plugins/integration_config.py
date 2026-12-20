@@ -571,7 +571,7 @@ class IntegrationConfigStore:
         # Use the same tracker -> store lock order as removal and operation
         # leases. Reconfiguration cannot race an active operation or removal.
         return self.usage_tracker.run_if_unused(
-            ref, persist, retire_on_success=False
+            ref, persist, restore_on_success=True
         )
 
     def migrate_instance(
