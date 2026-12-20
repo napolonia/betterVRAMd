@@ -1,0 +1,104 @@
+# Integration Connections — Slice 04: Selection, Leases, and Adapter Verification (Temporary)
+
+**Status:** Active. Initial repository audit complete; implementation work remains.
+**Parent:** [Integration Connections and Lifecycle](TB_INTEGRATION_CONNECTIONS_TEMP.md)
+**Previous slice:** [Slice 03 — Direct MCP invocation and Web Search diagnostics](TB_INTEGRATION_CONNECTIONS_SLICE_03_DIRECT_MCP_INVOCATION_AND_WEB_SEARCH_DIAGNOSTICS_TEMP.md)
+**Branch:** `vmm-sleep-wake`
+
+## 1. Objective
+
+Connect the existing Integration instance-selection and active-use lease foundations to the real, authorized Tool invocation path. Verify that a Tool uses the exact Integration component and configured instance selected for its conversation, that shared use is safe under concurrent operations, and that adapter/connection lifecycle cannot invalidate an in-flight call.
+
+This slice is backend integration and verification. It does not add the Integration configuration UI or redesign the established manifest/provider model.
+
+## 2. Settled contracts
+
+Preserve the permanent Toolbox Architecture:
+
+- A Tool may invoke only an Integration component it declares as a dependency.
+- Instance selection precedence is chat-specific override, then global default, then automatic selection only when exactly one enabled and dependency-ready instance exists.
+- Multiple eligible instances without an explicit selection remain unresolved. Invalid, stale, disabled, or unavailable explicit selections fail closed; never silently fall back.
+- Shared Integration instances remain available until their final active-use lease is released. Normal removal is blocked while leases remain.
+- The Integration adapter translates the declared Integration capability; it does not replace Tool authorization, approval, durable events, or the model-facing Tool contract.
+- The model-facing Tool action remains the declared betterVRAMd action. Raw MCP capabilities are not exposed to the model.
+
+## 3. Initial repository audit
+
+### Existing foundations
+
+- `vramd/plugins/integrations.py` implements `IntegrationInstance`, stable `IntegrationInstanceRef`, deterministic selection, enabled/dependency-ready candidate filtering, and a reference-counted `IntegrationUsageTracker`.
+- `vramd/plugins/integration_config.py` implements persistent instance configuration, global defaults, chat overrides, schema validation/migration, credential bindings, and lease-aware removal. Credential resolution acquires/releases a usage lease.
+- `tests/test_plugin_integrations.py` covers deterministic selection and tracker behavior.
+- `tests/test_plugin_integration_config.py` covers persistent configuration, selection, credential binding, and removal behavior.
+- `vramd/plugins/integration_connections.py` owns one reusable MCP connection per `(plugin_id, component_id)`. The connection lock serializes protocol operations and prevents close from racing an in-progress MCP request.
+
+### Confirmed dispatch gap
+
+- `BetterVRAMdAPI` creates `IntegrationConnectionManager`, but does not create/use an `IntegrationConfigStore` or connect the usage tracker to Tool dispatch.
+- `_invoke_declared_tool_action` reads the action's manifest Integration mapping and calls `integration_connections.call_tool(target_plugin, target_component, ...)` directly.
+- The dispatch path does not resolve a Tool's Integration dependency through `resolve_integration_selection`, does not apply global/chat instance selection, and does not acquire an Integration-instance lease around the complete action.
+- The connection manager is keyed only by Integration component, not by configured Integration instance. It therefore cannot represent distinct connections for multiple instances of one component.
+- The Web Search manifest declares the Integration component as a Tool dependency and maps the action to its MCP tool. Its current provider declaration has single cardinality, but the general application contract supports multiple configured Integration instances.
+
+These are real integration gaps, not evidence that the standalone selection/tracker foundations are absent. Do not rewrite those foundations or change the accepted Slice 03 chat path unnecessarily.
+
+## 4. Scope
+
+### In scope
+
+1. Trace how installed component manifests are converted into the authoritative `ComponentCatalog` used for Tool readiness and Integration selection.
+2. Trace how Integration instance records are created, persisted, enabled/disabled, and associated with component configuration; determine the smallest application-owned provisioning seam needed by the current package and future multiple-instance components.
+3. Wire global and conversation-specific selection resolution into the existing authorized declared-action dispatch path.
+4. Ensure the action's mapped Integration target is an exact declared dependency of the Tool component. Preserve fail-closed behavior for missing, invalid, stale, disabled, or ambiguous selection.
+5. Acquire an Integration usage lease for the selected instance before connection use and release it on every success, MCP error, validation error after acquisition, and exception path.
+6. Make connection identity instance-aware without breaking current one-instance Web Search behavior or shared use by multiple Tools.
+7. Verify concurrent calls, connection reuse, and stop/removal behavior. An in-flight call must not lose its connection or instance lease; normal removal must not race a new acquisition.
+8. Verify MCP adapter behavior against the existing declared Tool/action contract. Keep schema validation and normalized result/error behavior at the application boundary.
+9. Add focused regression tests for dispatch selection, lease lifecycle, concurrent invocation/stop, and adapter error propagation.
+
+### Out of scope
+
+- Integration settings UI or chat selection UI.
+- Chat-specific configuration-value overlays, which remain separately deferred in the permanent architecture.
+- New Integration strategies or MCP transports.
+- Changing the Web Search model-facing Tool/action schema or the accepted SearXNG package architecture.
+- Package update/uninstall transactions, full API shutdown/restart hardening, or permanent documentation retirement; those remain Slice 06.
+- Reworking unrelated plugin runtime, authorization, approval, event persistence, or Worker/Scheduler behavior.
+
+## 5. Implementation sequence
+
+- [x] Audit the selection/tracker/config-store foundations and the current API dispatch/connection-manager call path.
+- [ ] Establish the authoritative component catalogue and Integration instance inventory used by API dispatch.
+- [ ] Resolve the declared Integration dependency using chat override → global default → exactly-one automatic selection.
+- [ ] Acquire/release the selected instance lease around the complete MCP action invocation.
+- [ ] Scope/reuse the connection by exact Integration instance identity while preserving shared-use semantics.
+- [ ] Verify serialized/concurrent MCP calls and ensure stop/removal cannot invalidate active use.
+- [ ] Add focused tests at the application dispatch boundary, not only isolated helper tests.
+- [ ] Re-run the installed Web Search chat acceptance after the dispatch changes.
+
+## 6. Acceptance criteria
+
+- The real Tool invocation path uses the same deterministic selection rules already defined and tested by the Integration domain.
+- An action cannot invoke an Integration component that is not an exact declared dependency of its Tool.
+- Chat override wins over global default; global default wins over automatic selection.
+- Exactly one eligible instance is selected automatically; zero is unavailable; multiple require explicit selection.
+- Invalid explicit selection fails closed and never falls back to another instance.
+- A lease is held for the complete operation and released exactly once on all terminal paths.
+- Concurrent operations maintain correct usage counts; normal instance removal is blocked while any operation is active and cannot race a new acquisition.
+- A connection is not closed while one of its calls is in flight. Distinct configured instances do not accidentally share one connection.
+- Existing MCP protocol errors, `isError` content, Tool result normalization, authorization, approval, and durable event behavior remain intact.
+- The existing one-instance Web Search package continues to work through real chat Tool invocation.
+- Focused tests cover the application wiring and concurrency behavior; no unrelated broad test-suite cleanup is included.
+
+## 7. References
+
+- [Integration Connections parent task](TB_INTEGRATION_CONNECTIONS_TEMP.md)
+- [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md), especially Integration components/instances and Tool invocation
+- `vramd/plugins/integrations.py`
+- `vramd/plugins/integration_config.py`
+- `vramd/plugins/integration_connections.py`
+- `vramd/api/server.py::_invoke_declared_tool_action`
+- `tests/test_plugin_integrations.py`
+- `tests/test_plugin_integration_config.py`
+- `tests/test_plugin_integration_connections.py`
+- `tests/test_plugin_chat_tool_loop_integration.py`
