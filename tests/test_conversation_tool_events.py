@@ -36,8 +36,13 @@ def test_tool_event_schema_migrates_and_conversation_history_includes_events(tmp
 
     restored = ConversationDatabase(database.database_file).get_conversation(conversation_id)
     assert restored["tool_events"] == [event]
+    assert restored["backup_tool_events"] == []
     with sqlite3.connect(database.database_file) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 12
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 13
+        columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(tool_events)")
+        }
+        assert "is_backup" in columns
         assert connection.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name='tool_events'"
         ).fetchone() is not None
@@ -195,6 +200,80 @@ def test_startup_repairs_legacy_tool_event_table_without_cascade(tmp_path):
             "SELECT COUNT(*) FROM tool_events WHERE conversation_id = ?",
             (conversation_id,),
         ).fetchone()[0] == 0
+
+
+def test_tool_events_follow_edit_backup_and_restore_lifecycle(tmp_path):
+    database, conversation_id = _database(tmp_path)
+    earlier = database.append_message(
+        conversation_id, "user", "Earlier prompt", request_id=1
+    )
+    database.append_message(
+        conversation_id, "assistant", "Earlier answer", request_id=1
+    )
+    target = database.append_message(
+        conversation_id, "user", "Original prompt", request_id=2
+    )
+    database.append_message(
+        conversation_id, "assistant", "Original answer", request_id=2
+    )
+    original_event = _create(database, conversation_id, request_id=2)
+    assert database.get_conversation(conversation_id)["tool_events"] == [original_event]
+
+    database.edit_message_in_conversation(
+        conversation_id,
+        target["id"],
+        "Replacement prompt",
+        preserve_following_as_backup=True,
+    )
+    edited = database.get_conversation(conversation_id)
+    assert edited["tool_events"] == []
+    assert edited["backup_tool_events"] == [original_event]
+
+    replacement_event = _create(database, conversation_id, request_id=3)
+    database.append_message(
+        conversation_id, "assistant", "Replacement answer", request_id=3
+    )
+    active = database.get_conversation(conversation_id)
+    assert active["tool_events"] == [replacement_event]
+    assert active["backup_tool_events"] == [original_event]
+
+    restored = database.restore_conversation_backup(conversation_id)
+    assert restored["tool_events"] == [original_event]
+    assert restored["backup_tool_events"] == []
+    assert [message["content"] for message in restored["messages"]] == [
+        "Earlier prompt", "Earlier answer", "Original prompt", "Original answer"
+    ]
+
+
+def test_replacing_existing_backup_discards_its_tool_events(tmp_path):
+    database, conversation_id = _database(tmp_path)
+    first = database.append_message(
+        conversation_id, "user", "First prompt", request_id=1
+    )
+    first_event = _create(database, conversation_id, request_id=1)
+    database.append_message(
+        conversation_id, "assistant", "First answer", request_id=1
+    )
+    database.edit_message_in_conversation(
+        conversation_id, first["id"], "Second prompt",
+        preserve_following_as_backup=True,
+    )
+    assert database.get_conversation(conversation_id)["backup_tool_events"] == [
+        first_event
+    ]
+
+    second_prompt = database.get_conversation(conversation_id)["messages"][-1]
+    second_event = _create(database, conversation_id, request_id=2)
+    database.append_message(
+        conversation_id, "assistant", "Second answer", request_id=2
+    )
+    database.edit_message_in_conversation(
+        conversation_id, second_prompt["id"], "Third prompt",
+        preserve_following_as_backup=True,
+    )
+    current = database.get_conversation(conversation_id)
+    assert current["tool_events"] == []
+    assert current["backup_tool_events"] == [second_event]
 
 
 def test_tool_event_list_limit_is_bounded(tmp_path):
