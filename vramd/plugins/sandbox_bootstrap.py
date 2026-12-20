@@ -21,6 +21,7 @@ from .sandbox_policy import (
     SandboxPolicy,
     SandboxResourceLimits,
 )
+from .sandbox_network import network_configuration_files
 
 
 _PLUGIN_ID = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
@@ -86,6 +87,11 @@ def _with_bootstrap_read_grants(
         if root not in existing:
             grants.append(FilesystemGrant(str(root), FilesystemAccess.READ_ONLY))
             existing.add(root)
+    if policy.network_access:
+        for _source, destination in network_configuration_files():
+            if destination not in existing:
+                grants.append(FilesystemGrant(str(destination), FilesystemAccess.READ_ONLY))
+                existing.add(destination)
     return SandboxPolicy(
         filesystem=tuple(grants),
         network_access=policy.network_access,
