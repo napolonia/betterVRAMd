@@ -1034,6 +1034,7 @@ class BetterVRAMdAPI:
         self.integration_connections = IntegrationConnectionManager(
             start_process=self.start_integration_process,
             stop_process=self.stop_integration_process,
+            usage_tracker=self.integration_config_store.usage_tracker,
         )
         self._managed_integration_processes_lock = threading.RLock()
         self._integration_mutating_plugins: set[str] = set()
