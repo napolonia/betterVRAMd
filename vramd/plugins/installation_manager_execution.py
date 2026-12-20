@@ -3717,9 +3717,21 @@ def recover_pending_package_update_operations(
         if operation["operation_type"] != "update" or operation["phase"] not in {"committed", "activation_pending", "cleanup_pending"} or operation["commit_marker"] is not True:
             continue
         steps = {step["step_id"]: step for step in operation["steps"]}
-        if any(steps.get(key) is None or steps[key]["status"] != "completed" for key in ("plugin_registry_update", "replacement_predecessor_finalization")):
+        provider_cleanup_ids = [
+            f"removed_provider_cleanup_{installation_id}"
+            for installation_id in operation["plan_snapshot"].get("remove_provider_installation_ids", [])
+        ]
+        required_steps = ["plugin_registry_update", *provider_cleanup_ids, "replacement_predecessor_finalization"]
+        if any(steps.get(key) is None or steps[key]["status"] != "completed" for key in required_steps):
             candidates.append(operation["operation_id"])
-    return [recover_package_update_postcommit_operation(store, item, registry, managed_root=managed_root) for item in sorted(candidates)]
+    return [
+        recover_package_update_postcommit_operation(
+            store, item, registry, managed_root=managed_root,
+            environment_manager=environment_manager,
+            service_archive_manager=service_archive_manager,
+        )
+        for item in sorted(candidates)
+    ]
 
 
 def recover_pending_package_install_registry_operations(
