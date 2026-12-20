@@ -934,7 +934,9 @@ def stage_python_provider_installation_operation(
             },
         )
         wheel_intent_recorded = True
-        wheel_result = install_provider_wheel_set(\n            staged_environment, artifact_cache, progress_callback=progress_callback\n        )
+        wheel_result = install_provider_wheel_set(
+            staged_environment, artifact_cache, progress_callback=progress_callback
+        )
         store.record_operation_step_result(
             operation_id,
             wheel_step,
