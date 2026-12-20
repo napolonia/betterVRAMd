@@ -1007,7 +1007,7 @@ def test_remove_operation_rejects_detaching_resource_from_retained_provider(tmp_
 
 
 def test_state_store_accepts_hash_verified_generated_service_archive_files(tmp_path: Path):
-    content = 'VERSION_STRING = "2026.12.18"\\n'
+    content = 'VERSION_STRING = "2026.12.18"\n'
     archive = {
         "url": "https://example.com/searxng.tar.gz",
         "sha256": "a" * 64,
