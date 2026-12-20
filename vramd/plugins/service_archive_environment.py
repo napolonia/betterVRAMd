@@ -79,8 +79,8 @@ def _identity_part(value: Any, field: str) -> str:
     return value
 
 
-def _write_generated_files(root: Path, declarations: Any) -> None:
-    """Materialize hash-pinned files declared by an archive-backed provider."""
+def _write_generated_files(root: Path, declarations: Any, *, allow_existing_identical: bool = False) -> None:
+    """Materialize hash-pinned files, optionally accepting identical prior output."""
     if declarations is None:
         return
     if not isinstance(declarations, list) or len(declarations) > 32:
@@ -122,7 +122,14 @@ def _write_generated_files(root: Path, declarations: Any) -> None:
         try:
             descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
         except FileExistsError as exc:
-            raise ServiceArchiveEnvironmentError("generated_file_conflict", f"generated_file_conflict: Generated Service file {index} would overwrite archive content.") from exc
+            if allow_existing_identical:
+                try:
+                    info = target.lstat()
+                    if stat.S_ISREG(info.st_mode) and not stat.S_ISLNK(info.st_mode) and target.read_bytes() == encoded:
+                        continue
+                except OSError:
+                    pass
+            raise ServiceArchiveEnvironmentError("generated_file_conflict", f"generated_file_conflict: Generated Service file {index} would overwrite different or unsafe content.") from exc
         try:
             with os.fdopen(descriptor, "wb") as stream:
                 stream.write(encoded)
@@ -147,6 +154,18 @@ class ServiceArchiveEnvironmentManager:
 
     def __init__(self, root: str | os.PathLike[str] | None = None) -> None:
         self.root = Path(root if root is not None else default_service_archive_root()).expanduser().absolute()
+
+    def materialize_generated_files(
+        self, provider_installation: dict[str, Any], declarations: Any,
+    ) -> Path:
+        """Apply an updated package's hash-pinned generated files to its published Service source.
+
+        Existing identical files are accepted for retry safety; differing files
+        and unsafe paths are never overwritten.
+        """
+        target = self.resolve_published(provider_installation)
+        _write_generated_files(target, declarations, allow_existing_identical=True)
+        return target
 
     def stage(
         self,
