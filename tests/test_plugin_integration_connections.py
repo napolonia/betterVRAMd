@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import sys
 
-from vramd.plugins.integration_connections import IntegrationConnectionManager
+from vramd.plugins.integration_connections import (
+    IntegrationConnectionError,
+    IntegrationConnectionManager,
+)
 from vramd.plugins.integration_process import IntegrationProcess, spawn_bubblewrap_integration
 
 
@@ -24,7 +27,13 @@ for line in sys.stdin:
     elif method == "tools/list":
         result = {"tools": [{"name": "web_search", "inputSchema": {"type": "object"}}]}
     elif method == "tools/call":
-        result = {"content": [{"type": "text", "text": message["params"]["arguments"]["query"]}]}
+        query = message["params"]["arguments"]["query"]
+        if query == "__protocol_error__":
+            print(json.dumps({"jsonrpc": "2.0", "id": message["id"],
+                              "error": {"code": -32001, "message": "search backend unavailable"}}),
+                  flush=True)
+            continue
+        result = {"content": [{"type": "text", "text": query}]}
     elif method == "shutdown":
         result = {}
     else:
@@ -64,3 +73,34 @@ def test_integration_connection_manager_connects_reuses_invokes_and_stops():
     manager.stop("web.search", "searxng-mcp")
     assert stops == [("web.search", "searxng-mcp")]
     assert processes[0].poll() == 0
+
+def test_integration_connection_preserves_mcp_protocol_error_details():
+    processes: list[IntegrationProcess] = []
+
+    def start(_plugin_id: str, _component_id: str) -> IntegrationProcess:
+        process = spawn_bubblewrap_integration(
+            (sys.executable, "-u", "-c", _SERVER)
+        )
+        processes.append(process)
+        return process
+
+    def stop(_plugin_id: str, _component_id: str) -> None:
+        process = processes[-1]
+        if process.poll() is None:
+            process.wait(timeout=2)
+        process.close()
+
+    manager = IntegrationConnectionManager(start_process=start, stop_process=stop)
+    try:
+        try:
+            manager.call_tool(
+                "web.search", "searxng-mcp", "web_search",
+                {"query": "__protocol_error__"},
+            )
+        except IntegrationConnectionError as exc:
+            assert "search backend unavailable" in str(exc)
+            assert "-32001" in str(exc)
+        else:
+            raise AssertionError("MCP protocol failure should reach the caller")
+    finally:
+        manager.stop("web.search", "searxng-mcp")
