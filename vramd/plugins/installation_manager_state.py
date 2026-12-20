@@ -1102,6 +1102,163 @@ class InstallationManagerStateStore:
             self._write(state)
             return deepcopy(updated)
 
+    def commit_update_operation(
+        self,
+        operation_id: str,
+        *,
+        remove_consumer_edge_ids: Sequence[str],
+        remove_provider_installation_ids: Sequence[str] = (),
+        remove_resource_ids: Sequence[str] = (),
+        detach_resource_ids: Sequence[str] = (),
+        remove_user_intent_resource_ids: Sequence[str] = (),
+        providers: Sequence[Mapping[str, Any]] = (),
+        consumers: Sequence[Mapping[str, Any]] = (),
+        resources: Sequence[Mapping[str, Any]] = (),
+        expected_graph_digest: str,
+        commit_step: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Atomically replace one package's graph edges and publish its new graph.
+
+        Existing providers/resources are removed only when the final graph has no
+        references to them. New records and the update commit marker share the
+        same state-store replacement.
+        """
+        _require_id(operation_id, "operation_id")
+        if not isinstance(expected_graph_digest, str) or not _SHA256.fullmatch(expected_graph_digest):
+            _fail("invalid_graph_digest", "expected_graph_digest must be a lowercase SHA-256 digest.")
+        edge_ids = list(remove_consumer_edge_ids)
+        provider_ids = list(remove_provider_installation_ids)
+        resource_ids = list(remove_resource_ids)
+        detach_ids = list(detach_resource_ids)
+        intent_ids = list(remove_user_intent_resource_ids)
+        for values, field in (
+            (edge_ids, "consumer edge"),
+            (provider_ids, "provider installation"),
+            (resource_ids, "resource"),
+            (detach_ids, "detached resource"),
+            (intent_ids, "user intent resource"),
+        ):
+            if any(not isinstance(value, str) for value in values) or len(values) != len(set(values)):
+                _fail("invalid_update_plan", f"Update {field} identities must be unique strings.")
+            for value in values:
+                _require_id(value, field)
+        new_providers = [_validate_provider(dict(item)) for item in providers]
+        new_consumers = [_validate_consumer(dict(item)) for item in consumers]
+        new_resources = [_validate_resource(dict(item)) for item in resources]
+        if any(item["lifecycle_state"] == "staged" for item in new_providers):
+            _fail("invalid_update_graph", "Staged provider records cannot be committed.")
+        if commit_step is not None:
+            validated_commit_step = _validate_step(dict(commit_step))
+            if validated_commit_step["status"] != "completed":
+                _fail("invalid_commit_step", "The atomic graph commit journal step must be completed.")
+        else:
+            validated_commit_step = None
+
+        with self._lock:
+            state = self._read()
+            if manager_graph_snapshot_digest(state) != expected_graph_digest:
+                _fail("stale_graph_snapshot", "Manager dependency graph changed after this update was planned.")
+            operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
+            if operation is None:
+                _fail("operation_not_found", "Operation does not exist.")
+            if operation["operation_type"] != "update" or operation["phase"] != "applying" or operation["commit_marker"]:
+                _fail("invalid_operation_transition", "Only an applying, uncommitted update operation can commit.")
+
+            existing_edges = {item["edge_id"] for item in state["consumers"]}
+            existing_providers = {item["installation_id"] for item in state["providers"]}
+            existing_resources = {item["resource_id"] for item in state["resources"]}
+            existing_intents = {item["resource_id"] for item in state["user_intents"]}
+            if not set(edge_ids).issubset(existing_edges):
+                _fail("update_edge_missing", "A planned consumer edge is no longer present.")
+            if not set(provider_ids).issubset(existing_providers):
+                _fail("update_provider_missing", "A planned provider installation is no longer present.")
+            if not set(resource_ids).issubset(existing_resources):
+                _fail("update_resource_missing", "A planned resource is no longer present.")
+            if not set(detach_ids).issubset(existing_resources) or set(detach_ids) & set(resource_ids):
+                _fail("update_resource_missing", "A planned retained resource cannot be detached.")
+            if not set(intent_ids).issubset(existing_intents):
+                _fail("update_intent_missing", "A planned user intent is no longer present.")
+
+            removed_edges = set(edge_ids)
+            removed_providers = set(provider_ids)
+            removed_resources = set(resource_ids)
+            detached_resources = []
+            remaining_edges = [item for item in state["consumers"] if item["edge_id"] not in removed_edges]
+            remaining_edges.extend(new_consumers)
+            for item in state["resources"]:
+                if item["resource_id"] not in set(detach_ids):
+                    continue
+                if item["provider_installation_id"] not in removed_providers:
+                    _fail("resource_provider_mismatch", "A retained resource can only be detached from a provider removed by this update.")
+                if any(edge["resource_id"] == item["resource_id"] for edge in remaining_edges):
+                    _fail("resource_in_use", "A retained resource with remaining consumer edges cannot be detached.")
+                detached = deepcopy(item)
+                detached["provider_installation_id"] = None
+                if detached["data_location_id"] is not None:
+                    detached["kind"] = "data-directory"
+                    detached["location_id"] = detached["data_location_id"]
+                elif detached["config_location_id"] is not None:
+                    detached["kind"] = "config-directory"
+                    detached["location_id"] = detached["config_location_id"]
+                else:
+                    detached["kind"] = "data-directory"
+                detached["updated_at"] = datetime.now(timezone.utc).isoformat()
+                detached_resources.append(_validate_resource(detached))
+
+            remaining_resources = [
+                item for item in state["resources"]
+                if item["resource_id"] not in removed_resources and item["resource_id"] not in set(detach_ids)
+            ]
+            remaining_resources.extend(detached_resources)
+            remaining_resources.extend(new_resources)
+            remaining_providers = [
+                item for item in state["providers"] if item["installation_id"] not in removed_providers
+            ]
+            for record in new_providers:
+                remaining_providers = self._upsert(remaining_providers, record, "installation_id")
+            remaining_intents = [
+                item for item in state["user_intents"] if item["resource_id"] not in set(intent_ids)
+            ]
+
+            provider_map = {item["installation_id"]: item for item in remaining_providers}
+            resource_map = {item["resource_id"]: item for item in remaining_resources}
+            edge_ids_after = [item["edge_id"] for item in remaining_edges]
+            resource_ids_after = [item["resource_id"] for item in remaining_resources]
+            provider_ids_after = [item["installation_id"] for item in remaining_providers]
+            if len(edge_ids_after) != len(set(edge_ids_after)) or len(resource_ids_after) != len(set(resource_ids_after)):
+                _fail("graph_identity_conflict", "Update graph contains duplicate consumer or resource identities.")
+            if len(provider_ids_after) != len(set(provider_ids_after)):
+                _fail("graph_identity_conflict", "Update graph contains duplicate provider identities.")
+            for edge in remaining_edges:
+                provider = provider_map.get(edge["provider_installation_id"])
+                if provider is None or provider["provider_id"] != edge["provider_id"]:
+                    _fail("consumer_provider_unresolved", "An updated consumer edge references a missing or mismatched provider.")
+                if edge["resource_id"] is not None and edge["resource_id"] not in resource_map:
+                    _fail("consumer_resource_unresolved", "An updated consumer edge references a missing resource.")
+            for resource_record in remaining_resources:
+                provider_id = resource_record["provider_installation_id"]
+                if provider_id is not None and provider_id not in provider_map:
+                    _fail("resource_provider_unresolved", "An updated resource references a missing provider.")
+            for intent in remaining_intents:
+                if intent["resource_id"] not in resource_map:
+                    _fail("resource_intent_unresolved", "An updated user intent references a missing resource.")
+
+            state["providers"] = remaining_providers
+            state["consumers"] = remaining_edges
+            state["resources"] = remaining_resources
+            state["user_intents"] = remaining_intents
+            updated = deepcopy(operation)
+            if validated_commit_step is not None:
+                if any(item["step_id"] == validated_commit_step["step_id"] for item in updated["steps"]):
+                    _fail("duplicate_step", "The update graph commit journal step already exists.")
+                updated["steps"].append(validated_commit_step)
+            updated["phase"] = "committed"
+            updated["commit_marker"] = True
+            updated["updated_at"] = datetime.now(timezone.utc).isoformat()
+            state["operations"] = self._upsert(state["operations"], _validate_operation(updated), "operation_id")
+            self._write(state)
+            return deepcopy(updated)
+
     def classify_recovery(self) -> list[dict[str, str]]:
         """Return deterministic recovery classifications without performing work."""
         classifications = {
