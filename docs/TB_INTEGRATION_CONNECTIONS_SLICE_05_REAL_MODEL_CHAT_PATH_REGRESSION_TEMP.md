@@ -1,6 +1,6 @@
 # Integration Connections — Slice 05: Web Search Chat-Path Regression (Temporary)
 
-**Status:** Active. The installed real-model Web Search path was accepted manually after Slice 04; deterministic regression coverage and documentation reconciliation remain.
+**Status:** Active. Deterministic trusted chat-dispatch regression has been added; user-run verification and documentation reconciliation remain. The installed real-model Web Search path was accepted manually after Slice 04.
 **Parent:** [Integration Connections and Lifecycle](TB_INTEGRATION_CONNECTIONS_TEMP.md)
 **Previous slice:** [Slice 04 — Selection, leases, and adapter verification](TB_INTEGRATION_CONNECTIONS_SLICE_04_SELECTION_LEASES_AND_ADAPTER_VERIFICATION_TEMP.md)
 **Branch:** `vmm-sleep-wake`
