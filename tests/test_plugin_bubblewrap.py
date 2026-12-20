@@ -66,6 +66,7 @@ def test_bubblewrap_command_builds_minimal_namespace_and_policy_mounts(tmp_path)
     assert "--unshare-net" in command
     assert "--disable-userns" in command
     assert "--clearenv" in command
+    assert command[command.index("--setenv", command.index("--clearenv")) + 1:command.index("--setenv", command.index("--clearenv")) + 3] == ("PATH", __import__("os").defpath)
     for alias, target in (("/lib", "/usr/lib"), ("/lib64", "/usr/lib64")):
         alias_path = Path(alias)
         if alias_path.is_symlink() and alias_path.resolve(strict=True) == Path(target):
