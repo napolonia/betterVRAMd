@@ -1453,10 +1453,12 @@ class BetterVRAMdAPI:
                 ]
                 for requirement in service_requirements:
                     matches = [
-                        item for item in providers_by_installation.values()
-                        if item.get("provider_id") == requirement.get("provider")
-                        and item.get("lifecycle_state") == "installed"
-                        and item.get("verification_status") == "verified"
+                        providers_by_installation[installation_id]
+                        for installation_id in service_endpoints
+                        if installation_id in providers_by_installation
+                        and providers_by_installation[installation_id].get("provider_id") == requirement.get("provider")
+                        and providers_by_installation[installation_id].get("lifecycle_state") == "installed"
+                        and providers_by_installation[installation_id].get("verification_status") == "verified"
                     ]
                     if len(matches) != 1:
                         raise RuntimeError(
