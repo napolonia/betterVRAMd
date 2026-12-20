@@ -4426,11 +4426,15 @@ def test_declared_tool_action_rejects_arguments_before_mcp_dispatch():
                     "additionalProperties": False,
                 },
                 "integration": {
-                    "plugin_id": "sample.integration",
+                    "plugin_id": "sample.plugin",
                     "component_id": "search-mcp",
                     "tool": "web_search",
                 },
             }],
+        }, {
+            "id": "search-mcp",
+            "type": "integration",
+            "integration_type": "mcp.stdio",
         }]
     }
 
