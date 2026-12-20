@@ -233,17 +233,34 @@ def _validate_provider(raw: Any) -> dict[str, Any]:
     elif instances is not None:
         _fail("invalid_provider", "Python runtime providers cannot declare instance policy.")
     provisioning = raw["provisioning"]
-    if not isinstance(provisioning, dict) or set(provisioning) != {"strategy", "lockfile"}:
+    if not isinstance(provisioning, dict) or not isinstance(provisioning.get("strategy"), str):
         _fail("invalid_provider", "Provider provisioning metadata has missing or unknown fields.")
-    expected_strategy = {"integration": "package-payload", "service": "managed-service", "python-runtime": "python-wheel-set"}[kind]
-    if provisioning["strategy"] != expected_strategy:
-        _fail("invalid_provider", f"{kind} providers must use {expected_strategy}.")
-    lockfile = provisioning["lockfile"]
-    if kind == "python-runtime":
-        if not isinstance(lockfile, str) or not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*\.json", lockfile) or any(part in {".", ".."} for part in lockfile.split("/")):
-            _fail("invalid_provider", "Python runtime providers require a safe package-relative JSON lock-file reference.")
-    elif lockfile is not None:
-        _fail("invalid_provider", "Only Python runtime providers may declare a lock-file reference.")
+    strategy = provisioning["strategy"]
+    if kind == "service" and strategy == "managed-service-archive":
+        if set(provisioning) != {"strategy", "archive"} or not isinstance(provisioning.get("archive"), dict):
+            _fail("invalid_provider", "Archive-backed Service provisioning metadata is malformed.")
+        archive = provisioning["archive"]
+        if set(archive) != {"url", "sha256", "revision", "strip_prefix"}:
+            _fail("invalid_provider", "Archive-backed Service source pin has missing or unknown fields.")
+        if (
+            not isinstance(archive["url"], str) or not archive["url"].startswith("https://")
+            or not isinstance(archive["sha256"], str) or not re.fullmatch(r"[a-f0-9]{64}", archive["sha256"])
+            or not isinstance(archive["revision"], str) or not re.fullmatch(r"[a-f0-9]{7,64}", archive["revision"])
+            or not isinstance(archive["strip_prefix"], str) or not archive["strip_prefix"]
+            or archive["strip_prefix"].startswith("/") or "\\" in archive["strip_prefix"]
+            or any(part in {"", ".", ".."} for part in archive["strip_prefix"].split("/"))
+        ):
+            _fail("invalid_provider", "Archive-backed Service source pin is invalid.")
+    else:
+        expected_strategy = {"integration": "package-payload", "service": "managed-service", "python-runtime": "python-wheel-set"}[kind]
+        if strategy != expected_strategy or set(provisioning) != {"strategy", "lockfile"}:
+            _fail("invalid_provider", f"{kind} providers must use {expected_strategy}.")
+        lockfile = provisioning["lockfile"]
+        if kind == "python-runtime":
+            if not isinstance(lockfile, str) or not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_.-]*)*\.json", lockfile) or any(part in {".", ".."} for part in lockfile.split("/")):
+                _fail("invalid_provider", "Python runtime providers require a safe package-relative JSON lock-file reference.")
+        elif lockfile is not None:
+            _fail("invalid_provider", "Only Python runtime providers may declare a lock-file reference.")
     _require_location_id(raw["location_id"], "location_id")
     _validate_source(raw["source"])
     _require_choice(raw["verification_status"], _VERIFICATION, "verification_status")
