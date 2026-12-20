@@ -3749,7 +3749,12 @@ def finalize_update_generated_service_files_operation(
                     operation_id, step_id=step_id, action="finalize_generated_service_file",
                     resource_ids=[installation_id], compensation=None,
                 )
-            removed = service_archive_manager.finalize_staged_generated_file(operation_id, installation_id, index)
+            stage_step_id = f"generated_service_{installation_id}_{index}_stage"
+            stage_step = next((item for item in latest["steps"] if item["step_id"] == stage_step_id), None)
+            staged_record = stage_step["result"] if stage_step is not None and stage_step["status"] == "completed" else None
+            removed = service_archive_manager.finalize_staged_generated_file(
+                operation_id, installation_id, index, staged_record,
+            )
             store.record_operation_step_result(
                 operation_id, step_id,
                 result={"provider_installation_id": installation_id, "relative_path": declaration["path"], "staging_file_removed": removed},
