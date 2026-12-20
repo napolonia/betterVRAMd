@@ -5816,10 +5816,18 @@ class BetterVRAMdAPI:
                 self.send_header("X-Accel-Buffering", "no")
                 self.end_headers()
 
+                connected = {"value": True}
+
                 def emit(event: str, data: dict[str, Any]) -> None:
+                    if not connected["value"]:
+                        return
                     encoded = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-                    self.wfile.write(f"event: {event}\\ndata: {encoded}\\n\\n".encode("utf-8"))
-                    self.wfile.flush()
+                    try:
+                        self.wfile.write(f"event: {event}\ndata: {encoded}\n\n".encode("utf-8"))
+                        self.wfile.flush()
+                    except (BrokenPipeError, ConnectionResetError, OSError):
+                        # A closed browser must not interrupt the installation transaction.
+                        connected["value"] = False
 
                 self._installation_progress_callback = lambda message: emit(
                     "progress", {"message": message}
