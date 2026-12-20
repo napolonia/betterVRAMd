@@ -358,7 +358,7 @@ def test_interrupted_wheel_stream_is_reported_and_cleaned_up(tmp_path: Path):
 
 
 
-def test_rejects_pypi_requires_python_that_differs_from_lock(tmp_path: Path):
+def test_accepts_equivalent_pypi_requires_python_constraint_for_runtime(tmp_path: Path):
     artifact = artifact_for()
     body = json.dumps({
         "info": {"name": artifact.name, "version": artifact.version},
@@ -366,6 +366,30 @@ def test_rejects_pypi_requires_python_that_differs_from_lock(tmp_path: Path):
             "filename": artifact.filename,
             "packagetype": "bdist_wheel",
             "requires_python": ">=3.13",
+            "digests": {"sha256": artifact.sha256},
+            "url": FILES_URL,
+        }],
+    }).encode()
+    opener = FakeOpener(
+        FakeResponse(body, "https://pypi.org/metadata"),
+        FakeResponse(WHEEL_BYTES, FILES_URL, headers={"Content-Length": str(len(WHEEL_BYTES))}),
+    )
+    downloaded = acquire_python_wheel(artifact, temporary_root=tmp_path, opener=opener)
+    try:
+        assert downloaded.path.read_bytes() == WHEEL_BYTES
+        assert len(opener.requests) == 2
+    finally:
+        downloaded.cleanup()
+
+
+def test_rejects_pypi_requires_python_that_excludes_runtime(tmp_path: Path):
+    artifact = artifact_for()
+    body = json.dumps({
+        "info": {"name": artifact.name, "version": artifact.version},
+        "urls": [{
+            "filename": artifact.filename,
+            "packagetype": "bdist_wheel",
+            "requires_python": ">=3.15",
             "digests": {"sha256": artifact.sha256},
             "url": FILES_URL,
         }],
