@@ -56,8 +56,8 @@ These are the first diagnostic gaps to address. Preserve the existing applicatio
 
 - [ ] Inspect the installed package's declared MCP `web_search` input schema and actual wrapper behavior.
 - [ ] Inspect the SearXNG HTTP response path and determine how the wrapper handles non-success HTTP responses, empty results, and JSON decoding.
-- [ ] Preserve MCP `isError` content and raised protocol errors through `IntegrationConnection` and `_invoke_declared_tool_action`.
-- [ ] Decide and implement the narrow direct-test entry point using the existing application action dispatcher. The user must be able to supply a query without involving a model.
+- [x] Preserve MCP `isError` text and raised protocol error details through `IntegrationConnection` and `_invoke_declared_tool_action`; persist bounded failure detail in the durable Tool event.
+- [x] Add `POST /v1/plugins/tools/test` as a model-independent entry point that delegates to the existing `invoke_plugin_action` authorization, event, availability, and declared-action dispatch path. It requires a real conversation scope and does not invoke a model.
 - [ ] Direct-test with only `query`; record the returned MCP content and normalized action result.
 - [ ] Test optional arguments individually, using values confirmed by the wrapper/MCP schema.
 - [ ] Re-run the same query through a real model and compare the generated arguments with the direct successful call.
@@ -74,7 +74,19 @@ These are the first diagnostic gaps to address. Preserve the existing applicatio
 - Focused tests cover the changed error propagation and direct invocation path.
 - Existing MCP start/stop behavior and Web Search package startup remain intact.
 
-## 6. Initial evidence and constraints
+## 6. Direct test API
+
+The direct invocation endpoint accepts exactly these fields:
+
+- `plugin_id`
+- `component_id`
+- `action_id`
+- `arguments` (JSON object)
+- `conversation_id` (an existing conversation where the Tool is available)
+
+Example request path: `POST /v1/plugins/tools/test`. The endpoint creates the normal durable Tool event and invokes the same trusted action dispatcher as chat. It does not create a model request. Existing availability and approval rules still apply.
+
+## 7. Initial evidence and constraints
 
 - The focused MCP stdio tests passed: 6 tests.
 - The focused Toolbox navigation tests passed: 19 tests.
@@ -82,17 +94,17 @@ These are the first diagnostic gaps to address. Preserve the existing applicatio
 - The package's Tool action schema requires `query` only. The reported model call supplied optional engine and language values, but those values have not yet been validated against the wrapper's actual accepted values.
 - The current API error mapping is known to discard MCP error content; this must be corrected before diagnosing another opaque failure.
 
-## 7. Progress
+## 8. Progress
 
 - [x] Record the first real-model invocation failure and its exact arguments.
 - [x] Audit the Web Search manifest mapping and current MCP/API error propagation.
-- [ ] Implement useful MCP error propagation.
-- [ ] Implement the direct action test path.
+- [x] Implement useful MCP error propagation.
+- [x] Implement the direct action test path.
 - [ ] Verify a query-only direct search against the installed Service.
 - [ ] Verify optional arguments and compare against a real-model invocation.
 - [ ] User acceptance and reconcile completed behavior into permanent Toolbox documentation.
 
-## 8. References
+## 9. References
 
 - [Integration Connections parent task](TB_INTEGRATION_CONNECTIONS_TEMP.md)
 - [Slice 02 — Integration subprocess launch](TB_INTEGRATION_CONNECTIONS_SLICE_02_INTEGRATION_SUBPROCESS_LAUNCH_TEMP.md)
