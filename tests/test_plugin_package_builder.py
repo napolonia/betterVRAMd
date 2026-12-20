@@ -58,8 +58,12 @@ def _wheel_payload() -> bytes:
     dist_info = "example-1.2.3.dist-info"
     files = {
         "example/__init__.py": b"VALUE = 1\n",
-        f"{dist_info}/METADATA": b"Metadata-Version: 2.1\nName: example\nVersion: 1.2.3\n\n",
-        f"{dist_info}/WHEEL": b"Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n\n",
+        f"{dist_info}/METADATA": b"Metadata-Version: 2.1\nName: example\nVersion: 1.2.3
+
+",
+        f"{dist_info}/WHEEL": b"Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any
+
+",
     }
     record = io.StringIO(newline="")
     writer = csv.writer(record, lineterminator="\n")
@@ -180,8 +184,8 @@ def test_package_builder_generates_declared_provider_lockfile_without_mutating_s
         source,
         payload,
         **{
-            "integration.py": b"pass\\n",
-            "requirements.txt": b"example==1.2.3\\n",
+            "integration.py": b"pass\n",
+            "requirements.txt": b"example==1.2.3\n",
         },
     )
     generated_lock = json.dumps({
@@ -196,7 +200,9 @@ def test_package_builder_generates_declared_provider_lockfile_without_mutating_s
 
     assert "locks/search.json" in {item.path for item in inspected.files}
     assert not (source / "locks").exists()
-\n\n
+
+
+
 def test_package_builder_prepares_missing_service_archive_digest(tmp_path, monkeypatch):
     import vramd.plugins.package_builder as builder
 
@@ -225,7 +231,9 @@ def test_package_builder_prepares_missing_service_archive_digest(tmp_path, monke
     builder._prepare_source_archive_hashes(raw)
 
     assert raw["components"][0]["provides"][0]["provisioning"]["archive"]["sha256"] == hashlib.sha256(archive_bytes).hexdigest()
-\n\n
+
+
+
 def test_web_search_workspace_builds_with_generated_provider_artifacts(tmp_path, monkeypatch):
     import vramd.plugins.package_builder as builder
 
@@ -253,7 +261,9 @@ def test_web_search_workspace_builds_with_generated_provider_artifacts(tmp_path,
     assert service_provider["provisioning"]["archive"]["sha256"] == hashlib.sha256(
         b"pinned service source"
     ).hexdigest()
-\n\ndef test_package_builder_rejects_missing_manifest_and_invalid_manifest(tmp_path):
+
+
+def test_package_builder_rejects_missing_manifest_and_invalid_manifest(tmp_path):
     source = tmp_path / "missing"
     source.mkdir()
     with pytest.raises(PackageBuildError, match="root manifest.json"):
