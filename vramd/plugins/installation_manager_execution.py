@@ -3516,6 +3516,89 @@ def recover_package_install_registry_operation(
 
 
 
+def cleanup_removed_package_update_providers(
+    store: InstallationManagerStateStore,
+    operation_id: str,
+    *,
+    environment_manager: PythonProviderEnvironmentManager | None = None,
+    service_archive_manager: ServiceArchiveEnvironmentManager | None = None,
+) -> list[str]:
+    """Finalize only provider installations explicitly removed by a committed update."""
+    operation = next(
+        (item for item in store.read_state()["operations"] if item["operation_id"] == operation_id),
+        None,
+    )
+    if operation is None or operation["operation_type"] != "update" or operation["commit_marker"] is not True:
+        raise InstallationExecutionError("operation_not_committed", "Provider cleanup requires a committed package update.")
+    plan = operation["plan_snapshot"]
+    graph_step = next((item for item in operation["steps"] if item["step_id"] == "manager_graph_commit"), None)
+    if graph_step is None or graph_step["status"] != "completed":
+        raise InstallationExecutionError("update_graph_commit_missing", "Removed provider records are not journaled by the graph commit.")
+    graph_result = graph_step["result"]
+    records = graph_result.get("removed_provider_records")
+    planned_ids = plan.get("remove_provider_installation_ids")
+    if not isinstance(records, list) or not isinstance(planned_ids, list):
+        raise InstallationExecutionError("removed_provider_records_missing", "The update commit does not contain its removed provider records.")
+    record_ids = [item.get("installation_id") for item in records if isinstance(item, dict)]
+    if len(record_ids) != len(records) or sorted(record_ids) != sorted(planned_ids) or len(record_ids) != len(set(record_ids)):
+        raise InstallationExecutionError("removed_provider_records_mismatch", "Removed provider records do not match the immutable update plan.")
+
+    completed: list[str] = []
+    for provider in sorted(records, key=lambda item: item["installation_id"]):
+        installation_id = provider["installation_id"]
+        step_id = f"removed_provider_cleanup_{installation_id}"
+        latest = next(item for item in store.read_state()["operations"] if item["operation_id"] == operation_id)
+        step = next((item for item in latest["steps"] if item["step_id"] == step_id), None)
+        if step is not None and step["status"] == "completed":
+            completed.append(installation_id)
+            continue
+        if step is None:
+            store.record_operation_step_intent(
+                operation_id,
+                step_id=step_id,
+                action="remove_obsolete_package_provider_installation",
+                resource_ids=[installation_id],
+                compensation=None,
+            )
+        provisioning = provider.get("provisioning")
+        strategy = provisioning.get("strategy") if isinstance(provisioning, dict) else None
+        try:
+            if provider.get("kind") == "python-runtime" and strategy == "python-wheel-set":
+                if environment_manager is None:
+                    raise InstallationExecutionError("python_provider_manager_unavailable", "Python provider cleanup requires its environment manager.")
+                resolved = environment_manager.resolve_published(provider)
+                target = resolved.path
+                info = target.lstat()
+                identity = [info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)]
+                published = PublishedPythonEnvironment(
+                    provider_installation_id=resolved.provider_installation_id,
+                    operation_id=resolved.operation_id,
+                    location_id=resolved.location_id,
+                    provider_version=resolved.provider_version,
+                    path=resolved.path,
+                    lock_digest=resolved.lock_digest,
+                )
+                removed = environment_manager.rollback_published(published)
+                result = {"provider_installation_id": installation_id, "location": provider["location_id"], "directory_identity": identity, "directory_removed": removed}
+            elif provider.get("kind") == "service" and strategy == "managed-service-archive":
+                manager = service_archive_manager or ServiceArchiveEnvironmentManager()
+                removed = manager.remove_published_provider_record(provider)
+                result = {"provider_installation_id": installation_id, "location": provider["location_id"], "directory_removed": removed}
+            elif strategy in {"package-payload", "managed-service"}:
+                # These provider payloads live inside the predecessor package directory.
+                # Its identity-checked quarantine finalization performs their cleanup.
+                result = {"provider_installation_id": installation_id, "cleanup": "package_predecessor_finalization"}
+            else:
+                raise InstallationExecutionError("unsupported_provider_cleanup", "Removed provider uses an unsupported managed-resource cleanup strategy.")
+            store.record_operation_step_result(operation_id, step_id, result=result)
+            completed.append(installation_id)
+        except (InstallationExecutionError, PythonProviderEnvironmentError, ServiceArchiveEnvironmentError):
+            raise
+        except Exception as exc:
+            raise InstallationExecutionError("provider_cleanup_pending", "An obsolete provider installation could not be finalized.") from exc
+    return completed
+
+
 def recover_package_update_postcommit_operation(store, operation_id, registry, *, managed_root=None):
     """Complete registry publication and predecessor cleanup after a committed update."""
     state = store.read_state()
