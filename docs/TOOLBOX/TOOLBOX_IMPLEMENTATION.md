@@ -17,16 +17,16 @@ The application-owned plugin subsystem lives in `vramd/plugins/`:
 | Manifest and package validation | `manifest.py`, `validation.py`, `package.py`, `config_schema.py` |
 | Discovery and registry | `discovery.py`, `registry.py` |
 | Install/update/uninstall transactions | `installation.py`, `transaction.py`, `updates.py`, `uninstallation.py` |
-| Components and Integrations | `components.py`, `integrations.py`, `integration_config.py` |
+| Components and Integrations | `components.py`, `integrations.py`, `integration_config.py`, `integration_launch.py`, `integration_process.py`, `managed_integration_process.py`, `mcp_stdio.py` |
 | Plugin configuration and Tool availability | `configuration.py`, `tool_availability.py` |
 | Credentials and private delivery | `credentials.py`, `credential_channel.py`, `credential_linux.py`, `credential_windows.py`, `unix_credential_channel.py` |
-| Runtime host and RPC | `runtime.py`, `runtime_service.py`, `host.py`, `rpc.py`, `process_connection.py` |
+| Runtime host and RPC | `runtime.py`, `runtime_service.py`, `host.py`, `rpc.py`, `process_connection.py`, `managed_service.py`, `managed_service_runtime.py`, `service_archive_environment.py`, `linux_integration_launcher.py` |
 | Sandbox and Linux enforcement | `sandbox_policy.py`, `bubblewrap.py`, `landlock.py`, `seccomp.py`, `cgroup_v2.py`, `linux_launcher.py`, `linux_sandbox.py`, `linux_sandbox_launcher.py`, `sandbox_bootstrap.py` |
 | Model-facing catalogue and authorization | `model_tool_catalog.py`, `action_authorization.py`, `chat_continuations.py` |
 
 ### Application, inference, and Worker integration
 
-- **API and application boundary:** `vramd/api/server.py` wires plugin discovery, package lifecycle, runtime services, Tool availability, authorization, conversation activity, and the HTTP endpoints. It is the integration point, not a replacement for the domain contracts in `vramd/plugins/`.
+- **API and application boundary:** `vramd/api/server.py` wires plugin discovery, package lifecycle, Tool runtime, managed Service and Integration process lifecycles, provider endpoint handoff, Tool availability, authorization, conversation activity, and HTTP endpoints. It is the integration point, not a replacement for the domain contracts in `vramd/plugins/`.
 - **Application lifecycle and scheduling:** `vramd/core/manager.py` owns application component lifecycle; `vramd/core/scheduler.py` owns queue dispatch and automatic Sleep decisions.
 - **Inference protocol:** `vramd/inference/tool_adapters.py` defines the structured Tool-call adapter contract; backend-specific inference remains under `vramd/inference/`.
 - **Worker ownership and handoff:** `vramd/worker/` contains Worker IPC, process/pool management, and live turn registry. In particular, `turn_registry.py` correlates approval/event identities with an already-running Worker turn. The Worker owns the logical inference turn; Toolbox execution remains separate.
@@ -616,7 +616,7 @@ The Linux launcher was subsequently wired into application lifecycle management 
 
 ### Acceptance boundary
 
-Passing a package, runtime, API, UI, fake-model, or protocol-adapter test proves only that boundary. The real-model native acceptance applies only to the tested llama.cpp/Qwen3-VL scenarios. It does not close the still-open Integration adapters/MCP, Web Search, workspace-restricted Files, full CLI interaction, cancellation/Force Quit, persistent sandbox controls, delegated cgroup acceptance, Windows sandbox, or VRAM-intensive Tool coordination scope.
+Passing a package, runtime, API, UI, fake-model, or protocol-adapter test proves only that boundary. The real-model native acceptance applies only to the tested llama.cpp/Qwen3-VL scenarios. The Integration subprocess and Service endpoint handoff are now implemented foundations, but the MCP connection manager/Tool dispatch path and end-to-end Web Search chat flow remain open, alongside workspace-restricted Files, full CLI interaction, cancellation/Force Quit, persistent sandbox controls, delegated cgroup acceptance, Windows sandbox, and VRAM-intensive Tool coordination.
 
 ### Installation Manager provider-environment acceptance
 
@@ -652,7 +652,7 @@ The provider-backed launch mode is explicit; it does not silently migrate existi
 
 The plugin foundation and tested native Worker path are implemented, but the broader agreed first milestone is not complete. The following capabilities remain open:
 
-- **Integration connection implementations:** built-in, direct HTTP/API, and MCP-backed adapters; actual connection lifecycle; MCP server connections; and mapping Integration capabilities into the common Tool/action model.
+- **Integration connection implementations:** built-in and direct HTTP/API adapters; persistent MCP connection management and mapping MCP capabilities into the common Tool/action model. The Linux subprocess launcher, native MCP STDIO client foundation, generic Service endpoint injection, and Service dependency lifetime are implemented, but are not yet wired into Tool dispatch.
 - **Integration configuration experience:** Toolbox UI for creating/configuring Integration instances and connections, selecting among multiple eligible instances, and field-level chat-specific configuration overlays. Chat-specific Integration instance selection is implemented; configuration-value overlays are not.
 - **Initial Web Search Tool and Integration:** implement and verify the end-to-end chat path. Its narrow application-owned automatic-approval exception must not be generalized to other actions.
 - **Workspace-restricted read-only Files Tool:** implement and verify access restricted to the betterVRAMd workspace. Broader folder selection and write/delete access are not part of this initial capability.
