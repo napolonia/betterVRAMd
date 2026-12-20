@@ -20,7 +20,7 @@ MAX_PYTHON_LOCKFILE_ARTIFACTS = 256
 MAX_PYTHON_LOCKFILE_TAGS = 64
 PYTHON_LOCKFILE_VERSION = 1
 PYPI_INDEX_URL = "https://pypi.org"
-TARGET_PYTHON_VERSION = (3, 14, 0)
+TARGET_PYTHON_VERSION = (3, 14, 4)
 
 _NAME = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,212}[A-Za-z0-9])?$")
 _SHA256 = re.compile(r"^[a-f0-9]{64}$")
