@@ -3599,7 +3599,10 @@ def cleanup_removed_package_update_providers(
     return completed
 
 
-def recover_package_update_postcommit_operation(store, operation_id, registry, *, managed_root=None):
+def recover_package_update_postcommit_operation(
+    store, operation_id, registry, *, managed_root=None,
+    environment_manager=None, service_archive_manager=None,
+):
     """Complete registry publication and predecessor cleanup after a committed update."""
     state = store.read_state()
     operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
@@ -3670,6 +3673,13 @@ def recover_package_update_postcommit_operation(store, operation_id, registry, *
         except Exception as exc:
             raise InstallationExecutionError("registry_update_pending", "The committed package update needs registry recovery.") from exc
 
+    cleanup_removed_package_update_providers(
+        store,
+        operation_id,
+        environment_manager=environment_manager,
+        service_archive_manager=service_archive_manager,
+    )
+
     latest = store.read_state()
     latest_op = next(item for item in latest["operations"] if item["operation_id"] == operation_id)
     cleanup_id = "replacement_predecessor_finalization"
@@ -3696,7 +3706,10 @@ def recover_package_update_postcommit_operation(store, operation_id, registry, *
     return entry
 
 
-def recover_pending_package_update_operations(store, registry, *, managed_root=None):
+def recover_pending_package_update_operations(
+    store, registry, *, managed_root=None,
+    environment_manager=None, service_archive_manager=None,
+):
     """Resume committed updates with registry or predecessor cleanup still pending."""
     state = store.read_state()
     candidates = []
@@ -3804,6 +3817,8 @@ def recover_installation_manager_operations(
     )
     registry_entries.extend(recover_pending_package_update_operations(
         store, registry, managed_root=managed_root,
+        environment_manager=environment_manager,
+        service_archive_manager=ServiceArchiveEnvironmentManager(),
     ))
     return {
         "compensated_operation_ids": compensated,
@@ -3823,6 +3838,7 @@ __all__ = [
     "commit_package_update_graph_operation",
     "publish_package_install_registry_operation",
     "recover_package_install_registry_operation",
+    "cleanup_removed_package_update_providers",
     "recover_package_update_postcommit_operation",
     "recover_pending_package_update_operations",
     "compensate_package_install_publication_operation",
