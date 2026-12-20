@@ -2180,16 +2180,29 @@ class BetterVRAMdAPI:
                 target_plugin, target_component, target_tool, arguments
             )
         except Exception as exc:
+            detail = str(exc).strip() or "The Integration returned no error detail."
             raise ActionAuthorizationError(
-                "The Integration could not complete the Tool action.",
+                f"The Integration could not complete the Tool action: {detail[:1000]}",
                 code=getattr(exc, "code", "integration_invocation_failed"),
             ) from exc
         if result.get("isError") is True:
+            content = result.get("content")
+            details = [
+                item["text"].strip()
+                for item in content
+                if isinstance(item, dict)
+                and item.get("type") == "text"
+                and isinstance(item.get("text"), str)
+                and item["text"].strip()
+            ] if isinstance(content, list) else []
+            message = "\\n".join(details)[:1000] or (
+                "The Integration reported that its Tool operation failed without a text detail."
+            )
             return {
                 "ok": False,
                 "error": {
                     "code": "integration_tool_error",
-                    "message": "The Integration reported that its Tool operation failed.",
+                    "message": message,
                 },
             }
         return {"ok": True, "result": result}
@@ -2312,7 +2325,7 @@ class BetterVRAMdAPI:
                             "failed",
                             error={
                                 "code": code[:128],
-                                "message": "Tool action failed during execution.",
+                                "message": (str(exc).strip() or "Tool action failed during execution.")[:1000],
                             },
                         )
                     except Exception:
@@ -2342,7 +2355,13 @@ class BetterVRAMdAPI:
                         "failed",
                         error={
                             "code": code[:128],
-                            "message": "Tool action reported failure.",
+                            "message": (
+                                plugin_error.get("message")
+                                if isinstance(plugin_error, dict)
+                                and isinstance(plugin_error.get("message"), str)
+                                and plugin_error.get("message").strip()
+                                else "Tool action reported failure."
+                            )[:1000],
                         },
                     )
                 return response
