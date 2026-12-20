@@ -7,6 +7,7 @@ runs the Toolbox-installed SearXNG source tree in the current managed process.
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import importlib
 import logging
 from logging.handlers import RotatingFileHandler
@@ -83,6 +84,7 @@ def write_local_settings(data_dir: Path, port: int) -> Path:
 
 
 
+@contextmanager
 def _diagnostic_logging(data_dir: Path):
     """Route verbose SearXNG diagnostics to a private, bounded log file."""
     log_path = data_dir / "searxng.log"
