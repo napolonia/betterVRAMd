@@ -148,7 +148,7 @@ def test_declared_tool_dispatch_fails_closed_for_undeclared_integration(tmp_path
         called = True
         return {"isError": False, "content": []}
 
-    api.integration_connections = SimpleNamespace(call_tool=call_tool)
+    api.integration_connections = SimpleNamespace(bind_instance=lambda *_args: None, call_tool=call_tool)
 
     with pytest.raises(ActionAuthorizationError):
         api._invoke_declared_tool_action(
@@ -165,7 +165,7 @@ def test_declared_tool_dispatch_releases_lease_when_mcp_call_raises(tmp_path: Pa
     def fail_call(*_args, **_kwargs):
         raise RuntimeError("MCP transport failed")
 
-    api.integration_connections = SimpleNamespace(call_tool=fail_call)
+    api.integration_connections = SimpleNamespace(bind_instance=lambda *_args: None, call_tool=fail_call)
 
     with pytest.raises(ActionAuthorizationError, match="MCP transport failed"):
         api._invoke_declared_tool_action(
@@ -186,7 +186,7 @@ def test_multiple_instance_runtime_is_not_silently_collapsed_to_component_connec
         called = True
         return {"isError": False, "content": []}
 
-    api.integration_connections = SimpleNamespace(call_tool=call_tool)
+    api.integration_connections = SimpleNamespace(bind_instance=lambda *_args: None, call_tool=call_tool)
 
     with pytest.raises(ActionAuthorizationError) as error:
         api._invoke_declared_tool_action(
