@@ -62,7 +62,7 @@ def _spec(tmp_path):
     package = tmp_path / "package"
     package.mkdir()
     entrypoint = package / "integration.py"
-    entrypoint.write_text("pass\\n", encoding="utf-8")
+    entrypoint.write_text("pass\n", encoding="utf-8")
     dependencies = package / ".bvrplugin-runtime" / "dependencies"
     dependencies.mkdir(parents=True)
     return IntegrationLaunchSpec(
@@ -161,5 +161,5 @@ def test_managed_integration_process_rejects_invalid_environment(tmp_path):
             launcher=FakeLauncher(_handle(fake)),
             launch_spec=_spec(tmp_path),
             policy=SandboxPolicy(),
-            environment={"BAD": "value\\x00"},
+            environment={"BAD": "value\x00"},
         )
