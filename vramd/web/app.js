@@ -1493,17 +1493,60 @@
     event.preventDefault();
     const input = byId("toolbox-plugin-package");
     const button = byId("toolbox-plugin-install");
+    const progress = byId("toolbox-install-progress");
+    const log = byId("toolbox-install-progress-log");
     const file = input?.files?.[0];
     if (!file) { notice("Choose a .bvrplugin package first."); return; }
     button.disabled = true;
+    if (progress) progress.hidden = false;
+    if (log) log.replaceChildren();
+    const addProgress = (message) => {
+      if (!log) return;
+      const item = document.createElement("li");
+      item.textContent = message;
+      log.append(item);
+      log.scrollTop = log.scrollHeight;
+    };
     try {
       const package_base64 = await readPluginPackageBase64(file);
-      await api("/v1/plugins/install", {method: "POST", body: JSON.stringify({package_base64})});
+      const headers = {"Accept": "text/event-stream", "Content-Type": "application/json"};
+      if (bearerToken) headers.Authorization = "Bearer " + bearerToken;
+      const response = await fetch("/v1/plugins/install/stream", {
+        method: "POST", headers, body: JSON.stringify({package_base64})
+      });
+      if (!response.ok || !response.body) {
+        const body = await response.text();
+        let message = "HTTP " + response.status;
+        try { message = JSON.parse(body)?.error?.message || message; } catch {}
+        throw new Error(message);
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "", completed = false;
+      while (true) {
+        const {value, done} = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, {stream: true});
+        const frames = buffer.split("\\n\\n");
+        buffer = frames.pop() || "";
+        for (const frame of frames) {
+          const event = frame.match(/^event: (.+)$/m)?.[1];
+          const dataLine = frame.match(/^data: (.+)$/m)?.[1];
+          if (!event || !dataLine) continue;
+          const data = JSON.parse(dataLine);
+          if (event === "progress") addProgress(data.message);
+          else if (event === "error") throw new Error(data.message || "Plugin installation failed.");
+          else if (event === "complete") completed = true;
+        }
+      }
+      if (!completed) throw new Error("The installation stream ended before completion was confirmed.");
       input.value = "";
+      addProgress("Plugin installed and registered.");
       notice("Plugin installed and registered.");
       await refreshToolboxManage();
       await refreshChatToolSelector();
     } catch (error) {
+      addProgress("Installation failed: " + formatError(error));
       notice("Plugin installation failed: " + formatError(error));
     } finally {
       button.disabled = false;
