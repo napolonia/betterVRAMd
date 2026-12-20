@@ -1267,3 +1267,98 @@ def test_new_chat_discovers_global_tools_before_first_message_and_completes_demo
     assert manager.sleep_calls == []
     saved = manager.conversation_database.get_conversation(conversation_id)
     assert saved["tool_events"] == []
+
+def test_declared_mcp_tool_error_preserves_server_text():
+    api = object.__new__(BetterVRAMdAPI)
+    manifest = {
+        "components": [
+            {
+                "id": "web-search",
+                "type": "tool",
+                "actions": [{
+                    "id": "search",
+                    "input_schema": {
+                        "type": "object",
+                        "properties": {"query": {"type": "string"}},
+                        "required": ["query"],
+                        "additionalProperties": False,
+                    },
+                    "integration": {
+                        "plugin_id": "web.search",
+                        "component_id": "searxng-mcp",
+                        "tool": "web_search",
+                    },
+                }],
+            },
+            {
+                "id": "searxng-mcp",
+                "type": "integration",
+                "integration_type": "mcp.stdio",
+            },
+        ],
+    }
+    api._resolve_installed_plugin_manifest = lambda _plugin_id: manifest
+    api.integration_connections = SimpleNamespace(
+        call_tool=lambda *_args: {
+            "isError": True,
+            "content": [{
+                "type": "text",
+                "text": "SearXNG search failed: backend returned HTTP 503.",
+            }],
+        }
+    )
+
+    response = api._invoke_declared_tool_action(
+        "web.search", "web-search", "search", {"query": "python 3.14"}
+    )
+
+    assert response["ok"] is False
+    assert response["error"]["code"] == "integration_tool_error"
+    assert response["error"]["message"] == (
+        "SearXNG search failed: backend returned HTTP 503."
+    )
+
+
+def test_declared_mcp_tool_exception_preserves_connection_detail():
+    api = object.__new__(BetterVRAMdAPI)
+    manifest = {
+        "components": [
+            {
+                "id": "web-search",
+                "type": "tool",
+                "actions": [{
+                    "id": "search",
+                    "input_schema": {
+                        "type": "object",
+                        "properties": {"query": {"type": "string"}},
+                        "required": ["query"],
+                        "additionalProperties": False,
+                    },
+                    "integration": {
+                        "plugin_id": "web.search",
+                        "component_id": "searxng-mcp",
+                        "tool": "web_search",
+                    },
+                }],
+            },
+            {
+                "id": "searxng-mcp",
+                "type": "integration",
+                "integration_type": "mcp.stdio",
+            },
+        ],
+    }
+    api._resolve_installed_plugin_manifest = lambda _plugin_id: manifest
+
+    def fail_call(*_args):
+        from vramd.plugins.integration_connections import IntegrationConnectionError
+        raise IntegrationConnectionError(
+            "Integration MCP tool invocation failed: search backend unavailable."
+        )
+
+    api.integration_connections = SimpleNamespace(call_tool=fail_call)
+
+    with pytest.raises(ActionAuthorizationError, match="search backend unavailable"):
+        api._invoke_declared_tool_action(
+            "web.search", "web-search", "search", {"query": "python 3.14"}
+        )
