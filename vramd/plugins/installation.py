@@ -758,6 +758,29 @@ def prepare_package_install(
                 pass
 
 
+
+def prepare_package_replacement(
+    source_path: str | os.PathLike[str],
+    managed_root: str | os.PathLike[str],
+    *,
+    expected_sha256: str | None = None,
+    staging_name: str | None = None,
+    on_staging_created: Callable[[Path, tuple[int, int, int]], None] | None = None,
+) -> StagedPackageReplacement:
+    """Stage a validated replacement while retaining the installed package intact."""
+    result = prepare_package_install(
+        source_path,
+        managed_root,
+        expected_sha256=expected_sha256,
+        staging_name=staging_name,
+        on_staging_created=on_staging_created,
+        _replacement=True,
+    )
+    if not isinstance(result, StagedPackageReplacement):
+        raise PackageInstallationError("invalid_replacement_state", "replacement staging did not produce a replacement handle")
+    return result
+
+
 def install_package(
     source_path: str | os.PathLike[str],
     managed_root: str | os.PathLike[str],
@@ -780,5 +803,6 @@ __all__ = [
     "StagedPackageReplacement",
     "default_plugin_root",
     "prepare_package_install",
+    "prepare_package_replacement",
     "install_package",
 ]
