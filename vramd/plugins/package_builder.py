@@ -12,6 +12,7 @@ from typing import Any
 import zipfile
 
 from .manifest import parse_manifest
+from .python_lockfile_builder import PythonLockBuildError, build_python_provider_lock
 from .package import (
     MAX_PACKAGE_ARCHIVE_BYTES,
     PackageInspectionError,
@@ -150,6 +151,55 @@ def _load_build_manifest(files: dict[str, Path]) -> dict[str, Any]:
         raise PackageBuildError(f"package manifest is invalid: {exc}") from exc
 
 
+def _prepare_python_provider_locks(
+    manifest: dict[str, Any],
+    files: dict[str, Path],
+) -> dict[str, bytes]:
+    """Generate declared provider lockfiles in the build output, not the source tree."""
+    generated: dict[str, bytes] = {}
+    for component in manifest.get("components", []):
+        if not isinstance(component, dict):
+            continue
+        for provider in component.get("provides", []):
+            if not isinstance(provider, dict) or provider.get("kind") != "python-runtime":
+                continue
+            provisioning = provider.get("provisioning")
+            if not isinstance(provisioning, dict) or provisioning.get("strategy") != "python-wheel-set":
+                continue
+            lockfile = provisioning.get("lockfile")
+            requirements = provisioning.get("requirements")
+            if not isinstance(lockfile, str):
+                raise PackageBuildError("Python provider declaration has no valid lockfile path")
+            if requirements is None:
+                # A prebuilt lockfile may be committed directly in the package source.
+                if lockfile not in files:
+                    raise PackageBuildError(
+                        f"Python provider lockfile is missing and no requirements source was declared: {lockfile}"
+                    )
+                continue
+            if not isinstance(requirements, str) or requirements not in files:
+                raise PackageBuildError(
+                    f"Python provider requirements file is missing from package source: {requirements}"
+                )
+            try:
+                payload = build_python_provider_lock(files[requirements])
+            except PythonLockBuildError as exc:
+                raise PackageBuildError(
+                    f"could not prepare Python provider lockfile {lockfile}: {exc}"
+                ) from exc
+            existing = generated.get(lockfile)
+            if existing is not None and existing != payload:
+                raise PackageBuildError(
+                    f"multiple Python providers generate different contents for {lockfile}"
+                )
+            if lockfile in files:
+                raise PackageBuildError(
+                    f"generated provider lockfile conflicts with a source file: {lockfile}"
+                )
+            generated[lockfile] = payload
+    return generated
+
+
 def build_package(
     source_directory: str | os.PathLike[str],
     output_path: str | os.PathLike[str],
@@ -186,7 +236,8 @@ def build_package(
 
     files = _collect_source_files(source_root)
     manifest = _load_build_manifest(files)
-    manifest_bytes = (json.dumps(
+    generated_files = _prepare_python_provider_locks(manifest, files)
+    manifest_bytes = (
         manifest, ensure_ascii=False, indent=2, sort_keys=True
     ) + "\n").encode("utf-8")
 
@@ -206,11 +257,17 @@ def build_package(
             compression=zipfile.ZIP_DEFLATED,
             compresslevel=9,
         ) as archive:
-            members = [("manifest.json", None)] + [
+            members: list[tuple[str, Path | bytes | None]] = [("manifest.json", None)]
+            members.extend(
                 (name, path) for name, path in sorted(files.items()) if name != "manifest.json"
-            ]
-            for name, path in members:
-                payload = manifest_bytes if path is None else path.read_bytes()
+            )
+            members.extend(sorted(generated_files.items()))
+            for name, source in sorted(members, key=lambda item: item[0]):
+                payload = (
+                    manifest_bytes if source is None
+                    else source if isinstance(source, bytes)
+                    else source.read_bytes()
+                )
                 info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
                 info.compress_type = zipfile.ZIP_DEFLATED
                 info.external_attr = (stat.S_IFREG | 0o644) << 16
