@@ -646,6 +646,14 @@ The real smoke test stages a provider environment, installs a pinned locally gen
 
 The provider-backed launch mode is explicit; it does not silently migrate existing Integrations. The package-carried runtime materializer and launch path remain a compatibility path for older declarations. Since Slice 06, Web Search/SearXNG has migrated to provider requirements and package-time lock generation, and Slice 02 now wires Service startup, generic endpoint injection, Integration subprocess ownership, and stop-before-update/uninstall ordering. This is the runtime activation foundation only: MCP connection management, Tool dispatch, full shared-provider transaction orchestration/recovery, and installed-package acceptance remain separate work.
 
+### Managed Service and Integration activation handoff (Implementation Slice 02)
+
+The API now starts the committed Service providers required by an installed Integration before launching that Integration through the Linux Integration Bubblewrap launcher. It resolves the Integration's provider-isolated Python environment, mounts the installed package and provider environment read-only, and passes a generic JSON provider-ID-to-loopback-endpoint map through the allowlisted environment variable BETTER_VRAMD_SERVICE_ENDPOINTS. The package-owned SearXNG entrypoint resolves its declared provider ID and validates that the endpoint is loopback HTTP.
+
+ManagedIntegrationProcessHost owns the Integration child process and retains the Integration component's Service references until the child exits or is stopped. Unexpected exit is observed on refresh; shutdown closes the process before releasing Service dependencies. API shutdown stops Integration children before the shared Service runtime. Package update and uninstall use an Integration mutation guard so a new child cannot start while package payload is being replaced or removed.
+
+Source-level focused tests have been added for Integration process lifecycle, API endpoint injection, and the package-owned SearXNG endpoint adapter. User validation of those new tests is pending. The user separately confirmed 18 Service entrypoint/archive tests passed and the API/Service entrypoint compile checks passed. The installed .bvrplugin runtime, actual endpoint reachability, MCP handshake, and Web Search Tool invocation remain environment/end-to-end acceptance tasks.
+
 ## 10. Known gaps and deferred work
 
 ### Incomplete first-milestone capabilities
