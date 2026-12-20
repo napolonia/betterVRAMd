@@ -558,15 +558,36 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
                             "must be a package-relative Python file path using forward slashes and safe path segments",
                         ))
 
-                    # Runtime wheels are optional. New packages can obtain their
-                    # Python dependencies through declared Toolbox providers instead
-                    # of carrying wheel files in the package payload.
-                    wheels = component_runtime.get("wheels", [])
+                    # Integration runtimes may use Toolbox-provided dependencies.
+                    # Service runtimes retain the package-carried offline wheel
+                    # contract unless the Service explicitly requires a Python
+                    # runtime provider in a v2 manifest.
+                    has_python_runtime_provider = (
+                        version == 2
+                        and isinstance(raw.get("requires", []), list)
+                        and any(
+                            isinstance(requirement, dict)
+                            and requirement.get("kind") == "python-runtime"
+                            for requirement in raw.get("requires", [])
+                        )
+                    )
+                    wheels_optional = (
+                        component_type == "integration"
+                        or has_python_runtime_provider
+                    )
+                    wheels = component_runtime.get("wheels")
                     normalized_wheels: list[dict[str, str]] = []
-                    if not isinstance(wheels, list):
+                    if wheels is None and "wheels" not in component_runtime:
+                        if not wheels_optional:
+                            issues.append(ManifestIssue(
+                                f"{runtime_path}.wheels",
+                                "must be an array unless a Toolbox Python runtime provider is required",
+                            ))
+                        wheels = []
+                    elif not isinstance(wheels, list):
                         issues.append(ManifestIssue(
                             f"{runtime_path}.wheels",
-                            "must be an array when supplied",
+                            "must be an array",
                         ))
                         wheels = []
                     seen_wheels: set[str] = set()
