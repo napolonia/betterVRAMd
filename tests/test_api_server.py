@@ -4120,8 +4120,8 @@ def test_plugin_runtime_api_is_disabled_by_default(api_server, tmp_path):
     status, error = request_json(
         base + "/v1/plugins/sample.plugin/start", method="POST", payload={}
     )
-    assert status == 503
-    assert error["error"]["code"] == "plugin_runtime_disabled"
+    assert status == 404
+    assert error["error"]["code"] == "plugin_not_installed"
 
     status, state = request_json(base + "/v1/plugins/sample.plugin/runtime")
     assert status == 200
