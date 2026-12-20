@@ -240,7 +240,7 @@ def api_server(tmp_path):
     api.stop()
 
 
-def test_startup_recovers_package_installs_before_provider_graph_bootstrap(tmp_path, monkeypatch):
+def test_startup_recovers_package_installs_before_provider_graph_bootstrap(monkeypatch):
     manager = FakeManager()
     api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
     events = []
