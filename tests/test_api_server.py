@@ -4818,3 +4818,100 @@ def test_api_startup_recovers_committed_plugin_removal(tmp_path):
         if item["operation_id"] == operation["operation_id"]
     )
     assert recovered["phase"] == "complete"
+
+
+def test_api_launches_integration_after_service_and_injects_provider_endpoint(
+    api_server, tmp_path, monkeypatch
+):
+    import sys
+    from types import SimpleNamespace
+
+    from vramd.api import server as api_server_module
+    from vramd.plugins.integration_process import spawn_bubblewrap_integration
+
+    _manager, api, _url = api_server
+    package_root = tmp_path / "web-search"
+    package_root.mkdir()
+    (package_root / "integration.py").write_text("pass\\n", encoding="utf-8")
+    dependencies = package_root / ".bvrplugin-runtime" / "dependencies"
+    dependencies.mkdir(parents=True)
+    api.plugin_root = tmp_path
+    installed = SimpleNamespace(
+        status="installed",
+        entry=SimpleNamespace(plugin_id="web.search", install_dir="web-search"),
+        manifest={
+            "components": [{
+                "id": "searxng-mcp",
+                "type": "integration",
+                "runtime": {"kind": "python", "entrypoint": "integration.py"},
+                "requires": [{
+                    "id": "engine",
+                    "provider": "org.example.engine",
+                    "kind": "service",
+                }],
+            }]
+        },
+    )
+    monkeypatch.setattr(
+        api_server_module,
+        "discover_installed_plugins",
+        lambda *_args, **_kwargs: SimpleNamespace(plugins=[installed]),
+    )
+    state = {
+        "providers": [{
+            "installation_id": "prv_service_one",
+            "provider_id": "org.example.engine",
+            "kind": "service",
+            "lifecycle_state": "installed",
+            "verification_status": "verified",
+        }],
+        "consumers": [],
+        "resources": [],
+    }
+    monkeypatch.setattr(
+        api.installation_manager_state_store,
+        "read_state",
+        lambda: state,
+    )
+    service_calls = []
+    api.start_integration_service_dependencies = (
+        lambda plugin_id, component_id: {
+            "prv_service_one": "http://127.0.0.1:8123"
+        }
+    )
+    api.stop_integration_service_dependencies = (
+        lambda plugin_id, component_id: service_calls.append((plugin_id, component_id))
+    )
+
+    class Launcher:
+        def __init__(self):
+            self.environment = None
+            self.policy = None
+
+        def launch(self, spec, policy, *, environment=None):
+            self.policy = policy
+            self.environment = dict(environment or {})
+            return spawn_bubblewrap_integration((
+                sys.executable, "-u", "-c", "import time; time.sleep(60)"
+            ))
+
+    launcher = Launcher()
+    api._managed_service_launcher = launcher
+
+    process = api.start_integration_process("web.search", "searxng-mcp")
+
+    assert process.poll() is None
+    assert launcher.environment == {
+        "BETTER_VRAMD_SERVICE_ENDPOINTS": (
+            '{"org.example.engine":"http://127.0.0.1:8123"}'
+        )
+    }
+    assert launcher.policy.network_access is True
+    assert launcher.policy.environment_variables == (
+        "BETTER_VRAMD_SERVICE_ENDPOINTS",
+    )
+
+    api.stop_integration_process("web.search", "searxng-mcp")
+
+    assert process.poll() is not None
+    assert service_calls == [("web.search", "searxng-mcp")]
