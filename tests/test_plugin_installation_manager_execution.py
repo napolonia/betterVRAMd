@@ -2697,3 +2697,107 @@ def test_generated_service_file_conflict_does_not_overwrite_existing_content(tmp
             provider, operation_id="op_" + "1" * 20, index=0, declaration=declaration,
         )
     assert target.read_text(encoding="utf-8") == "user change"
+
+
+def test_generated_service_file_journal_recovers_publication_before_result(tmp_path: Path, monkeypatch):
+    from vramd.plugins.service_archive_download import MaterializedServiceArchive
+    from vramd.plugins.service_archive_environment import ServiceArchiveEnvironmentManager
+    from vramd.plugins.installation_manager_execution import (
+        reconcile_update_generated_service_files_operation,
+        compensate_update_generated_service_files_operation,
+    )
+    import vramd.plugins.service_archive_environment as archive_environment
+    import vramd.plugins.installation_manager_execution as execution
+
+    archive_manager = ServiceArchiveEnvironmentManager(tmp_path / "service-source-root")
+    archive = {
+        "url": "https://example.invalid/service.tar.gz",
+        "sha256": "a" * 64,
+        "revision": "d370bd309721f54f4548c93c13fc2161153c4634",
+        "strip_prefix": "service-source",
+    }
+
+    def materialize(url, sha256, strip_prefix, destination, *, on_destination_created=None):
+        destination.mkdir(parents=True)
+        info = destination.lstat()
+        if on_destination_created is not None:
+            on_destination_created(destination, (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)))
+        return MaterializedServiceArchive(destination, sha256, 64)
+
+    monkeypatch.setattr(archive_environment, "materialize_service_archive", materialize)
+    archive_stage = archive_manager.stage(
+        provider_installation_id="prv_shared_service",
+        provider_id="example.search-service",
+        provider_version="1.2.3",
+        operation_id="op_" + "a" * 20,
+        location_id="services/prv_shared_service",
+        archive=archive,
+    )
+    archive_manager.publish(archive_stage)
+    provider = {
+        "installation_id": "prv_shared_service",
+        "provider_id": "example.search-service",
+        "provider_version": "1.2.3",
+        "kind": "service",
+        "scope": "shared",
+        "coexistence": "side-by-side",
+        "instances": None,
+        "provisioning": {"strategy": "managed-service-archive", "archive": archive},
+        "location_id": "services/prv_shared_service",
+        "source": None,
+        "verification_status": "verified",
+        "lifecycle_state": "installed",
+        "created_at": "2026-12-19T00:00:00+00:00",
+        "updated_at": "2026-12-19T00:00:00+00:00",
+    }
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    store.put_provider(provider)
+    content = '{"enabled":true}'
+    declaration = {"path": "config/generated.json", "content": content, "sha256": hashlib.sha256(content.encode()).hexdigest()}
+    body = {
+        "plan_version": 1,
+        "operation_type": "update",
+        "package": {"plugin_id": "sample.plugin", "version": "2.0.0"},
+        "remove_consumer_edge_ids": [],
+        "remove_provider_installation_ids": [],
+        "remove_resource_ids": [],
+        "detach_resource_ids": [],
+        "remove_user_intent_resource_ids": [],
+        "generated_service_file_reconciliations": [{
+            "provider_installation_id": "prv_shared_service",
+            "provider_record_digest": canonical_json_digest(provider),
+            "generated_files": [declaration],
+        }],
+        "executable": True,
+    }
+    plan = {**body, "plan_digest": canonical_json_digest(body)}
+    operation = store.create_operation_from_plan(plan)
+    store.transition_operation(operation["operation_id"], "applying")
+
+    real_publish = archive_manager.publish_staged_generated_file
+
+    def publish_then_crash(provider_record, staged_record):
+        real_publish(provider_record, staged_record)
+        raise RuntimeError("simulated process loss after hard-link publication")
+
+    monkeypatch.setattr(archive_manager, "publish_staged_generated_file", publish_then_crash)
+    monkeypatch.setattr(execution, "ServiceArchiveEnvironmentManager", lambda: archive_manager)
+    with pytest.raises(RuntimeError, match="simulated process loss"):
+        reconcile_update_generated_service_files_operation(store, operation["operation_id"], archive_manager)
+
+    target = archive_manager.root / "providers/services/prv_shared_service/config/generated.json"
+    assert target.read_text(encoding="utf-8") == content
+    journal = next(item for item in store.read_state()["operations"] if item["operation_id"] == operation["operation_id"])
+    prefix = execution._generated_service_step_prefix("prv_shared_service")
+    steps = {item["step_id"]: item for item in journal["steps"]}
+    assert steps[f"{prefix}_0_publish"]["status"] == "intent"
+
+    compensated = compensate_update_generated_service_files_operation(
+        store, operation["operation_id"], archive_manager,
+    )
+    assert compensated == ["prv_shared_service:0"]
+    assert not target.exists()
+    journal = next(item for item in store.read_state()["operations"] if item["operation_id"] == operation["operation_id"])
+    steps = {item["step_id"]: item for item in journal["steps"]}
+    assert steps[f"{prefix}_0_publish"]["status"] == "compensated"
+    assert steps[f"{prefix}_0_compensation"]["status"] == "compensated"
