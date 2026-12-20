@@ -670,6 +670,10 @@
             <input id="toolbox-plugin-package" type="file" accept=".bvrplugin,application/octet-stream" required>
             <button id="toolbox-plugin-install" class="button primary compact-button" type="submit">Install plugin</button>
           </form>
+          <section id="toolbox-install-progress" class="toolbox-install-progress" aria-live="polite" aria-label="Plugin installation progress" hidden>
+            <strong>Installation progress</strong>
+            <ol id="toolbox-install-progress-log"></ol>
+          </section>
           <div id="toolbox-plugin-list" class="toolbox-plugin-list" aria-live="polite"></div>
         </section>
         <section id="toolbox-settings" class="tools-subview" data-toolbox-subview="toolbox-settings" hidden>
