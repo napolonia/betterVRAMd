@@ -70,3 +70,50 @@ def test_service_settings_reject_settings_symlink(tmp_path):
 
     with pytest.raises(RuntimeError, match="symbolic link"):
         _SERVICE.write_local_settings(tmp_path, 43127)
+
+
+def test_service_main_uses_toolbox_managed_engine_source(tmp_path, monkeypatch):
+    engine_root = tmp_path / "searxng-source"
+    engine_root.mkdir()
+    data_root = tmp_path / "service-data"
+    data_root.mkdir()
+    observed = {}
+    
+    def run_module(module, *, run_name, alter_sys):
+        observed.update(module=module, run_name=run_name, alter_sys=alter_sys)
+
+    monkeypatch.setattr(_SERVICE.runpy, "run_module", run_module)
+    monkeypatch.setattr(
+        _SERVICE.sys,
+        "argv",
+        ["service.py"],
+    )
+    monkeypatch.setattr(_SERVICE.sys, "path", list(_SERVICE.sys.path))
+
+    result = _SERVICE.main([
+        "--port", "43127",
+        "--data-dir", str(data_root),
+        "--engine-dir", str(engine_root),
+    ])
+
+    assert result == 0
+    assert observed == {
+        "module": "searx.webapp",
+        "run_name": "__main__",
+        "alter_sys": True,
+    }
+    assert str(engine_root.resolve()) in _SERVICE.sys.path
+    assert _SERVICE.os.environ["SEARXNG_SETTINGS_PATH"] == str(data_root / "settings.yml")
+
+
+def test_service_main_rejects_missing_or_unsafe_engine_source(tmp_path):
+    data_root = tmp_path / "service-data"
+    data_root.mkdir()
+    missing = tmp_path / "missing"
+
+    with pytest.raises(RuntimeError, match="Toolbox-managed"):
+        _SERVICE.main([
+            "--port", "43127",
+            "--data-dir", str(data_root),
+            "--engine-dir", str(missing),
+        ])
