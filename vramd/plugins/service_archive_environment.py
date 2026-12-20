@@ -6,6 +6,7 @@ runtime code only resolves an already-published provider from committed state.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -78,6 +79,59 @@ def _identity_part(value: Any, field: str) -> str:
     return value
 
 
+def _write_generated_files(root: Path, declarations: Any) -> None:
+    """Materialize hash-pinned files declared by an archive-backed provider."""
+    if declarations is None:
+        return
+    if not isinstance(declarations, list) or len(declarations) > 32:
+        raise ServiceArchiveEnvironmentError("generated_files_invalid", "Generated Service files must be a bounded array.")
+    total = 0
+    for index, item in enumerate(declarations):
+        if not isinstance(item, dict) or set(item) != {"path", "content", "sha256"}:
+            raise ServiceArchiveEnvironmentError("generated_file_invalid", f"Generated Service file {index} is invalid.")
+        relative, content, digest = item.get("path"), item.get("content"), item.get("sha256")
+        if (
+            not isinstance(relative, str) or not relative or len(relative) > 1024
+            or relative.startswith("/") or "\\" in relative
+            or any(part in {"", ".", ".."} or re.fullmatch(r"[A-Za-z0-9_.-]+", part) is None for part in relative.split("/"))
+            or relative == _MARKER
+        ):
+            raise ServiceArchiveEnvironmentError("generated_file_path_invalid", f"Generated Service file {index} has an unsafe path.")
+        if not isinstance(content, str) or len(content) > 65536:
+            raise ServiceArchiveEnvironmentError("generated_file_content_invalid", f"Generated Service file {index} content is invalid.")
+        encoded = content.encode("utf-8")
+        total += len(encoded)
+        if total > 262144:
+            raise ServiceArchiveEnvironmentError("generated_files_too_large", "Generated Service files exceed the combined size limit.")
+        if not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None:
+            raise ServiceArchiveEnvironmentError("generated_file_digest_invalid", f"Generated Service file {index} digest is invalid.")
+        if hashlib.sha256(encoded).hexdigest() != digest:
+            raise ServiceArchiveEnvironmentError("generated_file_digest_mismatch", f"Generated Service file {index} failed SHA-256 verification.")
+        target = root
+        parts = relative.split("/")
+        for part in parts[:-1]:
+            target = target / part
+            try:
+                info = target.lstat()
+            except FileNotFoundError:
+                target.mkdir(mode=0o700)
+                info = target.lstat()
+            if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+                raise ServiceArchiveEnvironmentError("generated_file_parent_invalid", f"Generated Service file {index} has an unsafe parent path.")
+        target = target / parts[-1]
+        try:
+            descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        except FileExistsError as exc:
+            raise ServiceArchiveEnvironmentError("generated_file_conflict", f"Generated Service file {index} would overwrite archive content.") from exc
+        try:
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(encoded)
+                stream.flush()
+                os.fsync(stream.fileno())
+        except BaseException:
+            target.unlink(missing_ok=True)
+            raise
+
 def _location(value: Any) -> str:
     if (
         not isinstance(value, str) or not value or len(value) > 512
@@ -113,7 +167,7 @@ class ServiceArchiveEnvironmentManager:
         if not isinstance(provider_version, str) or not provider_version or len(provider_version) > 128:
             raise ServiceArchiveEnvironmentError("provider_version_invalid", "Provider version is invalid.")
         location = _location(location_id)
-        if not isinstance(archive, dict) or set(archive) != {"url", "sha256", "revision", "strip_prefix"}:
+        if not isinstance(archive, dict) or not {"url", "sha256", "revision", "strip_prefix"}.issubset(archive) or bool(set(archive) - {"url", "sha256", "revision", "strip_prefix", "generated_files"}):
             raise ServiceArchiveEnvironmentError("archive_declaration_invalid", "Service archive declaration is invalid.")
         if not isinstance(archive.get("revision"), str) or not re.fullmatch(r"[0-9a-f]{7,64}", archive["revision"]):
             raise ServiceArchiveEnvironmentError("archive_revision_invalid", "Service archive revision is invalid.")
@@ -134,6 +188,7 @@ class ServiceArchiveEnvironmentManager:
                 archive["url"], archive["sha256"], archive["strip_prefix"],
                 stage_path, on_destination_created=persist,
             )
+            _write_generated_files(stage_path, archive.get("generated_files"))
             identity = captured.get("identity")
             if identity is None or _identity(stage_path) != identity:
                 raise ServiceArchiveEnvironmentError("staging_identity_invalid", "Staged Service source identity was not durably captured.")
