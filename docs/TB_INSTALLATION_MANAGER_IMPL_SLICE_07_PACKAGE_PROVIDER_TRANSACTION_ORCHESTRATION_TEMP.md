@@ -1245,3 +1245,29 @@ Focused validation pending (user-run):
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_state.py
 ```
+
+
+### Checkpoint D.9 — immutable shared-aware package update preview
+
+Added `build_package_update_preview_plan()` to combine a complete package
+removal preview with a replacement package install preview. The replacement
+preview is built against the graph with the target package's old consumer edges
+excluded, allowing compatible shared providers to be resolved and reused.
+
+The combined plan pins the replacement package source, retains the original
+manager graph snapshot digest for compare-before-commit, and records the old
+consumer edges, provider installations, resources, and user-intent records to
+release or detach alongside the replacement graph proposals. Both component
+previews must be executable, target the same package, and have non-conflicting
+replacement identities.
+
+This is a deterministic planning increment only. The API update route still
+uses the legacy package replacement function; transaction execution, provider
+publication, active component shutdown, registry follow-up, and restart
+recovery remain open.
+
+Focused validation pending (user-run):
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_plans.py
+```
