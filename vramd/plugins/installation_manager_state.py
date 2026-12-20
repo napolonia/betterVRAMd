@@ -254,6 +254,8 @@ def _validate_provider(raw: Any) -> dict[str, Any]:
     else:
         expected_strategy = {"integration": "package-payload", "service": "managed-service", "python-runtime": "python-wheel-set"}[kind]
         expected_fields = {"strategy"} if kind == "integration" else {"strategy", "lockfile"}
+        if kind == "integration" and provisioning.get("lockfile", object()) is None:
+            expected_fields.add("lockfile")
         if kind == "python-runtime" and "requirements" in provisioning:
             expected_fields.add("requirements")
         if strategy != expected_strategy or set(provisioning) != expected_fields:
