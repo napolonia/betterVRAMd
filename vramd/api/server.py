@@ -92,6 +92,7 @@ from vramd.plugins import (
     InstallationManagerStateError,
     InstallationManagerStateStore,
     PythonProviderEnvironmentManager,
+    recover_installation_manager_operations,
     PythonArtifactCache,
     inspect_package,
     ActionApprovalStore,
@@ -4917,6 +4918,21 @@ class BetterVRAMdAPI:
                 except Exception:
                     logger.exception("Could not complete recovered package removal for %s", plugin_id)
 
+    def _recover_installation_manager_operations(self) -> None:
+        """Resume or compensate interrupted package-install operations."""
+        result = recover_installation_manager_operations(
+            self.installation_manager_state_store,
+            self.plugin_registry,
+            PythonProviderEnvironmentManager(interpreter=sys.executable),
+            managed_root=self.plugin_root,
+        )
+        logger.info(
+            "Installation Manager startup recovery: %d pre-commit operation(s) compensated, "
+            "%d committed package registry entr(y/ies) published",
+            len(result["compensated_operation_ids"]),
+            len(result["registry_entries"]),
+        )
+
     def _bootstrap_installation_manager_graph(self) -> None:
         """Adopt provider metadata for packages already in the plugin registry."""
         discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
@@ -4959,6 +4975,7 @@ class BetterVRAMdAPI:
             )
         self._worker_threads = []
         self._worker_thread = None
+        self._recover_installation_manager_operations()
         self._bootstrap_installation_manager_graph()
         self._recover_committed_plugin_removals()
         self._reconcile_conversation_turns()
