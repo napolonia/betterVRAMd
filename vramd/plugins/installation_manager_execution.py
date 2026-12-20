@@ -1264,6 +1264,7 @@ def recover_precommit_package_install_operation(
     environment_manager: PythonProviderEnvironmentManager,
     *,
     managed_root: str | os.PathLike[str] | None = None,
+    service_archive_manager: ServiceArchiveEnvironmentManager | None = None,
 ) -> bool:
     """Resume safe compensation for one interrupted, uncommitted package install."""
     if not isinstance(store, InstallationManagerStateStore):
@@ -1283,6 +1284,7 @@ def recover_precommit_package_install_operation(
     ):
         raise InstallationExecutionError("operation_not_compensatable", "Pre-commit recovery requires an applying or compensating uncommitted install.")
 
+    archive_manager = service_archive_manager or ServiceArchiveEnvironmentManager()
     steps = {item["step_id"]: item for item in operation["steps"]}
     # An unresolved provider publication intent may represent a completed rename.
     # Until its ownership marker can be reconciled, stop before deleting anything.
@@ -1290,6 +1292,12 @@ def recover_precommit_package_install_operation(
     provider_ids = [
         item.get("installation_id") for item in providers
         if isinstance(item, dict) and item.get("kind") == "python-runtime"
+    ] if isinstance(providers, list) else []
+    service_archive_ids = [
+        item.get("installation_id") for item in providers
+        if isinstance(item, dict) and item.get("kind") == "service"
+        and isinstance(item.get("provisioning"), dict)
+        and item["provisioning"].get("strategy") == "managed-service-archive"
     ] if isinstance(providers, list) else []
     package_staging = steps.get("package_staging_directory")
     package_publication = steps.get("package_directory_publication")
@@ -1302,6 +1310,13 @@ def recover_precommit_package_install_operation(
             raise InstallationExecutionError("provider_publication_recovery_ambiguous", "A provider publication intent has no durable result; no operation resources were removed.")
         if staging is not None and staging["status"] == "intent":
             raise InstallationExecutionError("provider_staging_recovery_ambiguous", "A provider staging intent has no durable identity; no operation resources were removed.")
+    for provider_id in service_archive_ids:
+        publish = steps.get(f"service_provider_{provider_id}_publish")
+        staging = steps.get(f"service_provider_{provider_id}_staging")
+        if publish is not None and publish["status"] == "intent":
+            raise InstallationExecutionError("service_archive_publication_recovery_ambiguous", "A Service archive publication intent has no durable result; no operation resources were removed.")
+        if staging is not None and staging["status"] == "intent":
+            raise InstallationExecutionError("service_archive_staging_recovery_ambiguous", "A Service archive staging intent has no durable identity; no operation resources were removed.")
 
     if operation["phase"] == "applying":
         store.transition_operation(operation_id, "compensating", outcome="precommit_install_recovery")
@@ -1346,6 +1361,13 @@ def recover_precommit_package_install_operation(
                 store, operation_id, provider_id, environment_manager
             )
 
+    for provider_id in reversed(service_archive_ids):
+        latest = next(item for item in store.read_state()["operations"] if item["operation_id"] == operation_id)
+        service_steps = {item["step_id"]: item for item in latest["steps"]}
+        service_publish = service_steps.get(f"service_provider_{provider_id}_publish")
+        if service_publish is not None and service_publish["status"] == "completed":
+            compensate_service_archive_publication_operation(store, operation_id, provider_id, archive_manager)
+
     # Remove remaining staging directories after all published resources have
     # either been compensated or were never published.
     for provider_id in reversed(provider_ids):
@@ -1355,6 +1377,11 @@ def recover_precommit_package_install_operation(
             compensate_python_provider_staging_operation(
                 store, operation_id, provider_id, environment_manager
             )
+    for provider_id in reversed(service_archive_ids):
+        service_steps = {item["step_id"]: item for item in next(item for item in store.read_state()["operations"] if item["operation_id"] == operation_id)["steps"]}
+        service_stage = service_steps.get(f"service_provider_{provider_id}_staging")
+        if service_stage is not None and service_stage["status"] == "completed":
+            compensate_service_archive_staging_operation(store, operation_id, provider_id, archive_manager)
     package_steps = {item["step_id"]: item for item in next(item for item in store.read_state()["operations"] if item["operation_id"] == operation_id)["steps"]}
     package_stage = package_steps.get("package_staging_directory")
     if package_stage is not None and package_stage["status"] == "completed":
@@ -2088,6 +2115,7 @@ def execute_package_install_operation(
                 operation_id,
                 environment_manager,
                 managed_root=managed_root,
+                service_archive_manager=archive_manager,
             )
         raise
     finally:
