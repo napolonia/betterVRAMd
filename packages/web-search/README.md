@@ -29,6 +29,14 @@ wheels. It does not install those dependencies into the application environment.
 Actual dependency installation and source provisioning remain Toolbox
 installation responsibilities.
 
+## Toolbox settings
+
+The Web Search Tool exposes its default search engine, language, maximum result
+count, and time range in **Toolbox → Settings**. These values are applied only
+when a search action omits the corresponding argument. A model-provided value
+for an individual search always takes precedence. Choosing `none` for the
+configured time range leaves the search unrestricted by age.
+
 ## Build
 
 From the repository root:
