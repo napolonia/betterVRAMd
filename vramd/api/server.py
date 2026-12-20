@@ -8006,7 +8006,6 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(400, "Invalid plugin id.")
                     try:
                         with owner.plugin_runtime_service.mutation_guard(plugin_id, stop_if_active=True):
-                            owner.stop_plugin_integration_processes(plugin_id)
                             if set(payload) != {"package_base64"} or not isinstance(payload.get("package_base64"), str):
                                 raise ApiRequestError(400, "Plugin update requires a package_base64 string.")
                             encoded = payload["package_base64"]
@@ -8025,6 +8024,7 @@ class BetterVRAMdAPI:
                                     handle.write(package_bytes)
                                     handle.flush()
                                     os.fsync(handle.fileno())
+                                owner.stop_plugin_integration_processes(plugin_id)
                                 result = update_plugin_package(
                                     temporary_path, plugin_id, owner.plugin_root, owner.plugin_registry
                                 )
@@ -8151,7 +8151,6 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(400, "Invalid plugin id.")
                     try:
                         with owner.plugin_runtime_service.mutation_guard(plugin_id):
-                            owner.stop_plugin_integration_processes(plugin_id)
                             payload = payload or {}
                             if set(payload) - {"data_policy"}:
                                 raise ApiRequestError(400, "Uninstall request contains unsupported fields.")
@@ -8163,6 +8162,7 @@ class BetterVRAMdAPI:
                                     owner.plugin_credential_store = PluginCredentialStore(registry=owner.plugin_registry)
                                 except Exception:
                                     owner.plugin_credential_store = None
+                            owner.stop_plugin_integration_processes(plugin_id)
                             removal_operation_id = None
                             removal_state = None
                             try:
