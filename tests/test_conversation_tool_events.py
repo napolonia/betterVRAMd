@@ -123,8 +123,78 @@ def test_tool_events_are_deleted_with_their_conversation(tmp_path):
     database, conversation_id = _database(tmp_path)
     _create(database, conversation_id)
     assert database.delete_conversation(conversation_id) is True
+    with sqlite3.connect(database.database_file) as connection:
+        assert connection.execute(
+            "SELECT COUNT(*) FROM tool_events WHERE conversation_id = ?",
+            (conversation_id,),
+        ).fetchone()[0] == 0
     with pytest.raises(ConversationNotFoundError):
         database.list_tool_events(conversation_id)
+
+
+def test_startup_repairs_legacy_tool_event_table_without_cascade(tmp_path):
+    database, conversation_id = _database(tmp_path)
+    event = _create(database, conversation_id)
+    orphan_id = "orphan-tool-event"
+
+    # Simulate a development database whose table predates the cascade
+    # constraint, even though its schema version is already current.
+    with sqlite3.connect(database.database_file) as connection:
+        connection.execute("PRAGMA foreign_keys = OFF")
+        connection.execute("ALTER TABLE tool_events RENAME TO tool_events_current")
+        connection.execute(
+            """
+            CREATE TABLE tool_events (
+                id TEXT PRIMARY KEY,
+                conversation_id TEXT NOT NULL,
+                request_id TEXT,
+                plugin_id TEXT NOT NULL,
+                component_id TEXT NOT NULL,
+                action_id TEXT NOT NULL,
+                status TEXT NOT NULL,
+                arguments_json TEXT NOT NULL,
+                result_json TEXT,
+                error_json TEXT,
+                created_at REAL NOT NULL,
+                updated_at REAL NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO tool_events
+            SELECT * FROM tool_events_current
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO tool_events
+            SELECT ?, ?, NULL, 'sample.plugin', 'sample_tool', 'read',
+                   'completed', '{}', '{}', NULL, 1.0, 1.0
+            """,
+            (orphan_id, "deleted-conversation"),
+        )
+        connection.execute("DROP TABLE tool_events_current")
+
+    repaired = ConversationDatabase(database.database_file)
+    assert repaired.list_tool_events(conversation_id) == [event]
+    with sqlite3.connect(database.database_file) as connection:
+        foreign_key = connection.execute(
+            "PRAGMA foreign_key_list(tool_events)"
+        ).fetchone()
+        assert foreign_key[2] == "conversations"
+        assert foreign_key[3] == "conversation_id"
+        assert foreign_key[6].upper() == "CASCADE"
+        assert connection.execute(
+            "SELECT COUNT(*) FROM tool_events WHERE id = ?", (orphan_id,)
+        ).fetchone()[0] == 0
+
+    assert repaired.delete_conversation(conversation_id) is True
+    with sqlite3.connect(database.database_file) as connection:
+        assert connection.execute(
+            "SELECT COUNT(*) FROM tool_events WHERE conversation_id = ?",
+            (conversation_id,),
+        ).fetchone()[0] == 0
 
 
 def test_tool_event_list_limit_is_bounded(tmp_path):
