@@ -298,6 +298,7 @@ class PythonProviderEnvironmentManager:
         location_id: str,
         lockfile: ValidatedPythonLockfile,
         on_staging_created: Callable[[Path, tuple[int, int, int]], None] | None = None,
+        progress_callback: Callable[[str], None] | None = None,
     ) -> StagedPythonEnvironment:
         """Create a fresh, empty venv for one provider installation.
 
@@ -311,6 +312,8 @@ class PythonProviderEnvironmentManager:
         normalized_lock = _validate_lockfile(lockfile)
         if on_staging_created is not None and not callable(on_staging_created):
             raise PythonProviderEnvironmentError("invalid_staging_callback", "staging identity callback must be callable.")
+        if callable(progress_callback):
+            progress_callback("Checking the Python interpreter for provider provisioning…")
         _validate_interpreter(self.interpreter)
 
         root = _ensure_private_directory_tree(self.root)
@@ -352,6 +355,8 @@ class PythonProviderEnvironmentManager:
                     stage,
                     (stage_info.st_dev, stage_info.st_ino, stat.S_IFMT(stage_info.st_mode)),
                 )
+            if callable(progress_callback):
+                progress_callback("Creating the isolated Python environment…")
             completed = subprocess.run(
                 [str(self.interpreter), "-I", "-S", "-c", _CREATE_ENVIRONMENT_SCRIPT, str(stage)],
                 check=True,
@@ -363,6 +368,8 @@ class PythonProviderEnvironmentManager:
             )
             if completed.returncode != 0:
                 raise PythonProviderEnvironmentError("environment_create_failed", "The standard-library venv builder failed.")
+            if callable(progress_callback):
+                progress_callback("Verifying the isolated Python environment…")
             executable, purelib, platlib = _validate_environment_paths(stage, self.interpreter)
             config = stage / "pyvenv.cfg"
             try:
