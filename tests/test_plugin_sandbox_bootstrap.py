@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -120,7 +121,7 @@ def test_network_enabled_bootstrap_grants_only_resolver_file_reads(tmp_path, mon
     for name in ("resolv.conf", "hosts", "nsswitch.conf"):
         source = resolver_root / name
         source.write_text("test resolver configuration")
-        resolver_files.append((source, __import__("pathlib").Path("/etc") / name))
+        resolver_files.append((source, Path("/etc") / name))
     monkeypatch.setattr(
         sandbox_bootstrap,
         "network_configuration_files",
