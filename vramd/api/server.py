@@ -6814,8 +6814,7 @@ class BetterVRAMdAPI:
                             PythonProviderEnvironmentManager(interpreter=sys.executable),
                             managed_root=owner.plugin_root,
                             artifact_cache=PythonArtifactCache(),
-                            progress_callback=progress,
-
+                            **({"progress_callback": progress} if callable(progress) else {}),
                         )
                         result = transaction_result["registry_entry"]
                     except PluginInstallTransactionError as exc:
