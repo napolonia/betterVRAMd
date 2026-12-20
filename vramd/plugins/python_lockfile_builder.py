@@ -8,6 +8,7 @@ from __future__ import annotations
 from email.parser import BytesParser
 import hashlib
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -90,7 +91,7 @@ def build_python_provider_lock(
                         raise ValueError("wheel has no unique top-level METADATA")
                     metadata = BytesParser().parsebytes(archive.read(metadata_paths[0]))
                 if (
-                    metadata.get("Name", "").casefold().replace("_", "-")
+                    re.sub(r"[-_.]+", "-", metadata.get("Name", "")).lower()
                     != parsed.distribution
                     or metadata.get("Version") != parsed.version
                 ):
