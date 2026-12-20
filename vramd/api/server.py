@@ -2350,7 +2350,7 @@ class BetterVRAMdAPI:
             transform = property_schema.get("x-bettervramd-action-transform")
             if transform == "string-array":
                 value = [value]
-            elif transform == "omit-none" and value == "none":
+            elif transform == "omit-any-time" and value == "Any time":
                 continue
             resolved[argument_name] = value
         return resolved
