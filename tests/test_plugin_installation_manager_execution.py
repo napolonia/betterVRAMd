@@ -11,7 +11,7 @@ import zipfile
 
 import pytest
 
-from vramd.plugins.installation import PackageInstallationError, _directory_identity
+from vramd.plugins.installation import PackageInstallationError, _directory_identity, prepare_package_replacement
 from vramd.plugins.installation_manager_execution import (
     InstallationExecutionError,
     stage_package_install_operation,
@@ -99,6 +99,53 @@ def abandon_staged_handle_after_simulated_process_exit(staged) -> None:
         os.close(descriptor)
         staged._lock_descriptor = None
     staged._closed = True
+
+
+
+def test_staged_package_replacement_preserves_and_restores_exact_predecessor(tmp_path: Path):
+    source = tmp_path / "replacement.bvrplugin"
+    manifest = json.dumps({
+        "manifest_version": 1,
+        "plugin": {"id": "sample.plugin", "name": "Sample", "version": "2.0.0"},
+        "components": [{
+            "id": "search", "type": "tool", "name": "Search", "description": "Search",
+            "dependencies": [], "actions": [{
+                "id": "query", "name": "Query", "description": "Run query",
+                "permissions": ["network.search"],
+            }],
+        }],
+    }).encode()
+    source_digest = make_package(source, manifest=manifest)
+    managed_root = tmp_path / "managed"
+    target = managed_root / "sample.plugin"
+    target.mkdir(parents=True)
+    (target / "installed-marker.txt").write_text("original package", encoding="utf-8")
+    original_identity = _directory_identity(target)
+
+    staged = prepare_package_replacement(
+        source, managed_root, expected_sha256=source_digest,
+        staging_name=".bvrplugin-staging-op_" + ("a" * 20),
+    )
+    try:
+        assert _directory_identity(target) == original_identity
+        assert (target / "installed-marker.txt").read_text(encoding="utf-8") == "original package"
+        assert staged.old_directory_identity == original_identity
+        assert _directory_identity(staged.staging_dir) == staged.replacement_directory_identity
+
+        result = staged.publish()
+        assert result.plugin_version == "2.0.0"
+        assert _directory_identity(target) == staged.replacement_directory_identity
+        assert not (target / "installed-marker.txt").exists()
+        assert _directory_identity(staged.quarantine_dir) == original_identity
+
+        staged.rollback()
+        assert _directory_identity(target) == original_identity
+        assert (target / "installed-marker.txt").read_text(encoding="utf-8") == "original package"
+        assert not staged.quarantine_dir.exists()
+        assert not list(managed_root.glob(".bvrplugin-staging-*"))
+    finally:
+        staged.close()
+
 
 def test_journaled_package_stage_persists_identity_before_returning_handle(tmp_path: Path):
     source = tmp_path / "sample.bvrplugin"
