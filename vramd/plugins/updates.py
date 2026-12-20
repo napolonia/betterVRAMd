@@ -192,6 +192,7 @@ def _reconcile_updated_service_archives(
                 f"Toolbox has no registered installation for archive-backed Service provider {provider_id}; refusing to report an update while its managed source remains unreconciled.",
             )
         expected_pin = {key: archive.get(key) for key in ("url", "sha256", "revision", "strip_prefix")}
+        matching_pin = []
         for record in candidates:
             installed_archive = record["provisioning"].get("archive", {})
             installed_pin = {key: installed_archive.get(key) for key in expected_pin}
@@ -201,16 +202,38 @@ def _reconcile_updated_service_archives(
                     f"Archive source pin for Service provider {provider_id} changed. Its provider source requires a managed replacement, not an in-place package update.",
                 )
             try:
-                archive_manager.materialize_generated_files(record, archive.get("generated_files"))
-                updated = deepcopy(record)
-                updated["provisioning"] = deepcopy(definition["provisioning"])
-                updated["updated_at"] = datetime.now(timezone.utc).isoformat()
-                store.put_provider(updated)
-            except (ServiceArchiveEnvironmentError, InstallationManagerStateError) as exc:
+                archive_manager.resolve_published(record)
+            except FileNotFoundError:
+                # Older manager state can contain a duplicate logical provider
+                # record whose location was never a published archive location.
+                # Ignore only absent paths; ownership or marker failures remain fatal.
+                continue
+            except ServiceArchiveEnvironmentError as exc:
                 raise PluginUpdateError(
                     "service_dependency_update_failed",
-                    f"Toolbox could not reconcile generated source files for Service provider {provider_id}: {exc}",
+                    f"Toolbox could not validate the published source for Service provider {provider_id}: {exc}",
                 ) from exc
+            matching_pin.append(record)
+
+        if len(matching_pin) != 1:
+            detail = "no published source" if not matching_pin else "multiple published sources"
+            raise PluginUpdateError(
+                "service_dependency_update_failed",
+                f"Toolbox found {detail} for archive-backed Service provider {provider_id}; refusing an ambiguous reconciliation.",
+            )
+
+        record = matching_pin[0]
+        try:
+            archive_manager.materialize_generated_files(record, archive.get("generated_files"))
+            updated = deepcopy(record)
+            updated["provisioning"] = deepcopy(definition["provisioning"])
+            updated["updated_at"] = datetime.now(timezone.utc).isoformat()
+            store.put_provider(updated)
+        except (ServiceArchiveEnvironmentError, InstallationManagerStateError) as exc:
+            raise PluginUpdateError(
+                "service_dependency_update_failed",
+                f"Toolbox could not reconcile generated source files for Service provider {provider_id}: {exc}",
+            ) from exc
 
 
 
