@@ -3914,7 +3914,10 @@ def test_plugin_api_reads_and_replaces_isolated_configuration(api_server, tmp_pa
 
     status, installed = _install_plugin_package(base, _plugin_package_bytes())
     assert status == 200
-    api.plugin_registry.register_installation("other", "1.0.0")
+    other_status, _other_installed = _install_plugin_package(
+        base, _plugin_package_bytes(plugin_id="other")
+    )
+    assert other_status == 200
 
     status, empty = request_json(base + "/v1/plugins/sample.plugin/config")
     assert status == 200
@@ -4103,8 +4106,10 @@ def test_plugin_api_rejects_unknown_uninstall_data_policy(api_server, tmp_path):
 
 
 
-def test_plugin_runtime_api_is_disabled_by_default(api_server):
+def test_plugin_runtime_api_is_disabled_by_default(api_server, tmp_path):
     _, api, base = api_server
+    api.plugin_root = tmp_path / "plugins"
+    api.plugin_registry = PluginRegistry(tmp_path / "config" / "installed_plugins.json")
 
     status, runtime = request_json(base + "/v1/plugins/runtime")
     assert status == 200
@@ -4157,6 +4162,11 @@ def test_plugin_runtime_api_routes_start_stop_and_status(api_server):
             pass
 
     api.plugin_runtime_service = RuntimeStub()
+    # Component packages are started/stopped through their declared Tool
+    # Integration graph; the legacy runtime service remains the status source
+    # for this focused HTTP routing test.
+    api.start_plugin_components = runtime.start
+    api.stop_plugin_components = runtime.stop
 
     status, started = request_json(
         base + "/v1/plugins/sample.plugin/start", method="POST", payload={}
@@ -4452,11 +4462,22 @@ def test_declared_tool_action_dispatches_to_its_mcp_integration():
     class Connections:
         calls = []
 
-        def call_tool(self, *args):
+        def bind_instance(self, *_args):
+            pass
+
+        def call_tool(self, *args, **_kwargs):
             self.calls.append(args)
             return {"content": [{"type": "text", "text": "found"}]}
 
+    @contextmanager
+    def lease_instance(_catalog, _instance_ref):
+        yield
+
     api.integration_connections = Connections()
+    api.integration_config_store = SimpleNamespace(lease_instance=lease_instance)
+    # The catalog/selection path is covered by its dedicated Integration
+    # configuration tests. This test isolates the final MCP dispatch boundary.
+    api._resolve_tool_integration_instance = lambda **_kwargs: (object(), object())
     response = api._invoke_declared_tool_action(
         "sample.plugin", "web-search", "search", {"query": "hello"}
     )
@@ -4876,6 +4897,9 @@ def test_application_startup_autostarts_each_eligible_plugin_once_and_continues_
     api.plugin_tool_availability_store = SettingsStore()
     api.plugin_config_store = ConfigStore()
     api.plugin_runtime_service = runtime
+    # Auto-start delegates to the component lifecycle; keep this test focused
+    # on eligibility, one-start-per-package behavior, and failure isolation.
+    api.start_plugin_components = runtime.start
 
     api.start_auto_start_tools()
 
