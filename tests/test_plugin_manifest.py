@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 
 import pytest
@@ -765,3 +766,46 @@ def test_manifest_v2_application_capability_requires_reuse_selection():
         "selection": "dedicated",
     }]
     assert "$.components[0].requires[0].selection" in errors(payload)
+
+
+def _manifest_with_generated_service_archive(content="VERSION_STRING = \"1.2.3\"\\n"):
+    payload = _manifest_v2_with_provider_metadata()
+    service_provider = payload["components"][2]["provides"][0]
+    service_provider["provisioning"] = {
+        "strategy": "managed-service-archive",
+        "archive": {
+            "url": "https://example.com/source.tar.gz",
+            "sha256": "a" * 64,
+            "revision": "abcdef1234567",
+            "strip_prefix": "source",
+            "generated_files": [{
+                "path": "searx/version_frozen.py",
+                "content": content,
+                "sha256": hashlib.sha256(content.encode("utf-8")).hexdigest(),
+            }],
+        },
+    }
+    return payload
+
+
+def test_manifest_v2_normalizes_hash_pinned_generated_service_archive_files():
+    result = validate_manifest(_manifest_with_generated_service_archive())
+    archive = result["components"][2]["provides"][0]["provisioning"]["archive"]
+    assert archive["generated_files"][0]["path"] == "searx/version_frozen.py"
+    assert archive["generated_files"][0]["sha256"] == hashlib.sha256(
+        archive["generated_files"][0]["content"].encode("utf-8")
+    ).hexdigest()
+
+
+def test_manifest_v2_rejects_generated_service_archive_file_hash_mismatch():
+    payload = _manifest_with_generated_service_archive()
+    payload["components"][2]["provides"][0]["provisioning"]["archive"]["generated_files"][0]["sha256"] = "0" * 64
+    paths = errors(payload)
+    assert "$.components[2].provides[0].provisioning.archive.generated_files[0].sha256" in paths
+
+
+def test_manifest_v2_rejects_unsafe_generated_service_archive_file_path():
+    payload = _manifest_with_generated_service_archive()
+    payload["components"][2]["provides"][0]["provisioning"]["archive"]["generated_files"][0]["path"] = "../outside.py"
+    paths = errors(payload)
+    assert "$.components[2].provides[0].provisioning.archive.generated_files[0].path" in paths
