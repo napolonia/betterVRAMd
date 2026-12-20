@@ -22,7 +22,8 @@ Do not assume the malformed query caused the underlying failure. First make the 
 
 Repository inspection at the start of this slice found:
 
-- `packages/web-search/manifest.json` declares the Web Search action and maps it to MCP tool `web_search` on Integration component `searxng-mcp`.
+- `packages/web-search/manifest.json` (package version 0.2.3)
+- `packages/web-search/service.py` (writes `searxng.log` in the Service data directory) declares the Web Search action and maps it to MCP tool `web_search` on Integration component `searxng-mcp`.
 - The action requires only `query`; categories, engines, language, max_results, and time_range are optional.
 - `vramd/plugins/integration_connections.py` validates arguments against the MCP tool's discovered input schema and calls the native MCP client.
 - `vramd/api/server.py::_invoke_declared_tool_action` dispatches the declared action to that Integration.
@@ -42,6 +43,7 @@ These are the first diagnostic gaps to address. Preserve the existing applicatio
 5. Test optional arguments separately only after the minimal call succeeds. Confirm accepted engine names and language values from the actual MCP tool schema/wrapper rather than guessing from UI labels or model output.
 6. Compare the direct-call result with a real-model call using the same intended query. Determine whether any remaining failure is in model argument generation, the action schema, MCP wrapper, SearXNG endpoint, or result translation.
 7. Add focused regression tests for success, MCP `isError`, protocol/request failure, malformed/invalid arguments, and preservation of actionable error information.
+8. Capture SearXNG's own verbose engine diagnostics in a private, rotating file under the Toolbox-managed Service data directory, without enabling its development debugger/reloader.
 
 ### Out of scope
 
@@ -49,7 +51,7 @@ These are the first diagnostic gaps to address. Preserve the existing applicatio
 - Rewriting the model's native tool-call generation or prompt strategy before the direct Tool path is proven.
 - General MCP transport expansion, remote MCP, or Streamable HTTP.
 - A second execution path that bypasses normal authorization, action validation, Integration connection ownership, or operation leases.
-- Broad logging/telemetry infrastructure or unrelated Toolbox UI redesign.
+- Broad application-wide logging/telemetry infrastructure or unrelated Toolbox UI redesign.
 - Changing the accepted package/provider architecture or adding package setup/download code.
 
 ## 4. Implementation sequence
@@ -58,6 +60,7 @@ These are the first diagnostic gaps to address. Preserve the existing applicatio
 - [ ] Inspect the SearXNG HTTP response path and determine how the wrapper handles non-success HTTP responses, empty results, and JSON decoding.
 - [x] Preserve MCP `isError` text and raised protocol error details through `IntegrationConnection` and `_invoke_declared_tool_action`; persist bounded failure detail in the durable Tool event.
 - [x] Add `POST /v1/plugins/tools/test` as a model-independent entry point that delegates to the existing `invoke_plugin_action` authorization, event, availability, and declared-action dispatch path. It requires a real conversation scope and does not invoke a model.
+- [x] Add bounded SearXNG DEBUG logging to a private Service-data log (`searxng.log`, 2 MiB with two rotated backups), while keeping SearXNG's development `debug` setting disabled. The log captures the engine/network exception path independently of `vramd.log`.
 - [ ] Direct-test with only `query`; record the returned MCP content and normalized action result.
 - [ ] Test optional arguments individually, using values confirmed by the wrapper/MCP schema.
 - [ ] Re-run the same query through a real model and compare the generated arguments with the direct successful call.
@@ -72,6 +75,7 @@ These are the first diagnostic gaps to address. Preserve the existing applicatio
 - Optional parameters are verified against the actual wrapper/MCP schema; no assumptions based on display labels.
 - A subsequent real-model call can be compared against the direct invocation, clearly distinguishing model argument-generation errors from Tool/Integration failures.
 - Focused tests cover the changed error propagation and direct invocation path.
+- SearXNG engine diagnostics are available while the Service is running in its managed data directory, with bounded rotation and private file permissions.
 - Existing MCP start/stop behavior and Web Search package startup remain intact.
 
 ## 6. Direct test API
@@ -100,6 +104,7 @@ Example request path: `POST /v1/plugins/tools/test`. The endpoint creates the no
 - [x] Audit the Web Search manifest mapping and current MCP/API error propagation.
 - [x] Implement useful MCP error propagation.
 - [x] Implement the direct action test path.
+- [x] Implement SearXNG-specific diagnostic logging and focused entrypoint coverage.
 - [ ] Verify a query-only direct search against the installed Service.
 - [ ] Verify optional arguments and compare against a real-model invocation.
 - [ ] User acceptance and reconcile completed behavior into permanent Toolbox documentation.
