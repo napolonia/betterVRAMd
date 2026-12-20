@@ -89,6 +89,8 @@ def test_service_main_uses_toolbox_managed_engine_source(tmp_path, monkeypatch):
         ["service.py"],
     )
     monkeypatch.setattr(_SERVICE.sys, "path", list(_SERVICE.sys.path))
+    monkeypatch.setattr(_SERVICE.os, "environ", dict(_SERVICE.os.environ))
+    monkeypatch.setattr(_SERVICE.tempfile, "tempdir", None)
 
     result = _SERVICE.main([
         "--port", "43127",
@@ -104,6 +106,8 @@ def test_service_main_uses_toolbox_managed_engine_source(tmp_path, monkeypatch):
     }
     assert str(engine_root.resolve()) in _SERVICE.sys.path
     assert _SERVICE.os.environ["SEARXNG_SETTINGS_PATH"] == str(data_root / "settings.yml")
+    assert _SERVICE.os.environ["TMPDIR"] == str(data_root.resolve())
+    assert _SERVICE.tempfile.tempdir == str(data_root.resolve())
 
 def test_service_main_rejects_missing_or_unsafe_engine_source(tmp_path):
     data_root = tmp_path / "service-data"
