@@ -63,7 +63,7 @@ These are the first diagnostic gaps to address. Preserve the existing applicatio
 - [x] Add bounded SearXNG DEBUG logging to a private Service-data log (`searxng.log`, 2 MiB with two rotated backups), while keeping SearXNG's development `debug` setting disabled. The log captures the engine/network exception path independently of `vramd.log`.
 - [ ] Direct-test with only `query`; record the returned MCP content and normalized action result.
 - [ ] Test optional arguments individually, using values confirmed by the wrapper/MCP schema.
-- [ ] Re-run the same query through a real model and compare the generated arguments with the direct successful call.
+- [ ] After the model-independent query-only `/v1/plugins/tools/test` invocation succeeds, repeat that exact query through chat and compare the model-generated arguments and results.
 - [ ] Update permanent Toolbox documentation only if the delivered direct-test or diagnostic behavior establishes a reusable product contract.
 
 ## 5. Acceptance criteria
