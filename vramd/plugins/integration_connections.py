@@ -126,11 +126,30 @@ class IntegrationConnectionManager:
             raise TypeError("usage_tracker must be an IntegrationUsageTracker")
         self._usage_tracker = usage_tracker
         self._connections: dict[tuple[str, str], IntegrationConnection] = {}
+        self._connection_instances: dict[tuple[str, str], IntegrationInstanceRef] = {}
         self._lock = threading.RLock()
 
-    def connect(self, plugin_id: str, component_id: str) -> IntegrationConnection:
+    def connect(
+        self,
+        plugin_id: str,
+        component_id: str,
+        *,
+        instance_ref: IntegrationInstanceRef | None = None,
+    ) -> IntegrationConnection:
         key = (plugin_id, component_id)
+        if instance_ref is not None and (
+            not isinstance(instance_ref, IntegrationInstanceRef)
+            or instance_ref.component != ComponentRef(plugin_id, component_id)
+        ):
+            raise IntegrationConnectionError("Integration instance reference does not match the connection component.")
         with self._lock:
+            current_ref = self._connection_instances.get(key)
+            if instance_ref is not None and current_ref is not None and current_ref != instance_ref:
+                raise IntegrationConnectionError(
+                    "The component-scoped Integration connection is already bound to a different instance."
+                )
+            if instance_ref is not None:
+                self._connection_instances[key] = instance_ref
             existing = self._connections.get(key)
             if existing is not None:
                 try:
@@ -160,12 +179,17 @@ class IntegrationConnectionManager:
         component_id: str,
         tool_name: str,
         arguments: dict[str, Any],
+        *,
+        instance_ref: IntegrationInstanceRef | None = None,
     ) -> dict[str, Any]:
-        return self.connect(plugin_id, component_id).call_tool(tool_name, arguments)
+        return self.connect(
+            plugin_id, component_id, instance_ref=instance_ref
+        ).call_tool(tool_name, arguments)
 
     def _stop_key(self, key: tuple[str, str]) -> None:
         plugin_id, component_id = key
         connection = self._connections.pop(key, None)
+        self._connection_instances.pop(key, None)
         if connection is not None:
             connection.close()
         else:
@@ -175,7 +199,9 @@ class IntegrationConnectionManager:
         if self._usage_tracker is None:
             self._stop_key(key)
             return
-        ref = IntegrationInstanceRef(ComponentRef(*key), "default")
+        ref = self._connection_instances.get(key) or IntegrationInstanceRef(
+            ComponentRef(*key), "default"
+        )
         try:
             self._usage_tracker.run_if_unused(
                 ref,
