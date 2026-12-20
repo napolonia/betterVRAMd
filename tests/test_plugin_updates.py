@@ -373,17 +373,23 @@ def test_package_update_reconciles_generated_files_in_managed_service_source(tmp
         "created_at": "2026-12-19T00:00:00+00:00",
         "updated_at": "2026-12-19T00:00:00+00:00",
     }
+    updated_archive = {**archive_pin, "generated_files": [generated]}
+    stale_record = {
+        **provider_record,
+        "installation_id": "prv_stale",
+        "location_id": "packages/web.search",
+        "provisioning": {"strategy": "managed-service-archive", "archive": updated_archive},
+    }
     store = InstallationManagerStateStore(tmp_path / "manager-state.json")
     store.replace_state({
         "schema_version": 1,
-        "providers": [provider_record],
+        "providers": [stale_record, provider_record],
         "consumers": [],
         "resources": [],
         "user_intents": [],
         "operations": [],
     })
 
-    updated_archive = {**archive_pin, "generated_files": [generated]}
     manifest = {"components": [{
         "provides": [{
             "id": provider_record["provider_id"],
@@ -401,5 +407,10 @@ def test_package_update_reconciles_generated_files_in_managed_service_source(tmp
 
     generated_path = published.path / "searx" / "version_frozen.py"
     assert generated_path.read_text(encoding="utf-8") == content
-    saved = store.read_state()["providers"][0]
-    assert saved["provisioning"]["archive"]["generated_files"] == [generated]
+    saved_records = store.read_state()["providers"]
+    saved_by_id = {record["installation_id"]: record for record in saved_records}
+    assert saved_by_id["prv_123"]["provisioning"]["archive"]["generated_files"] == [generated]
+    # The obsolete duplicate record is left untouched; only the published,
+    # ownership-verified Service installation is reconciled.
+    assert saved_by_id["prv_stale"]["location_id"] == "packages/web.search"
+    assert saved_by_id["prv_stale"]["provisioning"]["archive"]["generated_files"] == [generated]
