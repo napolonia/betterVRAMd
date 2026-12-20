@@ -334,3 +334,41 @@ def test_bubblewrap_accepts_cgroup_dependent_limits_only_when_enforced(tmp_path)
         cgroup_enforced=True,
     )
     assert command[0] == "/usr/bin/bwrap"
+
+
+
+def test_network_enabled_bubblewrap_mounts_only_resolver_configuration(tmp_path, monkeypatch):
+    from vramd.plugins import bubblewrap
+
+    runtime, package, data, workspace, policy, launch = _fixture(tmp_path)
+    resolver_root = tmp_path / "host-etc"
+    resolver_root.mkdir()
+    resolver_files = []
+    for name in ("resolv.conf", "hosts", "nsswitch.conf"):
+        source = resolver_root / name
+        source.write_text("test resolver configuration")
+        resolver_files.append((source, Path("/etc") / name))
+    monkeypatch.setattr(
+        bubblewrap,
+        "network_configuration_files",
+        lambda: tuple(resolver_files),
+    )
+    network_policy = SandboxPolicy(
+        filesystem=policy.filesystem,
+        network_access=True,
+        environment_variables=policy.environment_variables,
+    )
+
+    command = build_bubblewrap_command(
+        "/usr/bin/bwrap", launch, network_policy, runtime_roots=(runtime,),
+        plugin_package=package, plugin_data=data, plugin_workspace=workspace,
+    )
+
+    mounts = {
+        tuple(command[index:index + 3])
+        for index, value in enumerate(command[:-2])
+        if value == "--ro-bind"
+    }
+    for source, destination in resolver_files:
+        assert ("--ro-bind", str(source), str(destination)) in mounts
+    assert ("--ro-bind", "/etc", "/etc") not in mounts
