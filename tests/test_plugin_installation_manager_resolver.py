@@ -363,7 +363,7 @@ def test_invalid_consumer_identity_is_rejected():
 
 
 def test_changed_service_archive_generated_file_contract_is_not_reused():
-    content = 'VERSION_STRING = "2026.12.18\\n"'
+    content = 'VERSION_STRING = "2026.12.18\n"'
     digest = __import__("hashlib").sha256(content.encode("utf-8")).hexdigest()
     archive = {
         "url": "https://example.com/searxng.tar.gz",
