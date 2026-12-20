@@ -240,17 +240,40 @@ def _validate_provider(raw: Any) -> dict[str, Any]:
         if set(provisioning) != {"strategy", "archive"} or not isinstance(provisioning.get("archive"), dict):
             _fail("invalid_provider", "Archive-backed Service provisioning metadata is malformed.")
         archive = provisioning["archive"]
-        if set(archive) != {"url", "sha256", "revision", "strip_prefix"}:
+        archive_fields = {"url", "sha256", "revision", "strip_prefix"}
+        if set(archive) not in {frozenset(archive_fields), frozenset(archive_fields | {"generated_files"})}:
             _fail("invalid_provider", "Archive-backed Service source pin has missing or unknown fields.")
         if (
             not isinstance(archive["url"], str) or not archive["url"].startswith("https://")
             or not isinstance(archive["sha256"], str) or not re.fullmatch(r"[a-f0-9]{64}", archive["sha256"])
             or not isinstance(archive["revision"], str) or not re.fullmatch(r"[a-f0-9]{7,64}", archive["revision"])
             or not isinstance(archive["strip_prefix"], str) or not archive["strip_prefix"]
-            or archive["strip_prefix"].startswith("/") or "\\" in archive["strip_prefix"]
+            or archive["strip_prefix"].startswith("/") or "\\\\" in archive["strip_prefix"]
             or any(part in {"", ".", ".."} for part in archive["strip_prefix"].split("/"))
         ):
             _fail("invalid_provider", "Archive-backed Service source pin is invalid.")
+        generated_files = archive.get("generated_files", [])
+        if not isinstance(generated_files, list) or len(generated_files) > 32:
+            _fail("invalid_provider", "Archive-backed Service generated files must be a bounded array.")
+        total_generated_bytes = 0
+        for generated in generated_files:
+            if not isinstance(generated, dict) or set(generated) != {"path", "content", "sha256"}:
+                _fail("invalid_provider", "Archive-backed Service generated file declaration is malformed.")
+            relative = generated["path"]
+            content = generated["content"]
+            digest = generated["sha256"]
+            if (
+                not isinstance(relative, str) or not relative or len(relative) > 512
+                or relative.startswith("/") or "\\\\" in relative
+                or any(part in {"", ".", ".."} for part in relative.split("/"))
+                or not isinstance(content, str) or len(content) > 65536
+                or not isinstance(digest, str) or not _SHA256.fullmatch(digest)
+            ):
+                _fail("invalid_provider", "Archive-backed Service generated file declaration is invalid.")
+            encoded = content.encode("utf-8")
+            total_generated_bytes += len(encoded)
+            if total_generated_bytes > 262144 or hashlib.sha256(encoded).hexdigest() != digest:
+                _fail("invalid_provider", "Archive-backed Service generated file content failed its size or SHA-256 check.")
     else:
         expected_strategy = {"integration": "package-payload", "service": "managed-service", "python-runtime": "python-wheel-set"}[kind]
         expected_fields = {"strategy"} if kind == "integration" else {"strategy", "lockfile"}
