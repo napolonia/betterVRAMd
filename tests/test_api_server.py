@@ -4951,3 +4951,22 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
             api.start_integration_process("web.search", "searxng-mcp")
 
     assert service_calls == [("web.search", "searxng-mcp")]
+
+
+def test_api_shutdown_stops_integration_processes_before_managed_services():
+    manager = FakeManager()
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    events = []
+
+    class FakeManagedServiceRuntime:
+        def stop_all(self):
+            events.append("service")
+
+    api.managed_service_runtime = FakeManagedServiceRuntime()
+    api._managed_integration_processes["web.search/searxng-mcp"] = SimpleNamespace(
+        stop=lambda: events.append("integration")
+    )
+
+    api.stop()
+
+    assert events == ["integration", "service"]
