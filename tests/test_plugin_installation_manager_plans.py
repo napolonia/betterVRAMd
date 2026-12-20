@@ -289,6 +289,10 @@ def test_inspected_package_update_plan_records_shared_service_generated_files():
     assert plan["generated_service_file_reconciliations"] == [{
         "provider_installation_id": "prv_shared_service",
         "provider_record_digest": canonical_json_digest(installed_provider),
+        "provisioning": {
+            "strategy": "managed-service-archive",
+            "archive": archive,
+        },
         "generated_files": archive["generated_files"],
     }]
     assert plan["plan_digest"] == canonical_json_digest({
