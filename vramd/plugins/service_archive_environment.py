@@ -22,7 +22,7 @@ from .service_archive_download import (
 )
 
 _MARKER = ".bettervramd-service-provider.json"
-_ID = re.compile(r"[A-Za-z0-9_-]{1,128}Z")
+_ID = re.compile(r"[A-Za-z0-9_-]{1,128}$")
 
 
 class ServiceArchiveEnvironmentError(ValueError):
