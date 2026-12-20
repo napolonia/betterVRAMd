@@ -3572,7 +3572,7 @@ def recover_installation_manager_operations(
     precommit_ids = sorted(
         item["operation_id"]
         for item in initial["operations"]
-        if item["operation_type"] == "install"
+        if item["operation_type"] in {"install", "update"}
         and item["phase"] in {"applying", "compensating"}
         and item["commit_marker"] is False
     )
