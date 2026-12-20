@@ -712,6 +712,24 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
                         "references a component not declared by this plugin",
                     ))
 
+    local_component_types = {
+        component["id"]: component["type"] for component in normalized_components
+    }
+    for index, component in enumerate(normalized_components):
+        if component["type"] != "tool":
+            continue
+        for action_index, action in enumerate(component.get("actions", [])):
+            target = action.get("integration")
+            if (
+                isinstance(target, dict)
+                and target.get("plugin_id") == plugin_id
+                and local_component_types.get(target.get("component_id")) != "integration"
+            ):
+                issues.append(ManifestIssue(
+                    f"$.components[{index}].actions[{action_index}].integration",
+                    "must target a component declared with type 'integration'",
+                ))
+
     if issues:
         raise ManifestValidationError(issues)
 
