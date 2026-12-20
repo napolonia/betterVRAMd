@@ -58,12 +58,8 @@ def _wheel_payload() -> bytes:
     dist_info = "example-1.2.3.dist-info"
     files = {
         "example/__init__.py": b"VALUE = 1\n",
-        f"{dist_info}/METADATA": b"Metadata-Version: 2.1\nName: example\nVersion: 1.2.3
-
-",
-        f"{dist_info}/WHEEL": b"Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any
-
-",
+        f"{dist_info}/METADATA": b"Metadata-Version: 2.1\nName: example\nVersion: 1.2.3\n\n",
+        f"{dist_info}/WHEEL": b"Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n\n",
     }
     record = io.StringIO(newline="")
     writer = csv.writer(record, lineterminator="\n")
