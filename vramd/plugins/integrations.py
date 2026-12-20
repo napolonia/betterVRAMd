@@ -218,6 +218,7 @@ class IntegrationUsageTracker:
         operation: Callable[[], _T],
         *,
         retire_on_success: bool = True,
+        restore_on_success: bool = False,
     ) -> _T:
         """Run an instance mutation while preventing a concurrent acquire."""
         self._validate_ref(instance)
@@ -232,7 +233,7 @@ class IntegrationUsageTracker:
             result = operation()
             if result is True and retire_on_success:
                 self._retired.add(instance)
-            elif not retire_on_success:
+            elif restore_on_success:
                 self._retired.discard(instance)
             return result
 
