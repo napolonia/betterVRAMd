@@ -594,7 +594,7 @@ The policy model supports global defaults and per-plugin overrides, with an expl
 
 The implemented Linux backend composes several independent controls before plugin code is imported or executed:
 
-- **Bubblewrap** constructs a minimal filesystem and namespace view, including user, PID, IPC, UTS, and mount isolation. Network namespace isolation is applied when network access is denied. The installed package and trusted runtime are mounted read-only; only the plugin's private data/workspace and explicit grants are writable.
+- **Bubblewrap** constructs a minimal filesystem and namespace view, including user, PID, IPC, UTS, and mount isolation. Network namespace isolation is applied when network access is denied. The installed package and trusted runtime are mounted read-only; only the plugin's private data/workspace and explicit grants are writable. For network-enabled processes, the launcher additionally exposes only the host resolver metadata files (`/etc/resolv.conf`, `/etc/hosts`, and `/etc/nsswitch.conf` when present) as read-only mounts, with matching exact-path Landlock read grants. It does not expose the host's full `/etc` tree.
 - **Landlock** applies an additional monotonic filesystem restriction using descriptor-relative, no-follow path handling. It does not widen Bubblewrap mounts or grants.
 - **seccomp** denies dangerous kernel interfaces and applies policy-specific network and process-creation restrictions. It is a capability-denial filter, not a complete syscall allowlist, and is used alongside the other controls.
 - **no_new_privs**, a cleared/minimal process environment, and tightly controlled inherited descriptors reduce privilege and ambient host access.
