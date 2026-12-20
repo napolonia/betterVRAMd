@@ -76,9 +76,9 @@ def _manifest(*, cardinality: str = "single") -> dict:
                             "x-bettervramd-action-argument": "max_results",
                         },
                         "default_time_range": {
-                            "type": "string", "enum": ["none", "day", "week", "month", "year"], "default": "none",
+                            "type": "string", "enum": ["Any time", "day", "week", "month", "year"], "default": "Any time",
                             "x-bettervramd-action-argument": "time_range",
-                            "x-bettervramd-action-transform": "omit-none",
+                            "x-bettervramd-action-transform": "omit-any-time",
                         },
                     },
                     "additionalProperties": false,
