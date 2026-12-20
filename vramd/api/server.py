@@ -8750,6 +8750,8 @@ class BetterVRAMdAPI:
                     plugin_id = unquote(path[len("/v1/plugins/"):-len("/config")].rstrip("/"))
                     if not plugin_id or "/" in plugin_id:
                         raise ApiRequestError(400, "Invalid plugin id.")
+                    if owner.plugin_registry.get_entry(plugin_id) is None:
+                        raise ApiRequestError(404, "Plugin is not registered.", "not_registered")
                     try:
                         owner._validate_plugin_component_config(plugin_id, payload)
                         config = owner.plugin_config_store.set_config(plugin_id, payload)
