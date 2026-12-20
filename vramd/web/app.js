@@ -1647,6 +1647,19 @@
             input.type = "checkbox";
             input.checked = Object.prototype.hasOwnProperty.call(currentConfig, key)
               ? currentConfig[key] === true : property.default === true;
+          } else if (property.type === "array" && Array.isArray(property.items?.enum) && property.items.enum.length) {
+            input = document.createElement("select");
+            input.multiple = true;
+            input.size = Math.min(Math.max(property.items.enum.length, 2), 5);
+            for (const choice of property.items.enum) {
+              const option = document.createElement("option");
+              option.value = String(choice);
+              option.textContent = String(choice);
+              input.append(option);
+            }
+            const selected = Object.prototype.hasOwnProperty.call(currentConfig, key) ? currentConfig[key] : property.default;
+            const selectedValues = new Set(Array.isArray(selected) ? selected.map(String) : []);
+            for (const option of input.options) option.selected = selectedValues.has(option.value);
           } else if (Array.isArray(property.enum) && property.enum.length) {
             input = document.createElement("select");
             for (const choice of property.enum) {
@@ -1675,7 +1688,11 @@
             let value;
             if (input.type === "checkbox") value = input.checked;
             else if (input.type === "number") value = input.value === "" ? null : Number(input.value);
-            else if (Array.isArray(property.enum)) {
+            else if (input.multiple && property.type === "array" && Array.isArray(property.items?.enum)) {
+              value = Array.from(input.selectedOptions, (option) =>
+                property.items.enum.find((choice) => String(choice) === option.value)
+              ).filter((choice) => choice !== undefined);
+            } else if (Array.isArray(property.enum)) {
               value = property.enum.find((choice) => String(choice) === input.value);
             } else value = input.value;
             void saveToolboxPluginSetting(tool.plugin_id, key, value, input, property.default);
@@ -1707,7 +1724,10 @@
     } catch (error) {
       const restore = Object.prototype.hasOwnProperty.call(previous, key) ? previous[key] : defaultValue;
       if (input.type === "checkbox") input.checked = restore === true;
-      else if (restore !== undefined && restore !== null) input.value = String(restore);
+      else if (input.multiple && Array.isArray(restore)) {
+        const restoredValues = new Set(restore.map(String));
+        for (const option of input.options) option.selected = restoredValues.has(option.value);
+      } else if (restore !== undefined && restore !== null) input.value = String(restore);
       notice("Could not save Tool setting: " + formatError(error));
     } finally {
       input.disabled = false;
