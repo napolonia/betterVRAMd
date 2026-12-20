@@ -957,9 +957,6 @@ def build_package_update_preview_plan(
         if item.get("action") == "cleanup_eligible"
     )
     remove_intents = sorted(
-        resource_id for resource_id in remove_resources | set(detach_resources)
-        if resource_id in intents
-    ) if False else sorted(
         resource_id for resource_id in set(remove_resources) | set(detach_resources)
         if resource_id in intents
     )
