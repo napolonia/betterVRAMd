@@ -31,7 +31,7 @@ class ConversationOperationConflictError(ConversationDatabaseError):
 class ConversationDatabase:
     """Persist conversations independently of volatile scheduler history."""
 
-    SCHEMA_VERSION = 12
+    SCHEMA_VERSION = 13
     MESSAGE_ROLES = frozenset({"system", "developer", "user", "assistant"})
 
     def __init__(self, database_file: Path | str):
@@ -301,6 +301,16 @@ class ConversationDatabase:
                         connection.execute(
                             "ALTER TABLE messages ADD COLUMN tool_protocol_json TEXT"
                         )
+                if version < 13:
+                    tool_event_columns = {
+                        row["name"] for row in connection.execute(
+                            "PRAGMA table_info(tool_events)"
+                        ).fetchall()
+                    }
+                    if "is_backup" not in tool_event_columns:
+                        connection.execute(
+                            "ALTER TABLE tool_events ADD COLUMN is_backup INTEGER NOT NULL DEFAULT 0 CHECK(is_backup IN (0, 1))"
+                        )
                 connection.execute(f"PRAGMA user_version = {self.SCHEMA_VERSION}")
                 connection.commit()
             except Exception:
@@ -326,8 +336,14 @@ class ConversationDatabase:
             and str(row["on_delete"]).upper() == "CASCADE"
             for row in foreign_keys
         )
+        columns = {
+            row["name"] for row in connection.execute(
+                "PRAGMA table_info(tool_events)"
+            ).fetchall()
+        }
+        has_backup_flag = "is_backup" in columns
 
-        if not has_cascade:
+        if not has_cascade or not has_backup_flag:
             # Rebuild instead of merely deleting orphans: an existing table's
             # foreign-key action cannot be changed with ALTER TABLE. Keep valid
             # event history and discard only rows whose conversation is gone.
@@ -349,21 +365,24 @@ class ConversationDatabase:
                     result_json TEXT,
                     error_json TEXT,
                     created_at REAL NOT NULL,
-                    updated_at REAL NOT NULL
+                    updated_at REAL NOT NULL,
+                    is_backup INTEGER NOT NULL DEFAULT 0 CHECK(is_backup IN (0, 1))
                 )
                 """
             )
+            backup_expression = "event.is_backup" if has_backup_flag else "0"
             connection.execute(
-                """
+                f"""
                 INSERT INTO tool_events_rebuilt(
                     id, conversation_id, request_id, plugin_id, component_id,
                     action_id, status, arguments_json, result_json, error_json,
-                    created_at, updated_at
+                    created_at, updated_at, is_backup
                 )
                 SELECT event.id, event.conversation_id, event.request_id,
                        event.plugin_id, event.component_id, event.action_id,
                        event.status, event.arguments_json, event.result_json,
-                       event.error_json, event.created_at, event.updated_at
+                       event.error_json, event.created_at, event.updated_at,
+                       {backup_expression}
                 FROM tool_events AS event
                 INNER JOIN conversations AS conversation
                     ON conversation.id = event.conversation_id
@@ -877,7 +896,15 @@ class ConversationDatabase:
             tool_events = connection.execute(
                 """
                 SELECT * FROM tool_events
-                WHERE conversation_id = ?
+                WHERE conversation_id = ? AND is_backup = 0
+                ORDER BY created_at, id
+                """,
+                (conversation_id,),
+            ).fetchall()
+            backup_tool_events = connection.execute(
+                """
+                SELECT * FROM tool_events
+                WHERE conversation_id = ? AND is_backup = 1
                 ORDER BY created_at, id
                 """,
                 (conversation_id,),
@@ -885,6 +912,9 @@ class ConversationDatabase:
         result = self._conversation(row)
         result["messages"] = [self._message(message) for message in messages]
         result["tool_events"] = [self._tool_event(event) for event in tool_events]
+        result["backup_tool_events"] = [
+            self._tool_event(event) for event in backup_tool_events
+        ]
         result["backup_marker_message_id"] = backup["marker_message_id"] if backup else None
         result["has_backup"] = backup is not None
         return result
@@ -1656,6 +1686,25 @@ class ConversationDatabase:
         result["duplicate"] = False
         return result
 
+    @staticmethod
+    def _request_ids_for_messages(
+        connection: sqlite3.Connection, messages: list[sqlite3.Row]
+    ) -> set[str]:
+        request_ids = {
+            str(message["request_id"])
+            for message in messages
+            if message["request_id"] is not None
+        }
+        message_ids = [message["id"] for message in messages]
+        if message_ids:
+            placeholders = ",".join("?" for _ in message_ids)
+            rows = connection.execute(
+                f"SELECT request_id FROM message_requests WHERE message_id IN ({placeholders})",
+                message_ids,
+            ).fetchall()
+            request_ids.update(str(row["request_id"]) for row in rows)
+        return request_ids
+
     def edit_message_in_conversation(
         self,
         conversation_id: str,
@@ -1694,6 +1743,22 @@ class ConversationDatabase:
                 (conversation_id, target["position"]),
             ).fetchall()
             if preserve_following_as_backup:
+                moved_request_ids = self._request_ids_for_messages(
+                    connection, list(following)
+                )
+                previous_backup_rows = connection.execute(
+                    "SELECT * FROM messages WHERE conversation_id = ? AND is_backup = 1",
+                    (conversation_id,),
+                ).fetchall()
+                previous_backup_request_ids = self._request_ids_for_messages(
+                    connection, list(previous_backup_rows)
+                )
+                if previous_backup_request_ids:
+                    placeholders = ",".join("?" for _ in previous_backup_request_ids)
+                    connection.execute(
+                        f"DELETE FROM tool_events WHERE conversation_id = ? AND is_backup = 1 AND request_id IN ({placeholders})",
+                        (conversation_id, *sorted(previous_backup_request_ids)),
+                    )
                 # The user explicitly chose to clear this continuation again.
                 # Keep a single recoverable backup by replacing the previous
                 # backup atomically with the currently active continuation.
@@ -1716,6 +1781,12 @@ class ConversationDatabase:
                        WHERE conversation_id = ? AND is_backup = 0 AND position >= ?""",
                     (offset, conversation_id, target["position"]),
                 )
+                if moved_request_ids:
+                    placeholders = ",".join("?" for _ in moved_request_ids)
+                    connection.execute(
+                        f"UPDATE tool_events SET is_backup = 1 WHERE conversation_id = ? AND request_id IN ({placeholders})",
+                        (conversation_id, *sorted(moved_request_ids)),
+                    )
                 connection.execute(
                     """INSERT INTO conversation_backups(
                            conversation_id, marker_message_id, start_position,
@@ -1736,6 +1807,15 @@ class ConversationDatabase:
                     ),
                 )
             else:
+                replaced_request_ids = self._request_ids_for_messages(
+                    connection, [target, *following]
+                )
+                if replaced_request_ids:
+                    placeholders = ",".join("?" for _ in replaced_request_ids)
+                    connection.execute(
+                        f"DELETE FROM tool_events WHERE conversation_id = ? AND is_backup = 0 AND request_id IN ({placeholders})",
+                        (conversation_id, *sorted(replaced_request_ids)),
+                    )
                 if any(message["role"] != "assistant" for message in following):
                     connection.rollback()
                     raise ValueError(
@@ -1784,10 +1864,30 @@ class ConversationDatabase:
             if backup is None:
                 connection.rollback()
                 raise ConversationNotFoundError("No conversation backup is available.")
+            active_replacement = connection.execute(
+                """
+                SELECT * FROM messages
+                WHERE conversation_id = ? AND is_backup = 0 AND position >= ?
+                """,
+                (conversation_id, backup["start_position"]),
+            ).fetchall()
+            replaced_request_ids = self._request_ids_for_messages(
+                connection, list(active_replacement)
+            )
+            if replaced_request_ids:
+                placeholders = ",".join("?" for _ in replaced_request_ids)
+                connection.execute(
+                    f"DELETE FROM tool_events WHERE conversation_id = ? AND is_backup = 0 AND request_id IN ({placeholders})",
+                    (conversation_id, *sorted(replaced_request_ids)),
+                )
             connection.execute(
                 """DELETE FROM messages
                    WHERE conversation_id = ? AND is_backup = 0 AND position >= ?""",
                 (conversation_id, backup["start_position"]),
+            )
+            connection.execute(
+                "UPDATE tool_events SET is_backup = 0 WHERE conversation_id = ? AND is_backup = 1",
+                (conversation_id,),
             )
             connection.execute(
                 """UPDATE messages SET position = position - ?, is_backup = 0
@@ -2302,7 +2402,7 @@ class ConversationDatabase:
             rows = connection.execute(
                 """
                 SELECT * FROM tool_events
-                WHERE conversation_id = ?
+                WHERE conversation_id = ? AND is_backup = 0
                 ORDER BY created_at, id
                 LIMIT ?
                 """,
