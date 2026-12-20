@@ -150,6 +150,10 @@ def _build_base_bubblewrap_command(
         option = "--ro-bind" if access == FilesystemAccess.READ_ONLY else "--bind"
         args.extend((option, str(root), str(root)))
 
+    # Bubblewrap starts from an empty environment. Provide the standard
+    # executable search path expected by Python applications and their
+    # dependencies; it resolves only against files visible in the sandbox.
+    args.extend(("--setenv", "PATH", os.defpath))
     for name, value in sorted(supplied_env.items()):
         args.extend(("--setenv", name, value))
     args.extend(("--chdir", cwd, "--", *command_argv))
