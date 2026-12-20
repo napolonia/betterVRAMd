@@ -105,7 +105,7 @@ def test_declared_tool_dispatch_creates_single_instance_and_holds_lease(tmp_path
     calls = []
     api = _api(tmp_path)
     api.integration_connections = SimpleNamespace(
-        call_tool=lambda *args: calls.append(args) or {
+        call_tool=lambda *args, **kwargs: calls.append((args, kwargs)) or {
             "isError": False,
             "content": [{"type": "text", "text": "search results"}],
         }
@@ -118,7 +118,7 @@ def test_declared_tool_dispatch_creates_single_instance_and_holds_lease(tmp_path
 
     ref = IntegrationInstanceRef(INTEGRATION_REF, "default")
     assert result["ok"] is True
-    assert calls == [("web.search", "searxng-mcp", "web_search", {"query": "python"})]
+    assert calls == [(("web.search", "searxng-mcp", "web_search", {"query": "python"}), {"instance_ref": ref})]
     assert api.integration_config_store.usage_tracker.usage_count(ref) == 0
     records = api.integration_config_store.list_instances_for_component(
         _catalog(), INTEGRATION_REF
@@ -130,7 +130,7 @@ def test_declared_tool_dispatch_fails_closed_for_undeclared_integration(tmp_path
     called = False
     api = _api(tmp_path, declared_dependency=False)
 
-    def call_tool(*_args):
+    def call_tool(*_args, **_kwargs):
         nonlocal called
         called = True
         return {"isError": False, "content": []}
@@ -149,7 +149,7 @@ def test_declared_tool_dispatch_fails_closed_for_undeclared_integration(tmp_path
 def test_declared_tool_dispatch_releases_lease_when_mcp_call_raises(tmp_path: Path):
     api = _api(tmp_path)
 
-    def fail_call(*_args):
+    def fail_call(*_args, **_kwargs):
         raise RuntimeError("MCP transport failed")
 
     api.integration_connections = SimpleNamespace(call_tool=fail_call)
