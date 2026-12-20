@@ -1265,6 +1265,7 @@ def recover_precommit_package_install_operation(
     *,
     managed_root: str | os.PathLike[str] | None = None,
     service_archive_manager: ServiceArchiveEnvironmentManager | None = None,
+    progress_callback: Any = None,
 ) -> bool:
     """Resume safe compensation for one interrupted, uncommitted package install."""
     if not isinstance(store, InstallationManagerStateStore):
@@ -2100,10 +2101,15 @@ def execute_package_install_operation(
     staged_service_archives: list[StagedServiceArchive] = []
     archive_manager = service_archive_manager or ServiceArchiveEnvironmentManager()
     try:
+        if callable(progress_callback):
+            progress_callback("Staging the plugin package…")
         staged_package = stage_package_install_operation(
             store, plan, source_path, managed_root=managed_root
         )
         for proposal in proposals:
+            if callable(progress_callback):
+                label = proposal.get("provider_id") or proposal.get("kind", "provider")
+                progress_callback(f"Provisioning required provider: {label}…")
             if proposal["kind"] == "python-runtime":
                 staged_providers.append(
                     stage_python_provider_installation_operation(
@@ -2122,6 +2128,8 @@ def execute_package_install_operation(
                     )
                 )
 
+        if callable(progress_callback):
+            progress_callback("Publishing the staged package…")
         published_package = publish_package_install_operation(
             store, plan, staged_package
         )
@@ -2144,9 +2152,13 @@ def execute_package_install_operation(
                         store, plan, published_package, proposal["installation_id"]
                     )
                 )
+        if callable(progress_callback):
+            progress_callback("Committing installed providers and package state…")
         graph_commit = commit_package_install_graph_operation(
             store, plan, published_package, published_providers
         )
+        if callable(progress_callback):
+            progress_callback("Registering the installed plugin…")
         registry_entry = publish_package_install_registry_operation(
             store, plan, published_package, registry
         )
