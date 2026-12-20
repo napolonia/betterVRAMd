@@ -34,7 +34,7 @@ installation responsibilities.
 The Web Search Tool exposes its default search engine, language, maximum result
 count, and time range in **Toolbox → Settings**. These values are applied only
 when a search action omits the corresponding argument. A model-provided value
-for an individual search always takes precedence. Choosing `none` for the
+for an individual search always takes precedence. Choosing `Any time` for the
 configured time range leaves the search unrestricted by age.
 
 ## Build
