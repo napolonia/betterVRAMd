@@ -16,6 +16,7 @@ from vramd.plugins.installation_manager_execution import (
     InstallationExecutionError,
     stage_package_install_operation,
     stage_package_replacement_operation,
+    publish_package_replacement_operation,
     stage_python_provider_installation_operation,
     publish_python_provider_installation_operation,
     publish_package_install_operation,
@@ -221,6 +222,21 @@ def test_journaled_package_replacement_stage_persists_predecessor_and_staging_id
         )
         assert steps["replacement_package_payload_materialization"]["status"] == "completed"
         assert steps["replacement_package_payload_materialization"]["result"]["plugin_version"] == "2.0.0"
+
+        publish_package_replacement_operation(store, plan, staged)
+        assert _directory_identity(target) == staged.replacement_directory_identity
+        assert _directory_identity(staged.quarantine_dir) == predecessor_identity
+        assert not (target / "installed-marker.txt").exists()
+
+        saved = store.read_state()
+        journal = next(item for item in saved["operations"] if item["operation_id"] == operation["operation_id"])
+        steps = {item["step_id"]: item for item in journal["steps"]}
+        assert steps["replacement_predecessor_quarantine"]["status"] == "completed"
+        assert steps["replacement_predecessor_quarantine"]["result"]["directory_identity"] == list(predecessor_identity)
+        assert steps["replacement_package_directory_publication"]["status"] == "completed"
+        assert steps["replacement_package_directory_publication"]["result"]["directory_identity"] == list(
+            staged.replacement_directory_identity
+        )
     finally:
         staged.rollback()
 
