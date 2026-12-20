@@ -103,13 +103,25 @@ def _api(tmp_path: Path, *, cardinality: str = "single", declared_dependency: bo
 
 def test_declared_tool_dispatch_creates_single_instance_and_holds_lease(tmp_path: Path):
     calls = []
+    bound_instances = []
     api = _api(tmp_path)
-    api.integration_connections = SimpleNamespace(
-        bind_instance=lambda *_args: None,
-        call_tool=lambda *args, **kwargs: calls.append((args, kwargs)) or {
+
+    def bind_instance(_plugin_id, _component_id, instance_ref):
+        bound_instances.append(instance_ref)
+
+    def call_tool(*args, **kwargs):
+        instance_ref = kwargs["instance_ref"]
+        assert bound_instances == [instance_ref]
+        assert api.integration_config_store.usage_tracker.usage_count(instance_ref) == 1
+        calls.append((args, kwargs))
+        return {
             "isError": False,
             "content": [{"type": "text", "text": "search results"}],
         }
+
+    api.integration_connections = SimpleNamespace(
+        bind_instance=bind_instance,
+        call_tool=call_tool,
     )
 
     result = api._invoke_declared_tool_action(
