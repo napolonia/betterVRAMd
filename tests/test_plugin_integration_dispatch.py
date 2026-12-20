@@ -14,7 +14,7 @@ from vramd.plugins.components import (
     ComponentResolution,
 )
 from vramd.plugins.integration_config import IntegrationConfigStore
-from vramd.plugins.configuration import PluginConfigStore
+from vramd.plugins.configuration import PluginConfigError, PluginConfigStore
 from vramd.plugins.registry import PluginRegistry
 from vramd.plugins.integrations import IntegrationInstanceRef
 
@@ -306,3 +306,23 @@ def test_model_search_arguments_override_toolbox_defaults(tmp_path: Path):
             "time_range": "month",
         },
     )
+
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        {"default_engine": "not-a-searx-engine"},
+        {"default_max_results": 0},
+        {"default_time_range": "decade"},
+    ],
+)
+def test_toolbox_search_settings_are_validated_against_component_schema(
+    tmp_path: Path, config: dict
+):
+    api = _api(tmp_path)
+
+    with pytest.raises(PluginConfigError) as error:
+        api._validate_plugin_component_config("web.search", config)
+
+    assert error.value.code == "invalid_config"
