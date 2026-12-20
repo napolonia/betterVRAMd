@@ -1067,6 +1067,80 @@ def test_precommit_recovery_refuses_ambiguous_provider_publication_before_cleanu
 
 
 
+
+def test_recovery_dispatcher_restores_predecessor_after_interrupted_package_update(tmp_path: Path):
+    source = tmp_path / "replacement.bvrplugin"
+    manifest = json.dumps({
+        "manifest_version": 1,
+        "plugin": {"id": "sample.plugin", "name": "Sample", "version": "2.0.0"},
+        "components": [{
+            "id": "search", "type": "tool", "name": "Search", "description": "Search",
+            "dependencies": [], "actions": [{
+                "id": "query", "name": "Query", "description": "Run query",
+                "permissions": ["network.search"],
+            }],
+        }],
+    }).encode()
+    source_digest = make_package(source, manifest=manifest)
+    replacement = make_plan(source_digest)
+    replacement_body = dict(replacement)
+    replacement_body.pop("plan_digest")
+    replacement_body["package"]["version"] = "2.0.0"
+    replacement = {**replacement_body, "plan_digest": canonical_json_digest(replacement_body)}
+    removal = {
+        "operation_type": "remove",
+        "target": {"plugin_id": "sample.plugin", "component_id": None},
+        "executable": True,
+        "released_consumer_edges": [],
+        "provider_decisions": [],
+        "resource_decisions": [],
+        "warnings": [],
+    }
+    plan = build_package_update_preview_plan(
+        package_id="sample.plugin",
+        state_snapshot={"providers": [], "consumers": [], "resources": [], "user_intents": []},
+        removal_plan=removal,
+        replacement_install_plan=replacement,
+    )
+    managed_root = tmp_path / "managed"
+    predecessor = managed_root / "sample.plugin"
+    predecessor.mkdir(parents=True)
+    (predecessor / "installed-marker.txt").write_text("old package", encoding="utf-8")
+    predecessor_identity = _directory_identity(predecessor)
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    operation = store.create_operation_from_plan(plan)
+    staged = stage_package_replacement_operation(store, plan, source, managed_root=managed_root)
+    publish_package_replacement_operation(store, plan, staged)
+
+    # Simulate process loss without running the live handle's rollback/close path.
+    descriptor = staged._staged._lock_descriptor
+    if descriptor is not None:
+        os.close(descriptor)
+        staged._staged._lock_descriptor = None
+    staged._staged._closed = True
+    staged._closed = True
+
+    registry = PluginRegistry(tmp_path / "registry.json")
+    registry.register_installation("sample.plugin", "1.0.0", installed_at="2026-01-01T00:00:00Z")
+    manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+    result = recover_installation_manager_operations(
+        InstallationManagerStateStore(tmp_path / "state.json"),
+        registry,
+        manager,
+        managed_root=managed_root,
+    )
+
+    assert result["compensated_operation_ids"] == [operation["operation_id"]]
+    assert _directory_identity(predecessor) == predecessor_identity
+    assert (predecessor / "installed-marker.txt").read_text(encoding="utf-8") == "old package"
+    assert not (managed_root / f".bvrplugin-staging-{operation['operation_id']}").exists()
+    assert not (managed_root / f".bvrplugin-quarantine-{operation['operation_id']}").exists()
+    assert registry.get_entry("sample.plugin").plugin_version == "1.0.0"
+    recovered = next(item for item in store.read_state()["operations"] if item["operation_id"] == operation["operation_id"])
+    assert recovered["phase"] == "failed"
+    steps = {item["step_id"]: item for item in recovered["steps"]}
+    assert steps["replacement_package_compensation"]["status"] == "compensated"
+
 def test_recovery_dispatcher_compensates_precommit_and_is_idempotent(tmp_path: Path):
     source = tmp_path / "sample.bvrplugin"
     source_digest = make_package(source)
