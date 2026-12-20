@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import copy
+from contextlib import contextmanager
 import hashlib
 import json
 import logging
@@ -1025,6 +1026,7 @@ class BetterVRAMdAPI:
         self.managed_service_runtime = None
         self._managed_integration_processes: dict[str, ManagedIntegrationProcessHost] = {}
         self._managed_integration_processes_lock = threading.RLock()
+        self._integration_mutating_plugins: set[str] = set()
         if plugin_runtime_enabled and sys.platform.startswith("linux"):
             self.managed_service_runtime = ManagedServiceRuntime(
                 host_factory=self._create_managed_service_host
@@ -1407,6 +1409,8 @@ class BetterVRAMdAPI:
             raise ValueError("Integration component identity is invalid.")
         consumer_id = self._integration_service_consumer_id(plugin_id, component_id)
         with self._managed_integration_processes_lock:
+            if plugin_id in self._integration_mutating_plugins:
+                raise RuntimeError("Integration package is being updated or removed.")
             existing = self._managed_integration_processes.get(consumer_id)
             if existing is not None:
                 if existing.state == ManagedIntegrationProcessState.RUNNING:
@@ -1551,6 +1555,25 @@ class BetterVRAMdAPI:
                 self._managed_integration_processes.pop(consumer_id, None)
             else:
                 self.stop_integration_service_dependencies(plugin_id, component_id)
+
+    @contextmanager
+    def integration_mutation_guard(self, plugin_id: str):
+        """Serialize Integration activation against package update/removal."""
+        if not isinstance(plugin_id, str) or not plugin_id:
+            raise ValueError("Plugin identity is invalid.")
+        self._managed_integration_processes_lock.acquire()
+        entered = False
+        try:
+            if plugin_id in self._integration_mutating_plugins:
+                raise RuntimeError("Integration package mutation is already active.")
+            self._integration_mutating_plugins.add(plugin_id)
+            entered = True
+            self.stop_plugin_integration_processes(plugin_id)
+            yield
+        finally:
+            if entered:
+                self._integration_mutating_plugins.discard(plugin_id)
+            self._managed_integration_processes_lock.release()
 
     def stop_plugin_integration_processes(self, plugin_id: str) -> None:
         """Stop every active Integration supplied by one package before mutation."""
@@ -8007,7 +8030,7 @@ class BetterVRAMdAPI:
                     if not plugin_id or "/" in plugin_id:
                         raise ApiRequestError(400, "Invalid plugin id.")
                     try:
-                        with owner.plugin_runtime_service.mutation_guard(plugin_id, stop_if_active=True):
+                        with owner.plugin_runtime_service.mutation_guard(plugin_id, stop_if_active=True), owner.integration_mutation_guard(plugin_id):
                             if set(payload) != {"package_base64"} or not isinstance(payload.get("package_base64"), str):
                                 raise ApiRequestError(400, "Plugin update requires a package_base64 string.")
                             encoded = payload["package_base64"]
@@ -8026,7 +8049,6 @@ class BetterVRAMdAPI:
                                     handle.write(package_bytes)
                                     handle.flush()
                                     os.fsync(handle.fileno())
-                                owner.stop_plugin_integration_processes(plugin_id)
                                 result = update_plugin_package(
                                     temporary_path, plugin_id, owner.plugin_root, owner.plugin_registry
                                 )
@@ -8152,7 +8174,7 @@ class BetterVRAMdAPI:
                     if not plugin_id or "/" in plugin_id:
                         raise ApiRequestError(400, "Invalid plugin id.")
                     try:
-                        with owner.plugin_runtime_service.mutation_guard(plugin_id):
+                        with owner.plugin_runtime_service.mutation_guard(plugin_id), owner.integration_mutation_guard(plugin_id):
                             payload = payload or {}
                             if set(payload) - {"data_policy"}:
                                 raise ApiRequestError(400, "Uninstall request contains unsupported fields.")
@@ -8164,7 +8186,6 @@ class BetterVRAMdAPI:
                                     owner.plugin_credential_store = PluginCredentialStore(registry=owner.plugin_registry)
                                 except Exception:
                                     owner.plugin_credential_store = None
-                            owner.stop_plugin_integration_processes(plugin_id)
                             removal_operation_id = None
                             removal_state = None
                             try:
