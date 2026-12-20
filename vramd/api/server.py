@@ -111,6 +111,8 @@ from vramd.plugins.integration_launch import (
 )
 from vramd.plugins.integration_provider_resolution import resolve_integration_python_provider
 from vramd.plugins.managed_integration_process import ManagedIntegrationProcessHost, ManagedIntegrationProcessState
+from vramd.plugins.integration_connections import IntegrationConnectionManager
+from vramd.plugins.config_schema import ConfigSchemaError, validate_integration_config
 from vramd.plugins.service_archive_environment import ServiceArchiveEnvironmentManager
 from vramd.plugins.tool_availability import ToolAvailabilityStore, ToolAvailabilityService
 from vramd.plugins.chat_continuations import (
@@ -1025,6 +1027,10 @@ class BetterVRAMdAPI:
         self._managed_service_launcher = None
         self.managed_service_runtime = None
         self._managed_integration_processes: dict[str, ManagedIntegrationProcessHost] = {}
+        self.integration_connections = IntegrationConnectionManager(
+            start_process=self.start_integration_process,
+            stop_process=self.stop_integration_process,
+        )
         self._managed_integration_processes_lock = threading.RLock()
         self._integration_mutating_plugins: set[str] = set()
         if plugin_runtime_enabled and sys.platform.startswith("linux"):
@@ -1591,6 +1597,7 @@ class BetterVRAMdAPI:
 
     def stop_plugin_integration_processes(self, plugin_id: str) -> None:
         """Stop every active Integration supplied by one package before mutation."""
+        self.integration_connections.stop_plugin(plugin_id)
         prefix = f"{plugin_id}/"
         with self._managed_integration_processes_lock:
             component_ids = [
@@ -1938,6 +1945,85 @@ class BetterVRAMdAPI:
             )
             return ModelToolCatalog(definitions=(), _bindings={})
 
+    def _invoke_declared_tool_action(
+        self,
+        plugin_id: str,
+        component_id: str,
+        action_id: str,
+        arguments: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Dispatch a declared Tool action to its native host or MCP Integration."""
+        manifest = self._resolve_installed_plugin_manifest(plugin_id)
+        components = manifest.get("components", []) if isinstance(manifest, dict) else []
+        tool_component = next(
+            (item for item in components if isinstance(item, dict)
+             and item.get("id") == component_id and item.get("type") == "tool"),
+            None,
+        )
+        actions = tool_component.get("actions", []) if isinstance(tool_component, dict) else []
+        action = next(
+            (item for item in actions if isinstance(item, dict) and item.get("id") == action_id),
+            None,
+        ) if isinstance(actions, list) else None
+        if action is None:
+            raise ActionAuthorizationError(
+                "Tool action declaration is unavailable.",
+                code="unknown_plugin_action",
+            )
+
+        integration = action.get("integration")
+        if integration is None:
+            return self.plugin_runtime_service.invoke_action(
+                plugin_id, component_id, action_id, arguments
+            )
+        if not isinstance(integration, dict):
+            raise ActionAuthorizationError(
+                "Tool Integration mapping is invalid.",
+                code="integration_mapping_invalid",
+            )
+        target_plugin = integration.get("plugin_id")
+        target_component = integration.get("component_id")
+        target_tool = integration.get("tool")
+        target_manifest = self._resolve_installed_plugin_manifest(target_plugin)
+        target_components = target_manifest.get("components", []) if isinstance(target_manifest, dict) else []
+        target = next(
+            (item for item in target_components if isinstance(item, dict)
+             and item.get("id") == target_component and item.get("type") == "integration"),
+            None,
+        )
+        if target is None or target.get("integration_type") != "mcp.stdio":
+            raise ActionAuthorizationError(
+                "The declared Integration target is not an installed MCP STDIO Integration.",
+                code="integration_unavailable",
+            )
+        schema = action.get("input_schema")
+        if isinstance(schema, dict):
+            try:
+                validate_integration_config(schema, arguments)
+            except ConfigSchemaError as exc:
+                raise ActionAuthorizationError(
+                    "Tool arguments do not match the declared action schema.",
+                    code="tool_arguments_invalid",
+                ) from exc
+        try:
+            result = self.integration_connections.call_tool(
+                target_plugin, target_component, target_tool, arguments
+            )
+        except Exception as exc:
+            raise ActionAuthorizationError(
+                "The Integration could not complete the Tool action.",
+                code=getattr(exc, "code", "integration_invocation_failed"),
+            ) from exc
+        if result.get("isError") is True:
+            return {
+                "ok": False,
+                "error": {
+                    "code": "integration_tool_error",
+                    "message": "The Integration reported that its Tool operation failed.",
+                },
+            }
+        return {"ok": True, "result": result}
+
     def invoke_plugin_action(
         self,
         plugin_id: str,
@@ -2042,7 +2128,9 @@ class BetterVRAMdAPI:
                 try:
                     # The authorization layer carries a legacy timeout option; the runtime contract
                     # deliberately has no action timeout and waits for the Tool result.
-                    response = runtime_service.invoke_action(*args)
+                    response = self._invoke_declared_tool_action(
+                        plugin_id, component_id, action_id, arguments
+                    )
                 except Exception as exc:
                     code = getattr(exc, "code", None)
                     if not isinstance(code, str) or not code:
@@ -9115,6 +9203,7 @@ class BetterVRAMdAPI:
             logger.exception("Plugin runtime shutdown did not complete cleanly")
         integration_cleanup_ok = True
         try:
+            self.integration_connections.stop_all()
             self.stop_all_integration_processes()
         except Exception:
             integration_cleanup_ok = False
