@@ -14,6 +14,8 @@ from vramd.plugins.components import (
     ComponentResolution,
 )
 from vramd.plugins.integration_config import IntegrationConfigStore
+from vramd.plugins.configuration import PluginConfigStore
+from vramd.plugins.registry import PluginRegistry
 from vramd.plugins.integrations import IntegrationInstanceRef
 
 
@@ -56,6 +58,31 @@ def _manifest(*, cardinality: str = "single") -> dict:
             {
                 "id": "web-search",
                 "type": "tool",
+                "config_schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "type": "object",
+                    "properties": {
+                        "default_engine": {
+                            "type": "string", "enum": ["google", "bing", "duckduckgo"], "default": "google",
+                            "x-bettervramd-action-argument": "engines",
+                            "x-bettervramd-action-transform": "string-array",
+                        },
+                        "default_language": {
+                            "type": "string", "default": "en",
+                            "x-bettervramd-action-argument": "language",
+                        },
+                        "default_max_results": {
+                            "type": "integer", "minimum": 1, "maximum": 100, "default": 10,
+                            "x-bettervramd-action-argument": "max_results",
+                        },
+                        "default_time_range": {
+                            "type": "string", "enum": ["none", "day", "week", "month", "year"], "default": "none",
+                            "x-bettervramd-action-argument": "time_range",
+                            "x-bettervramd-action-transform": "omit-none",
+                        },
+                    },
+                    "additionalProperties": false,
+                },
                 "dependencies": [{
                     "plugin_id": INTEGRATION_REF.plugin_id,
                     "component_id": INTEGRATION_REF.component_id,
@@ -64,7 +91,13 @@ def _manifest(*, cardinality: str = "single") -> dict:
                     "id": "search",
                     "input_schema": {
                         "type": "object",
-                        "properties": {"query": {"type": "string"}},
+                        "properties": {
+                            "query": {"type": "string"},
+                            "engines": {"type": "array", "items": {"type": "string"}},
+                            "language": {"type": "string"},
+                            "max_results": {"type": "integer", "minimum": 1, "maximum": 100},
+                            "time_range": {"type": "string", "enum": ["day", "week", "month", "year"]},
+                        },
                         "required": ["query"],
                         "additionalProperties": False,
                     },
@@ -98,6 +131,9 @@ def _api(tmp_path: Path, *, cardinality: str = "single", declared_dependency: bo
         declared_dependency=declared_dependency
     )
     api.integration_config_store = IntegrationConfigStore(tmp_path / "integrations.json")
+    registry = PluginRegistry(tmp_path / "registry.json")
+    registry.register_installation("web.search", "0.2.4")
+    api.plugin_config_store = PluginConfigStore(tmp_path / "plugin-config", registry)
     return api
 
 
@@ -131,7 +167,9 @@ def test_declared_tool_dispatch_creates_single_instance_and_holds_lease(tmp_path
 
     ref = IntegrationInstanceRef(INTEGRATION_REF, "default")
     assert result["ok"] is True
-    assert calls == [(("web.search", "searxng-mcp", "web_search", {"query": "python"}), {"instance_ref": ref})]
+    assert calls == [(("web.search", "searxng-mcp", "web_search", {
+        "query": "python", "engines": ["google"], "language": "en", "max_results": 10,
+    }), {"instance_ref": ref})]
     assert api.integration_config_store.usage_tracker.usage_count(ref) == 0
     records = api.integration_config_store.list_instances_for_component(
         _catalog(), INTEGRATION_REF
@@ -196,3 +234,75 @@ def test_multiple_instance_runtime_is_not_silently_collapsed_to_component_connec
 
     assert error.value.code == "integration_instance_runtime_unsupported"
     assert called is False
+
+
+
+def test_declared_tool_dispatch_applies_saved_search_settings(tmp_path: Path):
+    calls = []
+    api = _api(tmp_path)
+    api.plugin_config_store.set_config("web.search", {
+        "default_engine": "bing",
+        "default_language": "pt",
+        "default_max_results": 5,
+        "default_time_range": "week",
+    })
+    api.integration_connections = SimpleNamespace(
+        bind_instance=lambda *_args: None,
+        call_tool=lambda *args, **kwargs: (
+            calls.append((args, kwargs))
+            or {"isError": False, "content": [{"type": "text", "text": "results"}]}
+        ),
+    )
+
+    result = api._invoke_declared_tool_action(
+        "web.search", "web-search", "search", {"query": "python"},
+        conversation_id="chat-1",
+    )
+
+    assert result["ok"] is True
+    assert calls[0][0] == (
+        "web.search", "searxng-mcp", "web_search",
+        {
+            "query": "python",
+            "engines": ["bing"],
+            "language": "pt",
+            "max_results": 5,
+            "time_range": "week",
+        },
+    )
+
+
+def test_model_search_arguments_override_toolbox_defaults(tmp_path: Path):
+    calls = []
+    api = _api(tmp_path)
+    api.plugin_config_store.set_config("web.search", {
+        "default_engine": "bing",
+        "default_language": "pt",
+        "default_max_results": 5,
+        "default_time_range": "month",
+    })
+    api.integration_connections = SimpleNamespace(
+        bind_instance=lambda *_args: None,
+        call_tool=lambda *args, **kwargs: (
+            calls.append((args, kwargs))
+            or {"isError": False, "content": [{"type": "text", "text": "results"}]}
+        ),
+    )
+
+    result = api._invoke_declared_tool_action(
+        "web.search", "web-search", "search",
+        {"query": "python", "engines": ["duckduckgo"], "max_results": 2},
+        conversation_id="chat-1",
+    )
+
+    assert result["ok"] is True
+    assert calls[0][0] == (
+        "web.search", "searxng-mcp", "web_search",
+        {
+            "query": "python",
+            "engines": ["duckduckgo"],
+            "language": "pt",
+            "max_results": 2,
+            "time_range": "month",
+        },
+    )
