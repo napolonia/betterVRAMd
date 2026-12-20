@@ -776,6 +776,7 @@ def stage_python_provider_installation_operation(
     environment_manager: PythonProviderEnvironmentManager,
     *,
     artifact_cache: Any = None,
+    progress_callback: Any = None,
 ) -> StagedPythonProviderInstallation:
     """Stage one planned Python wheel-set provider and journal its exact ownership.
 
@@ -933,7 +934,7 @@ def stage_python_provider_installation_operation(
             },
         )
         wheel_intent_recorded = True
-        wheel_result = install_provider_wheel_set(staged_environment, artifact_cache)
+        wheel_result = install_provider_wheel_set(\n            staged_environment, artifact_cache, progress_callback=progress_callback\n        )
         store.record_operation_step_result(
             operation_id,
             wheel_step,
@@ -2119,6 +2120,7 @@ def execute_package_install_operation(
                         proposal["installation_id"],
                         environment_manager,
                         artifact_cache=artifact_cache,
+                        progress_callback=progress_callback,
                     )
                 )
             elif proposal["kind"] == "service" and proposal.get("provisioning", {}).get("strategy") == "managed-service-archive":
