@@ -7,6 +7,7 @@ not mutate manager state, publish files, or activate plugin components.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from copy import deepcopy
 from datetime import datetime, timezone
 import hashlib
 from pathlib import Path
