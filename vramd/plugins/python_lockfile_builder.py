@@ -39,7 +39,8 @@ def build_python_provider_lock(
         report_path = temp / "resolution.json"
         resolve_command = [
             python, "-m", "pip", "install", "--dry-run", "--ignore-installed",
-            "--only-binary=:all:", "--python-version", ".".join(map(str, TARGET_PYTHON_VERSION)),\n            "--index-url", "https://pypi.org/simple",
+            "--only-binary=:all:", "--python-version", ".".join(map(str, TARGET_PYTHON_VERSION)),
+            "--index-url", "https://pypi.org/simple",
             "--disable-pip-version-check", "--report",
             str(report_path), "-r", str(requirements_path),
         ]
