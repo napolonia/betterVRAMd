@@ -4165,8 +4165,8 @@ def test_plugin_runtime_api_routes_start_stop_and_status(api_server):
     # Component packages are started/stopped through their declared Tool
     # Integration graph; the legacy runtime service remains the status source
     # for this focused HTTP routing test.
-    api.start_plugin_components = runtime.start
-    api.stop_plugin_components = runtime.stop
+    api.start_plugin_components = api.plugin_runtime_service.start
+    api.stop_plugin_components = api.plugin_runtime_service.stop
 
     status, started = request_json(
         base + "/v1/plugins/sample.plugin/start", method="POST", payload={}
