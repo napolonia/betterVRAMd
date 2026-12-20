@@ -1691,7 +1691,6 @@ class BetterVRAMdAPI:
             if isinstance(item, dict) and item.get("kind") == "python-runtime"
         ]
         provider_environment = None
-        environment_root = None
         if python_requirements:
             if len(python_requirements) != 1:
                 raise RuntimeError("Service component must declare exactly one Python runtime provider.")
@@ -1703,7 +1702,6 @@ class BetterVRAMdAPI:
                 environment_manager=environment_manager,
             )
             provider_environment = resolved.environment
-            environment_root = provider_environment.path
 
         if provider_environment is not None:
             def launch_spec_factory(port: int):
