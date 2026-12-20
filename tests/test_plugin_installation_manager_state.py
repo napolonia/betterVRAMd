@@ -1003,3 +1003,43 @@ def test_remove_operation_rejects_detaching_resource_from_retained_provider(tmp_
         )
 
     assert error.value.code == "resource_provider_mismatch"
+
+
+
+def test_state_store_accepts_hash_verified_generated_service_archive_files(tmp_path: Path):
+    content = 'VERSION_STRING = "2026.12.18"\\n'
+    archive = {
+        "url": "https://example.com/searxng.tar.gz",
+        "sha256": "a" * 64,
+        "revision": "abcdef1234567",
+        "strip_prefix": "searxng",
+        "generated_files": [{
+            "path": "searx/version_frozen.py",
+            "content": content,
+            "sha256": hashlib.sha256(content.encode("utf-8")).hexdigest(),
+        }],
+    }
+    service_provider = provider(
+        provider_id="org.bettervramd.web-search.engine",
+        kind="service",
+        scope="service-instance",
+        instances={"cardinality": "multiple", "sharing": "shared"},
+        provisioning={"strategy": "managed-service-archive", "archive": archive},
+        source={
+            "source_type": "source-archive",
+            "canonical_source": archive["url"],
+            "artifact": "searxng.tar.gz",
+            "sha256": archive["sha256"],
+            "lock_reference": None,
+        },
+    )
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    saved = store.replace_state({
+        "schema_version": 1,
+        "providers": [service_provider],
+        "consumers": [],
+        "resources": [],
+        "user_intents": [],
+        "operations": [],
+    })
+    assert saved["providers"][0]["provisioning"]["archive"]["generated_files"] == archive["generated_files"]
