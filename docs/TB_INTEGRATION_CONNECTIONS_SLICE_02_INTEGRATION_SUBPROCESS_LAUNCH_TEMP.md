@@ -13,7 +13,7 @@ The Web Search Tool, SearXNG MCP Integration, and managed SearXNG engine depende
 
 The Integration process is application-managed, but its implementation belongs to the installed package. It must remain independent of the plugin Tool process protocol, plugin credentials/status handshake, and betterVRAMd plugin JSON-RPC protocol. Reuse the existing OS sandbox and process supervision primitives wherever their contracts fit.
 
-This slice establishes process creation, stdin/stdout/stderr ownership, exit observation, and deterministic termination. MCP framing, initialization, capabilities, requests, notifications, and protocol errors belong to Slice 03.
+This slice establishes process creation, stdin/stdout/stderr ownership, exit observation, and deterministic termination. The native MCP STDIO client exists as a separate protocol foundation; wiring it to this managed process and implementing the persistent connection lifecycle belongs to Slice 03.
 
 ## 2. Fixed decisions and constraints
 
@@ -309,7 +309,7 @@ The package-owned SearXNG Service entrypoint no longer assumes an `engine/` dire
 
 ## 8. Explicit non-goals
 
-- MCP JSON-RPC framing, initialization, capability negotiation, request/notification handling, cancellation, or protocol shutdown. Slice 03.
+- Wiring the existing native MCP STDIO client to the managed Integration process, establishing the MCP session, managing capabilities/requests/notifications, cancellation, and protocol shutdown. Slice 03.
 - Integration instance selection, shared connection manager, leases, credential resolution, or Tool dispatch wiring. Slice 04.
 - Web Search Tool schema, result normalization, model-facing Tool catalogue, or chat orchestration. Slices 04–05.
 - Arbitrary package-defined shell commands, setup hooks, or unconstrained service supervisors. The managed Service contract remains declarative and application-owned.
