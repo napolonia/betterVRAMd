@@ -120,3 +120,24 @@ Example request path: `POST /v1/plugins/tools/test`. The endpoint creates the no
 - `vramd/api/server.py::_invoke_declared_tool_action`
 - `tests/test_plugin_mcp_stdio.py`
 - `tests/test_plugin_chat_tool_loop_integration.py`
+
+
+## 8. Sandbox DNS diagnosis and correction
+
+The installed SearXNG Service log confirmed that the local HTTP endpoint and SearXNG engine dispatch were running, but upstream engines could not resolve external hosts:
+
+- DuckDuckGo and Google CSE raised `curl_cffi` `DNSError` for their hostnames.
+- The Radio Browser engine independently failed `socket.getaddrinfo` with temporary name-resolution failure.
+- Host-side WSL DNS/HTTPS checks succeeded, while the managed Service process failed. Its network capability was already enabled; this was not a missing network permission.
+
+Root cause: Bubblewrap starts from an empty environment and minimal mount namespace, but the shared launcher did not expose host resolver configuration. Network-enabled processes therefore had sockets but no usable `/etc/resolv.conf`.
+
+Implementation now adds a shared, narrow resolver-config mount path:
+
+- Network-enabled Bubblewrap launches bind `/etc/resolv.conf` read-only and also expose `/etc/hosts` and `/etc/nsswitch.conf` read-only when present.
+- The host resolver file's symlink is resolved before binding, while the sandbox destination remains the conventional `/etc/...` path.
+- The trusted bootstrap adds matching exact-path Landlock read-only grants.
+- The host's full `/etc` tree is not mounted. Network-disabled processes are unchanged.
+- Missing or invalid host `/etc/resolv.conf` causes a network-enabled launch to fail clearly rather than starting with broken DNS.
+
+Focused regression coverage was added to `tests/test_plugin_bubblewrap.py` and `tests/test_plugin_sandbox_bootstrap.py`. User-run validation and a fresh direct Web Search invocation remain pending.
