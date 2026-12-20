@@ -173,12 +173,11 @@ def _reconcile_updated_service_archives(
     store = store or InstallationManagerStateStore()
     archive_manager = archive_manager or ServiceArchiveEnvironmentManager()
     state = store.read_state()
-    provider_records = {item["installation_id"]: deepcopy(item) for item in state["providers"]}
     for definition, archive in declarations:
         provider_id = definition.get("id")
         provider_version = definition.get("version")
         candidates = [
-            record for record in provider_records.values()
+            record for record in state["providers"]
             if record.get("provider_id") == provider_id
             and record.get("provider_version") == provider_version
             and record.get("kind") == "service"
@@ -206,21 +205,13 @@ def _reconcile_updated_service_archives(
                 updated = deepcopy(record)
                 updated["provisioning"] = deepcopy(definition["provisioning"])
                 updated["updated_at"] = datetime.now(timezone.utc).isoformat()
-                provider_records[updated["installation_id"]] = updated
+                store.put_provider(updated)
             except (ServiceArchiveEnvironmentError, InstallationManagerStateError) as exc:
                 raise PluginUpdateError(
                     "service_dependency_update_failed",
                     f"Toolbox could not reconcile generated source files for Service provider {provider_id}: {exc}",
                 ) from exc
 
-    state["providers"] = list(provider_records.values())
-    try:
-        store.replace_state(state)
-    except InstallationManagerStateError as exc:
-        raise PluginUpdateError(
-            "service_dependency_update_failed",
-            f"Toolbox could not commit the updated Service provider declaration: {exc}",
-        ) from exc
 
 
 def update_plugin_package(
