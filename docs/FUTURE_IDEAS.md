@@ -244,9 +244,15 @@ Research and design questions:
 
 This idea does not mean copying GPU drivers or every operating-system component into the application. The goal is to own and reliably provision the application/runtime dependencies and all application-managed working paths, while detecting and documenting unavoidable host prerequisites. Promote this to the active roadmap only after the packaging model, directory contract, and cross-platform runtime boundaries are designed.
 
-## 12. 
+## 12. Unified operation-progress popup for WebUI actions
 
-**Scope:** betterVRAMd - webui
-**Status:** To be done.
+**Scope:** betterVRAMd - WebUI
+**Status:** Future idea — not yet scheduled.
 
-Instead of having the messages of starts/stops/all the others that appear on top of pages... , we use our custom popup to be a progress streaming line of what is happening /or that it finished. 
+Replace the transient status messages and banners that appear at the top of pages when an operation starts, stops, or otherwise changes application state with the application's custom popup as a consistent live progress surface.
+
+For an operation in progress, the popup should show a concise status line that updates as progress information arrives, so the user can see what the application is currently doing without having to infer progress from a sequence of unrelated page-level messages. When the operation finishes, update that same surface with a clear success or failure result rather than leaving the user with an intermediate status.
+
+Apply this consistently to relevant WebUI actions, including start/stop and other operations that have meaningful progress or a completion result. Keep the feedback tied to the operation that produced it, and avoid showing duplicate or contradictory notifications for the same action.
+
+The intent is a reusable, coherent progress-and-result experience across the WebUI, not a redesign of the underlying operation flows or their lifecycle behavior. 
