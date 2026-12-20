@@ -157,7 +157,47 @@ def test_package_builder_hashes_managed_service_runtime_wheels(tmp_path):
     assert declaration["sha256"] == hashlib.sha256(wheel).hexdigest()
 
 
-def test_package_builder_rejects_missing_manifest_and_invalid_manifest(tmp_path):
+
+def test_package_builder_generates_declared_provider_lockfile_without_mutating_source(tmp_path, monkeypatch):
+    import vramd.plugins.package_builder as builder
+
+    payload = _manifest(runtime={"kind": "python", "entrypoint": "integration.py"})
+    payload["manifest_version"] = 2
+    payload["components"][0]["provides"] = [{
+        "id": "org.example.search.python",
+        "version": "1.0.0",
+        "kind": "python-runtime",
+        "coexistence": "side-by-side",
+        "scope": "provider-isolated",
+        "provisioning": {
+            "strategy": "python-wheel-set",
+            "lockfile": "locks/search.json",
+            "requirements": "requirements.txt",
+        },
+    }]
+    source = tmp_path / "source"
+    _write_source(
+        source,
+        payload,
+        **{
+            "integration.py": b"pass\\n",
+            "requirements.txt": b"example==1.2.3\\n",
+        },
+    )
+    generated_lock = json.dumps({
+        "lock_version": 1,
+        "source": "https://pypi.org",
+        "artifacts": [],
+    }, indent=2, sort_keys=True).encode("utf-8")
+    monkeypatch.setattr(builder, "build_python_provider_lock", lambda _path: generated_lock)
+
+    result = build_package(source, tmp_path / "search.bvrplugin")
+    inspected = inspect_package(result.path)
+
+    assert "locks/search.json" in {item.path for item in inspected.files}
+    assert not (source / "locks").exists()
+    assert not (source / "manifest.json").read_text(encoding="utf-8").find("requirements")
+\n\ndef test_package_builder_rejects_missing_manifest_and_invalid_manifest(tmp_path):
     source = tmp_path / "missing"
     source.mkdir()
     with pytest.raises(PackageBuildError, match="root manifest.json"):
