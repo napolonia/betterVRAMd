@@ -19,7 +19,6 @@ MAX_JSON_DEPTH = 32
 MAX_COMPONENTS = 128
 MAX_ACTIONS_PER_TOOL = 128
 MAX_DEPENDENCIES = 64
-MAX_RUNTIME_WHEELS = 128
 MAX_PERMISSIONS_PER_ACTION = 32
 
 _IDENTIFIER = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
@@ -559,12 +558,15 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
                             "must be a package-relative Python file path using forward slashes and safe path segments",
                         ))
 
-                    wheels = component_runtime.get("wheels")
+                    # Runtime wheels are optional. New packages can obtain their
+                    # Python dependencies through declared Toolbox providers instead
+                    # of carrying wheel files in the package payload.
+                    wheels = component_runtime.get("wheels", [])
                     normalized_wheels: list[dict[str, str]] = []
-                    if not isinstance(wheels, list) or len(wheels) > MAX_RUNTIME_WHEELS:
+                    if not isinstance(wheels, list):
                         issues.append(ManifestIssue(
                             f"{runtime_path}.wheels",
-                            f"must be an array of at most {MAX_RUNTIME_WHEELS} wheel artifacts",
+                            "must be an array when supplied",
                         ))
                         wheels = []
                     seen_wheels: set[str] = set()
@@ -611,7 +613,6 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
                         and isinstance(entrypoint, str)
                         and _RUNTIME_ENTRYPOINT.fullmatch(entrypoint)
                         and isinstance(wheels, list)
-                        and len(wheels) <= MAX_RUNTIME_WHEELS
                     ):
                         normalized_component_runtime = {
                             "kind": "python",
