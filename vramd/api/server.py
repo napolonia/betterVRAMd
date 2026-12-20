@@ -2349,7 +2349,11 @@ class BetterVRAMdAPI:
         try:
             with self.integration_config_store.lease_instance(catalog, instance_ref):
                 result = self.integration_connections.call_tool(
-                    target_plugin, target_component, target_tool, arguments
+                    target_plugin,
+                    target_component,
+                    target_tool,
+                    arguments,
+                    instance_ref=instance_ref,
                 )
         except IntegrationConfigError as exc:
             raise ActionAuthorizationError(
