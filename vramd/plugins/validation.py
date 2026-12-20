@@ -5,6 +5,7 @@ authorize actions, import plugin code, or establish runtime connections.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections.abc import Mapping
@@ -221,7 +222,7 @@ def _validate_provider_metadata(
                 if not isinstance(archive, dict):
                     issues.append(ManifestIssue(f"{p}.provisioning.archive", "must declare a pinned source archive"))
                 else:
-                    _unknown_fields(archive, {"url", "sha256", "revision", "strip_prefix"}, f"{p}.provisioning.archive", issues)
+                    _unknown_fields(archive, {"url", "sha256", "revision", "strip_prefix", "generated_files"}, f"{p}.provisioning.archive", issues)
                     url = archive.get("url")
                     digest = archive.get("sha256")
                     revision = archive.get("revision")
@@ -242,14 +243,66 @@ def _validate_provider_metadata(
                         issues.append(ManifestIssue(f"{p}.provisioning.archive.revision", "must be a hexadecimal source revision"))
                     if not valid_prefix:
                         issues.append(ManifestIssue(f"{p}.provisioning.archive.strip_prefix", "must be a safe relative archive directory prefix"))
-                    if valid_url and valid_digest and valid_revision and valid_prefix:
-                        norm_provisioning = {
-                            "strategy": strategy,
-                            "archive": {
-                                "url": url, "sha256": digest,
-                                "revision": revision, "strip_prefix": strip_prefix,
-                            },
+                    generated_files = archive.get("generated_files")
+                    normalized_generated_files = []
+                    generated_files_valid = generated_files is None
+                    if generated_files is not None:
+                        generated_files_valid = isinstance(generated_files, list) and len(generated_files) <= 32
+                        total_generated_bytes = 0
+                        if not generated_files_valid:
+                            issues.append(ManifestIssue(f"{p}.provisioning.archive.generated_files", "must be an array of at most 32 files"))
+                        else:
+                            for file_index, generated in enumerate(generated_files):
+                                file_path = f"{p}.provisioning.archive.generated_files[{file_index}]"
+                                if not isinstance(generated, dict) or set(generated) != {"path", "content", "sha256"}:
+                                    issues.append(ManifestIssue(file_path, "must contain only path, content, and sha256"))
+                                    generated_files_valid = False
+                                    continue
+                                target_path = generated.get("path")
+                                content = generated.get("content")
+                                file_digest = generated.get("sha256")
+                                valid_path = (
+                                    isinstance(target_path, str) and 1 <= len(target_path) <= 1024
+                                    and not target_path.startswith("/") and "\\" not in target_path
+                                    and all(
+                                        part not in {"", ".", ".."}
+                                        and re.fullmatch(r"[A-Za-z0-9_.-]+", part) is not None
+                                        for part in target_path.split("/")
+                                    )
+                                    and target_path != ".bettervramd-service-provider.json"
+                                )
+                                valid_content = isinstance(content, str) and len(content) <= 65536
+                                valid_file_digest = isinstance(file_digest, str) and _SHA256.fullmatch(file_digest) is not None
+                                if valid_content:
+                                    encoded_content = content.encode("utf-8")
+                                    total_generated_bytes += len(encoded_content)
+                                    if valid_file_digest and hashlib.sha256(encoded_content).hexdigest() != file_digest:
+                                        issues.append(ManifestIssue(f"{file_path}.sha256", "does not match the generated file content"))
+                                        valid_generated_files = False
+                                else:
+                                    encoded_content = b""
+                                if not valid_path:
+                                    issues.append(ManifestIssue(f"{file_path}.path", "must be a safe relative source path"))
+                                if not valid_content:
+                                    issues.append(ManifestIssue(f"{file_path}.content", "must be UTF-8 text no longer than 65536 characters"))
+                                if not valid_file_digest:
+                                    issues.append(ManifestIssue(f"{file_path}.sha256", "must be a lowercase SHA-256 digest"))
+                                if not (valid_path and valid_content and valid_file_digest):
+                                    generated_files_valid = False
+                                normalized_generated_files.append({
+                                    "path": target_path, "content": content, "sha256": file_digest,
+                                })
+                            if total_generated_bytes > 262144:
+                                issues.append(ManifestIssue(f"{p}.provisioning.archive.generated_files", "combined generated file content exceeds 262144 bytes"))
+                                generated_files_valid = False
+                    if valid_url and valid_digest and valid_revision and valid_prefix and generated_files_valid:
+                        normalized_archive = {
+                            "url": url, "sha256": digest,
+                            "revision": revision, "strip_prefix": strip_prefix,
                         }
+                        if generated_files is not None:
+                            normalized_archive["generated_files"] = normalized_generated_files
+                        norm_provisioning = {"strategy": strategy, "archive": normalized_archive}
             else:
                 if "lockfile" in provisioning:
                     issues.append(ManifestIssue(f"{p}.provisioning.lockfile", "is only valid with python-wheel-set"))
