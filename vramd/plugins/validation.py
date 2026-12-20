@@ -498,7 +498,7 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
                 if not isinstance(action, dict):
                     issues.append(ManifestIssue(action_path, "must be an object"))
                     continue
-                _unknown_fields(action, {"id", "name", "description", "permissions", "input_schema"}, action_path, issues)
+                _unknown_fields(action, {"id", "name", "description", "permissions", "input_schema", "integration"}, action_path, issues)
                 action_id = _required_text(action, "id", action_path, issues, maximum=64)
                 if action_id is not None:
                     if not _IDENTIFIER.fullmatch(action_id):
@@ -530,13 +530,45 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
                         for schema_issue in exc.issues:
                             suffix = schema_issue.path[1:] if schema_issue.path.startswith("$") else "." + schema_issue.path
                             issues.append(ManifestIssue(f"{action_path}.input_schema{suffix}", schema_issue.message))
-                normalized_actions.append({
+                normalized_action = {
                     "id": action_id,
                     "name": action_name,
                     "description": action_description or "",
                     "permissions": normalized_permissions,
                     "input_schema": input_schema,
-                })
+                }
+                integration_target = action.get("integration")
+                if integration_target is not None:
+                    integration_path = f"{action_path}.integration"
+                    if not isinstance(integration_target, dict) or set(integration_target) != {"plugin_id", "component_id", "tool"}:
+                        issues.append(ManifestIssue(integration_path, "must contain exactly plugin_id, component_id, and tool"))
+                    else:
+                        target_plugin = integration_target.get("plugin_id")
+                        target_component = integration_target.get("component_id")
+                        target_tool = integration_target.get("tool")
+                        if not isinstance(target_plugin, str) or not _IDENTIFIER.fullmatch(target_plugin):
+                            issues.append(ManifestIssue(f"{integration_path}.plugin_id", "invalid plugin identifier"))
+                        if not isinstance(target_component, str) or not _IDENTIFIER.fullmatch(target_component):
+                            issues.append(ManifestIssue(f"{integration_path}.component_id", "invalid component identifier"))
+                        if not isinstance(target_tool, str) or not target_tool.strip() or len(target_tool) > 128:
+                            issues.append(ManifestIssue(f"{integration_path}.tool", "must be a non-empty MCP tool name of at most 128 characters"))
+                        if (
+                            isinstance(target_plugin, str) and isinstance(target_component, str)
+                            and (target_plugin, target_component) not in seen_dependencies
+                        ):
+                            issues.append(ManifestIssue(integration_path, "must target an Integration declared as a component dependency"))
+                        if (
+                            isinstance(target_plugin, str) and _IDENTIFIER.fullmatch(target_plugin)
+                            and isinstance(target_component, str) and _IDENTIFIER.fullmatch(target_component)
+                            and isinstance(target_tool, str) and target_tool.strip() and len(target_tool) <= 128
+                            and (target_plugin, target_component) in seen_dependencies
+                        ):
+                            normalized_action["integration"] = {
+                                "plugin_id": target_plugin,
+                                "component_id": target_component,
+                                "tool": target_tool,
+                            }
+                normalized_actions.append(normalized_action)
             normalized["actions"] = normalized_actions
             if "config_schema" in raw:
                 try:
