@@ -360,3 +360,40 @@ def test_invalid_consumer_identity_is_rejected():
             state_snapshot=state(),
             consumer={"plugin_id": "consumer.plugin"},
         )
+
+
+def test_changed_service_archive_generated_file_contract_is_not_reused():
+    content = 'VERSION_STRING = "2026.12.18\\n"'
+    digest = __import__("hashlib").sha256(content.encode("utf-8")).hexdigest()
+    archive = {
+        "url": "https://example.com/searxng.tar.gz",
+        "sha256": "a" * 64,
+        "revision": "abcdef1234567",
+        "strip_prefix": "searxng",
+        "generated_files": [{"path": "searx/version_frozen.py", "content": content, "sha256": digest}],
+    }
+    definition = provider_definition(
+        kind="service",
+        scope="service-instance",
+        provisioning={"strategy": "managed-service-archive", "archive": archive},
+    )
+    old_installation = installation(
+        kind="service",
+        scope="service-instance",
+        provisioning={
+            "strategy": "managed-service-archive",
+            "archive": {
+                "url": archive["url"],
+                "sha256": archive["sha256"],
+                "revision": archive["revision"],
+                "strip_prefix": archive["strip_prefix"],
+            },
+        },
+    )
+    result = resolve(
+        req=requirement(kind="service", scopes=["service-instance"]),
+        definitions=[definition],
+        snapshot=state(providers=[old_installation]),
+    )
+    assert result["resolutions"][0]["status"] == "provisioning_required"
+    assert result["resolutions"][0]["selected_installation_id"] is None
