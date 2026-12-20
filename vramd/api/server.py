@@ -1908,6 +1908,39 @@ class BetterVRAMdAPI:
             ],
         }
 
+    def plugin_runtime_snapshot(self) -> dict[str, Any]:
+        """Combine legacy plugin-process state with component Integration state."""
+        snapshot = self.plugin_runtime_service.snapshot()
+        plugins = snapshot.setdefault("plugins", {})
+        try:
+            discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
+        except Exception:
+            logger.exception("Could not discover component plugin runtime state")
+            return snapshot
+        for installed in discovery.plugins:
+            if installed.status != "installed" or not isinstance(installed.manifest, dict):
+                continue
+            plugin_id = installed.entry.plugin_id
+            if isinstance(installed.manifest.get("runtime"), dict):
+                continue
+            try:
+                targets = self._plugin_component_integrations(plugin_id, installed.manifest)
+            except Exception:
+                continue
+            active = []
+            for target_plugin, target_component in targets:
+                consumer_id = self._integration_service_consumer_id(target_plugin, target_component)
+                with self._managed_integration_processes_lock:
+                    host = self._managed_integration_processes.get(consumer_id)
+                    process = getattr(host, "process", None) if host is not None else None
+                    active.append(process is not None and process.poll() is None)
+            plugins[plugin_id] = {
+                "state": "running" if targets and all(active) else "stopped",
+                "failure": None,
+                "cleanup_pending": False,
+            }
+        return snapshot
+
     def stop_plugin_components(self, plugin_id: str) -> dict[str, Any]:
         """Stop the executable runtimes owned by a component package."""
         discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
@@ -6497,7 +6530,7 @@ class BetterVRAMdAPI:
                             tools.append(state)
                     return {"data": tools}
                 if path == "/v1/plugins/runtime":
-                    return {"data": owner.plugin_runtime_service.snapshot()}
+                    return {"data": owner.plugin_runtime_snapshot()}
                 if path == "/v1/plugins/approvals":
                     parameters = parse_qs(query, keep_blank_values=True)
                     scope_types = parameters.get("scope_type", ["chat"])
