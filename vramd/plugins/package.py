@@ -69,7 +69,6 @@ MAX_PACKAGE_FILE_BYTES = 16 * 1024 * 1024
 MAX_PACKAGE_TOTAL_BYTES = 64 * 1024 * 1024
 MAX_PACKAGE_ARCHIVE_BYTES = 64 * 1024 * 1024
 MAX_PACKAGE_MANIFEST_BYTES = MAX_MANIFEST_BYTES
-MAX_PACKAGE_COMPRESSION_RATIO = 100
 MAX_PACKAGE_PATH_CHARS = 1024
 MAX_PACKAGE_PATH_SEGMENT_CHARS = 255
 SUPPORTED_ZIP_COMPRESSION = frozenset({0, 8})  # ZIP_STORED and ZIP_DEFLATED.
@@ -351,19 +350,12 @@ def _validate_zip_directory(stream: BinaryIO) -> tuple[zipfile.ZipInfo, ...]:
                         f"uncompressed package contents exceed {MAX_PACKAGE_TOTAL_BYTES} bytes",
                         member=raw_name,
                     )
-                if info.file_size:
-                    if not info.compress_size:
-                        raise PackageInspectionError(
-                            "invalid_compression_ratio",
-                            "non-empty ZIP member has zero compressed size",
-                            member=raw_name,
-                        )
-                    if info.file_size / info.compress_size > MAX_PACKAGE_COMPRESSION_RATIO:
-                        raise PackageInspectionError(
-                            "compression_ratio_exceeded",
-                            f"ZIP member exceeds the {MAX_PACKAGE_COMPRESSION_RATIO}:1 compression ratio",
-                            member=raw_name,
-                        )
+                if info.file_size and not info.compress_size:
+                    raise PackageInspectionError(
+                        "invalid_compression_ratio",
+                        "non-empty ZIP member has zero compressed size",
+                        member=raw_name,
+                    )
                 if normalized == "manifest.json":
                     root_manifest_count += 1
                     if info.file_size > MAX_PACKAGE_MANIFEST_BYTES:
