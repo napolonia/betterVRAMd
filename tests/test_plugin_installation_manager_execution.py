@@ -1299,13 +1299,15 @@ def test_committed_update_cleans_only_journaled_removed_python_provider(tmp_path
                 "location_id": record["location_id"],
                 "provider_version": record["provider_version"],
                 "lock_digest": "b" * 64,
-                "path": tmp_path / "provider-environment",
+                "path": provider_environment,
             })()
 
         def rollback_published(self, published):
             self.removed.append(published.provider_installation_id)
             return True
 
+    provider_environment = tmp_path / "provider-environment"
+    provider_environment.mkdir()
     manager = FakeEnvironmentManager()
     from vramd.plugins.installation_manager_execution import cleanup_removed_package_update_providers
 
