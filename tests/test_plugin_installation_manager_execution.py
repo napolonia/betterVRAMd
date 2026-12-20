@@ -36,7 +36,7 @@ from vramd.plugins.installation_manager_execution import (
     execute_package_install_operation,
 )
 from vramd.plugins.installation_manager_plans import build_package_install_preview_plan, build_package_update_preview_plan
-from vramd.plugins.installation_manager_state import InstallationManagerStateStore
+from vramd.plugins.installation_manager_state import InstallationManagerStateStore, manager_graph_snapshot_digest
 from vramd.plugins.registry import PluginRegistry
 from vramd.plugins.installation_manager_plans import canonical_json_digest
 from vramd.plugins.python_provider_environment import (
@@ -1225,6 +1225,112 @@ def test_recovery_dispatcher_finishes_committed_package_update(tmp_path: Path):
     assert recovered["commit_marker"] is True
     assert steps["plugin_registry_update"]["status"] == "completed"
     assert steps["replacement_predecessor_finalization"]["status"] == "completed"
+
+
+
+
+def test_committed_update_cleans_only_journaled_removed_python_provider(tmp_path: Path):
+    provider = {
+        "installation_id": "prv_old",
+        "provider_id": "com.example.runtime",
+        "provider_version": "1.0.0",
+        "kind": "python-runtime",
+        "scope": "provider-isolated",
+        "coexistence": "side-by-side",
+        "instances": None,
+        "provisioning": {"strategy": "python-wheel-set", "lockfile": "locks/runtime.json"},
+        "location_id": "providers/prv_old",
+        "source": {
+            "source_type": "package-payload", "canonical_source": None,
+            "artifact": "sample.plugin-1.0.0.bvrplugin", "sha256": "a" * 64,
+            "lock_reference": None,
+        },
+        "verification_status": "verified",
+        "lifecycle_state": "installed",
+        "created_at": "2026-12-19T00:00:00+00:00",
+        "updated_at": "2026-12-19T00:00:00+00:00",
+    }
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    store.put_provider(provider)
+    body = {
+        "plan_version": 1,
+        "operation_type": "update",
+        "package": {"plugin_id": "sample.plugin", "version": "2.0.0"},
+        "remove_consumer_edge_ids": [],
+        "remove_provider_installation_ids": ["prv_old"],
+        "remove_resource_ids": [],
+        "detach_resource_ids": [],
+        "remove_user_intent_resource_ids": [],
+        "executable": True,
+    }
+    plan = {**body, "plan_digest": canonical_json_digest(body)}
+    operation = store.create_operation_from_plan(plan)
+    store.transition_operation(operation["operation_id"], "applying")
+    snapshot = store.read_state()
+    store.commit_update_operation(
+        operation["operation_id"],
+        remove_consumer_edge_ids=[],
+        remove_provider_installation_ids=["prv_old"],
+        expected_graph_digest=manager_graph_snapshot_digest(snapshot),
+        commit_step={
+            "step_id": "manager_graph_commit",
+            "action": "commit_updated_manager_dependency_graph",
+            "resource_ids": [],
+            "status": "completed",
+            "result": {
+                "removed_provider_records": [provider],
+                "removed_resource_records": [],
+                "removed_user_intents": [],
+            },
+            "compensation": None,
+        },
+    )
+
+    class FakeEnvironmentManager:
+        def __init__(self):
+            self.resolved = []
+            self.removed = []
+
+        def resolve_published(self, record):
+            self.resolved.append(record["installation_id"])
+            return type("Resolved", (), {
+                "provider_installation_id": record["installation_id"],
+                "operation_id": "op_provider_old",
+                "location_id": record["location_id"],
+                "provider_version": record["provider_version"],
+                "lock_digest": "b" * 64,
+                "path": tmp_path / "provider-environment",
+            })()
+
+        def rollback_published(self, published):
+            self.removed.append(published.provider_installation_id)
+            return True
+
+    manager = FakeEnvironmentManager()
+    from vramd.plugins.installation_manager_execution import cleanup_removed_package_update_providers
+
+    result = cleanup_removed_package_update_providers(
+        store, operation["operation_id"], environment_manager=manager
+    )
+    assert result == ["prv_old"]
+    assert manager.resolved == ["prv_old"]
+    assert manager.removed == ["prv_old"]
+
+    journal = next(
+        item for item in store.read_state()["operations"]
+        if item["operation_id"] == operation["operation_id"]
+    )
+    cleanup_step = next(
+        item for item in journal["steps"]
+        if item["step_id"] == "removed_provider_cleanup_prv_old"
+    )
+    assert cleanup_step["status"] == "completed"
+    assert cleanup_step["result"]["directory_removed"] is True
+
+    assert cleanup_removed_package_update_providers(
+        store, operation["operation_id"], environment_manager=manager
+    ) == ["prv_old"]
+    assert manager.removed == ["prv_old"]
 
 
 def test_recovery_dispatcher_compensates_precommit_and_is_idempotent(tmp_path: Path):
