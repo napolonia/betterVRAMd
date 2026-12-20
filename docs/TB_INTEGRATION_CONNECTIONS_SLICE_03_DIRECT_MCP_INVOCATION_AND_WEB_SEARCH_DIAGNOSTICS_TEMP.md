@@ -1,6 +1,6 @@
 # Integration Connections — Slice 03: Direct MCP Invocation and Web Search Diagnostics (Temporary)
 
-**Status:** Active.
+**Status:** Active. DNS diagnosis/fix and real-model installed-package E2E are verified; the model-independent application-endpoint acceptance and same-query comparison remain open.
 **Parent:** [Integration Connections and Lifecycle](TB_INTEGRATION_CONNECTIONS_TEMP.md)
 **Previous slice:** [Slice 02 — Integration subprocess launch](TB_INTEGRATION_CONNECTIONS_SLICE_02_INTEGRATION_SUBPROCESS_LAUNCH_TEMP.md)
 **Branch:** `vmm-sleep-wake`
@@ -107,9 +107,15 @@ Example request path: `POST /v1/plugins/tools/test`. The endpoint creates the no
 - [x] Implement SearXNG-specific diagnostic logging and focused entrypoint coverage.
 - [ ] Verify a query-only direct search against the installed Service.
 - [ ] Verify optional arguments and compare against a real-model invocation.
-- [ ] User acceptance and reconcile completed behavior into permanent Toolbox documentation.
+- [ ] Complete the model-independent query-only application-endpoint test, then compare the same query through chat. After those checks, reconcile the completed behavior into permanent Toolbox documentation.
 
-## 9. References
+## 9. Real-model end-to-end acceptance evidence
+
+After the Bubblewrap DNS correction, the user ran a real chat request: “Please search web and tell me in summary what is the meaning of Web.” The model invoked `web-search.search` with `query="Web"`, `engines=["google"]`, and `language="en"`. The MCP call completed with `isError: false` and returned 10 search results; the model then produced a response. The user confirmed that the answer synthesis was weak but explicitly accepted the Tool behavior as correct.
+
+This verifies the installed package's real model-facing path across Tool selection/dispatch, the MCP STDIO client and wrapper, the managed SearXNG Service, sandbox DNS/network access, result return, and model response. It is not evidence that the separate `/v1/plugins/tools/test` endpoint has passed a query-only invocation, nor that optional arguments have each been isolated and tested. Keep those acceptance items distinct. Model answer quality is outside this slice's Tool/Integration correctness criteria.
+
+## 10. References
 
 - [Integration Connections parent task](TB_INTEGRATION_CONNECTIONS_TEMP.md)
 - [Slice 02 — Integration subprocess launch](TB_INTEGRATION_CONNECTIONS_SLICE_02_INTEGRATION_SUBPROCESS_LAUNCH_TEMP.md)
@@ -140,4 +146,4 @@ Implementation now adds a shared, narrow resolver-config mount path:
 - The host's full `/etc` tree is not mounted. Network-disabled processes are unchanged.
 - Missing or invalid host `/etc/resolv.conf` causes a network-enabled launch to fail clearly rather than starting with broken DNS.
 
-Focused regression coverage was added to `tests/test_plugin_bubblewrap.py` and `tests/test_plugin_sandbox_bootstrap.py`. User-run validation and a fresh direct Web Search invocation remain pending.
+Focused regression coverage was added to `tests/test_plugin_bubblewrap.py` and `tests/test_plugin_sandbox_bootstrap.py`. The user subsequently confirmed that a real-model Web Search succeeded after this correction. The model-independent application endpoint invocation remains a separate pending check.
