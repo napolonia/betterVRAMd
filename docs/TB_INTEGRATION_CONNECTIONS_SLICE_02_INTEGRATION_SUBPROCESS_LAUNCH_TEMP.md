@@ -305,6 +305,10 @@ The Integration component's declared wheel inventory is now inspected as part of
 
 This checkpoint does not yet materialize wheel files or prove that a platform-specific manylinux wheel's glibc floor is met by the actual WSL runtime. That host compatibility check belongs in the runtime-preparation/install staging step. Existing legacy Tool package runtime behavior is unchanged.
 
+### Implementation checkpoint: Service source handoff
+
+The package-owned SearXNG Service entrypoint no longer assumes an `engine/` directory is bundled inside the `.bvrplugin`. It requires an explicit `--engine-dir` supplied by the application from the published archive-backed Service provider. The API host factory resolves that committed provider, passes the source directory to the entrypoint, and grants the Service read-only access to the engine source while retaining its existing managed data/config directories. The Service source handoff tests and archive provisioning tests passed together (18 passed, 2026-12-20); `py_compile` passed for the API and Service entrypoint. The user still needs to rebuild the existing package output with `--force`, install it through Toolbox, and verify the actual installed Service runtime and endpoint.
+
 ## 8. Explicit non-goals
 
 - MCP JSON-RPC framing, initialization, capability negotiation, request/notification handling, cancellation, or protocol shutdown. Slice 03.
@@ -344,7 +348,7 @@ This checkpoint does not yet materialize wheel files or prove that a platform-sp
 - [x] Confirm package build and install/update staging already process runtime wheel declarations for all component types; add package-builder coverage for Service wheel hashing.
 - [x] Add the package-owned SearXNG Service entrypoint and atomic loopback-only settings generator in `packages/web-search/service.py`, plus the wrapper Integration entrypoint in `packages/web-search/integration.py`.
 - [x] Add reproducible package-authoring preparation in `packages/web-search/prepare.py`: pinned engine/wrapper source revisions, resolver-produced binary wheel closure, generated manifest, and wheel SHA-256 declarations. The user still needs to run this authoring step on the target WSL Python 3.14 environment.
-- [ ] Wire `ManagedServiceHost` to the SearXNG Service entrypoint, package data directory, and application-resolved launch policy.
+- [x] Wire `ManagedServiceHost` to the SearXNG Service entrypoint, package data directory, published Toolbox-managed engine source, and application-resolved launch policy. The API resolves the committed archive-backed provider, passes its source directory as `--engine-dir`, and grants read-only access to that source. User validation: 18 focused Service entrypoint/archive tests passed; API and Service entrypoint compile checks passed (2026-12-20).
 - [ ] Implement dependency-ordered Service/Integration startup and deterministic Service stop/reap, update, and uninstall lifecycle.
 - [x] Implement and transactionally stage the package-local dependency materializer. Fresh install and update prepare the dependency tree inside staging; injected preparation failures are covered for both paths. Focused local regression tests passed (69 tests).
 - [ ] Verify that package update can replace payload and prepared runtime transactionally, preserving configuration/credentials and explicitly persistent data; verify uninstall removes managed runtime/dependencies.
