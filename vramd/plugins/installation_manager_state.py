@@ -241,7 +241,7 @@ def _validate_provider(raw: Any) -> dict[str, Any]:
             _fail("invalid_provider", "Archive-backed Service provisioning metadata is malformed.")
         archive = provisioning["archive"]
         archive_fields = {"url", "sha256", "revision", "strip_prefix"}
-        if set(archive) not in {frozenset(archive_fields), frozenset(archive_fields | {"generated_files"})}:
+        if frozenset(archive) not in {frozenset(archive_fields), frozenset(archive_fields | {"generated_files"})}:
             _fail("invalid_provider", "Archive-backed Service source pin has missing or unknown fields.")
         if (
             not isinstance(archive["url"], str) or not archive["url"].startswith("https://")
