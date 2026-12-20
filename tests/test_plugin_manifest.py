@@ -221,6 +221,65 @@ def test_tool_cannot_declare_an_integration_runtime():
     assert "$.components[0].runtime" in errors(manifest([component]))
 
 
+def test_tool_action_can_map_to_a_declared_mcp_integration():
+    dependent = tool(dependencies=[{
+        "plugin_id": "sample.plugin",
+        "component_id": "search-provider",
+    }], actions=[{
+        "id": "query",
+        "name": "Search query",
+        "description": "Run a search",
+        "permissions": ["network.search"],
+        "integration": {
+            "plugin_id": "sample.plugin",
+            "component_id": "search-provider",
+            "tool": "web_search",
+        },
+    }])
+    result = validate_manifest(manifest([dependent, integration()]))
+    assert result["components"][0]["actions"][0]["integration"] == {
+        "plugin_id": "sample.plugin",
+        "component_id": "search-provider",
+        "tool": "web_search",
+    }
+
+
+def test_tool_action_integration_mapping_must_target_a_declared_dependency():
+    dependent = tool(actions=[{
+        "id": "query",
+        "name": "Search query",
+        "description": "Run a search",
+        "permissions": [],
+        "integration": {
+            "plugin_id": "sample.plugin",
+            "component_id": "search-provider",
+            "tool": "web_search",
+        },
+    }])
+    paths = errors(manifest([dependent, integration()]))
+    assert "$.components[0].actions[0].integration" in paths
+
+
+def test_tool_action_integration_mapping_rejects_unknown_fields():
+    dependent = tool(dependencies=[{
+        "plugin_id": "sample.plugin",
+        "component_id": "search-provider",
+    }], actions=[{
+        "id": "query",
+        "name": "Search query",
+        "description": "Run a search",
+        "permissions": [],
+        "integration": {
+            "plugin_id": "sample.plugin",
+            "component_id": "search-provider",
+            "tool": "web_search",
+            "command": "shell",
+        },
+    }])
+    paths = errors(manifest([dependent, integration()]))
+    assert "$.components[0].actions[0].integration" in paths
+
+
 def test_component_dependency_can_reference_another_local_component():
     dependent = tool(dependencies=[{
         "plugin_id": "sample.plugin",
