@@ -522,6 +522,7 @@ def test_provider_and_resource_removal_is_blocked_while_shared_references_remain
         ({"scope": "package"}, "invalid_provider"),
         ({"provisioning": {"strategy": "managed-service", "lockfile": None}}, "invalid_provider"),
         ({"provisioning": {"strategy": "python-wheel-set", "lockfile": "../escape.json"}}, "invalid_provider"),
+        ({"provisioning": {"strategy": "python-wheel-set", "lockfile": "runtime.json", "requirements": "../escape.txt"}}, "invalid_provider"),
     ],
 )
 def test_provider_metadata_matches_manifest_strategy_contract(tmp_path: Path, changes, code):
@@ -535,6 +536,24 @@ def test_provider_metadata_matches_manifest_strategy_contract(tmp_path: Path, ch
             "operations": [],
         })
     assert error.value.code == code
+
+
+def test_python_runtime_provider_accepts_safe_requirements_reference(tmp_path: Path):
+    record = provider(provisioning={
+        "strategy": "python-wheel-set",
+        "lockfile": "locks/runtime.json",
+        "requirements": "requirements/runtime.txt",
+    })
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    store.replace_state({
+        "schema_version": 1,
+        "providers": [record],
+        "consumers": [],
+        "resources": [],
+        "user_intents": [],
+        "operations": [],
+    })
+    assert store.read_state()["providers"][0]["provisioning"] == record["provisioning"]
 
 
 def test_failed_graph_commit_leaves_journal_and_provider_graph_uncommitted(
