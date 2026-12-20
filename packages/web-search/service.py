@@ -13,6 +13,7 @@ import runpy
 import secrets
 import sys
 import tempfile
+import types
 
 
 def _load_or_create_secret(data_dir: Path) -> str:
@@ -93,6 +94,19 @@ def main(argv: list[str] | None = None) -> int:
     settings_path = write_local_settings(args.data_dir, args.port)
     os.environ["SEARXNG_SETTINGS_PATH"] = str(settings_path)
     sys.path.insert(0, str(engine_root))
+
+    # The engine is installed from a pinned source archive, not a Git
+    # checkout. SearXNG otherwise falls back to running `git show` while
+    # importing searx.version, which is unavailable in the Service sandbox.
+    # Supply the same frozen metadata that its archive build generates.
+    frozen_version = types.ModuleType("searx.version_frozen")
+    frozen_version.VERSION_STRING = "2026.12.18+d370bd3"
+    frozen_version.VERSION_TAG = frozen_version.VERSION_STRING
+    frozen_version.DOCKER_TAG = "2026.12.18-d370bd3"
+    frozen_version.GIT_URL = "https://github.com/searxng/searxng"
+    frozen_version.GIT_BRANCH = "archive"
+    sys.modules["searx.version_frozen"] = frozen_version
+
     runpy.run_module("searx.webapp", run_name="__main__", alter_sys=True)
     return 0
 
