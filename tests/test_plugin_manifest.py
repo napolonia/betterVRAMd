@@ -104,6 +104,27 @@ def test_valid_package_managed_service_component_has_python_runtime():
     assert "integration_type" not in component
 
 
+def test_service_runtime_can_use_an_explicit_toolbox_python_runtime_provider():
+    component = service(runtime={
+        "kind": "python",
+        "entrypoint": "engine.py",
+    })
+    component["requires"] = [{
+        "id": "service-runtime",
+        "provider": "org.bettervramd.search.python-runtime",
+        "version": "=1.0.0",
+        "kind": "python-runtime",
+        "scopes": ["provider-isolated"],
+        "selection": "dedicated",
+    }]
+    payload = manifest([component])
+    payload["manifest_version"] = 2
+
+    result = validate_manifest(payload)
+
+    assert result["components"][0]["runtime"]["wheels"] == []
+
+
 def test_service_component_must_declare_a_python_runtime():
     component = service()
     del component["runtime"]
