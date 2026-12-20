@@ -30,7 +30,7 @@ from vramd.plugins.installation_manager_execution import (
     recover_installation_manager_operations,
     execute_package_install_operation,
 )
-from vramd.plugins.installation_manager_plans import build_package_install_preview_plan
+from vramd.plugins.installation_manager_plans import build_package_install_preview_plan, build_package_update_preview_plan
 from vramd.plugins.installation_manager_state import InstallationManagerStateStore
 from vramd.plugins.registry import PluginRegistry
 from vramd.plugins.installation_manager_plans import canonical_json_digest
@@ -151,6 +151,80 @@ def test_staged_package_replacement_preserves_and_restores_exact_predecessor(tmp
         assert not list(managed_root.glob(".bvrplugin-staging-*"))
     finally:
         staged.close()
+
+
+def test_journaled_package_replacement_stage_persists_predecessor_and_staging_identities(tmp_path: Path):
+    source = tmp_path / "replacement.bvrplugin"
+    manifest = json.dumps({
+        "manifest_version": 1,
+        "plugin": {"id": "sample.plugin", "name": "Sample", "version": "2.0.0"},
+        "components": [{
+            "id": "search", "type": "tool", "name": "Search", "description": "Search",
+            "dependencies": [], "actions": [{
+                "id": "query", "name": "Query", "description": "Run query",
+                "permissions": ["network.search"],
+            }],
+        }],
+    }).encode()
+    source_digest = make_package(source, manifest=manifest)
+    managed_root = tmp_path / "managed"
+    target = managed_root / "sample.plugin"
+    target.mkdir(parents=True)
+    (target / "installed-marker.txt").write_text("original package", encoding="utf-8")
+    predecessor_identity = _directory_identity(target)
+
+    snapshot = {"providers": [], "consumers": [], "resources": [], "user_intents": []}
+    replacement = make_plan(source_digest)
+    replacement_body = dict(replacement)
+    replacement_body.pop("plan_digest")
+    replacement_body["package"]["version"] = "2.0.0"
+    replacement = {**replacement_body, "plan_digest": canonical_json_digest(replacement_body)}
+    removal = {
+        "operation_type": "remove",
+        "target": {"plugin_id": "sample.plugin", "component_id": None},
+        "executable": True,
+        "released_consumer_edges": [],
+        "provider_decisions": [],
+        "resource_decisions": [],
+        "warnings": [],
+    }
+    plan = build_package_update_preview_plan(
+        package_id="sample.plugin",
+        state_snapshot=snapshot,
+        removal_plan=removal,
+        replacement_install_plan=replacement,
+    )
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    operation = store.create_operation_from_plan(plan)
+
+    staged = stage_package_replacement_operation(
+        store, plan, source, managed_root=managed_root
+    )
+    try:
+        assert staged.plugin_id == "sample.plugin"
+        assert staged.plugin_version == "2.0.0"
+        assert staged.old_directory_identity == predecessor_identity
+        assert _directory_identity(target) == predecessor_identity
+        assert (target / "installed-marker.txt").read_text(encoding="utf-8") == "original package"
+
+        saved = store.read_state()
+        journal = next(item for item in saved["operations"] if item["operation_id"] == operation["operation_id"])
+        assert journal["operation_type"] == "update"
+        assert journal["phase"] == "applying"
+        steps = {item["step_id"]: item for item in journal["steps"]}
+        assert steps["package_predecessor_identity"]["status"] == "completed"
+        assert steps["package_predecessor_identity"]["result"]["directory_identity"] == list(predecessor_identity)
+        assert steps["replacement_package_staging_directory"]["status"] == "completed"
+        assert steps["replacement_package_staging_directory"]["result"]["directory_identity"] == list(
+            _directory_identity(staged.staging_dir)
+        )
+        assert steps["replacement_package_payload_materialization"]["status"] == "completed"
+        assert steps["replacement_package_payload_materialization"]["result"]["plugin_version"] == "2.0.0"
+    finally:
+        staged.rollback()
+
+    assert _directory_identity(target) == predecessor_identity
+    assert not list(managed_root.glob(".bvrplugin-staging-*"))
 
 
 def test_journaled_package_stage_persists_identity_before_returning_handle(tmp_path: Path):
