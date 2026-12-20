@@ -112,6 +112,9 @@ from vramd.plugins.integration_launch import (
 from vramd.plugins.integration_provider_resolution import resolve_integration_python_provider
 from vramd.plugins.managed_integration_process import ManagedIntegrationProcessHost, ManagedIntegrationProcessState
 from vramd.plugins.integration_connections import IntegrationConnectionManager
+from vramd.plugins.components import ComponentRef, resolve_components
+from vramd.plugins.integration_config import IntegrationConfigError, IntegrationConfigStore
+from vramd.plugins.integrations import IntegrationInstanceRef
 from vramd.plugins.config_schema import ConfigSchemaError, validate_integration_config
 from vramd.plugins.service_archive_environment import ServiceArchiveEnvironmentManager
 from vramd.plugins.tool_availability import ToolAvailabilityStore, ToolAvailabilityService
@@ -1027,6 +1030,7 @@ class BetterVRAMdAPI:
         self._managed_service_launcher = None
         self.managed_service_runtime = None
         self._managed_integration_processes: dict[str, ManagedIntegrationProcessHost] = {}
+        self.integration_config_store = IntegrationConfigStore()
         self.integration_connections = IntegrationConnectionManager(
             start_process=self.start_integration_process,
             stop_process=self.stop_integration_process,
@@ -2115,12 +2119,155 @@ class BetterVRAMdAPI:
             )
             return ModelToolCatalog(definitions=(), _bindings={})
 
+    def _build_integration_component_catalog(self):
+        """Build the current installed component view for Integration selection.
+
+        Tool/component enablement is currently represented by the existing
+        Toolbox availability path. Installed Integration dependencies are
+        included here, while Service readiness comes from the live managed
+        Service runtime rather than package installation state alone.
+        """
+        discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
+        enabled_components: list[ComponentRef] = []
+        service_provider_components: dict[str, ComponentRef] = {}
+        for installed in discovery.plugins:
+            if installed.status != "installed" or not isinstance(installed.manifest, dict):
+                continue
+            plugin_id = installed.entry.plugin_id
+            for component in installed.manifest.get("components", []):
+                if not isinstance(component, dict) or not isinstance(component.get("id"), str):
+                    continue
+                ref = ComponentRef(plugin_id, component["id"])
+                enabled_components.append(ref)
+                if component.get("type") == "service":
+                    for provided in component.get("provides", []):
+                        if isinstance(provided, dict) and provided.get("kind") == "service":
+                            provider_id = provided.get("id")
+                            if isinstance(provider_id, str) and provider_id:
+                                service_provider_components[provider_id] = ref
+
+        ready_services: set[ComponentRef] = set()
+        runtime = self.managed_service_runtime
+        if runtime is not None and service_provider_components:
+            state = self.installation_manager_state_store.read_state()
+            for provider in state.get("providers", []):
+                if not isinstance(provider, dict) or provider.get("kind") != "service":
+                    continue
+                component_ref = service_provider_components.get(provider.get("provider_id"))
+                installation_id = provider.get("installation_id")
+                if (
+                    component_ref is not None
+                    and isinstance(installation_id, str)
+                    and runtime.endpoint(installation_id)
+                ):
+                    ready_services.add(component_ref)
+
+        return resolve_components(
+            discovery,
+            enabled_components=enabled_components,
+            ready_services=ready_services,
+        )
+
+    @staticmethod
+    def _integration_instance_cardinality(component: Mapping[str, Any]) -> str | None:
+        for provided in component.get("provides", []):
+            if not isinstance(provided, Mapping) or provided.get("kind") != "integration":
+                continue
+            instances = provided.get("instances")
+            if isinstance(instances, Mapping):
+                cardinality = instances.get("cardinality")
+                if cardinality in {"single", "multiple"}:
+                    return cardinality
+        return None
+
+    def _resolve_tool_integration_instance(
+        self,
+        *,
+        tool_plugin_id: str,
+        tool_component_id: str,
+        integration_plugin_id: str,
+        integration_component_id: str,
+        conversation_id: str | None,
+    ):
+        """Resolve the selected configured instance for one declared Tool dependency."""
+        catalog = self._build_integration_component_catalog()
+        tool_ref = ComponentRef(tool_plugin_id, tool_component_id)
+        integration_ref = ComponentRef(integration_plugin_id, integration_component_id)
+        integration_resolution = catalog.get(integration_ref)
+        if integration_resolution is None:
+            raise ActionAuthorizationError(
+                "The declared Integration component is not installed.",
+                code="integration_unavailable",
+            )
+        component = next(
+            (
+                item for item in catalog.components
+                if item.ref == integration_ref
+            ),
+            None,
+        )
+        if component is None:
+            raise ActionAuthorizationError(
+                "The declared Integration component is unavailable.",
+                code="integration_unavailable",
+            )
+
+        try:
+            records = self.integration_config_store.list_instances_for_component(
+                catalog, integration_ref
+            )
+            if not records and self._integration_instance_cardinality(
+                self._resolve_installed_plugin_manifest(integration_plugin_id)["components"][
+                    next(
+                        index for index, item in enumerate(
+                            self._resolve_installed_plugin_manifest(integration_plugin_id)["components"]
+                        )
+                        if isinstance(item, dict)
+                        and item.get("id") == integration_component_id
+                        and item.get("type") == "integration"
+                    )
+                ]
+            ) == "single":
+                default_ref = IntegrationInstanceRef(integration_ref, "default")
+                self.integration_config_store.put_instance(
+                    catalog,
+                    default_ref,
+                    component.integration_type or "",
+                )
+            selection = self.integration_config_store.resolve_selection(
+                catalog,
+                tool=tool_ref,
+                integration=integration_ref,
+                chat_id=conversation_id,
+            )
+        except (IntegrationConfigError, StopIteration, KeyError, TypeError) as exc:
+            code = getattr(exc, "code", "integration_selection_failed")
+            raise ActionAuthorizationError(
+                "The configured Integration instance could not be resolved.",
+                code=code,
+            ) from exc
+
+        if selection.status != "selected" or selection.selected is None:
+            code = {
+                "selection_required": "integration_selection_required",
+                "invalid_selection": "integration_selection_invalid",
+                "unavailable": "integration_instance_unavailable",
+                "blocked": "integration_unavailable",
+            }.get(selection.status, "integration_selection_failed")
+            raise ActionAuthorizationError(
+                "The Tool's Integration dependency has no usable selected instance.",
+                code=code,
+            )
+        return catalog, selection.selected
+
     def _invoke_declared_tool_action(
         self,
         plugin_id: str,
         component_id: str,
         action_id: str,
         arguments: dict[str, Any],
+        *,
+        conversation_id: str | None = None,
     ) -> dict[str, Any]:
         """Dispatch a declared Tool action to its native host or MCP Integration."""
         manifest = self._resolve_installed_plugin_manifest(plugin_id)
@@ -2175,10 +2322,22 @@ class BetterVRAMdAPI:
                     "Tool arguments do not match the declared action schema.",
                     code="tool_arguments_invalid",
                 ) from exc
+        catalog, instance_ref = self._resolve_tool_integration_instance(
+            tool_plugin_id=plugin_id,
+            tool_component_id=component_id,
+            integration_plugin_id=target_plugin,
+            integration_component_id=target_component,
+            conversation_id=conversation_id,
+        )
         try:
-            result = self.integration_connections.call_tool(
-                target_plugin, target_component, target_tool, arguments
-            )
+            with self.integration_config_store.lease_instance(catalog, instance_ref):
+                result = self.integration_connections.call_tool(
+                    target_plugin, target_component, target_tool, arguments
+                )
+        except IntegrationConfigError as exc:
+            raise ActionAuthorizationError(
+                str(exc), code=exc.code
+            ) from exc
         except Exception as exc:
             detail = str(exc).strip() or "The Integration returned no error detail."
             raise ActionAuthorizationError(
@@ -2312,7 +2471,8 @@ class BetterVRAMdAPI:
                     # The authorization layer carries a legacy timeout option; the runtime contract
                     # deliberately has no action timeout and waits for the Tool result.
                     response = self._invoke_declared_tool_action(
-                        plugin_id, component_id, action_id, arguments
+                        plugin_id, component_id, action_id, arguments,
+                        conversation_id=context.scope_id,
                     )
                 except Exception as exc:
                     code = getattr(exc, "code", None)
