@@ -4832,7 +4832,7 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
     _manager, api, _url = api_server
     package_root = tmp_path / "web-search"
     package_root.mkdir()
-    (package_root / "integration.py").write_text("pass\\n", encoding="utf-8")
+    (package_root / "integration.py").write_text("pass\n", encoding="utf-8")
     dependencies = package_root / ".bvrplugin-runtime" / "dependencies"
     dependencies.mkdir(parents=True)
     api.plugin_root = tmp_path
