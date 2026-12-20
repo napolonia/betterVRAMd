@@ -7,7 +7,7 @@
 
 ## 1. Objective
 
-Connect the existing Integration instance-selection and active-use lease foundations to the real, authorized Tool invocation path. Verify that a Tool uses the exact Integration component and configured instance selected for its conversation, that shared use is safe under concurrent operations, and that adapter/connection lifecycle cannot invalidate an in-flight call.
+Connect the existing Integration instance-selection and active-use lease foundations to the real, authorized Tool invocation path for the current single-cardinality Web Search Integration. Verify that a Tool uses the configured instance selected for its conversation, that shared use is safe under concurrent operations, and that adapter/connection lifecycle cannot invalidate an in-flight call.
 
 This slice is backend integration and verification. It does not add the Integration configuration UI or redesign the established manifest/provider model.
 
@@ -38,7 +38,7 @@ Preserve the permanent Toolbox Architecture:
 - `_invoke_declared_tool_action` reads the action's manifest Integration mapping and calls `integration_connections.call_tool(target_plugin, target_component, ...)` directly.
 - The dispatch path does not resolve a Tool's Integration dependency through `resolve_integration_selection`, does not apply global/chat instance selection, and does not acquire an Integration-instance lease around the complete action.
 - The connection manager is keyed only by Integration component, not by configured Integration instance. It therefore cannot represent distinct connections for multiple instances of one component.
-- The Web Search manifest declares the Integration component as a Tool dependency and maps the action to its MCP tool. Its current provider declaration has single cardinality, but the general application contract supports multiple configured Integration instances.
+- The Web Search manifest declares the Integration component as a Tool dependency and maps the action to its MCP tool. Its provider declaration has single cardinality. The generic architecture permits multiple configured instances, but the current connection launcher/manager is component-scoped and does not yet carry per-instance launch configuration.
 
 These are real integration gaps, not evidence that the standalone selection/tracker foundations are absent. Do not rewrite those foundations or change the accepted Slice 03 chat path unnecessarily.
 
@@ -51,14 +51,15 @@ These are real integration gaps, not evidence that the standalone selection/trac
 3. Wire global and conversation-specific selection resolution into the existing authorized declared-action dispatch path.
 4. Ensure the action's mapped Integration target is an exact declared dependency of the Tool component. Preserve fail-closed behavior for missing, invalid, stale, disabled, or ambiguous selection.
 5. Acquire an Integration usage lease for the selected instance before connection use and release it on every success, MCP error, validation error after acquisition, and exception path.
-6. Make connection identity instance-aware without breaking current one-instance Web Search behavior or shared use by multiple Tools.
-7. Verify concurrent calls, connection reuse, and stop/removal behavior. An in-flight call must not lose its connection or instance lease; normal removal must not race a new acquisition.
+6. Preserve the current component-scoped connection manager for the Web Search Integration, whose declared instance cardinality is single. Fail closed for a component declaring multiple instances rather than routing distinct instances through one connection.
+7. Verify concurrent calls, connection reuse, and stop behavior. An in-flight call must not lose its connection or instance lease; normal instance removal must not race a new acquisition.
 8. Verify MCP adapter behavior against the existing declared Tool/action contract. Keep schema validation and normalized result/error behavior at the application boundary.
 9. Add focused regression tests for dispatch selection, lease lifecycle, concurrent invocation/stop, and adapter error propagation.
 
 ### Out of scope
 
 - Integration settings UI or chat selection UI.
+- General multi-instance Integration process launch/configuration handoff. Components declaring multiple instances must fail closed until the connection runtime is instance-aware; the current Web Search component declares single cardinality.
 - Chat-specific configuration-value overlays, which remain separately deferred in the permanent architecture.
 - New Integration strategies or MCP transports.
 - Changing the Web Search model-facing Tool/action schema or the accepted SearXNG package architecture.
@@ -71,21 +72,21 @@ These are real integration gaps, not evidence that the standalone selection/trac
 - [ ] Establish the authoritative component catalogue and Integration instance inventory used by API dispatch.
 - [ ] Resolve the declared Integration dependency using chat override → global default → exactly-one automatic selection.
 - [ ] Acquire/release the selected instance lease around the complete MCP action invocation.
-- [ ] Scope/reuse the connection by exact Integration instance identity while preserving shared-use semantics.
+- [x] Preserve the component-scoped connection for the current single-cardinality Web Search Integration and fail closed for multiple-cardinality components.
 - [ ] Verify serialized/concurrent MCP calls and ensure stop/removal cannot invalidate active use.
 - [ ] Add focused tests at the application dispatch boundary, not only isolated helper tests.
 - [ ] Re-run the installed Web Search chat acceptance after the dispatch changes.
 
 ## 6. Acceptance criteria
 
-- The real Tool invocation path uses the same deterministic selection rules already defined and tested by the Integration domain.
+- The real Tool invocation path uses the same deterministic selection rules already defined and tested by the Integration domain for the current single-cardinality Web Search component.
 - An action cannot invoke an Integration component that is not an exact declared dependency of its Tool.
 - Chat override wins over global default; global default wins over automatic selection.
 - Exactly one eligible instance is selected automatically; zero is unavailable; multiple require explicit selection.
 - Invalid explicit selection fails closed and never falls back to another instance.
 - A lease is held for the complete operation and released exactly once on all terminal paths.
 - Concurrent operations maintain correct usage counts; normal instance removal is blocked while any operation is active and cannot race a new acquisition.
-- A connection is not closed while one of its calls is in flight. Distinct configured instances do not accidentally share one connection.
+- A connection is not closed while one of its calls is in flight. A component declaring multiple instances is rejected rather than silently sharing the current component-scoped connection.
 - Existing MCP protocol errors, `isError` content, Tool result normalization, authorization, approval, and durable event behavior remain intact.
 - The existing one-instance Web Search package continues to work through real chat Tool invocation.
 - Focused tests cover the application wiring and concurrency behavior; no unrelated broad test-suite cleanup is included.
