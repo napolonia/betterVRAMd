@@ -106,7 +106,7 @@ def _write_generated_files(root: Path, declarations: Any) -> None:
         if not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None:
             raise ServiceArchiveEnvironmentError("generated_file_digest_invalid", f"Generated Service file {index} digest is invalid.")
         if hashlib.sha256(encoded).hexdigest() != digest:
-            raise ServiceArchiveEnvironmentError("generated_file_digest_mismatch", f"Generated Service file {index} failed SHA-256 verification.")
+            raise ServiceArchiveEnvironmentError("generated_file_digest_mismatch", f"generated_file_digest_mismatch: Generated Service file {index} failed SHA-256 verification.")
         target = root
         parts = relative.split("/")
         for part in parts[:-1]:
@@ -122,7 +122,7 @@ def _write_generated_files(root: Path, declarations: Any) -> None:
         try:
             descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
         except FileExistsError as exc:
-            raise ServiceArchiveEnvironmentError("generated_file_conflict", f"Generated Service file {index} would overwrite archive content.") from exc
+            raise ServiceArchiveEnvironmentError("generated_file_conflict", f"generated_file_conflict: Generated Service file {index} would overwrite archive content.") from exc
         try:
             with os.fdopen(descriptor, "wb") as stream:
                 stream.write(encoded)
