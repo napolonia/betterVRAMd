@@ -250,12 +250,26 @@ def test_web_search_workspace_builds_with_generated_provider_artifacts(tmp_path,
     inspected = inspect_package(result.path)
 
     assert inspected.manifest["plugin"]["id"] == "web.search"
+    assert inspected.manifest["plugin"]["version"] == "0.2.1"
     assert {"locks/searxng-engine.json", "locks/searxng-mcp.json"} <= {
         item.path for item in inspected.files
     }
     service_provider = inspected.manifest["components"][2]["provides"][0]
     assert service_provider["provisioning"]["archive"]["sha256"] == hashlib.sha256(
         b"pinned service source"
+    ).hexdigest()
+
+    generated_version = service_provider["provisioning"]["archive"]["generated_files"][0]
+    assert generated_version["path"] == "searx/version_frozen.py"
+    assert generated_version["content"] == (
+        'VERSION_STRING = "2026.12.18+d370bd3"\\n'
+        "VERSION_TAG = VERSION_STRING\\n"
+        'DOCKER_TAG = "2026.12.18-d370bd3"\\n'
+        'GIT_URL = "https://github.com/searxng/searxng"\\n'
+        'GIT_BRANCH = "archive"\\n'
+    )
+    assert generated_version["sha256"] == hashlib.sha256(
+        generated_version["content"].encode("utf-8")
     ).hexdigest()
 
 
