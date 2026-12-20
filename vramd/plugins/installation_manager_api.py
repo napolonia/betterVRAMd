@@ -183,7 +183,8 @@ def build_inspected_package_update_plan(
     removed_resources = {
         item.get("resource_id")
         for item in removal_plan.get("resource_decisions", [])
-        if isinstance(item, Mapping) and item.get("action") == "cleanup_eligible"
+        if isinstance(item, Mapping) and item.get("action") in {"cleanup_eligible", "retain"}
+        and item.get("provider_installation_id") in removed_providers
     }
     replacement_snapshot = {
         "providers": [
@@ -502,5 +503,10 @@ def bootstrap_registered_provider_graph(
 
 
 
-__all__ = ["build_inspected_package_install_plan", "audit_registered_provider_graph", "bootstrap_registered_provider_graph"]
+__all__ = [
+    "build_inspected_package_install_plan",
+    "build_inspected_package_update_plan",
+    "audit_registered_provider_graph",
+    "bootstrap_registered_provider_graph",
+]
 
