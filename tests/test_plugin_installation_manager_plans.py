@@ -7,6 +7,7 @@ from vramd.plugins.installation_manager_plans import (
     InstallationPlanError,
     build_install_preview_plan,
     build_package_install_preview_plan,
+    build_package_update_preview_plan,
     build_uninstall_preview_plan,
     canonical_json_digest,
     operation_id_for_plan,
@@ -121,6 +122,74 @@ def build(**changes):
     }
     args.update(changes)
     return build_install_preview_plan(**args)
+
+
+def test_package_update_preview_releases_old_edge_and_reuses_shared_provider():
+    state = snapshot()
+    state["consumers"] = [
+        {
+            "edge_id": "old_edge",
+            "consumer": CONSUMER,
+            "requirement_id": "database",
+            "provider_id": "com.example.database",
+            "provider_installation_id": "prv_001",
+            "resource_id": None,
+            "state": "committed",
+        },
+        {
+            "edge_id": "other_edge",
+            "consumer": {"plugin_id": "other.plugin", "component_id": "search", "instance_id": None},
+            "requirement_id": "database",
+            "provider_id": "com.example.database",
+            "provider_installation_id": "prv_001",
+            "resource_id": None,
+            "state": "committed",
+        },
+    ]
+    removal = {
+        "operation_type": "remove",
+        "target": {"plugin_id": "consumer.plugin", "component_id": None},
+        "released_consumer_edges": [{"edge_id": "old_edge"}],
+        "provider_decisions": [{
+            "provider_installation_id": "prv_001",
+            "supplier_plugin_id": None,
+            "action": "retain_shared",
+        }],
+        "resource_decisions": [],
+        "warnings": [],
+        "executable": True,
+        "plan_digest": "b" * 64,
+    }
+    replacement = build(state_snapshot=snapshot())
+    plan = build_package_update_preview_plan(
+        package_id="consumer.plugin",
+        state_snapshot=state,
+        removal_plan=removal,
+        replacement_install_plan=replacement,
+    )
+
+    assert plan["operation_type"] == "update"
+    assert plan["executable"] is True
+    assert plan["remove_consumer_edge_ids"] == ["old_edge"]
+    assert plan["remove_provider_installation_ids"] == []
+    assert plan["proposed_consumer_edges"][0]["provider_installation_id"] == "prv_001"
+    assert plan["manager_graph_snapshot_digest"] == manager_graph_snapshot_digest(state)
+
+
+def test_package_update_preview_rejects_blocked_removal_or_replacement():
+    removal = {
+        "operation_type": "remove",
+        "target": {"plugin_id": "consumer.plugin", "component_id": None},
+        "executable": False,
+    }
+    with pytest.raises(InstallationPlanError) as error:
+        build_package_update_preview_plan(
+            package_id="consumer.plugin",
+            state_snapshot=snapshot(),
+            removal_plan=removal,
+            replacement_install_plan=build(),
+        )
+    assert error.value.code == "update_plan_blocked"
 
 
 def test_reused_provider_creates_only_a_staged_consumer_edge():
