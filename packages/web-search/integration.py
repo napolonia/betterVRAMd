@@ -14,7 +14,7 @@ def main_with_managed_service() -> None:
         raise RuntimeError(
             "Toolbox did not provide the managed SearXNG Service endpoint."
         )
-    sys.argv[1:1] = ["--instance-url", endpoint]
+    sys.argv[1:1] = ["--instance-url", endpoint, "--transport", "stdio"]
     main()
 
 
