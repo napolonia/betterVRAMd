@@ -1,0 +1,185 @@
+from __future__ import annotations
+
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from vramd.api.server import BetterVRAMdAPI
+from vramd.plugins.action_authorization import ActionAuthorizationError
+from vramd.plugins.components import (
+    ComponentCatalog,
+    ComponentRecord,
+    ComponentRef,
+    ComponentResolution,
+)
+from vramd.plugins.integration_config import IntegrationConfigStore
+from vramd.plugins.integrations import IntegrationInstanceRef
+
+
+TOOL_REF = ComponentRef("web.search", "web-search")
+INTEGRATION_REF = ComponentRef("web.search", "searxng-mcp")
+
+
+def _catalog(*, declared_dependency: bool = True) -> ComponentCatalog:
+    integration = ComponentRecord(
+        ref=INTEGRATION_REF,
+        plugin_name="Web Search",
+        component_name="SearXNG MCP",
+        component_type="integration",
+        description="MCP integration fixture",
+        integration_type="mcp.stdio",
+        dependencies=(),
+    )
+    tool = ComponentRecord(
+        ref=TOOL_REF,
+        plugin_name="Web Search",
+        component_name="Web Search",
+        component_type="tool",
+        description="Tool fixture",
+        integration_type=None,
+        dependencies=(INTEGRATION_REF,) if declared_dependency else (),
+    )
+    return ComponentCatalog(
+        components=(tool, integration),
+        resolutions=(
+            ComponentResolution(tool, True, "ready"),
+            ComponentResolution(integration, True, "ready"),
+        ),
+    )
+
+
+def _manifest(*, cardinality: str = "single") -> dict:
+    return {
+        "plugin": {"id": "web.search", "name": "Web Search"},
+        "components": [
+            {
+                "id": "web-search",
+                "type": "tool",
+                "dependencies": [{
+                    "plugin_id": INTEGRATION_REF.plugin_id,
+                    "component_id": INTEGRATION_REF.component_id,
+                }],
+                "actions": [{
+                    "id": "search",
+                    "input_schema": {
+                        "type": "object",
+                        "properties": {"query": {"type": "string"}},
+                        "required": ["query"],
+                        "additionalProperties": False,
+                    },
+                    "integration": {
+                        "plugin_id": INTEGRATION_REF.plugin_id,
+                        "component_id": INTEGRATION_REF.component_id,
+                        "tool": "web_search",
+                    },
+                }],
+            },
+            {
+                "id": "searxng-mcp",
+                "type": "integration",
+                "integration_type": "mcp.stdio",
+                "dependencies": [],
+                "provides": [{
+                    "id": "org.bettervramd.web-search.integration",
+                    "kind": "integration",
+                    "instances": {"cardinality": cardinality, "sharing": "shared"},
+                }],
+            },
+        ],
+    }
+
+
+def _api(tmp_path: Path, *, cardinality: str = "single", declared_dependency: bool = True):
+    api = object.__new__(BetterVRAMdAPI)
+    manifest = _manifest(cardinality=cardinality)
+    api._resolve_installed_plugin_manifest = lambda _plugin_id: manifest
+    api._build_integration_component_catalog = lambda: _catalog(
+        declared_dependency=declared_dependency
+    )
+    api.integration_config_store = IntegrationConfigStore(tmp_path / "integrations.json")
+    return api
+
+
+def test_declared_tool_dispatch_creates_single_instance_and_holds_lease(tmp_path: Path):
+    calls = []
+    api = _api(tmp_path)
+    api.integration_connections = SimpleNamespace(
+        call_tool=lambda *args: calls.append(args) or {
+            "isError": False,
+            "content": [{"type": "text", "text": "search results"}],
+        }
+    )
+
+    result = api._invoke_declared_tool_action(
+        "web.search", "web-search", "search", {"query": "python"},
+        conversation_id="chat-1",
+    )
+
+    ref = IntegrationInstanceRef(INTEGRATION_REF, "default")
+    assert result["ok"] is True
+    assert calls == [("web.search", "searxng-mcp", "web_search", {"query": "python"})]
+    assert api.integration_config_store.usage_tracker.usage_count(ref) == 0
+    records = api.integration_config_store.list_instances_for_component(
+        _catalog(), INTEGRATION_REF
+    )
+    assert [record.instance.ref for record in records] == [ref]
+
+
+def test_declared_tool_dispatch_fails_closed_for_undeclared_integration(tmp_path: Path):
+    called = False
+    api = _api(tmp_path, declared_dependency=False)
+
+    def call_tool(*_args):
+        nonlocal called
+        called = True
+        return {"isError": False, "content": []}
+
+    api.integration_connections = SimpleNamespace(call_tool=call_tool)
+
+    with pytest.raises(ActionAuthorizationError):
+        api._invoke_declared_tool_action(
+            "web.search", "web-search", "search", {"query": "python"},
+            conversation_id="chat-1",
+        )
+
+    assert called is False
+
+
+def test_declared_tool_dispatch_releases_lease_when_mcp_call_raises(tmp_path: Path):
+    api = _api(tmp_path)
+
+    def fail_call(*_args):
+        raise RuntimeError("MCP transport failed")
+
+    api.integration_connections = SimpleNamespace(call_tool=fail_call)
+
+    with pytest.raises(ActionAuthorizationError, match="MCP transport failed"):
+        api._invoke_declared_tool_action(
+            "web.search", "web-search", "search", {"query": "python"},
+            conversation_id="chat-1",
+        )
+
+    ref = IntegrationInstanceRef(INTEGRATION_REF, "default")
+    assert api.integration_config_store.usage_tracker.usage_count(ref) == 0
+
+
+def test_multiple_instance_runtime_is_not_silently_collapsed_to_component_connection(tmp_path: Path):
+    called = False
+    api = _api(tmp_path, cardinality="multiple")
+
+    def call_tool(*_args):
+        nonlocal called
+        called = True
+        return {"isError": False, "content": []}
+
+    api.integration_connections = SimpleNamespace(call_tool=call_tool)
+
+    with pytest.raises(ActionAuthorizationError) as error:
+        api._invoke_declared_tool_action(
+            "web.search", "web-search", "search", {"query": "python"},
+            conversation_id="chat-1",
+        )
+
+    assert error.value.code == "integration_instance_runtime_unsupported"
+    assert called is False
