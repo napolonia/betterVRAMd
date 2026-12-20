@@ -69,6 +69,16 @@ def test_valid_pure_python_wheel_is_inspected_without_executing_it():
     assert result.members == 4
 
 
+def test_accepts_highly_compressible_member_within_expanded_size_budget():
+    filename = "sample_pkg-1.0.0-py3-none-any.whl"
+    payload = b"x" * (2 * 1024 * 1024)
+    result = validate_wheel(
+        make_wheel(filename, extra_files={"sample_pkg/data.txt": payload}),
+        filename,
+    )
+    assert result.expanded_bytes >= len(payload)
+
+
 def test_accepts_native_cpython_314_and_compatible_abi3_linux_wheels():
     native_tag = "cp314-cp314-manylinux_2_17_x86_64"
     native_name = f"sample_pkg-1.0.0-{native_tag}.whl"
