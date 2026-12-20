@@ -1,14 +1,24 @@
 """Contract checks for the real Web Search package manifest."""
 from __future__ import annotations
 
-import runpy
+import json
+from pathlib import Path
 
 from vramd.plugins.validation import validate_manifest
 
 
+_PACKAGE_ROOT = Path(__file__).resolve().parents[1] / "packages" / "web-search"
+
+
+def _validated_source_manifest():
+    authored = json.loads((_PACKAGE_ROOT / "manifest.json").read_text(encoding="utf-8"))
+    # The package builder calculates this digest from the pinned archive URL.
+    authored["components"][2]["provides"][0]["provisioning"]["archive"]["sha256"] = "a" * 64
+    return validate_manifest(authored)
+
+
 def test_web_search_manifest_declares_shared_tool_integration_service_and_runtimes():
-    authored = runpy.run_path("packages/web-search/prepare.py")["_manifest"]()
-    manifest = validate_manifest(authored)
+    manifest = _validated_source_manifest()
 
     assert manifest["manifest_version"] == 2
     components = {item["id"]: item for item in manifest["components"]}
@@ -39,26 +49,18 @@ def test_web_search_manifest_declares_shared_tool_integration_service_and_runtim
     )
 
 
-
 def test_manifest_accepts_hash_pinned_managed_service_source_archive():
-    authored = runpy.run_path("packages/web-search/prepare.py")["_manifest"]()
-    service = next(item for item in authored["components"] if item["id"] == "searxng-engine")
+    manifest = _validated_source_manifest()
+    service = next(item for item in manifest["components"] if item["id"] == "searxng-engine")
     provider = next(item for item in service["provides"] if item["kind"] == "service")
-    provider["provisioning"] = {
-        "strategy": "managed-service-archive",
-        "archive": {
-            "url": "https://codeload.github.com/searxng/searxng/tar.gz/d370bd309721f54f4548c93c13fc2161153c4634",
-            "sha256": "a" * 64,
-            "revision": "d370bd309721f54f4548c93c13fc2161153c4634",
-            "strip_prefix": "searxng-d370bd309721f54f4548c93c13fc2161153c4634/searx",
-        },
-    }
+    archive = provider["provisioning"]["archive"]
 
-    manifest = validate_manifest(authored)
-    normalized_service = next(
-        item for item in manifest["components"] if item["id"] == "searxng-engine"
+    assert archive["sha256"] == "a" * 64
+    assert archive["revision"] == "d370bd309721f54f4548c93c13fc2161153c4634"
+    assert archive["strip_prefix"] == (
+        "searxng-d370bd309721f54f4548c93c13fc2161153c4634"
     )
-    normalized_provider = next(
-        item for item in normalized_service["provides"] if item["kind"] == "service"
-    )
-    assert normalized_provider["provisioning"] == provider["provisioning"]
+
+
+def test_web_search_package_has_no_package_authored_preparation_script():
+    assert not (_PACKAGE_ROOT / "prepare.py").exists()
