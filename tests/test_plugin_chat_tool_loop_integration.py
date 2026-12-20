@@ -1477,7 +1477,7 @@ def _build_web_search_chat_fixture_package() -> bytes:
         archive.writestr("manifest.json", json.dumps(manifest))
         archive.writestr(
             "integration.py",
-            "raise RuntimeError('The test injects the MCP connection boundary.')\\n",
+            "raise RuntimeError('The test injects the MCP connection boundary.')\n",
         )
     return output.getvalue()
 
