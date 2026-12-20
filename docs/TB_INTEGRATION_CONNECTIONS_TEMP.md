@@ -217,7 +217,7 @@ Implementation work is split into small temporary slice documents. Only one slic
 | [Slice 02 — Integration subprocess launch](TB_INTEGRATION_CONNECTIONS_SLICE_02_INTEGRATION_SUBPROCESS_LAUNCH_TEMP.md) | CLI package authoring, package-owned runtimes, managed SearXNG engine service, and Integration subprocess launch | Implemented; installed start/stop verified. Package update/uninstall verification remains for Slice 06. |
 | [Slice 03 — Direct MCP invocation and Web Search diagnostics](TB_INTEGRATION_CONNECTIONS_SLICE_03_DIRECT_MCP_INVOCATION_AND_WEB_SEARCH_DIAGNOSTICS_TEMP.md) | MCP error visibility, diagnostic invocation seam, and real Web Search verification | Complete: installed real-model chat Tool path verified end to end |
 | [Slice 04 — Selection, leases, and adapter verification](TB_INTEGRATION_CONNECTIONS_SLICE_04_SELECTION_LEASES_AND_ADAPTER_VERIFICATION_TEMP.md) | Wire existing Integration selection/lease foundations into real Tool dispatch; verify selection and concurrency | Accepted: 57 focused Integration tests, 14 chat Tool regression tests, and authenticated real-model Web Search regression passed |
-| Slice 05 | Real-model Web Search chat-path regression coverage and reconciliation | Real-model E2E accepted; regression coverage/reconciliation pending |
+| [Slice 05 — Web Search chat-path regression](TB_INTEGRATION_CONNECTIONS_SLICE_05_REAL_MODEL_CHAT_PATH_REGRESSION_TEMP.md) | Deterministic trusted chat-dispatch regression and evidence reconciliation | Active: manual real-model E2E accepted; automated chat-dispatch regression pending |
 | Slice 06 | Lifecycle hardening, update/uninstall verification, shutdown/restart tests and permanent documentation reconciliation | Not started |
 
 Create each later slice only when the previous slice is accepted. Do not copy the whole roadmap into each slice; each one should contain only the work needed for its own checkpoint.
@@ -262,6 +262,7 @@ Create each later slice only when the previous slice is accepted. Do not copy th
 - [x] The model-independent `/v1/plugins/tools/test` endpoint is implemented and uses the normal trusted action path. Its manual query-only exercise and optional-argument isolation are supplementary checks, not Slice 03 acceptance blockers.
 - [x] Created Slice 04 and audited the current dispatch path. The standalone selection/configuration/usage-tracker foundations exist, but `_invoke_declared_tool_action` currently bypasses them and calls the component-keyed connection manager directly.
 - [x] Wire deterministic instance selection, active-use leases, instance-aware connection ownership, and concurrency verification into the authorized dispatch path; focused acceptance passed (57 tests), chat Tool regression passed (14 tests), and the user-confirmed authenticated real-model Web Search regression passed after the dispatch changes. Slice 04 is accepted; Slice 05 retains regression coverage/reconciliation for the real-model path.
+- [ ] Complete deterministic trusted chat-path regression coverage and evidence reconciliation in Slice 05.
 - [ ] Complete lifecycle/update/uninstall verification and permanent documentation reconciliation in Slice 06.
 - [ ] Retire the parent and slice temporary documents after all decisions and implementation evidence have been reconciled.
 
@@ -271,6 +272,7 @@ Create each later slice only when the previous slice is accepted. Do not copy th
 - [Slice 02 — Integration subprocess launch](TB_INTEGRATION_CONNECTIONS_SLICE_02_INTEGRATION_SUBPROCESS_LAUNCH_TEMP.md)
 - [Slice 03 — Direct MCP invocation and Web Search diagnostics](TB_INTEGRATION_CONNECTIONS_SLICE_03_DIRECT_MCP_INVOCATION_AND_WEB_SEARCH_DIAGNOSTICS_TEMP.md)
 - [Slice 04 — Selection, leases, and adapter verification](TB_INTEGRATION_CONNECTIONS_SLICE_04_SELECTION_LEASES_AND_ADAPTER_VERIFICATION_TEMP.md)
+- [Slice 05 — Web Search chat-path regression](TB_INTEGRATION_CONNECTIONS_SLICE_05_REAL_MODEL_CHAT_PATH_REGRESSION_TEMP.md)
 - [Toolbox Next Tasks](TOOLBOX_NEXT_TASKS_TEMP.md)
 - [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md)
 - [Toolbox Design](TOOLBOX/TOOLBOX_DESIGN.md)
