@@ -2373,3 +2373,8 @@ footer { max-width: 1160px; margin: 0 auto; }
 .toolbox-plugin-setting input:not([type="checkbox"]), .toolbox-plugin-setting select { width: min(100%, 360px); min-height: 32px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--text); font: inherit; }
 .toolbox-plugin-setting input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent); }
 .toolbox-plugin-setting small { font-weight: 400; }
+
+.toolbox-install-progress { margin: 12px 0; padding: 11px 13px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-muted, #111923); }
+.toolbox-install-progress[hidden] { display: none; }
+.toolbox-install-progress strong { font-size: 11px; }
+.toolbox-install-progress ol { display: grid; gap: 5px; max-height: 180px; overflow-y: auto; margin: 8px 0 0; padding-left: 20px; color: var(--muted); font-size: 11px; }
