@@ -3604,6 +3604,11 @@ def cleanup_removed_package_update_providers(
     return completed
 
 
+def _generated_service_step_prefix(provider_installation_id: str) -> str:
+    token = hashlib.sha256(provider_installation_id.encode("utf-8")).hexdigest()[:20]
+    return f"generated_service_{token}"
+
+
 def reconcile_update_generated_service_files_operation(
     store: InstallationManagerStateStore,
     operation_id: str,
@@ -3634,8 +3639,8 @@ def reconcile_update_generated_service_files_operation(
         ):
             raise InstallationExecutionError("generated_service_provider_changed", "Retained Service provider no longer matches the immutable update plan.")
         for index, declaration in enumerate(files):
-            stage_id = f"generated_service_{installation_id}_{index}_stage"
-            publish_id = f"generated_service_{installation_id}_{index}_publish"
+            stage_id = f"{_generated_service_step_prefix(installation_id)}_{index}_stage"
+            publish_id = f"{_generated_service_step_prefix(installation_id)}_{index}_publish"
             latest = next(item for item in store.read_state()["operations"] if item["operation_id"] == operation_id)
             steps = {item["step_id"]: item for item in latest["steps"]}
             stage_step = steps.get(stage_id)
@@ -3691,7 +3696,7 @@ def compensate_update_generated_service_files_operation(
         if provider is None or canonical_plan_digest(provider) != reconciliation["provider_record_digest"]:
             raise InstallationExecutionError("generated_service_provider_changed", "Cannot safely compensate a changed retained Service provider.")
         for index, declaration in reversed(list(enumerate(reconciliation["generated_files"]))):
-            stage_id = f"generated_service_{installation_id}_{index}_stage"
+            stage_id = f"{_generated_service_step_prefix(installation_id)}_{index}_stage"
             publish_id = f"generated_service_{installation_id}_{index}_publish"
             latest = next(item for item in store.read_state()["operations"] if item["operation_id"] == operation_id)
             steps = {item["step_id"]: item for item in latest["steps"]}
@@ -3701,7 +3706,7 @@ def compensate_update_generated_service_files_operation(
             staged = stage_step["result"] if stage_step["status"] == "completed" else None
             if staged is None:
                 staged = {"relative_path": declaration["path"], "sha256": declaration["sha256"]}
-            compensation_id = f"generated_service_{installation_id}_{index}_compensation"
+            compensation_id = f"{_generated_service_step_prefix(installation_id)}_{index}_compensation"
             if compensation_id not in steps:
                 store.record_operation_step_intent(
                     operation_id, step_id=compensation_id, action="compensate_generated_service_file",
@@ -3739,7 +3744,7 @@ def finalize_update_generated_service_files_operation(
     for reconciliation in operation["plan_snapshot"].get("generated_service_file_reconciliations", []):
         installation_id = reconciliation["provider_installation_id"]
         for index, declaration in enumerate(reconciliation["generated_files"]):
-            step_id = f"generated_service_{installation_id}_{index}_finalize"
+            step_id = f"{_generated_service_step_prefix(installation_id)}_{index}_finalize"
             latest = next(item for item in store.read_state()["operations"] if item["operation_id"] == operation_id)
             step = next((item for item in latest["steps"] if item["step_id"] == step_id), None)
             if step is not None and step["status"] == "completed":
