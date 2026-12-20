@@ -14,7 +14,7 @@ import shutil
 import stat
 import tarfile
 import tempfile
-from typing import Any
+from typing import Any, Callable
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener
@@ -165,6 +165,7 @@ def materialize_service_archive(
     destination: str | os.PathLike[str],
     *,
     opener=None,
+    on_destination_created: Callable[[Path, tuple[int, int, int]], None] | None = None,
 ) -> MaterializedServiceArchive:
     """Download, verify, and extract one pinned source archive into destination.
 
@@ -197,6 +198,11 @@ def materialize_service_archive(
         archive_path, source_bytes = _download_archive(url, sha256, parent, opener)
         target.mkdir()
         created = True
+        if on_destination_created is not None:
+            info = target.lstat()
+            if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+                raise ServiceArchiveError("archive_destination_invalid")
+            on_destination_created(target, (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)))
         _extract_archive(archive_path, strip_prefix, target)
         return MaterializedServiceArchive(target, sha256, source_bytes)
     except BaseException:
