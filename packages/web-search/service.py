@@ -7,6 +7,9 @@ runs the Toolbox-installed SearXNG source tree in the current managed process.
 from __future__ import annotations
 
 import argparse
+import importlib
+import logging
+from logging.handlers import RotatingFileHandler
 import os
 from pathlib import Path
 import runpy
@@ -79,6 +82,46 @@ def write_local_settings(data_dir: Path, port: int) -> Path:
     return destination
 
 
+
+def _diagnostic_logging(data_dir: Path):
+    """Route verbose SearXNG diagnostics to a private, bounded log file."""
+    log_path = data_dir / "searxng.log"
+    if log_path.is_symlink() or (log_path.exists() and not log_path.is_file()):
+        raise RuntimeError("SearXNG diagnostic log must be a regular file.")
+
+    handler = RotatingFileHandler(
+        log_path,
+        maxBytes=2 * 1024 * 1024,
+        backupCount=2,
+        encoding="utf-8",
+    )
+    try:
+        os.chmod(log_path, 0o600)
+    except OSError:
+        handler.close()
+        raise
+    handler.setFormatter(logging.Formatter(
+        "%(asctime)s %(levelname)s %(name)s: %(message)s"
+    ))
+
+    root = logging.getLogger()
+    previous_handlers = tuple(root.handlers)
+    previous_level = root.level
+    for previous in previous_handlers:
+        root.removeHandler(previous)
+    root.addHandler(handler)
+    root.setLevel(logging.DEBUG)
+    try:
+        yield log_path
+    finally:
+        root.removeHandler(handler)
+        handler.flush()
+        handler.close()
+        for previous in previous_handlers:
+            root.addHandler(previous)
+        root.setLevel(previous_level)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the package-managed SearXNG engine.")
     parser.add_argument("--port", type=int, required=True)
@@ -103,7 +146,13 @@ def main(argv: list[str] | None = None) -> int:
     os.environ["SEARXNG_SETTINGS_PATH"] = str(settings_path)
     sys.path.insert(0, str(engine_root))
 
-    runpy.run_module("searx.webapp", run_name="__main__", alter_sys=True)
+    # Importing SearXNG initializes its normal production settings without
+    # enabling Werkzeug's development debugger/reloader. Replace its default
+    # WARNING-only stderr logging with bounded DEBUG diagnostics in Service
+    # data, so engine HTTP exceptions are available even while the process runs.
+    importlib.import_module("searx")
+    with _diagnostic_logging(data_directory):
+        runpy.run_module("searx.webapp", run_name="__main__", alter_sys=True)
     return 0
 
 
