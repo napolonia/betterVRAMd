@@ -43,8 +43,6 @@ for line in sys.stdin:
             result = {"tools": [first_tool]}
     elif method == "tools/call":
         result = {"content": [{"type": "text", "text": "result for " + message["params"]["arguments"]["query"]}]}
-    elif method == "shutdown":
-        result = {}
     else:
         result = {}
     response_id = request_id + 1 if MALFORMED else request_id
@@ -136,7 +134,7 @@ def test_mcp_stdio_client_follows_tools_list_pagination():
         process.close()
 
 
-def test_mcp_stdio_client_performs_shutdown_and_exit():
+def test_mcp_stdio_client_sends_exit_notification():
     process = spawn_bubblewrap_integration(
         (sys.executable, "-u", "-c", _server_source())
     )
