@@ -14,6 +14,11 @@ together by the generic Toolbox package builder.
   exact versions and SHA-256 digests, and writes the lockfile into the package
   archive without modifying this source workspace.
 - The Toolbox installer acquires and installs the declared provider dependencies.
+- When the Integration starts, Toolbox supplies a JSON mapping of declared
+  Service provider IDs to their loopback endpoints through
+  `BETTER_VRAMD_SERVICE_ENDPOINTS`. The Integration resolves the SearXNG
+  endpoint by its declared provider ID; it does not select or construct a
+  service URL itself.
 - The SearXNG engine source is a revision-pinned Service source archive. The
   package builder calculates its SHA-256 digest for the packaged declaration;
   Toolbox acquires and publishes the source during installation. The source is
