@@ -2392,6 +2392,102 @@ def make_managed_service_archive_plan(source_digest: str) -> dict:
     return {**body, "plan_digest": canonical_json_digest(body)}
 
 
+def test_removed_archive_service_provider_cleanup_checks_record_and_is_idempotent(tmp_path: Path, monkeypatch):
+    from vramd.plugins.service_archive_download import MaterializedServiceArchive
+    from vramd.plugins.service_archive_environment import ServiceArchiveEnvironmentManager
+    import vramd.plugins.service_archive_environment as archive_environment
+
+    manager = ServiceArchiveEnvironmentManager(tmp_path / "service-source-root")
+    archive = {
+        "url": "https://example.invalid/service.tar.gz",
+        "sha256": "a" * 64,
+        "revision": "d370bd309721f54f4548c93c13fc2161153c4634",
+        "strip_prefix": "service-source",
+    }
+
+    def materialize(url, sha256, strip_prefix, destination, *, on_destination_created=None):
+        destination.mkdir(parents=True)
+        info = destination.lstat()
+        identity = (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode))
+        if on_destination_created is not None:
+            on_destination_created(destination, identity)
+        (destination / "README.md").write_text("managed source", encoding="utf-8")
+        return MaterializedServiceArchive(destination, sha256, 64)
+
+    monkeypatch.setattr(archive_environment, "materialize_service_archive", materialize)
+    staged = manager.stage(
+        provider_installation_id="prv_old_service",
+        provider_id="example.search-service",
+        provider_version="1.2.3",
+        operation_id="op_" + "a" * 20,
+        location_id="services/prv_old_service",
+        archive=archive,
+    )
+    published = manager.publish(staged)
+    record = {
+        "installation_id": "prv_old_service",
+        "provider_id": "example.search-service",
+        "provider_version": "1.2.3",
+        "kind": "service",
+        "verification_status": "verified",
+        "lifecycle_state": "installed",
+        "location_id": "services/prv_old_service",
+        "provisioning": {"strategy": "managed-service-archive", "archive": archive},
+    }
+
+    assert published.path.is_dir()
+    assert manager.remove_published_provider_record(record) is True
+    assert not published.path.exists()
+    assert manager.remove_published_provider_record(record) is False
+
+
+def test_removed_archive_service_provider_cleanup_refuses_mismatched_record(tmp_path: Path, monkeypatch):
+    from vramd.plugins.service_archive_download import MaterializedServiceArchive
+    from vramd.plugins.service_archive_environment import ServiceArchiveEnvironmentManager
+    import vramd.plugins.service_archive_environment as archive_environment
+
+    manager = ServiceArchiveEnvironmentManager(tmp_path / "service-source-root")
+    archive = {
+        "url": "https://example.invalid/service.tar.gz",
+        "sha256": "a" * 64,
+        "revision": "d370bd309721f54f4548c93c13fc2161153c4634",
+        "strip_prefix": "service-source",
+    }
+
+    def materialize(url, sha256, strip_prefix, destination, *, on_destination_created=None):
+        destination.mkdir(parents=True)
+        info = destination.lstat()
+        identity = (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode))
+        if on_destination_created is not None:
+            on_destination_created(destination, identity)
+        return MaterializedServiceArchive(destination, sha256, 64)
+
+    monkeypatch.setattr(archive_environment, "materialize_service_archive", materialize)
+    staged = manager.stage(
+        provider_installation_id="prv_old_service",
+        provider_id="example.search-service",
+        provider_version="1.2.3",
+        operation_id="op_" + "a" * 20,
+        location_id="services/prv_old_service",
+        archive=archive,
+    )
+    published = manager.publish(staged)
+    record = {
+        "installation_id": "prv_old_service",
+        "provider_id": "example.other-service",
+        "provider_version": "1.2.3",
+        "kind": "service",
+        "verification_status": "verified",
+        "lifecycle_state": "installed",
+        "location_id": "services/prv_old_service",
+        "provisioning": {"strategy": "managed-service-archive", "archive": archive},
+    }
+
+    with pytest.raises(Exception):
+        manager.remove_published_provider_record(record)
+    assert published.path.is_dir()
+
+
 def test_package_install_executor_stages_and_publishes_managed_service_archive(tmp_path: Path, monkeypatch):
     from vramd.plugins.service_archive_download import MaterializedServiceArchive
     from vramd.plugins.service_archive_environment import ServiceArchiveEnvironmentManager
