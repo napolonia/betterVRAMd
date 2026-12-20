@@ -758,6 +758,83 @@ def _applying_remove_operation(store: InstallationManagerStateStore) -> str:
     return operation_record["operation_id"]
 
 
+def _applying_update_operation(store: InstallationManagerStateStore) -> str:
+    body = {
+        "plan_version": 1,
+        "operation_type": "update",
+        "executable": True,
+        "target": {"plugin_id": "consumer.plugin", "version": "2.0.0"},
+    }
+    encoded = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    plan = {**body, "plan_digest": hashlib.sha256(encoded).hexdigest()}
+    operation_record = store.create_operation_from_plan(plan)
+    store.transition_operation(operation_record["operation_id"], "applying")
+    return operation_record["operation_id"]
+
+
+def test_update_operation_atomically_replaces_consumer_edges_and_retains_shared_provider(tmp_path: Path):
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    snapshot = full_state()
+    snapshot["consumers"].append(consumer(
+        edge_id="edge_other",
+        consumer={"plugin_id": "other.plugin", "component_id": "search", "instance_id": None},
+    ))
+    store.replace_state(snapshot)
+    operation_id = _applying_update_operation(store)
+    expected_digest = manager_graph_snapshot_digest(store.read_state())
+
+    committed = store.commit_update_operation(
+        operation_id,
+        remove_consumer_edge_ids=["edge_001"],
+        consumers=[consumer(
+            edge_id="edge_002",
+            consumer={"plugin_id": "consumer.plugin", "component_id": "search", "instance_id": None},
+        )],
+        expected_graph_digest=expected_digest,
+        commit_step={
+            "step_id": "manager_graph_update_commit",
+            "action": "commit_manager_dependency_graph_update",
+            "resource_ids": ["edge_001", "edge_002"],
+            "status": "completed",
+            "result": {"removed_consumer_edge_ids": ["edge_001"], "added_consumer_edge_ids": ["edge_002"]},
+            "compensation": None,
+        },
+    )
+
+    state = store.read_state()
+    assert {item["edge_id"] for item in state["consumers"]} == {"edge_002", "edge_other"}
+    assert {item["installation_id"] for item in state["providers"]} == {"prv_001"}
+    assert {item["resource_id"] for item in state["resources"]} == {"res_001"}
+    assert committed["phase"] == "committed"
+    assert committed["commit_marker"] is True
+
+
+def test_update_operation_rejects_stale_graph_without_partial_replacement(tmp_path: Path):
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    store.replace_state(full_state())
+    operation_id = _applying_update_operation(store)
+    expected_digest = manager_graph_snapshot_digest(store.read_state())
+    store.add_consumer(consumer(
+        edge_id="edge_concurrent",
+        consumer={"plugin_id": "other.plugin", "component_id": "search", "instance_id": None},
+    ))
+    before = store.read_state()
+
+    with pytest.raises(InstallationManagerStateError) as error:
+        store.commit_update_operation(
+            operation_id,
+            remove_consumer_edge_ids=["edge_001"],
+            consumers=[consumer(edge_id="edge_new")],
+            expected_graph_digest=expected_digest,
+        )
+
+    assert error.value.code == "stale_graph_snapshot"
+    after = store.read_state()
+    assert after["consumers"] == before["consumers"]
+    assert after["providers"] == before["providers"]
+    assert after["resources"] == before["resources"]
+
+
 def test_remove_operation_atomically_releases_edges_and_unreferenced_graph_records(tmp_path: Path):
     store = InstallationManagerStateStore(tmp_path / "state.json")
     store.replace_state(full_state())
