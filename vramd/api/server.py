@@ -1953,7 +1953,9 @@ class BetterVRAMdAPI:
             raise RuntimeError("Installed plugin manifest is unavailable.")
         if isinstance(installed.manifest.get("runtime"), dict):
             return self.plugin_runtime_service.stop(plugin_id)
-        self.integration_connections.stop_plugin(plugin_id)
+        targets = self._plugin_component_integrations(plugin_id, installed.manifest)
+        for target_plugin, target_component in targets:
+            self.integration_connections.stop(target_plugin, target_component)
         return {"plugin_id": plugin_id, "state": "stopped"}
 
     def start_auto_start_tools(self) -> None:
