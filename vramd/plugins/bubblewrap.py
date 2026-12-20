@@ -14,6 +14,7 @@ from typing import Mapping, Sequence
 
 from .runtime import PluginLaunchSpec
 from .sandbox_policy import FilesystemAccess, SandboxPolicy
+from .sandbox_network import network_configuration_files
 
 
 class BubblewrapError(ValueError):
@@ -133,6 +134,13 @@ def _build_base_bubblewrap_command(
         args.extend(("--json-status-fd", str(status_fd)))
     args.extend(("--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--clearenv"))
     created: set[str] = {"/", "/proc", "/dev", "/tmp"}
+
+    # A network namespace also needs the host's DNS resolver configuration.
+    # Expose only resolver metadata, never the host's complete /etc tree.
+    if policy.network_access:
+        for source, destination in network_configuration_files():
+            _add_destination_parents(args, destination, created)
+            args.extend(("--ro-bind", str(source), str(destination)))
 
     for alias, target in (("/lib", "/usr/lib"), ("/lib64", "/usr/lib64")):
         alias_path = Path(alias)
