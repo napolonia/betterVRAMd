@@ -125,6 +125,9 @@ test("Toolbox Manage uses simple package rows with collapsible component auto-st
   assert.match(app, /alternateLabel: "Delete data"/);
   assert.match(app, /data_policy: dataPolicy/);
   assert.match(app, /function setToolboxPluginRuntime/);
+  assert.match(app, /status\.textContent = action \+ " " \+ pluginName \+ "…"/);
+  assert.match(app, /notice\(action \+ " " \+ pluginName \+ "…"/);
+  assert.match(app, /button\.textContent = action \+ "…"/);
   assert.match(app, /runtime\.state === "running"/);
   assert.match(app, /function readPluginPackageBase64/);
   assert.match(app, /updateButton\.disabled = transitioning \|\| runtime\.cleanup_pending/);
