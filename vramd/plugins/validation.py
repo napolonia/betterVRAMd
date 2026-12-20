@@ -175,7 +175,7 @@ def _validate_provider_metadata(
         if not isinstance(provisioning, dict):
             issues.append(ManifestIssue(f"{p}.provisioning", "must declare a supported provisioning strategy"))
         else:
-            _unknown_fields(provisioning, {"strategy", "lockfile", "archive"}, f"{p}.provisioning", issues)
+            _unknown_fields(provisioning, {"strategy", "lockfile", "requirements", "archive"}, f"{p}.provisioning", issues)
             strategy = provisioning.get("strategy")
             expected = {
                 "integration": ("package-payload", "package"),
