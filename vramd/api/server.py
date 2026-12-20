@@ -1543,21 +1543,34 @@ class BetterVRAMdAPI:
         """Stop an Integration process before releasing its Service dependencies."""
         consumer_id = self._integration_service_consumer_id(plugin_id, component_id)
         with self._managed_integration_processes_lock:
-            host = self._managed_integration_processes.pop(consumer_id, None)
+            host = self._managed_integration_processes.get(consumer_id)
             if host is not None:
                 host.stop()
+                self._managed_integration_processes.pop(consumer_id, None)
             else:
                 self.stop_integration_service_dependencies(plugin_id, component_id)
+
+    def stop_plugin_integration_processes(self, plugin_id: str) -> None:
+        """Stop every active Integration supplied by one package before mutation."""
+        prefix = f"{plugin_id}/"
+        with self._managed_integration_processes_lock:
+            component_ids = [
+                key[len(prefix):]
+                for key in self._managed_integration_processes
+                if key.startswith(prefix)
+            ]
+            for component_id in component_ids:
+                self.stop_integration_process(plugin_id, component_id)
 
     def stop_all_integration_processes(self) -> None:
         """Stop all Integration children before the shared Service runtime."""
         with self._managed_integration_processes_lock:
             hosts = list(self._managed_integration_processes.items())
-            self._managed_integration_processes.clear()
             errors = []
             for consumer_id, host in hosts:
                 try:
                     host.stop()
+                    self._managed_integration_processes.pop(consumer_id, None)
                 except Exception as exc:
                     errors.append(f"{consumer_id}: {exc}")
             if errors:
@@ -7993,6 +8006,7 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(400, "Invalid plugin id.")
                     try:
                         with owner.plugin_runtime_service.mutation_guard(plugin_id, stop_if_active=True):
+                            owner.stop_plugin_integration_processes(plugin_id)
                             if set(payload) != {"package_base64"} or not isinstance(payload.get("package_base64"), str):
                                 raise ApiRequestError(400, "Plugin update requires a package_base64 string.")
                             encoded = payload["package_base64"]
@@ -8137,6 +8151,7 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(400, "Invalid plugin id.")
                     try:
                         with owner.plugin_runtime_service.mutation_guard(plugin_id):
+                            owner.stop_plugin_integration_processes(plugin_id)
                             payload = payload or {}
                             if set(payload) - {"data_policy"}:
                                 raise ApiRequestError(400, "Uninstall request contains unsupported fields.")
