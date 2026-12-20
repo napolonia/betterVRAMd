@@ -17,11 +17,11 @@ The application-owned plugin subsystem lives in `vramd/plugins/`:
 | Manifest and package validation | `manifest.py`, `validation.py`, `package.py`, `config_schema.py` |
 | Discovery and registry | `discovery.py`, `registry.py` |
 | Install/update/uninstall transactions | `installation.py`, `transaction.py`, `updates.py`, `uninstallation.py` |
-| Components and Integrations | `components.py`, `integrations.py`, `integration_config.py`, `integration_launch.py`, `integration_process.py`, `managed_integration_process.py`, `mcp_stdio.py` |
+| Components and Integrations | `components.py`, `integrations.py`, `integration_config.py`, `integration_launch.py`, `integration_process.py`, `managed_integration_process.py`, `mcp_stdio.py`, `integration_provider_resolution.py` |
 | Plugin configuration and Tool availability | `configuration.py`, `tool_availability.py` |
 | Credentials and private delivery | `credentials.py`, `credential_channel.py`, `credential_linux.py`, `credential_windows.py`, `unix_credential_channel.py` |
 | Runtime host and RPC | `runtime.py`, `runtime_service.py`, `host.py`, `rpc.py`, `process_connection.py`, `managed_service.py`, `managed_service_runtime.py`, `service_archive_environment.py`, `linux_integration_launcher.py` |
-| Sandbox and Linux enforcement | `sandbox_policy.py`, `bubblewrap.py`, `landlock.py`, `seccomp.py`, `cgroup_v2.py`, `linux_launcher.py`, `linux_sandbox.py`, `linux_sandbox_launcher.py`, `sandbox_bootstrap.py` |
+| Sandbox and Linux enforcement | `sandbox_policy.py`, `bubblewrap.py`, `landlock.py`, `seccomp.py`, `cgroup_v2.py`, `linux_launcher.py`, `linux_sandbox.py`, `linux_sandbox_launcher.py`, `linux_integration_launcher.py`, `sandbox_bootstrap.py` |
 | Model-facing catalogue and authorization | `model_tool_catalog.py`, `action_authorization.py`, `chat_continuations.py` |
 
 ### Application, inference, and Worker integration
@@ -644,7 +644,7 @@ User-run focused validation evidence:
 
 The real smoke test stages a provider environment, installs a pinned locally generated wheel fixture, publishes and resolves the environment, then launches a fixture Integration through the actual Linux sandbox path. It confirms the module came from the selected provider environment, rejects app/user/other-provider import paths, denies writes to the provider root, and verifies stdin/stdout, stderr diagnostics, and clean process exit.
 
-The provider-backed launch mode is explicit; it does not silently migrate existing Integrations. The package-carried runtime materializer and launch path remain the compatibility path until a separate migration is implemented and accepted. Slice 06 does not implement package/provider transaction orchestration, graph commit/recovery, shared lifecycle aggregation, or Web Search/SearXNG migration. Those remain separate follow-up work.
+The provider-backed launch mode is explicit; it does not silently migrate existing Integrations. The package-carried runtime materializer and launch path remain a compatibility path for older declarations. Since Slice 06, Web Search/SearXNG has migrated to provider requirements and package-time lock generation, and Slice 02 now wires Service startup, generic endpoint injection, Integration subprocess ownership, and stop-before-update/uninstall ordering. This is the runtime activation foundation only: MCP connection management, Tool dispatch, full shared-provider transaction orchestration/recovery, and installed-package acceptance remain separate work.
 
 ## 10. Known gaps and deferred work
 
