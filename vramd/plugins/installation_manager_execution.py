@@ -2077,6 +2077,318 @@ def verify_package_payload_provider_installation_operation(
 
 
 
+def commit_package_install_graph_operation(
+    store: InstallationManagerStateStore,
+    plan: Mapping[str, Any],
+    published_package: PublishedPackageInstallation,
+    published_providers: tuple[PublishedPythonProviderInstallation | PublishedPackagePayloadProviderInstallation | PublishedServiceArchive, ...] | list[PublishedPythonProviderInstallation | PublishedPackagePayloadProviderInstallation | PublishedServiceArchive] = (),
+) -> dict[str, Any]:
+    """Atomically commit a published package's provider graph and journal marker.
+
+    This is the logical install commit point. It deliberately does not publish
+    PluginRegistry entries or activate components; those remain post-commit work.
+    """
+    if not isinstance(store, InstallationManagerStateStore):
+        raise InstallationExecutionError("invalid_state_store", "An InstallationManagerStateStore is required.")
+    if not isinstance(published_package, PublishedPackageInstallation):
+        raise InstallationExecutionError("invalid_published_package", "A published package installation is required.")
+    if not isinstance(published_providers, (tuple, list)) or any(
+        not isinstance(item, (PublishedPythonProviderInstallation, PublishedPackagePayloadProviderInstallation, PublishedServiceArchive))
+        for item in published_providers
+    ):
+        raise InstallationExecutionError("invalid_published_providers", "Published provider handles are invalid.")
+
+    body, digest = _plan_body(plan)
+    if body.get("operation_type") != "install" or body.get("executable") is not True:        raise InstallationExecutionError("unsupported_operation", "Only executable package install plans can commit.")
+    if canonical_plan_digest(body) != digest:
+        raise InstallationExecutionError("invalid_plan_digest", "The install plan digest is invalid.")
+    operation_id = operation_id_for_plan(plan)
+    state = store.read_state()
+    operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
+    if (
+        operation is None or operation["phase"] != "applying" or operation["commit_marker"]
+        or operation["plan_digest"] != digest or operation["plan_snapshot"] != body
+    ):
+        raise InstallationExecutionError("operation_not_applying", "The exact journaled install operation must be applying before graph commit.")
+    expected_graph_digest = body.get("manager_graph_snapshot_digest")
+    if not isinstance(expected_graph_digest, str) or manager_graph_snapshot_digest(state) != expected_graph_digest:
+        raise InstallationExecutionError("stale_graph_snapshot", "Manager dependency graph changed after this operation was planned.")
+
+    package = body.get("package")
+    if (
+        not isinstance(package, dict)
+        or published_package.plugin_id != package.get("plugin_id")
+        or published_package.plugin_version != package.get("version")
+        or published_package.handle.plugin_id != published_package.plugin_id
+        or published_package.handle.plugin_version != published_package.plugin_version
+        or not published_package.handle.published
+    ):
+        raise InstallationExecutionError("package_plan_mismatch", "The published package does not match the immutable install plan.")
+    try:
+        package_info = published_package.result.install_dir.lstat()
+        package_identity = (package_info.st_dev, package_info.st_ino, stat.S_IFMT(package_info.st_mode))
+    except OSError as exc:
+        raise InstallationExecutionError("package_publication_unavailable", "Published package directory cannot be inspected.") from exc
+    if (
+        package_identity != published_package.directory_identity
+        or stat.S_ISLNK(package_info.st_mode) or not stat.S_ISDIR(package_info.st_mode)
+    ):
+        raise InstallationExecutionError("package_publication_identity_mismatch", "Published package directory no longer has its exact operation-owned identity.")
+
+    steps = {item["step_id"]: item for item in operation["steps"]}
+    package_step = steps.get("package_directory_publication")
+    if (
+        package_step is None or package_step["status"] != "completed"
+        or package_step["result"].get("plugin_id") != published_package.plugin_id
+        or package_step["result"].get("plugin_version") != published_package.plugin_version
+        or package_step["result"].get("directory_identity") != list(package_identity)
+    ):
+        raise InstallationExecutionError("package_publication_not_journaled", "The exact package publication must be completed in the journal before graph commit.")
+
+    proposals = body.get("proposed_provider_installations")
+    edges = body.get("proposed_consumer_edges")
+    resource_proposals = body.get("proposed_resources")
+    if not isinstance(proposals, list) or not isinstance(edges, list) or not isinstance(resource_proposals, list):
+        raise InstallationExecutionError("invalid_install_plan_graph", "Install plan graph proposals are malformed.")
+    published_by_id = {item.provider_installation_id: item for item in published_providers}
+    if len(published_by_id) != len(published_providers):
+        raise InstallationExecutionError("duplicate_published_provider", "A provider publication was supplied more than once.")
+    proposal_ids = {item.get("installation_id") for item in proposals if isinstance(item, dict)}
+    if len(proposal_ids) != len(proposals) or set(published_by_id) != proposal_ids:
+        raise InstallationExecutionError("provider_publication_set_mismatch", "Every proposed provider must have exactly one published provider handle.")
+
+    now = datetime.now(timezone.utc).isoformat()
+    provider_records: list[dict[str, Any]] = []
+    provider_resource_ids: dict[str, str] = {}
+    for proposal in proposals:
+        if not isinstance(proposal, dict):
+            raise InstallationExecutionError("invalid_provider_plan", "Provider proposal is malformed.")
+        installation_id = proposal.get("installation_id")
+        published = published_by_id[installation_id]
+        provisioning = proposal.get("provisioning")
+        if not isinstance(provisioning, dict):
+            raise InstallationExecutionError("invalid_provider_plan", "Provider provisioning metadata is malformed.")
+
+        if proposal.get("kind") == "python-runtime" and provisioning.get("strategy") == "python-wheel-set":
+            if not isinstance(published, PublishedPythonProviderInstallation):
+                raise InstallationExecutionError("provider_publication_mismatch", "Python runtime proposal requires a published Python provider environment.")
+            if (
+                proposal.get("provider_id") != published.provider_id
+                or proposal.get("provider_version") != published.provider_version
+                or proposal.get("location_id") != published.environment.location_id
+            ):
+                raise InstallationExecutionError("provider_publication_mismatch", "Published provider identity does not match its immutable plan proposal.")
+            publication_step = steps.get(f"python_provider_{installation_id}_publish")
+            try:
+                info = published.environment.path.lstat()
+                live_identity = (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode))
+            except OSError as exc:
+                raise InstallationExecutionError("provider_publication_unavailable", "Published provider environment cannot be inspected.") from exc
+            if (
+                live_identity != published.directory_identity
+                or stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode)
+                or publication_step is None or publication_step["status"] != "completed"
+                or publication_step["result"].get("provider_installation_id") != installation_id
+                or publication_step["result"].get("directory_identity") != list(live_identity)
+                or publication_step["result"].get("lock_digest") != published.environment.lock_digest
+            ):
+                raise InstallationExecutionError("provider_publication_identity_mismatch", "Published provider environment does not match its completed journal record.")
+            matching_resources = [
+                item for item in resource_proposals
+                if isinstance(item, dict)
+                and item.get("provider_installation_id") == installation_id
+                and item.get("kind") == "python-environment"
+            ]
+            if len(matching_resources) != 1:
+                raise InstallationExecutionError("provider_resource_mismatch", "Each Python runtime provider must have exactly one planned environment resource.")
+            provider_resource_ids[installation_id] = matching_resources[0]["resource_id"]
+
+        elif proposal.get("kind") == "service" and provisioning.get("strategy") == "managed-service-archive":
+            if not isinstance(published, PublishedServiceArchive):
+                raise InstallationExecutionError("provider_publication_mismatch", "Archive-backed Service proposal requires a published Service source archive.")
+            if (
+                proposal.get("provider_id") != published.provider_id
+                or proposal.get("provider_version") != published.provider_version
+                or proposal.get("location_id") != published.location_id
+            ):
+                raise InstallationExecutionError("provider_publication_mismatch", "Published Service archive identity does not match its immutable plan.")
+            archive_declaration = provisioning.get("archive")
+            if (
+                not isinstance(archive_declaration, dict)
+                or published.sha256 != archive_declaration.get("sha256")
+                or published.revision != archive_declaration.get("revision")
+            ):
+                raise InstallationExecutionError("provider_publication_mismatch", "Published Service archive does not match its pinned source declaration.")
+            publication_step = steps.get(f"service_provider_{installation_id}_publish")
+            try:
+                info = published.path.lstat()
+                live_identity = (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode))
+            except OSError as exc:
+                raise InstallationExecutionError("provider_publication_unavailable", "Published Service source cannot be inspected.") from exc
+            if (
+                live_identity != published.directory_identity
+                or stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode)
+                or publication_step is None or publication_step["status"] != "completed"
+                or publication_step["result"].get("provider_installation_id") != installation_id
+                or publication_step["result"].get("directory_identity") != list(live_identity)
+                or publication_step["result"].get("sha256") != published.sha256
+            ):
+                raise InstallationExecutionError("provider_publication_identity_mismatch", "Published Service source does not match its completed journal record.")
+            matching_resources = [
+                item for item in resource_proposals
+                if isinstance(item, dict) and item.get("provider_installation_id") == installation_id
+                and item.get("kind") == "service-instance"
+            ]
+            if len(matching_resources) != 1:
+                raise InstallationExecutionError("provider_resource_mismatch", "Archive-backed Service providers require exactly one Service instance resource.")
+            provider_resource_ids[installation_id] = matching_resources[0]["resource_id"]
+
+        elif (
+            (proposal.get("kind") == "integration" and provisioning.get("strategy") == "package-payload")
+            or (proposal.get("kind") == "service" and provisioning.get("strategy") == "managed-service")
+        ):
+            if not isinstance(published, PublishedPackagePayloadProviderInstallation):
+                raise InstallationExecutionError("provider_publication_mismatch", "Package-owned Integration or managed Service proposal requires a verified package provider handle.")
+            supplier = proposal.get("supplier")
+            if (
+                not isinstance(supplier, dict)
+                or proposal.get("provider_id") != published.provider_id
+                or proposal.get("provider_version") != published.provider_version
+                or published.plugin_id != package["plugin_id"]
+                or published.package is not published_package
+                or published.component_id != supplier.get("component_id")
+            ):
+                raise InstallationExecutionError("provider_publication_mismatch", "Package-payload provider identity does not match its package and immutable plan.")
+            verification_step = steps.get(f"package_payload_provider_{installation_id}_verification")
+            try:
+                info = published_package.result.install_dir.lstat()
+                live_identity = (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode))
+            except OSError as exc:
+                raise InstallationExecutionError("package_publication_unavailable", "Published package directory cannot be inspected for its provider.") from exc
+            if (
+                live_identity != published.package_directory_identity
+                or stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode)
+                or verification_step is None or verification_step["status"] != "completed"
+                or verification_step["result"].get("provider_installation_id") != installation_id
+                or verification_step["result"].get("package_directory_identity") != list(live_identity)
+                or verification_step["result"].get("component_id") != published.component_id
+            ):
+                raise InstallationExecutionError("provider_publication_identity_mismatch", "Package-payload provider does not match its completed verification journal record.")
+            matching_resources = [
+                item for item in resource_proposals
+                if isinstance(item, dict) and item.get("provider_installation_id") == installation_id
+            ]
+            if proposal.get("kind") == "integration":
+                if matching_resources:
+                    raise InstallationExecutionError("provider_resource_mismatch", "Package-payload Integration providers do not create a separate managed resource.")
+            else:
+                if len(matching_resources) != 1 or matching_resources[0].get("kind") != "service-instance":
+                    raise InstallationExecutionError("provider_resource_mismatch", "Managed Service providers require exactly one planned Service instance resource.")
+                provider_resource_ids[installation_id] = matching_resources[0]["resource_id"]
+
+        else:
+            raise InstallationExecutionError("unsupported_provider_strategy", "The package executor supports Python wheel-set, package-payload Integration, and managed Service providers.")
+
+        provider_records.append({
+            "installation_id": installation_id,
+            "provider_id": proposal["provider_id"],
+            "provider_version": proposal["provider_version"],
+            "kind": proposal["kind"],
+            "scope": proposal["scope"],
+            "coexistence": proposal["coexistence"],
+            "instances": proposal["instances"],
+            "provisioning": proposal["provisioning"],
+            "location_id": proposal["location_id"],
+            "source": proposal["source"],
+            "verification_status": "verified",
+            "lifecycle_state": "installed",
+            "created_at": now,
+            "updated_at": now,
+        })
+
+    current_providers = {item["installation_id"]: item for item in state["providers"]}
+    current_resources = {item["resource_id"] for item in state["resources"]}
+    proposed_resource_ids = {item["resource_id"] for item in resource_proposals if isinstance(item, dict) and isinstance(item.get("resource_id"), str)}
+    if len(proposed_resource_ids) != len(resource_proposals):
+        raise InstallationExecutionError("invalid_install_plan_graph", "Managed resource proposals are malformed or duplicated.")
+    for edge in edges:
+        if not isinstance(edge, dict):
+            raise InstallationExecutionError("invalid_install_plan_graph", "Consumer edge proposal is malformed.")
+        installation_id = edge.get("provider_installation_id")
+        proposed = next((item for item in provider_records if item["installation_id"] == installation_id), None)
+        existing = current_providers.get(installation_id)
+        provider_record = proposed or existing
+        if provider_record is None or provider_record.get("provider_id") != edge.get("provider_id"):
+            raise InstallationExecutionError("consumer_provider_unresolved", "A consumer edge does not resolve to a matching committed or newly published provider.")
+        if edge.get("action") == "provision" and proposed is None:
+            raise InstallationExecutionError("consumer_provider_unresolved", "A provision edge must resolve to a provider published by this operation.")
+        resource_id = edge.get("resource_id")
+        if resource_id is not None and resource_id not in proposed_resource_ids and resource_id not in current_resources:
+            raise InstallationExecutionError("consumer_resource_unresolved", "A consumer edge references a resource absent from both the plan and committed graph.")
+    consumer_records = []
+    for edge in edges:
+        consumer_records.append({
+            "edge_id": edge["edge_id"],
+            "consumer": edge["consumer"],
+            "requirement_id": edge["requirement_id"],
+            "provider_id": edge["provider_id"],
+            "provider_installation_id": edge["provider_installation_id"],
+            "resource_id": edge.get("resource_id"),
+            "state": "committed",
+        })
+
+    resource_records = []
+    for resource in resource_proposals:
+        provider_id = resource.get("provider_installation_id")
+        if provider_id not in published_by_id or provider_id not in provider_resource_ids:
+            raise InstallationExecutionError("resource_provider_unresolved", "A proposed managed resource does not resolve to a newly published provider.")
+        resource_records.append({
+            "resource_id": resource["resource_id"],
+            "kind": resource["kind"],
+            "provider_installation_id": provider_id,
+            "location_id": resource["location_id"],
+            "data_location_id": resource.get("data_location_id"),
+            "config_location_id": resource.get("config_location_id"),
+            "retention_policy": resource.get("retention_policy", "remove_with_provider"),
+            "cleanup_state": "none",
+            "created_at": now,
+            "updated_at": now,
+        })
+
+    existing_provider_ids = set(current_providers)
+    existing_resource_ids = {item["resource_id"] for item in state["resources"]}
+    existing_edge_ids = {item["edge_id"] for item in state["consumers"]}
+    if (
+        any(item["installation_id"] in existing_provider_ids for item in provider_records)
+        or any(item["resource_id"] in existing_resource_ids for item in resource_records)
+        or any(item["edge_id"] in existing_edge_ids for item in consumer_records)
+    ):
+        raise InstallationExecutionError("graph_identity_conflict", "Install plan graph identities already exist in manager state.")
+
+    try:
+        return store.commit_operation(
+            operation_id,
+            providers=provider_records,
+            consumers=consumer_records,
+            resources=resource_records,
+            expected_graph_digest=expected_graph_digest,
+            commit_step={
+                "step_id": "manager_graph_commit",
+                "action": "commit_manager_dependency_graph",
+                "resource_ids": [],
+                "status": "completed",
+                "result": {
+                    "provider_installation_ids": sorted(item["installation_id"] for item in provider_records),
+                    "resource_ids": sorted(item["resource_id"] for item in resource_records),
+                    "consumer_edge_ids": sorted(item["edge_id"] for item in consumer_records),
+                },
+                "compensation": None,
+            },
+        )
+    except InstallationManagerStateError as exc:
+        raise InstallationExecutionError(exc.code, str(exc)) from exc
+
+
 def published_package_replacement_handle(
     staged_package: StagedPackageReplacement,
 ) -> PublishedPackageInstallation:
