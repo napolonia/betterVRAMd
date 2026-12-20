@@ -119,7 +119,7 @@ These are real, tested facilities. The Integration implementation must inspect a
 
 ### Confirmed current gap
 
-The application already has a working WSL/Linux Bubblewrap plugin execution path and end-to-end tests for it. The Integration subprocess foundation is now implemented: the API starts committed Service dependencies, injects a generic provider-ID endpoint map, launches the package-declared Integration entrypoint through the Linux Integration sandbox launcher, and retains Service references until process exit/stop. The remaining work is the MCP connection manager and protocol lifecycle, mapping capabilities into the Tool model, and resolving the selected Integration for a dependent Tool invocation.
+The application has a working WSL/Linux Bubblewrap plugin execution path and end-to-end tests for it. The Integration subprocess, managed Service dependency, native MCP STDIO client, shared connection manager, MCP capability mapping, and declared Tool-to-Integration dispatch path are implemented. The installed real-model Web Search acceptance confirms that these pieces work together. Remaining verification is narrower: the model-independent `/v1/plugins/tools/test` query-only acceptance in Slice 03, exact Integration selection/lease/concurrency checks in Slice 04, and lifecycle/update/uninstall verification in Slice 06.
 
 The audit is based on the named implementation and test paths above. Before changing launch abstractions, inspect their callers and tests and make the smallest compatible extension; do not duplicate or replace working plugin behavior.
 
