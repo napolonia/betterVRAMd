@@ -5,7 +5,9 @@ intentionally outside this module and remain untouched.
 """
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import dataclass
+from datetime import datetime, timezone
 import os
 from pathlib import Path
 import re
@@ -24,6 +26,8 @@ from .installation import (
 from .package import PackageInspectionError, inspect_package
 from .runtime_materialization import RuntimeMaterializationError, materialize_runtime_wheels
 from .registry import PluginRegistry, PluginRegistryEntry, PluginRegistryError
+from .installation_manager_state import InstallationManagerStateError, InstallationManagerStateStore
+from .service_archive_environment import ServiceArchiveEnvironmentError, ServiceArchiveEnvironmentManager
 
 _UPDATE_QUARANTINE_PREFIX = ".bvrplugin-update-"
 _SEMVER = re.compile(
@@ -137,6 +141,74 @@ def _restore(quarantine: Path, destination: Path, identity: tuple[int, int, int]
     os.rename(quarantine, destination)
 
 
+def _reconcile_updated_service_archives(manifest: dict) -> None:
+    """Apply generated files newly declared by an updated package to its managed Services.
+
+    Package updates historically replaced only package payloads. Archive-backed
+    Service sources are separate Toolbox-owned installations, so their generated
+    source files must be reconciled explicitly when the package is updated.
+    """
+    declarations = []
+    for component in manifest.get("components", []):
+        if not isinstance(component, dict):
+            continue
+        for provider in component.get("provides", []):
+            if (
+                isinstance(provider, dict)
+                and provider.get("kind") == "service"
+                and isinstance(provider.get("provisioning"), dict)
+                and provider["provisioning"].get("strategy") == "managed-service-archive"
+            ):
+                archive = provider["provisioning"].get("archive")
+                if isinstance(archive, dict) and archive.get("generated_files"):
+                    declarations.append((provider, archive))
+
+    if not declarations:
+        return
+
+    store = InstallationManagerStateStore()
+    archive_manager = ServiceArchiveEnvironmentManager()
+    state = store.read_state()
+    for definition, archive in declarations:
+        provider_id = definition.get("id")
+        provider_version = definition.get("version")
+        candidates = [
+            record for record in state["providers"]
+            if record.get("provider_id") == provider_id
+            and record.get("provider_version") == provider_version
+            and record.get("kind") == "service"
+            and record.get("scope") == definition.get("scope")
+            and record.get("lifecycle_state") == "installed"
+            and isinstance(record.get("provisioning"), dict)
+            and record["provisioning"].get("strategy") == "managed-service-archive"
+        ]
+        if not candidates:
+            raise PluginUpdateError(
+                "service_provider_untracked",
+                f"Toolbox has no registered installation for archive-backed Service provider {provider_id}; refusing to report an update while its managed source remains unreconciled.",
+            )
+        expected_pin = {key: archive.get(key) for key in ("url", "sha256", "revision", "strip_prefix")}
+        for record in candidates:
+            installed_archive = record["provisioning"].get("archive", {})
+            installed_pin = {key: installed_archive.get(key) for key in expected_pin}
+            if installed_pin != expected_pin:
+                raise PluginUpdateError(
+                    "service_provider_source_changed",
+                    f"Archive source pin for Service provider {provider_id} changed. Its provider source requires a managed replacement, not an in-place package update.",
+                )
+            try:
+                archive_manager.materialize_generated_files(record, archive.get("generated_files"))
+                updated = deepcopy(record)
+                updated["provisioning"] = deepcopy(definition["provisioning"])
+                updated["updated_at"] = datetime.now(timezone.utc).isoformat()
+                store.put_provider(updated)
+            except (ServiceArchiveEnvironmentError, InstallationManagerStateError) as exc:
+                raise PluginUpdateError(
+                    "service_dependency_update_failed",
+                    f"Toolbox could not reconcile generated source files for Service provider {provider_id}: {exc}",
+                ) from exc
+
+
 def update_plugin_package(
     source_path: str | os.PathLike[str],
     plugin_id: str,
@@ -228,6 +300,7 @@ def update_plugin_package(
                             {"wheels": runtime_wheels},
                             plugin_id=plugin_id,
                         )
+                    _reconcile_updated_service_archives(inspection.manifest)
                 except RuntimeMaterializationError as exc:
                     raise PluginUpdateError(
                         f"package_runtime_{exc.code}",
