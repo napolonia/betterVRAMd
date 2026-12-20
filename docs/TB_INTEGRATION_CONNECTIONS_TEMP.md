@@ -28,13 +28,13 @@ The following decisions are established in the permanent Toolbox documents. They
 
 ### Package delivery and runtime provisioning
 
-- The Web Search Tool, its SearXNG MCP Integration, and its SearXNG engine dependency are delivered together in one self-contained `.bvrplugin` package. The engine and MCP wrapper are distinct components: the wrapper connects to the engine, while the engine provides the local HTTP search service.
-- The package must carry all component payloads and pinned runtime dependencies. Toolbox provisions, starts, stops, updates, and removes the managed engine dependency as part of package/component lifecycle. A user installs or updates one package; no pre-existing SearXNG endpoint or separate manual Python/service setup is required.
-- The package source is built into a validated `.bvrplugin` with the application CLI. The builder validates the resulting archive through the same package inspector used by installation and never executes package code or setup hooks.
-- Toolbox owns application-controlled provisioning of package runtime/dependency payloads. Provisioning is declarative and operates on validated package contents; it must not execute package setup hooks, arbitrary install commands, or package code.
-- Package dependencies remain isolated from betterVRAMd's application `.venv` and from other packages. No network package resolution occurs during installation or connection startup.
-- Package update and uninstall must account for prepared runtime/dependency files as well as package payload, while preserving configuration, credentials, and explicitly persistent component data according to the existing package lifecycle contract.
-- The exact dependency artifact format, interpreter strategy, platform compatibility, and size limits remain implementation questions for Slice 02. This is a general Toolbox package capability, not a SearXNG-specific exception.
+- The Web Search Tool, its SearXNG MCP Integration, and its SearXNG engine dependency are declared together in one `.bvrplugin` package. The engine and MCP wrapper are distinct components: the wrapper connects to the engine, while the engine provides the local HTTP search service.
+- The package contains authored component entrypoints, requirements inputs, generated provider lockfiles, and pinned Service source-archive metadata. It does not bundle third-party wheels or the SearXNG source tree. The user installs or updates one package; no pre-existing SearXNG endpoint or separate manual Python/service setup is required.
+- The generic CLI package builder resolves declared requirements into hash-pinned provider lockfiles and calculates missing pinned Service archive digests. It validates the resulting archive through the same inspector used by installation and never executes package code or setup hooks.
+- Toolbox owns application-controlled artifact acquisition, SHA-256 verification, provider-isolated Python environment creation, Service source publication, process startup/readiness, and cleanup. It downloads only the exact artifacts named by the lockfiles and pinned source declaration; no package resolver or package-authored install command runs during installation.
+- Provider dependencies remain isolated from betterVRAMd's application site-packages, user site-packages, arbitrary `PYTHONPATH`, and other providers. The package-carried wheel materializer remains a compatibility path for older declarations.
+- Package update and uninstall must account for managed provider/runtime resources as well as package payload, while preserving configuration, credentials, and explicitly persistent component data according to the existing package lifecycle contract. The broader shared-provider update/removal transaction remains tracked in Installation Manager Slice 07.
+- The first WSL/Linux CPython 3.14 provider profile and the generic package-builder/Installation Manager contract are implemented in Slice 02 and the Installation Manager slices. This is a general Toolbox package capability, not a SearXNG-specific exception.
 
 **Authority:** `docs/TOOLBOX_NEXT_TASKS_TEMP.md` §1.0; Slice 02 owns the first implementation proof.
 
@@ -79,11 +79,11 @@ The following decisions are established in the permanent Toolbox documents. They
 
 ### Accepted Python runtime strategy
 
-Use the single Python interpreter already managed by betterVRAMd. Do not bundle a second interpreter. Each package carries its pinned dependency wheel artifacts, which Toolbox materializes offline into a private package-local dependency directory. The Integration bootstrap uses the shared interpreter in isolated mode and exposes only that package's prepared dependencies, never the application's site-packages, user site-packages, arbitrary `PYTHONPATH`, or another package's dependencies.
+Use the single Python interpreter already managed by betterVRAMd. Do not bundle a second interpreter. New Integration and Service components declare Python requirements and provider lockfiles. The Installation Manager downloads only those pinned wheel artifacts, verifies their hashes/metadata, and publishes provider-isolated environments. The Integration bootstrap uses the provider interpreter in isolated mode and exposes only that provider's validated library directories, never the application's site-packages, user site-packages, arbitrary `PYTHONPATH`, or another provider's dependencies.
 
-Provisioning is application-owned and non-executing. It accepts only compatible wheels with validated identity and hashes, safely materializes allowed files under strict expanded-size/member-count limits, and rejects source distributions, setup/build hooks, path traversal, special files, and `.pth` startup customizations. No pip execution, package hooks, network resolution, or package code execution during installation, update, or startup.
+Provisioning is application-owned and non-executing. It accepts only compatible wheels with validated identity and hashes, safely materializes allowed files under the provider environment, and rejects source distributions, setup/build hooks, path traversal, special files, and `.pth` startup customizations. No pip resolver, package hooks, or package code execution runs during installation, update, or startup. Exact wheel/source downloads are performed by Toolbox from the declared lockfile/archive URLs; this is artifact acquisition, not dependency resolution.
 
-The first compatibility profile is the existing WSL/Linux x86_64 CPython 3.14 interpreter. Packages without a complete compatible wheel set fail clearly rather than falling back to app dependencies or network resolution. Runtime preparation is part of the existing staging transaction, so install/update publishes only a fully prepared package and update rollback preserves the old version. Legacy Tool plugin runtime behavior remains unchanged.
+The first compatibility profile is the existing WSL/Linux x86_64 CPython 3.14 interpreter. Providers without a complete compatible wheel closure fail clearly rather than falling back to app dependencies. The Installation Manager owns provider staging/publication and rollback. The older package-local wheel materializer remains a compatibility path for existing declarations. Legacy Tool plugin runtime behavior remains unchanged.
 
 ## 3. Repository implementation audit: existing Tool execution and sandbox
 
@@ -119,7 +119,7 @@ These are real, tested facilities. The Integration implementation must inspect a
 
 ### Confirmed current gap
 
-The application already has a working WSL/Linux Bubblewrap plugin execution path and end-to-end tests for it. The missing work is **not** to create sandboxing from scratch. The missing work is an application-owned Integration connection path that reuses the appropriate existing sandbox/process primitives while keeping MCP protocol handling distinct, then resolves the selected Integration for a dependent Tool invocation.
+The application already has a working WSL/Linux Bubblewrap plugin execution path and end-to-end tests for it. The Integration subprocess foundation is now implemented: the API starts committed Service dependencies, injects a generic provider-ID endpoint map, launches the package-declared Integration entrypoint through the Linux Integration sandbox launcher, and retains Service references until process exit/stop. The remaining work is the MCP connection manager and protocol lifecycle, mapping capabilities into the Tool model, and resolving the selected Integration for a dependent Tool invocation.
 
 The audit is based on the named implementation and test paths above. Before changing launch abstractions, inspect their callers and tests and make the smallest compatible extension; do not duplicate or replace working plugin behavior.
 
