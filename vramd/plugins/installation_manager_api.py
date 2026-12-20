@@ -221,12 +221,67 @@ def build_inspected_package_update_plan(
         state_snapshot=replacement_snapshot,
         application_capabilities=application_capabilities,
     )
-    return build_package_update_preview_plan(
+    update_plan = build_package_update_preview_plan(
         package_id=package_id,
         state_snapshot=state_snapshot,
         removal_plan=removal_plan,
         replacement_install_plan=replacement_plan,
     )
+
+    # Generated files declared for an already-installed shared archive-backed
+    # Service need a separate, journalled reconciliation after graph commit.
+    # New archive providers receive these files during their own staging path.
+    generated_reconciliations = []
+    removed_provider_ids = set(update_plan["remove_provider_installation_ids"])
+    for component in package_manifest.get("components", []):
+        if not isinstance(component, Mapping):
+            continue
+        for definition in component.get("provides", []):
+            if not isinstance(definition, Mapping) or definition.get("kind") != "service":
+                continue
+            provisioning = definition.get("provisioning")
+            if not isinstance(provisioning, Mapping) or provisioning.get("strategy") != "managed-service-archive":
+                continue
+            archive = provisioning.get("archive")
+            if not isinstance(archive, Mapping) or not archive.get("generated_files"):
+                continue
+            matches = [
+                record for record in state_snapshot["providers"]
+                if record.get("installation_id") not in removed_provider_ids
+                and record.get("provider_id") == definition.get("id")
+                and record.get("provider_version") == definition.get("version")
+                and record.get("kind") == "service"
+                and record.get("scope") == definition.get("scope")
+                and record.get("lifecycle_state") == "installed"
+                and isinstance(record.get("provisioning"), Mapping)
+                and record["provisioning"].get("strategy") == "managed-service-archive"
+            ]
+            if len(matches) != 1:
+                raise InstallationPlanError(
+                    "service_generated_file_provider_ambiguous",
+                    "Generated files for an existing archive-backed Service require exactly one retained provider installation.",
+                )
+            record = matches[0]
+            installed_archive = record["provisioning"].get("archive", {})
+            pin_fields = ("url", "sha256", "revision", "strip_prefix")
+            if any(installed_archive.get(key) != archive.get(key) for key in pin_fields):
+                raise InstallationPlanError(
+                    "service_generated_file_source_changed",
+                    "Generated files cannot be reconciled in place when the managed Service archive source pin changes.",
+                )
+            generated_reconciliations.append({
+                "provider_installation_id": record["installation_id"],
+                "provider_record_digest": canonical_json_digest(record),
+                "generated_files": deepcopy(archive["generated_files"]),
+            })
+
+    body = dict(update_plan)
+    body.pop("plan_digest")
+    body["generated_service_file_reconciliations"] = sorted(
+        generated_reconciliations,
+        key=lambda item: item["provider_installation_id"],
+    )
+    return {**body, "plan_digest": canonical_json_digest(body)}
 
 
 def audit_registered_provider_graph(
