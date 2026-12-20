@@ -3893,7 +3893,15 @@ def recover_pending_package_update_operations(
             f"removed_provider_cleanup_{installation_id}"
             for installation_id in operation["plan_snapshot"].get("remove_provider_installation_ids", [])
         ]
-        required_steps = ["plugin_registry_update", *provider_cleanup_ids, "replacement_predecessor_finalization"]
+        generated_finalize_ids = [
+            f"{_generated_service_step_prefix(item['provider_installation_id'])}_{index}_finalize"
+            for item in operation["plan_snapshot"].get("generated_service_file_reconciliations", [])
+            for index, _declaration in enumerate(item.get("generated_files", []))
+        ]
+        required_steps = [
+            "plugin_registry_update", *provider_cleanup_ids, *generated_finalize_ids,
+            "replacement_predecessor_finalization",
+        ]
         if any(steps.get(key) is None or steps[key]["status"] != "completed" for key in required_steps):
             candidates.append(operation["operation_id"])
     return [
