@@ -3503,6 +3503,119 @@ def recover_package_install_registry_operation(
     return publish_package_install_registry_operation(store, plan, reconstructed, registry)
 
 
+
+def recover_package_update_postcommit_operation(store, operation_id, registry, *, managed_root=None):
+    """Complete registry publication and predecessor cleanup after a committed update."""
+    state = store.read_state()
+    operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
+    if operation is None or operation["operation_type"] != "update" or operation["phase"] not in {"committed", "activation_pending", "cleanup_pending"} or operation["commit_marker"] is not True:
+        raise InstallationExecutionError("operation_not_committed", "Recovery requires a committed package update.")
+    body, digest = operation["plan_snapshot"], operation["plan_digest"]
+    if not isinstance(body, dict) or body.get("operation_type") != "update" or canonical_plan_digest(body) != digest:
+        raise InstallationExecutionError("invalid_plan_snapshot", "The committed update plan snapshot is invalid.")
+    package = body.get("package")
+    if not isinstance(package, dict) or set(package) != {"plugin_id", "version"}:
+        raise InstallationExecutionError("invalid_package_target", "The committed update package identity is invalid.")
+    plugin_id, version = package["plugin_id"], package["version"]
+    steps = {step["step_id"]: step for step in operation["steps"]}
+    publication, graph, predecessor, quarantine = (steps.get(key) for key in (
+        "replacement_package_directory_publication", "manager_graph_commit",
+        "package_predecessor_identity", "replacement_predecessor_quarantine",
+    ))
+    if any(step is None or step["status"] != "completed" for step in (publication, graph, predecessor, quarantine)):
+        raise InstallationExecutionError("update_commit_not_journaled", "Committed update publication and predecessor identities are incomplete.")
+    published = publication["result"]
+    replacement_id = published.get("directory_identity")
+    old_id = predecessor["result"].get("directory_identity")
+    quarantine_result = quarantine["result"]
+    if published.get("plugin_id") != plugin_id or published.get("plugin_version") != version or published.get("location") != plugin_id or not isinstance(replacement_id, list) or len(replacement_id) != 3 or not isinstance(old_id, list) or len(old_id) != 3 or quarantine_result.get("directory_identity") != old_id or quarantine_result.get("location") != published.get("predecessor_quarantine"):
+        raise InstallationExecutionError("update_identity_not_journaled", "Committed update directory identities are invalid.")
+    recorded_root = published.get("managed_root")
+    if not isinstance(recorded_root, str) or not Path(recorded_root).is_absolute():
+        raise InstallationExecutionError("managed_root_not_journaled", "The committed update managed root is unavailable.")
+    root = Path(managed_root).expanduser().absolute() if managed_root is not None else Path(recorded_root)
+    if root != Path(recorded_root):
+        raise InstallationExecutionError("managed_root_mismatch", "The supplied managed root differs from the journaled update root.")
+    target = root / plugin_id
+    try:
+        root_info, target_info = root.lstat(), target.lstat()
+    except OSError as exc:
+        raise InstallationExecutionError("published_package_unavailable", "The committed replacement package is unavailable.") from exc
+    identity = (target_info.st_dev, target_info.st_ino, stat.S_IFMT(target_info.st_mode))
+    if stat.S_ISLNK(root_info.st_mode) or not stat.S_ISDIR(root_info.st_mode) or stat.S_ISLNK(target_info.st_mode) or not stat.S_ISDIR(target_info.st_mode) or identity != tuple(replacement_id):
+        raise InstallationExecutionError("published_package_identity_mismatch", "The canonical package is not the committed replacement directory.")
+    quarantine_name = quarantine_result.get("location")
+    if not isinstance(quarantine_name, str) or not quarantine_name or Path(quarantine_name).name != quarantine_name or quarantine_name in {".", ".."}:
+        raise InstallationExecutionError("invalid_predecessor_quarantine", "The predecessor quarantine location is invalid.")
+    quarantine_path = root / quarantine_name
+
+    registry_step_id = "plugin_registry_update"
+    registry_step = steps.get(registry_step_id)
+    try:
+        entry = registry.get_entry(plugin_id)
+    except PluginRegistryError as exc:
+        raise InstallationExecutionError("registry_unavailable", "The PluginRegistry could not be read.") from exc
+    if entry is None:
+        raise InstallationExecutionError("registry_entry_missing", "A package update requires its existing registry entry.")
+    if entry.plugin_version != version:
+        old_version = body.get("previous_package", {}).get("version") if isinstance(body.get("previous_package"), dict) else None
+        if not isinstance(old_version, str) or entry.plugin_version != old_version:
+            raise InstallationExecutionError("registry_conflict", "Registry version does not match either side of the committed update.")
+    if registry_step is not None and registry_step["status"] == "completed":
+        if entry.plugin_version != version:
+            raise InstallationExecutionError("registry_journal_mismatch", "Registry update is journaled but the registry still has the old version.")
+    else:
+        if registry_step is None:
+            store.record_operation_step_intent(operation_id, step_id=registry_step_id, action="update_installed_package_registry_entry", compensation=None)
+        try:
+            if entry.plugin_version != version:
+                entry = registry.update_installation(plugin_id, version)
+            store.record_operation_step_result(operation_id, registry_step_id, result={
+                "plugin_id": entry.plugin_id, "plugin_version": entry.plugin_version,
+                "install_dir": entry.install_dir, "installed_at": entry.installed_at,
+            })
+        except Exception as exc:
+            raise InstallationExecutionError("registry_update_pending", "The committed package update needs registry recovery.") from exc
+
+    latest = store.read_state()
+    latest_op = next(item for item in latest["operations"] if item["operation_id"] == operation_id)
+    cleanup_id = "replacement_predecessor_finalization"
+    cleanup = next((step for step in latest_op["steps"] if step["step_id"] == cleanup_id), None)
+    if cleanup is not None and cleanup["status"] == "completed":
+        return entry
+    if cleanup is None:
+        store.record_operation_step_intent(operation_id, step_id=cleanup_id, action="finalize_committed_package_predecessor", compensation=None)
+    try:
+        try:
+            info = quarantine_path.lstat()
+        except FileNotFoundError:
+            info = None
+        if info is not None:
+            old_identity = (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode))
+            if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode) or old_identity != tuple(old_id):
+                raise InstallationExecutionError("predecessor_identity_mismatch", "Quarantine is not the exact predecessor directory.")
+            shutil.rmtree(quarantine_path)
+        store.record_operation_step_result(operation_id, cleanup_id, result={"location": quarantine_name, "directory_removed": info is not None})
+    except Exception as exc:
+        if isinstance(exc, InstallationExecutionError):
+            raise
+        raise InstallationExecutionError("predecessor_finalization_pending", "The committed predecessor could not be finalized.") from exc
+    return entry
+
+
+def recover_pending_package_update_operations(store, registry, *, managed_root=None):
+    """Resume committed updates with registry or predecessor cleanup still pending."""
+    state = store.read_state()
+    candidates = []
+    for operation in state["operations"]:
+        if operation["operation_type"] != "update" or operation["phase"] not in {"committed", "activation_pending", "cleanup_pending"} or operation["commit_marker"] is not True:
+            continue
+        steps = {step["step_id"]: step for step in operation["steps"]}
+        if any(steps.get(key) is None or steps[key]["status"] != "completed" for key in ("plugin_registry_update", "replacement_predecessor_finalization")):
+            candidates.append(operation["operation_id"])
+    return [recover_package_update_postcommit_operation(store, item, registry, managed_root=managed_root) for item in sorted(candidates)]
+
+
 def recover_pending_package_install_registry_operations(
     store: InstallationManagerStateStore,
     registry: PluginRegistry,
@@ -3596,6 +3709,9 @@ def recover_installation_manager_operations(
         registry,
         managed_root=managed_root,
     )
+    registry_entries.extend(recover_pending_package_update_operations(
+        store, registry, managed_root=managed_root,
+    ))
     return {
         "compensated_operation_ids": compensated,
         "registry_entries": registry_entries,
@@ -3614,6 +3730,8 @@ __all__ = [
     "commit_package_update_graph_operation",
     "publish_package_install_registry_operation",
     "recover_package_install_registry_operation",
+    "recover_package_update_postcommit_operation",
+    "recover_pending_package_update_operations",
     "compensate_package_install_publication_operation",
     "compensate_package_install_staging_operation",
     "compensate_package_replacement_operation",
