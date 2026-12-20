@@ -4942,7 +4942,9 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
         "BETTER_VRAMD_SERVICE_ENDPOINTS",
     )
 
-    api.stop_integration_process("web.search", "searxng-mcp")
+    with api.integration_mutation_guard("web.search"):
+        assert process.poll() is not None
+        with pytest.raises(RuntimeError, match="package is being updated or removed"):
+            api.start_integration_process("web.search", "searxng-mcp")
 
-    assert process.poll() is not None
     assert service_calls == [("web.search", "searxng-mcp")]
