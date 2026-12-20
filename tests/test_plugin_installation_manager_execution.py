@@ -1133,8 +1133,9 @@ def test_recovery_dispatcher_restores_predecessor_after_interrupted_package_upda
     assert result["compensated_operation_ids"] == [operation["operation_id"]]
     assert _directory_identity(predecessor) == predecessor_identity
     assert (predecessor / "installed-marker.txt").read_text(encoding="utf-8") == "old package"
-    assert not (managed_root / f".bvrplugin-staging-{operation['operation_id']}").exists()
-    assert not (managed_root / f".bvrplugin-quarantine-{operation['operation_id']}").exists()
+    operation_suffix = operation["operation_id"].removeprefix("op_")
+    assert not (managed_root / f".bvrplugin-staging-op_{operation_suffix}").exists()
+    assert not (managed_root / f".bvrplugin-quarantine-op_{operation_suffix}").exists()
     assert registry.get_entry("sample.plugin").plugin_version == "1.0.0"
     recovered = next(item for item in store.read_state()["operations"] if item["operation_id"] == operation["operation_id"])
     assert recovered["phase"] == "failed"
