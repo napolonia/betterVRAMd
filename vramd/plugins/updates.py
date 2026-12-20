@@ -141,7 +141,10 @@ def _restore(quarantine: Path, destination: Path, identity: tuple[int, int, int]
     os.rename(quarantine, destination)
 
 
-def _reconcile_updated_service_archives(manifest: dict) -> None:
+def _reconcile_updated_service_archives(
+    manifest: dict, *, store: InstallationManagerStateStore | None = None,
+    archive_manager: ServiceArchiveEnvironmentManager | None = None,
+) -> None:
     """Apply generated files newly declared by an updated package to its managed Services.
 
     Package updates historically replaced only package payloads. Archive-backed
@@ -166,8 +169,8 @@ def _reconcile_updated_service_archives(manifest: dict) -> None:
     if not declarations:
         return
 
-    store = InstallationManagerStateStore()
-    archive_manager = ServiceArchiveEnvironmentManager()
+    store = store or InstallationManagerStateStore()
+    archive_manager = archive_manager or ServiceArchiveEnvironmentManager()
     state = store.read_state()
     for definition, archive in declarations:
         provider_id = definition.get("id")
