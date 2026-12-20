@@ -1308,6 +1308,7 @@ def test_declared_mcp_tool_error_preserves_server_text():
     api._resolve_installed_plugin_manifest = lambda _plugin_id: manifest
     _stub_integration_instance_dispatch(api)
     api.integration_connections = SimpleNamespace(
+        bind_instance=lambda *_args: None,
         call_tool=lambda *_args, **_kwargs: {
             "isError": True,
             "content": [{
