@@ -115,7 +115,11 @@ from vramd.plugins.integration_connections import IntegrationConnectionManager
 from vramd.plugins.components import ComponentRef, resolve_components
 from vramd.plugins.integration_config import IntegrationConfigError, IntegrationConfigStore
 from vramd.plugins.integrations import IntegrationInstanceRef
-from vramd.plugins.config_schema import ConfigSchemaError, validate_integration_config
+from vramd.plugins.config_schema import (
+    ConfigSchemaError,
+    apply_integration_config_defaults,
+    validate_integration_config,
+)
 from vramd.plugins.service_archive_environment import ServiceArchiveEnvironmentManager
 from vramd.plugins.tool_availability import ToolAvailabilityStore, ToolAvailabilityService
 from vramd.plugins.chat_continuations import (
@@ -2277,6 +2281,80 @@ class BetterVRAMdAPI:
             )
         return catalog, selection.selected
 
+    def _validate_plugin_component_config(self, plugin_id: str, config: dict[str, Any]) -> None:
+        """Validate each declared Tool component's settings within plugin config."""
+        manifest = self._resolve_installed_plugin_manifest(plugin_id)
+        components = manifest.get("components", []) if isinstance(manifest, dict) else []
+        for component in components:
+            if not isinstance(component, dict) or component.get("type") != "tool":
+                continue
+            schema = component.get("config_schema")
+            if not isinstance(schema, dict):
+                continue
+            properties = schema.get("properties", {})
+            keys = properties.keys() if isinstance(properties, dict) else ()
+            component_config = {key: config[key] for key in keys if key in config}
+            try:
+                validate_integration_config(schema, component_config)
+            except ConfigSchemaError as exc:
+                raise PluginConfigError(
+                    "invalid_config",
+                    f"Settings for Tool component {component.get('id', 'unknown')} do not match its declared schema: {exc}",
+                ) from exc
+
+    def _resolve_tool_component_settings(
+        self, plugin_id: str, tool_component: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Load declared Tool settings and apply their schema defaults."""
+        schema = tool_component.get("config_schema")
+        if not isinstance(schema, dict):
+            return {}
+        try:
+            stored = self.plugin_config_store.get_config(plugin_id)
+            properties = schema.get("properties", {})
+            keys = properties.keys() if isinstance(properties, dict) else ()
+            settings = {key: stored[key] for key in keys if key in stored}
+            resolved = apply_integration_config_defaults(schema, settings)
+            validate_integration_config(schema, resolved)
+            return resolved
+        except (PluginConfigError, ConfigSchemaError) as exc:
+            raise ActionAuthorizationError(
+                "Tool settings could not be loaded or do not match the installed manifest.",
+                code="tool_settings_invalid",
+            ) from exc
+
+    @staticmethod
+    def _apply_tool_component_settings(
+        arguments: dict[str, Any],
+        tool_component: dict[str, Any],
+        settings: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Apply configured defaults only where the model omitted an argument."""
+        schema = tool_component.get("config_schema")
+        properties = schema.get("properties", {}) if isinstance(schema, dict) else {}
+        resolved = dict(arguments)
+        if not isinstance(properties, dict):
+            return resolved
+        for setting_key, property_schema in properties.items():
+            if not isinstance(property_schema, dict):
+                continue
+            argument_name = property_schema.get("x-bettervramd-action-argument")
+            if (
+                not isinstance(argument_name, str)
+                or not argument_name
+                or argument_name in resolved
+                or setting_key not in settings
+            ):
+                continue
+            value = settings[setting_key]
+            transform = property_schema.get("x-bettervramd-action-transform")
+            if transform == "string-array":
+                value = [value]
+            elif transform == "omit-none" and value == "none":
+                continue
+            resolved[argument_name] = value
+        return resolved
+
     def _invoke_declared_tool_action(
         self,
         plugin_id: str,
@@ -2304,6 +2382,9 @@ class BetterVRAMdAPI:
                 "Tool action declaration is unavailable.",
                 code="unknown_plugin_action",
             )
+
+        settings = self._resolve_tool_component_settings(plugin_id, tool_component)
+        arguments = self._apply_tool_component_settings(arguments, tool_component, settings)
 
         integration = action.get("integration")
         if integration is None:
@@ -8653,6 +8734,7 @@ class BetterVRAMdAPI:
                     if not plugin_id or "/" in plugin_id:
                         raise ApiRequestError(400, "Invalid plugin id.")
                     try:
+                        owner._validate_plugin_component_config(plugin_id, payload)
                         config = owner.plugin_config_store.set_config(plugin_id, payload)
                     except PluginConfigError as exc:
                         if exc.code == "not_registered":
