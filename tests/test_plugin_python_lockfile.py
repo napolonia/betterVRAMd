@@ -140,6 +140,8 @@ def test_requires_python_must_be_supported_and_include_cpython_314(requires_pyth
     None,
     ">=3.14",
     ">=3.10,<4",
+    ">= 3.10",
+    ">= 3.10, < 4",
     ">=3.14, <4",
     "==3.14.*",
     "!=3.13.*",
