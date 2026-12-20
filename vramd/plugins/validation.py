@@ -199,7 +199,7 @@ def _validate_provider_metadata(
                 valid_requirements = (
                     isinstance(requirements, str)
                     and re.fullmatch(
-                        r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*\\.txt",
+                        r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*\.txt",
                         requirements,
                     ) is not None
                     and not any(x in {".", ".."} for x in requirements.split("/"))
