@@ -9,6 +9,7 @@ registry publication.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from copy import deepcopy
 from datetime import datetime, timezone
 import hashlib
 import os
