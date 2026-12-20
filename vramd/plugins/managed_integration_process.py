@@ -139,7 +139,10 @@ class ManagedIntegrationProcessHost:
             self._state = ManagedIntegrationProcessState.FAILED
             raise ManagedIntegrationProcessError(self._failure) from exc
         finally:
-            self._release_dependencies()
+            # Never stop a dependency while its Integration child may still
+            # be alive. A failed termination keeps the dependency reference.
+            if process is None or process.poll() is not None:
+                self._release_dependencies()
 
     def _close_exited_process(self) -> None:
         process = self._process
