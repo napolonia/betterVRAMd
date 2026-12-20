@@ -273,6 +273,7 @@ def build_inspected_package_update_plan(
             generated_reconciliations.append({
                 "provider_installation_id": record["installation_id"],
                 "provider_record_digest": canonical_json_digest(record),
+                "provisioning": deepcopy(provisioning),
                 "generated_files": deepcopy(archive["generated_files"]),
             })
 
