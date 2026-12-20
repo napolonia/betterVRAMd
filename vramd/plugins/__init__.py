@@ -169,6 +169,10 @@ from .installation_manager_execution import (
     stage_package_install_operation,
     stage_python_provider_installation_operation,
     publish_python_provider_installation_operation,
+    stage_service_archive_provider_installation_operation,
+    publish_service_archive_provider_installation_operation,
+    compensate_service_archive_staging_operation,
+    compensate_service_archive_publication_operation,
 )
 from .installation_manager_api import (
     audit_registered_provider_graph,
@@ -224,7 +228,7 @@ from .python_provider_environment import (
     PythonProviderEnvironmentManager,
     default_python_provider_environment_root,
 )
-from .integration_provider_resolution import (
+from .service_archive_environment import (\n    ServiceArchiveEnvironmentError,\n    StagedServiceArchive,\n    PublishedServiceArchive,\n    ServiceArchiveEnvironmentManager,\n    default_service_archive_root,\n)\nfrom .integration_provider_resolution import (
     ResolvedIntegrationPythonProvider,
     resolve_integration_python_provider,
 )
@@ -392,7 +396,7 @@ __all__ = [
     "PublishedPythonEnvironment",
     "ResolvedPythonProviderEnvironment",
     "PythonProviderEnvironmentManager",
-    "default_python_provider_environment_root",
+    "default_python_provider_environment_root",\n    "ServiceArchiveEnvironmentError",\n    "StagedServiceArchive",\n    "PublishedServiceArchive",\n    "ServiceArchiveEnvironmentManager",\n    "default_service_archive_root",
     "ResolvedIntegrationPythonProvider",
     "resolve_integration_python_provider",
     "PythonProviderWheelInstallationError",
@@ -431,7 +435,7 @@ __all__ = [
     "load_package_python_provider_lockfile",
     "stage_package_install_operation",
     "stage_python_provider_installation_operation",
-    "publish_python_provider_installation_operation",
+    "publish_python_provider_installation_operation",\n    "stage_service_archive_provider_installation_operation",\n    "publish_service_archive_provider_installation_operation",\n    "compensate_service_archive_staging_operation",\n    "compensate_service_archive_publication_operation",
     "audit_registered_provider_graph",
     "build_inspected_package_install_plan",
     "InstallationManagerStateError",
