@@ -91,6 +91,15 @@ def main(argv: list[str] | None = None) -> int:
         raise RuntimeError("Toolbox-managed SearXNG engine source is missing or unsafe.")
     engine_root = engine_root.resolve(strict=True)
     settings_path = write_local_settings(args.data_dir, args.port)
+
+    # SearXNG's SQLite cache defaults to tempfile.gettempdir() when no
+    # explicit cache DB path is configured. The managed Service sandbox has
+    # a private /tmp, but only its Toolbox-owned data directory is writable.
+    # Route Python's temporary-file default there before importing SearXNG.
+    data_directory = args.data_dir.resolve(strict=True)
+    os.environ["TMPDIR"] = str(data_directory)
+    tempfile.tempdir = str(data_directory)
+
     os.environ["SEARXNG_SETTINGS_PATH"] = str(settings_path)
     sys.path.insert(0, str(engine_root))
 
