@@ -185,8 +185,6 @@ Upstream references:
 - https://docs.searxng.org/admin/settings/settings_server.html
 - https://docs.searxng.org/admin/settings/settings_valkey.html
 
-- [ ] Build the actual Web Search `.bvrplugin` from its source directory, then install it through the normal Toolbox UI and verify that Toolbox provisions the SearXNG engine and wrapper runtimes together.
-- [ ] Execute the installed engine and wrapper under their managed runtime/sandbox boundaries and verify engine readiness, MCP STDIO handshake, stderr separation, tool discovery/call, and clean shutdown. Source inspection and launch-spec fixture coverage do not substitute for this runtime verification.
 - [x] Confirm the source-level mount and network policy needed for the wrapper to reach the package-managed local SearXNG engine: package and provider environment are read-only, the Integration receives only the declared Service endpoint map, and the existing coarse network grant is enabled when a Service endpoint is present. This does not provide endpoint-specific network filtering. Real WSL endpoint reachability remains part of installed-package acceptance.
 
 ### Implement
