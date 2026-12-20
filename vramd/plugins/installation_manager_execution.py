@@ -1265,7 +1265,6 @@ def recover_precommit_package_install_operation(
     *,
     managed_root: str | os.PathLike[str] | None = None,
     service_archive_manager: ServiceArchiveEnvironmentManager | None = None,
-    progress_callback: Any = None,
 ) -> bool:
     """Resume safe compensation for one interrupted, uncommitted package install."""
     if not isinstance(store, InstallationManagerStateStore):
@@ -2044,6 +2043,7 @@ def execute_package_install_operation(
     managed_root: str | os.PathLike[str] | None = None,
     artifact_cache: Any = None,
     service_archive_manager: ServiceArchiveEnvironmentManager | None = None,
+    progress_callback: Any = None,
 ) -> dict[str, Any]:
     """Execute a complete package install using journaled transaction steps.
 
