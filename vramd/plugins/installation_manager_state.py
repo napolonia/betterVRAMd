@@ -257,7 +257,7 @@ def _validate_provider(raw: Any) -> dict[str, Any]:
             _fail("invalid_provider", f"{kind} providers must use {expected_strategy}.")
         lockfile = provisioning["lockfile"]
         if kind == "python-runtime":
-            if not isinstance(lockfile, str) or not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_.-]*)*\.json", lockfile) or any(part in {".", ".."} for part in lockfile.split("/")):
+            if not isinstance(lockfile, str) or not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*\.json", lockfile) or any(part in {".", ".."} for part in lockfile.split("/")):
                 _fail("invalid_provider", "Python runtime providers require a safe package-relative JSON lock-file reference.")
         elif lockfile is not None:
             _fail("invalid_provider", "Only Python runtime providers may declare a lock-file reference.")
