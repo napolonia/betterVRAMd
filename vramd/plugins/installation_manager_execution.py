@@ -1580,7 +1580,7 @@ def commit_package_install_graph_operation(
     store: InstallationManagerStateStore,
     plan: Mapping[str, Any],
     published_package: PublishedPackageInstallation,
-    published_providers: tuple[PublishedPythonProviderInstallation | PublishedPackagePayloadProviderInstallation, ...] | list[PublishedPythonProviderInstallation | PublishedPackagePayloadProviderInstallation] = (),
+    published_providers: tuple[PublishedPythonProviderInstallation | PublishedPackagePayloadProviderInstallation | PublishedServiceArchive, ...] | list[PublishedPythonProviderInstallation | PublishedPackagePayloadProviderInstallation | PublishedServiceArchive] = (),
 ) -> dict[str, Any]:
     """Atomically commit a published package's provider graph and journal marker.
 
@@ -1592,7 +1592,7 @@ def commit_package_install_graph_operation(
     if not isinstance(published_package, PublishedPackageInstallation):
         raise InstallationExecutionError("invalid_published_package", "A published package installation is required.")
     if not isinstance(published_providers, (tuple, list)) or any(
-        not isinstance(item, (PublishedPythonProviderInstallation, PublishedPackagePayloadProviderInstallation))
+        not isinstance(item, (PublishedPythonProviderInstallation, PublishedPackagePayloadProviderInstallation, PublishedServiceArchive))
         for item in published_providers
     ):
         raise InstallationExecutionError("invalid_published_providers", "Published provider handles are invalid.")
@@ -1891,6 +1891,7 @@ def execute_package_install_operation(
     *,
     managed_root: str | os.PathLike[str] | None = None,
     artifact_cache: Any = None,
+    service_archive_manager: ServiceArchiveEnvironmentManager | None = None,
 ) -> dict[str, Any]:
     """Execute a complete package install using journaled transaction steps.
 
@@ -1945,6 +1946,8 @@ def execute_package_install_operation(
 
     staged_package: StagedPackageInstallation | None = None
     staged_providers: list[StagedPythonProviderInstallation] = []
+    staged_service_archives: list[StagedServiceArchive] = []
+    archive_manager = service_archive_manager or ServiceArchiveEnvironmentManager()
     try:
         staged_package = stage_package_install_operation(
             store, plan, source_path, managed_root=managed_root
