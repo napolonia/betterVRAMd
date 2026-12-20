@@ -212,8 +212,14 @@ class IntegrationUsageTracker:
                 f"Integration instance is in use by {count} active operation(s)"
             )
 
-    def run_if_unused(self, instance: IntegrationInstanceRef, operation: Callable[[], _T]) -> _T:
-        """Run a removal operation while preventing a concurrent acquire."""
+    def run_if_unused(
+        self,
+        instance: IntegrationInstanceRef,
+        operation: Callable[[], _T],
+        *,
+        retire_on_success: bool = True,
+    ) -> _T:
+        """Run an instance mutation while preventing a concurrent acquire."""
         self._validate_ref(instance)
         if not callable(operation):
             raise IntegrationError("operation must be callable")
@@ -224,8 +230,10 @@ class IntegrationUsageTracker:
                     f"Integration instance is in use by {count} active operation(s)"
                 )
             result = operation()
-            if result is True:
+            if result is True and retire_on_success:
                 self._retired.add(instance)
+            elif not retire_on_success:
+                self._retired.discard(instance)
             return result
 
 
