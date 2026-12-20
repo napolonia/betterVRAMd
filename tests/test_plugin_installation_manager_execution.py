@@ -17,6 +17,8 @@ from vramd.plugins.installation_manager_execution import (
     stage_package_install_operation,
     stage_package_replacement_operation,
     publish_package_replacement_operation,
+    published_package_replacement_handle,
+    commit_package_update_graph_operation,
     stage_python_provider_installation_operation,
     publish_python_provider_installation_operation,
     publish_package_install_operation,
@@ -237,8 +239,20 @@ def test_journaled_package_replacement_stage_persists_predecessor_and_staging_id
         assert steps["replacement_package_directory_publication"]["result"]["directory_identity"] == list(
             staged.replacement_directory_identity
         )
+
+        published = published_package_replacement_handle(staged)
+        committed = commit_package_update_graph_operation(store, plan, published)
+        assert committed["phase"] == "committed"
+        assert committed["commit_marker"] is True
+        assert _directory_identity(target) == staged.replacement_directory_identity
+        assert _directory_identity(staged.quarantine_dir) == predecessor_identity
     finally:
-        staged.rollback()
+        saved = store.read_state()
+        journal = next(item for item in saved["operations"] if item["operation_id"] == operation["operation_id"])
+        if journal["commit_marker"]:
+            staged.finalize()
+        else:
+            staged.rollback()
 
     assert _directory_identity(target) == predecessor_identity
     assert not list(managed_root.glob(".bvrplugin-staging-*"))
