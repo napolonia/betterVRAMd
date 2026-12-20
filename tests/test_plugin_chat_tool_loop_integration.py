@@ -1416,7 +1416,7 @@ def _build_web_search_chat_fixture_package() -> bytes:
         "plugin": {
             "id": "web.search",
             "name": "Web Search",
-            "version": "0.2.3-test",
+            "version": "0.2.3",
         },
         "components": [
             {
@@ -1485,6 +1485,7 @@ def _build_web_search_chat_fixture_package() -> bytes:
 def test_web_search_model_tool_dispatch_uses_trusted_chat_and_integration_path(
     mock_tool_chat,
 ):
+    from vramd.plugins.components import ComponentRef
     from vramd.plugins.integrations import IntegrationInstanceRef
 
     api, manager, conversation = mock_tool_chat
