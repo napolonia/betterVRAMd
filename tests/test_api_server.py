@@ -5154,3 +5154,93 @@ def test_tool_dependency_readiness_rejects_missing_or_cyclic_dependencies(tmp_pa
         lambda _registry, _root: SimpleNamespace(plugins=[cyclic]),
     )
     assert api._tool_dependencies_ready("web.search", "web-search", tool) is False
+
+
+
+def test_component_plugin_start_connects_declared_tool_integrations(monkeypatch, tmp_path):
+    api = BetterVRAMdAPI.__new__(BetterVRAMdAPI)
+    api.plugin_registry = object()
+    api.plugin_root = tmp_path
+    calls = []
+    api.integration_connections = SimpleNamespace(
+        connect=lambda plugin_id, component_id: calls.append((plugin_id, component_id))
+    )
+    manifest = {
+        "plugin": {"id": "web.search"},
+        "components": [
+            {
+                "id": "web-search",
+                "type": "tool",
+                "actions": [{
+                    "id": "search",
+                    "integration": {
+                        "plugin_id": "web.search",
+                        "component_id": "searxng-mcp",
+                        "tool": "web_search",
+                    },
+                }],
+            },
+            {"id": "searxng-mcp", "type": "integration", "runtime": {"kind": "python", "entrypoint": "integration.py"}},
+            {"id": "searxng-engine", "type": "service", "runtime": {"kind": "python", "entrypoint": "service.py"}},
+        ],
+    }
+    installed = SimpleNamespace(
+        status="installed",
+        entry=SimpleNamespace(plugin_id="web.search"),
+        manifest=manifest,
+    )
+    monkeypatch.setattr(
+        api_server_module,
+        "discover_installed_plugins",
+        lambda _registry, _root: SimpleNamespace(plugins=[installed]),
+    )
+
+    result = api.start_plugin_components("web.search")
+
+    assert calls == [("web.search", "searxng-mcp")]
+    assert result["state"] == "running"
+    assert result["components"] == [{
+        "plugin_id": "web.search",
+        "component_id": "searxng-mcp",
+        "state": "running",
+    }]
+
+
+def test_component_plugin_start_rolls_back_integrations_on_failure(monkeypatch, tmp_path):
+    api = BetterVRAMdAPI.__new__(BetterVRAMdAPI)
+    api.plugin_registry = object()
+    api.plugin_root = tmp_path
+    calls = []
+    def connect(plugin_id, component_id):
+        if component_id == "second":
+            raise RuntimeError("integration failed")
+        calls.append(("connect", plugin_id, component_id))
+    def stop(plugin_id, component_id):
+        calls.append(("stop", plugin_id, component_id))
+    api.integration_connections = SimpleNamespace(connect=connect, stop=stop)
+    manifest = {
+        "components": [
+            {"id": "tool", "type": "tool", "actions": [
+                {"id": "a", "integration": {"plugin_id": "web.search", "component_id": "first"}},
+                {"id": "b", "integration": {"plugin_id": "web.search", "component_id": "second"}},
+            ]},
+        ],
+    }
+    installed = SimpleNamespace(
+        status="installed",
+        entry=SimpleNamespace(plugin_id="web.search"),
+        manifest=manifest,
+    )
+    monkeypatch.setattr(
+        api_server_module,
+        "discover_installed_plugins",
+        lambda _registry, _root: SimpleNamespace(plugins=[installed]),
+    )
+
+    with pytest.raises(RuntimeError, match="integration failed"):
+        api.start_plugin_components("web.search")
+
+    assert calls == [
+        ("connect", "web.search", "first"),
+        ("stop", "web.search", "first"),
+    ]
