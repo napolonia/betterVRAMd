@@ -111,17 +111,20 @@ class ManagedIntegrationProcessHost:
 
     def refresh(self) -> ManagedIntegrationProcessState:
         process = self._process
-        if process is not None and self._state == ManagedIntegrationProcessState.RUNNING:
+        if process is not None:
             exit_code = process.poll()
             if exit_code is not None:
-                diagnostics = process.diagnostics()
-                self._failure = (
-                    f"Integration process exited unexpectedly with code {exit_code}."
-                    + (f" stderr: {diagnostics}" if diagnostics else "")
-                )
-                self._close_exited_process()
+                if self._state == ManagedIntegrationProcessState.RUNNING:
+                    diagnostics = process.diagnostics()
+                    self._failure = (
+                        f"Integration process exited unexpectedly with code {exit_code}."
+                        + (f" stderr: {diagnostics}" if diagnostics else "")
+                    )
                 self._state = ManagedIntegrationProcessState.FAILED
-                self._release_dependencies()
+                try:
+                    self._close_exited_process()
+                finally:
+                    self._release_dependencies()
         return self._state
 
     def stop(self) -> None:
