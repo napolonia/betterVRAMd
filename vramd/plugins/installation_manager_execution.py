@@ -1702,6 +1702,39 @@ def commit_package_install_graph_operation(
                 raise InstallationExecutionError("provider_resource_mismatch", "Each Python runtime provider must have exactly one planned environment resource.")
             provider_resource_ids[installation_id] = matching_resources[0]["resource_id"]
 
+        elif proposal.get("kind") == "service" and provisioning.get("strategy") == "managed-service-archive":
+            if not isinstance(published, PublishedServiceArchive):
+                raise InstallationExecutionError("provider_publication_mismatch", "Archive-backed Service proposal requires a published Service source archive.")
+            if (
+                proposal.get("provider_id") != published.provider_id
+                or proposal.get("provider_version") != published.provider_version
+                or proposal.get("location_id") != published.location_id
+            ):
+                raise InstallationExecutionError("provider_publication_mismatch", "Published Service archive identity does not match its immutable plan.")
+            publication_step = steps.get(f"service_provider_{installation_id}_publish")
+            try:
+                info = published.path.lstat()
+                live_identity = (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode))
+            except OSError as exc:
+                raise InstallationExecutionError("provider_publication_unavailable", "Published Service source cannot be inspected.") from exc
+            if (
+                live_identity != published.directory_identity
+                or stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode)
+                or publication_step is None or publication_step["status"] != "completed"
+                or publication_step["result"].get("provider_installation_id") != installation_id
+                or publication_step["result"].get("directory_identity") != list(live_identity)
+                or publication_step["result"].get("sha256") != published.sha256
+            ):
+                raise InstallationExecutionError("provider_publication_identity_mismatch", "Published Service source does not match its completed journal record.")
+            matching_resources = [
+                item for item in resource_proposals
+                if isinstance(item, dict) and item.get("provider_installation_id") == installation_id
+                and item.get("kind") == "service-instance"
+            ]
+            if len(matching_resources) != 1:
+                raise InstallationExecutionError("provider_resource_mismatch", "Archive-backed Service providers require exactly one Service instance resource.")
+            provider_resource_ids[installation_id] = matching_resources[0]["resource_id"]
+
         elif (
             (proposal.get("kind") == "integration" and provisioning.get("strategy") == "package-payload")
             or (proposal.get("kind") == "service" and provisioning.get("strategy") == "managed-service")
@@ -1898,7 +1931,13 @@ def execute_package_install_operation(
             and isinstance(provisioning, dict)
             and provisioning.get("strategy") == "managed-service"
         )
-        if not (supported_python or supported_package_payload or supported_managed_service):
+        supported_service_archive = (
+            isinstance(proposal, dict)
+            and proposal.get("kind") == "service"
+            and isinstance(provisioning, dict)
+            and provisioning.get("strategy") == "managed-service-archive"
+        )
+        if not (supported_python or supported_package_payload or supported_managed_service or supported_service_archive):
             raise InstallationExecutionError(
                 "unsupported_provider_strategy",
                 "The package executor supports Python wheel-set, package-payload Integration, and managed Service providers.",
@@ -1922,6 +1961,12 @@ def execute_package_install_operation(
                         artifact_cache=artifact_cache,
                     )
                 )
+            elif proposal["kind"] == "service" and proposal.get("provisioning", {}).get("strategy") == "managed-service-archive":
+                staged_service_archives.append(
+                    stage_service_archive_provider_installation_operation(
+                        store, plan, proposal["installation_id"], archive_manager
+                    )
+                )
 
         published_package = publish_package_install_operation(
             store, plan, staged_package
@@ -1932,8 +1977,14 @@ def execute_package_install_operation(
             )
             for staged_provider in staged_providers
         ]
+        published_providers.extend(
+            publish_service_archive_provider_installation_operation(
+                store, plan, staged_provider, archive_manager
+            )
+            for staged_provider in staged_service_archives
+        )
         for proposal in proposals:
-            if proposal["kind"] in {"integration", "service"}:
+            if proposal["kind"] == "integration" or (proposal["kind"] == "service" and proposal.get("provisioning", {}).get("strategy") == "managed-service"):
                 published_providers.append(
                     verify_package_payload_provider_installation_operation(
                         store, plan, published_package, proposal["installation_id"]
