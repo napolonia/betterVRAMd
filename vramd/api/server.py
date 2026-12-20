@@ -8381,7 +8381,8 @@ class BetterVRAMdAPI:
                                 elif exc.code in {
                                     "version_not_newer", "plugin_manager_busy", "registry_changed",
                                     "unsafe_managed_root", "unsafe_installation", "installation_missing",
-                                    "recovery_required",
+                                    "recovery_required", "service_provider_untracked",
+                                    "service_provider_source_changed",
                                 }:
                                     status = 409
                                 elif (exc.code.startswith("package_") and exc.code != "package_commit_failed") or exc.code == "source_unreadable":
