@@ -2801,3 +2801,79 @@ def test_generated_service_file_journal_recovers_publication_before_result(tmp_p
     steps = {item["step_id"]: item for item in journal["steps"]}
     assert steps[f"{prefix}_0_publish"]["status"] == "compensated"
     assert steps[f"{prefix}_0_compensation"]["status"] == "compensated"
+
+
+def test_committed_update_publishes_retained_service_provisioning_metadata(tmp_path: Path):
+    from vramd.plugins.installation_manager_execution import publish_update_generated_service_provider_records_operation
+
+    archive = {
+        "url": "https://example.invalid/service.tar.gz",
+        "sha256": "a" * 64,
+        "revision": "d370bd309721f54f4548c93c13fc2161153c4634",
+        "strip_prefix": "service-source",
+        "generated_files": [{
+            "path": "config/generated.json",
+            "content": '{"enabled":true}',
+            "sha256": hashlib.sha256(b'{"enabled":true}').hexdigest(),
+        }],
+    }
+    provider = {
+        "installation_id": "prv_shared_service",
+        "provider_id": "example.search-service",
+        "provider_version": "1.2.3",
+        "kind": "service",
+        "scope": "shared",
+        "coexistence": "side-by-side",
+        "instances": None,
+        "provisioning": {"strategy": "managed-service-archive", "archive": {key: value for key, value in archive.items() if key != "generated_files"}},
+        "location_id": "services/prv_shared_service",
+        "source": None,
+        "verification_status": "verified",
+        "lifecycle_state": "installed",
+        "created_at": "2026-12-19T00:00:00+00:00",
+        "updated_at": "2026-12-19T00:00:00+00:00",
+    }
+    desired_provisioning = {"strategy": "managed-service-archive", "archive": archive}
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    store.put_provider(provider)
+    reconciliation = {
+        "provider_installation_id": provider["installation_id"],
+        "provider_record_digest": canonical_json_digest(provider),
+        "provisioning": desired_provisioning,
+        "generated_files": archive["generated_files"],
+    }
+    body = {
+        "plan_version": 1,
+        "operation_type": "update",
+        "package": {"plugin_id": "sample.plugin", "version": "2.0.0"},
+        "remove_consumer_edge_ids": [],
+        "remove_provider_installation_ids": [],
+        "remove_resource_ids": [],
+        "detach_resource_ids": [],
+        "remove_user_intent_resource_ids": [],
+        "generated_service_file_reconciliations": [reconciliation],
+        "executable": True,
+    }
+    plan = {**body, "plan_digest": canonical_json_digest(body)}
+    operation = store.create_operation_from_plan(plan)
+    store.transition_operation(operation["operation_id"], "applying")
+    assert store.read_state()["providers"][0]["provisioning"] == provider["provisioning"]
+    snapshot = store.read_state()
+    store.commit_update_operation(
+        operation["operation_id"],
+        remove_consumer_edge_ids=[],
+        expected_graph_digest=manager_graph_snapshot_digest(snapshot),
+        commit_step={
+            "step_id": "manager_graph_commit", "action": "commit_updated_manager_dependency_graph",
+            "resource_ids": [], "status": "completed", "result": {}, "compensation": None,
+        },
+    )
+
+    assert publish_update_generated_service_provider_records_operation(store, operation["operation_id"]) == ["prv_shared_service"]
+    updated = store.read_state()["providers"][0]
+    assert updated["provisioning"] == desired_provisioning
+    journal = next(item for item in store.read_state()["operations"] if item["operation_id"] == operation["operation_id"])
+    prefix = __import__("vramd.plugins.installation_manager_execution", fromlist=["_generated_service_step_prefix"])._generated_service_step_prefix("prv_shared_service")
+    step = next(item for item in journal["steps"] if item["step_id"] == f"{prefix}_provider_record")
+    assert step["status"] == "completed"
+    assert step["result"]["provider_record_digest"] == canonical_json_digest(updated)
