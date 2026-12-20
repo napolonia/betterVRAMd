@@ -220,6 +220,7 @@ def test_staging_identity_callback_runs_before_environment_creation(tmp_path: Pa
                               "platform": "linux-x86_64", "machine": "x86_64"},
     )
     captured = {}
+    progress = []
 
     def fake_run(command, **_kwargs):
         stage = Path(command[-1])
@@ -256,7 +257,11 @@ def test_staging_identity_callback_runs_before_environment_creation(tmp_path: Pa
         location_id="provider-001",
         lockfile=empty_lockfile(),
         on_staging_created=persist,
+        progress_callback=progress.append,
     )
+    assert "Checking the Python interpreter" in progress[0]
+    assert "Creating the isolated Python environment" in progress[1]
+    assert "Verifying the isolated Python environment" in progress[2]
     assert staged.path == captured["path"]
     assert staged.path.is_dir()
     assert len(captured["identity"]) == 3
