@@ -1565,13 +1565,16 @@ class BetterVRAMdAPI:
         if not isinstance(plugin_id, str) or not plugin_id:
             raise ValueError("Plugin identity is invalid.")
         self._managed_integration_processes_lock.acquire()
+        entered = False
         try:
             if plugin_id in self._integration_mutating_plugins:
                 raise RuntimeError("Integration package mutation is already active.")
             self._integration_mutating_plugins.add(plugin_id)
+            entered = True
             self.stop_plugin_integration_processes(plugin_id)
         except Exception:
-            self._integration_mutating_plugins.discard(plugin_id)
+            if entered:
+                self._integration_mutating_plugins.discard(plugin_id)
             self._managed_integration_processes_lock.release()
             raise
 
