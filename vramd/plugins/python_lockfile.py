@@ -108,7 +108,7 @@ def _version_tuple(value: str) -> tuple[int, int, int]:
 
 
 def _requires_python_matches(specifier: str | None) -> bool:
-    """Evaluate the supported PEP 440 comparison subset for CPython 3.14.0."""
+    """Evaluate the supported PEP 440 comparison subset for CPython 3.14.4."""
     if specifier is None:
         return True
     if not isinstance(specifier, str) or not specifier or len(specifier) > 256:
@@ -254,7 +254,7 @@ def validate_python_lockfile(payload: bytes | str | dict[str, Any]) -> Validated
             if not isinstance(requires_python, str) or not _requires_python_matches(requires_python):
                 _fail(
                     "lockfile_python_incompatible",
-                    "artifact Requires-Python is invalid or excludes the supported CPython 3.14 runtime",
+                    f"artifact {name}=={version} Requires-Python {requires_python!r} is invalid or excludes CPython {TARGET_PYTHON_VERSION[0]}.{TARGET_PYTHON_VERSION[1]}.{TARGET_PYTHON_VERSION[2]}",
                     f"{path}.requires_python",
                 )
         raw_tags = item["tags"]
