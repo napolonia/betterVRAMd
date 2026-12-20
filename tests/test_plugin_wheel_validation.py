@@ -10,6 +10,7 @@ import pytest
 
 from vramd.plugins.wheel_validation import (
     MAX_WHEEL_EXPANDED_BYTES,
+    MAX_WHEEL_MEMBER_BYTES,
     MAX_WHEEL_MEMBERS,
     WheelValidationError,
     validate_wheel,
@@ -159,8 +160,9 @@ def test_wheel_archive_member_count_has_an_independent_bound():
     wheel_error(output.getvalue(), filename, "wheel_member_count")
 
 
-def test_expanded_size_limit_is_independent_of_outer_package_limits():
+def test_single_wheel_member_can_use_the_full_wheel_expanded_size_budget():
     assert MAX_WHEEL_EXPANDED_BYTES > 64 * 1024 * 1024
+    assert MAX_WHEEL_MEMBER_BYTES == MAX_WHEEL_EXPANDED_BYTES
 
 
 @pytest.mark.parametrize("algorithm", ["sha384", "sha512"])
