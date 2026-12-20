@@ -194,7 +194,7 @@ def test_connection_manager_refuses_stop_while_instance_lease_is_active():
 
     tracker = IntegrationUsageTracker()
     instance_ref = IntegrationInstanceRef(
-        ComponentRef("web.search", "searxng-mcp"), "default"
+        ComponentRef("web.search", "searxng-mcp"), "secondary"
     )
     manager = IntegrationConnectionManager(
         start_process=start,
