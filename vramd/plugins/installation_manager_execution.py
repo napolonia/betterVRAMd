@@ -1614,6 +1614,127 @@ def compensate_python_provider_publication_operation(
 
 
 
+
+def compensate_package_replacement_operation(
+    store: InstallationManagerStateStore,
+    operation_id: str,
+    *,
+    managed_root: str | os.PathLike[str] | None = None,
+) -> bool:
+    """Restore the exact predecessor and remove only identity-verified update payloads."""
+    state = store.read_state()
+    operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
+    if (
+        operation is None or operation["operation_type"] != "update"
+        or operation["phase"] not in {"applying", "compensating"}
+        or operation["commit_marker"] is not False
+    ):
+        raise InstallationExecutionError("operation_not_compensatable", "Package replacement recovery requires an uncommitted update.")
+    steps = {item["step_id"]: item for item in operation["steps"]}
+    predecessor_step = steps.get("package_predecessor_identity")
+    staging_step = steps.get("replacement_package_staging_directory")
+    materialization_step = steps.get("replacement_package_payload_materialization")
+    quarantine_step = steps.get("replacement_predecessor_quarantine")
+    if predecessor_step is None or predecessor_step["status"] != "completed":
+        raise InstallationExecutionError("replacement_predecessor_identity_missing", "The predecessor identity is unavailable; update recovery cannot safely proceed.")
+    predecessor_result = predecessor_step["result"]
+    root_value = predecessor_result.get("managed_root")
+    package = operation["plan_snapshot"].get("package")
+    if not isinstance(root_value, str) or not Path(root_value).is_absolute():
+        raise InstallationExecutionError("managed_root_not_journaled", "The update managed root is unavailable.")
+    root = Path(managed_root).expanduser().absolute() if managed_root is not None else Path(root_value)
+    if root != Path(root_value):
+        raise InstallationExecutionError("managed_root_mismatch", "The supplied managed root differs from the update journal.")
+    if not isinstance(package, dict) or not isinstance(package.get("plugin_id"), str):
+        raise InstallationExecutionError("invalid_package_target", "The update package identity is invalid.")
+    predecessor_id = predecessor_result.get("directory_identity")
+    if not isinstance(predecessor_id, list) or len(predecessor_id) != 3 or any(type(v) is not int for v in predecessor_id):
+        raise InstallationExecutionError("replacement_predecessor_identity_missing", "The predecessor directory identity is invalid.")
+    root_info = root.lstat()
+    if stat.S_ISLNK(root_info.st_mode) or not stat.S_ISDIR(root_info.st_mode):
+        raise InstallationExecutionError("unsafe_package_root", "The update managed root must be a real directory.")
+    target = root / package["plugin_id"]
+    target_info = None
+    try:
+        target_info = target.lstat()
+    except FileNotFoundError:
+        pass
+    if target_info is not None and (stat.S_ISLNK(target_info.st_mode) or not stat.S_ISDIR(target_info.st_mode)):
+        raise InstallationExecutionError("unsafe_replacement_target", "The update target is not a real directory.")
+    target_identity = (
+        (target_info.st_dev, target_info.st_ino, stat.S_IFMT(target_info.st_mode))
+        if target_info is not None else None
+    )
+    replacement_id = None
+    if materialization_step is not None and materialization_step["status"] == "completed":
+        replacement_id = materialization_step["result"].get("directory_identity")
+    elif staging_step is not None and staging_step["status"] == "completed":
+        replacement_id = staging_step["result"].get("directory_identity")
+    if replacement_id is not None and (
+        not isinstance(replacement_id, list) or len(replacement_id) != 3
+        or any(type(v) is not int for v in replacement_id)
+    ):
+        raise InstallationExecutionError("replacement_identity_not_journaled", "The replacement directory identity is invalid.")
+
+    suffix = operation_id.removeprefix("op_")
+    staging_location = f".bvrplugin-staging-op_{suffix}"
+    quarantine_location = f".bvrplugin-quarantine-op_{suffix}"
+    if staging_step is not None and staging_step["status"] == "completed":
+        if staging_step["result"].get("location") != staging_location:
+            raise InstallationExecutionError("replacement_staging_location_mismatch", "The staging location differs from the deterministic operation-owned path.")
+    staging = root / staging_location
+    quarantine = root / quarantine_location
+
+    quarantine_info = None
+    try:
+        quarantine_info = quarantine.lstat()
+    except FileNotFoundError:
+        pass
+    if quarantine_info is not None:
+        qid = (quarantine_info.st_dev, quarantine_info.st_ino, stat.S_IFMT(quarantine_info.st_mode))
+        if stat.S_ISLNK(quarantine_info.st_mode) or not stat.S_ISDIR(quarantine_info.st_mode) or qid != tuple(predecessor_id):
+            raise InstallationExecutionError("replacement_quarantine_identity_mismatch", "The quarantine is not the exact predecessor directory.")
+    if target_identity is not None and target_identity not in {tuple(predecessor_id), tuple(replacement_id) if replacement_id else None}:
+        raise InstallationExecutionError("replacement_target_identity_mismatch", "The canonical target is not owned by this update or its predecessor.")
+
+    if replacement_id is not None and target_identity == tuple(replacement_id):
+        shutil.rmtree(target)
+        target_identity = None
+    if quarantine_info is not None:
+        if target_identity is not None:
+            raise InstallationExecutionError("replacement_restore_target_occupied", "Cannot restore the predecessor because the canonical target is occupied.")
+        os.rename(quarantine, target)
+        target_identity = tuple(predecessor_id)
+    elif target_identity is None:
+        raise InstallationExecutionError("replacement_predecessor_missing", "Neither the canonical target nor quarantine contains the predecessor.")
+    elif target_identity != tuple(predecessor_id):
+        raise InstallationExecutionError("replacement_restore_identity_mismatch", "The restored package does not match the predecessor identity.")
+
+    staging_info = None
+    try:
+        staging_info = staging.lstat()
+    except FileNotFoundError:
+        pass
+    if staging_info is not None:
+        sid = (staging_info.st_dev, staging_info.st_ino, stat.S_IFMT(staging_info.st_mode))
+        if stat.S_ISLNK(staging_info.st_mode) or not stat.S_ISDIR(staging_info.st_mode) or replacement_id is None or sid != tuple(replacement_id):
+            raise InstallationExecutionError("replacement_staging_identity_mismatch", "The staging directory is not the exact replacement owned by this update.")
+        shutil.rmtree(staging)
+
+    compensation_id = "replacement_package_compensation"
+    current = next(item for item in store.read_state()["operations"] if item["operation_id"] == operation_id)
+    current_step = next((item for item in current["steps"] if item["step_id"] == compensation_id), None)
+    if current_step is None:
+        if current["phase"] == "applying":
+            store.transition_operation(operation_id, "compensating", outcome="package_replacement_compensation")
+        store.record_operation_step_intent(operation_id, step_id=compensation_id, action="restore_predecessor_and_remove_replacement")
+    store.record_operation_step_result(
+        operation_id, compensation_id,
+        result={"plugin_id": package["plugin_id"], "predecessor_restored": True, "replacement_removed": True},
+        status="compensated",
+    )
+    return True
+
 def recover_precommit_package_install_operation(
     store: InstallationManagerStateStore,
     operation_id: str,
@@ -1655,8 +1776,9 @@ def recover_precommit_package_install_operation(
         and isinstance(item.get("provisioning"), dict)
         and item["provisioning"].get("strategy") == "managed-service-archive"
     ] if isinstance(providers, list) else []
-    package_staging = steps.get("package_staging_directory")
-    package_publication = steps.get("package_directory_publication")
+    is_update = operation["operation_type"] == "update"
+    package_staging = steps.get("replacement_package_staging_directory" if is_update else "package_staging_directory")
+    package_publication = steps.get("replacement_package_directory_publication" if is_update else "package_directory_publication")
     if package_staging is not None and package_staging["status"] == "intent":
         raise InstallationExecutionError("package_staging_recovery_ambiguous", "The package staging intent has no durable identity; no operation resources were removed.")
     for provider_id in provider_ids:
@@ -1707,7 +1829,10 @@ def recover_precommit_package_install_operation(
             )
 
     # Reverse publication order: package payload, then newly published providers.
-    if (
+    if is_update:
+        if package_staging is not None and package_staging["status"] == "completed":
+            compensate_package_replacement_operation(store, operation_id, managed_root=managed_root)
+    elif (
         package_staging is not None
         and package_staging["status"] == "completed"
         and package_publication is not None
@@ -1746,7 +1871,7 @@ def recover_precommit_package_install_operation(
             compensate_service_archive_staging_operation(store, operation_id, provider_id, archive_manager)
     package_steps = {item["step_id"]: item for item in next(item for item in store.read_state()["operations"] if item["operation_id"] == operation_id)["steps"]}
     package_stage = package_steps.get("package_staging_directory")
-    if package_stage is not None and package_stage["status"] == "completed":
+    if not is_update and package_stage is not None and package_stage["status"] == "completed":
         compensate_package_install_staging_operation(store, operation_id, managed_root=managed_root)
 
     latest = next(item for item in store.read_state()["operations"] if item["operation_id"] == operation_id)
@@ -3486,6 +3611,7 @@ __all__ = [
     "recover_package_install_registry_operation",
     "compensate_package_install_publication_operation",
     "compensate_package_install_staging_operation",
+    "compensate_package_replacement_operation",
     "compensate_python_provider_staging_operation",
     "compensate_python_provider_publication_operation",
     "recover_precommit_package_install_operation",
