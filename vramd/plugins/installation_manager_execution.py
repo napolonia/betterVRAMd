@@ -902,6 +902,7 @@ def stage_python_provider_installation_operation(
             location_id=location_id,
             lockfile=lockfile,
             on_staging_created=persist_staging_identity,
+            progress_callback=progress_callback if callable(progress_callback) else None,
         )
         identity = captured.get("identity")
         if (
