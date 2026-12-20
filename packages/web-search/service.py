@@ -1,8 +1,8 @@
-"""Package-owned SearXNG engine entrypoint for betterVRAMd.
+"""Package-owned SearXNG Service entrypoint for betterVRAMd.
 
 The Toolbox supplies an application-owned data directory and an ephemeral
 loopback port. This entrypoint writes the minimal local settings file and then
-runs the bundled SearXNG source tree in the current managed process.
+runs the Toolbox-installed SearXNG source tree in the current managed process.
 """
 from __future__ import annotations
 
@@ -83,12 +83,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the package-managed SearXNG engine.")
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--data-dir", type=Path, required=True)
+    parser.add_argument("--engine-dir", type=Path, required=True)
     args = parser.parse_args(argv)
 
-    package_root = Path(__file__).resolve().parent
-    engine_root = package_root / "engine"
-    if not engine_root.is_dir() or engine_root.is_symlink():
-        raise RuntimeError("Bundled SearXNG engine source is missing or unsafe.")
+    engine_root = args.engine_dir
+    if not engine_root.is_absolute() or engine_root.is_symlink() or not engine_root.is_dir():
+        raise RuntimeError("Toolbox-managed SearXNG engine source is missing or unsafe.")
+    engine_root = engine_root.resolve(strict=True)
     settings_path = write_local_settings(args.data_dir, args.port)
     os.environ["SEARXNG_SETTINGS_PATH"] = str(settings_path)
     sys.path.insert(0, str(engine_root))
