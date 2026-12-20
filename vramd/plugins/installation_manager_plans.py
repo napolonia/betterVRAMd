@@ -892,10 +892,130 @@ def build_uninstall_preview_plan(
 
 
 
+def build_package_update_preview_plan(
+    *,
+    package_id: str,
+    state_snapshot: Mapping[str, Any],
+    removal_plan: Mapping[str, Any],
+    replacement_install_plan: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Combine removal and replacement previews into one immutable update plan.
+
+    The replacement install preview must be built against a graph snapshot in
+    which the target package's old consumer edges have been excluded. Shared
+    providers remain in that snapshot and are therefore reused by the new plan.
+    """
+    if not isinstance(package_id, str) or not package_id:
+        raise InstallationPlanError("invalid_package_identity", "Package ID is required.")
+    if not isinstance(state_snapshot, Mapping):
+        raise InstallationPlanError("invalid_state_snapshot", "Manager state snapshot must be an object.")
+    required = {"providers", "consumers", "resources", "user_intents"}
+    if not required.issubset(state_snapshot) or any(not isinstance(state_snapshot[key], list) for key in required):
+        raise InstallationPlanError("invalid_state_snapshot", "Manager state snapshot is missing required arrays.")
+    if not isinstance(removal_plan, Mapping) or not isinstance(replacement_install_plan, Mapping):
+        raise InstallationPlanError("invalid_update_inputs", "Update requires removal and replacement install previews.")
+    if (
+        removal_plan.get("operation_type") != "remove"
+        or removal_plan.get("target") != {"plugin_id": package_id, "component_id": None}
+    ):
+        raise InstallationPlanError("update_removal_mismatch", "Removal preview must target the complete package being updated.")
+    replacement_package = replacement_install_plan.get("package")
+    if (
+        replacement_install_plan.get("operation_type") != "install"
+        or not isinstance(replacement_package, Mapping)
+        or replacement_package.get("plugin_id") != package_id
+    ):
+        raise InstallationPlanError("update_replacement_mismatch", "Replacement install preview must target the same package.")
+    if removal_plan.get("executable") is not True or replacement_install_plan.get("executable") is not True:
+        raise InstallationPlanError("update_plan_blocked", "Both removal and replacement previews must be executable.")
+
+    providers = {item["installation_id"]: item for item in state_snapshot["providers"]}
+    resources = {item["resource_id"]: item for item in state_snapshot["resources"]}
+    intents = {item["resource_id"]: item for item in state_snapshot["user_intents"]}
+    remove_edges = sorted(item["edge_id"] for item in removal_plan.get("released_consumer_edges", []))
+    remove_providers = sorted(
+        item["provider_installation_id"]
+        for item in removal_plan.get("provider_decisions", [])
+        if item.get("action") == "cleanup_eligible"
+        and item.get("supplier_plugin_id") != package_id
+    )
+    # A provider implemented by the package itself is removed with its old
+    # package payload when no remaining consumers or resources need it.
+    for decision in removal_plan.get("provider_decisions", []):
+        provider_id = decision["provider_installation_id"]
+        ownership = decision.get("supplier_plugin_id") == package_id
+        if ownership and decision.get("action") == "cleanup_eligible":
+            remove_providers.append(provider_id)
+    remove_providers = sorted(set(remove_providers))
+    detach_resources = sorted(
+        item["resource_id"] for item in removal_plan.get("resource_decisions", [])
+        if item.get("action") == "retain"
+        and item.get("provider_installation_id") in remove_providers
+    )
+    remove_resources = sorted(
+        item["resource_id"] for item in removal_plan.get("resource_decisions", [])
+        if item.get("action") == "cleanup_eligible"
+    )
+    remove_intents = sorted(
+        resource_id for resource_id in remove_resources | set(detach_resources)
+        if resource_id in intents
+    ) if False else sorted(
+        resource_id for resource_id in set(remove_resources) | set(detach_resources)
+        if resource_id in intents
+    )
+
+    replacement_providers = deepcopy(replacement_install_plan.get("proposed_provider_installations", []))
+    replacement_resources = deepcopy(replacement_install_plan.get("proposed_resources", []))
+    replacement_edges = deepcopy(replacement_install_plan.get("proposed_consumer_edges", []))
+    if not all(isinstance(value, list) for value in (replacement_providers, replacement_resources, replacement_edges)):
+        raise InstallationPlanError("invalid_update_replacement", "Replacement graph proposals are malformed.")
+    old_edge_ids = set(remove_edges)
+    old_provider_ids = set(remove_providers)
+    old_resource_ids = set(remove_resources) | set(detach_resources)
+    if any(item.get("edge_id") in old_edge_ids for item in replacement_edges):
+        raise InstallationPlanError("update_identity_conflict", "Replacement consumer edge identities collide with released edges.")
+    if any(item.get("installation_id") in old_provider_ids for item in replacement_providers):
+        raise InstallationPlanError("update_identity_conflict", "Replacement provider identities collide with removed providers.")
+    if any(item.get("resource_id") in old_resource_ids for item in replacement_resources):
+        raise InstallationPlanError("update_identity_conflict", "Replacement resource identities collide with removed resources.")
+
+    input_snapshot_digest = canonical_json_digest({
+        "package_id": package_id,
+        "state_snapshot": deepcopy(dict(state_snapshot)),
+        "removal_plan_digest": removal_plan.get("plan_digest"),
+        "replacement_plan_digest": replacement_install_plan.get("plan_digest"),
+    })
+    body = {
+        "plan_version": 1,
+        "operation_type": "update",
+        "package": deepcopy(dict(replacement_package)),
+        "package_source": deepcopy(replacement_install_plan.get("package_source")),
+        "manager_graph_snapshot_digest": manager_graph_snapshot_digest(state_snapshot),
+        "input_snapshot_digest": input_snapshot_digest,
+        "remove_consumer_edge_ids": remove_edges,
+        "remove_provider_installation_ids": remove_providers,
+        "remove_resource_ids": remove_resources,
+        "detach_resource_ids": detach_resources,
+        "remove_user_intent_resource_ids": remove_intents,
+        "proposed_provider_installations": replacement_providers,
+        "proposed_resources": replacement_resources,
+        "proposed_consumer_edges": replacement_edges,
+        "component_resolutions": deepcopy(replacement_install_plan.get("component_resolutions", [])),
+        "warnings": deepcopy(removal_plan.get("warnings", [])) + deepcopy(replacement_install_plan.get("warnings", [])),
+        "blocking_issues": [],
+        "executable": True,
+    }
+    result = {**body, "plan_digest": canonical_json_digest(body)}
+    _reject_secrets(result)
+    _json_bytes(result)
+    return result
+
+
 __all__ = [
     "InstallationPlanError",
     "build_install_preview_plan",
     "build_package_install_preview_plan",
+    "build_package_update_preview_plan",
     "build_uninstall_preview_plan",
     "canonical_json_digest",
 ]
