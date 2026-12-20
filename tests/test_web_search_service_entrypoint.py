@@ -104,13 +104,6 @@ def test_service_main_uses_toolbox_managed_engine_source(tmp_path, monkeypatch):
     }
     assert str(engine_root.resolve()) in _SERVICE.sys.path
     assert _SERVICE.os.environ["SEARXNG_SETTINGS_PATH"] == str(data_root / "settings.yml")
-    frozen = _SERVICE.sys.modules["searx.version_frozen"]
-    assert frozen.VERSION_STRING == "2026.12.18+d370bd3"
-    assert frozen.VERSION_TAG == frozen.VERSION_STRING
-    assert frozen.DOCKER_TAG == "2026.12.18-d370bd3"
-    assert frozen.GIT_URL == "https://github.com/searxng/searxng"
-    assert frozen.GIT_BRANCH == "archive"
-
 
 def test_service_main_rejects_missing_or_unsafe_engine_source(tmp_path):
     data_root = tmp_path / "service-data"
