@@ -254,7 +254,9 @@ def test_journaled_package_replacement_stage_persists_predecessor_and_staging_id
         else:
             staged.rollback()
 
-    assert _directory_identity(target) == predecessor_identity
+    assert _directory_identity(target) == staged.replacement_directory_identity
+    assert not staged.quarantine_dir.exists()
+    assert not (target / "installed-marker.txt").exists()
     assert not list(managed_root.glob(".bvrplugin-staging-*"))
 
 
