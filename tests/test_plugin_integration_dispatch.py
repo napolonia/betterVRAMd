@@ -81,7 +81,7 @@ def _manifest(*, cardinality: str = "single") -> dict:
                             "x-bettervramd-action-transform": "omit-any-time",
                         },
                     },
-                    "additionalProperties": false,
+                    "additionalProperties": False,
                 },
                 "dependencies": [{
                     "plugin_id": INTEGRATION_REF.plugin_id,
