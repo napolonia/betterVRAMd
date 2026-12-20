@@ -320,6 +320,13 @@ def test_journaled_package_replacement_stage_persists_predecessor_and_staging_id
         committed = commit_package_update_graph_operation(store, plan, published)
         assert committed["phase"] == "committed"
         assert committed["commit_marker"] is True
+        graph_commit = next(
+            item for item in committed["steps"]
+            if item["step_id"] == "manager_graph_commit"
+        )
+        assert graph_commit["result"]["removed_provider_records"] == []
+        assert graph_commit["result"]["removed_resource_records"] == []
+        assert graph_commit["result"]["removed_user_intents"] == []
         assert _directory_identity(target) == staged.replacement_directory_identity
         assert _directory_identity(staged.quarantine_dir) == predecessor_identity
     finally:
