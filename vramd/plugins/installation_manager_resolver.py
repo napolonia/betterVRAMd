@@ -139,6 +139,19 @@ def _definition_records(definitions: Sequence[Mapping[str, Any]]) -> dict[str, l
 
 def _provider_contract_matches(installation: Mapping[str, Any], definition: Mapping[str, Any]) -> bool:
     provider = definition["provider"]
+    installed_provisioning = installation.get("provisioning")
+    declared_provisioning = provider.get("provisioning")
+    if not isinstance(installed_provisioning, Mapping) or not isinstance(declared_provisioning, Mapping):
+        return False
+    installed_contract = dict(installed_provisioning)
+    declared_contract = dict(declared_provisioning)
+    # The state schema normalizes an omitted Integration lockfile to null.
+    # Drop null optional fields before comparing the actual provisioning
+    # contract, while retaining archive pins and generated-file declarations.
+    for contract in (installed_contract, declared_contract):
+        for key in tuple(contract):
+            if contract[key] is None:
+                contract.pop(key)
     return (
         installation["provider_id"] == provider["id"]
         and installation["provider_version"] == provider["version"]
@@ -149,7 +162,7 @@ def _provider_contract_matches(installation: Mapping[str, Any], definition: Mapp
         # Provisioning is part of the installed provider contract. Comparing
         # only the strategy allowed stale archive sources to be reused after a
         # package update changed its pinned archive or generated source files.
-        and installation["provisioning"] == provider["provisioning"]
+        and installed_contract == declared_contract
     )
 
 
