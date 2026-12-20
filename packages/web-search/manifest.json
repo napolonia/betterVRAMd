@@ -3,7 +3,7 @@
   "plugin": {
     "id": "web.search",
     "name": "Web Search",
-    "version": "0.2.3"
+    "version": "0.2.4"
   },
   "components": [
     {
@@ -88,7 +88,59 @@
             "tool": "web_search"
           }
         }
-      ]
+      ],
+      "config_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "default_engine": {
+            "type": "string",
+            "title": "Default search engine",
+            "description": "Engine used when the model does not choose one. The model can still select engines for an individual search.",
+            "enum": [
+              "google",
+              "bing",
+              "duckduckgo"
+            ],
+            "default": "google",
+            "x-bettervramd-action-argument": "engines",
+            "x-bettervramd-action-transform": "string-array"
+          },
+          "default_language": {
+            "type": "string",
+            "title": "Default language",
+            "description": "Language used when the model does not specify one, using SearXNG language codes.",
+            "default": "en",
+            "maxLength": 16,
+            "x-bettervramd-action-argument": "language"
+          },
+          "default_max_results": {
+            "type": "integer",
+            "title": "Default maximum results",
+            "description": "Maximum number of results requested by default. The model can override this per search.",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 10,
+            "x-bettervramd-action-argument": "max_results"
+          },
+          "default_time_range": {
+            "type": "string",
+            "title": "Default time range",
+            "description": "Restrict results by age by default, or choose Any time to leave the search unrestricted.",
+            "enum": [
+              "none",
+              "day",
+              "week",
+              "month",
+              "year"
+            ],
+            "default": "none",
+            "x-bettervramd-action-argument": "time_range",
+            "x-bettervramd-action-transform": "omit-none"
+          }
+        },
+        "additionalProperties": false
+      }
     },
     {
       "id": "searxng-mcp",
