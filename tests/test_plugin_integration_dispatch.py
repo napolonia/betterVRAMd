@@ -62,10 +62,11 @@ def _manifest(*, cardinality: str = "single") -> dict:
                     "$schema": "https://json-schema.org/draft/2020-12/schema",
                     "type": "object",
                     "properties": {
-                        "default_engine": {
-                            "type": "string", "enum": ["google", "bing", "duckduckgo"], "default": "google",
+                        "default_engines": {
+                            "type": "array",
+                            "items": {"type": "string", "enum": ["google", "bing", "duckduckgo"]},
+                            "minItems": 1, "uniqueItems": True, "default": ["google"],
                             "x-bettervramd-action-argument": "engines",
-                            "x-bettervramd-action-transform": "string-array",
                         },
                         "default_language": {
                             "type": "string", "default": "en",
@@ -132,7 +133,7 @@ def _api(tmp_path: Path, *, cardinality: str = "single", declared_dependency: bo
     )
     api.integration_config_store = IntegrationConfigStore(tmp_path / "integrations.json")
     registry = PluginRegistry(tmp_path / "registry.json")
-    registry.register_installation("web.search", "0.2.4")
+    registry.register_installation("web.search", "0.2.5")
     api.plugin_config_store = PluginConfigStore(tmp_path / "plugin-config", registry)
     return api
 
@@ -241,7 +242,7 @@ def test_declared_tool_dispatch_applies_saved_search_settings(tmp_path: Path):
     calls = []
     api = _api(tmp_path)
     api.plugin_config_store.set_config("web.search", {
-        "default_engine": "bing",
+        "default_engines": ["bing", "duckduckgo"],
         "default_language": "pt",
         "default_max_results": 5,
         "default_time_range": "week",
@@ -264,7 +265,7 @@ def test_declared_tool_dispatch_applies_saved_search_settings(tmp_path: Path):
         "web.search", "searxng-mcp", "web_search",
         {
             "query": "python",
-            "engines": ["bing"],
+            "engines": ["bing", "duckduckgo"],
             "language": "pt",
             "max_results": 5,
             "time_range": "week",
@@ -312,7 +313,7 @@ def test_model_search_arguments_override_toolbox_defaults(tmp_path: Path):
 @pytest.mark.parametrize(
     "config",
     [
-        {"default_engine": "not-a-searx-engine"},
+        {"default_engines": ["not-a-searx-engine"]},
         {"default_max_results": 0},
         {"default_time_range": "decade"},
     ],
