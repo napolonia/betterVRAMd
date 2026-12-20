@@ -255,6 +255,26 @@ def test_unsupported_provider_strategy_is_reported_without_fallback():
     assert result["executable"] is False
 
 
+@pytest.mark.parametrize("strategy", ["managed-service", "managed-service-archive"])
+def test_service_provider_strategies_are_provisionable(strategy):
+    definition = provider_definition(
+        kind="service",
+        scope="service-instance",
+        provisioning={"strategy": strategy},
+    )
+    result = resolve(
+        req=requirement(
+            kind="service",
+            scopes=["service-instance"],
+        ),
+        definitions=[definition],
+        snapshot=state(providers=[]),
+    )
+    assert result["resolutions"][0]["status"] == "provisioning_required"
+    assert result["resolutions"][0]["blocking"] is False
+    assert result["executable"] is True
+
+
 def test_existing_binding_for_same_consumer_is_preserved_over_new_candidates():
     edge = {
         "edge_id": "edge_001",
