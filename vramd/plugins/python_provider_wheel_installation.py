@@ -229,6 +229,8 @@ def install_provider_wheel_set(
                 f"Acquiring and verifying Python wheel {index}/{len(staged.lockfile.artifacts)}: {artifact.filename}"
             )
         payload = _read_cached_wheel(artifact_cache, artifact)
+        if callable(progress_callback):
+            progress_callback(f"Preparing verified wheel contents {index}/{len(staged.lockfile.artifacts)}: {artifact.filename}")
         try:
             validated = validate_wheel(payload, artifact.filename)
         except WheelValidationError as exc:
@@ -277,10 +279,16 @@ def install_provider_wheel_set(
             raise PythonProviderWheelInstallationError(
                 "wheel_archive_unreadable", "a validated wheel archive could not be reopened", member=artifact.filename
             ) from exc
+        if callable(progress_callback):
+            progress_callback(f"Verified wheel contents prepared {index}/{len(staged.lockfile.artifacts)}: {artifact.filename}")
 
     # No writes occur until every artifact and every destination has passed preflight.
-    for item in prepared:
+    if callable(progress_callback):
+        progress_callback(f"Installing {len(prepared)} verified Python package files…")
+    for index, item in enumerate(prepared, start=1):
         _write_file(item.root, item.relative, item.payload, item.relative)
+        if callable(progress_callback) and (index == len(prepared) or index % 25 == 0):
+            progress_callback(f"Installing verified Python package files {index}/{len(prepared)}…")
 
     return PythonProviderWheelInstallationResult(
         wheel_count=len(staged.lockfile.artifacts),
