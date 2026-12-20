@@ -1744,21 +1744,13 @@ class ConversationDatabase:
             ).fetchall()
             if preserve_following_as_backup:
                 moved_request_ids = self._request_ids_for_messages(
-                    connection, list(following)
+                    connection, [target, *following]
                 )
-                previous_backup_rows = connection.execute(
-                    "SELECT * FROM messages WHERE conversation_id = ? AND is_backup = 1",
+                # Replacing a backup also replaces every Tool event in it.
+                connection.execute(
+                    "DELETE FROM tool_events WHERE conversation_id = ? AND is_backup = 1",
                     (conversation_id,),
-                ).fetchall()
-                previous_backup_request_ids = self._request_ids_for_messages(
-                    connection, list(previous_backup_rows)
                 )
-                if previous_backup_request_ids:
-                    placeholders = ",".join("?" for _ in previous_backup_request_ids)
-                    connection.execute(
-                        f"DELETE FROM tool_events WHERE conversation_id = ? AND is_backup = 1 AND request_id IN ({placeholders})",
-                        (conversation_id, *sorted(previous_backup_request_ids)),
-                    )
                 # The user explicitly chose to clear this continuation again.
                 # Keep a single recoverable backup by replacing the previous
                 # backup atomically with the currently active continuation.
