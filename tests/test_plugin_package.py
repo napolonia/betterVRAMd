@@ -306,6 +306,15 @@ def test_rejects_file_directory_prefix_conflict():
     ]), "member_path_conflict")
 
 
+def test_accepts_highly_compressible_package_member_within_total_size_budget():
+    package = make_package([
+        ("manifest.json", valid_manifest()),
+        ("assets/repetitive.txt", b"x" * (2 * 1024 * 1024)),
+    ])
+    result = inspect_package(io.BytesIO(package))
+    assert any(item.path == "assets/repetitive.txt" for item in result.files)
+
+
 def test_rejects_oversized_regular_member_from_directory_metadata():
     # The limit is checked before reading/decompressing the member payload.
     buffer = io.BytesIO()
