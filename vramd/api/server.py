@@ -8443,10 +8443,6 @@ class BetterVRAMdAPI:
                 self.plugin_runtime_service.stop_all()
             except Exception:
                 logger.exception("Plugin runtime cleanup failed during API startup rollback")
-            try:
-                self.stop_all_integration_processes()
-            except Exception:
-                logger.exception("Integration process cleanup failed during API startup rollback")
             integration_cleanup_ok = True
             try:
                 self.stop_all_integration_processes()
