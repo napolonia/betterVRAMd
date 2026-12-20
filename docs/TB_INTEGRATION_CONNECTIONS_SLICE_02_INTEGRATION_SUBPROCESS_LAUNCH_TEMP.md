@@ -1,6 +1,6 @@
 # Integration Connections — Slice 02: Integration Subprocess Launch (Temporary)
 
-**Status:** Active. This slice owns the application-managed runtime foundation for the local SearXNG engine Service and MCP STDIO Integration process, including the native MCP STDIO client foundation.
+**Status:** Implementation and installed-runtime acceptance complete; package update/uninstall transaction verification is deferred to Slice 06. This slice owns the application-managed runtime foundation for the local SearXNG engine Service and MCP STDIO Integration process, including the native MCP STDIO client foundation.
 **Parent:** [Integration Connections and Lifecycle](TB_INTEGRATION_CONNECTIONS_TEMP.md)
 **Previous slice:** [Slice 01 — SearXNG MCP server selection](TB_INTEGRATION_CONNECTIONS_SLICE_01_MCP_SERVER_SELECTION_TEMP.md) (accepted)
 **Branch:** `vmm-sleep-wake`
@@ -177,7 +177,7 @@ Required implementation tasks:
 - [x] Add application-owned readiness probing, process exit observation, stop/reap, and dependency ordering. Integration activation starts the Service first; the Integration process retains its Service reference until exit/stop, and package mutation/shutdown stops the Integration before the Service.
 - [x] Keep generated Service settings/state outside replaceable package payload in the managed component data/config directories; package updates preserve those external stores under the existing retention contract.
 - [x] Make the generic CLI builder generate provider lockfiles from declared requirements and calculate missing pinned Service archive digests, then validate the final package through the existing inspector without executing package code. Toolbox acquires the actual wheels and source archive during installation.
-- [ ] After source implementation is complete, build the Web Search `.bvrplugin` once with the user's CLI, install it through Toolbox, then verify engine startup/readiness, MCP startup/handshake, a real search call, and clean stop/uninstall.
+- [x] Build and install the Web Search `.bvrplugin` through the user's CLI and Toolbox. User-confirmed runtime acceptance: the installed Web Search action completed a real search through the package-managed SearXNG engine and MCP STDIO Integration. The earlier installed start/stop check also confirmed clean Integration shutdown. Package update/uninstall transaction behavior remains deferred to Slice 06.
 
 Upstream references:
 - https://docs.searxng.org/admin/installation-searxng.html
@@ -185,7 +185,7 @@ Upstream references:
 - https://docs.searxng.org/admin/settings/settings_server.html
 - https://docs.searxng.org/admin/settings/settings_valkey.html
 
-- [x] Confirm the source-level mount and network policy needed for the wrapper to reach the package-managed local SearXNG engine: package and provider environment are read-only, the Integration receives only the declared Service endpoint map, and the existing coarse network grant is enabled when a Service endpoint is present. This does not provide endpoint-specific network filtering. Real WSL endpoint reachability remains part of installed-package acceptance.
+- [x] Confirm the source-level mount and network policy needed for the wrapper to reach the package-managed local SearXNG engine: package and provider environment are read-only, the Integration receives only the declared Service endpoint map, and the existing coarse network grant is enabled when a Service endpoint is present. This does not provide endpoint-specific network filtering. Real WSL endpoint reachability was subsequently verified by the successful installed-package model-driven search.
 
 ### Implement
 
@@ -233,7 +233,7 @@ Upstream evidence at the pinned commit:
 - `searxng/__init__.py`: https://github.com/danchev/searXNG/blob/7d22476b84374896ac1e0ec4745dae9a25ec512f/searxng/__init__.py
 - `searxng/server.py`: https://github.com/danchev/searXNG/blob/7d22476b84374896ac1e0ec4745dae9a25ec512f/searxng/server.py
 
-This is source-level launch-contract verification plus fixture coverage. It is not yet a run of the actual installed `.bvrplugin` payload. That runtime check remains open until the package artifact and a configured SearXNG endpoint are exercised through the application.
+This checkpoint was initially source-level launch-contract verification plus fixture coverage. The later installed-package model-driven Web Search acceptance described in the progress section closes the actual wrapper invocation and endpoint-reachability gap.
 ### Implementation checkpoint: package-owned Integration launch and import isolation
 
 The launch contract now targets the installed Integration component rather than an application-runtime console script:
@@ -245,7 +245,7 @@ The launch contract now targets the installed Integration component rather than 
 - The Integration entrypoint is run in-process with `runpy` after the existing Landlock/seccomp controls are installed. No plugin identity or credential/status handshake is introduced.
 - The real Bubblewrap smoke fixture imports a private dependency from the package-local dependency directory, exercising the new path under the actual sandbox when host prerequisites are available.
 
-The user ran the focused regression set including `tests/test_plugin_integration_launch.py`: 116 passed. The installed SearXNG package/endpoint invocation remains an environment-verification task.
+The user ran the focused regression set including `tests/test_plugin_integration_launch.py`: 116 passed. The installed SearXNG package/endpoint invocation was subsequently verified by the successful real-model Web Search acceptance recorded below.
 
 ### Implementation checkpoint: Integration sandbox launch
 
@@ -254,10 +254,10 @@ This increment added `IntegrationLaunchSpec`, `build_integration_sandbox_bootstr
 - `IntegrationLaunchSpec` supports both the legacy package-local dependency root and the provider-backed mode. The current Web Search Integration uses the provider-validated interpreter and provider environment; the installed package and provider environment are mounted read-only alongside the trusted application bootstrap package.
 - The Integration bootstrap runs with `-I -S -B`, imports trusted application sandbox modules before applying Landlock/seccomp, then restores the interpreter-only standard-library search path and adds only the selected package's entrypoint directory, package root, and prepared dependency directory. It executes the package-owned entrypoint in-process with `runpy`, so the Integration does not need child-process execution after seccomp is applied.
 - The Integration path has no plugin ID, credential socket, status handshake, or plugin JSON-RPC behavior. The legacy plugin bootstrap remains unchanged and continues to use its existing application-venv runtime behavior.
-- The real Bubblewrap smoke tests cover both package-local compatibility dependencies and provider-backed dependencies. The installed Web Search package and configured endpoint still require environment verification.
+- The real Bubblewrap smoke tests cover both package-local compatibility dependencies and provider-backed dependencies. The installed Web Search package and configured endpoint were subsequently verified through a successful real search.
 - Bubblewrap namespace, mount, environment, resource-limit, and process-exec argument assembly is now shared by the existing plugin builder and the Integration builder. Plugin-specific mount grants, bootstrap validation, and credential/status descriptor handling remain in the plugin path.
 - The Integration launcher uses the existing sandbox prerequisite probe and the same Bubblewrap parent-guard process ownership primitive. Network access remains the existing coarse policy switch.
-- Focused tests cover trusted argv, mount construction, network policy, and process-execution denial. Real WSL/Bubblewrap smoke tests cover package-local compatibility and provider-backed launch. The installed SearXNG 0.1.2 provider environment and configured endpoint still require environment verification.
+- Focused tests cover trusted argv, mount construction, network policy, and process-execution denial. Real WSL/Bubblewrap smoke tests cover package-local compatibility and provider-backed launch. The installed SearXNG 0.1.2 provider environment and configured endpoint were subsequently verified through a successful real search.
 
 ### Implementation checkpoint: process ownership seam
 
@@ -342,7 +342,7 @@ The package-owned SearXNG Service entrypoint no longer assumes an `engine/` dire
 - [x] Define the general `.bvrplugin` runtime/dependency contract, verify Integration entrypoint and provider lock declarations, and retain offline structural wheel inspection for compatibility packages. Package-time lock generation may resolve declared requirements; Toolbox installation acquires only the resulting hash-pinned artifacts. No manual dependency installation, package setup hooks, install-time package resolver, or betterVRAMd `.venv` dependency is permitted.
 - [x] Add the declarative `service` component type with a constrained package-owned Python runtime; include Services in the shared component dependency graph without exposing them as Integrations or model-facing Tools.
 - [x] Add and wire the application-owned `ManagedServiceHost` lifecycle: dynamic loopback port allocation, HTTP readiness before endpoint publication, early-exit observation, and stop/reap. The API resolves the committed archive-backed provider and starts its Service before activating a dependent Integration.
-- [x] Add the native MCP STDIO client foundation (`initialize`, `notifications/initialized`, `tools/list`, and `tools/call`) over the existing IntegrationProcess streams. Its protocol fixture tests are added, but real-wrapper acceptance remains pending.
+- [x] Add the native MCP STDIO client foundation (`initialize`, `notifications/initialized`, `tools/list`, and `tools/call`) over the existing IntegrationProcess streams. Real-wrapper acceptance was subsequently demonstrated by a successful installed-package model-driven search.
 - [x] Confirm package build and install/update staging already process runtime wheel declarations for all component types; add package-builder coverage for Service wheel hashing.
 - [x] Add the package-owned SearXNG Service entrypoint and atomic loopback-only settings generator in `packages/web-search/service.py`, plus the wrapper Integration entrypoint in `packages/web-search/integration.py`.
 - [x] Add generic package-time provider preparation to the CLI builder: resolve declared requirements into hash-pinned Python provider lockfiles and calculate the pinned Service archive digest. No `prepare.py` or package-workspace mutation is required; the user builds the archive through the CLI package command.
@@ -350,9 +350,9 @@ The package-owned SearXNG Service entrypoint no longer assumes an `engine/` dire
 - [x] Implement dependency-ordered Service/Integration startup and deterministic Service stop/reap, update, uninstall, and application-shutdown lifecycle. Integration startup acquires committed Service dependencies, injects a generic provider-ID endpoint map, and releases dependencies only after the Integration process exits or is stopped. Package update/uninstall stops active Integration processes before package mutation.
 - [x] Retain the package-local dependency materializer as a compatibility path for package-carried wheel declarations. The Web Search Integration and Service use Installation Manager provider-isolated Python environments instead. Fresh install/update staging behavior for the compatibility path remains covered (69 tests).
 - [ ] Verify that package update can replace payload and prepared runtime transactionally, preserving configuration/credentials and explicitly persistent data; verify uninstall removes managed runtime/dependencies.
-- [ ] After all source changes in this slice are complete and focused tests pass, build the Web Search `.bvrplugin` once using the user's CLI, install it through Toolbox, and verify the actual wrapper invocation and stdout/stderr behavior from the installed package.
-- [ ] Confirm the installed Integration can reach the configured local SearXNG endpoint with the intended Bubblewrap mount/network policy. The coarse network grant is documented; actual WSL endpoint reachability remains to be verified.
-- [ ] Close Slice 02 and create Slice 03 only after acceptance.
+- [x] Build/install the Web Search `.bvrplugin` and verify actual installed wrapper invocation and search-result delivery through the MCP STDIO path. The successful real-model call demonstrates functional STDIO request/response transport; the separate stderr diagnostic stream remains owned by the Integration process launcher.
+- [x] Confirm the installed Integration reaches the configured local SearXNG endpoint under the Bubblewrap policy. This was initially blocked by missing resolver configuration; the narrow resolver mounts and matching Landlock grants fixed DNS, and the user confirmed a successful external search.
+- [x] Close Slice 02 implementation/runtime acceptance. Transactional package update and uninstall verification remain explicitly assigned to Slice 06.
 
 ## 11. References
 
