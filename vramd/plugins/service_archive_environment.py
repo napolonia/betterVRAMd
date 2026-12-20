@@ -1,0 +1,227 @@
+"""Managed source-archive locations for Toolbox-provisioned Services.
+
+The Installation Manager owns acquisition, staging and publication. Service
+runtime code only resolves an already-published provider from committed state.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+from typing import Any, Callable
+
+from .installation_manager_state import default_installation_manager_state_path
+from .service_archive_download import (
+    MaterializedServiceArchive,
+    ServiceArchiveError,
+    materialize_service_archive,
+)
+
+_MARKER = ".bettervramd-service-provider.json"
+_ID = re.compile(r"[A-Za-z0-9_-]{1,128}\\Z")
+
+
+class ServiceArchiveEnvironmentError(ValueError):
+    """A managed Service source provider could not be staged or resolved."""
+
+    __slots__ = ("code",)
+
+    def __init__(self, code: str, message: str) -> None:
+        self.code = code
+        super().__init__(message)
+
+
+@dataclass(frozen=True, slots=True)
+class StagedServiceArchive:
+    provider_installation_id: str
+    provider_id: str
+    provider_version: str
+    operation_id: str
+    location_id: str
+    directory_identity: tuple[int, int, int]
+    archive: MaterializedServiceArchive
+
+
+@dataclass(frozen=True, slots=True)
+class PublishedServiceArchive:
+    provider_installation_id: str
+    provider_id: str
+    provider_version: str
+    operation_id: str
+    location_id: str
+    directory_identity: tuple[int, int, int]
+    path: Path
+    sha256: str
+
+
+def default_service_archive_root() -> Path:
+    """Return the Toolbox-owned source archive root."""
+    return default_installation_manager_state_path().parent / "service-sources"
+
+
+def _identity(path: Path) -> tuple[int, int, int]:
+    info = path.lstat()
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+        raise ServiceArchiveEnvironmentError("directory_invalid", "Managed Service source path must be a real directory.")
+    return info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)
+
+
+def _identity_part(value: Any, field: str) -> str:
+    if not isinstance(value, str) or _ID.fullmatch(value) is None:
+        raise ServiceArchiveEnvironmentError("identity_invalid", f"{field} is not a valid manager identity.")
+    return value
+
+
+def _location(value: Any) -> str:
+    if (
+        not isinstance(value, str) or not value or len(value) > 512
+        or value.startswith("/") or "\\\\" in value
+        or any(part in {"", ".", ".."} for part in value.split("/"))
+    ):
+        raise ServiceArchiveEnvironmentError("location_invalid", "Managed Service location is invalid.")
+    return value
+
+
+class ServiceArchiveEnvironmentManager:
+    """Stage and atomically publish verified source archives for Service providers."""
+
+    def __init__(self, root: str | os.PathLike[str] | None = None) -> None:
+        self.root = Path(root if root is not None else default_service_archive_root()).expanduser().absolute()
+
+    def stage(
+        self,
+        *,
+        provider_installation_id: str,
+        provider_id: str,
+        provider_version: str,
+        operation_id: str,
+        location_id: str,
+        archive: dict[str, Any],
+        on_staging_created: Callable[[Path, tuple[int, int, int]], None] | None = None,
+    ) -> StagedServiceArchive:
+        installation = _identity_part(provider_installation_id, "provider_installation_id")
+        provider = _identity_part(provider_id, "provider_id")
+        operation = _identity_part(operation_id, "operation_id")
+        if not isinstance(provider_version, str) or not provider_version or len(provider_version) > 128:
+            raise ServiceArchiveEnvironmentError("provider_version_invalid", "Provider version is invalid.")
+        location = _location(location_id)
+        if not isinstance(archive, dict) or set(archive) != {"url", "sha256", "revision", "strip_prefix"}:
+            raise ServiceArchiveEnvironmentError("archive_declaration_invalid", "Service archive declaration is invalid.")
+        if not isinstance(archive.get("revision"), str) or not re.fullmatch(r"[0-9a-f]{7,64}", archive["revision"]):
+            raise ServiceArchiveEnvironmentError("archive_revision_invalid", "Service archive revision is invalid.")
+        staging_root = self.root / ".staging"
+        staging_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if stat.S_ISLNK(staging_root.lstat().st_mode):
+            raise ServiceArchiveEnvironmentError("staging_root_invalid", "Service staging root must not be a symlink.")
+        stage_path = staging_root / f"{operation}--{installation}"
+        captured: dict[str, tuple[int, int, int]] = {}
+
+        def persist(path: Path, identity: tuple[int, int, int]) -> None:
+            captured["identity"] = identity
+            if on_staging_created is not None:
+                on_staging_created(path, identity)
+
+        try:
+            materialized = materialize_service_archive(
+                archive["url"], archive["sha256"], archive["strip_prefix"],
+                stage_path, on_destination_created=persist,
+            )
+            identity = captured.get("identity")
+            if identity is None or _identity(stage_path) != identity:
+                raise ServiceArchiveEnvironmentError("staging_identity_invalid", "Staged Service source identity was not durably captured.")
+            return StagedServiceArchive(
+                installation, provider, provider_version, operation, location,
+                identity, materialized,
+            )
+        except ServiceArchiveEnvironmentError:
+            raise
+        except ServiceArchiveError as exc:
+            raise ServiceArchiveEnvironmentError(str(exc), "Pinned Service source archive could not be materialized.") from exc
+
+    def publish(self, staged: StagedServiceArchive) -> PublishedServiceArchive:
+        if not isinstance(staged, StagedServiceArchive):
+            raise ServiceArchiveEnvironmentError("staged_archive_invalid", "A staged Service source archive is required.")
+        expected_stage = self.root / ".staging" / f"{staged.operation_id}--{staged.provider_installation_id}"
+        if staged.archive.path != expected_stage or _identity(expected_stage) != staged.directory_identity:
+            raise ServiceArchiveEnvironmentError("staging_identity_mismatch", "Staged Service source does not match its manager-owned identity.")
+        target = self.root / "providers" / Path(*_location(staged.location_id).split("/"))
+        target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if target.exists() or target.is_symlink():
+            raise ServiceArchiveEnvironmentError("provider_target_exists", "Managed Service source target already exists.")
+        marker = {
+            "schema": 1,
+            "provider_installation_id": staged.provider_installation_id,
+            "provider_id": staged.provider_id,
+            "provider_version": staged.provider_version,
+            "operation_id": staged.operation_id,
+            "location_id": staged.location_id,
+            "sha256": staged.archive.sha256,
+            "revision": None,
+        }
+        marker_path = expected_stage / _MARKER
+        try:
+            descriptor = os.open(marker_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+                json.dump(marker, stream, sort_keys=True, separators=(",", ":"))
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.rename(expected_stage, target)
+        except FileExistsError as exc:
+            raise ServiceArchiveEnvironmentError("ownership_marker_exists", "Staged Service source already has an ownership marker.") from exc
+        except OSError as exc:
+            raise ServiceArchiveEnvironmentError("provider_publish_failed", "Managed Service source could not be published.") from exc
+        identity = _identity(target)
+        if identity != staged.directory_identity:
+            raise ServiceArchiveEnvironmentError("provider_identity_changed", "Published Service source changed directory identity.")
+        return PublishedServiceArchive(
+            staged.provider_installation_id, staged.provider_id, staged.provider_version,
+            staged.operation_id, staged.location_id, identity, target, staged.archive.sha256,
+        )
+
+    def rollback_staged(self, staged: StagedServiceArchive) -> bool:
+        expected = self.root / ".staging" / f"{staged.operation_id}--{staged.provider_installation_id}"
+        try:
+            identity = _identity(expected)
+        except FileNotFoundError:
+            return False
+        if identity != staged.directory_identity:
+            raise ServiceArchiveEnvironmentError("staging_identity_mismatch", "Refusing to remove a changed Service staging directory.")
+        shutil.rmtree(expected)
+        return True
+
+    def remove_published(self, published: PublishedServiceArchive) -> bool:
+        expected = self.root / "providers" / Path(*_location(published.location_id).split("/"))
+        if published.path != expected:
+            raise ServiceArchiveEnvironmentError("published_path_mismatch", "Published Service path does not match its manager location.")
+        try:
+            identity = _identity(expected)
+        except FileNotFoundError:
+            return False
+        if identity != published.directory_identity:
+            raise ServiceArchiveEnvironmentError("published_identity_mismatch", "Refusing to remove a changed Service provider directory.")
+        marker = expected / _MARKER
+        try:
+            data = json.loads(marker.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise ServiceArchiveEnvironmentError("ownership_marker_invalid", "Published Service ownership marker is unavailable.") from exc
+        if (
+            data.get("provider_installation_id") != published.provider_installation_id
+            or data.get("operation_id") != published.operation_id
+            or data.get("sha256") != published.sha256
+        ):
+            raise ServiceArchiveEnvironmentError("ownership_marker_mismatch", "Published Service ownership marker does not match this operation.")
+        shutil.rmtree(expected)
+        return True
+
+
+__all__ = [
+    "ServiceArchiveEnvironmentError",
+    "StagedServiceArchive",
+    "PublishedServiceArchive",
+    "ServiceArchiveEnvironmentManager",
+    "default_service_archive_root",
+]
