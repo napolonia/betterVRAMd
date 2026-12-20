@@ -240,6 +240,58 @@ def api_server(tmp_path):
     api.stop()
 
 
+def test_startup_recovers_package_installs_before_provider_graph_bootstrap(tmp_path, monkeypatch):
+    manager = FakeManager()
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    events = []
+    environment_manager = object()
+
+    def recover(state_store, registry, environment, *, managed_root=None):
+        events.append(("recover", state_store, registry, environment, managed_root))
+        return {"compensated_operation_ids": ["op_precommit"], "registry_entries": ["pkg_committed"]}
+
+    monkeypatch.setattr(api_server_module, "recover_installation_manager_operations", recover)
+    monkeypatch.setattr(
+        api_server_module,
+        "PythonProviderEnvironmentManager",
+        lambda **kwargs: environment_manager,
+    )
+    monkeypatch.setattr(
+        api,
+        "_bootstrap_installation_manager_graph",
+        lambda: events.append(("bootstrap",)),
+    )
+    monkeypatch.setattr(
+        api,
+        "_recover_committed_plugin_removals",
+        lambda: events.append(("remove_recovery",)),
+    )
+
+    class StopBeforeServerBind(Exception):
+        pass
+
+    def stop_after_startup_recovery():
+        events.append(("conversation_reconciliation",))
+        raise StopBeforeServerBind
+
+    monkeypatch.setattr(api, "_reconcile_conversation_turns", stop_after_startup_recovery)
+
+    with pytest.raises(StopBeforeServerBind):
+        api._start_locked()
+
+    assert [event[0] for event in events] == [
+        "recover",
+        "bootstrap",
+        "remove_recovery",
+        "conversation_reconciliation",
+    ]
+    _, state_store, registry, environment, managed_root = events[0]
+    assert state_store is api.installation_manager_state_store
+    assert registry is api.plugin_registry
+    assert environment is environment_manager
+    assert managed_root == api.plugin_root
+
+
 def request_json(url, *, method="GET", payload=None, headers=None, include_headers=False):
     data = None if payload is None else json.dumps(payload).encode("utf-8")
     request = urllib.request.Request(
