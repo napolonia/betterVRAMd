@@ -7246,6 +7246,13 @@ class BetterVRAMdAPI:
                             409 if exc.code in {"plugin_already_active", "plugin_runtime_stopping", "plugin_process_unreaped"} else 503
                         )
                         raise ApiRequestError(status, str(exc), exc.code) from exc
+                    except RuntimeError as exc:
+                        message = str(exc)
+                        if message == "Installed plugin manifest is unavailable.":
+                            raise ApiRequestError(404, message, "plugin_not_installed") from exc
+                        if message == "Plugin declares no executable Tool Integration.":
+                            raise ApiRequestError(409, message, "plugin_not_executable") from exc
+                        raise ApiRequestError(503, message, "plugin_start_failed") from exc
                 if path.startswith("/v1/plugins/") and path.endswith("/stop"):
                     plugin_id = unquote(path[len("/v1/plugins/"):-len("/stop")].rstrip("/"))
                     if not plugin_id or "/" in plugin_id:
