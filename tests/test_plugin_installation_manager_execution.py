@@ -25,6 +25,7 @@ from vramd.plugins.installation_manager_execution import (
     commit_package_install_graph_operation,
     publish_package_install_registry_operation,
     recover_package_install_registry_operation,
+    recover_package_update_postcommit_operation,
     recover_pending_package_install_registry_operations,
     compensate_package_install_publication_operation,
     compensate_package_install_staging_operation,
@@ -1141,6 +1142,83 @@ def test_recovery_dispatcher_restores_predecessor_after_interrupted_package_upda
     assert recovered["phase"] == "failed"
     steps = {item["step_id"]: item for item in recovered["steps"]}
     assert steps["replacement_package_compensation"]["status"] == "compensated"
+
+
+def test_recovery_dispatcher_finishes_committed_package_update(tmp_path: Path):
+    source = tmp_path / "replacement.bvrplugin"
+    manifest = json.dumps({
+        "manifest_version": 1,
+        "plugin": {"id": "sample.plugin", "name": "Sample", "version": "2.0.0"},
+        "components": [{
+            "id": "search", "type": "tool", "name": "Search", "description": "Search",
+            "dependencies": [], "actions": [{
+                "id": "query", "name": "Query", "description": "Run query",
+                "permissions": ["network.search"],
+            }],
+        }],
+    }).encode()
+    source_digest = make_package(source, manifest=manifest)
+    replacement = make_plan(source_digest)
+    replacement_body = dict(replacement)
+    replacement_body.pop("plan_digest")
+    replacement_body["package"]["version"] = "2.0.0"
+    replacement = {**replacement_body, "plan_digest": canonical_json_digest(replacement_body)}
+    removal = {
+        "operation_type": "remove",
+        "target": {"plugin_id": "sample.plugin", "component_id": None},
+        "executable": True,
+        "released_consumer_edges": [],
+        "provider_decisions": [],
+        "resource_decisions": [],
+        "warnings": [],
+    }
+    plan = build_package_update_preview_plan(
+        package_id="sample.plugin",
+        state_snapshot={"providers": [], "consumers": [], "resources": [], "user_intents": []},
+        removal_plan=removal,
+        replacement_install_plan=replacement,
+    )
+    managed_root = tmp_path / "managed"
+    predecessor = managed_root / "sample.plugin"
+    predecessor.mkdir(parents=True)
+    (predecessor / "installed-marker.txt").write_text("old package", encoding="utf-8")
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    operation = store.create_operation_from_plan(plan)
+    staged = stage_package_replacement_operation(store, plan, source, managed_root=managed_root)
+    publish_package_replacement_operation(store, plan, staged)
+    published = published_package_replacement_handle(staged)
+    commit_package_update_graph_operation(store, plan, published)
+    old_timestamp = "2026-01-01T00:00:00+00:00"
+    registry = PluginRegistry(tmp_path / "registry.json")
+    registry.register_installation("sample.plugin", "1.0.0", installed_at=old_timestamp)
+
+    # Simulate process loss after graph commit, before registry update/finalization.
+    descriptor = staged._staged._lock_descriptor
+    if descriptor is not None:
+        os.close(descriptor)
+        staged._staged._lock_descriptor = None
+    staged._staged._closed = True
+    staged._closed = True
+
+    result = recover_installation_manager_operations(
+        InstallationManagerStateStore(tmp_path / "state.json"),
+        registry,
+        FakePythonProviderEnvironmentManager(tmp_path / "provider-root"),
+        managed_root=managed_root,
+    )
+    entry = registry.get_entry("sample.plugin")
+    assert result["compensated_operation_ids"] == []
+    assert entry.plugin_version == "2.0.0"
+    assert entry.installed_at == old_timestamp
+    assert _directory_identity(predecessor) == staged.replacement_directory_identity
+    assert not (managed_root / f".bvrplugin-quarantine-op_{operation['operation_id'].removeprefix('op_')}").exists()
+    recovered = next(item for item in store.read_state()["operations"] if item["operation_id"] == operation["operation_id"])
+    steps = {item["step_id"]: item for item in recovered["steps"]}
+    assert recovered["phase"] == "committed"
+    assert recovered["commit_marker"] is True
+    assert steps["plugin_registry_update"]["status"] == "completed"
+    assert steps["replacement_predecessor_finalization"]["status"] == "completed"
+
 
 def test_recovery_dispatcher_compensates_precommit_and_is_idempotent(tmp_path: Path):
     source = tmp_path / "sample.bvrplugin"
