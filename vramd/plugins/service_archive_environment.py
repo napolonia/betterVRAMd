@@ -155,6 +155,163 @@ class ServiceArchiveEnvironmentManager:
     def __init__(self, root: str | os.PathLike[str] | None = None) -> None:
         self.root = Path(root if root is not None else default_service_archive_root()).expanduser().absolute()
 
+    def _generated_file_target(self, provider_installation: dict[str, Any], relative: str) -> tuple[Path, Path]:
+        source = self.resolve_published(provider_installation)
+        if (
+            not isinstance(relative, str) or not relative or len(relative) > 1024
+            or relative.startswith("/") or "\\\\" in relative
+            or any(part in {"", ".", ".."} or re.fullmatch(r"[A-Za-z0-9_.-]+", part) is None for part in relative.split("/"))
+            or relative == _MARKER
+        ):
+            raise ServiceArchiveEnvironmentError("generated_file_path_invalid", "Generated Service file path is unsafe.")
+        target = source.joinpath(*relative.split("/"))
+        parent = source
+        for part in relative.split("/")[:-1]:
+            parent = parent / part
+            try:
+                info = parent.lstat()
+            except FileNotFoundError:
+                parent.mkdir(mode=0o700)
+                info = parent.lstat()
+            if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+                raise ServiceArchiveEnvironmentError("generated_file_parent_invalid", "Generated Service file has an unsafe parent path.")
+        return source, target
+
+    def stage_generated_file(
+        self, provider_installation: dict[str, Any], *, operation_id: str,
+        index: int, declaration: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Write one operation-owned staging file without changing the Service source."""
+        operation = _identity_part(operation_id, "operation_id")
+        if type(index) is not int or index < 0 or index >= 32:
+            raise ServiceArchiveEnvironmentError("generated_file_index_invalid", "Generated Service file index is invalid.")
+        if not isinstance(declaration, dict) or set(declaration) != {"path", "content", "sha256"}:
+            raise ServiceArchiveEnvironmentError("generated_file_invalid", "Generated Service file declaration is invalid.")
+        relative, content, digest = declaration["path"], declaration["content"], declaration["sha256"]
+        encoded = content.encode("utf-8") if isinstance(content, str) else b""
+        if (
+            not isinstance(content, str) or len(content) > 65536
+            or not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None
+            or hashlib.sha256(encoded).hexdigest() != digest
+        ):
+            raise ServiceArchiveEnvironmentError("generated_file_digest_invalid", "Generated Service file content or digest is invalid.")
+        source, target = self._generated_file_target(provider_installation, relative)
+        try:
+            existing = target.lstat()
+        except FileNotFoundError:
+            existing = None
+        if existing is not None:
+            if stat.S_ISREG(existing.st_mode) and not stat.S_ISLNK(existing.st_mode) and target.read_bytes() == encoded:
+                return {
+                    "relative_path": relative, "sha256": digest, "created": False,
+                    "existing_identity": [existing.st_dev, existing.st_ino, stat.S_IFMT(existing.st_mode)],
+                }
+            raise ServiceArchiveEnvironmentError("generated_file_conflict", "Generated Service file would overwrite different or unsafe content.")
+        stage_root = self.root / ".generated-staging" / operation / provider_installation["installation_id"]
+        stage_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if stat.S_ISLNK(stage_root.lstat().st_mode) or not stat.S_ISDIR(stage_root.lstat().st_mode):
+            raise ServiceArchiveEnvironmentError("generated_staging_invalid", "Generated-file staging directory is unsafe.")
+        staged = stage_root / str(index)
+        descriptor = os.open(staged, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        try:
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(encoded)
+                stream.flush()
+                os.fsync(stream.fileno())
+        except BaseException:
+            staged.unlink(missing_ok=True)
+            raise
+        info = staged.lstat()
+        return {
+            "relative_path": relative, "sha256": digest, "created": None,
+            "staging_path": str(staged.relative_to(self.root)),
+            "staging_identity": [info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)],
+            "provider_directory_identity": list(_identity(source)),
+        }
+
+    def publish_staged_generated_file(
+        self, provider_installation: dict[str, Any], staged_record: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Atomically link a staged generated file into its published Service source."""
+        source, target = self._generated_file_target(provider_installation, staged_record.get("relative_path"))
+        if list(_identity(source)) != staged_record.get("provider_directory_identity"):
+            raise ServiceArchiveEnvironmentError("provider_identity_mismatch", "Service source changed during generated-file reconciliation.")
+        relative_stage = staged_record.get("staging_path")
+        if not isinstance(relative_stage, str):
+            return {"created": False, "relative_path": staged_record["relative_path"], "sha256": staged_record["sha256"]}
+        staged = (self.root / relative_stage).absolute()
+        if self.root not in staged.parents or staged.is_symlink():
+            raise ServiceArchiveEnvironmentError("generated_staging_invalid", "Generated-file staging path is invalid.")
+        info = staged.lstat()
+        identity = [info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)]
+        if identity != staged_record.get("staging_identity") or not stat.S_ISREG(info.st_mode):
+            raise ServiceArchiveEnvironmentError("generated_staging_identity_mismatch", "Generated-file staging identity changed.")
+        if hashlib.sha256(staged.read_bytes()).hexdigest() != staged_record["sha256"]:
+            raise ServiceArchiveEnvironmentError("generated_staging_digest_mismatch", "Generated-file staging content changed.")
+        try:
+            os.link(staged, target, follow_symlinks=False)
+            created = True
+        except FileExistsError:
+            target_info = target.lstat()
+            if stat.S_ISREG(target_info.st_mode) and not stat.S_ISLNK(target_info.st_mode) and target.read_bytes() == staged.read_bytes():
+                created = False
+            else:
+                raise ServiceArchiveEnvironmentError("generated_file_conflict", "Generated Service file would overwrite different or unsafe content.")
+        target_info = target.lstat()
+        return {
+            "created": created, "relative_path": staged_record["relative_path"],
+            "sha256": staged_record["sha256"],
+            "target_identity": [target_info.st_dev, target_info.st_ino, stat.S_IFMT(target_info.st_mode)],
+            "staging_identity": identity,
+        }
+
+    def rollback_staged_generated_file(
+        self, provider_installation: dict[str, Any], operation_id: str, index: int,
+        staged_record: dict[str, Any] | None,
+    ) -> bool:
+        """Remove only a generated file still linked to this operation's staging inode."""
+        operation = _identity_part(operation_id, "operation_id")
+        if type(index) is not int or index < 0 or index >= 32:
+            raise ServiceArchiveEnvironmentError("generated_file_index_invalid", "Generated Service file index is invalid.")
+        declaration = staged_record or {}
+        relative = declaration.get("relative_path")
+        source, target = self._generated_file_target(provider_installation, relative)
+        stage_root = self.root / ".generated-staging" / operation / provider_installation["installation_id"]
+        staged = stage_root / str(index)
+        expected = declaration.get("staging_identity")
+        removed = False
+        try:
+            stage_info = staged.lstat()
+        except FileNotFoundError:
+            stage_info = None
+        if stage_info is not None:
+            stage_identity = [stage_info.st_dev, stage_info.st_ino, stat.S_IFMT(stage_info.st_mode)]
+            if expected is not None and stage_identity != expected:
+                raise ServiceArchiveEnvironmentError("generated_staging_identity_mismatch", "Refusing to remove a changed generated-file staging object.")
+            if not stat.S_ISREG(stage_info.st_mode) or hashlib.sha256(staged.read_bytes()).hexdigest() != declaration.get("sha256"):
+                raise ServiceArchiveEnvironmentError("generated_staging_content_mismatch", "Refusing to remove changed generated-file staging content.")
+            try:
+                target_info = target.lstat()
+            except FileNotFoundError:
+                target_info = None
+            if target_info is not None and (target_info.st_dev, target_info.st_ino) == (stage_info.st_dev, stage_info.st_ino):
+                target.unlink()
+                removed = True
+            staged.unlink()
+        return removed
+
+    def finalize_staged_generated_file(self, operation_id: str, provider_installation_id: str, index: int) -> bool:
+        operation = _identity_part(operation_id, "operation_id")
+        installation = _identity_part(provider_installation_id, "provider_installation_id")
+        if type(index) is not int or index < 0 or index >= 32:
+            raise ServiceArchiveEnvironmentError("generated_file_index_invalid", "Generated Service file index is invalid.")
+        staged = self.root / ".generated-staging" / operation / installation / str(index)
+        try:
+            staged.unlink()
+            return True
+        except FileNotFoundError:
+            return False
+
     def materialize_generated_files(
         self, provider_installation: dict[str, Any], declarations: Any,
     ) -> Path:
