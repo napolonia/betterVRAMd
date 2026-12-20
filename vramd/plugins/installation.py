@@ -592,8 +592,16 @@ class StagedPackageReplacement:
         self._staged._release_lock()
 
     def close(self):
-        if not self._closed:
-            self.finalize() if self.published else self.rollback()
+        if self._closed:
+            return
+        if self.published:
+            # Publication is not transaction commit. Keep the predecessor in
+            # quarantine for journal recovery; only finalize() may delete it.
+            self._closed = True
+            self._staged._closed = True
+            self._staged._release_lock()
+        else:
+            self.rollback()
 
 
 def prepare_package_install(
