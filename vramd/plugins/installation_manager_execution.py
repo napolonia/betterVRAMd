@@ -775,7 +775,7 @@ def publish_package_install_operation(
     """
     if not isinstance(store, InstallationManagerStateStore):
         raise InstallationExecutionError("invalid_state_store", "An InstallationManagerStateStore is required.")
-    if not isinstance(staged_package, StagedPackageInstallation):
+    if not isinstance(staged_package, (StagedPackageInstallation, StagedPackageReplacement)):
         raise InstallationExecutionError("invalid_staged_package", "An open staged package handle is required.")
 
     body, digest = _plan_body(plan)
