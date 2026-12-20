@@ -109,6 +109,7 @@ from vramd.plugins.integration_launch import (
     resolve_provider_backed_integration_launch_spec,
 )
 from vramd.plugins.integration_provider_resolution import resolve_integration_python_provider
+from vramd.plugins.service_archive_environment import ServiceArchiveEnvironmentManager
 from vramd.plugins.tool_availability import ToolAvailabilityStore, ToolAvailabilityService
 from vramd.plugins.chat_continuations import (
     ChatContinuationError,
@@ -1439,6 +1440,7 @@ class BetterVRAMdAPI:
 
         installed, component = candidates[0]
         package_root = self.plugin_root / installed.entry.install_dir
+        service_source_root = ServiceArchiveEnvironmentManager().resolve_published(installations[0])
         resource = resources[0]
         data_root = Path(getattr(
             self.config, "plugin_data_directory",
@@ -1484,7 +1486,11 @@ class BetterVRAMdAPI:
                     provider_environment=provider_environment,
                     package_root=package_root,
                     runtime=runtime_declaration,
-                    arguments=("--port", str(port), "--data-dir", str(data_directory)),
+                    arguments=(
+                        "--port", str(port),
+                        "--data-dir", str(data_directory),
+                        "--engine-dir", str(service_source_root),
+                    ),
                 )
         else:
             def launch_spec_factory(port: int):
@@ -1492,11 +1498,16 @@ class BetterVRAMdAPI:
                     executable=sys.executable,
                     package_root=package_root,
                     runtime=runtime_declaration,
-                    arguments=("--port", str(port), "--data-dir", str(data_directory)),
+                    arguments=(
+                        "--port", str(port),
+                        "--data-dir", str(data_directory),
+                        "--engine-dir", str(service_source_root),
+                    ),
                 )
 
         filesystem = [
             FilesystemGrant(str(package_root), FilesystemAccess.READ_ONLY),
+            FilesystemGrant(str(service_source_root), FilesystemAccess.READ_ONLY),
             FilesystemGrant(str(data_directory), FilesystemAccess.READ_WRITE),
             FilesystemGrant(str(config_directory), FilesystemAccess.READ_WRITE),
         ]
