@@ -2213,26 +2213,40 @@ class BetterVRAMdAPI:
             )
 
         try:
+            target_manifest = self._resolve_installed_plugin_manifest(integration_plugin_id)
+            raw_components = target_manifest.get("components", [])
+            raw_component = next(
+                (
+                    item for item in raw_components
+                    if isinstance(item, Mapping)
+                    and item.get("id") == integration_component_id
+                    and item.get("type") == "integration"
+                ),
+                None,
+            )
+            if raw_component is None:
+                raise ActionAuthorizationError(
+                    "The declared Integration component is unavailable.",
+                    code="integration_unavailable",
+                )
+            cardinality = self._integration_instance_cardinality(raw_component)
             records = self.integration_config_store.list_instances_for_component(
                 catalog, integration_ref
             )
-            if not records and self._integration_instance_cardinality(
-                self._resolve_installed_plugin_manifest(integration_plugin_id)["components"][
-                    next(
-                        index for index, item in enumerate(
-                            self._resolve_installed_plugin_manifest(integration_plugin_id)["components"]
-                        )
-                        if isinstance(item, dict)
-                        and item.get("id") == integration_component_id
-                        and item.get("type") == "integration"
-                    )
-                ]
-            ) == "single":
+            if not records and cardinality == "single":
                 default_ref = IntegrationInstanceRef(integration_ref, "default")
                 self.integration_config_store.put_instance(
                     catalog,
                     default_ref,
                     component.integration_type or "",
+                )
+                records = self.integration_config_store.list_instances_for_component(
+                    catalog, integration_ref
+                )
+            if cardinality == "multiple":
+                raise ActionAuthorizationError(
+                    "This Integration declares multiple instances, but its runtime does not yet support instance-specific connections.",
+                    code="integration_instance_runtime_unsupported",
                 )
             selection = self.integration_config_store.resolve_selection(
                 catalog,
