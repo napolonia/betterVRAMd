@@ -189,7 +189,7 @@
               "generated_files": [
                 {
                   "path": "searx/version_frozen.py",
-                  "content": "VERSION_STRING = \"2026.12.18+d370bd3\"\\nVERSION_TAG = VERSION_STRING\\nDOCKER_TAG = \"2026.12.18-d370bd3\"\\nGIT_URL = \"https://github.com/searxng/searxng\"\\nGIT_BRANCH = \"archive\"\\n",
+                  "content": "VERSION_STRING = \"2026.12.18+d370bd3\"\nVERSION_TAG = VERSION_STRING\nDOCKER_TAG = \"2026.12.18-d370bd3\"\nGIT_URL = \"https://github.com/searxng/searxng\"\nGIT_BRANCH = \"archive\"\n",
                   "sha256": "b15e840bfa01bd938433eec83cb3291eda73e86f9eaa8a4507f306a5bcffa3e2"
                 }
               ]
