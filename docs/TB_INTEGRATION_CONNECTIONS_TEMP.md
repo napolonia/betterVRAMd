@@ -215,9 +215,9 @@ Implementation work is split into small temporary slice documents. Only one slic
 |---|---|---|
 | [Slice 01 — SearXNG MCP server selection](TB_INTEGRATION_CONNECTIONS_SLICE_01_MCP_SERVER_SELECTION_TEMP.md) | Compare wrapper candidates, license, runtime, STDIO and launch requirements | Accepted: `danchev/searXNG` 0.1.2 (AGPL-3.0-or-later) |
 | [Slice 02 — Integration subprocess launch](TB_INTEGRATION_CONNECTIONS_SLICE_02_INTEGRATION_SUBPROCESS_LAUNCH_TEMP.md) | CLI package authoring, package-owned runtimes, managed SearXNG engine service, and Integration subprocess launch | Implemented; installed start/stop verified. Package update/uninstall verification remains for Slice 06. |
-| [Slice 03 — Direct MCP invocation and Web Search diagnostics](TB_INTEGRATION_CONNECTIONS_SLICE_03_DIRECT_MCP_INVOCATION_AND_WEB_SEARCH_DIAGNOSTICS_TEMP.md) | Direct model-independent Web Search invocation, MCP error visibility, and real search verification | Active |
+| [Slice 03 — Direct MCP invocation and Web Search diagnostics](TB_INTEGRATION_CONNECTIONS_SLICE_03_DIRECT_MCP_INVOCATION_AND_WEB_SEARCH_DIAGNOSTICS_TEMP.md) | Direct model-independent Web Search invocation, MCP error visibility, and real search verification | Active: direct API acceptance remains open; real-model E2E now verified |
 | Slice 04 | Remaining Integration selection/lease/adapter verification and lifecycle gaps | Not started |
-| Slice 05 | Real-model Web Search chat path and regression coverage after direct invocation passes | Not started |
+| Slice 05 | Real-model Web Search chat path and regression coverage after direct invocation passes | Real-model E2E demonstrated; regression coverage/reconciliation pending |
 | Slice 06 | Lifecycle hardening, update/uninstall verification, shutdown/restart tests and permanent documentation reconciliation | Not started |
 
 Create each later slice only when the previous slice is accepted. Do not copy the whole roadmap into each slice; each one should contain only the work needed for its own checkpoint.
@@ -256,8 +256,11 @@ Create each later slice only when the previous slice is accepted. Do not copy th
 - [x] Closed Slice 01 and created Slice 02 for the Integration subprocess and package-managed engine runtime contract.
 - [x] Added the manifest-declared Service component foundation and runtime-gated dependency readiness in Slice 02.
 - [x] Implemented the package-managed SearXNG Service and MCP Integration startup/stop path; user confirmed the installed Web Search Integration starts and stops without the previous MCP shutdown error. Package update/uninstall verification remains deferred to Slice 06.
-- [x] Implemented the native MCP STDIO client, shared connection manager, and declared Tool-to-MCP dispatch wiring. The first real-model attempt exposed opaque error reporting and the need for model-independent direct Tool verification; Slice 03 now owns that acceptance work.
-- [ ] Complete subsequent slices in order, updating permanent documentation as capabilities are delivered.
+- [x] Implemented the native MCP STDIO client, shared connection manager, and declared Tool-to-MCP dispatch wiring. Slice 03 added actionable MCP error propagation and the model-independent invocation endpoint. A later DNS failure was traced to missing resolver configuration inside network-enabled Bubblewrap sandboxes and corrected with narrow read-only resolver mounts and matching Landlock grants.
+- [x] User-confirmed installed-package end-to-end acceptance: a real chat request invoked `web-search.search` with `query="Web"`, `engines=["google"]`, and `language="en"`; MCP returned 10 search results with `isError: false`, and the model produced a response. This confirms the installed wrapper, MCP STDIO exchange, SearXNG engine, sandbox networking/DNS, result return path, and model-facing Tool dispatch work together. The model's broad synthesis quality is not an Integration acceptance criterion.
+- [ ] Complete the model-independent application endpoint's query-only acceptance and same-query comparison before closing Slice 03. Do not confuse a direct SearXNG HTTP request with the `/v1/plugins/tools/test` application path.
+- [ ] Complete the remaining direct-invocation acceptance in Slice 03, then verify Integration selection/leases in Slice 04 and add/retain regression coverage for the demonstrated real-model path in Slice 05.
+- [ ] Complete lifecycle/update/uninstall verification and permanent documentation reconciliation in Slice 06.
 - [ ] Retire the parent and slice temporary documents after all decisions and implementation evidence have been reconciled.
 
 ## 10. Related documents
