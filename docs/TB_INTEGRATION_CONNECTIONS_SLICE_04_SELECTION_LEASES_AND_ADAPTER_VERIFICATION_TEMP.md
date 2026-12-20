@@ -1,6 +1,6 @@
 # Integration Connections — Slice 04: Selection, Leases, and Adapter Verification (Temporary)
 
-**Status:** Active. Application dispatch now resolves and leases the current single-cardinality Integration instance; focused tests have been added and await the user's run.
+**Status:** Active. Application dispatch resolves and leases the current single-cardinality Integration instance. Focused acceptance passed: 57 tests; real-model regression acceptance remains pending.
 **Parent:** [Integration Connections and Lifecycle](TB_INTEGRATION_CONNECTIONS_TEMP.md)
 **Previous slice:** [Slice 03 — Direct MCP invocation and Web Search diagnostics](TB_INTEGRATION_CONNECTIONS_SLICE_03_DIRECT_MCP_INVOCATION_AND_WEB_SEARCH_DIAGNOSTICS_TEMP.md)
 **Branch:** `vmm-sleep-wake`
