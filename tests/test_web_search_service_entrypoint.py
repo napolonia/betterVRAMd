@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import logging
 from pathlib import Path
 
 import pytest
@@ -81,7 +82,14 @@ def test_service_main_uses_toolbox_managed_engine_source(tmp_path, monkeypatch):
     
     def run_module(module, *, run_name, alter_sys):
         observed.update(module=module, run_name=run_name, alter_sys=alter_sys)
+        logging.getLogger("searx.engines").debug(
+            "duckduckgo diagnostic: HTTP connection error"
+        )
 
+    monkeypatch.setattr(
+        _SERVICE.importlib, "import_module",
+        lambda module: observed.update(imported=module),
+    )
     monkeypatch.setattr(_SERVICE.runpy, "run_module", run_module)
     monkeypatch.setattr(
         _SERVICE.sys,
@@ -100,10 +108,16 @@ def test_service_main_uses_toolbox_managed_engine_source(tmp_path, monkeypatch):
 
     assert result == 0
     assert observed == {
+        "imported": "searx",
         "module": "searx.webapp",
         "run_name": "__main__",
         "alter_sys": True,
     }
+    diagnostic_log = data_root / "searxng.log"
+    assert "duckduckgo diagnostic: HTTP connection error" in diagnostic_log.read_text(
+        encoding="utf-8"
+    )
+    assert diagnostic_log.stat().st_mode & 0o077 == 0
     assert str(engine_root.resolve()) in _SERVICE.sys.path
     assert _SERVICE.os.environ["SEARXNG_SETTINGS_PATH"] == str(data_root / "settings.yml")
     assert _SERVICE.os.environ["TMPDIR"] == str(data_root.resolve())
