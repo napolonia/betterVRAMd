@@ -14,8 +14,10 @@ together by the generic Toolbox package builder.
   exact versions and SHA-256 digests, and writes the lockfile into the package
   archive without modifying this source workspace.
 - The Toolbox installer acquires and installs the declared provider dependencies.
-- The SearXNG engine source is a hash-pinned Service source archive acquired by
-  Toolbox installation, not downloaded or copied into this package workspace.
+- The SearXNG engine source is a revision-pinned Service source archive. The
+  package builder calculates its SHA-256 digest for the packaged declaration;
+  Toolbox acquires and publishes the source during installation. The source is
+  not copied into this package workspace.
 
 Package creation may access package indexes to resolve and inspect dependency
 wheels. It does not install those dependencies into the application environment.
