@@ -8,7 +8,7 @@ from vramd.plugins.integration_process import spawn_bubblewrap_integration
 from vramd.plugins.mcp_stdio import MCPStdioClient, MCPStdioError
 
 
-def _server_source(*, malformed_response=False):
+def _server_source(*, malformed_response=False, paginated=False):
     return """
 import json
 import sys
@@ -18,6 +18,8 @@ for line in sys.stdin:
     method = message.get("method")
     if method == "notifications/initialized":
         continue
+    if method == "exit":
+        break
     if "id" not in message:
         continue
     request_id = message["id"]
@@ -28,18 +30,26 @@ for line in sys.stdin:
             "serverInfo": {"name": "fixture-search", "version": "1.0.0"},
         }
     elif method == "tools/list":
-        result = {"tools": [{
+        first_tool = {
             "name": "web_search",
             "description": "Search the web",
             "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}}},
-        }]}
+        }
+        if PAGINATED and not message["params"].get("cursor"):
+            result = {"tools": [first_tool], "nextCursor": "page-2"}
+        elif PAGINATED:
+            result = {"tools": [{"name": "web_fetch", "description": "Fetch a page", "inputSchema": {"type": "object"}}]}
+        else:
+            result = {"tools": [first_tool]}
     elif method == "tools/call":
         result = {"content": [{"type": "text", "text": "result for " + message["params"]["arguments"]["query"]}]}
+    elif method == "shutdown":
+        result = {}
     else:
         result = {}
     response_id = request_id + 1 if MALFORMED else request_id
     print(json.dumps({"jsonrpc": "2.0", "id": response_id, "result": result}), flush=True)
-""".replace("MALFORMED", repr(malformed_response))
+""".replace("MALFORMED", repr(malformed_response)).replace("PAGINATED", repr(paginated))
 
 
 def test_mcp_stdio_client_initializes_lists_and_calls_tools():
@@ -108,3 +118,34 @@ def test_mcp_stdio_client_rejects_invalid_tool_arguments_before_writing():
         if process.poll() is None:
             process.terminate()
         process.close()
+
+
+
+def test_mcp_stdio_client_follows_tools_list_pagination():
+    process = spawn_bubblewrap_integration(
+        (sys.executable, "-u", "-c", _server_source(paginated=True))
+    )
+    try:
+        client = MCPStdioClient(process)
+        client.initialize()
+        tools = client.list_tools()
+        assert [item["name"] for item in tools] == ["web_search", "web_fetch"]
+    finally:
+        if process.poll() is None:
+            process.terminate()
+        process.close()
+
+
+def test_mcp_stdio_client_performs_shutdown_and_exit():
+    process = spawn_bubblewrap_integration(
+        (sys.executable, "-u", "-c", _server_source())
+    )
+    client = MCPStdioClient(process)
+    client.initialize()
+    client.close()
+    assert process.wait(timeout=2) == 0
+    assert client.initialized is False
+    with pytest.raises(MCPStdioError, match="closed"):
+        client.list_tools()
+    client.close()
+    process.close()
