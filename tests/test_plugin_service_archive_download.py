@@ -142,19 +142,51 @@ def test_materialize_service_archive_rejects_unsafe_archive_paths(tmp_path: Path
     assert not destination.exists()
 
 
-def test_materialize_service_archive_rejects_symlink_entries(tmp_path: Path):
+def test_materialize_service_archive_preserves_safe_relative_symlinks(tmp_path: Path):
     output = io.BytesIO()
     with tarfile.open(fileobj=output, mode="w:gz") as archive:
-        link = tarfile.TarInfo("project-revision/service-link")
+        content = b"configuration"
+        info = tarfile.TarInfo("project-revision/config/target.txt")
+        info.size = len(content)
+        archive.addfile(info, io.BytesIO(content))
+        link = tarfile.TarInfo("project-revision/config/current.txt")
         link.type = tarfile.SYMTYPE
-        link.linkname = "service"
+        link.linkname = "target.txt"
         archive.addfile(link)
     data = output.getvalue()
     parent = tmp_path / "services"
     parent.mkdir()
     destination = parent / "provider"
 
-    with pytest.raises(ServiceArchiveError, match="archive_non_regular_entry"):
+    materialize_service_archive(
+        "https://codeload.github.com/example/project/archive.tar.gz",
+        hashlib.sha256(data).hexdigest(),
+        "project-revision",
+        destination,
+        opener=FakeOpener(data),
+    )
+
+    link_path = destination / "config" / "current.txt"
+    assert link_path.is_symlink()
+    assert link_path.read_text() == "configuration"
+
+
+@pytest.mark.parametrize("linkname", ["../../outside", "/etc/passwd", ""])
+def test_materialize_service_archive_rejects_escaping_symlink_targets(
+    tmp_path: Path, linkname: str
+):
+    output = io.BytesIO()
+    with tarfile.open(fileobj=output, mode="w:gz") as archive:
+        link = tarfile.TarInfo("project-revision/config/link")
+        link.type = tarfile.SYMTYPE
+        link.linkname = linkname
+        archive.addfile(link)
+    data = output.getvalue()
+    parent = tmp_path / "services"
+    parent.mkdir()
+    destination = parent / "provider"
+
+    with pytest.raises(ServiceArchiveError, match="archive_symlink_target_invalid"):
         materialize_service_archive(
             "https://codeload.github.com/example/project/archive.tar.gz",
             hashlib.sha256(data).hexdigest(),
