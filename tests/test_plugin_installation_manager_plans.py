@@ -231,8 +231,8 @@ def test_inspected_package_update_plan_records_shared_service_generated_files():
         "strip_prefix": "service-source",
         "generated_files": [{
             "path": "config/generated.json",
-            "content": "{\\"enabled\\":true}",
-            "sha256": __import__("hashlib").sha256(b"{\\"enabled\\":true}").hexdigest(),
+            "content": '{"enabled":true}',
+            "sha256": __import__("hashlib").sha256(b'{"enabled":true}').hexdigest(),
         }],
     }
     installed_provider = {
