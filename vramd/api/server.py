@@ -1460,6 +1460,8 @@ class BetterVRAMdAPI:
                         and providers_by_installation[installation_id].get("lifecycle_state") == "installed"
                         and providers_by_installation[installation_id].get("verification_status") == "verified"
                     ]
+                    if not matches and requirement.get("optional") is True:
+                        continue
                     if len(matches) != 1:
                         raise RuntimeError(
                             f"Required Service provider {requirement.get('provider')!r} is missing or ambiguous."
@@ -8445,7 +8447,13 @@ class BetterVRAMdAPI:
                 self.stop_all_integration_processes()
             except Exception:
                 logger.exception("Integration process cleanup failed during API startup rollback")
-            if self.managed_service_runtime is not None:
+            integration_cleanup_ok = True
+            try:
+                self.stop_all_integration_processes()
+            except Exception:
+                integration_cleanup_ok = False
+                logger.exception("Integration process cleanup failed during API startup rollback")
+            if integration_cleanup_ok and self.managed_service_runtime is not None:
                 try:
                     self.managed_service_runtime.stop_all()
                 except Exception:
@@ -9072,11 +9080,13 @@ class BetterVRAMdAPI:
             self.plugin_runtime_service.stop_all()
         except Exception:
             logger.exception("Plugin runtime shutdown did not complete cleanly")
+        integration_cleanup_ok = True
         try:
             self.stop_all_integration_processes()
         except Exception:
+            integration_cleanup_ok = False
             logger.exception("Integration process shutdown did not complete cleanly")
-        if self.managed_service_runtime is not None:
+        if integration_cleanup_ok and self.managed_service_runtime is not None:
             try:
                 self.managed_service_runtime.stop_all()
             except Exception:
