@@ -3,7 +3,7 @@
   "plugin": {
     "id": "web.search",
     "name": "Web Search",
-    "version": "0.2.4"
+    "version": "0.2.5"
   },
   "components": [
     {
@@ -93,18 +93,24 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
-          "default_engine": {
-            "type": "string",
-            "title": "Default search engine",
-            "description": "Engine used when the model does not choose one. The model can still select engines for an individual search.",
-            "enum": [
-              "google",
-              "bing",
-              "duckduckgo"
+          "default_engines": {
+            "type": "array",
+            "title": "Default search engines",
+            "description": "Select one or more engines to query together when the model does not choose engines for an individual search.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "google",
+                "bing",
+                "duckduckgo"
+              ]
+            },
+            "minItems": 1,
+            "uniqueItems": true,
+            "default": [
+              "google"
             ],
-            "default": "google",
-            "x-bettervramd-action-argument": "engines",
-            "x-bettervramd-action-transform": "string-array"
+            "x-bettervramd-action-argument": "engines"
           },
           "default_language": {
             "type": "string",
