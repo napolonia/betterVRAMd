@@ -1631,6 +1631,18 @@ def compensate_package_replacement_operation(
     ):
         raise InstallationExecutionError("operation_not_compensatable", "Package replacement recovery requires an uncommitted update.")
     steps = {item["step_id"]: item for item in operation["steps"]}
+    compensation_id = "replacement_package_compensation"
+    current_step = steps.get(compensation_id)
+    if current_step is not None and current_step["status"] == "compensated":
+        return True
+    if current_step is None:
+        if operation["phase"] == "applying":
+            store.transition_operation(operation_id, "compensating", outcome="package_replacement_compensation")
+        store.record_operation_step_intent(
+            operation_id, step_id=compensation_id,
+            action="restore_predecessor_and_remove_replacement",
+        )
+
     predecessor_step = steps.get("package_predecessor_identity")
     staging_step = steps.get("replacement_package_staging_directory")
     materialization_step = steps.get("replacement_package_payload_materialization")
@@ -1721,13 +1733,6 @@ def compensate_package_replacement_operation(
             raise InstallationExecutionError("replacement_staging_identity_mismatch", "The staging directory is not the exact replacement owned by this update.")
         shutil.rmtree(staging)
 
-    compensation_id = "replacement_package_compensation"
-    current = next(item for item in store.read_state()["operations"] if item["operation_id"] == operation_id)
-    current_step = next((item for item in current["steps"] if item["step_id"] == compensation_id), None)
-    if current_step is None:
-        if current["phase"] == "applying":
-            store.transition_operation(operation_id, "compensating", outcome="package_replacement_compensation")
-        store.record_operation_step_intent(operation_id, step_id=compensation_id, action="restore_predecessor_and_remove_replacement")
     store.record_operation_step_result(
         operation_id, compensation_id,
         result={"plugin_id": package["plugin_id"], "predecessor_restored": True, "replacement_removed": True},
