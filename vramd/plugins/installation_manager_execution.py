@@ -3697,7 +3697,7 @@ def compensate_update_generated_service_files_operation(
             raise InstallationExecutionError("generated_service_provider_changed", "Cannot safely compensate a changed retained Service provider.")
         for index, declaration in reversed(list(enumerate(reconciliation["generated_files"]))):
             stage_id = f"{_generated_service_step_prefix(installation_id)}_{index}_stage"
-            publish_id = f"generated_service_{installation_id}_{index}_publish"
+            publish_id = f"{_generated_service_step_prefix(installation_id)}_{index}_publish"
             latest = next(item for item in store.read_state()["operations"] if item["operation_id"] == operation_id)
             steps = {item["step_id"]: item for item in latest["steps"]}
             stage_step = steps.get(stage_id)
