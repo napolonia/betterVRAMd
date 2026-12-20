@@ -4834,13 +4834,15 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
     package_root.mkdir()
     (package_root / "integration.py").write_text("pass\n", encoding="utf-8")
     provider_root = tmp_path / "provider-environment"
+    bin_directory = provider_root / "bin"
     purelib = provider_root / "lib" / "python3.14" / "site-packages"
     platlib = provider_root / "lib64" / "python3.14" / "site-packages"
+    bin_directory.mkdir(parents=True)
     purelib.mkdir(parents=True)
     platlib.mkdir(parents=True)
     provider_environment = SimpleNamespace(
         path=provider_root,
-        python_executable=Path(sys.executable),
+        python_executable=bin_directory / "python",
         purelib=purelib,
         platlib=platlib,
     )
