@@ -1847,3 +1847,85 @@ def test_package_install_executor_commits_managed_service_provider_and_instance_
     verification = steps["package_payload_provider_prv_test_service_verification"]
     assert verification["status"] == "completed"
     assert verification["result"]["component_id"] == "engine"
+
+
+def make_managed_service_archive_package(path: Path) -> str:
+    make_managed_service_package(path)
+    archive_pin = {
+        "url": "https://example.invalid/searxng.tar.gz",
+        "sha256": "a" * 64,
+        "revision": "d370bd309721f54f4548c93c13fc2161153c4634",
+        "strip_prefix": "searxng-d370bd309721f54f4548c93c13fc2161153c4634",
+    }
+    temporary = path.with_suffix(".rewritten")
+    with zipfile.ZipFile(path, "r") as source, zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED) as target:
+        for item in source.infolist():
+            payload = source.read(item.filename)
+            if item.filename == "manifest.json":
+                manifest = json.loads(payload)
+                manifest["components"][1]["provides"][0]["provisioning"] = {
+                    "strategy": "managed-service-archive", "archive": archive_pin,
+                }
+                payload = json.dumps(manifest).encode()
+            target.writestr(item, payload)
+    temporary.replace(path)
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def make_managed_service_archive_plan(source_digest: str) -> dict:
+    plan = make_managed_service_provider_plan(source_digest)
+    body = dict(plan)
+    body.pop("plan_digest")
+    body["proposed_provider_installations"][0]["provisioning"] = {
+        "strategy": "managed-service-archive",
+        "archive": {
+            "url": "https://example.invalid/searxng.tar.gz",
+            "sha256": "a" * 64,
+            "revision": "d370bd309721f54f4548c93c13fc2161153c4634",
+            "strip_prefix": "searxng-d370bd309721f54f4548c93c13fc2161153c4634",
+        },
+    }
+    return {**body, "plan_digest": canonical_json_digest(body)}
+
+
+def test_package_install_executor_stages_and_publishes_managed_service_archive(tmp_path: Path, monkeypatch):
+    from vramd.plugins.service_archive_download import MaterializedServiceArchive
+    from vramd.plugins.service_archive_environment import ServiceArchiveEnvironmentManager
+    import vramd.plugins.service_archive_environment as archive_environment
+
+    source = tmp_path / "sample-with-archive-service.bvrplugin"
+    source_digest = make_managed_service_archive_package(source)
+    managed_root = tmp_path / "managed"
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    plan = make_managed_service_archive_plan(source_digest)
+    operation = store.create_operation_from_plan(plan)
+    registry = PluginRegistry(tmp_path / "registry.json")
+    python_manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+    archive_manager = ServiceArchiveEnvironmentManager(tmp_path / "service-source-root")
+
+    def materialize(url, sha256, strip_prefix, destination, *, on_destination_created=None):
+        destination.mkdir()
+        info = destination.lstat()
+        identity = (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode))
+        if on_destination_created is not None:
+            on_destination_created(destination, identity)
+        (destination / "README.md").write_text("installed source", encoding="utf-8")
+        return MaterializedServiceArchive(destination, sha256, 123)
+
+    monkeypatch.setattr(archive_environment, "materialize_service_archive", materialize)
+    result = execute_package_install_operation(
+        store, plan, source, registry, python_manager,
+        managed_root=managed_root, service_archive_manager=archive_manager,
+    )
+
+    assert result["operation_id"] == operation["operation_id"]
+    published = archive_manager.root / "providers" / "services" / "prv_test_service"
+    assert (published / "README.md").read_text(encoding="utf-8") == "installed source"
+    state = store.read_state()
+    assert state["providers"][0]["provisioning"]["strategy"] == "managed-service-archive"
+    journal = next(item for item in state["operations"] if item["operation_id"] == operation["operation_id"])
+    steps = {item["step_id"]: item for item in journal["steps"]}
+    assert steps["service_provider_prv_test_service_staging"]["status"] == "completed"
+    assert steps["service_provider_prv_test_service_archive"]["result"]["sha256"] == "a" * 64
+    assert steps["service_provider_prv_test_service_publish"]["status"] == "completed"
+    assert journal["phase"] == "committed"
