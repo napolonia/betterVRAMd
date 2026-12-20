@@ -2076,7 +2076,35 @@ def verify_package_payload_provider_installation_operation(
     )
 
 
-def commit_package_install_graph_operation(
+
+def published_package_replacement_handle(
+    staged_package: StagedPackageReplacement,
+) -> PublishedPackageInstallation:
+    """Bind a published replacement directory to the existing package handle shape."""
+    if not isinstance(staged_package, StagedPackageReplacement) or not staged_package.published:
+        raise InstallationExecutionError("invalid_staged_package", "A published staged package replacement is required.")
+    try:
+        info = staged_package.install_dir.lstat()
+        identity = (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode))
+    except OSError as exc:
+        raise InstallationExecutionError("package_publication_unavailable", "Published replacement directory cannot be inspected.") from exc
+    if identity != staged_package.replacement_directory_identity or stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+        raise InstallationExecutionError("package_publication_identity_mismatch", "Published replacement directory identity changed.")
+    result = PackageInstallationResult(
+        staged_package.plugin_id,
+        staged_package.plugin_version,
+        staged_package.install_dir,
+        staged_package._staged.files,
+    )
+    return PublishedPackageInstallation(
+        plugin_id=staged_package.plugin_id,
+        plugin_version=staged_package.plugin_version,
+        directory_identity=identity,
+        result=result,
+        handle=staged_package,
+    )
+
+def commit_package_update_graph_operation(
     store: InstallationManagerStateStore,
     plan: Mapping[str, Any],
     published_package: PublishedPackageInstallation,
@@ -2084,7 +2112,7 @@ def commit_package_install_graph_operation(
 ) -> dict[str, Any]:
     """Atomically commit a published package's provider graph and journal marker.
 
-    This is the logical install commit point. It deliberately does not publish
+    This is the update's logical commit point. It deliberately does not publish
     PluginRegistry entries or activate components; those remain post-commit work.
     """
     if not isinstance(store, InstallationManagerStateStore):
@@ -2098,7 +2126,7 @@ def commit_package_install_graph_operation(
         raise InstallationExecutionError("invalid_published_providers", "Published provider handles are invalid.")
 
     body, digest = _plan_body(plan)
-    if body.get("operation_type") != "install" or body.get("executable") is not True:        raise InstallationExecutionError("unsupported_operation", "Only executable package install plans can commit.")
+    if body.get("operation_type") != "update" or body.get("executable") is not True:        raise InstallationExecutionError("unsupported_operation", "Only executable package update plans can commit.")
     if canonical_plan_digest(body) != digest:
         raise InstallationExecutionError("invalid_plan_digest", "The install plan digest is invalid.")
     operation_id = operation_id_for_plan(plan)
@@ -2135,14 +2163,14 @@ def commit_package_install_graph_operation(
         raise InstallationExecutionError("package_publication_identity_mismatch", "Published package directory no longer has its exact operation-owned identity.")
 
     steps = {item["step_id"]: item for item in operation["steps"]}
-    package_step = steps.get("package_directory_publication")
+    package_step = steps.get("replacement_package_directory_publication")
     if (
         package_step is None or package_step["status"] != "completed"
         or package_step["result"].get("plugin_id") != published_package.plugin_id
         or package_step["result"].get("plugin_version") != published_package.plugin_version
         or package_step["result"].get("directory_identity") != list(package_identity)
     ):
-        raise InstallationExecutionError("package_publication_not_journaled", "The exact package publication must be completed in the journal before graph commit.")
+        raise InstallationExecutionError("package_publication_not_journaled", "The exact replacement package publication must be completed in the journal before graph commit.")
 
     proposals = body.get("proposed_provider_installations")
     edges = body.get("proposed_consumer_edges")
@@ -2365,18 +2393,27 @@ def commit_package_install_graph_operation(
         raise InstallationExecutionError("graph_identity_conflict", "Install plan graph identities already exist in manager state.")
 
     try:
-        return store.commit_operation(
+        return store.commit_update_operation(
             operation_id,
+            remove_consumer_edge_ids=body.get("remove_consumer_edge_ids", []),
+            remove_provider_installation_ids=body.get("remove_provider_installation_ids", []),
+            remove_resource_ids=body.get("remove_resource_ids", []),
+            detach_resource_ids=body.get("detach_resource_ids", []),
+            remove_user_intent_resource_ids=body.get("remove_user_intent_resource_ids", []),
             providers=provider_records,
             consumers=consumer_records,
             resources=resource_records,
             expected_graph_digest=expected_graph_digest,
             commit_step={
                 "step_id": "manager_graph_commit",
-                "action": "commit_manager_dependency_graph",
+                "action": "commit_updated_manager_dependency_graph",
                 "resource_ids": [],
                 "status": "completed",
                 "result": {
+                    "removed_consumer_edge_ids": body.get("remove_consumer_edge_ids", []),
+                    "removed_provider_installation_ids": body.get("remove_provider_installation_ids", []),
+                    "removed_resource_ids": body.get("remove_resource_ids", []),
+                    "detached_resource_ids": body.get("detach_resource_ids", []),
                     "provider_installation_ids": sorted(item["installation_id"] for item in provider_records),
                     "resource_ids": sorted(item["resource_id"] for item in resource_records),
                     "consumer_edge_ids": sorted(item["edge_id"] for item in consumer_records),
@@ -3131,6 +3168,8 @@ __all__ = [
     "PublishedPackageInstallation",
     "publish_package_install_operation",
     "commit_package_install_graph_operation",
+    "published_package_replacement_handle",
+    "commit_package_update_graph_operation",
     "publish_package_install_registry_operation",
     "recover_package_install_registry_operation",
     "compensate_package_install_publication_operation",
