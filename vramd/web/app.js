@@ -1308,7 +1308,7 @@
       const runtimeButton = toolboxElement("button", "button primary compact-button", running ? "Stop" : "Start");
       runtimeButton.type = "button";
       runtimeButton.disabled = !toolboxRuntime.available || runtime.cleanup_pending || transitioning || plugin.status !== "installed";
-      runtimeButton.addEventListener("click", () => void setToolboxPluginRuntime(plugin.id, !running));
+      runtimeButton.addEventListener("click", () => void setToolboxPluginRuntime(plugin.id, !running, runtimeButton));
       actions.append(runtimeButton);
       if (plugin.status === "installed") {
         const updateInput = toolboxElement("input", "toolbox-plugin-file");
@@ -1436,7 +1436,16 @@
     }
   }
 
-  async function setToolboxPluginRuntime(pluginId, start) {
+  async function setToolboxPluginRuntime(pluginId, start, button = null) {
+    const pluginName = toolboxPluginRows.find((plugin) => plugin.id === pluginId)?.manifest?.plugin?.name || pluginId;
+    const action = start ? "Starting" : "Stopping";
+    const status = byId("toolbox-plugin-status");
+    if (status) status.textContent = action + " " + pluginName + "…";
+    if (button) {
+      button.disabled = true;
+      button.textContent = action + "…";
+    }
+    notice(action + " " + pluginName + "…");
     try {
       await api("/v1/plugins/" + encodeURIComponent(pluginId) + (start ? "/start" : "/stop"), {method: "POST", body: "{}"});
       await refreshToolboxManage();
@@ -2015,6 +2024,7 @@
       await refreshChatToolSelector();
       return;
     }
+    notice("Starting " + pluginName + "…");
     try {
       await api("/v1/plugins/" + encodeURIComponent(pluginId) + "/start", {
         method: "POST",
