@@ -814,7 +814,7 @@ def test_update_operation_rejects_stale_graph_without_partial_replacement(tmp_pa
     store.replace_state(full_state())
     operation_id = _applying_update_operation(store)
     expected_digest = manager_graph_snapshot_digest(store.read_state())
-    store.add_consumer(consumer(
+    store.put_consumer(consumer(
         edge_id="edge_concurrent",
         consumer={"plugin_id": "other.plugin", "component_id": "search", "instance_id": None},
     ))
