@@ -42,6 +42,7 @@ class StagedServiceArchive:
     provider_version: str
     operation_id: str
     location_id: str
+    revision: str
     directory_identity: tuple[int, int, int]
     archive: MaterializedServiceArchive
 
@@ -53,6 +54,7 @@ class PublishedServiceArchive:
     provider_version: str
     operation_id: str
     location_id: str
+    revision: str
     directory_identity: tuple[int, int, int]
     path: Path
     sha256: str
@@ -135,7 +137,7 @@ class ServiceArchiveEnvironmentManager:
                 raise ServiceArchiveEnvironmentError("staging_identity_invalid", "Staged Service source identity was not durably captured.")
             return StagedServiceArchive(
                 installation, provider, provider_version, operation, location,
-                identity, materialized,
+                archive['revision'], identity, materialized,
             )
         except ServiceArchiveEnvironmentError:
             raise
@@ -160,7 +162,7 @@ class ServiceArchiveEnvironmentManager:
             "operation_id": staged.operation_id,
             "location_id": staged.location_id,
             "sha256": staged.archive.sha256,
-            "revision": None,
+            "revision": staged.revision,
         }
         marker_path = expected_stage / _MARKER
         try:
@@ -179,7 +181,7 @@ class ServiceArchiveEnvironmentManager:
             raise ServiceArchiveEnvironmentError("provider_identity_changed", "Published Service source changed directory identity.")
         return PublishedServiceArchive(
             staged.provider_installation_id, staged.provider_id, staged.provider_version,
-            staged.operation_id, staged.location_id, identity, target, staged.archive.sha256,
+            staged.operation_id, staged.location_id, staged.revision, identity, target, staged.archive.sha256,
         )
 
     def rollback_staged(self, staged: StagedServiceArchive) -> bool:
@@ -211,7 +213,7 @@ class ServiceArchiveEnvironmentManager:
         if (
             data.get("provider_installation_id") != published.provider_installation_id
             or data.get("operation_id") != published.operation_id
-            or data.get("sha256") != published.sha256
+            or data.get("sha256") != published.sha256\n            or data.get("revision") != published.revision
         ):
             raise ServiceArchiveEnvironmentError("ownership_marker_mismatch", "Published Service ownership marker does not match this operation.")
         shutil.rmtree(expected)
