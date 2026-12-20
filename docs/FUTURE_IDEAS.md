@@ -243,3 +243,10 @@ Research and design questions:
 **Priority boundary:** This is long-term future work, not a current project priority or a reason to reorder the active roadmap. Continue with the existing P0–P7 priorities first. Revisit this idea during a later architecture-planning cycle; do not begin packaging or Windows-port implementation until it is explicitly promoted.
 
 This idea does not mean copying GPU drivers or every operating-system component into the application. The goal is to own and reliably provision the application/runtime dependencies and all application-managed working paths, while detecting and documenting unavoidable host prerequisites. Promote this to the active roadmap only after the packaging model, directory contract, and cross-platform runtime boundaries are designed.
+
+## 12. 
+
+**Scope:** betterVRAMd - webui
+**Status:** To be done.
+
+Instead of having the messages of starts/stops/all the others that appear on top of pages... , we use our custom popup to be a progress streaming line of what is happening /or that it finished. 
