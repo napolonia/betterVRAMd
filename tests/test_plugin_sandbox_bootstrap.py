@@ -107,3 +107,36 @@ def test_bootstrap_requires_existing_absolute_mount_roots(tmp_path):
             runtime_roots=(tmp_path / "missing",),
             plugin_id="provider.plugin", credential_fd=9,
         )
+
+
+
+def test_network_enabled_bootstrap_grants_only_resolver_file_reads(tmp_path, monkeypatch):
+    from vramd.plugins import sandbox_bootstrap
+
+    app, runtime, spec, policy = _fixture(tmp_path)
+    resolver_root = tmp_path / "host-etc"
+    resolver_root.mkdir()
+    resolver_files = []
+    for name in ("resolv.conf", "hosts", "nsswitch.conf"):
+        source = resolver_root / name
+        source.write_text("test resolver configuration")
+        resolver_files.append((source, __import__("pathlib").Path("/etc") / name))
+    monkeypatch.setattr(
+        sandbox_bootstrap,
+        "network_configuration_files",
+        lambda: tuple(resolver_files),
+    )
+    network_policy = SandboxPolicy(
+        filesystem=policy.filesystem,
+        network_access=True,
+    )
+
+    argv = build_sandbox_bootstrap_argv(
+        spec, network_policy, application_package=app, runtime_roots=(runtime,),
+        plugin_id="provider.plugin", credential_fd=9,
+    )
+    payload = json.loads(argv[6])
+    granted = {item["path"] for item in payload["filesystem"]}
+
+    assert {str(destination) for _source, destination in resolver_files} <= granted
+    assert "/etc" not in granted
