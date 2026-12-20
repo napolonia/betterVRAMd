@@ -538,6 +538,27 @@ def test_provider_metadata_matches_manifest_strategy_contract(tmp_path: Path, ch
     assert error.value.code == code
 
 
+def test_integration_provider_accepts_normalized_null_lockfile(tmp_path: Path):
+    record = provider(
+        provider_id="com.example.integration",
+        kind="integration",
+        scope="package",
+        instances={"cardinality": "single", "sharing": "shared"},
+        provisioning={"strategy": "package-payload", "lockfile": None},
+        location_id="packages/sample.plugin",
+    )
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    store.replace_state({
+        "schema_version": 1,
+        "providers": [record],
+        "consumers": [],
+        "resources": [],
+        "user_intents": [],
+        "operations": [],
+    })
+    assert store.read_state()["providers"][0]["provisioning"] == record["provisioning"]
+
+
 def test_python_runtime_provider_accepts_safe_requirements_reference(tmp_path: Path):
     record = provider(provisioning={
         "strategy": "python-wheel-set",
