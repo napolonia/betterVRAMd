@@ -4826,7 +4826,7 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
     import sys
     from types import SimpleNamespace
 
-    from vramd.api import server as api_server_module
+    import vramd.api.server as api_server_module
     from vramd.plugins.integration_process import spawn_bubblewrap_integration
 
     _manager, api, _url = api_server
