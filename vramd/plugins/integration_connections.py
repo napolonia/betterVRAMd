@@ -11,6 +11,8 @@ from typing import Any, Callable
 from .integration_process import IntegrationProcess
 from .mcp_stdio import MCPStdioClient, MCPStdioError
 from .config_schema import ConfigSchemaError, validate_integration_config
+from .components import ComponentRef
+from .integrations import IntegrationInstanceRef, IntegrationInUseError, IntegrationUsageTracker
 
 
 class IntegrationConnectionError(RuntimeError):
@@ -114,11 +116,15 @@ class IntegrationConnectionManager:
         *,
         start_process: Callable[[str, str], IntegrationProcess],
         stop_process: Callable[[str, str], None],
+        usage_tracker: IntegrationUsageTracker | None = None,
     ) -> None:
         if not callable(start_process) or not callable(stop_process):
             raise TypeError("Integration process lifecycle callbacks are required.")
         self._start_process = start_process
         self._stop_process = stop_process
+        if usage_tracker is not None and not isinstance(usage_tracker, IntegrationUsageTracker):
+            raise TypeError("usage_tracker must be an IntegrationUsageTracker")
+        self._usage_tracker = usage_tracker
         self._connections: dict[tuple[str, str], IntegrationConnection] = {}
         self._lock = threading.RLock()
 
@@ -157,23 +163,42 @@ class IntegrationConnectionManager:
     ) -> dict[str, Any]:
         return self.connect(plugin_id, component_id).call_tool(tool_name, arguments)
 
+    def _stop_key(self, key: tuple[str, str]) -> None:
+        plugin_id, component_id = key
+        connection = self._connections.pop(key, None)
+        if connection is not None:
+            connection.close()
+        else:
+            self._stop_process(plugin_id, component_id)
+
+    def _stop_key_if_unused(self, key: tuple[str, str]) -> None:
+        if self._usage_tracker is None:
+            self._stop_key(key)
+            return
+        ref = IntegrationInstanceRef(ComponentRef(*key), "default")
+        try:
+            self._usage_tracker.run_if_unused(
+                ref,
+                lambda: self._stop_key(key),
+                retire_on_success=False,
+            )
+        except IntegrationInUseError as exc:
+            raise IntegrationConnectionError(
+                "Integration cannot be stopped while an operation is using its instance."
+            ) from exc
+
     def stop(self, plugin_id: str, component_id: str) -> None:
         key = (plugin_id, component_id)
         with self._lock:
-            connection = self._connections.pop(key, None)
-            if connection is not None:
-                connection.close()
-            else:
-                self._stop_process(plugin_id, component_id)
+            self._stop_key_if_unused(key)
 
     def stop_plugin(self, plugin_id: str) -> None:
         with self._lock:
             keys = [key for key in self._connections if key[0] == plugin_id]
             errors: list[Exception] = []
             for key in keys:
-                connection = self._connections.pop(key)
                 try:
-                    connection.close()
+                    self._stop_key_if_unused(key)
                 except Exception as exc:
                     errors.append(exc)
             if errors:
@@ -186,9 +211,8 @@ class IntegrationConnectionManager:
             keys = list(self._connections)
             errors: list[Exception] = []
             for key in keys:
-                connection = self._connections.pop(key)
                 try:
-                    connection.close()
+                    self._stop_key_if_unused(key)
                 except Exception as exc:
                     errors.append(exc)
             if errors:
