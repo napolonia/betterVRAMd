@@ -74,7 +74,8 @@ These were real dispatch-wiring gaps, not evidence that the standalone selection
 - [x] Acquire/release the selected instance lease around the complete MCP action invocation, including MCP error and exception paths.
 - [x] Preserve the component-scoped connection for the current single-cardinality Web Search Integration and fail closed for multiple-cardinality or missing-cardinality declarations.
 - [x] Make instance creation/reconfiguration use the same tracker→store lock order as leases/removal, preventing mutation/removal races.
-- [x] Add focused dispatch, lease, and connection-stop concurrency tests.
+- [x] Make normal connection stop consult the active-use tracker before closing the MCP connection; it now refuses to stop while the default instance is leased.
+- [x] Add focused dispatch, lease/reconfiguration, lease-aware stop, and in-flight connection-stop concurrency tests.
 - [ ] User-run focused tests and real-model Web Search regression acceptance.
 - [ ] Re-run the installed Web Search chat acceptance after the dispatch changes.
 
@@ -112,5 +113,6 @@ These were real dispatch-wiring gaps, not evidence that the standalone selection
 - For a single-cardinality Integration with no saved instance record, the application persists a `default` instance record. The selected instance is then resolved with the existing chat/global/automatic precedence.
 - The selected instance lease spans the MCP call and is released on success, `isError`, or exception. The `IntegrationConfigStore` exposes component-scoped inventory and a lease context manager; unrelated unavailable Integration components no longer invalidate selection for the target component.
 - Instance writes now coordinate through the usage tracker before the store lock, matching lease/removal lock order. Reconfiguration is blocked during active use.
+- The MCP connection manager consults the same usage tracker before normal stop, so an operation that has acquired its instance lease cannot lose its process before or during MCP dispatch. The connection's own lock also makes close wait for an in-flight protocol call.
 - The MCP connection manager remains component-scoped because the current Web Search Integration declares `cardinality: single`. Multiple-cardinality integrations fail closed until process launch and configuration are instance-aware; no false support is claimed.
 - Focused tests added: `tests/test_plugin_integration_dispatch.py`, lease/reconfiguration coverage in `tests/test_plugin_integration_config.py`, and in-flight connection-stop coverage in `tests/test_plugin_integration_connections.py`.
