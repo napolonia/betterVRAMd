@@ -310,3 +310,96 @@ def test_update_refuses_symlinked_package_tree(tmp_path: Path):
     assert link.is_symlink()
     assert outside.read_text(encoding="utf-8") == "keep"
     assert registry.get_entry("sample.plugin") == original_entry
+
+
+
+def test_package_update_reconciles_generated_files_in_managed_service_source(tmp_path: Path, monkeypatch):
+    import vramd.plugins.service_archive_environment as archive_environment
+    from vramd.plugins.installation_manager_state import InstallationManagerStateStore
+    from vramd.plugins.service_archive_download import MaterializedServiceArchive
+    from vramd.plugins.service_archive_environment import ServiceArchiveEnvironmentManager
+    from vramd.plugins.updates import _reconcile_updated_service_archives
+
+    archive_pin = {
+        "url": "https://example.com/searxng.tar.gz",
+        "sha256": "a" * 64,
+        "revision": "abcdef1234567",
+        "strip_prefix": "searxng",
+    }
+    content = 'VERSION_STRING = "2026.12.18"\\n'
+    generated = {
+        "path": "searx/version_frozen.py",
+        "content": content,
+        "sha256": hashlib.sha256(content.encode("utf-8")).hexdigest(),
+    }
+
+    def fake_materialize(url, digest, prefix, destination, *, on_destination_created):
+        destination.mkdir(parents=True)
+        info = destination.lstat()
+        on_destination_created(destination, (info.st_dev, info.st_ino, info.st_mode & 0o170000))
+        return MaterializedServiceArchive(destination, digest, 1)
+
+    monkeypatch.setattr(archive_environment, "materialize_service_archive", fake_materialize)
+    archive_manager = ServiceArchiveEnvironmentManager(tmp_path / "sources")
+    staged = archive_manager.stage(
+        provider_installation_id="prv_123",
+        provider_id="org.bettervramd.web-search.engine",
+        provider_version="1.0.0",
+        operation_id="op_123",
+        location_id="providers/prv_123",
+        archive=archive_pin,
+    )
+    published = archive_manager.publish(staged)
+
+    provider_record = {
+        "installation_id": "prv_123",
+        "provider_id": "org.bettervramd.web-search.engine",
+        "provider_version": "1.0.0",
+        "kind": "service",
+        "scope": "service-instance",
+        "coexistence": "side-by-side",
+        "instances": {"cardinality": "multiple", "sharing": "shared"},
+        "provisioning": {"strategy": "managed-service-archive", "archive": archive_pin},
+        "location_id": "providers/prv_123",
+        "source": {
+            "source_type": "source-archive",
+            "canonical_source": archive_pin["url"],
+            "artifact": "searxng.tar.gz",
+            "sha256": archive_pin["sha256"],
+            "lock_reference": None,
+        },
+        "verification_status": "verified",
+        "lifecycle_state": "installed",
+        "created_at": "2026-12-19T00:00:00+00:00",
+        "updated_at": "2026-12-19T00:00:00+00:00",
+    }
+    store = InstallationManagerStateStore(tmp_path / "manager-state.json")
+    store.replace_state({
+        "schema_version": 1,
+        "providers": [provider_record],
+        "consumers": [],
+        "resources": [],
+        "user_intents": [],
+        "operations": [],
+    })
+
+    updated_archive = {**archive_pin, "generated_files": [generated]}
+    manifest = {"components": [{
+        "provides": [{
+            "id": provider_record["provider_id"],
+            "version": "1.0.0",
+            "kind": "service",
+            "scope": "service-instance",
+            "provisioning": {
+                "strategy": "managed-service-archive",
+                "archive": updated_archive,
+            },
+        }],
+    }]}
+
+    _reconcile_updated_service_archives(manifest, store=store, archive_manager=archive_manager)
+
+    generated_path = published.path / "searx" / "version_frozen.py"
+    assert generated_path.read_text(encoding="utf-8") == content
+    saved = store.read_state()["providers"][0]
+    assert saved["provisioning"]["archive"]["generated_files"] == [generated]
