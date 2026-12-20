@@ -206,7 +206,7 @@ def build_package(
     *,
     overwrite: bool = False,
 ) -> PackageBuildResult:
-    """Create and inspect a deterministic .bvrplugin without executing payload code."""
+    """Prepare declared provider artifacts and create a deterministic .bvrplugin."""
     source_input = Path(source_directory).expanduser()
     output = Path(output_path).expanduser()
 
@@ -237,7 +237,7 @@ def build_package(
     files = _collect_source_files(source_root)
     manifest = _load_build_manifest(files)
     generated_files = _prepare_python_provider_locks(manifest, files)
-    manifest_bytes = (
+    manifest_bytes = (json.dumps(
         manifest, ensure_ascii=False, indent=2, sort_keys=True
     ) + "\n").encode("utf-8")
 
