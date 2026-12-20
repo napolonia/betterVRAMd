@@ -2529,3 +2529,171 @@ def test_package_install_executor_stages_and_publishes_managed_service_archive(t
     assert steps["service_provider_prv_test_service_archive"]["result"]["sha256"] == "a" * 64
     assert steps["service_provider_prv_test_service_publish"]["status"] == "completed"
     assert journal["phase"] == "committed"
+
+
+def test_generated_service_file_staging_publish_and_rollback_are_operation_owned(tmp_path: Path, monkeypatch):
+    from vramd.plugins.service_archive_download import MaterializedServiceArchive
+    from vramd.plugins.service_archive_environment import ServiceArchiveEnvironmentManager
+    import vramd.plugins.service_archive_environment as archive_environment
+
+    manager = ServiceArchiveEnvironmentManager(tmp_path / "service-source-root")
+    archive = {
+        "url": "https://example.invalid/service.tar.gz",
+        "sha256": "a" * 64,
+        "revision": "d370bd309721f54f4548c93c13fc2161153c4634",
+        "strip_prefix": "service-source",
+    }
+
+    def materialize(url, sha256, strip_prefix, destination, *, on_destination_created=None):
+        destination.mkdir(parents=True)
+        info = destination.lstat()
+        if on_destination_created is not None:
+            on_destination_created(destination, (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)))
+        return MaterializedServiceArchive(destination, sha256, 64)
+
+    monkeypatch.setattr(archive_environment, "materialize_service_archive", materialize)
+    staged_archive = manager.stage(
+        provider_installation_id="prv_shared_service",
+        provider_id="example.search-service",
+        provider_version="1.2.3",
+        operation_id="op_" + "b" * 20,
+        location_id="services/prv_shared_service",
+        archive=archive,
+    )
+    manager.publish(staged_archive)
+    provider = {
+        "installation_id": "prv_shared_service",
+        "provider_id": "example.search-service",
+        "provider_version": "1.2.3",
+        "kind": "service",
+        "verification_status": "verified",
+        "lifecycle_state": "installed",
+        "location_id": "services/prv_shared_service",
+        "provisioning": {"strategy": "managed-service-archive", "archive": archive},
+    }
+    content = '{"enabled":true}'
+    declaration = {"path": "config/generated.json", "content": content, "sha256": hashlib.sha256(content.encode()).hexdigest()}
+
+    staged = manager.stage_generated_file(
+        provider, operation_id="op_" + "c" * 20, index=0, declaration=declaration,
+    )
+    assert staged["staging_path"]
+    assert not (manager.root / "providers/services/prv_shared_service/config/generated.json").exists()
+    published = manager.publish_staged_generated_file(provider, staged)
+    target = manager.root / "providers/services/prv_shared_service/config/generated.json"
+    assert published["created"] is True
+    assert target.read_text(encoding="utf-8") == content
+
+    assert manager.rollback_staged_generated_file(provider, "op_" + "c" * 20, 0, staged) is True
+    assert not target.exists()
+    assert not (manager.root / staged["staging_path"]).exists()
+
+
+def test_generated_service_file_existing_identical_is_not_removed_on_rollback(tmp_path: Path, monkeypatch):
+    from vramd.plugins.service_archive_download import MaterializedServiceArchive
+    from vramd.plugins.service_archive_environment import ServiceArchiveEnvironmentManager
+    import vramd.plugins.service_archive_environment as archive_environment
+
+    manager = ServiceArchiveEnvironmentManager(tmp_path / "service-source-root")
+    archive = {
+        "url": "https://example.invalid/service.tar.gz",
+        "sha256": "a" * 64,
+        "revision": "d370bd309721f54f4548c93c13fc2161153c4634",
+        "strip_prefix": "service-source",
+    }
+
+    def materialize(url, sha256, strip_prefix, destination, *, on_destination_created=None):
+        destination.mkdir(parents=True)
+        info = destination.lstat()
+        if on_destination_created is not None:
+            on_destination_created(destination, (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)))
+        return MaterializedServiceArchive(destination, sha256, 64)
+
+    monkeypatch.setattr(archive_environment, "materialize_service_archive", materialize)
+    archive_stage = manager.stage(
+        provider_installation_id="prv_shared_service",
+        provider_id="example.search-service",
+        provider_version="1.2.3",
+        operation_id="op_" + "d" * 20,
+        location_id="services/prv_shared_service",
+        archive=archive,
+    )
+    manager.publish(archive_stage)
+    provider = {
+        "installation_id": "prv_shared_service",
+        "provider_id": "example.search-service",
+        "provider_version": "1.2.3",
+        "kind": "service",
+        "verification_status": "verified",
+        "lifecycle_state": "installed",
+        "location_id": "services/prv_shared_service",
+        "provisioning": {"strategy": "managed-service-archive", "archive": archive},
+    }
+    content = "existing generated config"
+    target = manager.root / "providers/services/prv_shared_service/config/generated.txt"
+    target.parent.mkdir()
+    target.write_text(content, encoding="utf-8")
+    before = target.stat().st_ino
+    declaration = {"path": "config/generated.txt", "content": content, "sha256": hashlib.sha256(content.encode()).hexdigest()}
+
+    staged = manager.stage_generated_file(
+        provider, operation_id="op_" + "e" * 20, index=0, declaration=declaration,
+    )
+    assert staged["created"] is False
+    published = manager.publish_staged_generated_file(provider, staged)
+    assert published["created"] is False
+    assert manager.rollback_staged_generated_file(provider, "op_" + "e" * 20, 0, staged) is False
+    assert target.read_text(encoding="utf-8") == content
+    assert target.stat().st_ino == before
+
+
+def test_generated_service_file_conflict_does_not_overwrite_existing_content(tmp_path: Path, monkeypatch):
+    from vramd.plugins.service_archive_download import MaterializedServiceArchive
+    from vramd.plugins.service_archive_environment import ServiceArchiveEnvironmentManager, ServiceArchiveEnvironmentError
+    import vramd.plugins.service_archive_environment as archive_environment
+
+    manager = ServiceArchiveEnvironmentManager(tmp_path / "service-source-root")
+    archive = {
+        "url": "https://example.invalid/service.tar.gz",
+        "sha256": "a" * 64,
+        "revision": "d370bd309721f54f4548c93c13fc2161153c4634",
+        "strip_prefix": "service-source",
+    }
+
+    def materialize(url, sha256, strip_prefix, destination, *, on_destination_created=None):
+        destination.mkdir(parents=True)
+        info = destination.lstat()
+        if on_destination_created is not None:
+            on_destination_created(destination, (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)))
+        return MaterializedServiceArchive(destination, sha256, 64)
+
+    monkeypatch.setattr(archive_environment, "materialize_service_archive", materialize)
+    archive_stage = manager.stage(
+        provider_installation_id="prv_shared_service",
+        provider_id="example.search-service",
+        provider_version="1.2.3",
+        operation_id="op_" + "f" * 20,
+        location_id="services/prv_shared_service",
+        archive=archive,
+    )
+    manager.publish(archive_stage)
+    provider = {
+        "installation_id": "prv_shared_service",
+        "provider_id": "example.search-service",
+        "provider_version": "1.2.3",
+        "kind": "service",
+        "verification_status": "verified",
+        "lifecycle_state": "installed",
+        "location_id": "services/prv_shared_service",
+        "provisioning": {"strategy": "managed-service-archive", "archive": archive},
+    }
+    target = manager.root / "providers/services/prv_shared_service/config/generated.txt"
+    target.parent.mkdir()
+    target.write_text("user change", encoding="utf-8")
+    declaration = {"path": "config/generated.txt", "content": "new default", "sha256": hashlib.sha256(b"new default").hexdigest()}
+
+    with pytest.raises(ServiceArchiveEnvironmentError):
+        manager.stage_generated_file(
+            provider, operation_id="op_" + "1" * 20, index=0, declaration=declaration,
+        )
+    assert target.read_text(encoding="utf-8") == "user change"
