@@ -144,6 +144,7 @@ def test_requires_python_must_be_supported_and_include_cpython_314(requires_pyth
     "==3.14.*",
     "!=3.13.*",
     "~=3.14",
+    ">=3.14.1",
 ])
 def test_requires_python_accepts_supported_constraints(requires_python):
     result = validate_python_lockfile(valid_lockfile(artifacts=[dict(
