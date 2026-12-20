@@ -15,6 +15,7 @@ from vramd.plugins.installation import PackageInstallationError, _directory_iden
 from vramd.plugins.installation_manager_execution import (
     InstallationExecutionError,
     stage_package_install_operation,
+    stage_package_replacement_operation,
     stage_python_provider_installation_operation,
     publish_python_provider_installation_operation,
     publish_package_install_operation,
