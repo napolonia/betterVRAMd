@@ -270,9 +270,12 @@ def test_service_provider_strategies_are_provisionable(strategy):
         definitions=[definition],
         snapshot=state(providers=[]),
     )
-    assert result["resolutions"][0]["status"] == "provisioning_required"
-    assert result["resolutions"][0]["blocking"] is False
-    assert result["executable"] is True
+    resolution = result["resolutions"][0]
+    assert resolution["status"] == "provisioning_required"
+    assert resolution["provider_definitions"][0]["provider"]["provisioning"]["strategy"] == strategy
+    # The required dependency remains blocking until installation completes.
+    assert resolution["blocking"] is True
+    assert result["executable"] is False
 
 
 def test_existing_binding_for_same_consumer_is_preserved_over_new_candidates():
