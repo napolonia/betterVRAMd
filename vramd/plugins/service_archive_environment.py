@@ -309,7 +309,8 @@ class ServiceArchiveEnvironmentManager:
         if (
             data.get("provider_installation_id") != published.provider_installation_id
             or data.get("operation_id") != published.operation_id
-            or data.get("sha256") != published.sha256\n            or data.get("revision") != published.revision
+            or data.get("sha256") != published.sha256
+            or data.get("revision") != published.revision
         ):
             raise ServiceArchiveEnvironmentError("ownership_marker_mismatch", "Published Service ownership marker does not match this operation.")
         shutil.rmtree(expected)
