@@ -1482,14 +1482,48 @@ def publish_service_archive_provider_installation_operation(
         raise InstallationExecutionError("service_archive_stage_not_journaled", "The Service archive staging identity must be journaled before publication.")
     publish_step = f"{prefix}_publish"
     store.record_operation_step_intent(operation_id, step_id=publish_step, action="publish_managed_service_source_archive", resource_ids=[staged.provider_installation_id], compensation={"action": "remove_operation_owned_published_service_archive", "identity_step": f"{prefix}_staging"})
-    published = archive_manager.publish(staged)
-    store.record_operation_step_result(operation_id, publish_step, result={
-        "provider_installation_id": staged.provider_installation_id,
-        "location": published.path.relative_to(archive_manager.root).as_posix(),
-        "directory_identity": list(published.directory_identity),
-        "sha256": published.sha256, "revision": published.revision,
-    })
-    return published
+    try:
+        published = archive_manager.publish(staged)
+        store.record_operation_step_result(operation_id, publish_step, result={
+            "provider_installation_id": staged.provider_installation_id,
+            "location": published.path.relative_to(archive_manager.root).as_posix(),
+            "directory_identity": list(published.directory_identity),
+            "sha256": published.sha256, "revision": published.revision,
+        })
+        return published
+    except Exception as exc:
+        # If atomic publication did not happen, the original staged directory
+        # is still present and can be safely compensated. Otherwise leave the
+        # intent unresolved for restart recovery rather than guessing ownership.
+        stage_exists = False
+        target_exists = False
+        try:
+            info = staged.archive.path.lstat()
+            stage_exists = (
+                (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)) == staged.directory_identity
+                and stat.S_ISDIR(info.st_mode) and not stat.S_ISLNK(info.st_mode)
+            )
+        except OSError:
+            pass
+        target = archive_manager.root / "providers" / Path(*staged.location_id.split("/"))
+        try:
+            target.lstat()
+            target_exists = True
+        except FileNotFoundError:
+            target_exists = False
+        except OSError:
+            target_exists = True
+        if stage_exists and not target_exists:
+            try:
+                store.record_operation_step_result(
+                    operation_id, publish_step, status="failed",
+                    result={"error_type": type(exc).__name__},
+                )
+            except Exception:
+                pass
+        if isinstance(exc, (InstallationExecutionError, ServiceArchiveEnvironmentError, InstallationManagerStateError)):
+            raise
+        raise InstallationExecutionError("service_archive_publication_failed", "Staged Service source archive could not be published.") from exc
 
 
 def compensate_service_archive_staging_operation(
