@@ -1308,7 +1308,7 @@ def test_declared_mcp_tool_error_preserves_server_text():
     api._resolve_installed_plugin_manifest = lambda _plugin_id: manifest
     _stub_integration_instance_dispatch(api)
     api.integration_connections = SimpleNamespace(
-        call_tool=lambda *_args: {
+        call_tool=lambda *_args, **_kwargs: {
             "isError": True,
             "content": [{
                 "type": "text",
@@ -1360,7 +1360,7 @@ def test_declared_mcp_tool_exception_preserves_connection_detail():
     api._resolve_installed_plugin_manifest = lambda _plugin_id: manifest
     _stub_integration_instance_dispatch(api)
 
-    def fail_call(*_args):
+    def fail_call(*_args, **_kwargs):
         from vramd.plugins.integration_connections import IntegrationConnectionError
         raise IntegrationConnectionError(
             "Integration MCP tool invocation failed: search backend unavailable."
