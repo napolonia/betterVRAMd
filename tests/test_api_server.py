@@ -4833,8 +4833,17 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
     package_root = tmp_path / "web-search"
     package_root.mkdir()
     (package_root / "integration.py").write_text("pass\n", encoding="utf-8")
-    dependencies = package_root / ".bvrplugin-runtime" / "dependencies"
-    dependencies.mkdir(parents=True)
+    provider_root = tmp_path / "provider-environment"
+    purelib = provider_root / "lib" / "python3.14" / "site-packages"
+    platlib = provider_root / "lib64" / "python3.14" / "site-packages"
+    purelib.mkdir(parents=True)
+    platlib.mkdir(parents=True)
+    provider_environment = SimpleNamespace(
+        path=provider_root,
+        python_executable=Path(sys.executable),
+        purelib=purelib,
+        platlib=platlib,
+    )
     api.plugin_root = tmp_path
     installed = SimpleNamespace(
         status="installed",
@@ -4844,11 +4853,18 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
                 "id": "searxng-mcp",
                 "type": "integration",
                 "runtime": {"kind": "python", "entrypoint": "integration.py"},
-                "requires": [{
-                    "id": "engine",
-                    "provider": "org.example.engine",
-                    "kind": "service",
-                }],
+                "requires": [
+                    {
+                        "id": "engine",
+                        "provider": "org.example.engine",
+                        "kind": "service",
+                    },
+                    {
+                        "id": "python",
+                        "provider": "org.example.integration-python",
+                        "kind": "python-runtime",
+                    },
+                ],
             }]
         },
     )
@@ -4864,6 +4880,12 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
             "kind": "service",
             "lifecycle_state": "installed",
             "verification_status": "verified",
+        }, {
+            "installation_id": "prv_python_one",
+            "provider_id": "org.example.integration-python",
+            "kind": "python-runtime",
+            "lifecycle_state": "installed",
+            "verification_status": "verified",
         }],
         "consumers": [],
         "resources": [],
@@ -4872,6 +4894,11 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
         api.installation_manager_state_store,
         "read_state",
         lambda: state,
+    )
+    monkeypatch.setattr(
+        api_server_module,
+        "resolve_integration_python_provider",
+        lambda **_kwargs: SimpleNamespace(environment=provider_environment),
     )
     service_calls = []
     api.start_integration_service_dependencies = (
@@ -4887,8 +4914,10 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
         def __init__(self):
             self.environment = None
             self.policy = None
+            self.spec = None
 
         def launch(self, spec, policy, *, environment=None):
+            self.spec = spec
             self.policy = policy
             self.environment = dict(environment or {})
             return spawn_bubblewrap_integration((
@@ -4906,6 +4935,8 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
             '{"org.example.engine":"http://127.0.0.1:8123"}'
         )
     }
+    assert launcher.spec.provider_environment_root == str(provider_root)
+    assert launcher.spec.dependency_root is None
     assert launcher.policy.network_access is True
     assert launcher.policy.environment_variables == (
         "BETTER_VRAMD_SERVICE_ENDPOINTS",
