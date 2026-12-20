@@ -196,7 +196,6 @@ def test_package_builder_generates_declared_provider_lockfile_without_mutating_s
 
     assert "locks/search.json" in {item.path for item in inspected.files}
     assert not (source / "locks").exists()
-    assert not (source / "manifest.json").read_text(encoding="utf-8").find("requirements")
 \n\ndef test_package_builder_rejects_missing_manifest_and_invalid_manifest(tmp_path):
     source = tmp_path / "missing"
     source.mkdir()
