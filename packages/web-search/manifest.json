@@ -1,0 +1,215 @@
+{
+  "manifest_version": 2,
+  "plugin": {
+    "id": "web.search",
+    "name": "Web Search",
+    "version": "0.2.0"
+  },
+  "components": [
+    {
+      "id": "web-search",
+      "type": "tool",
+      "name": "Web Search",
+      "description": "Search the web through the package-managed local SearXNG engine.",
+      "dependencies": [
+        {
+          "plugin_id": "web.search",
+          "component_id": "searxng-mcp"
+        }
+      ],
+      "provides": [],
+      "requires": [
+        {
+          "id": "search-integration",
+          "provider": "org.bettervramd.web-search.integration",
+          "version": ">=1.0.0 <2.0.0",
+          "kind": "integration",
+          "scopes": [
+            "package"
+          ],
+          "selection": "reuse-compatible",
+          "optional": false
+        }
+      ],
+      "actions": [
+        {
+          "id": "search",
+          "name": "Search the web",
+          "description": "Search the web and return matching result titles, URLs, and snippets.",
+          "permissions": [
+            "network.search"
+          ],
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "categories": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "engines": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "language": {
+                "type": "string"
+              },
+              "max_results": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "time_range": {
+                "type": "string",
+                "enum": [
+                  "day",
+                  "week",
+                  "month",
+                  "year"
+                ]
+              }
+            },
+            "required": [
+              "query"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "searxng-mcp",
+      "type": "integration",
+      "name": "SearXNG MCP Integration",
+      "description": "Local MCP STDIO integration connected to the package-managed SearXNG Service.",
+      "dependencies": [
+        {
+          "plugin_id": "web.search",
+          "component_id": "searxng-engine"
+        }
+      ],
+      "integration_type": "mcp.stdio",
+      "runtime": {
+        "kind": "python",
+        "entrypoint": "integration.py"
+      },
+      "provides": [
+        {
+          "id": "org.bettervramd.web-search.integration",
+          "version": "1.0.0",
+          "kind": "integration",
+          "coexistence": "side-by-side",
+          "scope": "package",
+          "instances": {
+            "cardinality": "single",
+            "sharing": "shared"
+          },
+          "provisioning": {
+            "strategy": "package-payload"
+          }
+        },
+        {
+          "id": "org.bettervramd.web-search.integration-python",
+          "version": "1.0.0",
+          "kind": "python-runtime",
+          "coexistence": "side-by-side",
+          "scope": "provider-isolated",
+          "provisioning": {
+            "strategy": "python-wheel-set",
+            "lockfile": "locks/searxng-mcp.json",
+            "requirements": "requirements-integration.txt"
+          }
+        }
+      ],
+      "requires": [
+        {
+          "id": "searxng-service",
+          "provider": "org.bettervramd.web-search.engine",
+          "version": ">=1.0.0 <2.0.0",
+          "kind": "service",
+          "scopes": [
+            "service-instance"
+          ],
+          "selection": "reuse-compatible",
+          "optional": false
+        },
+        {
+          "id": "mcp-python-runtime",
+          "provider": "org.bettervramd.web-search.integration-python",
+          "version": "=1.0.0",
+          "kind": "python-runtime",
+          "scopes": [
+            "provider-isolated"
+          ],
+          "selection": "reuse-compatible",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "id": "searxng-engine",
+      "type": "service",
+      "name": "SearXNG Engine Service",
+      "description": "Package-managed local SearXNG HTTP search engine.",
+      "dependencies": [],
+      "runtime": {
+        "kind": "python",
+        "entrypoint": "service.py"
+      },
+      "provides": [
+        {
+          "id": "org.bettervramd.web-search.engine",
+          "version": "1.0.0",
+          "kind": "service",
+          "coexistence": "side-by-side",
+          "scope": "service-instance",
+          "instances": {
+            "cardinality": "multiple",
+            "sharing": "shared"
+          },
+          "provisioning": {
+            "strategy": "managed-service-archive",
+            "archive": {
+              "url": "https://codeload.github.com/searxng/searxng/tar.gz/d370bd309721f54f4548c93c13fc2161153c4634",
+              "revision": "d370bd309721f54f4548c93c13fc2161153c4634",
+              "strip_prefix": "searxng-d370bd309721f54f4548c93c13fc2161153c4634"
+            }
+          }
+        },
+        {
+          "id": "org.bettervramd.web-search.engine-python",
+          "version": "1.0.0",
+          "kind": "python-runtime",
+          "coexistence": "side-by-side",
+          "scope": "provider-isolated",
+          "provisioning": {
+            "strategy": "python-wheel-set",
+            "lockfile": "locks/searxng-engine.json",
+            "requirements": "requirements-engine.txt"
+          }
+        }
+      ],
+      "requires": [
+        {
+          "id": "engine-python-runtime",
+          "provider": "org.bettervramd.web-search.engine-python",
+          "version": "=1.0.0",
+          "kind": "python-runtime",
+          "scopes": [
+            "provider-isolated"
+          ],
+          "selection": "reuse-compatible",
+          "optional": false
+        }
+      ]
+    }
+  ]
+}
