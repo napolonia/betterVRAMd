@@ -17,7 +17,7 @@ The automated regression must be deterministic. It must not require a live model
 - `tests/test_plugin_integration_dispatch.py` verifies declared Tool-to-Integration dispatch, exact dependency enforcement, default instance creation, lease lifetime, and fail-closed multiple-cardinality behavior. These tests call `_invoke_declared_tool_action` directly.
 - `tests/test_plugin_integration_connections.py` verifies native MCP STDIO connection lifecycle, protocol errors, connection reuse, and stop concurrency.
 - Therefore, the remaining automated seam is the application-owned chat dispatch route: request-scoped model Tool binding → `dispatch_model_tool_calls` → `invoke_plugin_action` authorization/event lifecycle → declared Integration dispatch → MCP result returned as the model Tool outcome.
-- The user has separately confirmed the installed package with an authenticated real-model chat request after Slice 04. That manual acceptance remains the real-model evidence; automated coverage should use deterministic fake model/MCP boundaries.
+- The user has separately confirmed the installed package with an authenticated real-model chat request after Slice 04. That manual acceptance remains the real-model evidence. The new automated regression uses the trusted chat dispatch path with a deterministic MCP boundary and does not run a live model or external search.
 
 ## 3. Scope
 
@@ -42,7 +42,7 @@ The automated regression must be deterministic. It must not require a live model
 ## 4. Implementation sequence
 
 - [x] Audit the existing chat Tool loop, trusted request-scoped Tool binding, Integration dispatch tests, and MCP connection tests.
-- [ ] Add deterministic chat-path regression coverage that reaches the declared Web Search Integration through the trusted application dispatch path.
+- [x] Add deterministic chat-path regression coverage in `tests/test_plugin_chat_tool_loop_integration.py`; it uses the installed-manifest Tool catalogue, trusted request binding, `dispatch_model_tool_calls`, real `invoke_plugin_action`, declared Integration dispatch, and a deterministic MCP boundary.
 - [ ] User-run the focused regression and any directly affected Integration/chat test modules.
 - [ ] Reconcile the parent roadmap and Slice 03/04 acceptance records with the final automated coverage.
 - [ ] Mark Slice 05 accepted and leave lifecycle/update/uninstall verification to Slice 06.
