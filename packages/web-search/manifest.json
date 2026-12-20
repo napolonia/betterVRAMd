@@ -185,6 +185,7 @@
             "archive": {
               "url": "https://codeload.github.com/searxng/searxng/tar.gz/d370bd309721f54f4548c93c13fc2161153c4634",
               "revision": "d370bd309721f54f4548c93c13fc2161153c4634",
+              "sha256": "4ee0dc2b13a9653893be9d3484bda3425a9c1de7e2ea390b6070a943cb556532",
               "strip_prefix": "searxng-d370bd309721f54f4548c93c13fc2161153c4634",
               "generated_files": [
                 {
