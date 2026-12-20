@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+import threading
 
 from vramd.plugins.integration_connections import (
     IntegrationConnectionError,
@@ -104,3 +105,70 @@ def test_integration_connection_preserves_mcp_protocol_error_details():
             raise AssertionError("MCP protocol failure should reach the caller")
     finally:
         manager.stop("web.search", "searxng-mcp")
+
+
+def test_connection_stop_waits_for_an_in_flight_mcp_call():
+    processes: list[IntegrationProcess] = []
+
+    def start(_plugin_id: str, _component_id: str) -> IntegrationProcess:
+        process = spawn_bubblewrap_integration(
+            (sys.executable, "-u", "-c", _SERVER)
+        )
+        processes.append(process)
+        return process
+
+    def stop(_plugin_id: str, _component_id: str) -> None:
+        process = processes[-1]
+        if process.poll() is None:
+            process.wait()
+        process.close()
+
+    manager = IntegrationConnectionManager(start_process=start, stop_process=stop)
+    connection = manager.connect("web.search", "searxng-mcp")
+    call_entered = threading.Event()
+    release_call = threading.Event()
+    close_entered = threading.Event()
+    stop_finished = threading.Event()
+    call_results = {}
+
+    def blocked_call(_name, _arguments):
+        call_entered.set()
+        release_call.wait()
+        return {"content": [{"type": "text", "text": "completed"}]}
+
+    connection.client.call_tool = blocked_call
+    original_close = connection.close
+
+    def observed_close():
+        close_entered.set()
+        original_close()
+
+    connection.close = observed_close
+
+    call_thread = threading.Thread(
+        target=lambda: call_results.setdefault(
+            "result",
+            manager.call_tool(
+                "web.search", "searxng-mcp", "web_search", {"query": "slow"}
+            ),
+        )
+    )
+    call_thread.start()
+    call_entered.wait()
+
+    def stop_connection():
+        manager.stop("web.search", "searxng-mcp")
+        stop_finished.set()
+
+    stop_thread = threading.Thread(target=stop_connection)
+    stop_thread.start()
+    close_entered.wait()
+    assert not stop_finished.is_set()
+
+    release_call.set()
+    call_thread.join()
+    stop_thread.join()
+
+    assert call_results["result"]["content"][0]["text"] == "completed"
+    assert stop_finished.is_set()
+    assert processes[0].poll() == 0
