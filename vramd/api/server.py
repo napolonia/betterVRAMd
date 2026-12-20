@@ -2347,6 +2347,9 @@ class BetterVRAMdAPI:
             conversation_id=conversation_id,
         )
         try:
+            self.integration_connections.bind_instance(
+                target_plugin, target_component, instance_ref
+            )
             with self.integration_config_store.lease_instance(catalog, instance_ref):
                 result = self.integration_connections.call_tool(
                     target_plugin,
