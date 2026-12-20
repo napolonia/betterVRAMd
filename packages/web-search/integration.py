@@ -31,7 +31,7 @@ def _managed_searxng_endpoint() -> str:
         parsed = urlsplit(endpoint)
         port = parsed.port
     except ValueError as exc:
-        raise RuntimeError("The managed SearXNG Service endpoint is invalid.") from exc
+        raise RuntimeError("The managed SearXNG Service endpoint is not a valid loopback HTTP URL.") from exc
     if (
         parsed.scheme != "http"
         or parsed.hostname != "127.0.0.1"
