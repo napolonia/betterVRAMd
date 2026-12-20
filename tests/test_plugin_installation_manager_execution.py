@@ -214,7 +214,6 @@ def test_update_stages_python_provider_from_replacement_package(tmp_path: Path, 
         lambda staged, cache=None, **kwargs: PythonProviderWheelInstallationResult(0, 0, 0),
     )
     try:
-        add_package_provider_lockfile(staged_package)
         staged_provider = stage_python_provider_installation_operation(
             store, plan, staged_package, "prv_test_runtime", manager
         )
