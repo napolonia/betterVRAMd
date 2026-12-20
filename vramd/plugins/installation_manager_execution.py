@@ -1317,6 +1317,12 @@ def recover_precommit_package_install_operation(
             raise InstallationExecutionError("service_archive_publication_recovery_ambiguous", "A Service archive publication intent has no durable result; no operation resources were removed.")
         if staging is not None and staging["status"] == "intent":
             raise InstallationExecutionError("service_archive_staging_recovery_ambiguous", "A Service archive staging intent has no durable identity; no operation resources were removed.")
+        archive_step = steps.get(f"service_provider_{provider_id}_archive")
+        if archive_step is not None and archive_step["status"] == "intent" and staging is not None and staging["status"] == "completed":
+            store.record_operation_step_result(
+                operation_id, archive_step["step_id"], status="failed",
+                result={"reason": "precommit_compensation"},
+            )
 
     if operation["phase"] == "applying":
         store.transition_operation(operation_id, "compensating", outcome="precommit_install_recovery")
