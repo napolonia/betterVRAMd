@@ -167,8 +167,16 @@ def test_startup_repairs_legacy_tool_event_table_without_cascade(tmp_path):
         )
         connection.execute(
             """
-            INSERT INTO tool_events
-            SELECT * FROM tool_events_current
+            INSERT INTO tool_events (
+                id, conversation_id, request_id, plugin_id, component_id,
+                action_id, status, arguments_json, result_json, error_json,
+                created_at, updated_at
+            )
+            SELECT
+                id, conversation_id, request_id, plugin_id, component_id,
+                action_id, status, arguments_json, result_json, error_json,
+                created_at, updated_at
+            FROM tool_events_current
             """
         )
         connection.execute(
