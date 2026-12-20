@@ -201,7 +201,9 @@ def test_connection_manager_refuses_stop_while_instance_lease_is_active():
         stop_process=stop,
         usage_tracker=tracker,
     )
-    manager.connect("web.search", "searxng-mcp")
+    manager.connect(
+        "web.search", "searxng-mcp", instance_ref=instance_ref
+    )
     tracker.acquire(instance_ref)
 
     try:
