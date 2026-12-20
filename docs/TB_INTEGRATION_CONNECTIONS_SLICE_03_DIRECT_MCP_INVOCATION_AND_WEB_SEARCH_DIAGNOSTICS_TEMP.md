@@ -145,4 +145,4 @@ Implementation now adds a shared, narrow resolver-config mount path:
 - The host's full `/etc` tree is not mounted. Network-disabled processes are unchanged.
 - Missing or invalid host `/etc/resolv.conf` causes a network-enabled launch to fail clearly rather than starting with broken DNS.
 
-Focused regression coverage was added to `tests/test_plugin_bubblewrap.py` and `tests/test_plugin_sandbox_bootstrap.py`. The user subsequently confirmed that a real-model Web Search succeeded after this correction. The model-independent application endpoint invocation remains a separate pending check.
+Focused regression coverage was added to `tests/test_plugin_bubblewrap.py` and `tests/test_plugin_sandbox_bootstrap.py`. The user subsequently confirmed that a real-model Web Search succeeded after this correction. The model-independent application endpoint is implemented and delegates to the same trusted action path. Its manual query-only exercise and optional-argument isolation remain supplementary diagnostics, not acceptance blockers; Slice 05's deterministic chat-path regression provides automated trusted-dispatch coverage.
