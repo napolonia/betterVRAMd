@@ -17,8 +17,10 @@ import zipfile
 
 
 MAX_WHEEL_MEMBERS = 4096
-MAX_WHEEL_MEMBER_BYTES = 32 * 1024 * 1024
 MAX_WHEEL_EXPANDED_BYTES = 128 * 1024 * 1024
+# A single legitimate native/data file may occupy most of a wheel. Keep the
+# per-member ceiling aligned with the existing per-wheel expanded-size cap.
+MAX_WHEEL_MEMBER_BYTES = MAX_WHEEL_EXPANDED_BYTES
 MAX_WHEEL_COMPRESSION_RATIO = 100
 MAX_RUNTIME_WHEEL_MEMBERS = 16384
 MAX_RUNTIME_WHEEL_EXPANDED_BYTES = 256 * 1024 * 1024
