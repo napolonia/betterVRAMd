@@ -1783,8 +1783,7 @@ class BetterVRAMdAPI:
         Runtime state is deliberately excluded: starting the Tool is
         responsible for activating its Integration and Service dependencies.
         """
-        dependencies = tool.get("dependencies", [])
-        if not dependencies:
+        if not tool.get("dependencies", []):
             return True
         try:
             discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
@@ -1798,19 +1797,21 @@ class BetterVRAMdAPI:
                 continue
             installed_plugin_id = installed.entry.plugin_id
             for component in installed.manifest.get("components", []):
-                if (
-                    isinstance(component, dict)
-                    and isinstance(component.get("id"), str)
-                ):
+                if isinstance(component, dict) and isinstance(component.get("id"), str):
                     components[(installed_plugin_id, component["id"])] = component
 
         # Walk the full dependency chain. Missing or cyclic declarations are
         # not ready, but stopped Services remain eligible for global enablement.
-        pending = [(plugin_id, component_id)]
+        root = (plugin_id, component_id)
+        stack = [(root, False)]
         visiting: set[tuple[str, str]] = set()
         visited: set[tuple[str, str]] = set()
-        while pending:
-            current = pending.pop()
+        while stack:
+            current, expanded = stack.pop()
+            if expanded:
+                visiting.discard(current)
+                visited.add(current)
+                continue
             if current in visited:
                 continue
             if current in visiting:
@@ -1819,10 +1820,11 @@ class BetterVRAMdAPI:
             if component is None:
                 return False
             visiting.add(current)
+            stack.append((current, True))
             raw_dependencies = component.get("dependencies", [])
             if not isinstance(raw_dependencies, list):
                 return False
-            for dependency in raw_dependencies:
+            for dependency in reversed(raw_dependencies):
                 if not isinstance(dependency, Mapping):
                     return False
                 dependency_plugin = dependency.get("plugin_id")
@@ -1833,9 +1835,7 @@ class BetterVRAMdAPI:
                 if target in visiting:
                     return False
                 if target not in visited:
-                    pending.append(target)
-            visiting.remove(current)
-            visited.add(current)
+                    stack.append((target, False))
         return True
 
     def start_auto_start_tools(self) -> None:
