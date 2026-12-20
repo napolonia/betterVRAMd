@@ -556,6 +556,27 @@ def test_python_runtime_provider_accepts_safe_requirements_reference(tmp_path: P
     assert store.read_state()["providers"][0]["provisioning"] == record["provisioning"]
 
 
+def test_integration_provider_accepts_package_payload_without_lockfile(tmp_path: Path):
+    record = provider(
+        provider_id="com.example.integration",
+        kind="integration",
+        scope="package",
+        instances={"cardinality": "single", "sharing": "shared"},
+        provisioning={"strategy": "package-payload"},
+        location_id="packages/sample.plugin",
+    )
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    store.replace_state({
+        "schema_version": 1,
+        "providers": [record],
+        "consumers": [],
+        "resources": [],
+        "user_intents": [],
+        "operations": [],
+    })
+    assert store.read_state()["providers"][0]["provisioning"] == {"strategy": "package-payload"}
+
+
 def test_failed_graph_commit_leaves_journal_and_provider_graph_uncommitted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
