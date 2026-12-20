@@ -1,6 +1,6 @@
 # Installation Manager Implementation Slice 07: Package and Provider Transaction Orchestration (Temporary)
 
-**Status:** Checkpoints A, B, B.1, C, D.2, D.3, and D.4 implemented and user-validated. D.5 package-payload Integration provider orchestration implemented; focused validation pending. Managed-Service provisioning remains a documented follow-up.
+**Status:** Checkpoints A, B, B.1, C, D.2, D.3, D.4, D.6a, and D.7 implemented and user-validated. D.8 atomic update graph-commit primitive implemented; focused validation pending. Full package update orchestration and end-to-end Web Search runtime verification remain open.
 **Branch:** vmm-sleep-wake
 **Previous slice:** Slice 06, Provider-Specific Integration Launch Wiring (accepted 2026-12-19).
 **Primary objective:** Make a validated `.bvrplugin` install an application-owned transaction that stages package content and all required shared providers, then commits the package/provider graph with recoverable compensation.
@@ -1219,3 +1219,29 @@ Focused validation pending (user-run):
   tests/test_plugin_managed_service_runtime.py
 ```
 
+
+
+### Checkpoint D.8 — atomic shared-aware update graph commit
+
+The state store now has a dedicated `commit_update_operation()` boundary for a
+journaled `update` operation. It compares the expected manager graph digest
+while holding the state-store lock, removes the old consumer edges, applies the
+replacement provider/resource/consumer records, and writes the commit marker in
+the same state-file replacement.
+
+Provider and resource removals are validated against the resulting graph, not
+the pre-update graph. A provider still referenced by another package's consumer
+edge or managed resource therefore cannot be removed as part of this update.
+Retained resources can be detached from a provider being removed, and dangling
+consumer, resource, provider, or user-intent references reject the whole commit.
+A stale graph snapshot leaves the graph and operation journal unchanged.
+
+This is the atomic graph primitive only. Package staging/publication, provider
+provisioning, active Integration/Service shutdown, registry follow-up, and
+restart recovery for a complete package update are not yet wired through it.
+
+Focused validation pending (user-run):
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_state.py
+```
