@@ -545,25 +545,34 @@ class IntegrationConfigStore:
                 validate_integration_config(config_schema, config_value)
             except ConfigSchemaError as exc:
                 raise IntegrationConfigError("config_schema_invalid", str(exc)) from exc
-        with self._lock:
-            data = self._read()
-            records = {self._instance_record(item).instance.ref: self._instance_record(item) for item in data["instances"]}
-            if ref not in records and len(records) >= _MAX_INSTANCES:
-                raise IntegrationConfigError("too_many_instances", "Integration instance limit exceeded.")
-            previous = records.get(ref)
-            record = StoredIntegrationInstance(
-                instance, config_value,
-                config_schema_fingerprint=self._schema_fingerprint(config_schema),
-                credential_bindings=previous.credential_bindings if previous is not None else (),
-            )
-            records[ref] = record
-            data["instances"] = [
-                self._instance_data(item)
-                for item in sorted(records.values(), key=lambda item: item.instance.ref)
-            ]
-            self._write(data)
-            self.usage_tracker.allow_instance(ref)
-            return record
+        def persist() -> StoredIntegrationInstance:
+            with self._lock:
+                data = self._read()
+                records = {
+                    self._instance_record(item).instance.ref: self._instance_record(item)
+                    for item in data["instances"]
+                }
+                if ref not in records and len(records) >= _MAX_INSTANCES:
+                    raise IntegrationConfigError("too_many_instances", "Integration instance limit exceeded.")
+                previous = records.get(ref)
+                record = StoredIntegrationInstance(
+                    instance, config_value,
+                    config_schema_fingerprint=self._schema_fingerprint(config_schema),
+                    credential_bindings=previous.credential_bindings if previous is not None else (),
+                )
+                records[ref] = record
+                data["instances"] = [
+                    self._instance_data(item)
+                    for item in sorted(records.values(), key=lambda item: item.instance.ref)
+                ]
+                self._write(data)
+                return record
+
+        # Use the same tracker -> store lock order as removal and operation
+        # leases. Reconfiguration cannot race an active operation or removal.
+        return self.usage_tracker.run_if_unused(
+            ref, persist, retire_on_success=False
+        )
 
     def migrate_instance(
         self,
