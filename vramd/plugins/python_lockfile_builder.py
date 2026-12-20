@@ -15,7 +15,7 @@ import sys
 import tempfile
 import zipfile
 
-from .python_lockfile import PYPI_INDEX_URL
+from .python_lockfile import PYPI_INDEX_URL, TARGET_PYTHON_VERSION
 from .wheel_validation import parse_wheel_filename
 
 
@@ -39,7 +39,7 @@ def build_python_provider_lock(
         report_path = temp / "resolution.json"
         resolve_command = [
             python, "-m", "pip", "install", "--dry-run", "--ignore-installed",
-            "--only-binary=:all:", "--index-url", "https://pypi.org/simple",
+            "--only-binary=:all:", "--python-version", ".".join(map(str, TARGET_PYTHON_VERSION)),\n            "--index-url", "https://pypi.org/simple",
             "--disable-pip-version-check", "--report",
             str(report_path), "-r", str(requirements_path),
         ]
