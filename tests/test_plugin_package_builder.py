@@ -196,6 +196,35 @@ def test_package_builder_generates_declared_provider_lockfile_without_mutating_s
 
     assert "locks/search.json" in {item.path for item in inspected.files}
     assert not (source / "locks").exists()
+\n\n
+def test_package_builder_prepares_missing_service_archive_digest(tmp_path, monkeypatch):
+    import vramd.plugins.package_builder as builder
+
+    archive_bytes = b"pinned source archive"
+    monkeypatch.setattr(
+        builder.urllib.request,
+        "urlopen",
+        lambda *_args, **_kwargs: io.BytesIO(archive_bytes),
+    )
+    raw = {
+        "components": [{
+            "provides": [{
+                "kind": "service",
+                "provisioning": {
+                    "strategy": "managed-service-archive",
+                    "archive": {
+                        "url": "https://example.invalid/source.tar.gz",
+                        "revision": "abcdef1234567",
+                        "strip_prefix": "source-abcdef",
+                    },
+                },
+            }],
+        }],
+    }
+
+    builder._prepare_source_archive_hashes(raw)
+
+    assert raw["components"][0]["provides"][0]["provisioning"]["archive"]["sha256"] == hashlib.sha256(archive_bytes).hexdigest()
 \n\ndef test_package_builder_rejects_missing_manifest_and_invalid_manifest(tmp_path):
     source = tmp_path / "missing"
     source.mkdir()
