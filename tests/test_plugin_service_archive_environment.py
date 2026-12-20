@@ -33,7 +33,7 @@ def _archive_with_file(content: str):
 
 def test_stage_materializes_hash_pinned_generated_source_file(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(environment, "materialize_service_archive", _fake_materialize)
-    content = 'VERSION_STRING = "1.2.3"\\n'
+    content = 'VERSION_STRING = "1.2.3"\n'
     manager = environment.ServiceArchiveEnvironmentManager(tmp_path / "sources")
 
     staged = manager.stage(
@@ -50,7 +50,7 @@ def test_stage_materializes_hash_pinned_generated_source_file(monkeypatch, tmp_p
 
 def test_stage_rejects_generated_source_file_digest_mismatch(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(environment, "materialize_service_archive", _fake_materialize)
-    archive = _archive_with_file('VERSION_STRING = "1.2.3"\\n')
+    archive = _archive_with_file('VERSION_STRING = "1.2.3"\n')
     archive["generated_files"][0]["sha256"] = "0" * 64
     manager = environment.ServiceArchiveEnvironmentManager(tmp_path / "sources")
 
