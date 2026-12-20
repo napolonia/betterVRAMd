@@ -260,12 +260,12 @@ def _validate_provider(raw: Any) -> dict[str, Any]:
             _fail("invalid_provider", f"{kind} providers must use {expected_strategy}.")
         lockfile = provisioning["lockfile"]
         if kind == "python-runtime":
-            if not isinstance(lockfile, str) or not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*\\.json", lockfile) or any(part in {".", ".."} for part in lockfile.split("/")):
+            if not isinstance(lockfile, str) or not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*\.json", lockfile) or any(part in {".", ".."} for part in lockfile.split("/")):
                 _fail("invalid_provider", "Python runtime providers require a safe package-relative JSON lock-file reference.")
             requirements = provisioning.get("requirements")
             if requirements is not None and (
                 not isinstance(requirements, str)
-                or not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*\\.txt", requirements)
+                or not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*\.txt", requirements)
                 or any(part in {".", ".."} for part in requirements.split("/"))
             ):
                 _fail("invalid_provider", "Python runtime provider requirements must be a safe package-relative TXT reference.")
