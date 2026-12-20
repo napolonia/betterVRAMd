@@ -24,6 +24,7 @@ from vramd.api.server import (
     _continuation_generation_options,
     _fresh_retry_conversation_context,
 )
+from vramd.api import server as api_server_module
 from vramd.core.config import load_config
 from vramd.inference.base import InferenceCancelledError, InferenceResult, InferenceToolCall
 from vramd.core.scheduler import InferenceRequest, RequestStatus
@@ -5072,3 +5073,84 @@ def test_api_shutdown_stops_integration_processes_before_managed_services():
     api.stop()
 
     assert events == ["integration", "service"]
+
+
+
+def test_tool_dependency_readiness_accepts_installed_stopped_service_chain(tmp_path, monkeypatch):
+    api = BetterVRAMdAPI.__new__(BetterVRAMdAPI)
+    api.plugin_registry = object()
+    api.plugin_root = tmp_path
+    tool = {
+        "id": "web-search",
+        "type": "tool",
+        "dependencies": [{"plugin_id": "web.search", "component_id": "searxng-mcp"}],
+    }
+    installed = SimpleNamespace(
+        status="installed",
+        entry=SimpleNamespace(plugin_id="web.search"),
+        manifest={
+            "components": [
+                tool,
+                {
+                    "id": "searxng-mcp",
+                    "type": "integration",
+                    "dependencies": [{"plugin_id": "web.search", "component_id": "searxng-engine"}],
+                },
+                {
+                    "id": "searxng-engine",
+                    "type": "service",
+                    "dependencies": [],
+                },
+            ]
+        },
+    )
+    monkeypatch.setattr(
+        api_server_module,
+        "discover_installed_plugins",
+        lambda _registry, _root: SimpleNamespace(plugins=[installed]),
+    )
+
+    assert api._tool_dependencies_ready("web.search", "web-search", tool) is True
+
+
+def test_tool_dependency_readiness_rejects_missing_or_cyclic_dependencies(tmp_path, monkeypatch):
+    api = BetterVRAMdAPI.__new__(BetterVRAMdAPI)
+    api.plugin_registry = object()
+    api.plugin_root = tmp_path
+    tool = {
+        "id": "web-search",
+        "type": "tool",
+        "dependencies": [{"plugin_id": "web.search", "component_id": "searxng-mcp"}],
+    }
+    missing = SimpleNamespace(
+        status="installed",
+        entry=SimpleNamespace(plugin_id="web.search"),
+        manifest={"components": [tool]},
+    )
+    monkeypatch.setattr(
+        api_server_module,
+        "discover_installed_plugins",
+        lambda _registry, _root: SimpleNamespace(plugins=[missing]),
+    )
+    assert api._tool_dependencies_ready("web.search", "web-search", tool) is False
+
+    cyclic = SimpleNamespace(
+        status="installed",
+        entry=SimpleNamespace(plugin_id="web.search"),
+        manifest={
+            "components": [
+                tool,
+                {
+                    "id": "searxng-mcp",
+                    "type": "integration",
+                    "dependencies": [{"plugin_id": "web.search", "component_id": "web-search"}],
+                },
+            ]
+        },
+    )
+    monkeypatch.setattr(
+        api_server_module,
+        "discover_installed_plugins",
+        lambda _registry, _root: SimpleNamespace(plugins=[cyclic]),
+    )
+    assert api._tool_dependencies_ready("web.search", "web-search", tool) is False
