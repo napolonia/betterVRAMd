@@ -1527,7 +1527,7 @@
         const {value, done} = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, {stream: true});
-        const frames = buffer.split("\\n\\n");
+        const frames = buffer.split("\n\n");
         buffer = frames.pop() || "";
         for (const frame of frames) {
           const event = frame.match(/^event: (.+)$/m)?.[1];
