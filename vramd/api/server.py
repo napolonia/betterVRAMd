@@ -1413,10 +1413,14 @@ class BetterVRAMdAPI:
                 raise RuntimeError("Integration package is being updated or removed.")
             existing = self._managed_integration_processes.get(consumer_id)
             if existing is not None:
-                if existing.state == ManagedIntegrationProcessState.RUNNING:
-                    process = existing.process
-                    if process is not None:
+                existing_state = existing.state
+                process = existing.process
+                if process is not None and process.poll() is None:
+                    if existing_state == ManagedIntegrationProcessState.RUNNING:
                         return process
+                    raise RuntimeError(
+                        "The previous Integration process is still active and could not be stopped."
+                    )
                 self._managed_integration_processes.pop(consumer_id, None)
 
             discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
