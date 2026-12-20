@@ -71,6 +71,11 @@ class ConversationDatabase:
                     raise ConversationDatabaseError(
                         "Conversation database schema is newer than this application supports."
                     )
+                # Older development databases may already have a tool_events
+                # table created without the conversation cascade. CREATE TABLE
+                # IF NOT EXISTS cannot repair that schema, and user_version may
+                # already be current, so verify it on every startup.
+                self._ensure_tool_event_cascade(connection)
                 if version == self.SCHEMA_VERSION:
                     connection.commit()
                     return
@@ -301,6 +306,98 @@ class ConversationDatabase:
             except Exception:
                 connection.rollback()
                 raise
+
+    @staticmethod
+    def _ensure_tool_event_cascade(connection: sqlite3.Connection) -> None:
+        """Repair legacy Tool-event ownership and remove detached records."""
+        table = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'tool_events'"
+        ).fetchone()
+        if table is None:
+            return
+
+        foreign_keys = connection.execute(
+            "PRAGMA foreign_key_list(tool_events)"
+        ).fetchall()
+        has_cascade = any(
+            row["table"] == "conversations"
+            and row["from"] == "conversation_id"
+            and row["to"] == "id"
+            and str(row["on_delete"]).upper() == "CASCADE"
+            for row in foreign_keys
+        )
+
+        if not has_cascade:
+            # Rebuild instead of merely deleting orphans: an existing table's
+            # foreign-key action cannot be changed with ALTER TABLE. Keep valid
+            # event history and discard only rows whose conversation is gone.
+            connection.execute(
+                """
+                CREATE TABLE tool_events_rebuilt (
+                    id TEXT PRIMARY KEY,
+                    conversation_id TEXT NOT NULL
+                        REFERENCES conversations(id) ON DELETE CASCADE,
+                    request_id TEXT,
+                    plugin_id TEXT NOT NULL,
+                    component_id TEXT NOT NULL,
+                    action_id TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN (
+                        'pending', 'awaiting_approval', 'running',
+                        'completed', 'failed', 'cancelled', 'interrupted'
+                    )),
+                    arguments_json TEXT NOT NULL,
+                    result_json TEXT,
+                    error_json TEXT,
+                    created_at REAL NOT NULL,
+                    updated_at REAL NOT NULL
+                )
+                """
+            )
+            connection.execute(
+                """
+                INSERT INTO tool_events_rebuilt(
+                    id, conversation_id, request_id, plugin_id, component_id,
+                    action_id, status, arguments_json, result_json, error_json,
+                    created_at, updated_at
+                )
+                SELECT event.id, event.conversation_id, event.request_id,
+                       event.plugin_id, event.component_id, event.action_id,
+                       event.status, event.arguments_json, event.result_json,
+                       event.error_json, event.created_at, event.updated_at
+                FROM tool_events AS event
+                INNER JOIN conversations AS conversation
+                    ON conversation.id = event.conversation_id
+                """
+            )
+            connection.execute("DROP TABLE tool_events")
+            connection.execute(
+                "ALTER TABLE tool_events_rebuilt RENAME TO tool_events"
+            )
+        else:
+            # Also clean records left behind by any historical connection that
+            # wrote with SQLite foreign-key enforcement disabled.
+            connection.execute(
+                """
+                DELETE FROM tool_events
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM conversations
+                    WHERE conversations.id = tool_events.conversation_id
+                )
+                """
+            )
+
+        connection.execute(
+            """
+            CREATE INDEX IF NOT EXISTS tool_events_conversation_order
+            ON tool_events(conversation_id, created_at, id)
+            """
+        )
+        connection.execute(
+            """
+            CREATE INDEX IF NOT EXISTS tool_events_request
+            ON tool_events(request_id, conversation_id)
+            """
+        )
 
     @staticmethod
     def _validate_title(title: str) -> str:
