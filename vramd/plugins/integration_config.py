@@ -8,6 +8,7 @@ started by this module.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -458,6 +459,67 @@ class IntegrationConfigStore:
                 checked.append(self._check_record_schema(record, schema))
             return tuple(sorted(checked, key=lambda item: item.instance.ref))
 
+    def list_instances_for_component(
+        self, catalog: ComponentCatalog, component: ComponentRef
+    ) -> tuple[StoredIntegrationInstance, ...]:
+        """List only one Integration component's instances.
+
+        An unavailable unrelated Integration must not prevent a healthy
+        component from resolving or invoking its own instances.
+        """
+        if not isinstance(component, ComponentRef):
+            raise IntegrationConfigError("invalid_component_ref", "Integration component reference is invalid.")
+        with self._lock:
+            data = self._read()
+            records = [
+                self._instance_record(item) for item in data["instances"]
+                if _instance_ref(item["ref"]).component == component
+            ]
+            try:
+                from .integrations import validate_integration_instances
+                validate_integration_instances(catalog, [record.instance for record in records])
+            except IntegrationError as exc:
+                raise IntegrationConfigError("instance_catalog_mismatch", str(exc)) from exc
+            checked: list[StoredIntegrationInstance] = []
+            resolution = catalog.get(component)
+            schema = resolution.component.config_schema if resolution is not None else None
+            for record in records:
+                checked.append(self._check_record_schema(record, schema))
+            return tuple(sorted(checked, key=lambda item: item.instance.ref))
+
+    @contextmanager
+    def lease_instance(self, catalog: ComponentCatalog, ref: IntegrationInstanceRef):
+        """Hold an active-use lease after revalidating the persisted instance."""
+        if not isinstance(ref, IntegrationInstanceRef):
+            raise IntegrationConfigError("invalid_instance_ref", "Integration instance reference is invalid.")
+        self.usage_tracker.acquire(ref)
+        try:
+            with self._lock:
+                data = self._read()
+                raw = next(
+                    (item for item in data["instances"] if _instance_ref(item["ref"]) == ref),
+                    None,
+                )
+                if raw is None:
+                    raise IntegrationConfigError("instance_not_found", "Integration instance does not exist.")
+                record = self._instance_record(raw)
+                try:
+                    from .integrations import validate_integration_instances
+                    validate_integration_instances(catalog, [record.instance])
+                except IntegrationError as exc:
+                    raise IntegrationConfigError("instance_catalog_mismatch", str(exc)) from exc
+                resolution = catalog.get(ref.component)
+                schema = resolution.component.config_schema if resolution is not None else None
+                record = self._check_record_schema(record, schema)
+                if not record.instance.enabled:
+                    raise IntegrationConfigError("integration_disabled", "Integration instance is disabled.")
+                if not record.config_valid:
+                    code = "configuration_migration_required" if record.config_needs_migration else "configuration_invalid"
+                    raise IntegrationConfigError(code, "Integration configuration must be valid before use.")
+            yield record
+        finally:
+            self.usage_tracker.release(ref)
+
     def put_instance(
         self,
         catalog: ComponentCatalog,
@@ -792,7 +854,10 @@ class IntegrationConfigStore:
     ):
         with self._lock:
             data = self._read()
-            stored = [self._instance_record(item).instance for item in data["instances"]]
+            stored = [
+                self._instance_record(item).instance for item in data["instances"]
+                if _instance_ref(item["ref"]).component == integration
+            ]
             key = self._selection_key(tool, integration)
             global_ref = None
             chat_ref = None
