@@ -129,6 +129,37 @@ class IntegrationConnectionManager:
         self._connection_instances: dict[tuple[str, str], IntegrationInstanceRef] = {}
         self._lock = threading.RLock()
 
+    def bind_instance(
+        self, plugin_id: str, component_id: str, instance_ref: IntegrationInstanceRef
+    ) -> None:
+        """Bind the component-scoped connection to the selected single instance."""
+        key = (plugin_id, component_id)
+        if (
+            not isinstance(instance_ref, IntegrationInstanceRef)
+            or instance_ref.component != ComponentRef(plugin_id, component_id)
+        ):
+            raise IntegrationConnectionError(
+                "Integration instance reference does not match the connection component."
+            )
+        with self._lock:
+            current_ref = self._connection_instances.get(key)
+            if current_ref is None or current_ref == instance_ref:
+                self._connection_instances[key] = instance_ref
+                return
+            if self._usage_tracker is None:
+                raise IntegrationConnectionError(
+                    "The component-scoped Integration connection is already bound to a different instance."
+                )
+            try:
+                self._usage_tracker.run_if_unused(
+                    current_ref, lambda: self._stop_key(key)
+                )
+            except IntegrationInUseError as exc:
+                raise IntegrationConnectionError(
+                    "The previous Integration instance is still in use."
+                ) from exc
+            self._connection_instances[key] = instance_ref
+
     def connect(
         self,
         plugin_id: str,
@@ -142,21 +173,9 @@ class IntegrationConnectionManager:
             or instance_ref.component != ComponentRef(plugin_id, component_id)
         ):
             raise IntegrationConnectionError("Integration instance reference does not match the connection component.")
+        if instance_ref is not None:
+            self.bind_instance(plugin_id, component_id, instance_ref)
         with self._lock:
-            current_ref = self._connection_instances.get(key)
-            if instance_ref is not None and current_ref is not None and current_ref != instance_ref:
-                if self._usage_tracker is None:
-                    raise IntegrationConnectionError(
-                        "The component-scoped Integration connection is already bound to a different instance."
-                    )
-                try:
-                    self._usage_tracker.run_if_unused(
-                        current_ref, lambda: self._stop_key(key)
-                    )
-                except IntegrationInUseError as exc:
-                    raise IntegrationConnectionError(
-                        "The previous Integration instance is still in use."
-                    ) from exc
             existing = self._connections.get(key)
             if existing is not None:
                 try:
