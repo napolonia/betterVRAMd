@@ -1120,7 +1120,7 @@ def publish_python_provider_installation_operation(
 def stage_python_provider_installation_operation(
     store: InstallationManagerStateStore,
     plan: Mapping[str, Any],
-    staged_package: StagedPackageInstallation,
+    staged_package: StagedPackageInstallation | StagedPackageReplacement,
     provider_installation_id: str,
     environment_manager: PythonProviderEnvironmentManager,
     *,
@@ -1136,7 +1136,7 @@ def stage_python_provider_installation_operation(
     """
     if not isinstance(store, InstallationManagerStateStore):
         raise InstallationExecutionError("invalid_state_store", "An InstallationManagerStateStore is required.")
-    if not isinstance(staged_package, StagedPackageInstallation):
+    if not isinstance(staged_package, (StagedPackageInstallation, StagedPackageReplacement)):
         raise InstallationExecutionError("invalid_staged_package", "An open staged package handle is required.")
     if not isinstance(environment_manager, PythonProviderEnvironmentManager):
         raise InstallationExecutionError("invalid_environment_manager", "A PythonProviderEnvironmentManager is required.")
