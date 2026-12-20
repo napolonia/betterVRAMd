@@ -146,8 +146,10 @@ def _provider_contract_matches(installation: Mapping[str, Any], definition: Mapp
         and installation["scope"] == provider["scope"]
         and installation["coexistence"] == provider["coexistence"]
         and installation["instances"] == provider.get("instances")
-        and installation["provisioning"]["strategy"] == provider["provisioning"]["strategy"]
-        and installation["provisioning"]["lockfile"] == provider["provisioning"].get("lockfile")
+        # Provisioning is part of the installed provider contract. Comparing
+        # only the strategy allowed stale archive sources to be reused after a
+        # package update changed its pinned archive or generated source files.
+        and installation["provisioning"] == provider["provisioning"]
     )
 
 
