@@ -1838,6 +1838,91 @@ class BetterVRAMdAPI:
                     stack.append((target, False))
         return True
 
+    def _plugin_component_integrations(
+        self, plugin_id: str, manifest: Mapping[str, Any]
+    ) -> list[tuple[str, str]]:
+        """Resolve the unique MCP Integrations exposed by a package's Tools."""
+        components = manifest.get("components", [])
+        if not isinstance(components, list):
+            raise RuntimeError("Installed plugin has no valid component list.")
+        targets: set[tuple[str, str]] = set()
+        for component in components:
+            if not isinstance(component, dict) or component.get("type") != "tool":
+                continue
+            for action in component.get("actions", []):
+                if not isinstance(action, dict):
+                    continue
+                integration = action.get("integration")
+                if not isinstance(integration, dict):
+                    continue
+                target_plugin = integration.get("plugin_id")
+                target_component = integration.get("component_id")
+                if not isinstance(target_plugin, str) or not isinstance(target_component, str):
+                    raise RuntimeError("Tool declares an invalid Integration target.")
+                targets.add((target_plugin, target_component))
+        return sorted(targets)
+
+    def start_plugin_components(self, plugin_id: str) -> dict[str, Any]:
+        """Start a package through its declared component runtimes.
+
+        Legacy single-runtime packages retain PluginRuntimeService. Component
+        packages start the MCP Integrations backing their Tools; each Integration
+        starts and leases its declared managed Service dependencies.
+        """
+        discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
+        installed = next(
+            (item for item in discovery.plugins
+             if item.status == "installed" and item.entry.plugin_id == plugin_id),
+            None,
+        )
+        if installed is None or not isinstance(installed.manifest, dict):
+            raise RuntimeError("Installed plugin manifest is unavailable.")
+        manifest = installed.manifest
+        if isinstance(manifest.get("runtime"), dict):
+            return self.plugin_runtime_service.start(plugin_id)
+
+        targets = self._plugin_component_integrations(plugin_id, manifest)
+        if not targets:
+            raise RuntimeError("Plugin declares no executable Tool Integration.")
+        connected: list[tuple[str, str]] = []
+        try:
+            for target_plugin, target_component in targets:
+                self.integration_connections.connect(target_plugin, target_component)
+                connected.append((target_plugin, target_component))
+        except Exception:
+            for target_plugin, target_component in reversed(connected):
+                try:
+                    self.integration_connections.stop(target_plugin, target_component)
+                except Exception:
+                    logger.exception(
+                        "Could not roll back Integration %s/%s after package start failed",
+                        target_plugin, target_component,
+                    )
+            raise
+        return {
+            "plugin_id": plugin_id,
+            "state": "running",
+            "components": [
+                {"plugin_id": target_plugin, "component_id": target_component, "state": "running"}
+                for target_plugin, target_component in connected
+            ],
+        }
+
+    def stop_plugin_components(self, plugin_id: str) -> dict[str, Any]:
+        """Stop the executable runtimes owned by a component package."""
+        discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
+        installed = next(
+            (item for item in discovery.plugins
+             if item.status == "installed" and item.entry.plugin_id == plugin_id),
+            None,
+        )
+        if installed is None or not isinstance(installed.manifest, dict):
+            raise RuntimeError("Installed plugin manifest is unavailable.")
+        if isinstance(installed.manifest.get("runtime"), dict):
+            return self.plugin_runtime_service.stop(plugin_id)
+        self.integration_connections.stop_plugin(plugin_id)
+        return {"plugin_id": plugin_id, "state": "stopped"}
+
     def start_auto_start_tools(self) -> None:
         """Start each installed plugin that provides an Auto-start Tool.
 
@@ -1855,16 +1940,6 @@ class BetterVRAMdAPI:
             logger.info("Toolbox automatic startup is disabled by its master switch")
             return
         logger.info("Toolbox automatic startup master switch is enabled")
-
-        runtime_availability = getattr(self.plugin_runtime_service, "availability", None)
-        if runtime_availability is not None and not runtime_availability.available:
-            logger.warning(
-                "Tool Auto-start is enabled but the plugin runtime is unavailable; skipping automatic startup: %s",
-                getattr(runtime_availability, "reason", None) or "no reason supplied",
-            )
-            return
-        if runtime_availability is not None:
-            logger.info("Plugin runtime is available for automatic startup")
 
         try:
             discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
@@ -1928,11 +2003,7 @@ class BetterVRAMdAPI:
             )
 
             try:
-                is_active = getattr(self.plugin_runtime_service, "is_active", None)
-                if callable(is_active) and is_active(plugin_id):
-                    logger.info("Skipping plugin %s Auto-start because its process is already active", plugin_id)
-                    continue
-                self.plugin_runtime_service.start(plugin_id)
+                self.start_plugin_components(plugin_id)
             except Exception:
                 logger.exception("Auto-start failed for plugin %s; continuing with other plugins", plugin_id)
             else:
@@ -6798,7 +6869,7 @@ class BetterVRAMdAPI:
                     if payload:
                         raise ApiRequestError(400, "Plugin start does not accept request options.")
                     try:
-                        return {"data": owner.plugin_runtime_service.start(plugin_id)}
+                        return {"data": owner.start_plugin_components(plugin_id)}
                     except PluginRuntimeServiceError as exc:
                         status = 400 if exc.code == "invalid_plugin_id" else (
                             409 if exc.code in {"plugin_already_active", "plugin_runtime_stopping", "plugin_process_unreaped"} else 503
@@ -6811,7 +6882,7 @@ class BetterVRAMdAPI:
                     if payload:
                         raise ApiRequestError(400, "Plugin stop does not accept request options.")
                     try:
-                        return {"data": owner.plugin_runtime_service.stop(plugin_id)}
+                        return {"data": owner.stop_plugin_components(plugin_id)}
                     except PluginRuntimeServiceError as exc:
                         status = 400 if exc.code == "invalid_plugin_id" else 503
                         raise ApiRequestError(status, str(exc), exc.code) from exc
