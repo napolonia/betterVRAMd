@@ -3731,6 +3731,54 @@ def compensate_update_generated_service_files_operation(
     return compensated
 
 
+def publish_update_generated_service_provider_records_operation(
+    store: InstallationManagerStateStore,
+    operation_id: str,
+) -> list[str]:
+    """Publish retained Service provisioning metadata only after the graph commit."""
+    operation = next((item for item in store.read_state()["operations"] if item["operation_id"] == operation_id), None)
+    if operation is None or operation["operation_type"] != "update" or operation["commit_marker"] is not True:
+        raise InstallationExecutionError("operation_not_committed", "Retained Service metadata publication requires a committed update.")
+    published = []
+    for reconciliation in operation["plan_snapshot"].get("generated_service_file_reconciliations", []):
+        installation_id = reconciliation["provider_installation_id"]
+        step_id = f"{_generated_service_step_prefix(installation_id)}_provider_record"
+        latest = next(item for item in store.read_state()["operations"] if item["operation_id"] == operation_id)
+        step = next((item for item in latest["steps"] if item["step_id"] == step_id), None)
+        current = next((item for item in store.read_state()["providers"] if item["installation_id"] == installation_id), None)
+        if current is None:
+            raise InstallationExecutionError("generated_service_provider_missing", "A retained Service provider disappeared after the update graph commit.")
+        original_digest = reconciliation.get("provider_record_digest")
+        desired_provisioning = reconciliation.get("provisioning")
+        if not isinstance(desired_provisioning, dict):
+            raise InstallationExecutionError("generated_service_provisioning_missing", "The update plan does not contain retained Service provisioning metadata.")
+        desired = deepcopy(current)
+        desired["provisioning"] = deepcopy(desired_provisioning)
+        desired["updated_at"] = operation["created_at"]
+        desired_digest = canonical_plan_digest(desired)
+        current_digest = canonical_plan_digest(current)
+        if step is not None and step["status"] == "completed":
+            if current_digest != step["result"].get("provider_record_digest"):
+                raise InstallationExecutionError("generated_service_provider_changed", "A committed Service provider changed after its metadata update was journaled.")
+            published.append(installation_id)
+            continue
+        if current_digest not in {original_digest, desired_digest}:
+            raise InstallationExecutionError("generated_service_provider_changed", "Retained Service provider metadata no longer matches the update plan.")
+        if step is None:
+            store.record_operation_step_intent(
+                operation_id, step_id=step_id, action="publish_updated_service_provider_metadata",
+                resource_ids=[installation_id], compensation=None,
+            )
+        if current_digest == original_digest:
+            store.put_provider(desired)
+        store.record_operation_step_result(
+            operation_id, step_id,
+            result={"provider_installation_id": installation_id, "provider_record_digest": desired_digest},
+        )
+        published.append(installation_id)
+    return published
+
+
 def finalize_update_generated_service_files_operation(
     store: InstallationManagerStateStore,
     operation_id: str,
@@ -3842,6 +3890,7 @@ def recover_package_update_postcommit_operation(
         except Exception as exc:
             raise InstallationExecutionError("registry_update_pending", "The committed package update needs registry recovery.") from exc
 
+    publish_update_generated_service_provider_records_operation(store, operation_id)
     cleanup_removed_package_update_providers(
         store,
         operation_id,
@@ -3898,9 +3947,13 @@ def recover_pending_package_update_operations(
             for item in operation["plan_snapshot"].get("generated_service_file_reconciliations", [])
             for index, _declaration in enumerate(item.get("generated_files", []))
         ]
+        generated_provider_ids = [
+            f"{_generated_service_step_prefix(item['provider_installation_id'])}_provider_record"
+            for item in operation["plan_snapshot"].get("generated_service_file_reconciliations", [])
+        ]
         required_steps = [
-            "plugin_registry_update", *provider_cleanup_ids, *generated_finalize_ids,
-            "replacement_predecessor_finalization",
+            "plugin_registry_update", *provider_cleanup_ids, *generated_provider_ids,
+            *generated_finalize_ids, "replacement_predecessor_finalization",
         ]
         if any(steps.get(key) is None or steps[key]["status"] != "completed" for key in required_steps):
             candidates.append(operation["operation_id"])
@@ -4032,6 +4085,7 @@ __all__ = [
     "recover_package_install_registry_operation",
     "cleanup_removed_package_update_providers",
     "reconcile_update_generated_service_files_operation",
+    "publish_update_generated_service_provider_records_operation",
     "compensate_update_generated_service_files_operation",
     "finalize_update_generated_service_files_operation",
     "recover_package_update_postcommit_operation",
