@@ -147,8 +147,8 @@ def _extract_archive(archive_path: Path, strip_prefix: str, destination: Path) -
                 if (
                     not member.linkname
                     or link_target.is_absolute()
-                    or "\\\\" in member.linkname
-                    or "\\x00" in member.linkname
+                    or "\\" in member.linkname
+                    or "\x00" in member.linkname
                 ):
                     raise ServiceArchiveError("archive_symlink_target_invalid")
                 resolved_parts = list(relative.parent.parts)
