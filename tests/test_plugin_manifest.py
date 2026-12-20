@@ -768,7 +768,7 @@ def test_manifest_v2_application_capability_requires_reuse_selection():
     assert "$.components[0].requires[0].selection" in errors(payload)
 
 
-def _manifest_with_generated_service_archive(content="VERSION_STRING = \"1.2.3\"\\n"):
+def _manifest_with_generated_service_archive(content="VERSION_STRING = \"1.2.3\"" + chr(10)):
     payload = _manifest_v2_with_provider_metadata()
     service_provider = payload["components"][2]["provides"][0]
     service_provider["provisioning"] = {
