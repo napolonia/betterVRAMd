@@ -248,7 +248,7 @@ def _validate_provider(raw: Any) -> dict[str, Any]:
             or not isinstance(archive["sha256"], str) or not re.fullmatch(r"[a-f0-9]{64}", archive["sha256"])
             or not isinstance(archive["revision"], str) or not re.fullmatch(r"[a-f0-9]{7,64}", archive["revision"])
             or not isinstance(archive["strip_prefix"], str) or not archive["strip_prefix"]
-            or archive["strip_prefix"].startswith("/") or "\\\\" in archive["strip_prefix"]
+            or archive["strip_prefix"].startswith("/") or "\\" in archive["strip_prefix"]
             or any(part in {"", ".", ".."} for part in archive["strip_prefix"].split("/"))
         ):
             _fail("invalid_provider", "Archive-backed Service source pin is invalid.")
@@ -264,7 +264,7 @@ def _validate_provider(raw: Any) -> dict[str, Any]:
             digest = generated["sha256"]
             if (
                 not isinstance(relative, str) or not relative or len(relative) > 512
-                or relative.startswith("/") or "\\\\" in relative
+                or relative.startswith("/") or "\\" in relative
                 or any(part in {"", ".", ".."} for part in relative.split("/"))
                 or not isinstance(content, str) or len(content) > 65536
                 or not isinstance(digest, str) or not _SHA256.fullmatch(digest)
