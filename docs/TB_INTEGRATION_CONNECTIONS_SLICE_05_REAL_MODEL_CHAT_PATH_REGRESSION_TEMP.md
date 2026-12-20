@@ -1,0 +1,71 @@
+# Integration Connections — Slice 05: Web Search Chat-Path Regression (Temporary)
+
+**Status:** Active. The installed real-model Web Search path was accepted manually after Slice 04; deterministic regression coverage and documentation reconciliation remain.
+**Parent:** [Integration Connections and Lifecycle](TB_INTEGRATION_CONNECTIONS_TEMP.md)
+**Previous slice:** [Slice 04 — Selection, leases, and adapter verification](TB_INTEGRATION_CONNECTIONS_SLICE_04_SELECTION_LEASES_AND_ADAPTER_VERIFICATION_TEMP.md)
+**Branch:** `vmm-sleep-wake`
+
+## 1. Objective
+
+Add durable automated coverage for the installed Web Search Tool's trusted chat dispatch path, building on the real-model acceptance already recorded in Slices 03 and 04. Reconcile the Slice 03/04 evidence and current behavior without reopening the accepted Integration runtime or changing model-facing Tool behavior.
+
+The automated regression must be deterministic. It must not require a live model, external search engine, live network, or a separately installed SearXNG runtime.
+
+## 2. Repository audit
+
+- `tests/test_plugin_chat_tool_loop_integration.py` exercises the full fake-model chat Tool loop, authorization, approvals, durable events, and continuation behavior. Its generated `mock-test-tool` package uses the betterVRAMd plugin JSON-RPC runtime, not MCP.
+- `tests/test_plugin_integration_dispatch.py` verifies declared Tool-to-Integration dispatch, exact dependency enforcement, default instance creation, lease lifetime, and fail-closed multiple-cardinality behavior. These tests call `_invoke_declared_tool_action` directly.
+- `tests/test_plugin_integration_connections.py` verifies native MCP STDIO connection lifecycle, protocol errors, connection reuse, and stop concurrency.
+- Therefore, the remaining automated seam is the application-owned chat dispatch route: request-scoped model Tool binding → `dispatch_model_tool_calls` → `invoke_plugin_action` authorization/event lifecycle → declared Integration dispatch → MCP result returned as the model Tool outcome.
+- The user has separately confirmed the installed package with an authenticated real-model chat request after Slice 04. That manual acceptance remains the real-model evidence; automated coverage should use deterministic fake model/MCP boundaries.
+
+## 3. Scope
+
+### In scope
+
+1. Add a focused regression that exercises the trusted chat Tool dispatch route for the Web Search Tool using a deterministic model Tool call and a fake MCP connection result.
+2. Keep the existing Tool catalogue binding, conversation scope, authorization, durable Tool-event lifecycle, declared Integration dependency check, instance selection, lease, and result correlation in the exercised path.
+3. Assert the exact MCP target/tool/arguments, selected instance, active lease during invocation, lease release afterward, completed Tool outcome, and durable event.
+4. Include a deterministic Integration failure case only if it can be added without duplicating existing error/lease coverage.
+5. Record the existing authenticated real-model acceptance as manual end-to-end evidence, distinct from deterministic automated coverage.
+6. Reconcile parent and Slice 03/04 documentation where the accepted behavior is currently repeated or incomplete.
+
+### Out of scope
+
+- Running or automating a live model, SearXNG engine, external search engine, or network request in pytest.
+- Changing the Web Search Tool schema, MCP protocol/client, Integration connection manager, sandbox, Service runtime, or package architecture.
+- Expanding current single-cardinality runtime support to multiple instances.
+- Search-result quality, model synthesis quality, ranking, or provider selection.
+- Package update/uninstall and full shutdown/restart lifecycle work, which remain Slice 06.
+- Broad test-suite cleanup or unrelated plugin chat changes.
+
+## 4. Implementation sequence
+
+- [x] Audit the existing chat Tool loop, trusted request-scoped Tool binding, Integration dispatch tests, and MCP connection tests.
+- [ ] Add deterministic chat-path regression coverage that reaches the declared Web Search Integration through the trusted application dispatch path.
+- [ ] User-run the focused regression and any directly affected Integration/chat test modules.
+- [ ] Reconcile the parent roadmap and Slice 03/04 acceptance records with the final automated coverage.
+- [ ] Mark Slice 05 accepted and leave lifecycle/update/uninstall verification to Slice 06.
+
+## 5. Acceptance criteria
+
+- The test uses an application-owned model Tool binding and trusted conversation context; it does not trust model-supplied plugin/component/action identities.
+- The test reaches the real `dispatch_model_tool_calls` and `invoke_plugin_action` path and the real declared Integration dispatch method.
+- The MCP boundary is deterministic and local to the test; no live server or external network is required.
+- The selected Integration instance is leased for the MCP operation and the lease is released after completion.
+- The returned MCP result is correlated to the originating model Tool call and persisted as a completed Tool event.
+- Existing mock plugin sandbox/chat tests and Slice 04 focused tests remain unchanged in behavior.
+- The prior user-confirmed authenticated real-model Web Search run remains recorded as manual acceptance, not represented as an automated model test.
+
+## 6. References
+
+- [Integration Connections parent task](TB_INTEGRATION_CONNECTIONS_TEMP.md)
+- [Slice 03 — Direct MCP invocation and Web Search diagnostics](TB_INTEGRATION_CONNECTIONS_SLICE_03_DIRECT_MCP_INVOCATION_AND_WEB_SEARCH_DIAGNOSTICS_TEMP.md)
+- [Slice 04 — Selection, leases, and adapter verification](TB_INTEGRATION_CONNECTIONS_SLICE_04_SELECTION_LEASES_AND_ADAPTER_VERIFICATION_TEMP.md)
+- [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md)
+- `vramd/api/server.py::dispatch_model_tool_calls`
+- `vramd/api/server.py::invoke_plugin_action`
+- `vramd/api/server.py::_invoke_declared_tool_action`
+- `tests/test_plugin_chat_tool_loop_integration.py`
+- `tests/test_plugin_integration_dispatch.py`
+- `tests/test_plugin_integration_connections.py`
