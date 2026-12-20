@@ -1121,7 +1121,7 @@ def test_recovery_dispatcher_restores_predecessor_after_interrupted_package_upda
     staged._closed = True
 
     registry = PluginRegistry(tmp_path / "registry.json")
-    registry.register_installation("sample.plugin", "1.0.0", installed_at="2026-01-01T00:00:00Z")
+    registry.register_installation("sample.plugin", "1.0.0", installed_at="2026-01-01T00:00:00+00:00")
     manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
     result = recover_installation_manager_operations(
         InstallationManagerStateStore(tmp_path / "state.json"),
