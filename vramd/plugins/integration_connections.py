@@ -86,8 +86,9 @@ class IntegrationConnection:
             try:
                 return self.client.call_tool(name, arguments)
             except MCPStdioError as exc:
+                detail = str(exc).strip() or "The MCP server returned no error detail."
                 raise IntegrationConnectionError(
-                    "Integration MCP tool invocation failed."
+                    f"Integration MCP tool invocation failed: {detail[:1000]}"
                 ) from exc
 
     def _require_open(self) -> None:
