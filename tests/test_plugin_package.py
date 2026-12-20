@@ -315,6 +315,17 @@ def test_accepts_highly_compressible_package_member_within_total_size_budget():
     assert any(item.path == "assets/repetitive.txt" for item in result.files)
 
 
+def test_accepts_single_package_file_larger_than_old_per_file_cap():
+    payload = (bytes(range(256)) * 80_000)
+    package = make_package([
+        ("manifest.json", valid_manifest()),
+        ("assets/large-authored-file.bin", payload),
+    ])
+    result = inspect_package(io.BytesIO(package))
+    large_file = next(item for item in result.files if item.path == "assets/large-authored-file.bin")
+    assert large_file.size == len(payload)
+
+
 def test_rejects_oversized_regular_member_from_directory_metadata():
     # The limit is checked before reading/decompressing the member payload.
     buffer = io.BytesIO()
