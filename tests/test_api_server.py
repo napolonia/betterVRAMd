@@ -4381,10 +4381,7 @@ def test_declared_tool_action_dispatches_to_its_mcp_integration():
                         "tool": "web_search",
                     },
                 }],
-            }]
-        },
-        "sample.integration": {
-            "components": [{
+            }, {
                 "id": "search-mcp",
                 "type": "integration",
                 "integration_type": "mcp.stdio",
