@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 import stat
 import zipfile
-from typing import Protocol
+from typing import Any, Protocol
 
 from .python_artifact_cache import PythonArtifactCache
 from .python_artifact_download import MAX_PYTHON_WHEEL_DOWNLOAD_BYTES
@@ -201,6 +201,8 @@ def _write_file(root: Path, relative: str, payload: bytes, filename: str) -> Non
 def install_provider_wheel_set(
     staged: StagedPythonEnvironment,
     cache: _ArtifactCache | None = None,
+    *,
+    progress_callback: Any = None,
 ) -> PythonProviderWheelInstallationResult:
     """Acquire, preflight, then install every exact artifact in the staged lock closure.
 
@@ -221,7 +223,11 @@ def install_provider_wheel_set(
         "platlib": _validated_site_root(staged.platlib, staged.path),
     }
 
-    for artifact in staged.lockfile.artifacts:
+    for index, artifact in enumerate(staged.lockfile.artifacts, start=1):
+        if callable(progress_callback):
+            progress_callback(
+                f"Acquiring and verifying Python wheel {index}/{len(staged.lockfile.artifacts)}: {artifact.filename}"
+            )
         payload = _read_cached_wheel(artifact_cache, artifact)
         try:
             validated = validate_wheel(payload, artifact.filename)
