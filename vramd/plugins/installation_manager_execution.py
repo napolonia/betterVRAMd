@@ -1465,6 +1465,16 @@ def publish_service_archive_provider_installation_operation(
     operation = next((x for x in store.read_state()["operations"] if x["operation_id"] == operation_id), None)
     if operation is None or operation["phase"] != "applying" or operation["commit_marker"] or operation["plan_digest"] != digest or operation["plan_snapshot"] != body:
         raise InstallationExecutionError("operation_not_applying", "The exact journaled install operation must be applying before Service archive publication.")
+    proposal = next((x for x in body.get("proposed_provider_installations", []) if x.get("installation_id") == staged.provider_installation_id), None)
+    if (
+        proposal is None or proposal.get("kind") != "service"
+        or proposal.get("provider_id") != staged.provider_id
+        or proposal.get("provider_version") != staged.provider_version
+        or proposal.get("location_id") != staged.location_id
+        or proposal.get("provisioning", {}).get("archive", {}).get("revision") != staged.revision
+        or proposal.get("provisioning", {}).get("archive", {}).get("sha256") != staged.archive.sha256
+    ):
+        raise InstallationExecutionError("service_archive_provider_mismatch", "Staged Service archive does not match the immutable provider plan.")
     prefix = f"service_provider_{staged.provider_installation_id}"
     steps = {x["step_id"]: x for x in operation["steps"]}
     stage_step = steps.get(f"{prefix}_staging")
@@ -1805,6 +1815,13 @@ def commit_package_install_graph_operation(
                 or proposal.get("location_id") != published.location_id
             ):
                 raise InstallationExecutionError("provider_publication_mismatch", "Published Service archive identity does not match its immutable plan.")
+            archive_declaration = provisioning.get("archive")
+            if (
+                not isinstance(archive_declaration, dict)
+                or published.sha256 != archive_declaration.get("sha256")
+                or published.revision != archive_declaration.get("revision")
+            ):
+                raise InstallationExecutionError("provider_publication_mismatch", "Published Service archive does not match its pinned source declaration.")
             publication_step = steps.get(f"service_provider_{installation_id}_publish")
             try:
                 info = published.path.lstat()
