@@ -26,7 +26,7 @@ The automated regression must be deterministic. It must not require a live model
 1. Add a focused regression that exercises the trusted chat Tool dispatch route for the Web Search Tool using a deterministic model Tool call and a fake MCP connection result.
 2. Declare Web Search defaults in the Tool component `config_schema` and surface them through the existing Toolbox Settings UI: default engine, language, maximum results, and time range.
 3. Validate saved Tool settings against the installed component schema and apply configured values only when the model omits the corresponding action argument. Explicit model arguments must win.
-2. Keep the existing Tool catalogue binding, conversation scope, authorization, durable Tool-event lifecycle, declared Integration dependency check, instance selection, lease, and result correlation in the exercised path.
+4. Keep the existing Tool catalogue binding, conversation scope, authorization, durable Tool-event lifecycle, declared Integration dependency check, instance selection, lease, and result correlation in the exercised path.
 5. Assert the exact MCP target/tool/arguments, selected instance, active lease during invocation, lease release afterward, completed Tool outcome, and durable event, including configured defaults and model overrides.
 6. Include a deterministic Integration failure case only if it can be added without duplicating existing error/lease coverage.
 7. Record the existing authenticated real-model acceptance as manual end-to-end evidence, distinct from deterministic automated coverage.
