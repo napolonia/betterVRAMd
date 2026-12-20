@@ -184,6 +184,100 @@ class ServiceArchiveEnvironmentManager:
             staged.operation_id, staged.location_id, staged.revision, identity, target, staged.archive.sha256,
         )
 
+    def rollback_staging_identity(
+        self,
+        *,
+        operation_id: str,
+        provider_installation_id: str,
+        directory_identity: tuple[int, int, int],
+    ) -> bool:
+        operation = _identity_part(operation_id, "operation_id")
+        installation = _identity_part(provider_installation_id, "provider_installation_id")
+        expected = self.root / ".staging" / f"{operation}--{installation}"
+        try:
+            identity = _identity(expected)
+        except FileNotFoundError:
+            return False
+        if identity != directory_identity:
+            raise ServiceArchiveEnvironmentError("staging_identity_mismatch", "Refusing to remove a changed Service staging directory.")
+        shutil.rmtree(expected)
+        return True
+
+    def remove_published_identity(
+        self,
+        *,
+        provider_installation_id: str,
+        provider_id: str,
+        provider_version: str,
+        operation_id: str,
+        location_id: str,
+        revision: str,
+        sha256: str,
+        directory_identity: tuple[int, int, int],
+    ) -> bool:
+        expected = self.root / "providers" / Path(*_location(location_id).split("/"))
+        try:
+            identity = _identity(expected)
+        except FileNotFoundError:
+            return False
+        if identity != directory_identity:
+            raise ServiceArchiveEnvironmentError("published_identity_mismatch", "Refusing to remove a changed Service provider directory.")
+        marker_path = expected / _MARKER
+        try:
+            marker = json.loads(marker_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise ServiceArchiveEnvironmentError("ownership_marker_invalid", "Published Service ownership marker is unavailable.") from exc
+        expected_marker = {
+            "schema": 1,
+            "provider_installation_id": provider_installation_id,
+            "provider_id": provider_id,
+            "provider_version": provider_version,
+            "operation_id": operation_id,
+            "location_id": location_id,
+            "sha256": sha256,
+            "revision": revision,
+        }
+        if marker != expected_marker:
+            raise ServiceArchiveEnvironmentError("ownership_marker_mismatch", "Published Service ownership marker does not match this operation.")
+        shutil.rmtree(expected)
+        return True
+
+    def resolve_published(self, provider_installation: dict[str, Any]) -> Path:
+        if not isinstance(provider_installation, dict):
+            raise ServiceArchiveEnvironmentError("provider_record_invalid", "A committed Service provider record is required.")
+        provisioning = provider_installation.get("provisioning")
+        if (
+            provider_installation.get("kind") != "service"
+            or provider_installation.get("verification_status") != "verified"
+            or provider_installation.get("lifecycle_state") != "installed"
+            or not isinstance(provisioning, dict)
+            or provisioning.get("strategy") != "managed-service-archive"
+            or not isinstance(provisioning.get("archive"), dict)
+        ):
+            raise ServiceArchiveEnvironmentError("provider_record_invalid", "Provider is not an installed archive-backed Service.")
+        archive = provisioning["archive"]
+        location = _location(provider_installation.get("location_id"))
+        target = self.root / "providers" / Path(*location.split("/"))
+        identity = _identity(target)
+        marker_path = target / _MARKER
+        try:
+            marker = json.loads(marker_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise ServiceArchiveEnvironmentError("ownership_marker_invalid", "Published Service ownership marker is unavailable.") from exc
+        expected = {
+            "schema": 1,
+            "provider_installation_id": provider_installation.get("installation_id"),
+            "provider_id": provider_installation.get("provider_id"),
+            "provider_version": provider_installation.get("provider_version"),
+            "operation_id": marker.get("operation_id"),
+            "location_id": location,
+            "sha256": archive.get("sha256"),
+            "revision": archive.get("revision"),
+        }
+        if marker != expected:
+            raise ServiceArchiveEnvironmentError("ownership_marker_mismatch", "Published Service source does not match the committed provider record.")
+        return target
+
     def rollback_staged(self, staged: StagedServiceArchive) -> bool:
         expected = self.root / ".staging" / f"{staged.operation_id}--{staged.provider_installation_id}"
         try:
