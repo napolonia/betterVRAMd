@@ -112,6 +112,7 @@ def _extract_archive(archive_path: Path, strip_prefix: str, destination: Path) -
     total = 0
     found = False
     seen: set[PurePosixPath] = set()
+    symlinks: list[tuple[PurePosixPath, str, PurePosixPath]] = []
     try:
         archive = tarfile.open(archive_path, mode="r:gz")
     except (tarfile.TarError, OSError) as exc:
@@ -141,6 +142,30 @@ def _extract_archive(archive_path: Path, strip_prefix: str, destination: Path) -
                 target.mkdir(parents=True, exist_ok=True)
                 found = True
                 continue
+            if member.issym():
+                link_target = PurePosixPath(member.linkname)
+                if (
+                    not member.linkname
+                    or link_target.is_absolute()
+                    or "\\\\" in member.linkname
+                    or "\\x00" in member.linkname
+                ):
+                    raise ServiceArchiveError("archive_symlink_target_invalid")
+                resolved_parts = list(relative.parent.parts)
+                for part in link_target.parts:
+                    if part in {"", "."}:
+                        continue
+                    if part == "..":
+                        if not resolved_parts:
+                            raise ServiceArchiveError("archive_symlink_target_invalid")
+                        resolved_parts.pop()
+                    else:
+                        resolved_parts.append(part)
+                if not resolved_parts:
+                    raise ServiceArchiveError("archive_symlink_target_invalid")
+                symlinks.append((relative, member.linkname, PurePosixPath(*resolved_parts)))
+                found = True
+                continue
             if not member.isfile():
                 raise ServiceArchiveError("archive_non_regular_entry")
             total += member.size
@@ -154,6 +179,26 @@ def _extract_archive(archive_path: Path, strip_prefix: str, destination: Path) -
                 shutil.copyfileobj(source, output, length=1024 * 1024)
             target.chmod(member.mode & 0o777)
             found = True
+        # Create relative source-tree symlinks only after regular entries have
+        # been extracted, so archive members cannot traverse a link while
+        # writing. Targets must resolve to an extracted regular file/directory
+        # within the selected prefix; chained and dangling links are rejected.
+        for relative, linkname, resolved in symlinks:
+            link_path = destination.joinpath(*relative.parts)
+            resolved_path = destination.joinpath(*resolved.parts)
+            try:
+                target_info = resolved_path.lstat()
+            except OSError as exc:
+                raise ServiceArchiveError("archive_symlink_target_missing") from exc
+            if stat.S_ISLNK(target_info.st_mode) or not (
+                stat.S_ISDIR(target_info.st_mode) or stat.S_ISREG(target_info.st_mode)
+            ):
+                raise ServiceArchiveError("archive_symlink_target_invalid")
+            link_path.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                link_path.symlink_to(linkname)
+            except FileExistsError as exc:
+                raise ServiceArchiveError("archive_duplicate_path") from exc
     if not found or not any(destination.iterdir()):
         raise ServiceArchiveError("archive_prefix_missing")
 
