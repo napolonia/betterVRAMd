@@ -25,6 +25,7 @@ from urllib.request import (
 
 from .python_lockfile import (
     PYPI_INDEX_URL,
+    _requires_python_matches,
     PythonLockfileError,
     PythonWheelArtifact,
     validate_python_lockfile,
@@ -238,10 +239,11 @@ def _pypi_artifact_url(artifact: PythonWheelArtifact, opener) -> tuple[str, int 
             "published_digest_mismatch",
             "PyPI's published SHA-256 does not match the lock entry",
         )
-    if item.get("requires_python") != artifact.requires_python:
+    published_requires_python = item.get("requires_python")
+    if not _requires_python_matches(published_requires_python):
         raise PythonArtifactDownloadError(
             "requires_python_mismatch",
-            "PyPI's Requires-Python metadata does not match the lock entry",
+            "The selected PyPI wheel does not support the configured Python runtime",
         )
     size = item.get("size")
     if size is not None and (type(size) is not int or size < 0 or size > MAX_PYTHON_WHEEL_DOWNLOAD_BYTES):
