@@ -8,6 +8,8 @@ from vramd.plugins.integration_connections import (
     IntegrationConnectionManager,
 )
 from vramd.plugins.integration_process import IntegrationProcess, spawn_bubblewrap_integration
+from vramd.plugins.components import ComponentRef
+from vramd.plugins.integrations import IntegrationInstanceRef, IntegrationUsageTracker
 
 
 _SERVER = """
@@ -171,4 +173,47 @@ def test_connection_stop_waits_for_an_in_flight_mcp_call():
 
     assert call_results["result"]["content"][0]["text"] == "completed"
     assert stop_finished.is_set()
+    assert processes[0].poll() == 0
+
+
+def test_connection_manager_refuses_stop_while_instance_lease_is_active():
+    processes: list[IntegrationProcess] = []
+
+    def start(_plugin_id: str, _component_id: str) -> IntegrationProcess:
+        process = spawn_bubblewrap_integration(
+            (sys.executable, "-u", "-c", _SERVER)
+        )
+        processes.append(process)
+        return process
+
+    def stop(_plugin_id: str, _component_id: str) -> None:
+        process = processes[-1]
+        if process.poll() is None:
+            process.wait()
+        process.close()
+
+    tracker = IntegrationUsageTracker()
+    instance_ref = IntegrationInstanceRef(
+        ComponentRef("web.search", "searxng-mcp"), "default"
+    )
+    manager = IntegrationConnectionManager(
+        start_process=start,
+        stop_process=stop,
+        usage_tracker=tracker,
+    )
+    manager.connect("web.search", "searxng-mcp")
+    tracker.acquire(instance_ref)
+
+    try:
+        try:
+            manager.stop("web.search", "searxng-mcp")
+        except IntegrationConnectionError as exc:
+            assert "while an operation is using" in str(exc)
+        else:
+            raise AssertionError("Connection stop must be blocked by an active instance lease")
+        assert processes[0].poll() is None
+    finally:
+        tracker.release(instance_ref)
+
+    manager.stop("web.search", "searxng-mcp")
     assert processes[0].poll() == 0
