@@ -148,7 +148,6 @@ def test_integration_can_declare_an_isolated_python_runtime_and_wheel_inventory(
     {},
     {"kind": "node", "entrypoint": "src/server.py", "wheels": []},
     {"kind": "python", "entrypoint": "../server.py", "wheels": []},
-    {"kind": "python", "entrypoint": "src/server.py"},
     {"kind": "python", "entrypoint": "src/server.py", "wheels": "not-an-array"},
     {"kind": "python", "entrypoint": "src/server.py", "wheels": [{"path": "../bad.whl", "sha256": "a" * 64}]},
     {"kind": "python", "entrypoint": "src/server.py", "wheels": [{"path": "wheels/good.whl", "sha256": "not-a-hash"}]},
@@ -167,7 +166,17 @@ def test_invalid_integration_runtime_declarations_are_rejected(runtime):
     assert any(path.startswith("$.components[0].runtime") for path in paths)
 
 
-def test_integration_runtime_wheel_inventory_is_bounded():
+def test_integration_runtime_can_use_toolbox_providers_without_package_wheels():
+    component = integration()
+    component["runtime"] = {
+        "kind": "python",
+        "entrypoint": "src/server.py",
+    }
+    result = validate_manifest(manifest([component]))
+    assert result["components"][0]["runtime"]["wheels"] == []
+
+
+def test_integration_runtime_wheel_inventory_has_no_arbitrary_count_limit():
     component = integration()
     component["runtime"] = {
         "kind": "python",
@@ -177,7 +186,8 @@ def test_integration_runtime_wheel_inventory_is_bounded():
             for index in range(129)
         ],
     }
-    assert "$.components[0].runtime.wheels" in errors(manifest([component]))
+    result = validate_manifest(manifest([component]))
+    assert len(result["components"][0]["runtime"]["wheels"]) == 129
 
 
 def test_tool_cannot_declare_an_integration_runtime():
