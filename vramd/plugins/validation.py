@@ -176,25 +176,68 @@ def _validate_provider_metadata(
         if not isinstance(provisioning, dict):
             issues.append(ManifestIssue(f"{p}.provisioning", "must declare a supported provisioning strategy"))
         else:
-            _unknown_fields(provisioning, {"strategy", "lockfile"}, f"{p}.provisioning", issues)
+            _unknown_fields(provisioning, {"strategy", "lockfile", "archive"}, f"{p}.provisioning", issues)
             strategy = provisioning.get("strategy")
             expected = {
                 "integration": ("package-payload", "package"),
                 "service": ("managed-service", "service-instance"),
                 "python-runtime": ("python-wheel-set", "provider-isolated"),
             }.get(kind if isinstance(kind, str) else None)
-            if expected is None or strategy != expected[0]:
-                allowed = {"integration": "'package-payload'", "service": "'managed-service'", "python-runtime": "'python-wheel-set'"}.get(kind if isinstance(kind, str) else None, "a strategy compatible with the provider kind")
+            strategy_ok = (
+                expected is not None and strategy == expected[0]
+            ) or (kind == "service" and strategy == "managed-service-archive")
+            if not strategy_ok:
+                allowed = {"integration": "'package-payload'", "service": "'managed-service' or 'managed-service-archive'", "python-runtime": "'python-wheel-set'"}.get(kind if isinstance(kind, str) else None, "a strategy compatible with the provider kind")
                 issues.append(ManifestIssue(f"{p}.provisioning.strategy", f"must be {allowed}"))
             lockfile = provisioning.get("lockfile")
             if strategy == "python-wheel-set":
                 if not isinstance(lockfile, str) or not _LOCKFILE_PATH.fullmatch(lockfile) or any(x in {".", ".."} for x in lockfile.split("/")):
                     issues.append(ManifestIssue(f"{p}.provisioning.lockfile", "must be a safe package-relative JSON lock-file path"))
+                elif "archive" in provisioning:
+                    issues.append(ManifestIssue(f"{p}.provisioning.archive", "is not valid with python-wheel-set"))
                 else:
                     norm_provisioning = {"strategy": strategy, "lockfile": lockfile}
+            elif strategy == "managed-service-archive":
+                archive = provisioning.get("archive")
+                if "lockfile" in provisioning:
+                    issues.append(ManifestIssue(f"{p}.provisioning.lockfile", "is only valid with python-wheel-set"))
+                if not isinstance(archive, dict):
+                    issues.append(ManifestIssue(f"{p}.provisioning.archive", "must declare a pinned source archive"))
+                else:
+                    _unknown_fields(archive, {"url", "sha256", "revision", "strip_prefix"}, f"{p}.provisioning.archive", issues)
+                    url = archive.get("url")
+                    digest = archive.get("sha256")
+                    revision = archive.get("revision")
+                    strip_prefix = archive.get("strip_prefix")
+                    valid_url = isinstance(url, str) and url.startswith("https://") and len(url) <= 2048
+                    valid_digest = isinstance(digest, str) and _SHA256.fullmatch(digest) is not None
+                    valid_revision = isinstance(revision, str) and 7 <= len(revision) <= 64 and re.fullmatch(r"[a-f0-9]+", revision) is not None
+                    valid_prefix = (
+                        isinstance(strip_prefix, str) and 1 <= len(strip_prefix) <= 512
+                        and not strip_prefix.startswith("/") and "\\" not in strip_prefix
+                        and all(part not in {"", ".", ".."} for part in strip_prefix.split("/"))
+                    )
+                    if not valid_url:
+                        issues.append(ManifestIssue(f"{p}.provisioning.archive.url", "must be a bounded HTTPS URL"))
+                    if not valid_digest:
+                        issues.append(ManifestIssue(f"{p}.provisioning.archive.sha256", "must be a lowercase SHA-256 digest"))
+                    if not valid_revision:
+                        issues.append(ManifestIssue(f"{p}.provisioning.archive.revision", "must be a hexadecimal source revision"))
+                    if not valid_prefix:
+                        issues.append(ManifestIssue(f"{p}.provisioning.archive.strip_prefix", "must be a safe relative archive directory prefix"))
+                    if valid_url and valid_digest and valid_revision and valid_prefix:
+                        norm_provisioning = {
+                            "strategy": strategy,
+                            "archive": {
+                                "url": url, "sha256": digest,
+                                "revision": revision, "strip_prefix": strip_prefix,
+                            },
+                        }
             else:
                 if "lockfile" in provisioning:
-                    issues.append(ManifestIssue(f"{p}.provisioning.lockfile", "is only valid with the python-wheel-set strategy"))
+                    issues.append(ManifestIssue(f"{p}.provisioning.lockfile", "is only valid with python-wheel-set"))
+                if "archive" in provisioning:
+                    issues.append(ManifestIssue(f"{p}.provisioning.archive", "is only valid with managed-service-archive"))
                 if isinstance(strategy, str):
                     norm_provisioning = {"strategy": strategy}
 
