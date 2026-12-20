@@ -288,7 +288,7 @@ Updates are package-level operations. They validate the replacement package and 
 
 ### Explicitly deferred package concerns
 
-Package signing/provenance, online package catalog and package download distribution, hashes for files carried inside the package archive, package-defined runtime entrypoints, and automatic recovery of package-extraction staging/orphans remain deferred. These are distinct from the accepted runtime dependency lock digests and Installation Manager operation-journal recovery defined in Section 17. Cross-platform filesystem behavior and supported-platform enforcement require their own validation; the package contract must not imply acceptance beyond the environments actually tested.
+Package signing/provenance, online package catalog and package download distribution, and automatic recovery of package-extraction staging/orphans remain deferred. Package-declared Python entrypoints are supported for Tool, Integration, and Service components, but the application selects the interpreter, arguments, environment, working directory, and sandbox policy. Runtime wheel/source artifacts are declared with pinned integrity metadata and acquired by the Installation Manager; package code and setup hooks are not executed during installation. These are distinct from hashes for files carried inside the package archive and the Installation Manager operation-journal recovery defined in Section 17. Cross-platform filesystem behavior and supported-platform enforcement require their own validation; the package contract must not imply acceptance beyond the environments actually tested.
 
 ## 5. Components, dependencies, and lifecycle
 
@@ -417,7 +417,7 @@ The credential store, Integration credential binding/resolution, and private del
 
 The current foundation includes Integration component identity, dependency resolution, instance identity and deterministic selection, active-use leases, application-owned persistence, schema validation/default application, explicit schema migration, credential references, native credential storage, and the private credential-delivery contract.
 
-The broader Integration system is not yet complete. Actual built-in, direct HTTP/API, and MCP connection adapters and their connection lifecycle remain open, as do the native MCP server-connection infrastructure, capability mapping, chat-specific configuration-value overlays, and the appropriate Toolbox UI for managing MCP connections. The initial Web Search Tool and its Integration are also still open. These gaps must remain visible; the existing instance/configuration foundation must not be described as proof that external Integration connections are already operational.
+The application now has a separate Linux Integration subprocess path: it resolves an installed component entrypoint and provider-isolated Python environment, starts committed Service dependencies first, and injects their loopback endpoints through the generic `BETTER_VRAMD_SERVICE_ENDPOINTS` environment contract. The Integration process owns its Service references until it exits or is stopped; package update/removal stops the Integration before mutating its package. The native MCP STDIO client foundation supports initialization, tool discovery, and tool calls, but it is not yet wired into a persistent Integration connection manager or the Tool invocation path. Capability mapping, Integration instance selection/leases in real dispatch, chat-specific configuration-value overlays, and the appropriate Toolbox UI remain open. The Web Search Tool end-to-end chat path is not yet operational.
 
 ## 7. Tool definition and invocation contract
 
@@ -620,9 +620,11 @@ Windows enforcement remains future work. The agreed design direction is a native
 
 Implemented and focused-test/user-validated foundations include the Linux Bubblewrap/Landlock/seccomp launch path, registry-backed runtime resolution, the authenticated private credential channel, bounded JSON-RPC process connection, one-host-per-plugin runtime service, API lifecycle operations, and graceful-to-forced process cleanup. Real WSL acceptance verifies the integrated Linux sandbox denials and process-tree cleanup.
 
+The application also launches package-declared Integration subprocesses through the same Linux Bubblewrap/Landlock/seccomp substrate, but without the plugin credential/status handshake or plugin JSON-RPC host. Integration stdin/stdout remain available to the native MCP STDIO client, while stderr is kept separately for diagnostics. A generic provider-ID-to-loopback-endpoint map is passed only through an application-allowlisted environment variable. When a Service dependency is present, the existing coarse network grant is enabled for that Integration process; this does not restrict traffic to only the declared endpoint. The process host retains the Service dependency until Integration exit/stop, and package mutation stops the Integration first.
+
 The following remain explicit gaps rather than implied capabilities: real delegated-cgroup v2 memory/process enforcement on WSL; persistent global and per-plugin sandbox settings and complete UI; Windows sandbox and credential-channel enforcement; a CPU quota/percentage control; and broader platform acceptance. The historical intermittent plugin SIGKILL was resolved as a process-lifecycle ownership defect: Bubblewrap had been launched from a WebSocket-bound thread, and launch ownership was moved to the main application process. These gaps do not permit an unsandboxed fallback.
 
-This section describes plugin process isolation only. It does not move model inference, logical-turn ownership, Tool-call continuation, authorization, or Sleep/Wake into the plugin host; those boundaries remain as defined in Sections 3, 7, 8, and 11.
+Neither plugin nor Integration process hosting owns model inference, logical-turn ownership, Tool-call continuation, authorization, or Sleep/Wake; those boundaries remain as defined in Sections 3, 7, 8, and 11.
 
 ## 10. Model-facing Tool protocol
 
@@ -1075,7 +1077,7 @@ Explicit WebUI/API Sleep and Wake are coordinated by Manager/Lifecycle and perfo
 
 ### 14.7 Application shutdown and restart
 
-Application shutdown first closes request admission and drains in-flight application requests. It then stops managed plugin hosts using graceful shutdown followed by terminate/kill escalation, closes their connections/resources, and prevents package mutation while a process may still be alive.
+Application shutdown first closes request admission and drains in-flight application requests. It then stops managed plugin hosts, stops Integration subprocesses and releases their Service references, and finally stops any remaining managed Service processes. Each child is terminated/reaped before its dependencies are released; package mutation is blocked if an Integration process cannot be confirmed stopped.
 
 For retained model Workers, the existing `sleep_before_unload` setting governs Sleep-on-exit. When enabled, orderly shutdown Sleeps every healthy awake retained Worker, including CPU-only models, before worker-pool teardown. Already-asleep, stopped, and quarantined Workers are not sent redundant Sleep commands. A Sleep failure prevents teardown from proceeding so shutdown can report the failure and be retried. When disabled, existing shutdown behavior is preserved. Ordinary unload semantics are unchanged.
 
