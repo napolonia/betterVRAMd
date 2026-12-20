@@ -122,11 +122,17 @@ def test_staged_package_replacement_preserves_and_restores_exact_predecessor(tmp
     (target / "installed-marker.txt").write_text("original package", encoding="utf-8")
     original_identity = _directory_identity(target)
 
+    staging_identity = {}
     staged = prepare_package_replacement(
         source, managed_root, expected_sha256=source_digest,
         staging_name=".bvrplugin-staging-op_" + ("a" * 20),
+        on_staging_created=lambda path, identity: staging_identity.update(
+            path=path, directory_identity=identity
+        ),
     )
     try:
+        assert staging_identity["path"] == staged.staging_dir
+        assert staging_identity["directory_identity"] == staged.replacement_directory_identity
         assert _directory_identity(target) == original_identity
         assert (target / "installed-marker.txt").read_text(encoding="utf-8") == "original package"
         assert staged.old_directory_identity == original_identity
