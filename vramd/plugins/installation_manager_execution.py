@@ -1455,6 +1455,73 @@ def publish_service_archive_provider_installation_operation(
     return published
 
 
+def compensate_service_archive_staging_operation(
+    store: InstallationManagerStateStore, operation_id: str, provider_id: str,
+    archive_manager: ServiceArchiveEnvironmentManager,
+) -> bool:
+    operation = next((x for x in store.read_state()["operations"] if x["operation_id"] == operation_id), None)
+    if operation is None or operation["phase"] not in {"applying", "compensating"} or operation["commit_marker"]:
+        raise InstallationExecutionError("operation_not_compensatable", "Service archive staging compensation requires an uncommitted install.")
+    prefix = f"service_provider_{provider_id}"
+    steps = {x["step_id"]: x for x in operation["steps"]}
+    stage = steps.get(f"{prefix}_staging")
+    if stage is None or stage["status"] != "completed":
+        raise InstallationExecutionError("service_archive_staging_identity_not_journaled", "A completed Service staging identity is required.")
+    result = stage["result"]
+    identity = result.get("directory_identity")
+    if result.get("managed_root") != str(archive_manager.root) or not isinstance(identity, list) or len(identity) != 3:
+        raise InstallationExecutionError("service_archive_staging_identity_invalid", "Journaled Service staging identity is invalid.")
+    compensation = f"{prefix}_staging_compensation"
+    current = steps.get(compensation)
+    if current is not None and current["status"] == "compensated":
+        return True
+    if operation["phase"] == "applying":
+        store.transition_operation(operation_id, "compensating", outcome="service_archive_staging_compensation")
+    if current is None:
+        store.record_operation_step_intent(operation_id, step_id=compensation, action="remove_operation_owned_service_archive_staging_directory", resource_ids=[provider_id])
+    archive_manager.rollback_staging_identity(operation_id=operation_id, provider_installation_id=provider_id, directory_identity=tuple(identity))
+    store.record_operation_step_result(operation_id, compensation, result={"removed": True}, status="compensated")
+    return True
+
+
+def compensate_service_archive_publication_operation(
+    store: InstallationManagerStateStore, operation_id: str, provider_id: str,
+    archive_manager: ServiceArchiveEnvironmentManager,
+) -> bool:
+    operation = next((x for x in store.read_state()["operations"] if x["operation_id"] == operation_id), None)
+    if operation is None or operation["phase"] not in {"applying", "compensating"} or operation["commit_marker"]:
+        raise InstallationExecutionError("operation_not_compensatable", "Service archive publication compensation requires an uncommitted install.")
+    prefix = f"service_provider_{provider_id}"
+    steps = {x["step_id"]: x for x in operation["steps"]}
+    published = steps.get(f"{prefix}_publish")
+    if published is None or published["status"] != "completed":
+        raise InstallationExecutionError("service_archive_publication_not_journaled", "A completed Service publication identity is required.")
+    proposal = next((x for x in operation["plan_snapshot"].get("proposed_provider_installations", []) if x.get("installation_id") == provider_id), None)
+    if proposal is None:
+        raise InstallationExecutionError("service_archive_provider_missing", "Service archive provider proposal is missing.")
+    result = published["result"]
+    identity = result.get("directory_identity")
+    archive = proposal.get("provisioning", {}).get("archive", {})
+    if not isinstance(identity, list) or len(identity) != 3:
+        raise InstallationExecutionError("service_archive_publication_identity_invalid", "Journaled Service publication identity is invalid.")
+    compensation = f"{prefix}_publication_compensation"
+    current = steps.get(compensation)
+    if current is not None and current["status"] == "compensated":
+        return True
+    if operation["phase"] == "applying":
+        store.transition_operation(operation_id, "compensating", outcome="service_archive_publication_compensation")
+    if current is None:
+        store.record_operation_step_intent(operation_id, step_id=compensation, action="remove_operation_owned_published_service_archive", resource_ids=[provider_id])
+    archive_manager.remove_published_identity(
+        provider_installation_id=provider_id, provider_id=proposal["provider_id"],
+        provider_version=proposal["provider_version"], operation_id=operation_id,
+        location_id=proposal["location_id"], revision=archive["revision"],
+        sha256=archive["sha256"], directory_identity=tuple(identity),
+    )
+    store.record_operation_step_result(operation_id, compensation, result={"removed": True}, status="compensated")
+    return True
+
+
 def verify_package_payload_provider_installation_operation(
     store: InstallationManagerStateStore,
     plan: Mapping[str, Any],
