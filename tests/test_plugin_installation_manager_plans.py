@@ -16,6 +16,7 @@ from vramd.plugins.installation_manager_api import (
     audit_registered_provider_graph,
     bootstrap_registered_provider_graph,
     build_inspected_package_install_plan,
+    build_inspected_package_update_plan,
 )
 
 
@@ -175,6 +176,52 @@ def test_package_update_preview_releases_old_edge_and_reuses_shared_provider():
     assert plan["proposed_consumer_edges"][0]["provider_installation_id"] == "prv_001"
     assert plan["manager_graph_snapshot_digest"] == manager_graph_snapshot_digest(state)
 
+
+
+def test_inspected_package_update_plan_pins_source_and_excludes_old_package_edges():
+    state = snapshot()
+    old_edge = {
+        "edge_id": "old_edge",
+        "consumer": CONSUMER,
+        "requirement_id": "legacy",
+        "provider_id": "com.example.database",
+        "provider_installation_id": "prv_001",
+        "resource_id": None,
+        "state": "committed",
+    }
+    state["consumers"] = [old_edge]
+    removal = {
+        "operation_type": "remove",
+        "target": {"plugin_id": "consumer.plugin", "component_id": None},
+        "released_consumer_edges": [{"edge_id": "old_edge"}],
+        "provider_decisions": [],
+        "resource_decisions": [],
+        "warnings": [],
+        "executable": True,
+        "plan_digest": "b" * 64,
+    }
+    manifest = {
+        "plugin": {"id": "consumer.plugin", "version": "2.0.0"},
+        "components": [{"id": "search", "requires": [], "provides": []}],
+    }
+    plan = build_inspected_package_update_plan(
+        package_path="/tmp/consumer.plugin-2.0.0.bvrplugin",
+        package_manifest=manifest,
+        package_sha256="c" * 64,
+        installed_manifests=[
+            ("consumer.plugin", {"components": []}, "installed"),
+            ("other.plugin", {"components": []}, "installed"),
+        ],
+        state_snapshot=state,
+        removal_plan=removal,
+    )
+
+    assert plan["operation_type"] == "update"
+    assert plan["package"] == {"plugin_id": "consumer.plugin", "version": "2.0.0"}
+    assert plan["package_source"]["sha256"] == "c" * 64
+    assert plan["remove_consumer_edge_ids"] == ["old_edge"]
+    assert plan["proposed_consumer_edges"] == []
+    assert plan["manager_graph_snapshot_digest"] == manager_graph_snapshot_digest(state)
 
 def test_package_update_preview_rejects_blocked_removal_or_replacement():
     removal = {
