@@ -611,6 +611,20 @@ def test_instance_lease_blocks_removal_until_operation_finishes(tmp_path: Path):
     assert store.remove_instance(ref) is True
 
 
+def test_instance_reconfiguration_is_blocked_while_operation_holds_lease(tmp_path: Path):
+    catalog, _, integration_ref = setup_catalog()
+    ref = instance_ref(integration_ref, "primary")
+    store = IntegrationConfigStore(tmp_path / "integrations.json")
+    store.put_instance(catalog, ref, "web.search")
+
+    with store.lease_instance(catalog, ref):
+        with pytest.raises(IntegrationInUseError):
+            store.put_instance(catalog, ref, "web.search", config={"region": "eu"})
+
+    updated = store.put_instance(catalog, ref, "web.search", config={"region": "eu"})
+    assert updated.config == {"region": "eu"}
+
+
 def test_resolved_credentials_hold_instance_usage_lease_until_closed(tmp_path: Path):
     catalog, _, integration_ref = setup_catalog()
     store = IntegrationConfigStore(tmp_path / "integrations.json")
