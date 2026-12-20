@@ -240,7 +240,7 @@ def build_install_preview_plan(
             provider = definition["provider"]
             provisioning = provider["provisioning"]
             strategy = provisioning["strategy"]
-            if strategy not in {"package-payload", "managed-service", "python-wheel-set"}:
+            if strategy not in {"package-payload", "managed-service", "managed-service-archive", "python-wheel-set"}:
                 blocking_issues.append({
                     "code": "unsupported_strategy",
                     "requirement_id": item["requirement_id"],
@@ -255,6 +255,10 @@ def build_install_preview_plan(
                 "provider_id": provider["id"],
                 "provider_version": provider["version"],
                 "strategy": strategy,
+                "archive_sha256": (
+                    provisioning.get("archive", {}).get("sha256")
+                    if isinstance(provisioning.get("archive"), dict) else None
+                ),
             }
             installation_id = _stable_id("prv_", provider_seed)
             if strategy == "package-payload":
@@ -274,10 +278,7 @@ def build_install_preview_plan(
                 "scope": provider["scope"],
                 "coexistence": provider["coexistence"],
                 "instances": deepcopy(provider.get("instances")),
-                "provisioning": {
-                    "strategy": strategy,
-                    "lockfile": provisioning.get("lockfile"),
-                },
+                "provisioning": deepcopy(provisioning),
                 "location_id": location_id,
                 "source": provider_source,
                 "action": "provision",
