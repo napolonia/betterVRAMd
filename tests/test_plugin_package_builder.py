@@ -225,6 +225,34 @@ def test_package_builder_prepares_missing_service_archive_digest(tmp_path, monke
     builder._prepare_source_archive_hashes(raw)
 
     assert raw["components"][0]["provides"][0]["provisioning"]["archive"]["sha256"] == hashlib.sha256(archive_bytes).hexdigest()
+\n\n
+def test_web_search_workspace_builds_with_generated_provider_artifacts(tmp_path, monkeypatch):
+    import vramd.plugins.package_builder as builder
+
+    workspace = Path(__file__).resolve().parents[1] / "packages" / "web-search"
+    lock_payload = json.dumps({
+        "lock_version": 1,
+        "source": "https://pypi.org",
+        "artifacts": [],
+    }, indent=2, sort_keys=True).encode("utf-8")
+    monkeypatch.setattr(builder, "build_python_provider_lock", lambda _path: lock_payload)
+    monkeypatch.setattr(
+        builder.urllib.request,
+        "urlopen",
+        lambda *_args, **_kwargs: io.BytesIO(b"pinned service source"),
+    )
+
+    result = build_package(workspace, tmp_path / "web-search.bvrplugin")
+    inspected = inspect_package(result.path)
+
+    assert inspected.manifest["plugin"]["id"] == "web.search"
+    assert {"locks/searxng-engine.json", "locks/searxng-mcp.json"} <= {
+        item.path for item in inspected.files
+    }
+    service_provider = inspected.manifest["components"][2]["provides"][0]
+    assert service_provider["provisioning"]["archive"]["sha256"] == hashlib.sha256(
+        b"pinned service source"
+    ).hexdigest()
 \n\ndef test_package_builder_rejects_missing_manifest_and_invalid_manifest(tmp_path):
     source = tmp_path / "missing"
     source.mkdir()
