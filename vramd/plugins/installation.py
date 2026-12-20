@@ -484,6 +484,118 @@ class StagedPackageInstallation:
         self.close()
 
 
+
+class StagedPackageReplacement:
+    """Identity-preserving replacement wrapper around a staged package install."""
+
+    __slots__ = ("_staged", "_old_identity", "_quarantine", "_published_identity", "_closed")
+
+    def __init__(self, staged: StagedPackageInstallation, old_identity: tuple[int, int, int]) -> None:
+        self._staged = staged
+        self._old_identity = old_identity
+        suffix = staged._staging.name.removeprefix(_STAGE_PREFIX)
+        self._quarantine = staged.install_dir.parent / (".bvrplugin-quarantine-" + suffix)
+        self._published_identity = None
+        self._closed = False
+
+    @property
+    def plugin_id(self):
+        return self._staged.plugin_id
+
+    @property
+    def plugin_version(self):
+        return self._staged.plugin_version
+
+    @property
+    def install_dir(self):
+        return self._staged.install_dir
+
+    @property
+    def staging_dir(self):
+        return self._staged.staging_dir
+
+    @property
+    def published(self):
+        return self._published_identity is not None
+
+    @property
+    def old_directory_identity(self):
+        return self._old_identity
+
+    @property
+    def replacement_directory_identity(self):
+        return self._staged._staging_identity
+
+    @property
+    def quarantine_dir(self):
+        return self._quarantine
+
+    def publish(self):
+        if self._closed or self.published:
+            raise PackageInstallationError("invalid_replacement_state", "replacement is closed or published", plugin_id=self.plugin_id)
+        if _directory_identity(self.install_dir) != self._old_identity:
+            raise PackageInstallationError("replacement_target_changed", "installed package changed before replacement", plugin_id=self.plugin_id)
+        if _directory_identity(self._staged._staging) != self._staged._staging_identity:
+            raise PackageInstallationError("staging_identity_changed", "staged replacement changed", plugin_id=self.plugin_id)
+        if self._quarantine.exists():
+            raise PackageInstallationError("replacement_quarantine_exists", "replacement quarantine already exists", plugin_id=self.plugin_id)
+        os.rename(self.install_dir, self._quarantine)
+        try:
+            if _directory_identity(self._quarantine) != self._old_identity:
+                raise PackageInstallationError("replacement_quarantine_identity_changed", "quarantined package identity changed", plugin_id=self.plugin_id)
+            os.rename(self._staged._staging, self.install_dir)
+            self._published_identity = self._staged._staging_identity
+            self._staged._published_identity = self._published_identity
+        except Exception:
+            if self._quarantine.exists() and not self.install_dir.exists():
+                if _directory_identity(self._quarantine) == self._old_identity:
+                    os.rename(self._quarantine, self.install_dir)
+            raise
+        return PackageInstallationResult(self.plugin_id, self.plugin_version, self.install_dir, self._staged.files)
+
+    def rollback(self):
+        if self._closed:
+            return
+        try:
+            if self.published:
+                if _directory_identity(self.install_dir) != self._published_identity:
+                    raise PackageInstallationError("rollback_identity_changed", "replacement changed; refusing rollback", plugin_id=self.plugin_id)
+                shutil.rmtree(self.install_dir)
+            else:
+                try:
+                    if _directory_identity(self._staged._staging) == self._staged._staging_identity:
+                        shutil.rmtree(self._staged._staging)
+                except FileNotFoundError:
+                    pass
+            if self._quarantine.exists():
+                if _directory_identity(self._quarantine) != self._old_identity:
+                    raise PackageInstallationError("rollback_identity_changed", "predecessor changed; refusing rollback", plugin_id=self.plugin_id)
+                if self.install_dir.exists():
+                    raise PackageInstallationError("rollback_target_occupied", "cannot restore predecessor because target is occupied", plugin_id=self.plugin_id)
+                os.rename(self._quarantine, self.install_dir)
+        finally:
+            self._closed = True
+            self._staged._closed = True
+            self._staged._release_lock()
+
+    def finalize(self):
+        if self._closed:
+            return
+        if not self.published or _directory_identity(self.install_dir) != self._published_identity:
+            raise PackageInstallationError("invalid_replacement_state", "cannot finalize changed or unpublished replacement", plugin_id=self.plugin_id)
+        if self._quarantine.exists():
+            if _directory_identity(self._quarantine) != self._old_identity:
+                raise PackageInstallationError("replacement_quarantine_identity_changed", "predecessor changed", plugin_id=self.plugin_id)
+            shutil.rmtree(self._quarantine)
+        self._closed = True
+        self._staged._closed = True
+        self._staged._release_lock()
+
+    def close(self):
+        if not self._closed:
+            self.finalize() if self.published else self.rollback()
+
+
 def prepare_package_install(
     source_path: str | os.PathLike[str],
     managed_root: str | os.PathLike[str],
@@ -491,7 +603,8 @@ def prepare_package_install(
     expected_sha256: str | None = None,
     staging_name: str | None = None,
     on_staging_created: Callable[[Path, tuple[int, int, int]], None] | None = None,
-) -> StagedPackageInstallation:
+    _replacement: bool = False,
+) -> StagedPackageInstallation | StagedPackageReplacement:
     """Inspect and fully materialize a package without publishing its directory.
 
     When supplied, expected_sha256 pins the exact package payload selected by
@@ -519,6 +632,7 @@ def prepare_package_install(
         )
     _, stream = _open_source(source_path)
     staging: Path | None = None
+    original_identity: tuple[int, int, int] | None = None
     lock_path: Path | None = None
     lock_descriptor: int | None = None
     try:
@@ -560,17 +674,14 @@ def prepare_package_install(
             try:
                 destination.lstat()
             except FileNotFoundError:
-                pass
+                if _replacement:
+                    raise PackageInstallationError("replacement_target_missing", "an installed package is required for replacement", plugin_id=plugin_id)
             except OSError as exc:
-                raise PackageInstallationError(
-                    "destination_unavailable", f"could not inspect plugin destination: {exc}",
-                    plugin_id=plugin_id,
-                ) from exc
+                raise PackageInstallationError("destination_unavailable", f"could not inspect plugin destination: {exc}", plugin_id=plugin_id) from exc
             else:
-                raise PackageInstallationError(
-                    "already_installed", "a plugin with this id is already installed",
-                    plugin_id=plugin_id,
-                )
+                if not _replacement:
+                    raise PackageInstallationError("already_installed", "a plugin with this id is already installed", plugin_id=plugin_id)
+                original_identity = _directory_identity(destination)
 
             staging = _create_staging_directory(root, staging_name=staging_name)
             if on_staging_created is not None:
@@ -603,12 +714,11 @@ def prepare_package_install(
             try:
                 destination.lstat()
             except FileNotFoundError:
-                pass
+                if _replacement:
+                    raise PackageInstallationError("replacement_target_changed", "installed package disappeared while replacement was staged", plugin_id=plugin_id)
             else:
-                raise PackageInstallationError(
-                    "already_installed", "a plugin with this id is already installed",
-                    plugin_id=plugin_id,
-                )
+                if not _replacement or _directory_identity(destination) != original_identity:
+                    raise PackageInstallationError("replacement_target_changed" if _replacement else "already_installed", "installed package changed while replacement was staged" if _replacement else "a plugin with this id is already installed", plugin_id=plugin_id)
 
             stream.seek(0)
             final_digest = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -631,6 +741,11 @@ def prepare_package_install(
             )
             staging = None
             lock_descriptor = None
+            if _replacement:
+                if original_identity is None:
+                    handle.rollback()
+                    raise PackageInstallationError('replacement_target_missing', 'an installed package is required for replacement', plugin_id=plugin_id)
+                return StagedPackageReplacement(handle, original_identity)
             return handle
     finally:
         if staging is not None:
@@ -662,6 +777,7 @@ __all__ = [
     "PackageInstallationError",
     "PackageInstallationResult",
     "StagedPackageInstallation",
+    "StagedPackageReplacement",
     "default_plugin_root",
     "prepare_package_install",
     "install_package",
