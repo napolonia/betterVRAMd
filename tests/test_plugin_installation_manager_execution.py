@@ -447,6 +447,7 @@ class FakePythonProviderEnvironmentManager(PythonProviderEnvironmentManager):
         location_id: str,
         lockfile,
         on_staging_created=None,
+        progress_callback=None,
     ):
         staging_root = self.root / ".staging"
         staging_root.mkdir(parents=True, exist_ok=True)
@@ -500,7 +501,7 @@ def test_journals_and_stages_python_provider_environment_and_wheels(tmp_path: Pa
     manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
     monkeypatch.setattr(
         "vramd.plugins.installation_manager_execution.install_provider_wheel_set",
-        lambda staged, cache=None: PythonProviderWheelInstallationResult(0, 0, 0),
+        lambda staged, cache=None, **kwargs: PythonProviderWheelInstallationResult(0, 0, 0),
     )
     try:
         staged_provider = stage_python_provider_installation_operation(
