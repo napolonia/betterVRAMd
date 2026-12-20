@@ -223,6 +223,79 @@ def test_inspected_package_update_plan_pins_source_and_excludes_old_package_edge
     assert plan["proposed_consumer_edges"] == []
     assert plan["manager_graph_snapshot_digest"] == manager_graph_snapshot_digest(state)
 
+def test_inspected_package_update_plan_records_shared_service_generated_files():
+    archive = {
+        "url": "https://example.invalid/service.tar.gz",
+        "sha256": "a" * 64,
+        "revision": "d370bd309721f54f4548c93c13fc2161153c4634",
+        "strip_prefix": "service-source",
+        "generated_files": [{
+            "path": "config/generated.json",
+            "content": "{\\"enabled\\":true}",
+            "sha256": __import__("hashlib").sha256(b"{\\"enabled\\":true}").hexdigest(),
+        }],
+    }
+    installed_provider = {
+        "installation_id": "prv_shared_service",
+        "provider_id": "example.search-service",
+        "provider_version": "1.2.3",
+        "kind": "service",
+        "scope": "service-instance",
+        "provisioning": {"strategy": "managed-service-archive", "archive": {
+            key: value for key, value in archive.items() if key != "generated_files"
+        }},
+        "lifecycle_state": "installed",
+        "verification_status": "verified",
+    }
+    state = snapshot(providers=[installed_provider])
+    removal = {
+        "operation_type": "remove",
+        "target": {"plugin_id": "consumer.plugin", "component_id": None},
+        "released_consumer_edges": [],
+        "provider_decisions": [{
+            "provider_installation_id": "prv_shared_service",
+            "supplier_plugin_id": "other.plugin",
+            "action": "retain_shared",
+        }],
+        "resource_decisions": [],
+        "warnings": [],
+        "executable": True,
+        "plan_digest": "b" * 64,
+    }
+    manifest = {
+        "plugin": {"id": "consumer.plugin", "version": "2.0.0"},
+        "components": [{
+            "id": "search",
+            "requires": [],
+            "provides": [{
+                "id": "example.search-service",
+                "version": "1.2.3",
+                "kind": "service",
+                "scope": "service-instance",
+                "provisioning": {"strategy": "managed-service-archive", "archive": archive},
+            }],
+        }],
+    }
+
+    plan = build_inspected_package_update_plan(
+        package_path="/tmp/consumer.plugin-2.0.0.bvrplugin",
+        package_manifest=manifest,
+        package_sha256="c" * 64,
+        installed_manifests=[("other.plugin", {"components": []}, "installed")],
+        state_snapshot=state,
+        removal_plan=removal,
+    )
+
+    assert plan["generated_service_file_reconciliations"] == [{
+        "provider_installation_id": "prv_shared_service",
+        "provider_record_digest": canonical_json_digest(installed_provider),
+        "generated_files": archive["generated_files"],
+    }]
+    assert plan["plan_digest"] == canonical_json_digest({
+        key: value for key, value in plan.items() if key != "plan_digest"
+    })
+
+
 def test_package_update_preview_rejects_blocked_removal_or_replacement():
     removal = {
         "operation_type": "remove",
