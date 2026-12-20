@@ -335,14 +335,14 @@ def resolve_provider_requirements(
             continue
 
         expected_strategies = {
-            "integration": "package-payload",
-            "service": "managed-service",
-            "python-runtime": "python-wheel-set",
+            "integration": {"package-payload"},
+            "service": {"managed-service", "managed-service-archive"},
+            "python-runtime": {"python-wheel-set"},
         }
         unsupported_definitions = [
             item for item in definitions
             if not isinstance(item["provider"].get("provisioning"), Mapping)
-            or item["provider"]["provisioning"].get("strategy") != expected_strategies[kind]
+            or item["provider"]["provisioning"].get("strategy") not in expected_strategies[kind]
         ]
         if unsupported_definitions:
             results.append({
