@@ -109,6 +109,7 @@ from vramd.plugins.integration_launch import (
     resolve_provider_backed_integration_launch_spec,
 )
 from vramd.plugins.integration_provider_resolution import resolve_integration_python_provider
+from vramd.plugins.managed_integration_process import ManagedIntegrationProcessHost, ManagedIntegrationProcessState
 from vramd.plugins.service_archive_environment import ServiceArchiveEnvironmentManager
 from vramd.plugins.tool_availability import ToolAvailabilityStore, ToolAvailabilityService
 from vramd.plugins.chat_continuations import (
@@ -1022,6 +1023,8 @@ class BetterVRAMdAPI:
         plugin_runtime_enabled = bool(getattr(self.config, "plugin_runtime_enabled", False))
         self._managed_service_launcher = None
         self.managed_service_runtime = None
+        self._managed_integration_processes: dict[str, ManagedIntegrationProcessHost] = {}
+        self._managed_integration_processes_lock = threading.RLock()
         if plugin_runtime_enabled and sys.platform.startswith("linux"):
             self.managed_service_runtime = ManagedServiceRuntime(
                 host_factory=self._create_managed_service_host
@@ -1389,6 +1392,174 @@ class BetterVRAMdAPI:
             raise RuntimeError("Managed Service runtime is unavailable.")
         consumer_id = self._integration_service_consumer_id(plugin_id, component_id)
         return runtime.lease_for_consumer(consumer_id, provider_installation_id)
+
+    def start_integration_process(self, plugin_id: str, component_id: str):
+        """Start one installed Integration after its required Services are ready.
+
+        The application injects a generic provider-ID-to-endpoint map. Package
+        entrypoints translate only the provider IDs they declare into their
+        own configuration; no SearXNG-specific behavior lives in Toolbox.
+        """
+        launcher = self._managed_service_launcher
+        if launcher is None:
+            raise RuntimeError("Managed Integration sandbox launcher is unavailable.")
+        if not isinstance(plugin_id, str) or not plugin_id or not isinstance(component_id, str) or not component_id:
+            raise ValueError("Integration component identity is invalid.")
+        consumer_id = self._integration_service_consumer_id(plugin_id, component_id)
+        with self._managed_integration_processes_lock:
+            existing = self._managed_integration_processes.get(consumer_id)
+            if existing is not None:
+                if existing.state == ManagedIntegrationProcessState.RUNNING:
+                    process = existing.process
+                    if process is not None:
+                        return process
+                self._managed_integration_processes.pop(consumer_id, None)
+
+            discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
+            installed = next(
+                (item for item in discovery.plugins
+                 if item.status == "installed" and item.entry.plugin_id == plugin_id),
+                None,
+            )
+            if installed is None or not isinstance(installed.manifest, dict):
+                raise RuntimeError("Installed Integration package is unavailable.")
+            components = [
+                item for item in installed.manifest.get("components", [])
+                if isinstance(item, dict)
+                and item.get("id") == component_id
+                and item.get("type") == "integration"
+            ]
+            if len(components) != 1:
+                raise RuntimeError("Installed Integration component is missing or ambiguous.")
+            component = components[0]
+            runtime_declaration = component.get("runtime")
+            if not isinstance(runtime_declaration, dict):
+                raise RuntimeError("Integration component has no validated Python runtime declaration.")
+
+            service_endpoints = self.start_integration_service_dependencies(
+                plugin_id, component_id
+            )
+            try:
+                state = self.installation_manager_state_store.read_state()
+                providers_by_installation = {
+                    item["installation_id"]: item
+                    for item in state["providers"]
+                    if item.get("kind") == "service"
+                }
+                endpoint_map: dict[str, str] = {}
+                service_requirements = [
+                    item for item in component.get("requires", [])
+                    if isinstance(item, dict) and item.get("kind") == "service"
+                ]
+                for requirement in service_requirements:
+                    matches = [
+                        item for item in providers_by_installation.values()
+                        if item.get("provider_id") == requirement.get("provider")
+                        and item.get("lifecycle_state") == "installed"
+                        and item.get("verification_status") == "verified"
+                    ]
+                    if len(matches) != 1:
+                        raise RuntimeError(
+                            f"Required Service provider {requirement.get('provider')!r} is missing or ambiguous."
+                        )
+                    installation_id = matches[0]["installation_id"]
+                    endpoint = service_endpoints.get(installation_id)
+                    if not isinstance(endpoint, str) or not endpoint:
+                        raise RuntimeError(
+                            f"Required Service provider {requirement.get('provider')!r} did not publish an endpoint."
+                        )
+                    endpoint_map[requirement["provider"]] = endpoint
+
+                package_root = self.plugin_root / installed.entry.install_dir
+                python_requirements = [
+                    item for item in component.get("requires", [])
+                    if isinstance(item, dict) and item.get("kind") == "python-runtime"
+                ]
+                provider_environment = None
+                if python_requirements:
+                    if len(python_requirements) != 1:
+                        raise RuntimeError(
+                            "Integration component must declare exactly one Python runtime provider."
+                        )
+                    resolved = resolve_integration_python_provider(
+                        plugin_id=plugin_id,
+                        component=component,
+                        state_snapshot=state,
+                        environment_manager=PythonProviderEnvironmentManager(interpreter=sys.executable),
+                    )
+                    provider_environment = resolved.environment
+                    launch_spec = resolve_provider_backed_integration_launch_spec(
+                        provider_environment=provider_environment,
+                        package_root=package_root,
+                        runtime=runtime_declaration,
+                    )
+                else:
+                    launch_spec = resolve_integration_launch_spec(
+                        executable=sys.executable,
+                        package_root=package_root,
+                        runtime=runtime_declaration,
+                    )
+
+                environment = {}
+                policy_environment = ()
+                if endpoint_map:
+                    environment["BETTER_VRAMD_SERVICE_ENDPOINTS"] = json.dumps(
+                        endpoint_map, sort_keys=True, separators=(",", ":")
+                    )
+                    policy_environment = ("BETTER_VRAMD_SERVICE_ENDPOINTS",)
+
+                filesystem = [
+                    FilesystemGrant(str(package_root.resolve(strict=True)), FilesystemAccess.READ_ONLY)
+                ]
+                if provider_environment is not None:
+                    filesystem.append(
+                        FilesystemGrant(str(provider_environment.path), FilesystemAccess.READ_ONLY)
+                    )
+                policy = SandboxPolicy(
+                    filesystem=tuple(filesystem),
+                    network_access=bool(endpoint_map),
+                    process_execution=False,
+                    environment_variables=policy_environment,
+                )
+                host = ManagedIntegrationProcessHost(
+                    launcher=launcher,
+                    launch_spec=launch_spec,
+                    policy=policy,
+                    environment=environment,
+                    release_dependencies=lambda: self.stop_integration_service_dependencies(
+                        plugin_id, component_id
+                    ),
+                )
+                process = host.start()
+                self._managed_integration_processes[consumer_id] = host
+                return process
+            except Exception:
+                self.stop_integration_service_dependencies(plugin_id, component_id)
+                raise
+
+    def stop_integration_process(self, plugin_id: str, component_id: str) -> None:
+        """Stop an Integration process before releasing its Service dependencies."""
+        consumer_id = self._integration_service_consumer_id(plugin_id, component_id)
+        with self._managed_integration_processes_lock:
+            host = self._managed_integration_processes.pop(consumer_id, None)
+            if host is not None:
+                host.stop()
+            else:
+                self.stop_integration_service_dependencies(plugin_id, component_id)
+
+    def stop_all_integration_processes(self) -> None:
+        """Stop all Integration children before the shared Service runtime."""
+        with self._managed_integration_processes_lock:
+            hosts = list(self._managed_integration_processes.items())
+            self._managed_integration_processes.clear()
+            errors = []
+            for consumer_id, host in hosts:
+                try:
+                    host.stop()
+                except Exception as exc:
+                    errors.append(f"{consumer_id}: {exc}")
+            if errors:
+                raise RuntimeError("; ".join(errors))
 
     def _create_managed_service_host(self, provider: dict[str, Any]) -> ManagedServiceHost:
         """Resolve one committed Service provider into its application-owned host."""
@@ -8253,6 +8424,10 @@ class BetterVRAMdAPI:
                 self.plugin_runtime_service.stop_all()
             except Exception:
                 logger.exception("Plugin runtime cleanup failed during API startup rollback")
+            try:
+                self.stop_all_integration_processes()
+            except Exception:
+                logger.exception("Integration process cleanup failed during API startup rollback")
             if self.managed_service_runtime is not None:
                 try:
                     self.managed_service_runtime.stop_all()
@@ -8880,6 +9055,10 @@ class BetterVRAMdAPI:
             self.plugin_runtime_service.stop_all()
         except Exception:
             logger.exception("Plugin runtime shutdown did not complete cleanly")
+        try:
+            self.stop_all_integration_processes()
+        except Exception:
+            logger.exception("Integration process shutdown did not complete cleanly")
         if self.managed_service_runtime is not None:
             try:
                 self.managed_service_runtime.stop_all()
