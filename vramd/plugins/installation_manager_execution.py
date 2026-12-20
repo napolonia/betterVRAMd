@@ -3557,10 +3557,8 @@ def recover_package_update_postcommit_operation(store, operation_id, registry, *
         raise InstallationExecutionError("registry_unavailable", "The PluginRegistry could not be read.") from exc
     if entry is None:
         raise InstallationExecutionError("registry_entry_missing", "A package update requires its existing registry entry.")
-    if entry.plugin_version != version:
-        old_version = body.get("previous_package", {}).get("version") if isinstance(body.get("previous_package"), dict) else None
-        if not isinstance(old_version, str) or entry.plugin_version != old_version:
-            raise InstallationExecutionError("registry_conflict", "Registry version does not match either side of the committed update.")
+    if entry.install_dir != plugin_id:
+        raise InstallationExecutionError("registry_conflict", "Registry install directory does not match the committed package update.")
     if registry_step is not None and registry_step["status"] == "completed":
         if entry.plugin_version != version:
             raise InstallationExecutionError("registry_journal_mismatch", "Registry update is journaled but the registry still has the old version.")
