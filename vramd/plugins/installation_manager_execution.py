@@ -507,6 +507,151 @@ def stage_package_replacement_operation(
             "package_replacement_staging_failed", "Replacement package payload could not be staged."
         ) from exc
 
+
+def publish_package_replacement_operation(
+    store: InstallationManagerStateStore,
+    plan: Mapping[str, Any],
+    staged_package: StagedPackageReplacement,
+) -> StagedPackageReplacement:
+    """Journal predecessor quarantine and replacement publication as separate mutations.
+
+    The predecessor remains in its identity-checked quarantine after this
+    function returns. Only the later update graph commit and cleanup path may
+    finalize it.
+    """
+    if not isinstance(store, InstallationManagerStateStore):
+        raise InstallationExecutionError("invalid_state_store", "An InstallationManagerStateStore is required.")
+    if not isinstance(staged_package, StagedPackageReplacement):
+        raise InstallationExecutionError("invalid_staged_package", "An open staged package replacement is required.")
+    body, digest = _plan_body(plan)
+    if body.get("operation_type") != "update" or body.get("executable") is not True:
+        raise InstallationExecutionError("unsupported_operation", "Only executable package update plans can publish replacements.")
+    operation_id = operation_id_for_plan(plan)
+    state = store.read_state()
+    operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
+    if (
+        operation is None or operation["phase"] != "applying" or operation["commit_marker"]
+        or operation["plan_digest"] != digest or operation["plan_snapshot"] != body
+    ):
+        raise InstallationExecutionError("operation_not_applying", "The exact journaled update operation must be applying before replacement publication.")
+    package = body.get("package")
+    if (
+        not isinstance(package, dict)
+        or staged_package.plugin_id != package.get("plugin_id")
+        or staged_package.plugin_version != package.get("version")
+    ):
+        raise InstallationExecutionError("package_plan_mismatch", "Staged replacement does not match the immutable update plan.")
+    steps = {item["step_id"]: item for item in operation["steps"]}
+    required = (
+        "package_predecessor_identity",
+        "replacement_package_staging_directory",
+        "replacement_package_payload_materialization",
+    )
+    if any(step_id not in steps or steps[step_id]["status"] != "completed" for step_id in required):
+        raise InstallationExecutionError("replacement_stage_not_journaled", "Predecessor, staging and materialization identities must be journaled before publication.")
+    predecessor = steps["package_predecessor_identity"]["result"].get("directory_identity")
+    staged_identity = steps["replacement_package_staging_directory"]["result"].get("directory_identity")
+    materialized_identity = steps["replacement_package_payload_materialization"]["result"].get("directory_identity")
+    if (
+        predecessor != list(staged_package.old_directory_identity)
+        or staged_identity != list(staged_package.replacement_directory_identity)
+        or materialized_identity != staged_identity
+    ):
+        raise InstallationExecutionError("replacement_identity_mismatch", "Staged replacement identities differ from the journal.")
+    root = steps["package_predecessor_identity"]["result"].get("managed_root")
+    if not isinstance(root, str) or Path(root) != staged_package.install_dir.parent:
+        raise InstallationExecutionError("managed_root_mismatch", "Staged replacement root differs from the journal.")
+    quarantine_step = "replacement_predecessor_quarantine"
+    publication_step = "replacement_package_directory_publication"
+
+    store.record_operation_step_intent(
+        operation_id,
+        step_id=quarantine_step,
+        action="quarantine_installed_package_predecessor",
+        compensation={
+            "action": "restore_quarantined_package_predecessor",
+            "location": staged_package.quarantine_dir.name,
+            "identity_step": "package_predecessor_identity",
+        },
+    )
+    try:
+        staged_package.quarantine_predecessor()
+        quarantine_identity = _directory_identity(staged_package.quarantine_dir)
+        if quarantine_identity != staged_package.old_directory_identity:
+            raise InstallationExecutionError("replacement_quarantine_identity_mismatch", "Quarantined predecessor identity changed.")
+        store.record_operation_step_result(
+            operation_id,
+            quarantine_step,
+            result={
+                "plugin_id": staged_package.plugin_id,
+                "location": staged_package.quarantine_dir.name,
+                "managed_root": str(staged_package.install_dir.parent),
+                "directory_identity": list(quarantine_identity),
+            },
+        )
+    except Exception as exc:
+        try:
+            current = store.read_state()
+            current_op = next(item for item in current["operations"] if item["operation_id"] == operation_id)
+            pending = next(item for item in current_op["steps"] if item["step_id"] == quarantine_step)
+            if pending["status"] == "intent":
+                store.record_operation_step_result(
+                    operation_id, quarantine_step, status="failed",
+                    result={"error_type": type(exc).__name__},
+                )
+        except Exception:
+            pass
+        if isinstance(exc, (InstallationExecutionError, PackageInstallationError, InstallationManagerStateError)):
+            raise
+        raise InstallationExecutionError("replacement_quarantine_failed", "Installed package predecessor could not be quarantined.") from exc
+
+    store.record_operation_step_intent(
+        operation_id,
+        step_id=publication_step,
+        action="publish_replacement_package_directory",
+        compensation={
+            "action": "remove_operation_owned_replacement_and_restore_predecessor",
+            "location": staged_package.plugin_id,
+            "identity_step": "replacement_package_staging_directory",
+            "predecessor_step": "package_predecessor_identity",
+        },
+    )
+    try:
+        result = staged_package.publish_staged_replacement()
+        published_identity = _directory_identity(result.install_dir)
+        if published_identity != staged_package.replacement_directory_identity:
+            raise InstallationExecutionError("replacement_publication_identity_mismatch", "Published replacement identity differs from staging.")
+        store.record_operation_step_result(
+            operation_id,
+            publication_step,
+            result={
+                "plugin_id": staged_package.plugin_id,
+                "plugin_version": staged_package.plugin_version,
+                "location": staged_package.plugin_id,
+                "managed_root": str(staged_package.install_dir.parent),
+                "directory_identity": list(published_identity),
+                "predecessor_quarantine": staged_package.quarantine_dir.name,
+                "predecessor_directory_identity": list(staged_package.old_directory_identity),
+            },
+        )
+    except Exception as exc:
+        try:
+            current = store.read_state()
+            current_op = next(item for item in current["operations"] if item["operation_id"] == operation_id)
+            pending = next(item for item in current_op["steps"] if item["step_id"] == publication_step)
+            if pending["status"] == "intent":
+                store.record_operation_step_result(
+                    operation_id, publication_step, status="failed",
+                    result={"error_type": type(exc).__name__},
+                )
+        except Exception:
+            pass
+        if isinstance(exc, (InstallationExecutionError, PackageInstallationError, InstallationManagerStateError)):
+            raise
+        raise InstallationExecutionError("replacement_publication_failed", "Replacement package directory could not be published.") from exc
+    return staged_package
+
+
 def load_package_python_provider_lockfile(
     staged_package: StagedPackageInstallation,
     lockfile_reference: str,
@@ -2999,6 +3144,7 @@ __all__ = [
     "load_package_python_provider_lockfile",
     "stage_package_install_operation",
     "stage_package_replacement_operation",
+    "publish_package_replacement_operation",
     "stage_python_provider_installation_operation",
     "stage_service_archive_provider_installation_operation",
     "publish_service_archive_provider_installation_operation",
