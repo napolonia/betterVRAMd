@@ -27,11 +27,16 @@ def _managed_searxng_endpoint() -> str:
     endpoint = endpoints.get(SEARXNG_SERVICE_PROVIDER)
     if not isinstance(endpoint, str):
         raise RuntimeError("The required SearXNG Service endpoint was not provided.")
-    parsed = urlsplit(endpoint)
+    try:
+        parsed = urlsplit(endpoint)
+        port = parsed.port
+    except ValueError as exc:
+        raise RuntimeError("The managed SearXNG Service endpoint is invalid.") from exc
     if (
         parsed.scheme != "http"
         or parsed.hostname != "127.0.0.1"
-        or parsed.port is None
+        or port is None
+        or not 1 <= port <= 65535
         or parsed.username is not None
         or parsed.password is not None
         or parsed.path not in ("", "/")
