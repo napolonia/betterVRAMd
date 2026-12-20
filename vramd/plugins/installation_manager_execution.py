@@ -1833,6 +1833,11 @@ def recover_precommit_package_install_operation(
                 result={"reason": "precommit_compensation"},
             )
 
+    # Generated files are additive and operation-owned; undo them before package/provider rollback.
+    generated_reconciliations = operation["plan_snapshot"].get("generated_service_file_reconciliations", [])
+    if generated_reconciliations:
+        compensate_update_generated_service_files_operation(store, operation_id, archive_manager)
+
     # Reverse publication order: package payload, then newly published providers.
     if is_update:
         if package_staging is not None and package_staging["status"] == "completed":
@@ -3599,6 +3604,160 @@ def cleanup_removed_package_update_providers(
     return completed
 
 
+def reconcile_update_generated_service_files_operation(
+    store: InstallationManagerStateStore,
+    operation_id: str,
+    service_archive_manager: ServiceArchiveEnvironmentManager,
+) -> list[dict[str, Any]]:
+    """Journal and apply additive generated files for retained Service providers."""
+    operation = next((item for item in store.read_state()["operations"] if item["operation_id"] == operation_id), None)
+    if operation is None or operation["operation_type"] != "update" or operation["phase"] != "applying" or operation["commit_marker"]:
+        raise InstallationExecutionError("operation_not_applying", "Generated Service files require an applying, uncommitted update.")
+    plan = operation["plan_snapshot"]
+    if canonical_plan_digest(plan) != operation["plan_digest"]:
+        raise InstallationExecutionError("invalid_plan_snapshot", "Generated Service reconciliation plan digest is invalid.")
+    declarations = plan.get("generated_service_file_reconciliations", [])
+    if not isinstance(declarations, list):
+        raise InstallationExecutionError("generated_service_plan_invalid", "Generated Service reconciliation plan is invalid.")
+    state = store.read_state()
+    provider_records = {item["installation_id"]: item for item in state["providers"]}
+    results = []
+    for reconciliation in declarations:
+        if not isinstance(reconciliation, dict):
+            raise InstallationExecutionError("generated_service_plan_invalid", "Generated Service reconciliation entry is invalid.")
+        installation_id = reconciliation.get("provider_installation_id")
+        provider = provider_records.get(installation_id)
+        files = reconciliation.get("generated_files")
+        if (
+            provider is None or canonical_plan_digest(provider) != reconciliation.get("provider_record_digest")
+            or not isinstance(files, list) or len(files) > 32
+        ):
+            raise InstallationExecutionError("generated_service_provider_changed", "Retained Service provider no longer matches the immutable update plan.")
+        for index, declaration in enumerate(files):
+            stage_id = f"generated_service_{installation_id}_{index}_stage"
+            publish_id = f"generated_service_{installation_id}_{index}_publish"
+            latest = next(item for item in store.read_state()["operations"] if item["operation_id"] == operation_id)
+            steps = {item["step_id"]: item for item in latest["steps"]}
+            stage_step = steps.get(stage_id)
+            if stage_step is None:
+                store.record_operation_step_intent(
+                    operation_id, step_id=stage_id, action="stage_generated_service_file",
+                    resource_ids=[installation_id], compensation={"action": "remove_operation_owned_generated_file"},
+                )
+                staged = service_archive_manager.stage_generated_file(
+                    provider, operation_id=operation_id, index=index, declaration=declaration,
+                )
+                store.record_operation_step_result(operation_id, stage_id, result=staged)
+            elif stage_step["status"] == "completed":
+                staged = stage_step["result"]
+            else:
+                raise InstallationExecutionError("generated_service_stage_unresolved", "Generated Service staging has an unresolved journal intent.")
+            latest = next(item for item in store.read_state()["operations"] if item["operation_id"] == operation_id)
+            publish_step = next((item for item in latest["steps"] if item["step_id"] == publish_id), None)
+            if publish_step is None:
+                store.record_operation_step_intent(
+                    operation_id, step_id=publish_id, action="publish_generated_service_file",
+                    resource_ids=[installation_id], compensation={"action": "remove_operation_owned_generated_file"},
+                )
+                published = service_archive_manager.publish_staged_generated_file(provider, staged)
+                store.record_operation_step_result(operation_id, publish_id, result=published)
+            elif publish_step["status"] != "completed":
+                raise InstallationExecutionError("generated_service_publish_unresolved", "Generated Service publication has an unresolved journal intent.")
+            else:
+                published = publish_step["result"]
+            results.append({
+                "provider_installation_id": installation_id,
+                "relative_path": declaration.get("path"),
+                "created": published.get("created") is True,
+            })
+    return results
+
+
+def compensate_update_generated_service_files_operation(
+    store: InstallationManagerStateStore,
+    operation_id: str,
+    service_archive_manager: ServiceArchiveEnvironmentManager,
+) -> list[str]:
+    """Undo only generated files still linked to their operation-owned staging inode."""
+    operation = next((item for item in store.read_state()["operations"] if item["operation_id"] == operation_id), None)
+    if operation is None or operation["operation_type"] != "update" or operation["commit_marker"] or operation["phase"] not in {"applying", "compensating"}:
+        raise InstallationExecutionError("operation_not_compensatable", "Generated Service compensation requires an uncommitted update.")
+    plan = operation["plan_snapshot"]
+    records = {item["installation_id"]: item for item in store.read_state()["providers"]}
+    compensated = []
+    for reconciliation in reversed(plan.get("generated_service_file_reconciliations", [])):
+        installation_id = reconciliation["provider_installation_id"]
+        provider = records.get(installation_id)
+        if provider is None or canonical_plan_digest(provider) != reconciliation["provider_record_digest"]:
+            raise InstallationExecutionError("generated_service_provider_changed", "Cannot safely compensate a changed retained Service provider.")
+        for index, declaration in reversed(list(enumerate(reconciliation["generated_files"]))):
+            stage_id = f"generated_service_{installation_id}_{index}_stage"
+            publish_id = f"generated_service_{installation_id}_{index}_publish"
+            latest = next(item for item in store.read_state()["operations"] if item["operation_id"] == operation_id)
+            steps = {item["step_id"]: item for item in latest["steps"]}
+            stage_step = steps.get(stage_id)
+            if stage_step is None:
+                continue
+            staged = stage_step["result"] if stage_step["status"] == "completed" else None
+            if staged is None:
+                staged = {"relative_path": declaration["path"], "sha256": declaration["sha256"]}
+            compensation_id = f"generated_service_{installation_id}_{index}_compensation"
+            if compensation_id not in steps:
+                store.record_operation_step_intent(
+                    operation_id, step_id=compensation_id, action="compensate_generated_service_file",
+                    resource_ids=[installation_id], compensation=None,
+                )
+            removed = service_archive_manager.rollback_staged_generated_file(
+                provider, operation_id, index, staged,
+            )
+            store.record_operation_step_result(
+                operation_id, compensation_id,
+                result={"provider_installation_id": installation_id, "relative_path": declaration["path"], "generated_file_removed": removed},
+                status="compensated",
+            )
+            # Resolve a publication intent whose link may have completed before process loss.
+            latest = next(item for item in store.read_state()["operations"] if item["operation_id"] == operation_id)
+            publish_step = next((item for item in latest["steps"] if item["step_id"] == publish_id), None)
+            if publish_step is not None and publish_step["status"] == "intent":
+                store.record_operation_step_result(operation_id, publish_id, status="compensated", result={"recovered": True})
+            if stage_step["status"] == "intent":
+                store.record_operation_step_result(operation_id, stage_id, status="compensated", result=staged)
+            compensated.append(f"{installation_id}:{index}")
+    return compensated
+
+
+def finalize_update_generated_service_files_operation(
+    store: InstallationManagerStateStore,
+    operation_id: str,
+    service_archive_manager: ServiceArchiveEnvironmentManager,
+) -> list[str]:
+    """Remove operation-owned generated-file staging links after the update commits."""
+    operation = next((item for item in store.read_state()["operations"] if item["operation_id"] == operation_id), None)
+    if operation is None or operation["operation_type"] != "update" or operation["commit_marker"] is not True:
+        raise InstallationExecutionError("operation_not_committed", "Generated Service finalization requires a committed update.")
+    completed = []
+    for reconciliation in operation["plan_snapshot"].get("generated_service_file_reconciliations", []):
+        installation_id = reconciliation["provider_installation_id"]
+        for index, declaration in enumerate(reconciliation["generated_files"]):
+            step_id = f"generated_service_{installation_id}_{index}_finalize"
+            latest = next(item for item in store.read_state()["operations"] if item["operation_id"] == operation_id)
+            step = next((item for item in latest["steps"] if item["step_id"] == step_id), None)
+            if step is not None and step["status"] == "completed":
+                continue
+            if step is None:
+                store.record_operation_step_intent(
+                    operation_id, step_id=step_id, action="finalize_generated_service_file",
+                    resource_ids=[installation_id], compensation=None,
+                )
+            removed = service_archive_manager.finalize_staged_generated_file(operation_id, installation_id, index)
+            store.record_operation_step_result(
+                operation_id, step_id,
+                result={"provider_installation_id": installation_id, "relative_path": declaration["path"], "staging_file_removed": removed},
+            )
+            completed.append(f"{installation_id}:{index}")
+    return completed
+
+
 def recover_package_update_postcommit_operation(
     store, operation_id, registry, *, managed_root=None,
     environment_manager=None, service_archive_manager=None,
@@ -3678,6 +3837,9 @@ def recover_package_update_postcommit_operation(
         operation_id,
         environment_manager=environment_manager,
         service_archive_manager=service_archive_manager,
+    )
+    finalize_update_generated_service_files_operation(
+        store, operation_id, service_archive_manager or ServiceArchiveEnvironmentManager(),
     )
 
     latest = store.read_state()
@@ -3851,6 +4013,9 @@ __all__ = [
     "publish_package_install_registry_operation",
     "recover_package_install_registry_operation",
     "cleanup_removed_package_update_providers",
+    "reconcile_update_generated_service_files_operation",
+    "compensate_update_generated_service_files_operation",
+    "finalize_update_generated_service_files_operation",
     "recover_package_update_postcommit_operation",
     "recover_pending_package_update_operations",
     "compensate_package_install_publication_operation",
