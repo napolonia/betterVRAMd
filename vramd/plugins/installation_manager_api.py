@@ -371,6 +371,11 @@ def bootstrap_registered_provider_graph(
             )
             for item in resolution["resolutions"]:
                 if item["status"] == "reused":
+                    # The resolver reports an existing committed edge as reused.
+                    # It is already part of the graph; do not create a second edge
+                    # with the bootstrap-generated identity for the same requirement.
+                    if item.get("existing_binding") is True:
+                        continue
                     seed = f"{plugin_id}:{component['id']}:{item['requirement_id']}:{item['selected_installation_id']}"
                     edge_id = "edg_" + hashlib.sha256(seed.encode("utf-8")).hexdigest()[:20]
                     if not any(edge["edge_id"] == edge_id for edge in consumers):
