@@ -127,6 +127,19 @@ def test_rejects_pth_startup_customization():
     )
 
 
+def test_allows_normal_package_directories_named_scripts_bin_and_headers():
+    filename = "sample_pkg-1.0.0-py3-none-any.whl"
+    result = validate_wheel(
+        make_wheel(filename, extra_files={
+            "sample_pkg/scripts/helper.py": b"VALUE = 1\n",
+            "sample_pkg/bin/helper.py": b"VALUE = 2\n",
+            "sample_pkg/headers/example.h": b"#define VALUE 1\n",
+        }),
+        filename,
+    )
+    assert result.distribution == "sample-pkg"
+
+
 def test_rejects_unsupported_wheel_data_schemes():
     filename = "sample_pkg-1.0.0-py3-none-any.whl"
     wheel_error(
