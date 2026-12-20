@@ -81,6 +81,11 @@
               "query"
             ],
             "additionalProperties": false
+          },
+          "integration": {
+            "plugin_id": "web.search",
+            "component_id": "searxng-mcp",
+            "tool": "web_search"
           }
         }
       ]
