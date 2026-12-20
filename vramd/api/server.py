@@ -4928,7 +4928,7 @@ class BetterVRAMdAPI:
         )
         logger.info(
             "Installation Manager startup recovery: %d pre-commit operation(s) compensated, "
-            "%d committed package registry entr(y/ies) published",
+            "%d committed package registry publication(s) resumed",
             len(result["compensated_operation_ids"]),
             len(result["registry_entries"]),
         )
