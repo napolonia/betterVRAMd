@@ -2195,7 +2195,7 @@ class BetterVRAMdAPI:
                 and isinstance(item.get("text"), str)
                 and item["text"].strip()
             ] if isinstance(content, list) else []
-            message = "\\n".join(details)[:1000] or (
+            message = "\n".join(details)[:1000] or (
                 "The Integration reported that its Tool operation failed without a text detail."
             )
             return {
