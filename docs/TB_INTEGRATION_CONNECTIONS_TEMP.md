@@ -214,11 +214,11 @@ Implementation work is split into small temporary slice documents. Only one slic
 | Slice | Focus | Status |
 |---|---|---|
 | [Slice 01 — SearXNG MCP server selection](TB_INTEGRATION_CONNECTIONS_SLICE_01_MCP_SERVER_SELECTION_TEMP.md) | Compare wrapper candidates, license, runtime, STDIO and launch requirements | Accepted: `danchev/searXNG` 0.1.2 (AGPL-3.0-or-later) |
-| [Slice 02 — Integration subprocess launch](TB_INTEGRATION_CONNECTIONS_SLICE_02_INTEGRATION_SUBPROCESS_LAUNCH_TEMP.md) | CLI package authoring, package-owned runtimes, managed SearXNG engine service, and Integration subprocess launch | Active |
-| Slice 03 | Native MCP STDIO client and protocol lifecycle | Not started |
-| Slice 04 | SearXNG Integration instance resolution, leases and adapter | Not started |
-| Slice 05 | Web Search Tool end-to-end chat path and regression coverage | Not started |
-| Slice 06 | Lifecycle hardening, shutdown/restart tests and permanent documentation reconciliation | Not started |
+| [Slice 02 — Integration subprocess launch](TB_INTEGRATION_CONNECTIONS_SLICE_02_INTEGRATION_SUBPROCESS_LAUNCH_TEMP.md) | CLI package authoring, package-owned runtimes, managed SearXNG engine service, and Integration subprocess launch | Implemented; installed start/stop verified. Package update/uninstall verification remains for Slice 06. |
+| [Slice 03 — Direct MCP invocation and Web Search diagnostics](TB_INTEGRATION_CONNECTIONS_SLICE_03_DIRECT_MCP_INVOCATION_AND_WEB_SEARCH_DIAGNOSTICS_TEMP.md) | Direct model-independent Web Search invocation, MCP error visibility, and real search verification | Active |
+| Slice 04 | Remaining Integration selection/lease/adapter verification and lifecycle gaps | Not started |
+| Slice 05 | Real-model Web Search chat path and regression coverage after direct invocation passes | Not started |
+| Slice 06 | Lifecycle hardening, update/uninstall verification, shutdown/restart tests and permanent documentation reconciliation | Not started |
 
 Create each later slice only when the previous slice is accepted. Do not copy the whole roadmap into each slice; each one should contain only the work needed for its own checkpoint.
 
@@ -255,6 +255,8 @@ Create each later slice only when the previous slice is accepted. Do not copy th
 - [x] User selected the simplest route: `danchev/searXNG` 0.1.2, with its AGPL-3.0-or-later license accepted for this separate local dependency.
 - [x] Closed Slice 01 and created Slice 02 for the Integration subprocess and package-managed engine runtime contract.
 - [x] Added the manifest-declared Service component foundation and runtime-gated dependency readiness in Slice 02.
+- [x] Implemented the package-managed SearXNG Service and MCP Integration startup/stop path; user confirmed the installed Web Search Integration starts and stops without the previous MCP shutdown error. Package update/uninstall verification remains deferred to Slice 06.
+- [x] Implemented the native MCP STDIO client, shared connection manager, and declared Tool-to-MCP dispatch wiring. The first real-model attempt exposed opaque error reporting and the need for model-independent direct Tool verification; Slice 03 now owns that acceptance work.
 - [ ] Complete subsequent slices in order, updating permanent documentation as capabilities are delivered.
 - [ ] Retire the parent and slice temporary documents after all decisions and implementation evidence have been reconciled.
 
@@ -262,6 +264,7 @@ Create each later slice only when the previous slice is accepted. Do not copy th
 
 - [Slice 01 — SearXNG MCP server selection](TB_INTEGRATION_CONNECTIONS_SLICE_01_MCP_SERVER_SELECTION_TEMP.md)
 - [Slice 02 — Integration subprocess launch](TB_INTEGRATION_CONNECTIONS_SLICE_02_INTEGRATION_SUBPROCESS_LAUNCH_TEMP.md)
+- [Slice 03 — Direct MCP invocation and Web Search diagnostics](TB_INTEGRATION_CONNECTIONS_SLICE_03_DIRECT_MCP_INVOCATION_AND_WEB_SEARCH_DIAGNOSTICS_TEMP.md)
 - [Toolbox Next Tasks](TOOLBOX_NEXT_TASKS_TEMP.md)
 - [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md)
 - [Toolbox Design](TOOLBOX/TOOLBOX_DESIGN.md)
