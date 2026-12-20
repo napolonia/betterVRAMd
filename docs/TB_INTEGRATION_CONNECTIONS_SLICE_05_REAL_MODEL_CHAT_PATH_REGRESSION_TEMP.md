@@ -1,6 +1,6 @@
 # Integration Connections — Slice 05: Web Search Chat-Path Regression (Temporary)
 
-**Status:** Active. Deterministic trusted chat-dispatch regression and configurable Web Search defaults are implemented; user-run verification and final documentation reconciliation remain. The installed real-model Web Search path was accepted manually after Slice 04.
+**Status:** Accepted. Deterministic trusted chat-dispatch regression, configurable Web Search defaults, and installed-package behavior are user-verified. Focused acceptance: 143 tests passed; the saved max_results default was changed from 10 to 5 and confirmed to affect execution.
 **Parent:** [Integration Connections and Lifecycle](TB_INTEGRATION_CONNECTIONS_TEMP.md)
 **Previous slice:** [Slice 04 — Selection, leases, and adapter verification](TB_INTEGRATION_CONNECTIONS_SLICE_04_SELECTION_LEASES_AND_ADAPTER_VERIFICATION_TEMP.md)
 **Branch:** `vmm-sleep-wake`
@@ -47,9 +47,10 @@ The automated regression must be deterministic. It must not require a live model
 - [x] Add deterministic chat-path regression coverage in `tests/test_plugin_chat_tool_loop_integration.py`; it uses the installed-manifest Tool catalogue, trusted request binding, `dispatch_model_tool_calls`, real `invoke_plugin_action`, declared Integration dispatch, and a deterministic MCP boundary.
 - [x] Add Tool component settings schema and wire saved values into action defaults, with explicit model arguments taking precedence.
 - [x] Validate settings on the plugin configuration API and cover defaults, overrides, and invalid values in focused tests.
-- [ ] User-run the focused regression and any directly affected Integration/chat test modules.
-- [ ] Reconcile the parent roadmap and Slice 03/04 acceptance records with the final automated coverage.
-- [ ] Mark Slice 05 accepted and leave lifecycle/update/uninstall verification to Slice 06.
+- [x] User-run focused regression and directly affected Integration/chat modules: `.venv/bin/python -m pytest tests/test_plugin_integration_dispatch.py tests/test_plugin_manifest.py tests/test_plugin_chat_tool_loop_integration.py` (143 passed in 44.10s, 2026-12-20).
+- [x] Verify user-configurable Web Search defaults through Toolbox Settings: changed max_results from 10 to 5 and confirmed the setting is accepted and affects the Web Search behavior.
+- [x] Reconcile the Slice 03/04 manual acceptance records with the deterministic automated coverage; preserve live real-model acceptance as manual evidence, not as a pytest claim.
+- [x] Mark Slice 05 accepted. Package lifecycle, update/uninstall, and shutdown/restart verification remain in Slice 06.
 
 ## 5. Acceptance criteria
 
@@ -75,3 +76,27 @@ The automated regression must be deterministic. It must not require a live model
 - `tests/test_plugin_chat_tool_loop_integration.py`
 - `tests/test_plugin_integration_dispatch.py`
 - `tests/test_plugin_integration_connections.py`
+
+
+## 7. Final acceptance record
+
+**Automated regression (user-run, 2026-12-20):**
+
+```text
+.venv/bin/python -m pytest tests/test_plugin_integration_dispatch.py tests/test_plugin_manifest.py tests/test_plugin_chat_tool_loop_integration.py
+143 passed in 44.10s
+```
+
+This covers the deterministic trusted chat-dispatch path, manifest/configuration validation, and chat Tool integration. It does not launch a live model, SearXNG process, or external search engine.
+
+**User-configurable settings (manual, 2026-12-20):**
+
+The user changed the Web Search max_results default in Toolbox → Settings from 10 to 5 and confirmed that the setting was accepted and checked correctly. This verifies that the declared Tool configuration is not merely rendered and persisted: the saved default reaches execution. Explicit action arguments continue to take precedence over configured defaults, as covered by the deterministic regression.
+
+**Installed real-model acceptance (manual):**
+
+The user authenticated the Web Search Integration and ran: “Search the web for the latest developments in SearXNG and summarize the three most relevant findings. Include source links.” The model invoked web-search.search; SearXNG/MCP returned three findings, and the model completed the turn. This is the live installed-package acceptance evidence from Slice 04, retained here as confirmation of the model-facing path. It is not represented as an automated live-model test.
+
+**Boundary:**
+
+Slice 05 is accepted. The deterministic regression and configurable Tool defaults are complete. Remaining package lifecycle/update/uninstall, shared-provider retention, and shutdown/restart verification belong to Slice 06 and must not be pulled back into this slice.
