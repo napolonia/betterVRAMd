@@ -205,3 +205,22 @@ def test_enforces_aggregate_limits_before_writing(tmp_path: Path, monkeypatch):
 
     assert error.value.code == "aggregate_member_limit"
     assert list(stage.purelib.iterdir()) == []
+
+
+def test_reports_wheel_preparation_and_file_installation_progress(tmp_path: Path):
+    wheel = make_wheel("alpha_pkg", {"alpha_pkg/__init__.py": b"VALUE = 1\\n"})
+    stage = make_stage(tmp_path, [("alpha_pkg", wheel)])
+    cache_root = tmp_path / "cache"
+    cache_root.mkdir()
+    cache = MemoryCache({
+        "alpha_pkg-1.0.0-py3-none-any.whl": wheel,
+    }).bind(cache_root)
+    progress = []
+
+    result = install_provider_wheel_set(stage, cache, progress_callback=progress.append)
+
+    assert result.wheel_count == 1
+    assert any("Acquiring and verifying Python wheel 1/1" in item for item in progress)
+    assert any("Preparing verified wheel contents 1/1" in item for item in progress)
+    assert any("Verified wheel contents prepared 1/1" in item for item in progress)
+    assert any("Installing" in item and "Python package files" in item for item in progress)
