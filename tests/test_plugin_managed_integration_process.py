@@ -163,3 +163,31 @@ def test_managed_integration_process_rejects_invalid_environment(tmp_path):
             policy=SandboxPolicy(),
             environment={"BAD": "value\x00"},
         )
+
+
+def test_failed_stop_retains_service_reference_until_integration_exits(tmp_path):
+    class FailingTerminateProcess(FakeProcess):
+        def terminate(self):
+            raise RuntimeError("controlled terminate failure")
+
+    fake = FailingTerminateProcess()
+    released = []
+    host = ManagedIntegrationProcessHost(
+        launcher=FakeLauncher(_handle(fake)),
+        launch_spec=_spec(tmp_path),
+        policy=SandboxPolicy(),
+        release_dependencies=lambda: released.append(True),
+    )
+    host.start()
+
+    with pytest.raises(ManagedIntegrationProcessError, match="could not be stopped and reaped"):
+        host.stop()
+
+    assert released == []
+    assert fake.stdin.closed is False
+
+    fake.returncode = 9
+
+    assert host.state == ManagedIntegrationProcessState.FAILED
+    assert fake.stdin.closed and fake.stdout.closed and fake.stderr.closed
+    assert released == [True]
