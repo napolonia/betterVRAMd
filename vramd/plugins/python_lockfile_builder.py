@@ -64,8 +64,8 @@ def build_python_provider_lock(
         for name, version in resolved:
             command = [
                 python, "-m", "pip", "download", "--no-deps", "--only-binary=:all:",
-                "--disable-pip-version-check", "--index-url", "https://pypi.org/simple",
-                "--dest", str(wheel_dir),
+                "--disable-pip-version-check", "--python-version", ".".join(map(str, TARGET_PYTHON_VERSION)),
+                "--index-url", "https://pypi.org/simple", "--dest", str(wheel_dir),
                 f"{name}=={version}",
             ]
             try:
