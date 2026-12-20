@@ -31,6 +31,12 @@ from .python_provider_environment import (
     PublishedPythonEnvironment,
     StagedPythonEnvironment,
 )
+from .service_archive_environment import (
+    ServiceArchiveEnvironmentError,
+    ServiceArchiveEnvironmentManager,
+    StagedServiceArchive,
+    PublishedServiceArchive,
+)
 from .python_provider_wheel_installation import (
     PythonProviderWheelInstallationError,
     PythonProviderWheelInstallationResult,
@@ -1361,6 +1367,92 @@ def recover_precommit_package_install_operation(
     store.transition_operation(operation_id, "failed", outcome="precommit_install_compensated")
     return True
 
+
+
+def stage_service_archive_provider_installation_operation(
+    store: InstallationManagerStateStore, plan: Mapping[str, Any],
+    provider_installation_id: str, archive_manager: ServiceArchiveEnvironmentManager,
+) -> StagedServiceArchive:
+    """Download, hash-check and extract one archive-backed Service into journaled staging."""
+    body, digest = _plan_body(plan)
+    operation_id = operation_id_for_plan(plan)
+    operation = next((x for x in store.read_state()["operations"] if x["operation_id"] == operation_id), None)
+    if operation is None or operation["phase"] != "applying" or operation["commit_marker"] or operation["plan_digest"] != digest or operation["plan_snapshot"] != body:
+        raise InstallationExecutionError("operation_not_applying", "The exact journaled install operation must be applying before Service archive staging.")
+    proposals = body.get("proposed_provider_installations")
+    matches = [x for x in proposals if isinstance(x, dict) and x.get("installation_id") == provider_installation_id] if isinstance(proposals, list) else []
+    if len(matches) != 1:
+        raise InstallationExecutionError("provider_plan_not_found", "The Service archive provider is not uniquely present in the install plan.")
+    provider = matches[0]
+    provisioning = provider.get("provisioning")
+    archive = provisioning.get("archive") if isinstance(provisioning, dict) else None
+    if provider.get("kind") != "service" or not isinstance(provisioning, dict) or provisioning.get("strategy") != "managed-service-archive" or not isinstance(archive, dict):
+        raise InstallationExecutionError("unsupported_provider_strategy", "The provider is not an archive-backed Service.")
+    prefix = f"service_provider_{provider_installation_id}"
+    stage_step, archive_step = f"{prefix}_staging", f"{prefix}_archive"
+    store.record_operation_step_intent(operation_id, step_id=stage_step, action="create_service_archive_staging_directory", resource_ids=[provider_installation_id], compensation={"action": "remove_operation_owned_service_archive_staging_directory", "identity_required": True})
+    store.record_operation_step_intent(operation_id, step_id=archive_step, action="download_verify_and_extract_service_archive", resource_ids=[provider_installation_id], compensation={"action": "remove_operation_owned_service_archive_staging_directory", "identity_step": stage_step})
+    captured = {}
+    def persist(path: Path, identity: tuple[int, int, int]) -> None:
+        captured["identity"] = identity
+        store.record_operation_step_result(operation_id, stage_step, result={
+            "provider_installation_id": provider_installation_id,
+            "location": path.relative_to(archive_manager.root).as_posix(),
+            "managed_root": str(archive_manager.root),
+            "directory_identity": list(identity),
+        })
+    try:
+        staged = archive_manager.stage(
+            provider_installation_id=provider_installation_id, provider_id=provider["provider_id"],
+            provider_version=provider["provider_version"], operation_id=operation_id,
+            location_id=provider["location_id"], archive=archive, on_staging_created=persist,
+        )
+        if staged.directory_identity != captured.get("identity"):
+            raise InstallationExecutionError("service_archive_staging_identity_mismatch", "The staged Service archive differs from its journaled identity.")
+        store.record_operation_step_result(operation_id, archive_step, result={
+            "provider_installation_id": provider_installation_id, "sha256": staged.archive.sha256,
+            "source_bytes": staged.archive.source_bytes, "revision": staged.revision,
+        })
+        return staged
+    except Exception as exc:
+        try:
+            latest = next(x for x in store.read_state()["operations"] if x["operation_id"] == operation_id)
+            steps = {x["step_id"]: x for x in latest["steps"]}
+            for step_id in (archive_step, stage_step):
+                if steps.get(step_id, {}).get("status") == "intent":
+                    store.record_operation_step_result(operation_id, step_id, status="failed", result={"error_type": type(exc).__name__})
+        except Exception:
+            pass
+        if isinstance(exc, (InstallationExecutionError, ServiceArchiveEnvironmentError, InstallationManagerStateError)):
+            raise
+        raise InstallationExecutionError("service_archive_staging_failed", "Pinned Service source archive could not be staged.") from exc
+
+
+def publish_service_archive_provider_installation_operation(
+    store: InstallationManagerStateStore, plan: Mapping[str, Any],
+    staged: StagedServiceArchive, archive_manager: ServiceArchiveEnvironmentManager,
+) -> PublishedServiceArchive:
+    """Atomically publish a staged Service source archive and journal its identity."""
+    body, digest = _plan_body(plan)
+    operation_id = operation_id_for_plan(plan)
+    operation = next((x for x in store.read_state()["operations"] if x["operation_id"] == operation_id), None)
+    if operation is None or operation["phase"] != "applying" or operation["commit_marker"] or operation["plan_digest"] != digest or operation["plan_snapshot"] != body:
+        raise InstallationExecutionError("operation_not_applying", "The exact journaled install operation must be applying before Service archive publication.")
+    prefix = f"service_provider_{staged.provider_installation_id}"
+    steps = {x["step_id"]: x for x in operation["steps"]}
+    stage_step = steps.get(f"{prefix}_staging")
+    if stage_step is None or stage_step["status"] != "completed" or stage_step["result"].get("directory_identity") != list(staged.directory_identity):
+        raise InstallationExecutionError("service_archive_stage_not_journaled", "The Service archive staging identity must be journaled before publication.")
+    publish_step = f"{prefix}_publish"
+    store.record_operation_step_intent(operation_id, step_id=publish_step, action="publish_managed_service_source_archive", resource_ids=[staged.provider_installation_id], compensation={"action": "remove_operation_owned_published_service_archive", "identity_step": f"{prefix}_staging"})
+    published = archive_manager.publish(staged)
+    store.record_operation_step_result(operation_id, publish_step, result={
+        "provider_installation_id": staged.provider_installation_id,
+        "location": published.path.relative_to(archive_manager.root).as_posix(),
+        "directory_identity": list(published.directory_identity),
+        "sha256": published.sha256, "revision": published.revision,
+    })
+    return published
 
 
 def verify_package_payload_provider_installation_operation(
