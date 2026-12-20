@@ -128,15 +128,15 @@
             "title": "Default time range",
             "description": "Restrict results by age by default, or choose Any time to leave the search unrestricted.",
             "enum": [
-              "none",
+              "Any time",
               "day",
               "week",
               "month",
               "year"
             ],
-            "default": "none",
+            "default": "Any time",
             "x-bettervramd-action-argument": "time_range",
-            "x-bettervramd-action-transform": "omit-none"
+            "x-bettervramd-action-transform": "omit-any-time"
           }
         },
         "additionalProperties": false
