@@ -263,7 +263,7 @@ def build_install_preview_plan(
             installation_id = _stable_id("prv_", provider_seed)
             if strategy == "package-payload":
                 location_id = f"packages/{package_id}"
-            elif strategy == "managed-service":
+            elif strategy in {"managed-service", "managed-service-archive"}:
                 location_id = f"services/{installation_id}"
             else:
                 location_id = "providers/" + installation_id
