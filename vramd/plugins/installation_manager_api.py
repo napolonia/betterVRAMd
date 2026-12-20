@@ -17,6 +17,7 @@ from .installation_manager_plans import (
     InstallationPlanError,
     build_package_install_preview_plan,
     build_package_update_preview_plan,
+    canonical_json_digest,
 )
 from .installation_manager_resolver import resolve_provider_requirements
 from .installation_manager_state import InstallationManagerStateStore
