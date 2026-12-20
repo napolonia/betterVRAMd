@@ -253,8 +253,6 @@ def validate_wheel(data: bytes, filename: str) -> ValidatedWheel:
                     or lower_parts[index + 1] not in {"purelib", "platlib"}
                 ):
                     _fail("wheel_data_scheme_unsupported", "only the wheel's top-level purelib and platlib data schemes are permitted", path)
-            if any(part in {"scripts", "bin", "headers"} for part in lower_parts):
-                _fail("wheel_executable_payload", "wheel script and header payloads are not permitted", path)
             files[path] = _read_member(archive, info, MAX_WHEEL_MEMBER_BYTES)
 
     for path in file_paths:
