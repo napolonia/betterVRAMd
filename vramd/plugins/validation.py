@@ -245,6 +245,7 @@ def _validate_provider_metadata(
                         issues.append(ManifestIssue(f"{p}.provisioning.archive.strip_prefix", "must be a safe relative archive directory prefix"))
                     generated_files = archive.get("generated_files")
                     normalized_generated_files = []
+                    generated_paths: set[str] = set()
                     generated_files_valid = generated_files is None
                     if generated_files is not None:
                         generated_files_valid = isinstance(generated_files, list) and len(generated_files) <= 32
@@ -278,11 +279,16 @@ def _validate_provider_metadata(
                                     total_generated_bytes += len(encoded_content)
                                     if valid_file_digest and hashlib.sha256(encoded_content).hexdigest() != file_digest:
                                         issues.append(ManifestIssue(f"{file_path}.sha256", "does not match the generated file content"))
-                                        valid_generated_files = False
+                                        generated_files_valid = False
                                 else:
                                     encoded_content = b""
+                                if valid_path and target_path in generated_paths:
+                                    issues.append(ManifestIssue(f"{file_path}.path", "duplicates another generated file path"))
+                                    valid_path = False
+                                if valid_path:
+                                    generated_paths.add(target_path)
                                 if not valid_path:
-                                    issues.append(ManifestIssue(f"{file_path}.path", "must be a safe relative source path"))
+                                    issues.append(ManifestIssue(f"{file_path}.path", "must be a safe, unique relative source path"))
                                 if not valid_content:
                                     issues.append(ManifestIssue(f"{file_path}.content", "must be UTF-8 text no longer than 65536 characters"))
                                 if not valid_file_digest:
