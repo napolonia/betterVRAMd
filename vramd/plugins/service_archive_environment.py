@@ -234,11 +234,22 @@ class ServiceArchiveEnvironmentManager:
     ) -> dict[str, Any]:
         """Atomically link a staged generated file into its published Service source."""
         source, target = self._generated_file_target(provider_installation, staged_record.get("relative_path"))
-        if list(_identity(source)) != staged_record.get("provider_directory_identity"):
-            raise ServiceArchiveEnvironmentError("provider_identity_mismatch", "Service source changed during generated-file reconciliation.")
         relative_stage = staged_record.get("staging_path")
         if not isinstance(relative_stage, str):
-            return {"created": False, "relative_path": staged_record["relative_path"], "sha256": staged_record["sha256"]}
+            try:
+                existing = target.lstat()
+            except FileNotFoundError as exc:
+                raise ServiceArchiveEnvironmentError("generated_file_changed", "An identical pre-existing generated file disappeared before publication.") from exc
+            identity = [existing.st_dev, existing.st_ino, stat.S_IFMT(existing.st_mode)]
+            if (
+                not stat.S_ISREG(existing.st_mode) or stat.S_ISLNK(existing.st_mode)
+                or identity != staged_record.get("existing_identity")
+                or hashlib.sha256(target.read_bytes()).hexdigest() != staged_record.get("sha256")
+            ):
+                raise ServiceArchiveEnvironmentError("generated_file_changed", "An identical pre-existing generated file changed before publication.")
+            return {"created": False, "relative_path": staged_record["relative_path"], "sha256": staged_record["sha256"], "target_identity": identity}
+        if list(_identity(source)) != staged_record.get("provider_directory_identity"):
+            raise ServiceArchiveEnvironmentError("provider_identity_mismatch", "Service source changed during generated-file reconciliation.")
         staged = (self.root / relative_stage).absolute()
         if self.root not in staged.parents or staged.is_symlink():
             raise ServiceArchiveEnvironmentError("generated_staging_invalid", "Generated-file staging path is invalid.")
