@@ -5808,6 +5808,37 @@ class BetterVRAMdAPI:
                     content_type += "; charset=utf-8"
                 self._send_bytes(200, body, content_type)
 
+            def _stream_plugin_install(self, payload: dict[str, Any]) -> None:
+                """Stream real installation milestones while the transaction runs."""
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache, no-transform")
+                self.send_header("X-Accel-Buffering", "no")
+                self.end_headers()
+
+                def emit(event: str, data: dict[str, Any]) -> None:
+                    encoded = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+                    self.wfile.write(f"event: {event}\\ndata: {encoded}\\n\\n".encode("utf-8"))
+                    self.wfile.flush()
+
+                self._installation_progress_callback = lambda message: emit(
+                    "progress", {"message": message}
+                )
+                try:
+                    emit("progress", {"message": "Inspecting the plugin package…"})
+                    result = self._post("/v1/plugins/install", payload)
+                    emit("complete", result)
+                except ApiRequestError as exc:
+                    emit("error", {"message": str(exc), "code": exc.code, "status": exc.status})
+                except Exception:
+                    logger.exception("Streaming plugin installation failed")
+                    emit("error", {
+                        "message": "Plugin installation failed. Check the application logs.",
+                        "code": "plugin_install_failed",
+                    })
+                finally:
+                    self._installation_progress_callback = None
+
             def _authorized(self) -> bool:
                 if owner._token is None:
                     return True
@@ -5994,6 +6025,9 @@ class BetterVRAMdAPI:
                             and payload.get("stream") is True
                         ):
                             self._stream_completion(path, payload)
+                            return
+                        if path == "/v1/plugins/install/stream":
+                            self._stream_plugin_install(payload)
                             return
                         result = self._post(path, payload)
                     elif method == "DELETE":
@@ -6728,6 +6762,9 @@ class BetterVRAMdAPI:
                             handle.write(package_bytes)
                             handle.flush()
                             os.fsync(handle.fileno())
+                        progress = getattr(self, "_installation_progress_callback", None)
+                        if callable(progress):
+                            progress("Validating the package manifest and contents…")
                         inspection = inspect_package(temporary_path)
                         discovered = discover_installed_plugins(
                             owner.plugin_registry, owner.plugin_root
@@ -6743,6 +6780,8 @@ class BetterVRAMdAPI:
                                 expected_state_path
                             )
                         state_store = owner.installation_manager_state_store
+                        if callable(progress):
+                            progress("Resolving required providers and installation steps…")
                         plan = build_inspected_package_install_plan(
                             package_path=temporary_path,
                             package_manifest=inspection.manifest,
@@ -6757,6 +6796,8 @@ class BetterVRAMdAPI:
                                 "installation_plan_blocked",
                             )
                         state_store.create_operation_from_plan(plan)
+                        if callable(progress):
+                            progress("Preparing the installation transaction…")
                         transaction_result = execute_package_install_operation(
                             state_store,
                             plan,
@@ -6765,6 +6806,8 @@ class BetterVRAMdAPI:
                             PythonProviderEnvironmentManager(interpreter=sys.executable),
                             managed_root=owner.plugin_root,
                             artifact_cache=PythonArtifactCache(),
+                            progress_callback=progress,
+
                         )
                         result = transaction_result["registry_entry"]
                     except PluginInstallTransactionError as exc:
