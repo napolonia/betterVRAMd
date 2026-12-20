@@ -253,12 +253,22 @@ def _validate_provider(raw: Any) -> dict[str, Any]:
             _fail("invalid_provider", "Archive-backed Service source pin is invalid.")
     else:
         expected_strategy = {"integration": "package-payload", "service": "managed-service", "python-runtime": "python-wheel-set"}[kind]
-        if strategy != expected_strategy or set(provisioning) != {"strategy", "lockfile"}:
+        expected_fields = {"strategy", "lockfile"}
+        if kind == "python-runtime" and "requirements" in provisioning:
+            expected_fields.add("requirements")
+        if strategy != expected_strategy or set(provisioning) != expected_fields:
             _fail("invalid_provider", f"{kind} providers must use {expected_strategy}.")
         lockfile = provisioning["lockfile"]
         if kind == "python-runtime":
-            if not isinstance(lockfile, str) or not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*\.json", lockfile) or any(part in {".", ".."} for part in lockfile.split("/")):
+            if not isinstance(lockfile, str) or not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*\\.json", lockfile) or any(part in {".", ".."} for part in lockfile.split("/")):
                 _fail("invalid_provider", "Python runtime providers require a safe package-relative JSON lock-file reference.")
+            requirements = provisioning.get("requirements")
+            if requirements is not None and (
+                not isinstance(requirements, str)
+                or not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_.-]+)*\\.txt", requirements)
+                or any(part in {".", ".."} for part in requirements.split("/"))
+            ):
+                _fail("invalid_provider", "Python runtime provider requirements must be a safe package-relative TXT reference.")
         elif lockfile is not None:
             _fail("invalid_provider", "Only Python runtime providers may declare a lock-file reference.")
     _require_location_id(raw["location_id"], "location_id")
