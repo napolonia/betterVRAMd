@@ -300,17 +300,27 @@ class ServiceArchiveEnvironmentManager:
             staged.unlink()
         return removed
 
-    def finalize_staged_generated_file(self, operation_id: str, provider_installation_id: str, index: int) -> bool:
+    def finalize_staged_generated_file(
+        self, operation_id: str, provider_installation_id: str, index: int,
+        staged_record: dict[str, Any] | None = None,
+    ) -> bool:
         operation = _identity_part(operation_id, "operation_id")
         installation = _identity_part(provider_installation_id, "provider_installation_id")
         if type(index) is not int or index < 0 or index >= 32:
             raise ServiceArchiveEnvironmentError("generated_file_index_invalid", "Generated Service file index is invalid.")
         staged = self.root / ".generated-staging" / operation / installation / str(index)
         try:
-            staged.unlink()
-            return True
+            info = staged.lstat()
         except FileNotFoundError:
             return False
+        if not stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode):
+            raise ServiceArchiveEnvironmentError("generated_staging_invalid", "Refusing to finalize a non-regular generated-file staging object.")
+        if staged_record is not None:
+            identity = [info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)]
+            if identity != staged_record.get("staging_identity") or hashlib.sha256(staged.read_bytes()).hexdigest() != staged_record.get("sha256"):
+                raise ServiceArchiveEnvironmentError("generated_staging_identity_mismatch", "Refusing to finalize a changed generated-file staging object.")
+        staged.unlink()
+        return True
 
     def materialize_generated_files(
         self, provider_installation: dict[str, Any], declarations: Any,
