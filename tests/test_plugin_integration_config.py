@@ -596,6 +596,21 @@ def test_put_instance_preserves_existing_credential_bindings(tmp_path: Path):
 
 
 
+def test_instance_lease_blocks_removal_until_operation_finishes(tmp_path: Path):
+    catalog, _, integration_ref = setup_catalog()
+    ref = instance_ref(integration_ref, "primary")
+    store = IntegrationConfigStore(tmp_path / "integrations.json")
+    store.put_instance(catalog, ref, "web.search")
+
+    with store.lease_instance(catalog, ref):
+        assert store.usage_tracker.usage_count(ref) == 1
+        with pytest.raises(IntegrationInUseError):
+            store.remove_instance(ref)
+
+    assert store.usage_tracker.usage_count(ref) == 0
+    assert store.remove_instance(ref) is True
+
+
 def test_resolved_credentials_hold_instance_usage_lease_until_closed(tmp_path: Path):
     catalog, _, integration_ref = setup_catalog()
     store = IntegrationConfigStore(tmp_path / "integrations.json")
