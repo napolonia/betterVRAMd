@@ -47,24 +47,24 @@ class MCPStdioClient:
             if self._initialized:
                 raise MCPStdioError("MCP client is already initialized.")
             result = self._request(
-            "initialize",
-            {
-                "protocolVersion": MCP_PROTOCOL_VERSION,
-                "capabilities": {},
-                "clientInfo": {
-                    "name": MCP_CLIENT_NAME,
-                    "version": MCP_CLIENT_VERSION,
+                "initialize",
+                {
+                    "protocolVersion": MCP_PROTOCOL_VERSION,
+                    "capabilities": {},
+                    "clientInfo": {
+                        "name": MCP_CLIENT_NAME,
+                        "version": MCP_CLIENT_VERSION,
+                    },
                 },
-            },
-        )
-        if not isinstance(result, dict):
-            raise MCPStdioError("MCP initialize result must be an object.")
-        if result.get("protocolVersion") != MCP_PROTOCOL_VERSION:
-            raise MCPStdioError("MCP server selected an unsupported protocol version.")
-        if not isinstance(result.get("capabilities"), dict):
-            raise MCPStdioError("MCP server did not return capabilities.")
-        if not isinstance(result.get("serverInfo"), dict):
-            raise MCPStdioError("MCP server did not return server information.")
+            )
+            if not isinstance(result, dict):
+                raise MCPStdioError("MCP initialize result must be an object.")
+            if result.get("protocolVersion") != MCP_PROTOCOL_VERSION:
+                raise MCPStdioError("MCP server selected an unsupported protocol version.")
+            if not isinstance(result.get("capabilities"), dict):
+                raise MCPStdioError("MCP server did not return capabilities.")
+            if not isinstance(result.get("serverInfo"), dict):
+                raise MCPStdioError("MCP server did not return server information.")
             self._notify("notifications/initialized", {})
             self._initialized = True
             return result
