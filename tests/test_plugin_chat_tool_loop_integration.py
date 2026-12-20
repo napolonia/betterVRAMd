@@ -1362,3 +1362,37 @@ def test_declared_mcp_tool_exception_preserves_connection_detail():
         api._invoke_declared_tool_action(
             "web.search", "web-search", "search", {"query": "python 3.14"}
         )
+
+def test_direct_tool_test_endpoint_invokes_declared_action_without_a_model(mock_tool_chat):
+    api, manager, conversation = mock_tool_chat
+    conversation_id = conversation["id"]
+    _remember_mock_action(api, conversation_id, "echo")
+    api.start()
+    host, port = api.address
+    request = urllib.request.Request(
+        f"http://{host}:{port}/v1/plugins/tools/test",
+        data=json.dumps({
+            "plugin_id": "mock-test-tool",
+            "component_id": "test_tool",
+            "action_id": "echo",
+            "arguments": {"message": "direct invocation works"},
+            "conversation_id": conversation_id,
+        }).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    finally:
+        api.stop()
+
+    result = payload["data"]
+    assert result["ok"] is True
+    assert result["result"]["message"] == "direct invocation works"
+    saved = manager.conversation_database.get_conversation(conversation_id)
+    assert len(saved["tool_events"]) == 1
+    event = saved["tool_events"][0]
+    assert event["action_id"] == "echo"
+    assert event["arguments"] == {"message": "direct invocation works"}
+    assert event["status"] == "completed"
