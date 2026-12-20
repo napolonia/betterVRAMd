@@ -1407,3 +1407,190 @@ def test_direct_tool_test_endpoint_invokes_declared_action_without_a_model(mock_
     assert event["action_id"] == "echo"
     assert event["arguments"] == {"message": "direct invocation works"}
     assert event["status"] == "completed"
+
+
+def _build_web_search_chat_fixture_package() -> bytes:
+    """Build a minimal declared Web Search Tool + MCP Integration package."""
+    manifest = {
+        "manifest_version": 2,
+        "plugin": {
+            "id": "web.search",
+            "name": "Web Search",
+            "version": "0.2.3-test",
+        },
+        "components": [
+            {
+                "id": "web-search",
+                "type": "tool",
+                "name": "Web Search",
+                "description": "Search the web through its declared Integration.",
+                "dependencies": [
+                    {"plugin_id": "web.search", "component_id": "searxng-mcp"}
+                ],
+                "provides": [],
+                "requires": [],
+                "actions": [
+                    {
+                        "id": "search",
+                        "name": "Search the web",
+                        "description": "Search the web and return matching results.",
+                        "permissions": ["network.search"],
+                        "input_schema": {
+                            "type": "object",
+                            "properties": {"query": {"type": "string", "minLength": 1}},
+                            "required": ["query"],
+                            "additionalProperties": False,
+                        },
+                        "integration": {
+                            "plugin_id": "web.search",
+                            "component_id": "searxng-mcp",
+                            "tool": "web_search",
+                        },
+                    }
+                ],
+            },
+            {
+                "id": "searxng-mcp",
+                "type": "integration",
+                "name": "SearXNG MCP Integration",
+                "description": "Test MCP Integration boundary.",
+                "dependencies": [],
+                "integration_type": "mcp.stdio",
+                "runtime": {"kind": "python", "entrypoint": "integration.py"},
+                "provides": [
+                    {
+                        "id": "org.bettervramd.web-search.integration",
+                        "version": "1.0.0",
+                        "kind": "integration",
+                        "coexistence": "side-by-side",
+                        "scope": "package",
+                        "instances": {"cardinality": "single", "sharing": "shared"},
+                        "provisioning": {"strategy": "package-payload"},
+                    }
+                ],
+                "requires": [],
+            },
+        ],
+    }
+    output = BytesIO()
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("manifest.json", json.dumps(manifest))
+        archive.writestr(
+            "integration.py",
+            "raise RuntimeError('The test injects the MCP connection boundary.')\\n",
+        )
+    return output.getvalue()
+
+
+def test_web_search_model_tool_dispatch_uses_trusted_chat_and_integration_path(
+    mock_tool_chat,
+):
+    from vramd.plugins.integrations import IntegrationInstanceRef
+
+    api, manager, conversation = mock_tool_chat
+    conversation_id = conversation["id"]
+
+    # Install a minimal package declaration so discovery and the model-facing
+    # Tool catalogue use the same installed-manifest path as the real package.
+    package_path = Path(api.plugin_root).parent / "web-search-chat-fixture.bvrplugin"
+    package_path.write_bytes(_build_web_search_chat_fixture_package())
+    installed = install_package(package_path, api.plugin_root)
+    api.plugin_registry.register_installation(
+        installed.plugin_id, installed.plugin_version
+    )
+    api.plugin_tool_availability.set_global("web.search", "web-search", True)
+
+    authorization_context = ActionExecutionContext(
+        "chat", conversation_id, True, True, "b" * 32
+    )
+    decision = api.plugin_action_authorization.request(
+        "web.search", "web-search", "search", authorization_context
+    )
+    assert decision.approval_request is not None
+    api.plugin_action_authorization.remember_for_context(
+        decision.approval_request.request_id,
+        "web.search",
+        "web-search",
+        "search",
+        authorization_context,
+    )
+
+    catalog = api._build_chat_tool_catalog(conversation_id)
+    binding_names = {
+        (binding.plugin_id, binding.component_id, binding.action_id): name
+        for name, binding in catalog.bindings().items()
+    }
+    function_name = binding_names[("web.search", "web-search", "search")]
+    request_id = 987654
+    with api._queued_conversation_contexts_lock:
+        api._queued_tool_catalogs[request_id] = catalog
+        api._queued_conversation_contexts[request_id] = {
+            "conversation_id": conversation_id,
+            "functional_test_mode": False,
+        }
+
+    bound_instances = []
+    calls = []
+
+    def bind_instance(plugin_id, component_id, instance_ref):
+        bound_instances.append((plugin_id, component_id, instance_ref))
+
+    def call_tool(plugin_id, component_id, tool_name, arguments, *, instance_ref):
+        assert bound_instances == [(plugin_id, component_id, instance_ref)]
+        assert api.integration_config_store.usage_tracker.usage_count(instance_ref) == 1
+        calls.append((plugin_id, component_id, tool_name, arguments, instance_ref))
+        return {
+            "isError": False,
+            "content": [
+                {"type": "text", "text": "Found the Python documentation."}
+            ],
+        }
+
+    api.integration_connections = SimpleNamespace(
+        bind_instance=bind_instance,
+        call_tool=call_tool,
+    )
+
+    outcomes = api.dispatch_model_tool_calls(
+        request_id,
+        [
+            InferenceToolCall(
+                id="web-search-call-1",
+                name=function_name,
+                arguments={"query": "Python documentation"},
+            )
+        ],
+    )
+
+    expected_ref = IntegrationInstanceRef(
+        ComponentRef("web.search", "searxng-mcp"), "default"
+    )
+    assert calls == [
+        (
+            "web.search",
+            "searxng-mcp",
+            "web_search",
+            {"query": "Python documentation"},
+            expected_ref,
+        )
+    ]
+    assert api.integration_config_store.usage_tracker.usage_count(expected_ref) == 0
+    assert len(outcomes) == 1
+    assert outcomes[0]["tool_call_id"] == "web-search-call-1"
+    assert outcomes[0]["status"] == "completed"
+    assert outcomes[0]["result"]["content"][0]["text"] == (
+        "Found the Python documentation."
+    )
+
+    saved = manager.conversation_database.get_conversation(conversation_id)
+    assert len(saved["tool_events"]) == 1
+    event = saved["tool_events"][0]
+    assert event["plugin_id"] == "web.search"
+    assert event["component_id"] == "web-search"
+    assert event["action_id"] == "search"
+    assert event["arguments"] == {"query": "Python documentation"}
+    assert event["status"] == "completed"
+    assert event["result"]["content"][0]["text"] == (
+        "Found the Python documentation."
+    )
+
