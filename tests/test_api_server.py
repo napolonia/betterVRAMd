@@ -4360,6 +4360,101 @@ def test_plugin_action_dispatch_checks_tool_availability_before_approval(api_ser
     assert authorization.called is False
 
 
+def test_declared_tool_action_dispatches_to_its_mcp_integration():
+    api = object.__new__(BetterVRAMdAPI)
+    manifests = {
+        "sample.plugin": {
+            "components": [{
+                "id": "web-search",
+                "type": "tool",
+                "actions": [{
+                    "id": "search",
+                    "input_schema": {
+                        "type": "object",
+                        "properties": {"query": {"type": "string"}},
+                        "required": ["query"],
+                        "additionalProperties": False,
+                    },
+                    "integration": {
+                        "plugin_id": "sample.plugin",
+                        "component_id": "search-mcp",
+                        "tool": "web_search",
+                    },
+                }],
+            }]
+        },
+        "sample.integration": {
+            "components": [{
+                "id": "search-mcp",
+                "type": "integration",
+                "integration_type": "mcp.stdio",
+            }]
+        },
+    }
+    api._resolve_installed_plugin_manifest = lambda plugin_id: manifests[plugin_id]
+
+    class Connections:
+        calls = []
+
+        def call_tool(self, *args):
+            self.calls.append(args)
+            return {"content": [{"type": "text", "text": "found"}]}
+
+    api.integration_connections = Connections()
+    response = api._invoke_declared_tool_action(
+        "sample.plugin", "web-search", "search", {"query": "hello"}
+    )
+
+    assert response == {
+        "ok": True,
+        "result": {"content": [{"type": "text", "text": "found"}]},
+    }
+    assert api.integration_connections.calls == [
+        ("sample.plugin", "search-mcp", "web_search", {"query": "hello"})
+    ]
+
+
+def test_declared_tool_action_rejects_arguments_before_mcp_dispatch():
+    api = object.__new__(BetterVRAMdAPI)
+    api._resolve_installed_plugin_manifest = lambda _plugin_id: {
+        "components": [{
+            "id": "web-search",
+            "type": "tool",
+            "actions": [{
+                "id": "search",
+                "input_schema": {
+                    "type": "object",
+                    "properties": {"query": {"type": "string"}},
+                    "required": ["query"],
+                    "additionalProperties": False,
+                },
+                "integration": {
+                    "plugin_id": "sample.integration",
+                    "component_id": "search-mcp",
+                    "tool": "web_search",
+                },
+            }],
+        }]
+    }
+
+    class Connections:
+        called = False
+
+        def call_tool(self, *_args):
+            self.called = True
+            return {}
+
+    api.integration_connections = Connections()
+    from vramd.plugins.action_authorization import ActionAuthorizationError
+
+    with pytest.raises(ActionAuthorizationError) as error:
+        api._invoke_declared_tool_action(
+            "sample.plugin", "web-search", "search", {"unexpected": True}
+        )
+    assert error.value.code == "tool_arguments_invalid"
+    assert api.integration_connections.called is False
+
+
 def test_retired_direct_plugin_invocation_endpoint_is_not_exposed(api_server):
     _, _, base = api_server
     status, payload = request_json(
