@@ -3972,6 +3972,12 @@ def test_plugin_api_has_no_placeholder_mutation_or_activation_routes(api_server,
     _, api, base = api_server
     api.plugin_root = tmp_path / "plugins"
     api.plugin_registry = PluginRegistry(tmp_path / "config" / "installed_plugins.json")
+    api.installation_manager_state_store = InstallationManagerStateStore(
+        tmp_path / "installation-manager.json"
+    )
+    api.plugin_config_store = PluginConfigStore(
+        tmp_path / "plugin-config", registry=api.plugin_registry
+    )
 
     status, old_create = request_json(
         base + "/v1/plugins",
