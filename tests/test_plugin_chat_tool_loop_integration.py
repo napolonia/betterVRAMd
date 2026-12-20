@@ -1367,7 +1367,7 @@ def test_declared_mcp_tool_exception_preserves_connection_detail():
             "Integration MCP tool invocation failed: search backend unavailable."
         )
 
-    api.integration_connections = SimpleNamespace(call_tool=fail_call)
+    api.integration_connections = SimpleNamespace(bind_instance=lambda *_args: None, call_tool=fail_call)
 
     with pytest.raises(ActionAuthorizationError, match="search backend unavailable"):
         api._invoke_declared_tool_action(
