@@ -326,7 +326,7 @@ def test_package_update_reconciles_generated_files_in_managed_service_source(tmp
         "revision": "abcdef1234567",
         "strip_prefix": "searxng",
     }
-    content = 'VERSION_STRING = "2026.12.18"\\n'
+    content = 'VERSION_STRING = "2026.12.18"\n'
     generated = {
         "path": "searx/version_frozen.py",
         "content": content,
