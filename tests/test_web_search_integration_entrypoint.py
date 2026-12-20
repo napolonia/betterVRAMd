@@ -52,6 +52,7 @@ def test_web_search_integration_uses_toolbox_service_endpoint_map(monkeypatch):
         "http://127.0.0.1",
         "http://user@127.0.0.1:43127",
         "http://127.0.0.1:43127/search",
+        "http://127.0.0.1:99999",
     ],
 )
 def test_web_search_integration_rejects_non_loopback_or_invalid_endpoint(monkeypatch, endpoint):
