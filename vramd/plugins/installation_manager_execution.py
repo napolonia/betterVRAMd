@@ -2998,6 +2998,7 @@ __all__ = [
     "publish_python_provider_installation_operation",
     "load_package_python_provider_lockfile",
     "stage_package_install_operation",
+    "stage_package_replacement_operation",
     "stage_python_provider_installation_operation",
     "stage_service_archive_provider_installation_operation",
     "publish_service_archive_provider_installation_operation",
