@@ -1,6 +1,6 @@
 # Integration Connections — Slice 04: Selection, Leases, and Adapter Verification (Temporary)
 
-**Status:** Active. Initial repository audit complete; implementation work remains.
+**Status:** Active. Application dispatch now resolves and leases the current single-cardinality Integration instance; focused tests have been added and await the user's run.
 **Parent:** [Integration Connections and Lifecycle](TB_INTEGRATION_CONNECTIONS_TEMP.md)
 **Previous slice:** [Slice 03 — Direct MCP invocation and Web Search diagnostics](TB_INTEGRATION_CONNECTIONS_SLICE_03_DIRECT_MCP_INVOCATION_AND_WEB_SEARCH_DIAGNOSTICS_TEMP.md)
 **Branch:** `vmm-sleep-wake`
@@ -34,13 +34,12 @@ Preserve the permanent Toolbox Architecture:
 
 ### Confirmed dispatch gap
 
-- `BetterVRAMdAPI` creates `IntegrationConnectionManager`, but does not create/use an `IntegrationConfigStore` or connect the usage tracker to Tool dispatch.
-- `_invoke_declared_tool_action` reads the action's manifest Integration mapping and calls `integration_connections.call_tool(target_plugin, target_component, ...)` directly.
-- The dispatch path does not resolve a Tool's Integration dependency through `resolve_integration_selection`, does not apply global/chat instance selection, and does not acquire an Integration-instance lease around the complete action.
-- The connection manager is keyed only by Integration component, not by configured Integration instance. It therefore cannot represent distinct connections for multiple instances of one component.
+- Before this slice, `BetterVRAMdAPI` created `IntegrationConnectionManager` but did not use `IntegrationConfigStore` or connect the usage tracker to Tool dispatch.
+- Before this slice, `_invoke_declared_tool_action` called `integration_connections.call_tool(...)` directly and bypassed deterministic instance selection and active-use leases.
+- The connection manager remains keyed by Integration component. The current Web Search manifest declares single cardinality, so this slice preserves that supported path and explicitly rejects multiple-cardinality components rather than accidentally sharing one connection. General per-instance process/configuration handoff remains deferred.
 - The Web Search manifest declares the Integration component as a Tool dependency and maps the action to its MCP tool. Its provider declaration has single cardinality. The generic architecture permits multiple configured instances, but the current connection launcher/manager is component-scoped and does not yet carry per-instance launch configuration.
 
-These are real integration gaps, not evidence that the standalone selection/tracker foundations are absent. Do not rewrite those foundations or change the accepted Slice 03 chat path unnecessarily.
+These were real dispatch-wiring gaps, not evidence that the standalone selection/tracker foundations were absent. The current slice wires those foundations into dispatch without changing the accepted Slice 03 chat path.
 
 ## 4. Scope
 
@@ -69,12 +68,14 @@ These are real integration gaps, not evidence that the standalone selection/trac
 ## 5. Implementation sequence
 
 - [x] Audit the selection/tracker/config-store foundations and the current API dispatch/connection-manager call path.
-- [ ] Establish the authoritative component catalogue and Integration instance inventory used by API dispatch.
-- [ ] Resolve the declared Integration dependency using chat override → global default → exactly-one automatic selection.
-- [ ] Acquire/release the selected instance lease around the complete MCP action invocation.
-- [x] Preserve the component-scoped connection for the current single-cardinality Web Search Integration and fail closed for multiple-cardinality components.
-- [ ] Verify serialized/concurrent MCP calls and ensure stop/removal cannot invalidate active use.
-- [ ] Add focused tests at the application dispatch boundary, not only isolated helper tests.
+- [x] Build an application component catalogue using installed component declarations and live managed-Service readiness.
+- [x] Persist/resolve the current single-cardinality Integration instance; create its `default` instance record on first authorized invocation when absent.
+- [x] Resolve the declared Tool dependency using chat override → global default → exactly-one automatic selection.
+- [x] Acquire/release the selected instance lease around the complete MCP action invocation, including MCP error and exception paths.
+- [x] Preserve the component-scoped connection for the current single-cardinality Web Search Integration and fail closed for multiple-cardinality or missing-cardinality declarations.
+- [x] Make instance creation/reconfiguration use the same tracker→store lock order as leases/removal, preventing mutation/removal races.
+- [x] Add focused dispatch, lease, and connection-stop concurrency tests.
+- [ ] User-run focused tests and real-model Web Search regression acceptance.
 - [ ] Re-run the installed Web Search chat acceptance after the dispatch changes.
 
 ## 6. Acceptance criteria
@@ -85,7 +86,7 @@ These are real integration gaps, not evidence that the standalone selection/trac
 - Exactly one eligible instance is selected automatically; zero is unavailable; multiple require explicit selection.
 - Invalid explicit selection fails closed and never falls back to another instance.
 - A lease is held for the complete operation and released exactly once on all terminal paths.
-- Concurrent operations maintain correct usage counts; normal instance removal is blocked while any operation is active and cannot race a new acquisition.
+- Concurrent operations maintain correct usage counts; normal instance removal and reconfiguration are blocked while an operation is active and cannot race a new acquisition.
 - A connection is not closed while one of its calls is in flight. A component declaring multiple instances is rejected rather than silently sharing the current component-scoped connection.
 - Existing MCP protocol errors, `isError` content, Tool result normalization, authorization, approval, and durable event behavior remain intact.
 - The existing one-instance Web Search package continues to work through real chat Tool invocation.
@@ -103,3 +104,13 @@ These are real integration gaps, not evidence that the standalone selection/trac
 - `tests/test_plugin_integration_config.py`
 - `tests/test_plugin_integration_connections.py`
 - `tests/test_plugin_chat_tool_loop_integration.py`
+
+
+## 8. Implementation notes
+
+- API dispatch now builds a component catalogue from installed manifests. Service components count as ready only when their committed managed Service provider has a live endpoint.
+- For a single-cardinality Integration with no saved instance record, the application persists a `default` instance record. The selected instance is then resolved with the existing chat/global/automatic precedence.
+- The selected instance lease spans the MCP call and is released on success, `isError`, or exception. The `IntegrationConfigStore` exposes component-scoped inventory and a lease context manager; unrelated unavailable Integration components no longer invalidate selection for the target component.
+- Instance writes now coordinate through the usage tracker before the store lock, matching lease/removal lock order. Reconfiguration is blocked during active use.
+- The MCP connection manager remains component-scoped because the current Web Search Integration declares `cardinality: single`. Multiple-cardinality integrations fail closed until process launch and configuration are instance-aware; no false support is claimed.
+- Focused tests added: `tests/test_plugin_integration_dispatch.py`, lease/reconfiguration coverage in `tests/test_plugin_integration_config.py`, and in-flight connection-stop coverage in `tests/test_plugin_integration_connections.py`.
