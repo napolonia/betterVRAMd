@@ -530,9 +530,18 @@ class StagedPackageReplacement:
     def quarantine_dir(self):
         return self._quarantine
 
-    def publish(self):
+    @property
+    def predecessor_quarantined(self):
+        try:
+            return _directory_identity(self._quarantine) == self._old_identity
+        except FileNotFoundError:
+            return False
+
+    def quarantine_predecessor(self):
         if self._closed or self.published:
             raise PackageInstallationError("invalid_replacement_state", "replacement is closed or published", plugin_id=self.plugin_id)
+        if self.predecessor_quarantined:
+            return self._quarantine
         if _directory_identity(self.install_dir) != self._old_identity:
             raise PackageInstallationError("replacement_target_changed", "installed package changed before replacement", plugin_id=self.plugin_id)
         if _directory_identity(self._staged._staging) != self._staged._staging_identity:
@@ -540,18 +549,37 @@ class StagedPackageReplacement:
         if self._quarantine.exists():
             raise PackageInstallationError("replacement_quarantine_exists", "replacement quarantine already exists", plugin_id=self.plugin_id)
         os.rename(self.install_dir, self._quarantine)
+        if _directory_identity(self._quarantine) != self._old_identity:
+            raise PackageInstallationError("replacement_quarantine_identity_changed", "quarantined package identity changed", plugin_id=self.plugin_id)
+        return self._quarantine
+
+    def publish_staged_replacement(self):
+        if self._closed or self.published:
+            raise PackageInstallationError("invalid_replacement_state", "replacement is closed or published", plugin_id=self.plugin_id)
+        if not self.predecessor_quarantined:
+            raise PackageInstallationError("replacement_predecessor_not_quarantined", "predecessor must be quarantined before replacement publication", plugin_id=self.plugin_id)
+        if _directory_identity(self._staged._staging) != self._staged._staging_identity:
+            raise PackageInstallationError("staging_identity_changed", "staged replacement changed", plugin_id=self.plugin_id)
         try:
-            if _directory_identity(self._quarantine) != self._old_identity:
-                raise PackageInstallationError("replacement_quarantine_identity_changed", "quarantined package identity changed", plugin_id=self.plugin_id)
-            os.rename(self._staged._staging, self.install_dir)
-            self._published_identity = self._staged._staging_identity
-            self._staged._published_identity = self._published_identity
+            self.install_dir.lstat()
+        except FileNotFoundError:
+            pass
+        else:
+            raise PackageInstallationError("replacement_target_occupied", "canonical package target is occupied", plugin_id=self.plugin_id)
+        os.rename(self._staged._staging, self.install_dir)
+        self._published_identity = self._staged._staging_identity
+        self._staged._published_identity = self._published_identity
+        return PackageInstallationResult(self.plugin_id, self.plugin_version, self.install_dir, self._staged.files)
+
+    def publish(self):
+        self.quarantine_predecessor()
+        try:
+            return self.publish_staged_replacement()
         except Exception:
             if self._quarantine.exists() and not self.install_dir.exists():
                 if _directory_identity(self._quarantine) == self._old_identity:
                     os.rename(self._quarantine, self.install_dir)
             raise
-        return PackageInstallationResult(self.plugin_id, self.plugin_version, self.install_dir, self._staged.files)
 
     def rollback(self):
         if self._closed:
