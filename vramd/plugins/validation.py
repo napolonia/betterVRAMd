@@ -189,13 +189,31 @@ def _validate_provider_metadata(
                 allowed = {"integration": "'package-payload'", "service": "'managed-service' or 'managed-service-archive'", "python-runtime": "'python-wheel-set'"}.get(kind if isinstance(kind, str) else None, "a strategy compatible with the provider kind")
                 issues.append(ManifestIssue(f"{p}.provisioning.strategy", f"must be {allowed}"))
             lockfile = provisioning.get("lockfile")
+            requirements = provisioning.get("requirements")
             if strategy == "python-wheel-set":
-                if not isinstance(lockfile, str) or not _LOCKFILE_PATH.fullmatch(lockfile) or any(x in {".", ".."} for x in lockfile.split("/")):
+                valid_lockfile = (
+                    isinstance(lockfile, str)
+                    and _LOCKFILE_PATH.fullmatch(lockfile) is not None
+                    and not any(x in {".", ".."} for x in lockfile.split("/"))
+                )
+                valid_requirements = (
+                    isinstance(requirements, str)
+                    and re.fullmatch(
+                        r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*\\.txt",
+                        requirements,
+                    ) is not None
+                    and not any(x in {".", ".."} for x in requirements.split("/"))
+                )
+                if not valid_lockfile:
                     issues.append(ManifestIssue(f"{p}.provisioning.lockfile", "must be a safe package-relative JSON lock-file path"))
-                elif "archive" in provisioning:
+                if requirements is not None and not valid_requirements:
+                    issues.append(ManifestIssue(f"{p}.provisioning.requirements", "must be a safe package-relative requirements file path"))
+                if "archive" in provisioning:
                     issues.append(ManifestIssue(f"{p}.provisioning.archive", "is not valid with python-wheel-set"))
-                else:
+                if valid_lockfile and (requirements is None or valid_requirements):
                     norm_provisioning = {"strategy": strategy, "lockfile": lockfile}
+                    if valid_requirements:
+                        norm_provisioning["requirements"] = requirements
             elif strategy == "managed-service-archive":
                 archive = provisioning.get("archive")
                 if "lockfile" in provisioning:
