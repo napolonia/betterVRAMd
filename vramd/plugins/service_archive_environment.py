@@ -318,6 +318,43 @@ class ServiceArchiveEnvironmentManager:
         shutil.rmtree(expected)
         return True
 
+    def remove_published_provider_record(self, provider_installation: dict[str, Any]) -> bool:
+        """Remove an obsolete archive provider only when its published marker matches its graph record."""
+        if not isinstance(provider_installation, dict):
+            raise ServiceArchiveEnvironmentError("provider_record_invalid", "A committed Service provider record is required.")
+        provisioning = provider_installation.get("provisioning")
+        archive = provisioning.get("archive") if isinstance(provisioning, dict) else None
+        if (
+            provider_installation.get("kind") != "service"
+            or not isinstance(archive, dict)
+            or provisioning.get("strategy") != "managed-service-archive"
+        ):
+            raise ServiceArchiveEnvironmentError("provider_record_invalid", "Provider is not an archive-backed Service.")
+        location = _location(provider_installation.get("location_id"))
+        target = self.root / "providers" / Path(*location.split("/"))
+        try:
+            identity = _identity(target)
+        except FileNotFoundError:
+            return False
+        marker_path = target / _MARKER
+        try:
+            marker = json.loads(marker_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise ServiceArchiveEnvironmentError("ownership_marker_invalid", "Published Service ownership marker is unavailable.") from exc
+        operation_id = marker.get("operation_id") if isinstance(marker, dict) else None
+        if not isinstance(operation_id, str) or _ID.fullmatch(operation_id) is None:
+            raise ServiceArchiveEnvironmentError("ownership_marker_invalid", "Published Service operation identity is invalid.")
+        return self.remove_published_identity(
+            provider_installation_id=provider_installation["installation_id"],
+            provider_id=provider_installation["provider_id"],
+            provider_version=provider_installation["provider_version"],
+            operation_id=operation_id,
+            location_id=location,
+            revision=archive.get("revision"),
+            sha256=archive.get("sha256"),
+            directory_identity=identity,
+        )
+
     def resolve_published(self, provider_installation: dict[str, Any]) -> Path:
         if not isinstance(provider_installation, dict):
             raise ServiceArchiveEnvironmentError("provider_record_invalid", "A committed Service provider record is required.")
