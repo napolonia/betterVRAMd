@@ -1,7 +1,8 @@
 """Transactional replacement of an installed plugin package.
 
-Updates replace package files only. Configuration and credential stores are
-intentionally outside this module and remain untouched.
+Updates replace package files and reconcile generated files declared by
+archive-backed Service providers. Configuration and credential stores remain
+outside this module and are intentionally untouched.
 """
 from __future__ import annotations
 
