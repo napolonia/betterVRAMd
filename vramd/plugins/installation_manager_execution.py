@@ -662,7 +662,7 @@ def load_package_python_provider_lockfile(
     Every path component is inspected without following symlinks. The reference
     must use the same safe relative JSON path contract as manifest validation.
     """
-    if not isinstance(staged_package, StagedPackageInstallation):
+    if not isinstance(staged_package, (StagedPackageInstallation, StagedPackageReplacement)):
         raise InstallationExecutionError("invalid_staged_package", "An open staged package handle is required.")
     if (
         not isinstance(lockfile_reference, str)
@@ -953,8 +953,8 @@ def publish_python_provider_installation_operation(
         raise InstallationExecutionError("invalid_environment_manager", "A PythonProviderEnvironmentManager is required.")
 
     body, digest = _plan_body(plan)
-    if body.get("operation_type") != "install" or body.get("executable") is not True:
-        raise InstallationExecutionError("unsupported_operation", "Only executable package install plans can publish providers.")
+    if body.get("operation_type") not in {"install", "update"} or body.get("executable") is not True:
+        raise InstallationExecutionError("unsupported_operation", "Only executable package install or update plans can publish providers.")
     operation_id = operation_id_for_plan(plan)
     state = store.read_state()
     operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
@@ -1142,8 +1142,8 @@ def stage_python_provider_installation_operation(
         raise InstallationExecutionError("invalid_environment_manager", "A PythonProviderEnvironmentManager is required.")
 
     body, digest = _plan_body(plan)
-    if body.get("operation_type") != "install" or body.get("executable") is not True:
-        raise InstallationExecutionError("unsupported_operation", "Only executable package install plans can stage providers.")
+    if body.get("operation_type") not in {"install", "update"} or body.get("executable") is not True:
+        raise InstallationExecutionError("unsupported_operation", "Only executable package install or update plans can stage providers.")
     operation_id = operation_id_for_plan(plan)
     state = store.read_state()
     operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
@@ -1394,7 +1394,7 @@ def compensate_python_provider_staging_operation(
     operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
     if (
         operation is None
-        or operation["operation_type"] != "install"
+        or operation["operation_type"] not in {"install", "update"}
         or operation["phase"] not in {"applying", "compensating"}
         or operation["commit_marker"] is not False
     ):
@@ -1506,7 +1506,7 @@ def compensate_python_provider_publication_operation(
     operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
     if (
         operation is None
-        or operation["operation_type"] != "install"
+        or operation["operation_type"] not in {"install", "update"}
         or operation["phase"] not in {"applying", "compensating"}
         or operation["commit_marker"] is not False
     ):
@@ -1634,7 +1634,7 @@ def recover_precommit_package_install_operation(
     operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
     if (
         operation is None
-        or operation["operation_type"] != "install"
+        or operation["operation_type"] not in {"install", "update"}
         or operation["phase"] not in {"applying", "compensating"}
         or operation["commit_marker"] is not False
     ):
@@ -1972,8 +1972,8 @@ def verify_package_payload_provider_installation_operation(
     if not isinstance(published_package, PublishedPackageInstallation):
         raise InstallationExecutionError("invalid_published_package", "A published package handle is required.")
     body, digest = _plan_body(plan)
-    if body.get("operation_type") != "install" or body.get("executable") is not True:
-        raise InstallationExecutionError("unsupported_operation", "Only executable package install plans can verify package-owned providers.")
+    if body.get("operation_type") not in {"install", "update"} or body.get("executable") is not True:
+        raise InstallationExecutionError("unsupported_operation", "Only executable package install or update plans can verify package-owned providers.")
     operation_id = operation_id_for_plan(plan)
     state = store.read_state()
     operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
@@ -3074,7 +3074,7 @@ def compensate_package_install_publication_operation(
     operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
     if (
         operation is None
-        or operation["operation_type"] != "install"
+        or operation["operation_type"] not in {"install", "update"}
         or operation["phase"] not in {"applying", "compensating"}
         or operation["commit_marker"] is not False
     ):
@@ -3183,7 +3183,7 @@ def compensate_package_install_staging_operation(
     operation = next((item for item in state["operations"] if item["operation_id"] == operation_id), None)
     if (
         operation is None
-        or operation["operation_type"] != "install"
+        or operation["operation_type"] not in {"install", "update"}
         or operation["phase"] not in {"applying", "compensating"}
         or operation["commit_marker"] is not False
     ):
