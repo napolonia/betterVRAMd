@@ -48,6 +48,7 @@ from .installation import (
     PackageInstallationResult,
     StagedPackageInstallation,
     StagedPackageReplacement,
+    _directory_identity,
     default_plugin_root,
     prepare_package_install,
     prepare_package_replacement,
