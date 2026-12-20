@@ -1148,6 +1148,38 @@ Focused validation pending (user-run):
 
 
 
+### Checkpoint D.6a — archive-backed managed-Service provider installation
+
+The existing managed-Service package-payload strategy remains unchanged. A
+separate `managed-service-archive` strategy now has an Installation Manager
+source manager and journaled transaction steps:
+
+- Stage the archive under the manager-owned Service source root.
+- Verify the declared SHA-256 before extraction and persist the staging
+  directory identity in the operation journal.
+- Publish the extracted source tree atomically under the provider's managed
+  Service location, with an ownership marker containing the provider identity,
+  pinned revision, and archive digest.
+- Commit the Service provider and its existing Service-instance resource with
+  the package graph.
+- Pre-commit recovery compensates only the exact journaled staging/publication
+  directories. Ambiguous publication intents remain unresolved rather than
+  deleting a possibly published directory.
+
+The source root is separate from the package payload and from Service
+configuration/data storage. Runtime consumption of this source is a later
+Web Search integration step; this checkpoint only provisions and commits it.
+
+Focused validation pending (user-run):
+
+```bash
+.venv/bin/python -m pytest -q \
+  tests/test_plugin_service_archive_download.py \
+  tests/test_plugin_installation_manager_state.py \
+  tests/test_plugin_installation_manager_plans.py \
+  tests/test_plugin_installation_manager_execution.py
+```
+
 ### Checkpoint D.7 — shared-aware package removal transaction
 
 Package DELETE now builds an immutable removal preview from the current provider
