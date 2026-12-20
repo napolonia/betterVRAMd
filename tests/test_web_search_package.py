@@ -37,3 +37,28 @@ def test_web_search_manifest_declares_shared_tool_integration_service_and_runtim
         for provider in component["provides"]
         if provider["kind"] == "python-runtime"
     )
+
+
+
+def test_manifest_accepts_hash_pinned_managed_service_source_archive():
+    authored = runpy.run_path("packages/web-search/prepare.py")["_manifest"]()
+    service = next(item for item in authored["components"] if item["id"] == "searxng-engine")
+    provider = next(item for item in service["provides"] if item["kind"] == "service")
+    provider["provisioning"] = {
+        "strategy": "managed-service-archive",
+        "archive": {
+            "url": "https://codeload.github.com/searxng/searxng/tar.gz/d370bd309721f54f4548c93c13fc2161153c4634",
+            "sha256": "a" * 64,
+            "revision": "d370bd309721f54f4548c93c13fc2161153c4634",
+            "strip_prefix": "searxng-d370bd309721f54f4548c93c13fc2161153c4634/searx",
+        },
+    }
+
+    manifest = validate_manifest(authored)
+    normalized_service = next(
+        item for item in manifest["components"] if item["id"] == "searxng-engine"
+    )
+    normalized_provider = next(
+        item for item in normalized_service["provides"] if item["kind"] == "service"
+    )
+    assert normalized_provider["provisioning"] == provider["provisioning"]
