@@ -47,8 +47,10 @@ from .installation import (
     PackageInstallationError,
     PackageInstallationResult,
     StagedPackageInstallation,
+    StagedPackageReplacement,
     default_plugin_root,
     prepare_package_install,
+    prepare_package_replacement,
 )
 from .installation_manager_plans import canonical_json_digest as canonical_plan_digest, operation_id_for_plan
 from .registry import PluginRegistry, PluginRegistryEntry, PluginRegistryError
@@ -303,6 +305,207 @@ def stage_package_install_operation(
             "package_staging_failed", "Package payload could not be staged for this operation."
         ) from exc
 
+
+
+def stage_package_replacement_operation(
+    store: InstallationManagerStateStore,
+    plan: Mapping[str, Any],
+    source_path: str | os.PathLike[str],
+    *,
+    managed_root: str | os.PathLike[str] | None = None,
+) -> StagedPackageReplacement:
+    """Journal and materialize an update replacement without touching its predecessor.
+
+    The update must already exist as the exact immutable planned operation.
+    The predecessor directory identity and operation-owned staging identity are
+    persisted before package payload materialization. Publication is a separate
+    transaction step and is deliberately not performed here.
+    """
+    if not isinstance(store, InstallationManagerStateStore):
+        raise InstallationExecutionError("invalid_state_store", "An InstallationManagerStateStore is required.")
+    body, digest = _plan_body(plan)
+    if body.get("operation_type") != "update" or body.get("executable") is not True:
+        raise InstallationExecutionError("unsupported_operation", "Only executable package update plans can stage replacements.")
+    package = body.get("package")
+    source_pin = body.get("package_source")
+    if not isinstance(package, dict) or set(package) != {"plugin_id", "version"}:
+        raise InstallationExecutionError("invalid_package_target", "Update plan package identity is invalid.")
+    if not isinstance(source_pin, dict) or source_pin.get("source_type") != "package-payload":
+        raise InstallationExecutionError("invalid_package_source", "Update plan must pin a package-payload source.")
+    expected_sha256 = source_pin.get("sha256")
+    if not isinstance(expected_sha256, str) or len(expected_sha256) != 64 or any(
+        char not in "0123456789abcdef" for char in expected_sha256
+    ):
+        raise InstallationExecutionError("missing_package_digest", "Update execution requires a SHA-256 package source pin.")
+
+    operation_id = operation_id_for_plan(plan)
+    state = store.read_state()
+    operation = next(
+        (item for item in state["operations"] if item["operation_id"] == operation_id),
+        None,
+    )
+    if operation is None:
+        raise InstallationExecutionError("operation_not_journaled", "Persist the immutable update plan before execution.")
+    if (
+        operation["phase"] != "planned"
+        or operation["commit_marker"]
+        or operation["operation_type"] != "update"
+        or operation["plan_digest"] != digest
+        or operation["plan_snapshot"] != body
+    ):
+        raise InstallationExecutionError("operation_not_planned", "The journal entry is not the exact planned update operation.")
+    expected_graph_digest = body.get("manager_graph_snapshot_digest")
+    if not isinstance(expected_graph_digest, str) or manager_graph_snapshot_digest(state) != expected_graph_digest:
+        raise InstallationExecutionError("stale_graph_snapshot", "Manager dependency graph changed after this update was planned.")
+
+    _verify_source_pin(source_path, expected_sha256)
+    plugin_id = package["plugin_id"]
+    plugin_version = package["version"]
+    root = (Path(managed_root).expanduser() if managed_root is not None else default_plugin_root()).absolute()
+    suffix = operation_id.removeprefix("op_")
+    staging_name = f".bvrplugin-staging-op_{suffix}"
+    predecessor_step = "package_predecessor_identity"
+    staging_step = "replacement_package_staging_directory"
+    materialize_step = "replacement_package_payload_materialization"
+
+    try:
+        root_info = root.lstat()
+    except FileNotFoundError:
+        raise InstallationExecutionError("package_root_unavailable", "Managed package root does not exist for replacement.")
+    except OSError as exc:
+        raise InstallationExecutionError("package_root_unavailable", "Managed package root could not be inspected.") from exc
+    if stat.S_ISLNK(root_info.st_mode) or not stat.S_ISDIR(root_info.st_mode):
+        raise InstallationExecutionError("unsafe_package_root", "Managed package root must be a real directory.")
+    target = root / plugin_id
+    try:
+        target_info = target.lstat()
+    except OSError as exc:
+        raise InstallationExecutionError("replacement_target_missing", "Installed package target is unavailable.") from exc
+    if stat.S_ISLNK(target_info.st_mode) or not stat.S_ISDIR(target_info.st_mode):
+        raise InstallationExecutionError("unsafe_replacement_target", "Installed package target must be a real directory.")
+    predecessor_identity = (
+        target_info.st_dev, target_info.st_ino, stat.S_IFMT(target_info.st_mode)
+    )
+
+    store.transition_operation(operation_id, "applying")
+    store.record_operation_step_intent(
+        operation_id,
+        step_id=predecessor_step,
+        action="capture_installed_package_directory_identity",
+        compensation=None,
+    )
+    store.record_operation_step_result(
+        operation_id,
+        predecessor_step,
+        result={
+            "plugin_id": plugin_id,
+            "location": plugin_id,
+            "managed_root": str(root),
+            "directory_identity": list(predecessor_identity),
+        },
+    )
+    store.record_operation_step_intent(
+        operation_id,
+        step_id=staging_step,
+        action="create_replacement_package_staging_directory",
+        compensation={
+            "action": "remove_operation_owned_package_directory",
+            "location": staging_name,
+            "identity_required": True,
+        },
+    )
+    store.record_operation_step_intent(
+        operation_id,
+        step_id=materialize_step,
+        action="materialize_replacement_package_payload",
+        compensation={
+            "action": "remove_operation_owned_package_directory",
+            "location": staging_name,
+            "identity_step": staging_step,
+        },
+    )
+
+    captured: dict[str, Any] = {}
+
+    def persist_staging_identity(path: Path, identity: tuple[int, int, int]) -> None:
+        relative = path.relative_to(root).as_posix()
+        captured["location"] = relative
+        captured["identity"] = list(identity)
+        store.record_operation_step_result(
+            operation_id,
+            staging_step,
+            result={
+                "location": relative,
+                "managed_root": str(root),
+                "directory_identity": list(identity),
+            },
+        )
+
+    staged: StagedPackageReplacement | None = None
+    try:
+        staged = prepare_package_replacement(
+            source_path,
+            root,
+            expected_sha256=expected_sha256,
+            staging_name=staging_name,
+            on_staging_created=persist_staging_identity,
+        )
+        if staged.plugin_id != plugin_id or staged.plugin_version != plugin_version:
+            raise InstallationExecutionError(
+                "package_plan_mismatch", "Materialized replacement identity does not match the immutable update plan."
+            )
+        if staged.old_directory_identity != predecessor_identity:
+            raise InstallationExecutionError(
+                "replacement_predecessor_changed", "Installed package identity changed while replacement was staged."
+            )
+        store.record_operation_step_result(
+            operation_id,
+            materialize_step,
+            result={
+                "plugin_id": staged.plugin_id,
+                "plugin_version": staged.plugin_version,
+                "location": captured["location"],
+                "directory_identity": captured["identity"],
+                "predecessor_directory_identity": list(predecessor_identity),
+            },
+        )
+        return staged
+    except Exception as exc:
+        rollback_failed = False
+        if staged is not None:
+            try:
+                staged.rollback()
+            except Exception:
+                rollback_failed = True
+        try:
+            current = store.read_state()
+            current_operation = next(
+                item for item in current["operations"] if item["operation_id"] == operation_id
+            )
+            for step_id in (staging_step, materialize_step):
+                step = next(item for item in current_operation["steps"] if item["step_id"] == step_id)
+                if step["status"] == "intent":
+                    store.record_operation_step_result(
+                        operation_id, step_id, status="failed",
+                        result={"error_type": type(exc).__name__},
+                    )
+            current = store.read_state()
+            current_operation = next(
+                item for item in current["operations"] if item["operation_id"] == operation_id
+            )
+            if current_operation["phase"] == "applying":
+                store.transition_operation(
+                    operation_id,
+                    "compensating" if rollback_failed else "failed",
+                    outcome="package_replacement_staging_compensation_pending" if rollback_failed else "package_replacement_staging_failed",
+                )
+        except Exception:
+            pass
+        if isinstance(exc, (InstallationExecutionError, PackageInstallationError, InstallationManagerStateError)):
+            raise
+        raise InstallationExecutionError(
+            "package_replacement_staging_failed", "Replacement package payload could not be staged."
+        ) from exc
 
 def load_package_python_provider_lockfile(
     staged_package: StagedPackageInstallation,
