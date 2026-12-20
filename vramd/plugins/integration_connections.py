@@ -145,15 +145,24 @@ class IntegrationConnectionManager:
         with self._lock:
             current_ref = self._connection_instances.get(key)
             if instance_ref is not None and current_ref is not None and current_ref != instance_ref:
-                raise IntegrationConnectionError(
-                    "The component-scoped Integration connection is already bound to a different instance."
-                )
-            if instance_ref is not None:
-                self._connection_instances[key] = instance_ref
+                if self._usage_tracker is None:
+                    raise IntegrationConnectionError(
+                        "The component-scoped Integration connection is already bound to a different instance."
+                    )
+                try:
+                    self._usage_tracker.run_if_unused(
+                        current_ref, lambda: self._stop_key(key)
+                    )
+                except IntegrationInUseError as exc:
+                    raise IntegrationConnectionError(
+                        "The previous Integration instance is still in use."
+                    ) from exc
             existing = self._connections.get(key)
             if existing is not None:
                 try:
                     existing._require_open()
+                    if instance_ref is not None:
+                        self._connection_instances[key] = instance_ref
                     return existing
                 except IntegrationConnectionError:
                     self._connections.pop(key, None)
@@ -171,6 +180,8 @@ class IntegrationConnectionManager:
                 # Connection initialization already closes the managed process.
                 raise
             self._connections[key] = connection
+            if instance_ref is not None:
+                self._connection_instances[key] = instance_ref
             return connection
 
     def call_tool(
