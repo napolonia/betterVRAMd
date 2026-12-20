@@ -6833,6 +6833,41 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(400, "Toolbox settings require an auto_start_enabled boolean.")
                     enabled = owner.plugin_tool_availability_store.set_auto_start_enabled(payload["auto_start_enabled"])
                     return {"data": {"auto_start_enabled": enabled}}
+                if path == "/v1/plugins/tools/test":
+                    required = {
+                        "plugin_id", "component_id", "action_id",
+                        "arguments", "conversation_id",
+                    }
+                    if set(payload) != required:
+                        raise ApiRequestError(
+                            400,
+                            "Direct Tool test requires plugin_id, component_id, action_id, arguments, and conversation_id.",
+                        )
+                    for field in ("plugin_id", "component_id", "action_id", "conversation_id"):
+                        if not isinstance(payload[field], str) or not payload[field].strip():
+                            raise ApiRequestError(400, f"'{field}' must be non-empty text.")
+                    if not isinstance(payload["arguments"], dict):
+                        raise ApiRequestError(400, "'arguments' must be an object.")
+                    conversation_id = payload["conversation_id"]
+                    try:
+                        owner.manager.conversation_database.get_conversation(conversation_id)
+                    except ConversationNotFoundError as exc:
+                        raise ApiRequestError(404, "Conversation not found.") from exc
+                    try:
+                        result = owner.invoke_plugin_action(
+                            payload["plugin_id"],
+                            payload["component_id"],
+                            payload["action_id"],
+                            payload["arguments"],
+                            ActionExecutionContext("chat", conversation_id, True, True),
+                        )
+                    except ActionAuthorizationError as exc:
+                        status = 404 if exc.code in {
+                            "plugin_manifest_unavailable", "unknown_plugin_component",
+                            "unknown_plugin_action", "action_context_not_found",
+                        } else 409
+                        raise ApiRequestError(status, str(exc), exc.code) from exc
+                    return {"data": result}
                 if path == "/v1/plugins/tools/availability":
                     allowed = {"plugin_id", "component_id", "enabled", "conversation_id", "active"}
                     if set(payload) - allowed or not {"plugin_id", "component_id"}.issubset(payload):
