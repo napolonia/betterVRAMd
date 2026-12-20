@@ -157,6 +157,82 @@ def test_staged_package_replacement_preserves_and_restores_exact_predecessor(tmp
         staged.close()
 
 
+def test_update_stages_python_provider_from_replacement_package(tmp_path: Path, monkeypatch):
+    source = tmp_path / "replacement-with-runtime.bvrplugin"
+    manifest = json.dumps({
+        "manifest_version": 1,
+        "plugin": {"id": "sample.plugin", "name": "Sample", "version": "2.0.0"},
+        "components": [{
+            "id": "search", "type": "tool", "name": "Search", "description": "Search",
+            "dependencies": [], "actions": [{
+                "id": "query", "name": "Query", "description": "Run query",
+                "permissions": ["network.search"],
+            }],
+        }],
+    }).encode()
+    source_digest = make_package(source, manifest=manifest)
+    with zipfile.ZipFile(source, "a", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(
+            "providers/runtime.json",
+            json.dumps({"lock_version": 1, "source": "https://pypi.org", "artifacts": []}),
+        )
+    source_digest = hashlib.sha256(source.read_bytes()).hexdigest()
+
+    replacement = make_python_provider_plan(source_digest)
+    replacement_body = dict(replacement)
+    replacement_body.pop("plan_digest")
+    replacement_body["package"]["version"] = "2.0.0"
+    replacement = {**replacement_body, "plan_digest": canonical_json_digest(replacement_body)}
+    removal = {
+        "operation_type": "remove",
+        "target": {"plugin_id": "sample.plugin", "component_id": None},
+        "executable": True,
+        "released_consumer_edges": [],
+        "provider_decisions": [],
+        "resource_decisions": [],
+        "warnings": [],
+    }
+    snapshot = {"providers": [], "consumers": [], "resources": [], "user_intents": []}
+    plan = build_package_update_preview_plan(
+        package_id="sample.plugin",
+        state_snapshot=snapshot,
+        removal_plan=removal,
+        replacement_install_plan=replacement,
+    )
+    managed_root = tmp_path / "managed"
+    predecessor = managed_root / "sample.plugin"
+    predecessor.mkdir(parents=True)
+    (predecessor / "installed-marker.txt").write_text("old package", encoding="utf-8")
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    operation = store.create_operation_from_plan(plan)
+    staged_package = stage_package_replacement_operation(
+        store, plan, source, managed_root=managed_root
+    )
+    manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+    monkeypatch.setattr(
+        "vramd.plugins.installation_manager_execution.install_provider_wheel_set",
+        lambda staged, cache=None, **kwargs: PythonProviderWheelInstallationResult(0, 0, 0),
+    )
+    try:
+        add_package_provider_lockfile(staged_package)
+        staged_provider = stage_python_provider_installation_operation(
+            store, plan, staged_package, "prv_test_runtime", manager
+        )
+        assert staged_provider.environment.path.is_dir()
+        assert _directory_identity(predecessor) == staged_package.old_directory_identity
+        journal = next(
+            item for item in store.read_state()["operations"]
+            if item["operation_id"] == operation["operation_id"]
+        )
+        steps = {item["step_id"]: item for item in journal["steps"]}
+        assert steps["python_provider_prv_test_runtime_staging"]["status"] == "completed"
+        assert steps["python_provider_prv_test_runtime_wheels"]["status"] == "completed"
+    finally:
+        staged_package.rollback()
+        for path in (tmp_path / "provider-root" / ".staging").glob("*"):
+            shutil.rmtree(path)
+
+
 def test_journaled_package_replacement_stage_persists_predecessor_and_staging_identities(tmp_path: Path):
     source = tmp_path / "replacement.bvrplugin"
     manifest = json.dumps({
