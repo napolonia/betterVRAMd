@@ -15,6 +15,7 @@ from typing import Any
 from .installation_manager_plans import (
     InstallationPlanError,
     build_package_install_preview_plan,
+    build_package_update_preview_plan,
 )
 from .installation_manager_resolver import resolve_provider_requirements
 from .installation_manager_state import InstallationManagerStateStore
@@ -127,6 +128,97 @@ def build_inspected_package_install_plan(
         state_snapshot=state_snapshot,
         package_source=source,
         application_capabilities=application_capabilities,
+    )
+
+
+def build_inspected_package_update_plan(
+    *,
+    package_path: str | Path,
+    package_manifest: Mapping[str, Any],
+    package_sha256: str,
+    installed_manifests: Sequence[tuple[str, Mapping[str, Any], str]],
+    state_snapshot: Mapping[str, Any],
+    removal_plan: Mapping[str, Any],
+    application_capabilities: Sequence[Mapping[str, Any]] = (),
+) -> dict[str, Any]:
+    """Build one immutable update plan from an inspected replacement package.
+
+    The existing package's consumer edges and providers scheduled for removal
+    are excluded while resolving the replacement. Shared providers remain
+    available for reuse. The combined update plan retains the original graph
+    snapshot so its eventual commit can compare-and-swap the complete graph.
+    """
+    if not isinstance(package_manifest, Mapping):
+        raise InstallationPlanError("invalid_package_manifest", "Inspected package manifest must be an object.")
+    plugin = package_manifest.get("plugin")
+    if not isinstance(plugin, Mapping):
+        raise InstallationPlanError("invalid_package_manifest", "Inspected package identity is missing.")
+    package_id = plugin.get("id")
+    if not isinstance(package_id, str) or not package_id:
+        raise InstallationPlanError("invalid_package_manifest", "Inspected package identity is invalid.")
+    if not isinstance(state_snapshot, Mapping):
+        raise InstallationPlanError("invalid_state_snapshot", "Manager state snapshot must be an object.")
+    required = {"providers", "consumers", "resources", "user_intents"}
+    if not required.issubset(state_snapshot) or any(
+        not isinstance(state_snapshot[key], list) for key in required
+    ):
+        raise InstallationPlanError("invalid_state_snapshot", "Manager state snapshot is missing required arrays.")
+    if not isinstance(removal_plan, Mapping) or (
+        removal_plan.get("operation_type") != "remove"
+        or removal_plan.get("target") != {"plugin_id": package_id, "component_id": None}
+        or removal_plan.get("executable") is not True
+    ):
+        raise InstallationPlanError("update_removal_mismatch", "An executable full-package removal preview is required.")
+
+    removed_edges = {
+        item.get("edge_id") for item in removal_plan.get("released_consumer_edges", [])
+        if isinstance(item, Mapping)
+    }
+    removed_providers = {
+        item.get("provider_installation_id")
+        for item in removal_plan.get("provider_decisions", [])
+        if isinstance(item, Mapping) and item.get("action") == "cleanup_eligible"
+    }
+    removed_resources = {
+        item.get("resource_id")
+        for item in removal_plan.get("resource_decisions", [])
+        if isinstance(item, Mapping) and item.get("action") == "cleanup_eligible"
+    }
+    replacement_snapshot = {
+        "providers": [
+            deepcopy(item) for item in state_snapshot["providers"]
+            if item.get("installation_id") not in removed_providers
+        ],
+        "consumers": [
+            deepcopy(item) for item in state_snapshot["consumers"]
+            if item.get("edge_id") not in removed_edges
+        ],
+        "resources": [
+            deepcopy(item) for item in state_snapshot["resources"]
+            if item.get("resource_id") not in removed_resources
+        ],
+        "user_intents": [
+            deepcopy(item) for item in state_snapshot["user_intents"]
+            if item.get("resource_id") not in removed_resources
+        ],
+    }
+    other_installed_manifests = [
+        item for item in installed_manifests
+        if isinstance(item, Sequence) and len(item) == 3 and item[0] != package_id
+    ]
+    replacement_plan = build_inspected_package_install_plan(
+        package_path=package_path,
+        package_manifest=package_manifest,
+        package_sha256=package_sha256,
+        installed_manifests=other_installed_manifests,
+        state_snapshot=replacement_snapshot,
+        application_capabilities=application_capabilities,
+    )
+    return build_package_update_preview_plan(
+        package_id=package_id,
+        state_snapshot=state_snapshot,
+        removal_plan=removal_plan,
+        replacement_install_plan=replacement_plan,
     )
 
 
