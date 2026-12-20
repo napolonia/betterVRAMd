@@ -1520,15 +1520,10 @@ class BetterVRAMdAPI:
                     )
                     policy_environment = ("BETTER_VRAMD_SERVICE_ENDPOINTS",)
 
-                filesystem = [
-                    FilesystemGrant(str(package_root.resolve(strict=True)), FilesystemAccess.READ_ONLY)
-                ]
-                if provider_environment is not None:
-                    filesystem.append(
-                        FilesystemGrant(str(provider_environment.path), FilesystemAccess.READ_ONLY)
-                    )
+                # The Integration launcher mounts the installed package and
+                # selected provider environment read-only by contract. Only
+                # additional paths belong in explicit filesystem grants.
                 policy = SandboxPolicy(
-                    filesystem=tuple(filesystem),
                     network_access=bool(endpoint_map),
                     process_execution=False,
                     environment_variables=policy_environment,
@@ -1735,14 +1730,14 @@ class BetterVRAMdAPI:
                     ),
                 )
 
+        # The Integration launcher already mounts the installed package
+        # and provider environment read-only. Grant only the additional
+        # Service source, data, and configuration locations here.
         filesystem = [
-            FilesystemGrant(str(package_root), FilesystemAccess.READ_ONLY),
             FilesystemGrant(str(service_source_root), FilesystemAccess.READ_ONLY),
             FilesystemGrant(str(data_directory), FilesystemAccess.READ_WRITE),
             FilesystemGrant(str(config_directory), FilesystemAccess.READ_WRITE),
         ]
-        if environment_root is not None:
-            filesystem.append(FilesystemGrant(str(environment_root), FilesystemAccess.READ_ONLY))
         policy = SandboxPolicy(
             filesystem=tuple(filesystem),
             network_access=True,
