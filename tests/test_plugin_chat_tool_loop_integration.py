@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from contextlib import nullcontext
 import sys
 import time
 import zipfile
@@ -43,6 +44,13 @@ def _function_with_argument(definitions, argument_name):
             .get("parameters", {})
             .get("properties", {})
         )
+    )
+
+
+def _stub_integration_instance_dispatch(api):
+    api._resolve_tool_integration_instance = lambda **_kwargs: (None, object())
+    api.integration_config_store = SimpleNamespace(
+        lease_instance=lambda *_args: nullcontext()
     )
 
 
@@ -1298,6 +1306,7 @@ def test_declared_mcp_tool_error_preserves_server_text():
         ],
     }
     api._resolve_installed_plugin_manifest = lambda _plugin_id: manifest
+    _stub_integration_instance_dispatch(api)
     api.integration_connections = SimpleNamespace(
         call_tool=lambda *_args: {
             "isError": True,
@@ -1349,6 +1358,7 @@ def test_declared_mcp_tool_exception_preserves_connection_detail():
         ],
     }
     api._resolve_installed_plugin_manifest = lambda _plugin_id: manifest
+    _stub_integration_instance_dispatch(api)
 
     def fail_call(*_args):
         from vramd.plugins.integration_connections import IntegrationConnectionError
