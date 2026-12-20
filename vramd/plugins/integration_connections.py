@@ -236,7 +236,6 @@ class IntegrationConnectionManager:
             self._usage_tracker.run_if_unused(
                 ref,
                 lambda: self._stop_key(key),
-                retire_on_success=False,
             )
         except IntegrationInUseError as exc:
             raise IntegrationConnectionError(
