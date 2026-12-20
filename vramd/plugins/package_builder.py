@@ -8,6 +8,7 @@ import os
 from pathlib import Path, PurePosixPath
 import stat
 import tempfile
+import urllib.request
 from typing import Any
 import zipfile
 
@@ -97,6 +98,48 @@ def _collect_source_files(source_root: Path) -> dict[str, Path]:
     return files
 
 
+def _prepare_source_archive_hashes(raw: dict[str, Any]) -> None:
+    """Resolve missing source archive digests before validating the build manifest."""
+    components = raw.get("components")
+    if not isinstance(components, list):
+        return
+    for component in components:
+        if not isinstance(component, dict):
+            continue
+        providers = component.get("provides")
+        if not isinstance(providers, list):
+            continue
+        for provider in providers:
+            if not isinstance(provider, dict):
+                continue
+            provisioning = provider.get("provisioning")
+            if not isinstance(provisioning, dict) or provisioning.get("strategy") != "managed-service-archive":
+                continue
+            archive = provisioning.get("archive")
+            if not isinstance(archive, dict) or archive.get("sha256"):
+                continue
+            url = archive.get("url")
+            if not isinstance(url, str) or not url.startswith("https://"):
+                continue
+            request = urllib.request.Request(
+                url,
+                headers={"User-Agent": "betterVRAMd-toolbox-package-builder"},
+            )
+            digest = hashlib.sha256()
+            try:
+                with urllib.request.urlopen(request) as response:
+                    while True:
+                        chunk = response.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        digest.update(chunk)
+            except Exception as exc:
+                raise PackageBuildError(
+                    f"could not prepare hash for declared Service source archive {url}: {exc}"
+                ) from exc
+            archive["sha256"] = digest.hexdigest()
+
+
 def _load_build_manifest(files: dict[str, Path]) -> dict[str, Any]:
     manifest_path = files["manifest.json"]
     try:
@@ -109,6 +152,9 @@ def _load_build_manifest(files: dict[str, Path]) -> dict[str, Any]:
         )
     except (OSError, UnicodeError, json.JSONDecodeError, ValueError, RecursionError) as exc:
         raise PackageBuildError(f"cannot read package manifest: {exc}") from exc
+
+    if isinstance(raw, dict):
+        _prepare_source_archive_hashes(raw)
 
     # Package authors may omit wheel digests in their source manifest. The
     # builder computes them from the exact wheel payload; the installed
