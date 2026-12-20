@@ -112,13 +112,13 @@ class MCPStdioClient:
             return result
 
     def close(self) -> None:
-        """Perform the MCP shutdown/exit exchange without owning process reaping."""
+        """Send the MCP exit notification without owning process reaping."""
         with self._lock:
             if self._closed:
                 return
             try:
                 if self._initialized and self._process.poll() is None:
-                    self._request("shutdown", {})
+                    # MCP uses the exit notification; there is no shutdown request.
                     self._notify("exit", {})
             finally:
                 self._initialized = False
