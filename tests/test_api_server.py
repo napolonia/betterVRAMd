@@ -4939,6 +4939,7 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
     }
     assert launcher.spec.provider_environment_root == str(provider_root)
     assert launcher.spec.dependency_root is None
+    assert launcher.policy.filesystem == ()
     assert launcher.policy.network_access is True
     assert launcher.policy.environment_variables == (
         "BETTER_VRAMD_SERVICE_ENDPOINTS",
