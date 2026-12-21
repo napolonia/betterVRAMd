@@ -21,7 +21,7 @@ def test_generation_metadata_derives_throughput_when_backend_rate_is_missing():
     assert metadata["elapsed_seconds"] == pytest.approx(4.67)
     assert metadata["completion_tokens"] == 63
     assert metadata["reasoning_tokens"] == 54
-    assert metadata["tokens_per_second"] == 63 / 4.67
+    assert metadata["tokens_per_second"] == pytest.approx(63 / 4.67)
 
 
 def test_generation_metadata_prefers_backend_measured_throughput():
