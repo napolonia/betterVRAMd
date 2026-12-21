@@ -5241,10 +5241,17 @@
         if (role !== "assistant") return;
         if (generationMetadata && generationMetadata.version === 1) {
           elapsedSeconds = generationMetadata.elapsed_seconds;
-          usage = {completion_tokens: generationMetadata.completion_tokens};
+          usage = {
+            completion_tokens: generationMetadata.completion_tokens,
+            reasoning_tokens: generationMetadata.reasoning_tokens,
+          };
           timings = {predicted_per_second: generationMetadata.tokens_per_second};
         }
         const parts = [formatCompletionElapsed(elapsedSeconds)];
+        const reasoningTokens = usage?.reasoning_tokens;
+        if (Number.isInteger(reasoningTokens) && reasoningTokens >= 0) {
+          parts.push(reasoningTokens + " thinking tokens");
+        }
         const completionTokens = usage?.completion_tokens;
         parts.push(
           Number.isInteger(completionTokens) && completionTokens >= 0
