@@ -3253,6 +3253,13 @@ def test_queued_conversation_context_is_refreshed_from_database_before_execution
         {"role": "assistant", "content": "First answer"},
         {"role": "user", "content": "Current prompt"},
     )
+    assert request.conversation_id == conversation["id"]
+    assert request.context_source["schema_version"] == 1
+    assert [item["message_id"] for item in request.context_source["messages"]] == [
+        first["id"], database.get_message_by_request(51, include_backups=True)["id"], current["id"]
+    ]
+    assert request.context_source["messages"][-1]["selection_kind"] == "current_user"
+    assert request.context_source["dependencies"] == []
     assert 52 in api._queued_conversation_contexts
     assert api._queued_conversation_contexts[52]["current_client_message_id"] == "client-current"
 
