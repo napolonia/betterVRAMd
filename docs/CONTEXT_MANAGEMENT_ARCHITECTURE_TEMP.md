@@ -571,6 +571,17 @@ The exact feedback protocol remains open, including:
 
 The responsibilities must remain distinct: llama.cpp reports authoritative processing/capacity facts and enforces its hard prompt limit; betterVRAMd Context Management applies the usable-budget/headroom policy and chooses whether to accept, revise, or fail the candidate. The native route must not queue a candidate that violates its hard limit, and the app must not claim that a candidate is policy-safe without using the native measurements. Neither side may silently weaken the other's responsibility.
 
+### 16.3.1 Tool-result pressure policy
+
+When a Tool batch has completed and the next native stage is being prepared:
+
+1. Preserve the active-turn Tool-call/result exchange intact and in its original order. Do not truncate, partially remove, or rewrite structured Tool protocol as ordinary history compaction.
+2. If the candidate exceeds the usable context budget, compact older eligible canonical Chat history first. The current user turn and active-turn additions remain verbatim.
+3. Rebuild the structured request and have llama.cpp reapply the template and repeat text/MTMD processing and measurement. Never reuse processed prompt state from a structurally changed candidate.
+4. If mandatory current-turn content still cannot fit after eligible older history has been compacted, fail the stage clearly before inference submission. Do not silently truncate the Tool result or weaken the hard runtime limit.
+
+This is the initial policy. Tool-result summarization is a separate future capability and is not part of ordinary conversation-history summarization. It would require an explicit contract for preserving the meaning and provenance of Tool output and is not authorized by this policy.
+
 ### 16.4 Stage provenance and correlation
 
 The native exchange needs to distinguish:
