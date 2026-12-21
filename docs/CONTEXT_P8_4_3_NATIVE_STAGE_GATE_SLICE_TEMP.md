@@ -502,3 +502,42 @@ Report both exact results before any full-suite rerun. If anything fails, reconc
 - Targeted verification: pending user run.
 - P8.4.3 native stage/gate implementation: not started.
 - Next step after results: fix only confirmed remaining failures, then decide whether to rerun the full suite.
+
+### Targeted verification checkpoint (user-run, 2026-12-21)
+
+The user ran the requested Python regression batch and WebUI test. Results:
+
+- Python batch: **347 passed, 6 failed** in 49.97s.
+- WebUI: **70 passed, 0 failed**.
+
+The six Python failures were traced to three distinct causes:
+
+1. **Runtime exception detail persisted in a Tool event**
+   - The previous sanitization change covered plugin-declared failure responses, but the failing test exercises a runtime exception after dispatch.
+   - The runtime wrapper still persisted the exception text, leaking private runtime detail into the durable event.
+   - Fixed by retaining the exception's bounded error code and storing the generic message "Tool action failed during execution." The original exception is still re-raised unchanged to preserve caller behavior.
+   - Commit: 5ef48a71.
+
+2. **Web Search package-builder test expected an obsolete download path**
+   - The Web Search source manifest now contains a pinned SHA-256 for its service archive.
+   - The builder downloads and computes a digest only when the source manifest omits one. The test's mocked urlopen was therefore never called, and its expectation of the mock payload digest was stale.
+   - Updated the test to assert that the generated package preserves the source manifest's pinned digest. The separate test for computing a missing digest remains in place.
+   - Commit: 770d671e.
+
+3. **Three duplicate WorkerProcess test fixtures were not updated**
+   - tests/test_sleep_wake_lifecycle.py contains four repeated worker fixture definitions. The earlier edit initialized _context_event_executor in only the first one.
+   - Updated the remaining three fixtures to initialize it to None, matching the already-updated first fixture and the manually constructed Worker shell.
+   - Commit: 833c5b9b.
+
+No tests, builds, model loads, or inference runs were performed by the assistant. The user should now rerun only the three affected files:
+
+```bash
+.venv/bin/python -m pytest -q \\
+  tests/test_plugin_invocation_events.py \\
+  tests/test_plugin_package_builder.py \\
+  tests/test_sleep_wake_lifecycle.py
+```
+
+If these pass, the prior 347 passing tests and the 70 WebUI tests remain valid for the exact code revision already tested, but the Python batch should still be rerun once as a whole after this small reconciliation to establish a clean combined result.
+
+P8.4.3 native stage/gate implementation remains unstarted.
