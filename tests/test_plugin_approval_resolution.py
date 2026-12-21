@@ -75,6 +75,9 @@ def _api(tmp_path):
     api.plugin_tool_availability = availability
     api.plugin_action_authorization = authorization
     api.plugin_runtime_service = runtime
+    # These tests exercise durable approval/event behavior with a declared
+    # in-memory manifest, not the installed-plugin registry/discovery layer.
+    api._resolve_installed_plugin_manifest = lambda _plugin_id: manifest
     context = ActionExecutionContext("chat", conversation["id"], True, True)
     return api, database, conversation["id"], context, availability, runtime, approval_store
 
