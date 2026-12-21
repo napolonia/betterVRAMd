@@ -187,6 +187,22 @@ The Library stores and manages TXT, Markdown, and PDF files. Automated/parser ev
 4. Design indexing/search/retrieval separately from explicit attachment. Do not silently inject Library content into prompts.
 5. Preserve provenance, source identity, integrity metadata, and bounded context when retrieval is eventually introduced.
 
+## Priority 8 — Conversation context management and history compaction
+
+**Status: DEFERRED.** The detailed implementation plan is captured in [Context Budgeting and History Compaction](CONTEXT_BUDGETING_TEMP.md). This priority is queued for a later bounded implementation pass; do not treat the temporary design as implemented behavior.
+
+The work must provide reliable context budgeting for both ordinary conversation history and assistant responses that pause for Tool execution and then resume. The current runtime checkpoint confirms that per-chat response-token and reasoning-budget settings work, and that a context-overflow failure returns the model to sleep. Those controls do not replace request-level context budgeting.
+
+Required scope:
+
+1. **Initial inference:** inspect and verify whether accumulated conversation history is already budgeted correctly. Before the first inference, account for history, the current user message, system instructions, tool definitions/protocol, formatting/template overhead, multimodal content, and generation reservation. Preserve existing correct behavior and add coverage; implement any missing history compaction.
+2. **Tool pause/resume:** while producing one assistant turn, a Tool call pauses the pending response while Toolbox executes. When the result arrives, the Worker resumes that same assistant turn. Recalculate the complete context budget before every resumed inference, including accumulated Tool-call messages and results. Support multiple pause/result/resume cycles; this is not a new user turn.
+3. **Shared, model-compatible accounting:** run a common preflight before every model inference submission, including initial requests, Tool continuations, retries, edits, and regenerations. Count the fully formatted request with the model-compatible tokenizer/template and reserve the requested generation capacity plus any configured margin.
+4. **Safe request-only compaction:** remove oldest complete eligible turns first while preserving required instructions, the current user request, the active assistant/Tool exchange, and coherent Tool-call/result pairs. Keep persisted conversation history unchanged. Never silently truncate arbitrary structured Tool output.
+5. **Clear preflight failure:** if mandatory content cannot fit, stop before calling llama.cpp and return an actionable error rather than relying on a backend HTTP 400.
+
+Implementation checkpoints, request-assembly/Worker-flow investigation, regression coverage, runtime verification, and completion criteria are maintained in [CONTEXT_BUDGETING_TEMP.md](CONTEXT_BUDGETING_TEMP.md). Keep Scheduler-owned automatic sleep/wake and the existing Manager/Worker ownership boundaries unchanged.
+
 ## Deferred / out of current scope
 
 - Audio/video input, remote image URLs, image streaming, and full OpenAI API parity.
