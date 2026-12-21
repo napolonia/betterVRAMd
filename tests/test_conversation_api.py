@@ -2064,6 +2064,22 @@ def test_queued_context_refresh_records_library_source_and_materialized_revision
         "materialized_text_size_bytes": len(document_text.encode("utf-8")),
     }
     assert document_text in request.messages[-1][1]
+    raw_source_payload = {
+        "fingerprint_version": 1,
+        "role": "user",
+        "content": [{"type": "text", "text": "Use these notes."}, reference],
+        "tool_protocol": None,
+    }
+    expected_fingerprint = hashlib.sha256(
+        json.dumps(
+            raw_source_payload,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8")
+    ).hexdigest()
+    assert request.context_source["messages"][0]["fingerprint"] == expected_fingerprint
 
 
 def test_queued_context_refresh_can_reactivate_an_older_image_outside_text_context(
