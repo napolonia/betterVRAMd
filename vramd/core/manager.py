@@ -1952,12 +1952,17 @@ class VRAMdManager:
                     generation["stop"] = list(request.stop)
                 if request.thinking is not None:
                     generation["thinking"] = request.thinking
+                    if request.thinking is False:
+                        # Pass the current llama.cpp per-request control as
+                        # well as the legacy Worker hint. Newer servers ignore
+                        # chat_template_kwargs.enable_thinking.
+                        generation["reasoning_effort"] = "none"
                 if request.reasoning_budget_tokens is not None:
                     generation["reasoning_budget_tokens"] = request.reasoning_budget_tokens
                 saw_tool_call = False
 
                 def relay_turn_event(event: dict) -> None:
-                    nonlocal saw_tool_call
+                    nonlocal saw_tool_call, partial_reasoning
                     # The IPC reader callback must remain a transport-only path.
                     # API callers enqueue this event for their own consumer;
                     # Toolbox work and approval handling never run here.
@@ -1978,7 +1983,12 @@ class VRAMdManager:
                     elif event_type == "reasoning_delta":
                         text = event.get("text")
                         if isinstance(text, str) and text:
-                            emit_partial_event("thinking", text)
+                            if request.thinking is False:
+                                # Keep private accounting data without exposing
+                                # reasoning that the user explicitly disabled.
+                                partial_reasoning += text
+                            else:
+                                emit_partial_event("thinking", text)
                     elif event_type == "tool_call":
                         saw_tool_call = True
                     elif event_type == "status":
@@ -2032,9 +2042,71 @@ class VRAMdManager:
                     turn_id,
                     native_response,
                 )
+                result_text = partial_text or final_text
+                reasoning_count_text = partial_reasoning or final_reasoning
+                result_reasoning = (
+                    "" if request.thinking is False else reasoning_count_text
+                )
+                native_usage = native_response.get("usage")
+                if not isinstance(native_usage, Mapping):
+                    native_usage = {}
+                prompt_tokens = native_usage.get("prompt_tokens")
+                completion_tokens = native_usage.get("completion_tokens")
+                usage_details = native_usage.get("completion_tokens_details")
+                reasoning_tokens = (
+                    usage_details.get("reasoning_tokens")
+                    if isinstance(usage_details, Mapping)
+                    else native_usage.get("reasoning_tokens")
+                )
+
+                def valid_token_count(value):
+                    return (
+                        value
+                        if isinstance(value, int)
+                        and not isinstance(value, bool)
+                        and value >= 0
+                        else None
+                    )
+
+                prompt_tokens = valid_token_count(prompt_tokens)
+                completion_tokens = valid_token_count(completion_tokens)
+                reasoning_tokens = valid_token_count(reasoning_tokens)
+                token_counter = getattr(backend, "count_text_tokens", None)
+                if reasoning_tokens is None:
+                    if reasoning_count_text and callable(token_counter):
+                        reasoning_tokens = token_counter(
+                            reasoning_count_text,
+                            request_tag=request.request_id,
+                        )
+                    elif reasoning_channel and not reasoning_count_text:
+                        reasoning_tokens = 0
+                if completion_tokens is None and callable(token_counter):
+                    answer_tokens = token_counter(
+                        result_text,
+                        request_tag=request.request_id,
+                    )
+                    if answer_tokens is not None and (
+                        reasoning_tokens is not None or not reasoning_channel
+                    ):
+                        completion_tokens = answer_tokens + (reasoning_tokens or 0)
+                native_timings = native_response.get("timings")
+                if not isinstance(native_timings, Mapping):
+                    native_timings = {}
+                generation_rate = native_timings.get("predicted_per_second")
+                if (
+                    isinstance(generation_rate, bool)
+                    or not isinstance(generation_rate, (int, float))
+                    or not math.isfinite(generation_rate)
+                    or generation_rate < 0
+                ):
+                    generation_rate = None
                 result = InferenceResult(
-                    text=partial_text or final_text,
-                    reasoning_text=partial_reasoning or final_reasoning,
+                    text=result_text,
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    reasoning_tokens=reasoning_tokens,
+                    reasoning_text=result_reasoning,
+                    generation_tokens_per_second=generation_rate,
                 )
                 if saw_tool_call:
                     self._tool_call_observed_models.add(request.model_name)
