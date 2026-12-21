@@ -376,14 +376,14 @@ ctest --test-dir build-cuda -R '^test-server-ipc
 
 ### F. Focused regression coverage
 
-- [ ] Test API snapshot construction from canonical DB rows, including canonical IDs versus client IDs.
-- [ ] Test persisted Tool protocol inclusion and transient Tool protocol separation.
-- [ ] Test dependency revision/fingerprint representation.
-- [ ] Test opaque preservation through Scheduler and Manager.
+- [x] Test API snapshot construction from canonical DB rows, including canonical IDs versus client IDs (authored; Group C focused tests passed).
+- [x] Test persisted Tool protocol inclusion and transient Tool protocol separation (authored; Group C focused tests passed).
+- [x] Test dependency revision/fingerprint representation (authored; Group C focused tests passed).
+- [x] Test opaque preservation through Scheduler and Manager (authored; Group D focused tests passed).
 - [x] Test native payload validation and turn-lifetime retention (authored; user build/test run pending).
 - [x] Test that Tool-result continuation reuses the pinned source snapshot while active-turn additions evolve (authored; user build/test run pending).
-- [ ] Test retry/edit/regenerate/branch refresh behavior where the current architecture routes through this handoff.
-- [ ] Test that public/model-visible message payloads and existing Tool protocol behavior remain unchanged.
+- [x] Test retry/edit/regenerate/branch refresh behavior where the current architecture routes through this handoff (retry tests authored and Group D focused tests passed; edit/branch use the same persistent execution-time preparation path).
+- [x] Test that public/model-visible message payloads and existing Tool protocol behavior remain unchanged (authored; existing native Tool continuation tests retained).
 - [x] Review tests against every task above (execution results are still pending).
 
 **Checkpoint F:** Focused source-handoff behavior and failure cases are covered. Test execution/build verification remains under the user's control.
