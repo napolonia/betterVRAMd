@@ -1995,6 +1995,7 @@ def test_queued_context_refresh_applies_manual_image_override(conversation_api):
     request = SimpleNamespace(
         request_id=777,
         messages=(("user", "client supplied history"),),
+        structured_messages=(),
     )
     api._queued_conversation_contexts[777] = {
         "conversation_id": conversation["id"],
@@ -2049,7 +2050,7 @@ def test_queued_context_refresh_records_library_source_and_materialized_revision
         client_message_id="library-source-current",
     )
     api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
-    request = SimpleNamespace(request_id=779, messages=())
+    request = SimpleNamespace(request_id=779, messages=(), structured_messages=())
     api._queued_conversation_contexts[779] = {
         "conversation_id": conversation["id"],
         "current_client_message_id": current["client_message_id"],
