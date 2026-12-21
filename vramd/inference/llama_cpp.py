@@ -218,6 +218,7 @@ class LlamaCppBackend(InferenceBackend):
         payload: Mapping[str, object],
         *,
         on_event: Callable[[dict], None],
+        on_context_event: Callable[[int, dict], None] | None = None,
         request_tag: int | None = None,
     ) -> dict:
         """Submit one Worker-owned logical turn and relay its typed events."""
@@ -245,6 +246,7 @@ class LlamaCppBackend(InferenceBackend):
             result = self.ipc_client.request_model_turn(
                 payload,
                 on_event=trace_event,
+                on_context_event=on_context_event,
                 request_tag=request_tag,
             )
             logger.debug(
