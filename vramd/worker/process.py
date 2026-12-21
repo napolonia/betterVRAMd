@@ -509,7 +509,7 @@ class WorkerProcess:
             logger.exception("Could not verify Worker backend readiness")
             return False
 
-    def run_model_turn(self, payload, *, on_event=None, request_tag=None):
+    def run_model_turn(self, payload, *, on_event=None, on_context_event=None, request_tag=None):
         """Wake this model-owning Worker when needed, then dispatch its logical turn."""
         if self.is_running and self.is_asleep:
             self.wake_model()
@@ -519,7 +519,12 @@ class WorkerProcess:
         dispatch = getattr(backend, "run_model_turn", None)
         if not callable(dispatch):
             raise WorkerProcessError("The Worker backend does not support logical model turns.")
-        return dispatch(payload, on_event=on_event, request_tag=request_tag)
+        return dispatch(
+            payload,
+            on_event=on_event,
+            on_context_event=on_context_event,
+            request_tag=request_tag,
+        )
 
     def submit_tool_result(self, payload):
         """Deliver a Toolbox outcome to the logical turn running in this Worker."""
