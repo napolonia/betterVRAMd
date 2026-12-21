@@ -18,13 +18,14 @@ def _manifest(*, dependencies=None):
     }
 
 
-def _service(tmp_path, *, manifest=None, dependency_ready=None):
+def _service(tmp_path, *, manifest=None, dependency_ready=None, runtime_ready=None):
     store = ToolAvailabilityStore(tmp_path / "availability.sqlite3")
     current = manifest or _manifest()
     service = ToolAvailabilityService(
         store,
         lambda plugin_id: current if plugin_id == "sample.plugin" else {},
         dependency_ready=dependency_ready,
+        runtime_ready=runtime_ready,
     )
     return service, store
 
