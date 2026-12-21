@@ -1,6 +1,6 @@
 # Integration Connections — Slice 06: Package Lifecycle and Recovery Verification (Temporary)
 
-**Status:** Verification complete; permanent documentation reconciliation remains. The focused baseline passed 184 tests, the actual-manifest launch-order regression passed, and the actual-manifest provider-graph planning regression passed. No production lifecycle changes were required.
+**Status:** Accepted. Focused lifecycle verification and permanent Toolbox documentation reconciliation are complete. The 184-test baseline and both actual-manifest regressions passed. No production lifecycle changes were required.
 **Parent:** [Integration Connections and Lifecycle](TB_INTEGRATION_CONNECTIONS_TEMP.md)
 **Previous slice:** [Slice 05 — Web Search chat-path regression](TB_INTEGRATION_CONNECTIONS_SLICE_05_REAL_MODEL_CHAT_PATH_REGRESSION_TEMP.md)
 **Branch:** `vmm-sleep-wake`
@@ -201,8 +201,8 @@ A single synthetic test that combines all of those layers with the actual Web Se
 - [x] Verify startup recovery and shutdown ordering through the API lifecycle tests.
 - [x] No production lifecycle fix was indicated by the focused test results; add only the two actual-manifest regressions described above.
 - [x] Run focused baseline and real-manifest regressions; record exact user-run results in §§3B–3D.
-- [ ] Reconcile permanent Toolbox documentation and update the parent task index/progress.
-- [ ] Mark Slice 06 accepted, then retire the parent and temporary slice documents when their useful evidence is reconciled.
+- [x] Reconcile permanent Toolbox Architecture and Implementation documentation with the delivered Integration, Web Search, and provider lifecycle behavior.
+- [x] Update the parent task index/progress and mark Slice 06 accepted. Temporary task documents remain as the audit trail until the user chooses to retire them.
 
 ## 6. Acceptance criteria
 
