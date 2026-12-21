@@ -3256,7 +3256,7 @@ def test_queued_conversation_context_is_refreshed_from_database_before_execution
     assert request.conversation_id == conversation["id"]
     assert request.context_source["schema_version"] == 1
     assert [item["message_id"] for item in request.context_source["messages"]] == [
-        first["id"], database.get_message_by_request(51, include_backups=True)["id"], current["id"]
+        first["id"], database.get_conversation(conversation["id"])["messages"][1]["id"], current["id"]
     ]
     assert request.context_source["messages"][-1]["selection_kind"] == "current_user"
     assert request.context_source["dependencies"] == []
