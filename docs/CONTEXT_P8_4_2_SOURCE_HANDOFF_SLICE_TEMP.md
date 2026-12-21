@@ -298,6 +298,7 @@ All results remain pending the user's local execution and report.
 - `vramd/core/manager.py`
 - `tests/test_manager_parallel_inference.py`
 - `tests/test_manager_queue_submission.py`
+- `tests/test_scheduler_parallel.py`
 - `tests/test_api_server.py`
 
 **Implementation commits on `vmm-sleep-wake`**
@@ -309,7 +310,8 @@ All results remain pending the user's local execution and report.
 - `9081129c`: Manager retries preserve native Worker-turn ownership and receive a fresh turn ID.
 - `38f364f0`: regression test for native Worker-turn retry ownership.
 - `0bd36af7`, `166d49f3`: dedicated retry endpoint restores conversation-selection context from persisted message metadata, clears prior Tool state, or fails explicitly when unavailable.
-- `8e90cf05`, `f511d5ac`, `2e39b3d0`, `92f82807`: retry-route regression coverage for persisted-context recovery, fail-closed behavior, and prior Tool-state removal.
+- `8e90cf05`, `f511d5ac`, `2e39b3d0`, `92f82807`, `8fe69c78`: retry-route regression coverage for persisted-context recovery, fail-closed behavior, prior Tool-state removal, and restoration of the invalid-ID test parametrization.
+- `439a9650`: Scheduler regression test confirms request snapshots detach nested source metadata.
 
 **Focused commands for user verification (not run by assistant)**
 
