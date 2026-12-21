@@ -646,6 +646,16 @@ The real smoke test stages a provider environment, installs a pinned locally gen
 
 The provider-backed launch mode is explicit; it does not silently migrate existing Integrations. The package-carried runtime materializer and launch path remain a compatibility path for older declarations. Web Search/SearXNG uses provider requirements and package-time lock generation. Its Service startup, generic endpoint injection, Integration subprocess ownership, MCP connection management, Tool dispatch, instance selection, and active-use lease path are implemented. The Installation Manager coordinates journaled package/provider install, update, and removal transactions, including graph commit, compensation/recovery, and shared-provider retention. Slice 06 lifecycle verification used the actual Web Search manifest for provider-graph planning and API Integration launch/endpoint injection, alongside focused transaction, retention, recovery, and shutdown tests.
 
+### Package/provider transaction acceptance (Installation Manager Implementation Slice 07)
+
+The Installation Manager now owns the `.bvrplugin` package install, shared-aware removal, and update transaction paths. Operations stage package payload and required providers, journal operation-owned side effects, commit provider/resource/consumer graph changes atomically with the durable commit marker, and use compensation only before commit. Registry publication and cleanup are recoverable post-commit follow-up; shared providers remain while committed consumers still reference them. Package-authored code remains non-executable during provisioning, and the package-carried wheel materializer remains a compatibility path for older declarations.
+
+User-run validation:
+- Package update coordinator and execution/recovery regressions: **72 passed in 1.79s** (`tests/test_plugin_installation_manager_execution.py`).
+- Package update API route focused regressions: **4 passed, 221 deselected in 6.33s**.
+- Full API server module, including package install/update/removal and startup recovery routes: **225 passed in 120.74s** (`tests/test_api_server.py`).
+
+The actual Web Search manifest is separately covered by provider-graph planning and API launch/endpoint-injection regressions. The installed Web Search Tool → MCP Integration → managed SearXNG Service chat path and wider shared-provider lifecycle were user-verified under Integration Connections Slice 06. These Integration runtime checks are not prerequisites for, or part of, the package-update API test claim.
 ### Managed Service and Integration activation handoff (Implementation Slice 02)
 
 The API now starts the committed Service providers required by an installed Integration before launching that Integration through the Linux Integration Bubblewrap launcher. It resolves the Integration's provider-isolated Python environment, mounts the installed package and provider environment read-only, and passes a generic JSON provider-ID-to-loopback-endpoint map through the allowlisted environment variable BETTER_VRAMD_SERVICE_ENDPOINTS. The package-owned SearXNG entrypoint resolves its declared provider ID and validates that the endpoint is loopback HTTP.
