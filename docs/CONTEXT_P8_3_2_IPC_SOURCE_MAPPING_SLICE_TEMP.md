@@ -496,3 +496,61 @@ The transport and callback design is now sufficiently concrete to implement with
 - Worker-owned executor performs Context work and same-Worker summary inference.
 
 The remaining work before production implementation is a focused P8.3.3 implementation-boundary review: confirm source-manifest construction/transport, route callback ownership/lifetime and typed revise propagation, executor supervision and shutdown ordering, and the exact internal summary-purpose plumbing. No production changes are authorized by this design slice.
+
+
+## 15. Source-manifest transport mapping
+
+A further pass through the execution-time refresh located the exact source boundary and confirms the current identity gap.
+
+### API execution-time refresh
+
+`vramd/api/server.py::_prepare_queued_conversation_context()`:
+1. Reads the queued request's cached conversation selection from `_queued_conversation_contexts`.
+2. Reloads the active conversation through `ConversationDatabase.get_conversation(conversation_id)`.
+3. Resolves selected image context and builds the ordered selected user client-message IDs.
+4. Calls `get_context_messages_for_turn()` to retrieve selected eligible user/assistant rows.
+5. Resolves durable image/document content for inference.
+6. Replays persisted assistant Tool protocol from each assistant row's `tool_protocol`.
+7. Appends trusted transient Tool protocol tail from the queued context.
+8. Replaces `request.messages` and `request.structured_messages` with the execution-time-refreshed inference representation.
+
+The source rows returned by the DB retain more identity than the final structured prompt:
+- `id`: canonical database message ID;
+- `client_message_id`: existing client-side message ID;
+- `conversation_id`;
+- `position`;
+- `role`;
+- stored `content`;
+- `request_id`;
+- generation metadata/retry context;
+- persisted `tool_protocol`.
+
+The DB selection input `client_message_ids` is a list of existing client-message IDs, not the database message IDs required by the source-coverage manifest. Both identities are available on the selected DB rows. The source manifest must use the existing DB message `id` values and may retain client IDs as secondary provenance; it must not mislabel client IDs as canonical DB message IDs.
+
+### Current loss of source metadata
+
+After the API has built the final structured messages, it assigns only those messages to `request.structured_messages`. It does not attach:
+- `conversation_id`;
+- the selected ordered DB message IDs;
+- the source rows/fingerprints;
+- attachment/document dependency revisions;
+- the selection/eligibility rules version.
+
+Manager's native payload currently contains only `turn_id`, `messages`, `tools`, and `generation`. Therefore the source manifest cannot be reconstructed reliably from the structured prompt alone. This is the exact handoff gap to close.
+
+### Proposed narrow handoff
+
+During the existing API execution-time refresh, preserve a separate request-scoped source snapshot alongside `request.structured_messages`, conceptually:
+
+- `conversation_id`: existing active conversation ID;
+- `source_manifest`: ordered selected canonical DB message IDs, client IDs, positions, eligibility/outcome, and stable fingerprints;
+- `dependencies`: attachment/document references and content revisions that contributed;
+- `selection_rules_version`: the eligibility/selection rules version used for this refresh.
+
+Manager forwards this separate metadata in the native `model_turn` payload. It must not be inserted into model-visible `messages`, Tool definitions, or generation options. The native dispatcher pins it for the lifetime of the logical turn and references it from every `context_prepare` event. Later Tool-resumed stages reuse the pinned source snapshot and add only their transient active-turn protocol messages.
+
+This is a proposed request-field/handoff contract, not an instruction to recompute source data in Manager or native code. API remains the owner of the authoritative DB refresh; Worker Context Management consumes the pinned manifest and prepared structured candidate.
+
+### Fingerprint detail still open
+
+The DB row exposes stored content and persisted Tool protocol, so a canonical message fingerprint can be computed before attachment/document resolution changes the inference representation. The exact canonical serialization/hash helper and dependency fingerprint source need to be chosen in P8.3.3. Do not fingerprint only the resolved prompt text: that loses the distinction between canonical source and its materialized inference representation.
