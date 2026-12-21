@@ -1796,10 +1796,14 @@ class BetterVRAMdAPI:
         return installed.manifest
 
     def _tool_runtime_ready(
-        self, plugin_id: str, component_id: str, tool: Mapping[str, Any]
+        self,
+        plugin_id: str,
+        component_id: str,
+        manifest: Mapping[str, Any],
+        tool: Mapping[str, Any],
     ) -> bool:
         """Require a declared plugin process to be running before exposing its Tools."""
-        if not isinstance(tool.get("runtime"), Mapping):
+        if not isinstance(manifest.get("runtime"), Mapping):
             return True
         try:
             return self.plugin_runtime_service.status(plugin_id).get("state") == "running"
