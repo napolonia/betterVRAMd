@@ -169,6 +169,7 @@ from .installation_manager_execution import (
     recover_precommit_package_install_operation,
     recover_installation_manager_operations,
     execute_package_install_operation,
+    execute_package_update_operation,
     recover_pending_package_install_registry_operations,
     load_package_python_provider_lockfile,
     stage_package_install_operation,
@@ -183,6 +184,7 @@ from .installation_manager_api import (
     audit_registered_provider_graph,
     bootstrap_registered_provider_graph,
     build_inspected_package_install_plan,
+    build_inspected_package_update_plan,
 )
 from .installation_manager_state import (
     InstallationManagerStateError,
