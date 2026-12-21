@@ -105,8 +105,8 @@ P8.4.2 must introduce/use one ConversationDatabase read-snapshot operation for t
 
 - Open an explicit SQLite read transaction before reading conversation/message state.
 - Read the active conversation row and ordered non-backup message rows once.
-- Resolve the selected user rows and their eligible assistant outcomes using the existing request-link and history-eligibility rules within that same read transaction/connection.
-- Return the conversation snapshot and selected canonical rows together, so image-context selection and source-manifest construction use the same rows as the inference selection.
+- Capture all active messages and their request-link associations in that same read transaction/connection. After the read closes, apply the existing selection/eligibility rules as a pure operation over that captured snapshot; do not query the database again.
+- Return the conversation snapshot and request-link map together, so image-context selection, eligible-row selection, and source-manifest construction all derive from the same captured rows.
 - Preserve the existing public `get_conversation()` and `get_context_messages_for_turn()` behavior for unrelated callers unless a narrowly tested shared internal helper is appropriate.
 
 Attachment bytes and Library file bytes remain independently resolved and integrity-verified by their owning stores. Their immutable source IDs and content digests are recorded as dependencies; a missing or changed dependency must fail the current preparation rather than silently changing the pinned revision. Cross-database atomicity between the conversation DB and Library DB is not claimed.
@@ -184,18 +184,72 @@ The relevant DB and API code uses JSON serialization and SHA-256 for individual 
 
 **Task Group B outcome**
 
-The source snapshot contract and consistency boundary are now specified. The two-read issue is resolved at the design level by requiring a single explicit DB read-snapshot operation; implementation belongs to Task Group C. The exact v1 fingerprint and dependency revision inputs are recorded above. No production code was changed and no tests/builds were run.
+The source snapshot contract and consistency boundary are now specified. The two-read issue is resolved at the design level by requiring one explicit DB read-snapshot operation followed by pure selection over that captured data. The exact v1 fingerprint and dependency revision inputs are recorded above. No production code was changed and no tests/builds were run.
 
 ### C. Attach the snapshot at API execution-time refresh
 
-- [ ] Build or refresh the snapshot from the same canonical DB rows selected for the inference request.
-- [ ] Preserve canonical database message IDs before row identity is discarded during structured-message construction.
-- [ ] Include the agreed source fingerprints and dependency revisions.
-- [ ] Keep transient Tool-protocol tail/additions distinct from canonical source coverage.
-- [ ] Attach the snapshot and existing `conversation_id` to the claimed `InferenceRequest` without inserting them into model-visible messages.
-- [ ] Preserve current attachment/document resolution and request preparation behavior.
+- [x] Build or refresh the snapshot from the same canonical DB rows selected for the inference request.
+- [x] Preserve canonical database message IDs before row identity is discarded during structured-message construction.
+- [x] Include the agreed source fingerprints and dependency revisions.
+- [x] Keep transient Tool-protocol tail/additions distinct from canonical source coverage.
+- [x] Attach the snapshot and existing `conversation_id` to the claimed `InferenceRequest` without inserting them into model-visible messages.
+- [x] Preserve current attachment/document resolution and request preparation behavior.
 
 **Checkpoint C:** The claimed request carries structured inference messages plus a separate authoritative source snapshot from the same execution-time database read.
+
+#### Task Group C implementation record
+
+**Database snapshot boundary**
+
+- Added `ConversationDatabase.get_context_source_snapshot()`: explicitly begins one SQLite read transaction and captures the active conversation row, ordered non-backup message rows, and all message-to-request links.
+- Added `select_context_messages_from_snapshot()`: applies the existing client-ID selection, request-link matching, and eligibility behavior using only the captured snapshot. It does not open another database connection.
+- `get_context_messages_for_turn()` now delegates through the same snapshot/selection path, retaining its public return shape.
+- The selection result carries two distinct row sets: inference-selected rows (which preserve existing transformations such as failed-attempt partial-text recovery) and untouched canonical source rows. This distinction is essential because the eligibility helper can rewrite assistant content for inference.
+
+**Source manifest and API attachment**
+
+- Added `vramd/context/source_manifest.py` with versioned canonical JSON/SHA-256 message fingerprints, ordered canonical DB IDs, client-ID provenance, selection/outcome metadata, dependency revision validation, deterministic dependency de-duplication, and conflict rejection.
+- The API now captures conversation history once, derives image selection and eligible context from that same snapshot, deep-copies untouched source rows before document resolution mutates in-memory message parts, and collects only verified image/Library dependencies that enter the prepared candidate.
+- Image dependencies use verified attachment ID/content digest/size/MIME metadata.
+- Library dependencies preserve source-file digest/size/MIME separately from the materialized text digest/size; PDF dependencies also record the current `pypdf` extraction marker.
+- The claimed request receives separate `conversation_id` and `context_source` fields. System/developer instructions and transient Tool protocol remain in structured request messages, not in canonical source coverage.
+- Added optional `conversation_id` and `context_source` fields at the end of `InferenceRequest` to preserve its existing positional constructor compatibility. Scheduler/Manager forwarding and copy-path verification remain Task Group D.
+
+**Regression tests authored (not executed)**
+
+- Canonical DB snapshot selection returns raw source rows separately from inference-transformed rows, including persisted Tool protocol and partial failed outcomes.
+- Source manifest tests cover canonical IDs, stable JSON fingerprints, persisted Tool-protocol fingerprint changes, dependency ordering/de-duplication, conflicting revisions, PDF source/materialized revisions, and invalid source entries.
+- API tests cover the separate request fields, system instruction exclusion, transient Tool protocol separation, and image/Library dependency revisions. Library fingerprint coverage verifies that the fingerprint is computed before server-resolved text is added to the in-memory message part.
+
+**Files changed**
+
+- `vramd/db/database.py`
+- `vramd/context/__init__.py`
+- `vramd/context/source_manifest.py`
+- `vramd/api/server.py`
+- `vramd/core/scheduler.py`
+- `tests/test_context_source_manifest.py`
+- `tests/test_conversation_database.py`
+- `tests/test_api_server.py`
+- `tests/test_conversation_api.py`
+
+**Implementation commits on `vmm-sleep-wake`**
+
+- Database snapshot/selection: `128bf455`, `b83eb346`, `570ff300`.
+- Source manifest package/helper and validation: `f0bf8b73`, `39fd2878`, `c7fd6d10`, `196e4de0`, `559cd027`, `f4e401b2`.
+- API capture, dependency collection and request attachment: `dcd5c6d9`, `2c596364`.
+- Request metadata fields and positional compatibility: `e9ea1eed`, `dc10f930`.
+- Focused regression tests: `d59ea9ae`, `69d09377`, `182bf870`, `a02fb4f9`, `df998092`, `756e33c7`, `85785f7f`, `d40e06f3`, `0da0e5b6`, `40c541e1`.
+
+**Review notes / remaining boundary**
+
+- The API source snapshot is now based on one coherent conversation DB read. Attachment and Library bytes are still resolved by their owning stores and checked against the source revisions; cross-database atomicity is not claimed.
+- Scheduler request copies and Manager/native payload forwarding have not yet been audited or changed. That is Task Group D, not assumed complete because the new fields exist on the dataclass.
+- Native parsing and logical-turn pinning remain Task Group E.
+- No production inference policy, Context events, route gate, compaction, or summary behavior was activated.
+- No tests/builds were run. The user must run the focused commands recorded in the handoff before implementation is considered verified.
+
+**Next action:** Task Group D begins by enumerating every `InferenceRequest` construction/copy/claim/retry path and confirming the new opaque fields survive each one before changing Manager payload construction.
 
 ### D. Preserve the snapshot through Scheduler and Manager
 
