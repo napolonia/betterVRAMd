@@ -26,6 +26,14 @@ class _Backend:
         self.calls.append(("tool_result", payload))
         return {"accepted": True}
 
+    def submit_context_prepared(self, payload):
+        self.calls.append(("context_prepared", payload))
+        return {"accepted": True}
+
+    def submit_context_decision(self, payload):
+        self.calls.append(("context_decision", payload))
+        return {"accepted": True}
+
 
 class _ContextExecutor:
     is_running = True
@@ -108,3 +116,16 @@ def test_worker_process_does_not_wake_an_already_awake_model():
     assert worker.backend.calls[0][0] == "turn"
     assert worker.backend.calls[0][3] == worker._context_event_executor.enqueue
     assert all(call[0] != "wake" for call in worker.backend.calls)
+
+
+def test_worker_process_delivers_context_replies_to_its_owned_backend():
+    worker = _worker()
+    prepared = {"model_turn_request_id": 41, "outcome": "ready"}
+    decision = {"model_turn_request_id": 41, "decision": "accept"}
+
+    assert worker.submit_context_prepared(prepared) == {"accepted": True}
+    assert worker.submit_context_decision(decision) == {"accepted": True}
+    assert worker.backend.calls == [
+        ("context_prepared", prepared),
+        ("context_decision", decision),
+    ]
