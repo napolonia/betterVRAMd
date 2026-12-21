@@ -168,7 +168,7 @@ class ToolAvailabilityService:
         manifest_resolver: Callable[[str], Mapping[str, Any]],
         *,
         dependency_ready: Callable[[str, str, Mapping[str, Any]], bool] | None = None,
-        runtime_ready: Callable[[str, str, Mapping[str, Any]], bool] | None = None,
+        runtime_ready: Callable[[str, str, Mapping[str, Any], Mapping[str, Any]], bool] | None = None,
         installation_identity: Callable[[str], str] | None = None,
     ) -> None:
         if not isinstance(store, ToolAvailabilityStore) or not callable(manifest_resolver):
@@ -186,7 +186,7 @@ class ToolAvailabilityService:
             lambda _plugin, _component, tool: not bool(tool.get("dependencies"))
         )
         self._runtime_ready = runtime_ready or (
-            lambda _plugin, _component, _tool: True
+            lambda _plugin, _component, _manifest, _tool: True
         )
 
     def _tool(self, plugin_id: str, component_id: str) -> tuple[Mapping[str, Any], Mapping[str, Any]]:
@@ -230,7 +230,7 @@ class ToolAvailabilityService:
         self, plugin_id: str, component_id: str, conversation_id: str,
         active: bool | None,
     ) -> dict[str, Any]:
-        _manifest, tool = self._tool(plugin_id, component_id)
+        manifest, tool = self._tool(plugin_id, component_id)
         identity = self._installation_identity(plugin_id)
         if active is True and not self._store.get_global(plugin_id, component_id, identity):
             raise ActionAuthorizationError(
@@ -255,7 +255,7 @@ class ToolAvailabilityService:
             }
         )
         ready = bool(self._dependency_ready(plugin_id, component_id, tool))
-        running = bool(self._runtime_ready(plugin_id, component_id, tool))
+        running = bool(self._runtime_ready(plugin_id, component_id, manifest, tool))
         result["dependencies_ready"] = ready
         result["runtime_ready"] = running
         if conversation_id is not None:
