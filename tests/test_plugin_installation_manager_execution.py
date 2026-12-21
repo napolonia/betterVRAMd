@@ -34,6 +34,7 @@ from vramd.plugins.installation_manager_execution import (
     recover_precommit_package_install_operation,
     recover_installation_manager_operations,
     execute_package_install_operation,
+    execute_package_update_operation,
 )
 from vramd.plugins.installation_manager_plans import build_package_install_preview_plan, build_package_update_preview_plan
 from vramd.plugins.installation_manager_state import InstallationManagerStateStore, manager_graph_snapshot_digest
@@ -2889,3 +2890,65 @@ def test_committed_update_publishes_retained_service_provisioning_metadata(tmp_p
     step = next(item for item in journal["steps"] if item["step_id"] == f"{prefix}_provider_record")
     assert step["status"] == "completed"
     assert step["result"]["provider_record_digest"] == canonical_json_digest(updated)
+
+def test_package_update_executor_commits_replacement_and_registry(tmp_path: Path):
+    source = tmp_path / "replacement.bvrplugin"
+    manifest = json.dumps({
+        "manifest_version": 1,
+        "plugin": {"id": "sample.plugin", "name": "Sample", "version": "2.0.0"},
+        "components": [{
+            "id": "search", "type": "tool", "name": "Search", "description": "Search",
+            "dependencies": [], "actions": [{
+                "id": "query", "name": "Query", "description": "Query",
+                "permissions": ["network.search"],
+            }],
+        }],
+    }).encode()
+    source_digest = make_package(source, manifest=manifest)
+    replacement = make_plan(source_digest)
+    replacement_body = dict(replacement)
+    replacement_body.pop("plan_digest")
+    replacement_body["package"]["version"] = "2.0.0"
+    replacement = {**replacement_body, "plan_digest": canonical_json_digest(replacement_body)}
+    removal = {
+        "operation_type": "remove",
+        "target": {"plugin_id": "sample.plugin", "component_id": None},
+        "executable": True,
+        "released_consumer_edges": [],
+        "provider_decisions": [],
+        "resource_decisions": [],
+        "warnings": [],
+    }
+    plan = build_package_update_preview_plan(
+        package_id="sample.plugin",
+        state_snapshot={"providers": [], "consumers": [], "resources": [], "user_intents": []},
+        removal_plan=removal,
+        replacement_install_plan=replacement,
+    )
+    managed_root = tmp_path / "managed"
+    predecessor = managed_root / "sample.plugin"
+    predecessor.mkdir(parents=True)
+    (predecessor / "installed-marker.txt").write_text("old package", encoding="utf-8")
+    store = InstallationManagerStateStore(tmp_path / "state.json")
+    operation = store.create_operation_from_plan(plan)
+    registry = PluginRegistry(tmp_path / "registry.json")
+    registry.register_installation("sample.plugin", "1.0.0", installed_at="2026-01-01T00:00:00+00:00")
+    environment_manager = FakePythonProviderEnvironmentManager(tmp_path / "provider-root")
+
+    result = execute_package_update_operation(
+        store, plan, source, registry, environment_manager, managed_root=managed_root,
+    )
+
+    assert result["operation_id"] == operation["operation_id"]
+    assert result["registry_entry"].plugin_version == "2.0.0"
+    assert (predecessor / "manifest.json").is_file()
+    assert not (predecessor / "installed-marker.txt").exists()
+    journal = next(item for item in store.read_state()["operations"] if item["operation_id"] == operation["operation_id"])
+    steps = {item["step_id"]: item for item in journal["steps"]}
+    assert steps["replacement_predecessor_quarantine"]["status"] == "completed"
+    assert steps["replacement_package_directory_publication"]["status"] == "completed"
+    assert steps["manager_graph_commit"]["status"] == "completed"
+    assert steps["plugin_registry_update"]["status"] == "completed"
+    assert steps["replacement_predecessor_finalization"]["status"] == "completed"
+    assert journal["commit_marker"] is True
+
