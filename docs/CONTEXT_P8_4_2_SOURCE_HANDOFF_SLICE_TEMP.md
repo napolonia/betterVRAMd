@@ -1,6 +1,6 @@
 # P8.4.2 — Request-Scoped Context Source Handoff (Temporary Implementation Slice)
 
-**Status:** Not started  
+**Status:** Groups A-D implemented and user-verified; Group E implemented; focused native build/test verification pending  
 **Branch:** `vmm-sleep-wake`  
 **Scope:** Trace and implement the request-scoped handoff of canonical conversation source identity from the API execution-time refresh to the native `model_turn` dispatcher.  
 **Prerequisites:** P8.3.1 protocol types, P8.3.2 source mapping, P8.3.3 implementation-boundary review, and P8.4.1 IPC Context transport.
@@ -329,18 +329,148 @@ All results remain pending the user's local execution and report.
 - Native IPC parsing/retention is Task Group E and has not yet been changed.
 - No tests/builds were run by the assistant.
 
-**Checkpoint D:** Manager now forwards the prepared source snapshot separately to the selected Worker, native retries retain Worker ownership, and persistent retry context can be recovered after an in-memory context-map miss. The edit/regenerate/branch route audit is complete. Focused user-run verification remains pending.
+**Checkpoint D:** Manager now forwards the prepared source snapshot separately to the selected Worker, native retries retain Worker ownership, and persistent retry context can be recovered after an in-memory context-map miss. The edit/regenerate/branch route audit is complete. User verification: Manager native dispatch 1 passed; Manager retry ownership 4 passed; API persistent retry handling 3 passed; Scheduler snapshot isolation 29 passed. Total: 37 passed.
 
 ### E. Native payload retention
 
-- [ ] Parse and validate the new `model_turn` source fields in the native IPC boundary.
-- [ ] Retain the pinned `conversation_id` and source snapshot for the lifetime of the logical turn.
-- [ ] Make the pinned source identity available to later stage construction without regenerating it from the mutable active-turn message array.
-- [ ] Keep later Tool-result additions separate and ordered.
-- [ ] Ensure malformed/missing required source metadata follows an explicit typed error policy agreed during Task Group B; do not silently fabricate identity.
-- [ ] Preserve existing `model_turn`, Tool-result, cancellation, and response behavior.
+- [x] Parse and validate the new `model_turn` source fields in the native IPC boundary.
+- [x] Retain the pinned `conversation_id` and source snapshot for the lifetime of the logical turn.
+- [x] Make the pinned source identity available to later stage construction through a copy-returning logical-turn accessor; do not regenerate it from the mutable active-turn message array.
+- [x] Keep later Tool-result additions separate and ordered in the existing mutable active-turn message array; they do not alter the pinned source manifest.
+- [x] Reject incomplete conversation/source pairs and malformed or unsupported v1 source manifests with explicit typed IPC errors. Legacy non-persistent model turns may omit both fields.
+- [x] Preserve existing `model_turn`, Tool-result, cancellation, and response behavior. No Context events or route gate were connected.
 
-**Checkpoint E:** Native logical-turn state retains one immutable canonical source snapshot for the full turn, including across Tool continuations.
+#### Task Group E implementation record
+
+**Native state and validation**
+
+- `server_ipc_context::dispatch_model_turn()` now accepts the separate `conversation_id` and `context_source` fields as an all-or-nothing pair.
+- Persistent payloads are validated before logical-turn registration: supported schema/rules/fingerprint/dependency versions; canonical message entry shape, role, selection kind, unique IDs, ordered non-negative positions, one current user entry and lowercase SHA-256 fingerprints; supported dependency kinds/MIME types, source IDs/digests/sizes, materialized Library text revisions and PDF extraction metadata.
+- Native code does not recompute Python fingerprints or query the conversation database. It validates transport shape only.
+- `pending_turn` owns the conversation ID and a JSON copy of the validated source manifest for the complete dispatcher lifetime.
+- `get_turn_context_source()` returns a detached copy for future Context stage construction. Mutating a returned copy cannot mutate the pinned turn state.
+- The existing active-turn `messages` array continues to accumulate assistant Tool calls and Tool results independently. The pinned source manifest is not rebuilt or changed between rounds.
+- `end_turn()` releases the pinned source state on normal completion, error, cancellation, and teardown through the existing dispatcher cleanup.
+
+**Native files changed**
+
+- `tools/server/server-ipc.h`
+- `tools/server/server-ipc.cpp`
+- `tests/test-server-ipc.cpp`
+
+**Implementation commits on `bettervramd-vmm`**
+
+- `b3352a60`: add conversation/source fields to native logical-turn state and accessor declaration.
+- `a639f3bc`: store source identity in pending native turns and expose a detached accessor.
+- `b0e812e7`: validate v1 Context source manifest transport shape and dependency revisions.
+- `6f110c93`: require and pin the conversation/source pair during native `model_turn` dispatch.
+- `9b5ef7c7`, `6d94ff1e`, `a9c720b8`: native validation and Tool-continuation pinning regression tests, including image/PDF dependency fixtures.
+- `917f76de`: enforce exact canonical message-entry field shape.
+- `6e2d146a`: assert pinned source state is released when the logical turn completes.
+
+**Focused command for user verification (not run by assistant)**
+
+```bash
+cmake --build build-cuda --target test-server-ipc -j2 &&
+ctest --test-dir build-cuda -R '^test-server-ipc
+
+### F. Focused regression coverage
+
+- [ ] Test API snapshot construction from canonical DB rows, including canonical IDs versus client IDs.
+- [ ] Test persisted Tool protocol inclusion and transient Tool protocol separation.
+- [ ] Test dependency revision/fingerprint representation.
+- [ ] Test opaque preservation through Scheduler and Manager.
+- [x] Test native payload validation and turn-lifetime retention (authored; user build/test run pending).
+- [x] Test that Tool-result continuation reuses the pinned source snapshot while active-turn additions evolve (authored; user build/test run pending).
+- [ ] Test retry/edit/regenerate/branch refresh behavior where the current architecture routes through this handoff.
+- [ ] Test that public/model-visible message payloads and existing Tool protocol behavior remain unchanged.
+- [x] Review tests against every task above (execution results are still pending).
+
+**Checkpoint F:** Focused source-handoff behavior and failure cases are covered. Test execution/build verification remains under the user's control.
+
+## 4. Explicit non-goals
+
+Do not implement any of the following in P8.4.2:
+
+- [ ] Native `context_prepare` or `context_validate` event emission.
+- [ ] Native route control/gate integration or proceed/revise/fail behavior.
+- [ ] Context preparation or validation policy.
+- [ ] Token accounting, budget calculation, or compaction.
+- [ ] Summary generation, summary persistence, or summary reuse.
+- [ ] Conversation Context database schema or persistence adapter.
+- [ ] Tool-result summarization or changes to Tool execution.
+- [ ] Changes to canonical conversation history or public HTTP/SSE behavior.
+- [ ] Scheduler/Manager lifecycle or sleep/wake changes.
+
+These belong to later bounded slices.
+
+## 5. Acceptance criteria
+
+P8.4.2 is complete only when:
+
+1. The source snapshot is built from the authoritative execution-time canonical conversation read.
+2. Canonical DB message IDs and agreed fingerprints/dependency revisions are preserved.
+3. Persisted Tool protocol and transient active-turn Tool additions remain distinguishable.
+4. The snapshot is carried separately from model-visible structured messages.
+5. Scheduler preserves it opaquely and Manager forwards it with the existing conversation ID.
+6. Native `model_turn` state pins it for the complete logical turn and all Tool continuations.
+7. Retry/edit/regenerate/branch paths receive a fresh, correct snapshot.
+8. Focused tests cover construction, transport, validation, and continuation behavior.
+9. No Context event, route gate, compaction policy, summary behavior, or inference behavior is activated.
+
+## 6. Implementation discipline
+
+- Keep changes narrow and grouped by the task list above.
+- Do not refactor unrelated API, Scheduler, Manager, Worker, or IPC behavior.
+- Do not assume a current code path is correct without tracing it.
+- Do not run tests, builds, model loads, inference, benchmarks, GPU queries, or hardware checks unless explicitly authorized by the user.
+- After each task group, report changed files, completed checklist items, unresolved decisions, and the next bounded task group.
+- Update this document as decisions are made; do not silently expand the slice.
+- If source inspection reveals a dependency outside this boundary, record it as a follow-up instead of implementing it here.
+
+## 7. Cross-session handoff and collaboration
+
+This slice may span multiple ChatGPT sessions. The task list and this section are the durable handoff; update them as implementation progresses so a new session can continue without relying on chat history.
+
+### Repository and implementation workflow
+
+- Implement against `napolonia/betterVRAMd`, branch `vmm-sleep-wake`, and the corresponding `napolonia/llama.cpp` branch `bettervramd-vmm` when native changes are required.
+- Use GitHub repository tools to inspect files, make edits, and commit implementation changes. Do **not** use Desktop Commander or remote desktop access for this slice.
+- Do not run local commands, tests, builds, model loads, inference, benchmarks, GPU queries, or hardware checks. The user will perform all build and test execution and report the results.
+- Tests may be authored or updated as part of implementation. Record the exact commands the user should run, but do not execute them.
+- Keep commits scoped to the task group and repository being changed. Record each commit SHA and its purpose below or in the relevant task-group checkpoint.
+
+### Required handoff update at each session boundary
+
+Before ending a session, update this document with:
+
+1. The last completed task group and checkpoint, including any partially completed checklist items.
+2. The exact files/functions changed and the relevant commit SHAs in each repository.
+3. Decisions confirmed, unresolved questions, and any discovered follow-up dependencies.
+4. Focused test/build commands for the user to run, plus results only after the user reports them. Never imply that unrun tests passed.
+5. The single next task group and its first concrete inspection or implementation action.
+
+A new ChatGPT session should read this slice document first, then inspect the current GitHub branch state and the referenced architecture/P8.3.3 decisions before continuing. It must resume from the recorded checkpoint, use GitHub tools for implementation, avoid Desktop Commander, and leave all test/build execution to the user. Do not restart completed task groups or assume unverified local state.
+
+## 8. Completion record
+
+| Item | Result |
+|---|---|
+| Implementation commits | Pending |
+| Focused test commits/results | Pending |
+| Runtime/build validation | Pending user-authorized run |
+| Review outcome | Pending |
+| Follow-up slice | Native Context stage event emission and route-gate integration, subject to P8.4.2 findings |
+ --output-on-failure
+```
+
+**Review boundary**
+
+- No Context events, native route gate, compaction, summary behavior, or Context policy were connected.
+- No changes were made to the Worker IPC Python reader; it already forwards the generic `model_turn` payload without filtering the new fields.
+- No tests/builds were run by the assistant.
+
+**Checkpoint E:** Native logical-turn state now validates and pins one canonical source snapshot for the full turn, makes a detached copy available for later stage construction, and retains it across Tool continuations. Focused native build/test verification remains pending.
 
 ### F. Focused regression coverage
 
