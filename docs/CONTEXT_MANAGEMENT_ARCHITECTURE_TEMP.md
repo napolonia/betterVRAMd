@@ -582,6 +582,8 @@ The existing request ID and turn ID should be reused. A stage correlation value 
 
 The stage message representation needs explicit provenance for each message. Role and content shape are insufficient: a persisted Tool message and a Tool message produced during the current native turn can look identical while having different lifecycle requirements.
 
+The canonical active-chat source snapshot is pinned for the lifetime of the logical assistant turn. It is established by the authoritative API refresh immediately before Manager dispatch and is not silently refreshed or replaced between native stages. Each Tool-resume stage uses that same canonical snapshot plus the active-turn additions accumulated so far. A later user message queued in the same Chat must not enter an already-running logical turn midway through its Tool cycle. Chat changes committed after the snapshot are picked up by the next turn's authoritative refresh.
+
 The logical provenance categories are:
 
 1. **Canonical active-chat history:** persisted messages reconstructed from the authoritative active Chat timeline, including the current persisted user message. Only older, complete eligible turns may be represented by durable summary context. The current user turn remains verbatim and is not summary-eligible until its assistant outcome is finalized and persisted.
