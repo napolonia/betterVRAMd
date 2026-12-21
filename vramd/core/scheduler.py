@@ -386,6 +386,7 @@ class InferenceScheduler:
                 request,
                 messages=copy.deepcopy(request.messages),
                 structured_messages=copy.deepcopy(request.structured_messages),
+                context_source=copy.deepcopy(request.context_source),
                 tools=copy.deepcopy(request.tools),
             )
 
@@ -476,6 +477,7 @@ class InferenceScheduler:
                     request,
                     messages=copy.deepcopy(request.messages),
                     structured_messages=copy.deepcopy(request.structured_messages),
+                context_source=copy.deepcopy(request.context_source),
                 )
 
             if request_id is not None:
@@ -679,6 +681,7 @@ class InferenceScheduler:
                 request,
                 messages=copy.deepcopy(request.messages),
                 structured_messages=copy.deepcopy(request.structured_messages),
+                context_source=copy.deepcopy(request.context_source),
             )
 
     def set_phase(self, request_id: int, phase: str) -> InferenceRequest:
@@ -691,7 +694,7 @@ class InferenceScheduler:
             self._require_running(request)
             request.phase = phase
             request.phase_updated_at = time.time()
-            return replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages))
+            return replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages), context_source=copy.deepcopy(request.context_source))
 
     def _finish_model_turn_unlocked(self, model_name: str) -> None:
         """Rotate a drained model behind other models that still have queued work."""
@@ -759,6 +762,7 @@ class InferenceScheduler:
                 request,
                 messages=copy.deepcopy(request.messages),
                 structured_messages=copy.deepcopy(request.structured_messages),
+                context_source=copy.deepcopy(request.context_source),
             )
 
     def complete(
@@ -803,7 +807,7 @@ class InferenceScheduler:
             request.phase_updated_at = time.time()
             request.finished_at = request.phase_updated_at
 
-            completed_request = replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages))
+            completed_request = replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages), context_source=copy.deepcopy(request.context_source))
             self._prune_history()
 
             return completed_request
@@ -845,7 +849,7 @@ class InferenceScheduler:
             request.phase_updated_at = time.time()
             request.finished_at = request.phase_updated_at
 
-            failed_request = replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages))
+            failed_request = replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages), context_source=copy.deepcopy(request.context_source))
             self._prune_history()
 
             return failed_request
@@ -879,7 +883,7 @@ class InferenceScheduler:
                 raise RuntimeError("Cancellation has already been requested for this request.")
             request.cancellation_requested = True
             request.phase_updated_at = time.time()
-            return replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages))
+            return replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages), context_source=copy.deepcopy(request.context_source))
 
     def clear_cancel_request(self, request_id: int) -> None:
         """Roll back a cancellation request that the active backend could not accept."""
@@ -911,7 +915,7 @@ class InferenceScheduler:
             request.phase = "finished"
             request.phase_updated_at = time.time()
             request.finished_at = request.phase_updated_at
-            cancelled_request = replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages))
+            cancelled_request = replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages), context_source=copy.deepcopy(request.context_source))
             self._prune_history()
             return cancelled_request
 
@@ -950,7 +954,7 @@ class InferenceScheduler:
             # Return a shallow copy to prevent external modification of
             # internal scheduler state. Mutable fields such as result are
             # still shared references and must not be modified by callers.
-            return replace(self._requests[request_id], messages=copy.deepcopy(self._requests[request_id].messages), structured_messages=copy.deepcopy(self._requests[request_id].structured_messages))
+            return replace(self._requests[request_id], messages=copy.deepcopy(self._requests[request_id].messages), structured_messages=copy.deepcopy(self._requests[request_id].structured_messages), context_source=copy.deepcopy(self._requests[request_id].context_source))
 
     def list_requests(self) -> list[InferenceRequest]:
         """Return snapshots of all registered requests."""
@@ -958,7 +962,7 @@ class InferenceScheduler:
             # Shallow copies protect internal request state from external
             # modification. Mutable fields such as result remain shared.
             return [
-                replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages))
+                replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages), context_source=copy.deepcopy(request.context_source))
                 for request in self._requests.values()
             ]
 
