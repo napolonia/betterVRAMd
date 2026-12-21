@@ -757,3 +757,39 @@ def test_estimate_safety_multiplier_is_configurable_down_to_one():
 def test_estimate_safety_multiplier_rejects_invalid_values(value):
     with pytest.raises(ValueError, match="safety_margin"):
         ModelMemoryEstimator(safety_margin=value)
+
+
+def test_lfm3_hybrid_kv_and_shortconv_state_are_estimated():
+    metadata = make_metadata()
+    metadata["architecture"] = "lfm3"
+    kv_heads = [0, 0, 4, 0, 4, 0, 4, 0, 4, 0, 4, 0,
+                4, 0, 4, 0, 4, 0, 4, 0, 4, 4, 0, 0]
+    metadata["metadata"] = {
+        "lfm3.block_count": 24,
+        "lfm3.embedding_length": 2048,
+        "lfm3.attention.head_count": 16,
+        "lfm3.attention.head_count_kv": kv_heads,
+        "lfm3.attention.key_length": 128,
+        "lfm3.attention.value_length": 128,
+        "lfm3.attention.sliding_window": 256,
+        "lfm3.attention.sliding_window_pattern": [False] * 24,
+        "lfm3.shortconv.l_cache": 7,
+    }
+
+    estimate = ModelMemoryEstimator(context_size=4096).estimate(
+        metadata,
+        make_budget(ram_mb=512, vram_mb=512),
+        gpu_layers=0,
+    )
+
+    assert estimate.kv_cache_estimated is True
+    assert estimate.recurrent_state_estimated is True
+    assert estimate.feasible is True
+    expected_kv_bytes = 2048 * 4096 * 11
+    expected_recurrent_bytes = 2048 * (7 - 1) * 4 * 13
+    assert estimate.estimated_kv_ram_mb == round(
+        expected_kv_bytes * 1.15 / (1024 ** 2), 2
+    )
+    assert estimate.estimated_recurrent_ram_mb == round(
+        expected_recurrent_bytes * 1.15 / (1024 ** 2), 2
+    )
