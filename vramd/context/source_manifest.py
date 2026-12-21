@@ -195,19 +195,18 @@ def build_context_source_snapshot(
     if not isinstance(dependencies, list):
         raise ContextSourceError("Conversation source dependencies must be a list.")
     normalized_dependencies: list[dict[str, Any]] = []
-    seen_dependencies: set[tuple[Any, ...]] = set()
+    seen_dependencies: dict[tuple[str, str], dict[str, Any]] = {}
     for dependency in dependencies:
         normalized = _validate_dependency(dependency)
-        key = (
-            normalized["kind"],
-            normalized["source_id"],
-            normalized["sha256"],
-            normalized.get("materialized_text_sha256"),
-            normalized.get("extraction_method"),
-        )
-        if key in seen_dependencies:
+        key = (normalized["kind"], normalized["source_id"])
+        existing = seen_dependencies.get(key)
+        if existing is not None:
+            if existing != normalized:
+                raise ContextSourceError(
+                    "A conversation source dependency has conflicting content revisions."
+                )
             continue
-        seen_dependencies.add(key)
+        seen_dependencies[key] = normalized
         normalized_dependencies.append(normalized)
 
     return {
