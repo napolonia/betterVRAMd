@@ -1531,6 +1531,10 @@ def test_request_retry_relinks_existing_conversation_turn_and_context(api_server
         "Original prompt",
         client_message_id="client-original",
         generation_options={"model": "demo", "max_tokens": 123},
+        retry_context={
+            "client_message_ids": ["client-original"],
+            "image_context_attachment_ids": None,
+        },
     )
     database.link_message_to_request(conversation["id"], user_message["id"], 42)
     database.append_assistant_response(
@@ -1538,12 +1542,6 @@ def test_request_retry_relinks_existing_conversation_turn_and_context(api_server
         {"status": "failed", "error": "temporary failure", "partial_text": ""},
         request_id=42,
     )
-    api._queued_conversation_contexts[42] = {
-        "conversation_id": conversation["id"],
-        "current_client_message_id": "client-original",
-        "client_message_ids": ["client-original"],
-    }
-
     status, payload = request_json(
         base + "/v1/requests/42/retry",
         method="POST",
@@ -1556,7 +1554,12 @@ def test_request_retry_relinks_existing_conversation_turn_and_context(api_server
     assert retried_user_message["id"] == user_message["id"]
     assert retried_user_message["client_message_id"] == "client-original"
     assert database.get_message_by_request(42)["id"] == user_message["id"]
-    assert api._queued_conversation_contexts[88] == api._queued_conversation_contexts[42]
+    assert api._queued_conversation_contexts[88] == {
+        "conversation_id": conversation["id"],
+        "current_client_message_id": "client-original",
+        "client_message_ids": ["client-original"],
+        "image_context_attachment_ids": None,
+    }
     assert payload["conversation_id"] == conversation["id"]
     api._persist_conversation_request(
         InferenceRequest(
