@@ -314,6 +314,7 @@
     temperature: 0.7,
     top_p: 0.95,
     priority: 0,
+    reasoning_budget_tokens: 256,
   });
 
   // Keep a separate unsent composer draft for each conversation. IndexedDB
@@ -478,6 +479,7 @@
     const temperature = Number(value?.temperature);
     const topP = Number(value?.top_p);
     const priority = Number(value?.priority);
+    const reasoningBudget = Number(value?.reasoning_budget_tokens);
     return {
       max_tokens: Number.isInteger(maxTokens) && maxTokens > 0
         ? maxTokens : BUILTIN_CHAT_GENERATION_DEFAULTS.max_tokens,
@@ -487,6 +489,8 @@
         ? topP : BUILTIN_CHAT_GENERATION_DEFAULTS.top_p,
       priority: [-1, 0, 1].includes(priority)
         ? priority : BUILTIN_CHAT_GENERATION_DEFAULTS.priority,
+      reasoning_budget_tokens: Number.isInteger(reasoningBudget) && reasoningBudget >= 0
+        ? reasoningBudget : BUILTIN_CHAT_GENERATION_DEFAULTS.reasoning_budget_tokens,
     };
   }
 
@@ -510,6 +514,7 @@
       temperature: Number(byId("chat-temperature").value),
       top_p: Number(byId("chat-top-p").value),
       priority: Number(byId("chat-priority").value),
+      reasoning_budget_tokens: Number(byId("chat-reasoning-budget").value),
     };
     if (!Number.isInteger(options.max_tokens) || options.max_tokens <= 0) {
       throw new Error("Maximum response tokens must be a positive whole number.");
@@ -523,6 +528,9 @@
     if (![-1, 0, 1].includes(options.priority)) {
       throw new Error("Queue priority must be Low, Normal, or High.");
     }
+    if (!Number.isInteger(options.reasoning_budget_tokens) || options.reasoning_budget_tokens < 0) {
+      throw new Error("Thinking / reasoning budget must be a non-negative whole number.");
+    }
     return options;
   }
 
@@ -532,6 +540,7 @@
     byId("chat-temperature").value = String(normalized.temperature);
     byId("chat-top-p").value = String(normalized.top_p);
     byId("chat-priority").value = String(normalized.priority);
+    byId("chat-reasoning-budget").value = String(normalized.reasoning_budget_tokens);
   }
 
   function setChatGenerationScopeStatus(message) {
@@ -2852,8 +2861,8 @@
     const capabilities = modelCapabilitiesByName.get(selectedName);
     const hasReasoningChannel = capabilities?.supports_reasoning_channel === true;
     const hasReasoningBudget = capabilities?.supports_reasoning_budget === true;
-    const supported = hasReasoningChannel
-      && capabilities?.supports_thinking_toggle === true;
+    // A reasoning-capable template receives the explicit enable_thinking flag.
+    const supported = hasReasoningChannel;
     const wrap = byId("chat-thinking-wrap");
     const toggle = byId("chat-thinking");
     const note = byId("chat-thinking-note");
@@ -2870,7 +2879,7 @@
     }
     if (hasReasoningChannel) {
       const reasoningBudget = Math.max(
-        0, number(latestConfig?.reasoning_budget_tokens ?? 256)
+        0, number(byId("chat-reasoning-budget").value)
       );
       const answerReserve = Math.max(
         1, number(latestConfig?.reasoning_answer_reserve_tokens ?? 128)
@@ -5519,8 +5528,7 @@
       return;
     }
     const capabilities = modelCapabilitiesByName.get(modelName);
-    const supportsThinking = capabilities?.supports_reasoning_channel === true
-      && capabilities?.supports_thinking_toggle === true;
+    const supportsThinking = capabilities?.supports_reasoning_channel === true;
     const generationOptions = {
       model: modelName,
       max_tokens: maxTokens,
@@ -5725,8 +5733,8 @@
         max_tokens: maxTokens,
         temperature,
         top_p: topP,
+        reasoning_budget_tokens: Number(byId("chat-reasoning-budget").value),
         ...(capabilities?.supports_reasoning_channel === true
-          && capabilities?.supports_thinking_toggle === true
           ? {thinking: byId("chat-thinking").checked} : {}),
       };
       const conversationId = activeConversationId;
@@ -8213,7 +8221,7 @@
   });
 
   byId("chat-model").addEventListener("change", updateThinkingControl);
-  ["chat-max-tokens", "chat-temperature", "chat-top-p", "chat-priority"].forEach((id) => {
+  ["chat-max-tokens", "chat-temperature", "chat-top-p", "chat-priority", "chat-reasoning-budget"].forEach((id) => {
     byId(id).addEventListener("input", markChatGenerationOverride);
     byId(id).addEventListener("change", markChatGenerationOverride);
   });
@@ -8237,6 +8245,7 @@
     void queueChatDraftSave();
   });
   byId("chat-max-tokens").addEventListener("input", updateThinkingControl);
+  byId("chat-reasoning-budget").addEventListener("input", updateThinkingControl);
   resizeChatInput();
 
   byId("chat-input").addEventListener("keydown", (event) => {
@@ -8443,7 +8452,6 @@
       )) byId("chat-model").value = selectedModel;
       const selectedCapabilities = modelCapabilitiesByName.get(selectedModel);
       const thinkingEnabled = selectedCapabilities?.supports_reasoning_channel === true
-        && selectedCapabilities?.supports_thinking_toggle === true
         ? byId("chat-thinking").checked : undefined;
       const requestMessages = context.messages.map((item) => ({
         role: item.role,
@@ -8566,6 +8574,7 @@
         temperature,
         top_p: topP,
         priority,
+        reasoning_budget_tokens: Number(byId("chat-reasoning-budget").value),
       }, controller?.signal, (token) => {
         streamedAnswer += token;
         request.streamedAnswer = streamedAnswer;
