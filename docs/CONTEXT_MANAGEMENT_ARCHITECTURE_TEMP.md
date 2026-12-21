@@ -392,88 +392,96 @@ Open decisions to settle during design/implementation investigation include:
 10. Context Management does not alter Manager/Scheduler/Worker/Toolbox ownership boundaries.
 11. Advanced strategies are introduced incrementally and must not weaken the safe baseline.
 
-## 15. Source coverage and derived-context validity
+## 15. Chat history is the primary context source
 
-A conversation ID identifies the conversation, but it does not identify an immutable version of its history. Messages can be edited in place, moved between active and backup state, restored, branched, or affected by changes to referenced attachment/document content. A message-ID watermark or timestamp alone is therefore not sufficient proof that a stored summary still represents the history selected for a request.
+The Chat is the primary flow of canonical messages. Context Management is conversation-scoped and maintains derived context for that chat's active history. It should not treat each inference request as an unrelated message collection or make arbitrary request-local selections the normal definition of chat context.
 
-### 15.1 Coverage is an ordered source manifest
+The authoritative source is the chat's active canonical message flow, reconstructed using the database's existing turn eligibility rules. The current user turn and active native Tool continuation are included according to their lifecycle; only complete eligible historical turns can be represented by a durable summary.
 
-Every persisted summary or other derived conversation artifact must carry source-coverage information sufficient to establish exactly what canonical material it represents.
+A conversation ID identifies the chat, but not an immutable version of its history. In-place edits, backup/restore transitions, branch creation, attachment/document changes, and startup reconciliation can change what the active chat contains. Derived context therefore needs explicit source coverage and lifecycle notifications.
 
-The logical coverage manifest should identify:
+### 15.1 Ordered source coverage
 
-- The owning conversation ID.
-- The ordered set of existing canonical message IDs represented by the artifact.
+Every persisted summary or other derived conversation artifact must carry a source manifest identifying exactly which canonical chat history it represents.
+
+The manifest should identify:
+- The owning existing conversation ID.
+- The ordered existing message IDs represented by the artifact.
 - A stable content/revision fingerprint for each represented message, not just its ID.
-- The active/eligible source state at the time coverage was established.
+- The active/eligible state and turn outcome at coverage time.
 - The source-selection/eligibility rules version used to determine which turns could be represented.
-- The identity and content revision of referenced attachments or materialized documents when their content contributes to the derived artifact.
-- The relevant structured Tool protocol attached to assistant messages, included in the message fingerprint or represented by an equally strong revision fingerprint.
+- The identity and content revision of referenced attachments or materialized documents that contributed to the derived artifact.
+- The persisted structured Tool protocol attached to assistant messages, included in the message fingerprint or represented by an equally strong revision fingerprint.
 
-Use the existing conversation and message identities. Do not create parallel conversation/message IDs or infer coverage from a highest-ID watermark. The exact physical storage layout for the manifest (for example, normalized coverage rows or a serialized manifest associated with the derived-context record) remains a schema decision.
+Use existing conversation and message identities. Do not create parallel chat/message IDs or infer coverage from a highest-ID watermark. The physical manifest storage format remains a schema detail.
 
-Coverage describes canonical conversation material only. Current request-level system/developer instructions, Tool definitions, generation options, and transient active-turn continuation state remain separate request inputs; they must not be absorbed into a durable conversation summary.
+Current request-level system/developer instructions, Tool definitions, generation options, and transient active-turn continuation state remain separate request inputs. They are not absorbed into the durable chat summary.
 
-### 15.2 Coverage units follow complete eligible turns
+### 15.2 Coverage follows complete eligible turns
 
-The normal coverage unit for history summarization is a complete eligible logical conversation turn, not an arbitrary message boundary. For the initial deterministic strategy, one artifact should cover a contiguous run of complete eligible turns in the ordered selected history (normally the older prefix being compacted). A future selective-retrieval design may support multiple disjoint coverage segments, but it must preserve their exact order and insertion points.
+The normal coverage unit is a complete eligible logical chat turn, not an arbitrary message boundary. The first deterministic strategy should cover a contiguous older run of complete eligible turns in the active chat history. Recent turns remain verbatim in the working prompt.
 
 A covered turn may include:
-- its user message,
-- its completed assistant outcome,
-- the persisted ordered assistant Tool-call/Tool-result protocol associated with that outcome,
+- its user message;
+- its completed assistant outcome;
+- the persisted ordered assistant Tool-call/Tool-result protocol associated with that outcome;
 - attachment/document content that materially contributed to the representation.
 
-Do not mark an incomplete, pending, interrupted, or otherwise ineligible turn as summarized merely because some of its messages exist. Follow the authoritative database selection rules when determining eligible turns. Active assistant Tool exchanges and unresolved approvals remain transient mandatory context and are never replaced by a historical summary.
+Do not summarize a pending, incomplete, interrupted, or otherwise ineligible turn. Active assistant Tool exchanges and unresolved approvals remain transient mandatory context and are never replaced by a historical summary.
 
-This keeps coverage aligned with the actual inference history semantics: persisted Tool protocol is part of the assistant turn's context, while operational Tool-event records are not a substitute for that protocol.
+Operational Tool-event rows are not a substitute for the persisted assistant Tool-call/result protocol that inference actually replays.
 
-### 15.3 Validity is checked against the request's selected history
+### 15.3 Normal inference uses the active chat timeline
 
-The authoritative selected history is reconstructed at execution time, immediately before native Worker dispatch. A derived artifact may be used only when its coverage is compatible with that exact selected history.
+Immediately before native Worker dispatch, the API performs the authoritative execution-time refresh of the active chat history. Context Management uses that refreshed chat snapshot and its existing eligibility rules as the source for preparation.
 
-For a summary to be eligible for a request:
+A stored summary is reusable only when:
+1. Every source message it represents belongs to the current active chat history.
+2. The covered turns remain the same ordered contiguous segment of eligible history.
+3. Each source message still has the same content/revision fingerprint.
+4. Its active state and turn outcome still agree with the manifest.
+5. Every attachment/document dependency represented in the summary still resolves to the same content revision.
 
-1. Every source message represented by the summary must be present in the request's selected canonical history.
-2. The covered turns must form the same contiguous ordered segment in the selected eligible-turn sequence. The summary must not leap over an uncovered selected turn and silently change its position or relationship to the summarized material.
-3. Each source message must still have the same content/revision fingerprint.
-4. Its active/eligible status and turn outcome must still agree with the recorded coverage.
-5. Every content dependency represented by the summary (such as an attachment or materialized document) must still resolve to the same content revision.
-6. The summary must not include source material excluded by the current request's message selection.
+New completed turns appended after the covered segment do not by themselves invalidate the summary; they are simply newer uncovered history and can remain verbatim until the next context update.
 
-A request may select additional messages beyond those already covered. Those messages remain uncovered and can be included verbatim or represented by a later derived artifact. However, if the request selects only part of the source set represented by an existing summary, that summary cannot be included as-is: doing so would reintroduce content the request explicitly excluded. The system must use a compatible artifact, rebuild a narrower representation, or fall back to the selected canonical messages.
+If any covered source changes or cannot be verified, the summary is stale and must be rebuilt from canonical chat history before it is used. When in doubt, canonical history wins.
 
-This is important because message selection is request-specific; a summary of the entire conversation is not automatically valid for every request in that conversation.
+### 15.4 Branch and backup are explicit chat-history transitions
 
-### 15.4 Change handling
+Branching and backup/restore operations occur after the active inference has completed. They therefore do not need to interrupt or mutate a live native stage-preparation exchange.
 
-The manifest comparison must detect, at minimum:
+These operations must nevertheless notify Context Management as part of the same application-level lifecycle:
 
+- **Branch creation:** the new branch has its own conversation ID and newly copied message IDs. If the parent has derived context, Context Management must be invoked for the new branch and rebuild or safely derive coverage against the branch's actual copied history. Parent coverage must never be copied blindly because branch IDs, attachment references, and possibly the edited target differ.
+- **Backup/preserve-continuation operation:** when the active history is moved to backup and a replacement continuation becomes active, notify Context Management for that conversation. If a derived context exists, revalidate and rebuild it for the new active history.
+- **Backup restoration:** notify Context Management after the restored messages and Tool events become active. Revalidate/rebuild against the restored active timeline, not the history that was active before restoration.
+
+The database mutation remains authoritative and should commit before the Context Management lifecycle operation runs. If no derived context exists, there is no summary to rebuild; the next normal context preparation can initialize it. If derived context does exist, the operation must not leave it silently usable for the old history. A failure to rebuild should leave it explicitly stale/unavailable so the next inference falls back to canonical history and can retry, never use mismatched derived content.
+
+This is a lifecycle notification/rebuild requirement, not a decision that branch/backup UI operations must synchronously wait for a model-generated summary. The exact scheduling and failure UX remain to be designed.
+
+### 15.5 Other source changes and validity
+
+The manifest comparison and lifecycle handling must also detect:
 - In-place message edits even when the database message ID remains unchanged.
 - Changes to assistant outcome/status or persisted Tool protocol.
 - A turn becoming eligible or ineligible under the authoritative selection rules.
-- Messages moving into or out of backup state, including backup restoration.
-- Branches, which have their own conversation/message identities and must not silently inherit source coverage from the parent.
 - Attachment identity/content changes, missing attachment data, or changed materialized document content.
 - Startup reconciliation changing pending turns or Tool operations into interrupted outcomes.
 
-Appending a new later turn does not by itself invalidate an otherwise unchanged summary of earlier selected turns. The new turn is simply outside that artifact's coverage until incorporated. Conversely, an edit or eligibility change to any covered source makes the artifact stale for that source selection, even if its message ID and position are unchanged.
+A message edit or eligibility change affecting covered material makes the artifact stale even if its message ID and position remain unchanged. When coverage cannot be proven, treat the artifact as stale and fall back to canonical history.
 
-When coverage cannot be proven, treat the artifact as stale and fall back to canonical history or a bounded rebuild. Never assume that a missing fingerprint, unresolved dependency, or ambiguous active/backup state is a match.
+### 15.6 Concurrency and update rule
 
-### 15.5 Concurrency and update rule
+A summary update is tied to the exact active chat source manifest from which it was generated. Before publishing, verify that the active source manifest still matches. If source content or eligibility changed during generation, do not publish the result as current; rebuild from a fresh snapshot.
 
-A summary update must be tied to the exact source manifest from which it was generated. Before publishing the result, compare that manifest with the current authoritative source state. If relevant source content or eligibility changed during generation, do not publish the result as current; discard it or retain it only as explicitly stale diagnostic material, then rebuild from a fresh snapshot.
+The first implementation should favor deterministic invalidation over incremental cleverness. A full rebuild from canonical chat history is acceptable when a covered source changes. Incremental extension is safe only when the prior manifest still matches and new complete turns are a valid continuation of the covered active history.
 
-The first implementation should favor correctness and deterministic invalidation over incremental cleverness. A full rebuild from canonical history is acceptable when coverage changes. Incremental extension is safe only when the prior manifest still matches and the newly added source turns are a valid continuation of the covered selection.
+### 15.7 Storage and identity
 
-### 15.6 Storage and identity remain deliberately narrow
+Derived context remains conversation-scoped and survives Worker sleep, wake, and recreation. It is not keyed to a transient Worker process or a single model. The manifest reuses existing conversation and message IDs.
 
-The proposed separate derived-context storage remains conversation-scoped and survives Worker sleep, wake, and recreation. It must not be keyed to a transient Worker process or assume one model per conversation.
-
-The coverage manifest reuses existing conversation and message IDs. If a future design supports multiple summaries or hierarchical artifacts per conversation, each artifact will need a way to distinguish its own coverage, but that does not require inventing replacement identities for chats or messages.
-
-This section defines the validity contract, not the final SQL schema, fingerprint algorithm, summary format, or update policy. Those should be designed after the request/stage interface is agreed.
+This section defines the chat-history lifecycle and validity contract, not the final SQL schema, fingerprint algorithm, summary format, or rebuild scheduling policy.
 
 ## 16. Per-stage preparation and native validation contract
 
