@@ -473,3 +473,115 @@ The proposed separate derived-context storage remains conversation-scoped and su
 The coverage manifest reuses existing conversation and message IDs. If a future design supports multiple summaries or hierarchical artifacts per conversation, each artifact will need a way to distinguish its own coverage, but that does not require inventing replacement identities for chats or messages.
 
 This section defines the validity contract, not the final SQL schema, fingerprint algorithm, summary format, or update policy. Those should be designed after the request/stage interface is agreed.
+
+## 16. Per-stage preparation and native validation contract
+
+Option B separates context preparation from authoritative prompt validation. The contract must preserve that separation for the initial inference and every native Tool-resumed stage.
+
+### 16.1 Inputs belong to distinct categories
+
+A preparation operation needs a coherent snapshot of the following inputs. They should remain distinguishable in the contract rather than being flattened into an undifferentiated message list.
+
+**A. Canonical source snapshot**
+- Existing conversation ID.
+- Ordered selected canonical message IDs.
+- The authoritative selected message content and structured Tool protocol.
+- Source fingerprints and attachment/document dependency identities needed to validate derived-context coverage.
+- The selection/eligibility outcome established by the execution-time database refresh.
+
+This snapshot is the basis for durable summary coverage. It is not replaced by the native Worker’s mutable stage message array.
+
+**B. Current stage state**
+- The complete structured message array that the native dispatcher is about to submit.
+- Enough provenance to distinguish canonical history messages from request instructions and transient active-turn messages added during Tool continuation.
+- The logical turn identity and current stage correlation identity.
+
+The stage state is authoritative for the immediate next inference. After each Tool batch, it includes the complete ordered assistant Tool-call/result exchange accumulated so far. Context Management must preserve that active exchange while preparing the historical portion.
+
+**C. Current request configuration**
+- System/developer instructions.
+- Current Tool definitions and protocol configuration.
+- Generation options, including the requested output limit.
+- Any request-specific formatting options.
+
+These are reapplied to every native stage. They are not absorbed into the durable conversation summary.
+
+**D. Native runtime and validation data**
+- Registered runtime model key and relevant loaded-model identity/provenance where available.
+- Effective per-slot context capacity.
+- Parsed requested output limit.
+- Actual processed prompt accounting from the native route, with the metric explicitly identified (for example, server token-list count and, where available, separate multimodal position information).
+- Modality/processing information needed to explain accounting guarantees.
+
+The native route is authoritative for these runtime values. Context Management must not infer them from a global default, model-family assumptions, or visible message text.
+
+### 16.2 Preparation and validation are separate operations
+
+The logical lifecycle is:
+
+1. API execution-time refresh establishes the authoritative selected canonical source snapshot.
+2. Manager passes conversation identity and source-selection metadata with the initial native model-turn request.
+3. Before each inference stage, the native dispatcher requests a prepared structured message representation from Worker-owned Context Management.
+4. Context Management validates any reusable derived context against the canonical source snapshot and prepares the current stage while preserving mandatory instructions and active-turn protocol.
+5. The native route applies the active chat template and processes text or multimodal inputs.
+6. Before task submission, the native path measures the processed prompt and obtains effective slot capacity and parsed output limit.
+7. The native validation gate determines whether the candidate satisfies the agreed admission and generation-headroom policy.
+8. Only an accepted candidate is submitted to slot scheduling.
+
+Steps 3–8 repeat for the initial stage and every Tool-result resume. A successful previous stage does not imply that the next stage fits.
+
+### 16.3 Validation feedback and rebuild
+
+Context Management cannot know the exact final prompt cost from structured messages alone. The native validation gate must therefore be able to return the actual processed-prompt metrics to the app.
+
+If the candidate exceeds the agreed usable budget, the contract needs a feedback path for Context Management to provide a revised structured representation. The native route must then reapply the template and rebuild token/MTMD processing before validating again. It must not reuse tokenized prompt state or media-buffer associations from a structurally changed candidate.
+
+The exact feedback protocol remains open, including:
+- whether the native gate returns only metrics/status or also categorized accounting details;
+- how Context Management chooses the next safe compaction step from those metrics;
+- whether a revised candidate is requested one step at a time or supplied as an ordered set of alternatives;
+- how many rebuild attempts are permitted and how that bound is enforced;
+- how an unfit mandatory context is reported without submitting a task.
+
+Regardless of the mechanism, the native side alone decides whether the processed candidate passes the actual runtime admission/headroom rule. The app owns the context-selection/compaction decision. Neither side may silently weaken the other's responsibility.
+
+### 16.4 Stage provenance and correlation
+
+The native exchange needs to distinguish:
+- the originating IPC request,
+- the logical assistant turn,
+- the individual inference stage within that turn.
+
+The existing request ID and turn ID should be reused. A stage correlation value is additionally required so delayed or duplicate preparation/validation replies cannot be applied to another stage. This is ephemeral protocol correlation, not a replacement conversation or message identity.
+
+The stage message representation also needs provenance sufficient to identify which messages came from the canonical snapshot and which were added as transient request or active-turn state. Do not infer this solely from message role or content shape: a Tool message in persisted history and a Tool message in the current active exchange can have different lifecycle requirements.
+
+### 16.5 Media and request lifetime
+
+The native route remains responsible for resolving and processing multimodal payloads. Raw media buffers remain native request-local state and are not moved into durable Context Management storage.
+
+If validation requests a changed structured message representation, native code must rebuild the route's parsed request and media processing from the revised representation. It must preserve correct message-to-media association and must not reuse a flat media-buffer list after messages or media parts have been removed or reordered.
+
+The Python Context Management contract should exchange structured message data and source/provenance metadata, not native server token objects, raw media buffers, slot IDs, or KV-cache state.
+
+### 16.6 Failure and cancellation behavior
+
+The contract must define terminal outcomes for:
+- preparation success,
+- candidate accepted by native validation,
+- candidate requires safe compaction/rebuild,
+- mandatory context cannot fit,
+- preparation or validation failure,
+- stale/unknown/duplicate stage response,
+- request cancellation,
+- Worker shutdown.
+
+A native stage waiting for Context Management must wake on cancellation or shutdown. The IPC reader callback remains transport-only; context work and any reply request that waits for an acknowledgement must run on a separate consumer/executor.
+
+A failed preparation must stop before inference submission and produce a request-level error with enough diagnostics to identify the stage and accounting failure. It must not leave the logical turn waiting indefinitely or corrupt the active Tool-call/result exchange.
+
+### 16.7 Contract boundary, not final wire schema
+
+This section defines the responsibilities and information that must cross the boundary. It does not finalize IPC command names, JSON field names, exact stage-state serialization, retry protocol, SQL schema, or compaction policy.
+
+The first implementation slice should turn this logical contract into explicit Python and C++ types and state transitions only after the remaining feedback/rebuild questions are resolved. It must preserve the native Tool loop and the existing Manager/Scheduler/Worker/Toolbox ownership boundaries.
