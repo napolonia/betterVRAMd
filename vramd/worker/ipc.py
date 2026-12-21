@@ -324,6 +324,44 @@ class WorkerIPCClient:
         """Deliver one Toolbox outcome to a still-running model turn."""
         return self.request("tool_result", payload, timeout=None)
 
+    def send_context_prepared(self, payload: Mapping[str, Any]) -> dict[str, Any]:
+        """Submit the prepared candidate for one pending native Context gate."""
+        return self._send_context_reply("context_prepared", payload)
+
+    def send_context_decision(self, payload: Mapping[str, Any]) -> dict[str, Any]:
+        """Submit the decision for one pending native Context validation gate."""
+        return self._send_context_reply("context_decision", payload)
+
+    def _send_context_reply(
+        self, command: str, payload: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        if not isinstance(payload, Mapping):
+            raise TypeError("Context reply payload must be a mapping.")
+        correlation = (
+            "model_turn_request_id", "turn_id", "stage_id",
+            "stage_sequence", "candidate_revision",
+        )
+        expected = {key: payload.get(key) for key in correlation}
+        request_id = expected["model_turn_request_id"]
+        stage_sequence = expected["stage_sequence"]
+        candidate_revision = expected["candidate_revision"]
+        if (
+            isinstance(request_id, bool) or not isinstance(request_id, int) or request_id <= 0
+            or not isinstance(expected["turn_id"], str) or not expected["turn_id"]
+            or not isinstance(expected["stage_id"], str) or not expected["stage_id"]
+            or isinstance(stage_sequence, bool) or not isinstance(stage_sequence, int) or stage_sequence < 1
+            or isinstance(candidate_revision, bool) or not isinstance(candidate_revision, int) or candidate_revision < 0
+        ):
+            raise ValueError("Context reply payload has invalid correlation fields.")
+        result = self.request(command, payload, timeout=None)
+        if result.get("accepted") is not True or any(
+            result.get(key) != value for key, value in expected.items()
+        ):
+            raise WorkerIPCProtocolError(
+                "Worker acknowledged a Context reply with mismatched correlation."
+            )
+        return result
+
     def cancel_request(self, request_id: int) -> bool:
         """Signal cancellation for one request over the independent control socket."""
         if isinstance(request_id, bool) or not isinstance(request_id, int) or request_id <= 0:
