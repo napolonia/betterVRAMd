@@ -37,6 +37,7 @@ from vramd.core.config import (
     reset_user_config_overrides,
 )
 from vramd.core.manager import VRAMdManager
+from vramd.context.source_manifest import build_context_source_snapshot
 from vramd.db import (
     AttachmentNotFoundError,
     AttachmentStoreError,
@@ -736,6 +737,7 @@ def _conversation_content_for_inference(
     library_store: Any | None = None,
     document_state: dict[str, int] | None = None,
     allow_library_snapshots: bool = False,
+    dependencies: list[dict[str, Any]] | None = None,
 ) -> str | list[dict[str, object]]:
     """Resolve durable image and explicitly selected Library references."""
     if document_state is None:
@@ -865,6 +867,19 @@ def _conversation_content_for_inference(
                 # cannot break saved conversation history.
                 part["content_text"] = document_text
                 data = document_text.encode("utf-8")
+            if dependencies is not None:
+                dependency = {
+                    "kind": "library_document",
+                    "source_id": file_id,
+                    "sha256": digest,
+                    "size_bytes": size_bytes,
+                    "mime_type": mime_type,
+                    "materialized_text_sha256": hashlib.sha256(data).hexdigest(),
+                    "materialized_text_size_bytes": len(data),
+                }
+                if extension == ".pdf":
+                    dependency["extraction_method"] = part["extraction_method"]
+                dependencies.append(dependency)
             total_bytes = document_state["total_bytes"] + len(data)
             if total_bytes > MAX_CONVERSATION_LIBRARY_BYTES:
                 raise ApiRequestError(
@@ -905,6 +920,14 @@ def _conversation_content_for_inference(
             for field in ("mime_type", "size_bytes", "sha256")
         ):
             raise ApiRequestError(400, "Image attachment metadata does not match stored metadata.")
+        if dependencies is not None:
+            dependencies.append({
+                "kind": "image_attachment",
+                "source_id": attachment_id,
+                "sha256": metadata["sha256"],
+                "size_bytes": metadata["size_bytes"],
+                "mime_type": metadata["mime_type"],
+            })
         total_bytes = image_state["total_bytes"] + image.size_bytes
         if total_bytes > DEFAULT_MAX_TOTAL_IMAGE_BYTES:
             raise ApiRequestError(
@@ -4329,9 +4352,10 @@ class BetterVRAMdAPI:
 
         conversation_id = context["conversation_id"]
         current_client_message_id = context["current_client_message_id"]
-        all_conversation_messages = database.get_conversation(
+        conversation_snapshot = database.get_context_source_snapshot(
             conversation_id
-        )["messages"]
+        )
+        all_conversation_messages = conversation_snapshot["all_messages"]
         selected_image_ids = resolve_image_context(
             all_conversation_messages,
             current_client_message_id=current_client_message_id,
@@ -4368,11 +4392,14 @@ class BetterVRAMdAPI:
         ]
         if current_client_message_id not in ordered_context_ids:
             ordered_context_ids.append(current_client_message_id)
-        messages = database.get_context_messages_for_turn(
-            conversation_id,
+        selected_context = database.select_context_messages_from_snapshot(
+            conversation_snapshot,
             ordered_context_ids,
             current_client_message_id,
         )
+        messages = selected_context["selected_messages"]
+        source_messages = selected_context["source_messages"]
+        dependencies: list[dict[str, Any]] = []
         image_state = {"count": 0, "total_bytes": 0}
         document_state = {"count": 0, "total_bytes": 0}
         prepared_messages: list[tuple[str, Any]] = []
@@ -4392,6 +4419,7 @@ class BetterVRAMdAPI:
                     library_store=getattr(self.manager, "library_store", None),
                     document_state=document_state,
                     allow_library_snapshots=True,
+                    dependencies=dependencies,
                 )
             elif role == "assistant":
                 saved_tool_protocol = message.get("tool_protocol")
@@ -4452,6 +4480,12 @@ class BetterVRAMdAPI:
             structured_message_snapshot
             if protocol_messages or getattr(request, "structured_messages", None) is not None
             else None
+        )
+        request.conversation_id = conversation_id
+        request.context_source = build_context_source_snapshot(
+            source_messages,
+            dependencies,
+            current_client_message_id=current_client_message_id,
         )
 
     def _refresh_streamed_conversation_messages(
