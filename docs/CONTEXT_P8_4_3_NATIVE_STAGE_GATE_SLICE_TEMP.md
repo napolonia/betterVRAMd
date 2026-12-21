@@ -89,16 +89,82 @@ Work in order. Complete and review one task group before moving to the next. Rec
 
 ### A. Reconfirm current native and Worker source paths
 
-- [ ] Inspect the current `bettervramd-vmm` branch and exact revisions of native IPC dispatcher, model-turn stage loop, route invocation, chat-template/media processing, and task-submission path.
-- [ ] Identify the exact initial-stage and Tool-continuation insertion points.
-- [ ] Trace how native `turn_event` frames are emitted and how `context_prepare`/`context_validate` envelopes must be shaped for the existing Python reader.
-- [ ] Re-read `server_ipc_context::pending_turn`, pinned source accessor, Context pending-operation map, cancellation, peer-disconnect and teardown paths.
-- [ ] Re-read Python `WorkerIPCClient`, `WorkerProcess`, and `ContextEventExecutor`; confirm the current handler injection point and current no-handler behavior.
-- [ ] Reconfirm the P8.3.3 control-object decision and architecture Sections 20-21 against current source.
-- [ ] Inspect current tests and fixtures before deciding which existing tests should be extended.
-- [ ] Record exact source files, functions, types, current branch SHAs and insertion points below.
+- [x] Inspect the current `bettervramd-vmm` branch and exact revisions of native IPC dispatcher, model-turn stage loop, route invocation, chat-template/media processing, and task-submission path.
+- [x] Identify the exact initial-stage and Tool-continuation insertion points.
+- [x] Trace how native `turn_event` frames are emitted and how `context_prepare`/`context_validate` envelopes must be shaped for the existing Python reader.
+- [x] Re-read `server_ipc_context::pending_turn`, pinned source accessor, Context pending-operation map, cancellation, peer-disconnect and teardown paths.
+- [x] Re-read Python `WorkerIPCClient`, `WorkerProcess`, and `ContextEventExecutor`; confirm the current handler injection point and current no-handler behavior.
+- [x] Reconfirm the P8.3.3 control-object decision and architecture Sections 20-21 against current source.
+- [x] Inspect current tests and fixtures before deciding which existing tests should be extended.
+- [x] Record exact source files, functions, types, current branch SHAs and insertion points below.
 
 **Checkpoint A:** Current native stage/route and Worker executor seams are verified. No implementation assumptions rely only on this task description.
+
+#### Task Group A findings (2026-12-21)
+
+**Inspected branch heads**
+
+- Native fork: `napolonia/llama.cpp`, branch `bettervramd-vmm`, HEAD `6e2d146a412341df0463a2d45b93deffa2f3c641`.
+- Application: `napolonia/betterVRAMd`, branch `vmm-sleep-wake`, HEAD `de74810261ccd86b80882b7c0a455b2a4dc67946`.
+- These are the exact branch heads inspected for this checkpoint. No source files were changed during Task Group A.
+
+**Native dispatcher and logical-turn state**
+
+- `tools/server/server-ipc.cpp`
+  - `server_ipc_context::dispatch_model_turn()` is the native logical-turn dispatcher. It registers the turn with `begin_turn()`, copies the initial structured `messages` into a dispatcher-local JSON value, and builds the per-round `generation` request.
+  - The initial stage currently reaches `routes.post_chat_completions(http_request)` directly inside the `for (;;)` loop. This is the initial-stage insertion point for Context preparation.
+  - After a Tool-call round, the dispatcher appends the assistant Tool-call message and each ordered Tool result to the same active `messages` value, updates `generation["messages"]`, and continues the loop. The next loop iteration is the Tool-continuation insertion point. It must create a new stage identity/sequence while retaining the same pinned source snapshot.
+  - The existing `sequence` captured by `emit_event` is the public turn-event sequence. It is not the Context `stage_sequence`; the latter must be separate.
+  - `emit_event()` writes the existing outer `turn_event` frame with the originating model-turn IPC request ID. The event data currently receives `turn_id` and public `sequence`; no Context stage events are emitted yet.
+  - `begin_turn()`, `get_turn_context_source()`, and `end_turn()` manage the pinned `conversation_id` and `context_source`. The accessor returns a copy; terminal cleanup removes the turn and any Context operations for it.
+  - `begin_context_operation()` and `wait_for_context_reply()` already maintain Context pending operations independently from Tool-result waits. They correlate request, turn, stage, stage sequence, candidate revision and gate, and wake on cancellation, shutdown or peer disconnect.
+  - The `context_prepared` and `context_decision` branches in `dispatch()` already validate reply payloads, reject stale/wrong-gate/duplicate correlation, store one reply, and acknowledge it with the complete correlation tuple.
+  - `run()` dispatches commands concurrently and tracks active request IDs; `run_control()` receives cancellation on the independent socket and notifies both Tool and Context waiters. Peer closure and shutdown also notify waiters and drain active dispatchers.
+
+- `tools/server/server-ipc.h`
+  - `server_ipc_context::pending_turn` currently stores `request_id`, pending Tool results, `conversation_id`, and the pinned `context_source`.
+  - `pending_context_operation` and `pending_context_operations` hold Context reply state separately from `pending_turn::tool_results`.
+
+**Native route and processing boundary**
+
+- `tools/server/server-context.cpp`
+  - `server_routes::post_chat_completions` parses the OpenAI chat body, extracts media files, creates a `common_chat_session`, and calls `handle_completions_impl()`.
+  - `server_routes::handle_completions_impl()` receives the rendered prompt and session. It processes OAI chat multimodal input with `process_mtmd_prompt()` when MTMD is active; otherwise it uses `tokenize_input_prompts()`. It then constructs the `server_task` objects.
+  - The authoritative validation insertion point is after task/input construction and immediately before `rd.post_tasks(std::move(tasks), chat_session)`. The route must return without posting tasks for `revise` or `fail`.
+- `tools/server/server-common.cpp`
+  - `oaicompat_chat_params_parse()` parses structured OAI messages and media, builds `common_chat_templates_inputs`, applies the active chat template through `common_chat_session`, and returns the rendered prompt and generation parameters.
+  - A revised candidate must re-enter `post_chat_completions` so this parser, template rendering, media extraction, and the complete `handle_completions_impl()` processing path run again.
+- `tools/server/server-http.h`
+  - `server_http_req` currently carries `should_stop`, `ipc_request_id`, and the optional diagnostic sink. It has no Context control handle. The P8.3.3 request-scoped typed control object therefore remains to be added at the private managed-route boundary; do not alter the public HTTP handler contract.
+
+**Python Worker and IPC path**
+
+- `vramd/worker/ipc.py`
+  - `WorkerIPCClient.request_model_turn()` registers the internal Context callback independently from the public turn-event callback.
+  - `WorkerIPCClient._dispatch_response()` validates the outer `turn_event` frame. It routes `context_prepare` and `context_validate` only to `on_context_event(request_id, data)`; public `on_turn_event` accepts only status, text/reasoning deltas, and Tool-call events.
+  - `send_context_prepared()`, `send_context_decision()`, and `_send_context_reply()` issue independent IPC reply requests and validate the native acknowledgement against the full correlation tuple.
+- `vramd/worker/context_executor.py`
+  - `ContextEventExecutor.enqueue()` validates the event envelope, records the correlation key, and enqueues without executing Context work or waiting for IPC.
+  - Its dedicated worker thread invokes the injected handler and submits one correlated reply. Queue saturation and handler/shutdown failures become typed failures.
+  - When `handler` is absent, the executor currently raises `Context Management event handler is not configured.` and sends a typed `context_internal_error`; this is the current intentional fail-closed behavior, not a pass-through handler.
+- `vramd/worker/process.py`
+  - `WorkerProcess.__init__()` accepts optional `context_event_handler`, defaulting to `None`.
+  - `start()` starts the Context executor after the native ready handshake and injects the reply methods and configured handler.
+  - `run_model_turn()` passes `executor.enqueue` as the Context callback. The reply methods route back through the same owned backend.
+  - `stop()` stops intake and fails pending events before backend shutdown, then joins the executor. A Context reply transport failure closes the IPC peer to release native waits.
+  - Production construction in `vramd/core/lifecycle.py` currently calls `WorkerProcess(config)` without a handler. The no-handler fail-closed behavior is therefore active until Group B explicitly chooses and wires the temporary compatibility handler.
+- `vramd/inference/llama_cpp.py`
+  - `LlamaCppBackend.run_model_turn()` forwards the separate Context callback to `WorkerIPCClient`; its Context reply methods use the independent reply commands.
+
+**Existing tests and intended extension points**
+
+- Native `tests/test-server-ipc.cpp`: `ipc_fixture` provides a stub `post_chat_completions` route. Existing `test_model_turn_waits_for_tool_result_then_continues()` covers the active Tool-continuation loop and pinned source. `test_context_reply_rejects_mismatches_and_duplicates()` and `test_context_wait_wakes_on_cancellation_and_peer_disconnect()` exercise the reply/pending-operation transport by manually registering operations. They do not yet exercise automatic stage-event emission, route validation, task-submission ordering, or revise/rebuild behavior. Extend this fixture for native end-to-end stage/gate tests.
+- Python `tests/test_context_ipc_transport.py` covers Context event dispatch, correlated reply commands/acknowledgements, reader responsiveness, peer disconnect and preservation of the original model-turn cancellation identity.
+- Python `tests/test_context_event_executor.py` covers off-reader execution, correlation, queue saturation, shutdown races and handler failure.
+- Python `tests/test_worker_turn_dispatch.py` verifies Worker callback injection and Context reply routing. `tests/test_worker_turn_ipc.py` protects the independent Tool-result path while a model turn remains pending.
+- `tests/test_llama_cpp_ipc.py` covers backend IPC behavior; it currently has no dedicated Context event/handler integration case.
+
+**Task Group A conclusion:** The existing native reply transport and Python executor path are usable foundations. The two missing native links are (1) stage preparation emission in `dispatch_model_turn()`, including a new stage identity for every Tool-resumed round, and (2) a request-scoped route control/validation seam carried through `server_http_req` to the pre-`rd.post_tasks()` boundary. The Python handler injection point exists, but production currently has no handler configured. Group B must settle the no-policy compatibility handler explicitly before it is wired.
 
 ### B. Confirm event payload and compatibility behavior
 
