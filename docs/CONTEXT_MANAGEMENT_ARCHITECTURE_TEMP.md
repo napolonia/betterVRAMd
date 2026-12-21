@@ -908,6 +908,12 @@ Python handles these events on the existing IPC reader only long enough to valid
 
 Both reply commands use their own outer IPC request IDs and carry the full correlation tuple. The native side validates the reply against a pending Context Management operation keyed by turn and stage. Context Management pending state is separate from the Tool-call/result map.
 
+The Python IPC client must preserve the existing public `on_turn_event(data)` callback contract. Add a separate internal Context callback, conceptually `on_context_event(model_turn_request_id, event_data)`, for only `context_prepare` and `context_validate`. The outer frame ID supplies the original model-turn request ID. Context events are validated and enqueued by the IPC reader, then handled by the Worker-owned Context Management executor; they never enter Manager's public turn-event relay or the API SSE/Tool-call consumer. The callback must not perform blocking Context work or wait for an IPC reply.
+
+The reply payloads use the common fields `model_turn_request_id`, `turn_id`, `stage_id`, `stage_sequence`, and `candidate_revision`. `context_prepared` adds `outcome: "ready" | "fail"`; ready carries `messages` and `provenance`, fail carries a typed `error: {code, message}`. `context_decision` adds `decision: "accept" | "revise" | "fail"`; revise carries replacement `messages` and `provenance`, fail carries the same typed error. For revise, the echoed revision identifies the rejected candidate; native code advances exactly one revision. Each command's outer IPC request ID correlates only its own acknowledgement and is not the model-turn cancellation identity.
+
+The current Worker protocol does not yet implement these Context events or reply commands. The updated `docs/worker-ipc.md` marks them as planned rather than current behavior.
+
 ### 20.3 Stage state machine
 
 A stage follows this sequence:
