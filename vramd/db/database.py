@@ -1994,21 +1994,10 @@ class ConversationDatabase:
         ):
             raise ValueError("The current client message ID must be the final context message ID.")
 
-    def get_context_snapshot_for_turn(
-        self,
-        conversation_id: str,
-        client_message_ids: list[str],
-        current_client_message_id: str,
+    def get_context_source_snapshot(
+        self, conversation_id: str
     ) -> dict[str, Any]:
-        """Return conversation history and selected turn rows from one DB snapshot.
-
-        All conversation/message/request-link reads use one explicit SQLite
-        read transaction so image selection and inference source selection can
-        be derived from the same authoritative history state.
-        """
-        self._validate_context_message_selection(
-            client_message_ids, current_client_message_id
-        )
+        """Capture active conversation messages and request links in one read transaction."""
         with self._connection() as connection:
             connection.execute("BEGIN")
             conversation_row = connection.execute(
@@ -2036,13 +2025,34 @@ class ConversationDatabase:
             ).fetchall()
             connection.commit()
 
-        conversation = self._conversation(conversation_row)
-        all_messages = [self._message(row) for row in message_rows]
         linked_requests_by_message: dict[str, set[str]] = {}
         for row in request_link_rows:
             linked_requests_by_message.setdefault(row["message_id"], set()).add(
                 row["request_id"]
             )
+        return {
+            "conversation": self._conversation(conversation_row),
+            "all_messages": [self._message(row) for row in message_rows],
+            "linked_requests_by_message": linked_requests_by_message,
+        }
+
+    @classmethod
+    def select_context_messages_from_snapshot(
+        cls,
+        snapshot: dict[str, Any],
+        client_message_ids: list[str],
+        current_client_message_id: str,
+    ) -> dict[str, list[dict[str, Any]]]:
+        """Select inference and untouched source rows from a captured DB snapshot."""
+        cls._validate_context_message_selection(
+            client_message_ids, current_client_message_id
+        )
+        if not isinstance(snapshot, dict):
+            raise ValueError("Conversation source snapshot is invalid.")
+        all_messages = snapshot.get("all_messages")
+        linked_requests_by_message = snapshot.get("linked_requests_by_message")
+        if not isinstance(all_messages, list) or not isinstance(linked_requests_by_message, dict):
+            raise ValueError("Conversation source snapshot is incomplete.")
 
         users = {
             message["client_message_id"]: message
@@ -2092,7 +2102,7 @@ class ConversationDatabase:
                 )
             ]
             for assistant_message in reversed(assistant_messages):
-                eligible_pair = self._eligible_branch_prefix(
+                eligible_pair = cls._eligible_branch_prefix(
                     [user_message, assistant_message], 2
                 )
                 if eligible_pair:
@@ -2103,11 +2113,22 @@ class ConversationDatabase:
                     break
 
         return {
-            "conversation": conversation,
-            "all_messages": all_messages,
             "selected_messages": selected_messages,
             "source_messages": source_messages,
         }
+
+    def get_context_snapshot_for_turn(
+        self,
+        conversation_id: str,
+        client_message_ids: list[str],
+        current_client_message_id: str,
+    ) -> dict[str, Any]:
+        """Return conversation history and selected turn rows from one DB snapshot."""
+        snapshot = self.get_context_source_snapshot(conversation_id)
+        selected = self.select_context_messages_from_snapshot(
+            snapshot, client_message_ids, current_client_message_id
+        )
+        return {**snapshot, **selected}
 
     def get_context_messages_for_turn(
         self,
