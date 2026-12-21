@@ -1104,3 +1104,79 @@ Proceed to define the **Context Management contract and native stage-preparation
 This is a proposed responsibility split for contract design, not an implementation-ready protocol. The exact request/reply payload, storage schema, summary policy, and rebuild behavior remain open.
 
 No production code, database schema, IPC implementation, tests, builds, or runtime behavior were changed or validated in this architecture review.
+
+
+### 9.38 Concrete IPC mechanics for a per-stage Context Management exchange
+
+The following findings are from direct inspection of the current betterVRAMd branch `vmm-sleep-wake` and llama.cpp fork branch `bettervramd-vmm`. They describe the current transport and the narrow extension point; they do not implement or finalize the new command/event schema.
+
+#### 9.38.1 Existing transport and request multiplexing
+
+Relevant source:
+- betterVRAMd: `vramd/worker/ipc.py`
+- betterVRAMd: `vramd/inference/llama_cpp.py`
+- betterVRAMd: `vramd/core/manager.py`
+- betterVRAMd: `vramd/api/server.py`
+- betterVRAMd: `vramd/worker/turn_registry.py`
+- llama.cpp fork: `tools/server/server-ipc.cpp`
+- llama.cpp fork: `tools/server/server-ipc.h`
+- llama.cpp fork: `tools/server/server-ipc-events.cpp` / `.h`
+
+The main channel is an inherited connected POSIX AF_UNIX `SOCK_STREAM`. Each message is a four-byte big-endian payload length followed by UTF-8 JSON. Both sides enforce a 32 MiB frame ceiling. The request envelope is versioned and carries a positive request ID, command, and object payload. Python allocates monotonically increasing request IDs and keeps a pending-request entry for each outstanding command.
+
+The C++ main reader accepts framed requests and dispatches ordinary commands on independent detached threads. Outbound frames are serialized by a write mutex, so events and responses from concurrent dispatchers cannot interleave their frame bytes. Responses and events carry the originating request ID. The Python reader uses that ID to find the pending request and dispatch its event callback or complete its waiter.
+
+The `model_turn` request remains pending for the full logical assistant turn. C++ emits `turn_event` frames associated with that request ID; each event currently carries `turn_id` and a monotonically increasing per-turn `sequence`. The final ordinary response completes the Python `request_model_turn()` waiter. A separate `tool_result` command uses its own IPC request ID while carrying `turn_id` and `tool_call_id` in its payload.
+
+The independent cancellation socket is not a second request/reply channel. It carries only an eight-byte big-endian originating request ID. C++ records cancellation against that ID and wakes pending Tool-result waits. It should remain dedicated to cancellation; Context Management replies belong on the main framed channel.
+
+#### 9.38.2 Existing thread and wait topology
+
+- C++ `run()` is the main socket reader. It dispatches ordinary requests independently, allowing it to receive a reply while another dispatcher is waiting.
+- C++ `dispatch_model_turn()` runs on a separate dispatcher thread. Its Tool-result wait uses a pending-turn map, mutex, and condition variable.
+- C++ `run_control()` independently receives cancellation IDs. Cancellation notifies the same condition variable used by the Tool-result wait.
+- C++ shutdown sets the stopping state, notifies pending-turn waiters, shuts down both sockets, terminates the server context, and waits for active detached dispatchers to finish.
+- Python `WorkerIPCClient._reader_loop()` is the sole reader for the main socket. `_dispatch_response()` invokes event callbacks synchronously on that reader thread.
+- Manager's native turn relay and API's `emit_turn_event()` are deliberately transport-only. The API callback enqueues a stream event; the queued stream-consumer thread performs Toolbox work and submits Tool results.
+- Python can issue multiple IPC requests concurrently. A separate consumer/executor can submit a reply command while the original `model_turn` request remains pending; the reader continues receiving and correlating both requests' responses.
+
+**Critical constraint reaffirmed:** a Python event callback must not synchronously call `WorkerIPCClient.request()` and wait for its response. That response can only be dispatched by the same reader thread currently executing the callback. Context Management must run on a separate consumer/executor, which then sends the reply command.
+
+#### 9.38.3 Narrow protocol extension supported by the current transport
+
+The existing transport supports the required request/reply pattern without adding another socket:
+
+1. C++ emits a Context Management stage event as an event frame associated with the still-pending `model_turn` request ID. Its data must carry the existing `turn_id`, a distinct `stage_id`, and the stage sequence/provenance needed by the app.
+2. Python validates the event envelope on the reader thread and forwards/enqueues it without doing Context Management work there.
+3. A separate API/Worker consumer handles the event and performs Context Management using the selected Worker.
+4. That consumer sends a new ordinary IPC command on the main channel. The command carries `turn_id`, `stage_id`, and a typed decision/result. Its IPC request ID is independent from the original `model_turn` request ID.
+5. C++ dispatches the reply command independently, validates that the referenced turn and stage are still pending, stores the result in Context-Management-specific pending state, and notifies the waiting native stage thread.
+6. The native stage thread validates and consumes the result, then either continues, rebuilds/reprocesses a revised candidate, or fails the stage. The original `model_turn` request eventually returns its normal final response.
+
+The pending Context Management exchange must have its own state/map keyed by logical turn and stage. Do not overload the Tool-call ID/result map: Tool outcomes and context decisions have different identities and semantics. The original IPC request ID remains available from the pending turn and remains the cancellation identity.
+
+A per-turn sequence orders emitted events but should not be overloaded as the only reply identity. A distinct stage ID is required so delayed, duplicate, stale, or out-of-order replies cannot be applied to another preparation stage. The stage ID is ephemeral protocol correlation, not a new conversation or message identity.
+
+#### 9.38.4 Cancellation, shutdown, and error requirements
+
+The new native wait should follow the existing Tool-result wait lifecycle:
+- Wake on a valid stage reply.
+- Wake and fail if the originating request is cancelled.
+- Wake and fail if the Worker is stopping or the peer disconnects.
+- Wake and fail if the logical turn is ended.
+- Reject unknown turns/stages, duplicate replies, malformed decisions, and late replies without modifying another pending stage.
+- Keep Context Management pending state separate from pending Tool results and clean it up with the logical turn.
+
+The current native Tool-result wait has no independent timeout; it relies on reply, cancellation, shutdown, or turn teardown. Do not introduce an arbitrary timeout as part of this investigation. The Python consumer must guarantee that every accepted stage event reaches a terminal reply, including a structured failure reply when Context Management raises or cannot prepare a candidate. Otherwise the native thread can remain waiting while the IPC channel itself remains healthy. The failure path for a consumer that dies after enqueueing but before replying still needs explicit design.
+
+C++ shutdown already notifies the turn condition variable and waits for active dispatchers. A new stage wait must participate in this wakeup and cleanup behavior. The Python IPC reader's channel-abort path wakes all outstanding Python request waiters, but an application-level consumer failure does not automatically notify the C++ stage waiter; that is a distinct failure case to address.
+
+#### 9.38.5 Protocol boundary and unresolved integration point
+
+The current source supports an event plus independent reply command. It does not yet support Context Management event types, reply commands, stage state, or validation. Python currently accepts only `status`, `text_delta`, `reasoning_delta`, and `tool_call` as `turn_event` types. The C++ dispatcher currently recognises `tool_result` and `model_turn` plus the existing ordinary commands.
+
+The most promising integration point remains the native route's pre-task-submission validation gate, after the actual template and text/MTMD processing has produced the candidate prompt accounting and before the task is queued. At that point llama.cpp can report authoritative runtime facts; betterVRAMd can decide whether to accept, revise, or fail. If revised messages are returned, native code must rebuild the route request and repeat template/media processing and measurement before submission.
+
+This gate is inside the native route invoked synchronously by the model-turn dispatcher. The main IPC reader remains independent and can dispatch the reply while the route thread waits. Before adopting this integration, inspect the route's lock/resource lifetime at the gate and verify that a same-Worker summary inference can be submitted concurrently while the candidate stage is waiting. The route must not hold a slot or another resource that prevents the summary request from running.
+
+No implementation decision is made here about the exact decision payload, stage state machine, or whether the native gate performs one or multiple exchanges per candidate. Those remain the next contract-design questions. The existing transport is sufficient; no new channel or broad Worker redesign is indicated.
