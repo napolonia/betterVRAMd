@@ -5373,6 +5373,8 @@ class BetterVRAMdAPI:
                         )
                     if options.get("thinking") is not None:
                         raise ApiRequestError(400, "'thinking' is supported only for chat completions.")
+                    if options.get("reasoning_budget_tokens") is not None:
+                        raise ApiRequestError(400, "'reasoning_budget_tokens' is supported only for chat completions.")
                     prompt = payload.get("prompt")
                     if not isinstance(prompt, str) or not prompt.strip():
                         raise ApiRequestError(400, "'prompt' must be a non-empty string.")
@@ -8655,6 +8657,8 @@ class BetterVRAMdAPI:
                         )
                     if options.get("thinking") is not None:
                         raise ApiRequestError(400, "'thinking' is supported only for chat completions.")
+                    if options.get("reasoning_budget_tokens") is not None:
+                        raise ApiRequestError(400, "'reasoning_budget_tokens' is supported only for chat completions.")
                     prompt = payload.get("prompt")
                     if not isinstance(prompt, str) or not prompt.strip():
                         raise ApiRequestError(400, "'prompt' must be a non-empty string.")
