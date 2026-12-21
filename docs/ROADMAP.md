@@ -189,7 +189,7 @@ The Library stores and manages TXT, Markdown, and PDF files. Automated/parser ev
 
 ## Priority 8 — Conversation context management and history compaction
 
-**Status: DEFERRED.** The detailed implementation plan is captured in [Context Budgeting and History Compaction](CONTEXT_BUDGETING_TEMP.md). This priority is queued for a later bounded implementation pass; do not treat the temporary design as implemented behavior.
+**Status: DEFERRED.** The proposed subsystem architecture is captured in [Context Management Architecture (TEMP)](CONTEXT_MANAGEMENT_ARCHITECTURE_TEMP.md), and the focused implementation plan is captured in [Context Budgeting and History Compaction](CONTEXT_BUDGETING_TEMP.md). This priority is queued for a later bounded implementation pass; do not treat either temporary document as implemented behavior.
 
 The work must provide reliable context budgeting for both ordinary conversation history and assistant responses that pause for Tool execution and then resume. The current runtime checkpoint confirms that per-chat response-token and reasoning-budget settings work, and that a context-overflow failure returns the model to sleep. Those controls do not replace request-level context budgeting.
 
