@@ -772,7 +772,9 @@ def test_lfm3_hybrid_kv_and_shortconv_state_are_estimated():
         "lfm3.attention.key_length": 128,
         "lfm3.attention.value_length": 128,
         "lfm3.attention.sliding_window": 256,
-        "lfm3.attention.sliding_window_pattern": [False] * 24,
+        "lfm3.attention.sliding_window_pattern": [
+            index in {4, 9, 14, 19, 21} for index in range(24)
+        ],
         "lfm3.shortconv.l_cache": 7,
     }
 
