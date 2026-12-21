@@ -12,7 +12,7 @@ SOURCE_SCHEMA_VERSION = 1
 SOURCE_SELECTION_RULES_VERSION = "conversation_turn_selection_v1"
 MESSAGE_FINGERPRINT_VERSION = 1
 DEPENDENCY_REVISION_VERSION = 1
-_SHA256_RE = re.compile(r"[0-9a-f]{64}\\Z")
+_SHA256_RE = re.compile(r"[0-9a-f]{64}\Z")
 
 
 class ContextSourceError(ValueError):
@@ -68,9 +68,12 @@ def _validate_dependency(dependency: Any) -> dict[str, Any]:
     digest = dependency.get("sha256")
     size_bytes = dependency.get("size_bytes")
     mime_type = dependency.get("mime_type")
-    if kind not in {"image_attachment", "library_document"}:
+    if not isinstance(kind, str) or kind not in {"image_attachment", "library_document"}:
         raise ContextSourceError("Conversation source dependency has an unsupported kind.")
-    if not isinstance(source_id, str) or not source_id:
+    if (
+        not isinstance(source_id, str)
+        or not re.fullmatch(r"[0-9a-f]{32}", source_id)
+    ):
         raise ContextSourceError("Conversation source dependency is missing its source ID.")
     if (
         not isinstance(digest, str)
@@ -79,9 +82,15 @@ def _validate_dependency(dependency: Any) -> dict[str, Any]:
         or not isinstance(size_bytes, int)
         or size_bytes < 1
         or not isinstance(mime_type, str)
-        or not mime_type
     ):
         raise ContextSourceError("Conversation source dependency revision metadata is invalid.")
+    allowed_mime_types = (
+        {"image/jpeg", "image/png", "image/webp"}
+        if kind == "image_attachment"
+        else {"text/plain", "text/markdown", "application/pdf"}
+    )
+    if mime_type not in allowed_mime_types:
+        raise ContextSourceError("Conversation source dependency MIME type is unsupported.")
 
     result = {
         "kind": kind,
