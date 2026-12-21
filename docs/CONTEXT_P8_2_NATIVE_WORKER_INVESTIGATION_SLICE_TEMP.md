@@ -1098,7 +1098,7 @@ Proceed to define the **Context Management contract and native stage-preparation
 1. betterVRAMd Worker-owned Context Management receives the authoritative request context and source-coverage information, then returns a prepared structured message representation for the current stage.
 2. The native dispatcher invokes this preparation for the initial stage and after each complete Tool-result batch.
 3. The native route applies the active template and processes text or multimodal content.
-4. Before task submission, the native path reports actual processed-prompt metrics and effective slot capacity, then applies the agreed admission/headroom policy.
+4. Before task submission, the native path reports actual processed-prompt metrics and effective slot capacity. betterVRAMd Context Management applies the agreed usable-budget/headroom policy; llama.cpp independently enforces its hard runtime prompt limit.
 5. If the prepared representation must change after validation, the route rebuilds from structured messages and repeats native processing. The retry/rebuild loop, media ownership, and attempt bound must be explicit.
 
 This is a proposed responsibility split for contract design, not an implementation-ready protocol. The exact request/reply payload, storage schema, summary policy, and rebuild behavior remain open.
