@@ -465,6 +465,8 @@ A new ChatGPT session should read this slice document first, then inspect the cu
 
 | Item | Result |
 |---|---|
-: 1/1 passed in 3.15s (3.17s total) |
+| Implementation commits | API/DB/manifest, Scheduler/Manager, and native IPC implementation commits recorded under Groups C-E; latest native implementation commit `6e2d146a` |
+| Focused test results | Group C: 15 passed; Group D: 37 passed; Group E native IPC test: 1/1 passed |
+| Runtime/build validation | User built and linked `test-server-ipc`; CTest `^test-server-ipc$`: 1/1 passed in 3.15s (3.17s total) |
 | Review outcome | Groups A-F implemented and focused verification passed; acceptance criteria reviewed against the completed source handoff. No broader suite or inference validation is implied. |
 | Follow-up slice | Native Context stage event emission and route-gate integration, as a separate bounded slice |
