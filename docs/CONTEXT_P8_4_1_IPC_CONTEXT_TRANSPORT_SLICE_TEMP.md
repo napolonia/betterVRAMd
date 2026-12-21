@@ -43,13 +43,13 @@ Work in order. Complete and review one task group before moving to the next. Rec
 
 ### B. Native Context reply command transport
 
-- [ ] Add parsing/validation for `context_prepared`.
-- [ ] Add parsing/validation for `context_decision`.
-- [ ] Validate the complete correlation tuple: `model_turn_request_id`, `turn_id`, `stage_id`, `stage_sequence`, and `candidate_revision`.
-- [ ] Keep Context pending operations in a dedicated map, separate from pending Tool results/model-turn waiters.
-- [ ] Reject unknown, stale, duplicate, malformed, wrong-stage, wrong-sequence, wrong-revision, and wrong-gate replies without waking another operation.
-- [ ] Return a correlated acknowledgement for accepted replies and a structured error for rejected replies.
-- [ ] Ensure writes continue using the existing serialized IPC writer.
+- [x] Add parsing/validation for `context_prepared`.
+- [x] Add parsing/validation for `context_decision`.
+- [x] Validate the complete correlation tuple: `model_turn_request_id`, `turn_id`, `stage_id`, `stage_sequence`, and `candidate_revision`.
+- [x] Keep Context pending operations in a dedicated map, separate from pending Tool results/model-turn waiters.
+- [x] Reject unknown, stale, duplicate, malformed, wrong-stage, wrong-sequence, wrong-revision, and wrong-gate replies without waking another operation.
+- [x] Return a correlated acknowledgement for accepted replies and a structured error for rejected replies.
+- [x] Ensure writes continue using the existing serialized IPC writer.
 
 **Checkpoint B:** Native accepts only a reply matching one live Context operation and acknowledges it exactly once.
 
@@ -188,3 +188,18 @@ The current public callback is used by Manager to relay user-facing status, cont
 
 **Task Group A checkpoint**
 Source mapping is current. No implementation assumptions were taken from prior notes without checking the current branch revisions. No production code was changed.
+
+
+### Task Group B implementation record
+
+Implemented in the custom llama.cpp fork, branch `bettervramd-vmm`:
+- `tools/server/server-ipc.h`: added the native Context gate type, pending-operation record, separate pending map/condition variable, and registration/wait API for the later model-turn event integration.
+- `tools/server/server-ipc.cpp`: added `context_prepared` and `context_decision` command parsing; validates the full correlation tuple, tagged outcome/decision, required messages/provenance arrays, and the defined typed failure codes.
+- Native pending Context operations are separate from `pending_turns`/Tool results. Operations are keyed by original model-turn request ID and stage/gate; both prepare and validate can exist sequentially for the same stage.
+- Reply validation checks active originating request, turn/stage/sequence/revision, and expected gate. Duplicate replies are rejected even after the waiter consumes the first reply, until the logical turn is cleaned up.
+- Accepted replies return a normal correlated acknowledgement. Rejections return a correlated structured IPC error. Frame writes continue through the existing serialized `write_frame()` path.
+- Added no-timeout wait support and wake notifications for cancellation, shutdown, peer disconnect, and turn teardown. The model-turn event emitter/route gate is not connected in this task group.
+
+**Source commits:** `23b7c8f2de794bb70adb3f4b4fab806a12b09e3e`, `6112581de253f2afae084b67cba79b1c6add3d43`, `414a9002a36ed773574a263c76cc7f35c80db7e8`, `30e73a9361730002e96124eb3aac66f5479c05e3`, `d741bb2183425e5e27da3689fdd90929fbe93112`, `30391c6d32aaf6ff0be645128673a3864e3b8d05`, `7b0ad96fd4bb492039831db9e7ed0607945ba0a6`, `8ff1b4f9653b23f7e7a9e42a7b36a8941354333f`.
+
+**Validation status:** Source-reviewed only. No build or tests were run. Focused tests remain in Task Group F; user runtime/build validation remains separately controlled.
