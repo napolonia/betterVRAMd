@@ -702,3 +702,42 @@ Summary generation occurs outside a long-running database write transaction. Bef
 If source content or eligibility changed during generation, do not publish the result as current. Rebuild from a fresh snapshot. A failed or stale summary write must never block canonical conversation writes or corrupt conversation history.
 
 The exact fingerprint serialization, hashing algorithm, and treatment of external Library document changes still need to be specified against the attachment/document materialization paths before schema implementation.
+
+## 19. Source fingerprint contents
+
+The coverage manifest needs fingerprints that detect changes relevant to the inference representation, including in-place edits that retain the same database message ID. The fingerprint should represent what the selected turn contributes to future inference, not indiscriminately hash every database field.
+
+### 19.1 Per-message context fingerprint
+
+A candidate message fingerprint should be computed from a versioned canonical representation containing:
+
+- Existing database message ID, role, client-message identity, and conversation position.
+- The normalized message content that the authoritative context-selection path actually replays.
+- The persisted structured Tool protocol for assistant messages, when present.
+- The message's selected-turn relationship and relevant outcome/eligibility classification.
+
+The content projection must follow current replay semantics. For example, persisted assistant reasoning content is not currently replayed as ordinary context, so changing only that display/inspection field should not be treated as a change to the material represented by a summary. If replay semantics change in the future, the fingerprint/coverage version must change accordingly.
+
+Do not use the operational Tool-events table as a substitute for the persisted assistant Tool-call/result protocol. The latter is part of the inference representation and must be fingerprinted.
+
+### 19.2 External content dependencies
+
+Message content may refer to material whose bytes or resolved text live outside the message row. Include the identity and content revision of every such dependency that materially contributed to the derived summary.
+
+For managed image attachments, the dependency record should include the existing attachment ID and stored content digest, with the attachment store's integrity verification remaining authoritative. A missing attachment or digest mismatch makes the derived artifact ineligible.
+
+For Library documents, use the digest of the materialized text/content snapshot actually supplied to inference, together with the source identity and extraction/materialization version needed to explain that representation. A mutable Library reference by itself is not a stable content fingerprint. If the current materialization cannot be reproduced or verified, do not assume the old summary remains valid.
+
+Multimodal-derived information in a summary is therefore covered by the media/document content identity, not merely by the visible text of the user message.
+
+### 19.3 Canonical serialization and digest
+
+The manifest and per-message fingerprint inputs need a versioned canonical serialization before hashing. A candidate deterministic representation is UTF-8 JSON with stable object-key ordering, compact separators, finite JSON values only, and array order preserved. SHA-256 is consistent with the existing attachment integrity mechanism and is a suitable candidate digest.
+
+Maintain both:
+- a fingerprint for each covered message/turn and its content dependencies, so a mismatch can be diagnosed precisely;
+- a digest for the complete ordered source manifest, so exact coverage equality can be checked efficiently.
+
+The manifest version must identify the canonicalization/fingerprint rules. Changing those rules requires a version change and deliberate invalidation or migration; old digests must not be compared as though they were produced by the new algorithm.
+
+These are fingerprint design recommendations, not finalized helper names or code. Exact normalization must be verified against the current database reconstruction path before implementation.
