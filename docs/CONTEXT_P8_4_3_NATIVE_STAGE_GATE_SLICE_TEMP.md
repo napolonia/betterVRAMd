@@ -330,8 +330,8 @@ Failures were grouped into:
 - 25 conversation API failures (mostly HTTP 400, plus two generation-metadata expectation mismatches)
 - 1 streaming retry HTTP 500
 - 2 Manager thinking-capability lifecycle failures
-- 8 plugin approval/invocation failures
-- 4 plugin continuation/tool delivery usage or fixture failures
+- 9 plugin approval/invocation failures
+- 3 plugin continuation/tool delivery usage or fixture failures
 - 1 Web Search package version expectation
 - 1 Manager retry call expectation
 - 4 Worker stop lifecycle fixture failures
@@ -373,7 +373,7 @@ Record the exact result here before proceeding. If any failures remain, inspect 
 
 ### Current checkpoint
 
-- Production fixes committed: `b65e632e`, `dc6c58cf`.
+- Production fixes committed: `b65e632e`, `dc6c58cf`, `a427e887` (unknown cached thinking capability now refreshes before rejection).
 - Test-fixture/expectation updates committed: `9bc2c5d0`, `a93202a1`, `32753919`, `5341e45b`, `6b5f1bd2`, `bface1276`, `38d6545a`, `cfe38aa1`, `40061748`.
 - Focused verification: pending user run.
 - P8.4.3 implementation: not started.
