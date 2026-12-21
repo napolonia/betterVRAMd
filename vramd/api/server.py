@@ -75,8 +75,6 @@ from vramd.plugins import (
     discover_installed_plugins,
     install_and_register,
     uninstall_plugin,
-    PluginUpdateError,
-    update_plugin_package,
     PluginRuntimeService,
     ManagedServiceHost,
     ManagedServiceRuntime,
@@ -87,6 +85,7 @@ from vramd.plugins import (
     bootstrap_registered_provider_graph,
     build_inspected_package_install_plan,
     execute_package_install_operation,
+    execute_package_update_operation,
     InstallationExecutionError,
     InstallationPlanError,
     InstallationManagerStateError,
@@ -104,6 +103,8 @@ from vramd.api.image_context import filter_message_image_context, resolve_image_
 from vramd.plugins.credentials import PluginCredentialStore
 from vramd.plugins.uninstallation import recover_committed_uninstall
 from vramd.plugins.installation_manager_plans import build_uninstall_preview_plan
+from vramd.plugins.installation_manager_api import build_inspected_package_update_plan
+from vramd.plugins.installation_manager_resolver import ProviderResolutionError, compare_versions
 from vramd.plugins.installation_manager_state import manager_graph_snapshot_digest
 from vramd.plugins.runtime_service import PluginRuntimeServiceError
 from vramd.plugins.integration_launch import (
@@ -8761,26 +8762,124 @@ class BetterVRAMdAPI:
                                     handle.flush()
                                     os.fsync(handle.fileno())
                                 with owner.integration_mutation_guard(plugin_id):
-                                    result = update_plugin_package(
-                                        temporary_path, plugin_id, owner.plugin_root, owner.plugin_registry
+                                    initial_entry = owner.plugin_registry.get_entry(plugin_id)
+                                    if initial_entry is None:
+                                        raise ApiRequestError(404, "Plugin is not registered as installed.", "not_registered")
+                                    inspection = inspect_package(temporary_path)
+                                    package_manifest = inspection.manifest
+                                    package_identity = package_manifest.get("plugin", {})
+                                    if package_identity.get("id") != plugin_id:
+                                        raise ApiRequestError(
+                                            400,
+                                            "Update package plugin id does not match the requested plugin.",
+                                            "plugin_id_mismatch",
+                                        )
+                                    try:
+                                        if compare_versions(package_identity.get("version"), initial_entry.plugin_version) <= 0:
+                                            raise ApiRequestError(
+                                                409,
+                                                "Update package version must be strictly newer than the installed version.",
+                                                "version_not_newer",
+                                            )
+                                    except ProviderResolutionError as exc:
+                                        raise ApiRequestError(400, str(exc), exc.code) from exc
+
+                                    discovery = discover_installed_plugins(
+                                        owner.plugin_registry, owner.plugin_root
                                     )
-                            except PluginUpdateError as exc:
-                                if exc.code == "not_registered":
-                                    status = 404
-                                elif exc.code in {"invalid_plugin_id", "plugin_id_mismatch", "invalid_version"}:
-                                    status = 400
-                                elif exc.code in {
-                                    "version_not_newer", "plugin_manager_busy", "registry_changed",
-                                    "unsafe_managed_root", "unsafe_installation", "installation_missing",
-                                    "recovery_required", "service_provider_untracked",
-                                    "service_provider_source_changed",
+                                    installed_manifests = [
+                                        (item.entry.plugin_id, item.manifest, item.status)
+                                        for item in discovery.plugins
+                                        if item.status == "installed" and isinstance(item.manifest, dict)
+                                    ]
+                                    expected_state_path = owner.plugin_registry.path.parent / "installation_manager.json"
+                                    if owner.installation_manager_state_store.path != expected_state_path:
+                                        owner.installation_manager_state_store = InstallationManagerStateStore(
+                                            expected_state_path
+                                        )
+                                    state_store = owner.installation_manager_state_store
+                                    state_snapshot = state_store.read_state()
+                                    graph_snapshot = {
+                                        key: state_snapshot[key]
+                                        for key in ("providers", "consumers", "resources", "user_intents")
+                                    }
+                                    active_references = (
+                                        owner.managed_service_runtime.active_references()
+                                        if owner.managed_service_runtime is not None else []
+                                    )
+                                    removal_plan = build_uninstall_preview_plan(
+                                        package_id=plugin_id,
+                                        state_snapshot=graph_snapshot,
+                                        active_references=active_references,
+                                        provider_ownership=owner._provider_ownership_snapshot(
+                                            state_snapshot, target_plugin_id=plugin_id
+                                        ),
+                                    )
+                                    if not removal_plan["executable"]:
+                                        codes = ", ".join(
+                                            item["code"] for item in removal_plan["blocking_issues"]
+                                        )
+                                        raise ApiRequestError(
+                                            409,
+                                            f"Package update is blocked by dependency ownership or active use: {codes}",
+                                            "dependency_removal_blocked",
+                                        )
+                                    plan = build_inspected_package_update_plan(
+                                        package_path=temporary_path,
+                                        package_manifest=package_manifest,
+                                        package_sha256=hashlib.sha256(package_bytes).hexdigest(),
+                                        installed_manifests=installed_manifests,
+                                        state_snapshot=graph_snapshot,
+                                        removal_plan=removal_plan,
+                                    )
+                                    if not plan["executable"]:
+                                        raise ApiRequestError(
+                                            409,
+                                            "The replacement package has dependencies that cannot currently be installed.",
+                                            "installation_plan_blocked",
+                                        )
+                                    state_store.create_operation_from_plan(plan)
+                                    transaction_result = execute_package_update_operation(
+                                        state_store,
+                                        plan,
+                                        temporary_path,
+                                        owner.plugin_registry,
+                                        PythonProviderEnvironmentManager(interpreter=sys.executable),
+                                        managed_root=owner.plugin_root,
+                                        artifact_cache=PythonArtifactCache(),
+                                        service_archive_manager=ServiceArchiveEnvironmentManager(),
+                                    )
+                                    result = transaction_result["registry_entry"]
+                            except ApiRequestError:
+                                raise
+                            except PackageInspectionError as exc:
+                                raise ApiRequestError(400, str(exc), f"package_{exc.code}") from exc
+                            except ProviderResolutionError as exc:
+                                raise ApiRequestError(400, str(exc), exc.code) from exc
+                            except InstallationPlanError as exc:
+                                status = 409 if exc.code in {"update_plan_blocked", "operation_plan_blocked"} else 400
+                                raise ApiRequestError(status, str(exc), exc.code) from exc
+                            except InstallationManagerStateError as exc:
+                                logger.exception("Installation Manager state update failed during plugin update")
+                                raise ApiRequestError(500, str(exc), exc.code) from exc
+                            except InstallationExecutionError as exc:
+                                if exc.code in {
+                                    "version_not_newer", "stale_graph_snapshot", "unsupported_provider_strategy",
+                                    "operation_plan_blocked", "operation_not_planned", "package_target_exists",
+                                    "registry_conflict", "registry_entry_missing", "predecessor_identity_mismatch",
+                                    "service_provider_untracked", "service_provider_source_changed",
                                 }:
                                     status = 409
-                                elif (exc.code.startswith("package_") and exc.code != "package_commit_failed") or exc.code == "source_unreadable":
+                                elif exc.code.startswith("package_") and exc.code != "package_commit_failed":
                                     status = 400
                                 else:
                                     status = 500
                                 raise ApiRequestError(status, str(exc), exc.code) from exc
+                            except (PluginRegistryError, OSError) as exc:
+                                logger.exception("Plugin package update failed")
+                                raise ApiRequestError(
+                                    500, "Plugin package update could not be completed.", "plugin_update_failed"
+                                ) from exc
                             finally:
                                 if temporary_path is not None:
                                     try:
@@ -8791,10 +8890,10 @@ class BetterVRAMdAPI:
                                 "data": {
                                     "id": result.plugin_id,
                                     "version": result.plugin_version,
-                                    "installed_at": result.registry_entry.installed_at,
-                                    "status": result.status,
-                                    "cleanup_pending": result.status == "updated_cleanup_pending",
-                                    "cleanup_name": result.cleanup_path.name if result.cleanup_path else None,
+                                    "installed_at": result.installed_at,
+                                    "status": "updated",
+                                    "cleanup_pending": False,
+                                    "cleanup_name": None,
                                 }
                             }
 
