@@ -838,7 +838,9 @@ def test_native_worker_turn_disables_thinking_and_counts_hidden_reasoning_tokens
     )
 
     assert completed.status == RequestStatus.COMPLETED
-    assert received["payload"]["generation"]["thinking"] is False
+    assert received["payload"]["generation"]["chat_template_kwargs"] == {
+        "enable_thinking": False,
+    }
     assert received["payload"]["generation"]["reasoning_effort"] == "none"
     assert completed.result.reasoning_text == ""
     assert completed.result.reasoning_tokens == 3
