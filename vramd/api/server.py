@@ -9602,7 +9602,54 @@ class BetterVRAMdAPI:
             if database is None:
                 return
             user_message = database.get_message_by_request(request_id)
+            with self._queued_conversation_contexts_lock:
+                request_context = self._queued_conversation_contexts.get(request_id)
+                request_context = (
+                    dict(request_context) if isinstance(request_context, dict) else None
+                )
+            if user_message is None and request_context is not None:
+                # A transient failure in the early request-link callback must
+                # not discard the assistant outcome. The queued request already
+                # owns an exact conversation/client-message identity, so repair
+                # only that pending claim and never attach to a different turn.
+                conversation_id = request_context.get("conversation_id")
+                client_message_id = request_context.get("current_client_message_id")
+                if (
+                    isinstance(conversation_id, str)
+                    and conversation_id
+                    and isinstance(client_message_id, str)
+                    and client_message_id
+                ):
+                    conversation = database.get_conversation(conversation_id)
+                    candidate = next(
+                        (
+                            message for message in conversation.get("messages", [])
+                            if message.get("role") == "user"
+                            and message.get("client_message_id") == client_message_id
+                        ),
+                        None,
+                    )
+                    if candidate is not None:
+                        linked_id = candidate.get("request_id")
+                        if (
+                            linked_id is None
+                            or str(linked_id) == str(request_id)
+                            or str(linked_id).startswith("pending:")
+                        ):
+                            database.link_message_to_request(
+                                conversation_id,
+                                candidate["id"],
+                                request_id,
+                                expected_request_id=(
+                                    str(linked_id) if linked_id is not None else None
+                                ),
+                            )
+                            user_message = database.get_message_by_request(request_id)
             if user_message is None:
+                logger.warning(
+                    "Skipping assistant persistence for request %s: no linked user turn was found.",
+                    request_id,
+                )
                 return
             status = getattr(request, "status", None)
             status = getattr(status, "value", status)
@@ -9640,13 +9687,11 @@ class BetterVRAMdAPI:
                     "partial_text": result_text,
                     "reasoning_content": reasoning_text,
                 }
-            with self._queued_conversation_contexts_lock:
-                request_context = self._queued_conversation_contexts.get(request_id)
-                tool_protocol = (
-                    list(request_context.get("completed_tool_protocol_messages", []))
-                    if isinstance(request_context, dict)
-                    else []
-                )
+            tool_protocol = (
+                list(request_context.get("completed_tool_protocol_messages", []))
+                if isinstance(request_context, dict)
+                else []
+            )
             append_response = getattr(database, "append_assistant_response", None)
             if callable(append_response):
                 response_options = {
