@@ -1035,13 +1035,13 @@ The source-only investigations recorded in 9.1–9.35 now cover the originally i
 1. **Currently installed binary provenance.** The inspected fork branch HEAD is `4ca27e05cfe2c465b538eda14729f64eeded150c`. The exact commit used to build the currently installed local executable is not recorded. Source findings describe that fork revision; runtime equivalence remains unverified until the build revision is known.
 2. **Model-specific multimodal effective cost.** Source inspection establishes the generic MTMD representation and current server admission metric, but does not establish exact effective position/capacity behavior for every media type and the user's actual loaded model/build. This requires the user's later build/runtime validation or instrumentation; it must not be guessed from text token counts.
 3. **Runtime-loaded capacity/configuration.** The native route has access to effective slot capacity and parsed output limits, but the actual values for a particular local Worker instance are runtime facts. They are not inferred from the model registry's training context or from a static config template.
-4. **No selected architecture or policy.** The findings establish viable native interception and IPC exchange boundaries, but do not choose where the durable Context Management service lives, how it communicates with the native stage loop, how prepared prompts are retried/rebuilt, how summaries are generated/updated, what Tool-result treatment is appropriate, or how much output headroom to reserve.
+4. **Architecture direction identified; detailed contract and policy remain open.** The review in 9.37 records Option B as the user's leading direction: betterVRAMd owns Context Management and durable derived state, with a per-stage exchange to the custom native Worker. The exact IPC contract, prepared-prompt rebuild behavior, summary generation/update, Tool-result treatment, and output-headroom policy remain undecided.
 
 #### Investigation exit assessment
 
-The source investigation is sufficiently complete to move into a **joint architecture/contract review**, provided the above runtime provenance and model-specific cost limitations remain explicit. They do not justify selecting a summary schema or implementing a speculative callback now.
+The source investigation is sufficiently complete to move into **Context Management contract design**, provided the above runtime provenance and model-specific cost limitations remain explicit. The architecture comparison in 9.37 identifies Option B as the leading direction, but does not yet justify implementing an IPC callback or selecting a summary schema.
 
-The next review should compare the already-grounded architecture options (9.18) against the full stage lifecycle and source-coverage requirements. It should define the boundary between:
+The contract design should define the boundary between:
 - canonical conversation history and its selected source coverage,
 - durable derived context,
 - per-request/per-stage prepared messages,
