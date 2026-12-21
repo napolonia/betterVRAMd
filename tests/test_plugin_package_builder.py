@@ -250,7 +250,7 @@ def test_web_search_workspace_builds_with_generated_provider_artifacts(tmp_path,
     inspected = inspect_package(result.path)
 
     assert inspected.manifest["plugin"]["id"] == "web.search"
-    assert inspected.manifest["plugin"]["version"] == "0.2.1"
+    assert inspected.manifest["plugin"]["version"] == "0.2.5"
     assert {"locks/searxng-engine.json", "locks/searxng-mcp.json"} <= {
         item.path for item in inspected.files
     }
