@@ -1955,11 +1955,6 @@ class VRAMdManager:
                     generation["chat_template_kwargs"] = {
                         "enable_thinking": request.thinking,
                     }
-                    if request.thinking is False:
-                        # The Worker forwards this object to the native
-                        # chat-completions route. Use its explicit off switch
-                        # as well as the template kwarg for compatibility.
-                        generation["reasoning_effort"] = "none"
                 if request.reasoning_budget_tokens is not None:
                     generation["reasoning_budget_tokens"] = request.reasoning_budget_tokens
                 saw_tool_call = False
