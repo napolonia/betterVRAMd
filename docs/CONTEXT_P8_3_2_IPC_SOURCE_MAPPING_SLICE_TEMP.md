@@ -1,0 +1,218 @@
+# P8.3.2 IPC Source Mapping Slice (Temporary)
+
+**Status:** Source mapping in progress; no production implementation.
+**Application branch:** `vmm-sleep-wake`
+**Native fork branch:** `bettervramd-vmm`
+
+## 1. Goal
+
+Map the P8.3.1 logical Context Management IPC contract to the existing Python Worker and native llama.cpp IPC implementation. Identify exact event/request paths, correlation already available, the route-level validation seam, and any documentation/source discrepancies.
+
+This slice is inspection and design only. Do not change production code, build, run tests, load models, or perform inference as part of this investigation.
+
+## 2. Source revisions inspected
+
+### betterVRAMd
+
+Branch `vmm-sleep-wake`, HEAD at inspection: `2ff21ee9b385febde62cbe9461828436fe98ba90`.
+
+| File | Blob SHA |
+|---|---|
+| `docs/worker-ipc.md` | `f0f35538ea36241764c13b09b2739a3d48df7959` |
+| `vramd/worker/ipc.py` | `0467cbcb714bfd189a17dddf4b14583ad634d292` |
+| `vramd/worker/process.py` | `fc148e8b1ebe4937c02f3b5f8dd61daa10f1843c` |
+| `vramd/inference/llama_cpp.py` | `f0b4c0b5be4f7c4e6bb2587023a2f6c4eb89e83b` |
+| `vramd/core/manager.py` | `940903f39146e1b70b87b829e8478306f82fa588` |
+| `vramd/api/server.py` | `b6a640c88eaf3c379a3d652c9e5b81c45ca23106` |
+
+### napolonia/llama.cpp
+
+Branch `bettervramd-vmm`, HEAD at inspection: `4ca27e05cfe2c465b538eda14729f64eeded150c` (the fetched source-file blob SHAs below identify the exact inspected files).
+
+| File | Blob SHA |
+|---|---|
+| `tools/server/server-ipc.h` | `81b86bfcab8df0b393dc1f2006ccc3b9f3ecc744` |
+| `tools/server/server-ipc.cpp` | `d3b35d4e8543c9f7ece0555feebbccfe4a07393d` |
+| `tools/server/server-http.h` | fetched during this slice |
+| `tools/server/server-context.cpp` | `49af44545298e152c454ae7da531b3c57ef3a183` |
+
+Source inspection does not prove which revision the currently installed binary was built from.
+
+## 3. Existing IPC is multiplexed, not single-flight
+
+The current `docs/worker-ipc.md` says:
+- only one command may be outstanding;
+- the final stream response releases the single-flight channel.
+
+Those statements no longer describe the current implementation.
+
+### Python client
+
+`vramd/worker/ipc.py`:
+- `WorkerIPCClient.request()` allocates a monotonically increasing request ID and stores a separate `_PendingRequest` in `self._pending`.
+- A write lock serializes complete framed writes; it does not serialize request lifetimes.
+- `_reader_loop()` continuously reads frames and `_dispatch_response()` routes each frame to the pending request identified by its response ID.
+- Multiple calls can be outstanding concurrently. The legacy `wait_for_channel` argument is accepted but explicitly no longer grants exclusive channel ownership.
+- `request_model_turn()` sends command `model_turn` with no client deadline.
+- `send_tool_result()` sends a separate `tool_result` command with no client deadline.
+- The independent cancellation socket addresses a request ID, not the command channel as a whole.
+
+The IPC reader invokes event callbacks synchronously. Callback work therefore must remain short and non-blocking. The established API event callback only enqueues a stream event; Toolbox work runs on a separate stream-consumer thread.
+
+### Native reader and dispatcher
+
+`tools/server/server-ipc.cpp`:
+- `server_ipc_context::run()` is the command-channel reader.
+- Shutdown is handled on the reader thread.
+- Each ordinary command is dispatched on its own detached dispatcher thread.
+- Responses and events are written through `write_frame()`, protected by the native write mutex.
+- The native reader remains available while a `model_turn` dispatcher is waiting for Tool results.
+- `dispatch()` handles `tool_result` independently from `model_turn`.
+
+`server-ipc.h` and `server-ipc.cpp` maintain Tool wait state in a dedicated `pending_turns` map and condition variable. A `tool_result` command validates the turn and Tool-call ID, stores the result, notifies the condition variable, and returns its own correlated acknowledgement.
+
+**Design consequence:** Context replies can use the existing framed command channel while the original `model_turn` request remains pending. They must be independent commands with their own IPC request IDs. Native Context wait state must be separate from `pending_turns` / Tool-result state.
+
+## 4. Existing Worker event path
+
+### Native event envelope
+
+In `dispatch_model_turn()`, native `emit_event()`:
+- adds `turn_id`;
+- increments a per-turn `sequence`;
+- writes a `turn_event` frame using the original `model_turn` IPC request ID.
+
+Existing event types are `status`, `text_delta`, `reasoning_delta`, and `tool_call`.
+
+### Python validation and dispatch
+
+`WorkerIPCClient._dispatch_response()` validates:
+- event is attached to a pending `model_turn`;
+- data is an object;
+- type is in the current four-value allowlist;
+- `turn_id` is non-empty;
+- `sequence` is a positive integer;
+- event-specific fields are valid.
+
+It then calls the pending request's `on_turn_event` callback synchronously on the reader thread.
+
+### Application relay
+
+The current path is:
+
+1. `LlamaCppBackend.run_model_turn()` calls `WorkerIPCClient.request_model_turn()`.
+2. Its trace callback relays the typed event to the caller.
+3. `WorkerProcess.run_model_turn()` currently delegates to its backend without an intermediate Context Management event consumer.
+4. Manager's `relay_turn_event()` forwards the event to the callback supplied by the API.
+5. API `emit_turn_event()` publishes the event to the request's stream queue. It only enqueues.
+6. The API stream-consumer thread handles Tool-call events and dispatches Toolbox work. The Tool result is delivered back through the live Worker-turn registry and `WorkerProcess.submit_tool_result()`.
+
+The callback boundary is important: Context Management must not run tokenization, summary inference, DB work, or wait for another IPC response inside the IPC reader callback.
+
+**Likely Worker-owned insertion point:** `WorkerProcess.run_model_turn()` is the narrow Python ownership boundary. It can route Context Management event types into a Worker-owned queue/executor and continue relaying ordinary turn events to Manager. The executor, not the IPC reader callback, would perform Context Management and submit its correlated reply through the same backend/IPC client. This is a proposed seam, not an implementation decision.
+
+## 5. Existing initial model-turn payload and missing identity
+
+Manager constructs the native payload in `vramd/core/manager.py` in the `native_model_turn` branch:
+
+- `turn_id`
+- `messages`
+- `tools`
+- `generation`
+
+The native `dispatch_model_turn()` validates exactly those required/optional shapes. It does not currently receive:
+- `conversation_id`;
+- canonical source message IDs;
+- the source coverage/fingerprint manifest;
+- explicit provenance for canonical history versus request instructions and active-turn additions.
+
+The API already refreshes queued conversation context through `prepare_request` immediately before Manager dispatch. The new payload should carry the existing conversation identity and that refreshed, pinned snapshot/manifest. Do not create replacement message or conversation IDs.
+
+Existing correlation available today:
+- outer `model_turn` IPC request ID;
+- `turn_id`;
+- per-turn event `sequence`.
+
+P8.3.1 adds the proposed per-stage `stage_id`, `stage_sequence`, and `candidate_revision`. The outer IPC request ID is transport correlation and remains distinct from the logical turn/stage tuple.
+
+## 6. Proposed event/reply mapping onto current transport
+
+This is the narrowest mapping consistent with the existing protocol:
+
+| Logical message | Transport direction | Proposed envelope |
+|---|---|---|
+| `context_prepare` | native event on original `model_turn` request | Existing `turn_event` frame; event data adds context type and correlation/source fields |
+| `context_prepared` | Python command to native | Independent command with its own IPC `id`; payload identifies original model-turn request, turn, stage, candidate revision and carries prepared messages/provenance or typed failure |
+| `context_validate` | native event on original `model_turn` request | Existing `turn_event` frame; data carries exact post-render/post-tokenization facts and stage correlation |
+| `context_decision` | Python command to native | Independent command with its own IPC `id`; payload identifies original model-turn request, turn, stage and candidate revision and carries accept/revise/fail |
+
+The names above are logical command/event names for the design. Exact JSON field names and command naming remain to be finalized.
+
+Python's event validator must recognize the two new Context event types and validate their required fields. The new Context events must not be sent through the public Tool-call consumer as if they were Toolbox requests.
+
+A Worker-owned Context Management executor can call the same `WorkerIPCClient` concurrently with the pending `model_turn` call. The client already supports this. The C++ command reader already dispatches ordinary commands independently while the model-turn dispatcher waits. The native side still needs a distinct pending-context map/condition variable and correlated reply handlers.
+
+## 7. Exact native route validation seam
+
+The native model-turn loop calls `routes.post_chat_completions(http_request)` for every inference stage. The chat route in `tools/server/server-context.cpp`:
+
+1. Parses the OpenAI chat body.
+2. Calls `oaicompat_chat_params_parse()`, which renders the chat template and extracts media into route-owned buffers.
+3. Calls `handle_completions_impl()`.
+
+In `handle_completions_impl()`:
+- the rendered `prompt` is read;
+- text prompts are tokenized with `tokenize_input_prompts()`, or MTMD prompts are processed with `process_mtmd_prompt()`;
+- `server_task` objects are constructed;
+- each task receives the processed `server_tokens` and evaluated `task.params`;
+- tasks are submitted by `rd.post_tasks()`.
+
+**The exact pre-submission seam is after the processed inputs and task parameters have been built, but before `rd.post_tasks()`.** At that point the route has the actual processed `server_tokens`, effective per-task output parameters, and can report the slot context from the loaded server metadata/context.
+
+This is the narrow route seam for `context_validate`. It must report multimodal accounting distinctly: `server_tokens.size()` is not necessarily the same as model position count when MTMD chunks/M-RoPE are involved.
+
+### Revision behavior still to design precisely
+
+If Context Management returns `revise`, the native route must not submit the rejected candidate's tasks. The revised structured messages must go back through the complete chat parsing, template rendering, media processing and tokenization path before validation is repeated.
+
+The existing route returns a response generator and has no Context Management decision callback or internal "revise candidate" result type. A small explicit internal callback/result contract is therefore needed between `dispatch_model_turn()` and `handle_completions_impl()`. This slice identifies the insertion point but does not choose that callback's C++ signature or the internal revise propagation mechanism.
+
+The route owns processed MTMD chunks through `server_tokens`/task construction. A rejected candidate must release its route-local buffers/tasks without posting them. A revised candidate must be rebuilt from the revised message body; do not try to patch or reuse a flat media-buffer vector after message order/content changes.
+
+## 8. Summary inference and recursion boundary
+
+The Worker-owned executor can use the same `LlamaCppBackend` / `WorkerIPCClient` to submit a separate `chat_completion` request while the original `model_turn` dispatcher waits at a Context gate or Tool-result gap.
+
+This is supported by the existing multiplexed transport structure. It does not require the IPC reader callback to wait. It does not require a second Worker process.
+
+The summary request needs an explicit internal purpose marker or equivalent Worker-side routing so it bypasses Context Management and cannot recursively trigger another summary. It should not expose Tools. Summary inference must be tied to the same Worker/model and must not wake or select another model.
+
+The `parallel = 1` Tool-gap finding from P8.3.1 remains valid: the inference route releases its slot before the native dispatcher waits for Tool results; the summary request can use that slot sequentially.
+
+## 9. Confirmed facts vs remaining decisions
+
+### Confirmed by source
+
+- IPC is multiplexed in both Python and native implementations.
+- `model_turn` and `tool_result` already coexist on the same command channel.
+- Native ordinary commands are dispatched independently and writes are serialized.
+- Python IPC callbacks execute synchronously on the reader thread.
+- The API's existing turn-event callback only enqueues; Toolbox runs in a separate consumer.
+- Manager's current native payload lacks conversation/source identity.
+- Chat template rendering/media extraction precede `handle_completions_impl()`.
+- Processed `server_tokens` and task parameters exist before `rd.post_tasks()`.
+- The current native route has no Context Management callback or revise-return mechanism.
+
+### Still open for P8.3.2
+
+1. Final exact JSON field names and strict validation rules.
+2. Whether the two Python replies are separate commands or one typed `context_reply` command.
+3. Exact C++ pending-context key and lifecycle; it must include the original request and stage correlation and remain separate from Tool wait state.
+4. Exact C++ callback/result mechanism for route validation and revise propagation.
+5. How WorkerProcess owns and supervises the Context Management executor, including cancellation/shutdown and guaranteed reply/failure for every accepted event.
+6. How a summary request is marked to bypass Context Management recursion.
+7. The exact source-manifest shape passed from API execution-time refresh to Manager and native dispatcher.
+
+## 10. Scope boundary
+
+No production code has been changed. No tests, builds, model loads, inference, benchmarks, or hardware checks were run. Continue with source mapping and finalize the contract before implementation.
