@@ -2585,3 +2585,44 @@ def test_streaming_retry_attaches_before_queue_claim_and_persists_same_turn(tmp_
         assert api._stream_subscribers == {}
     finally:
         api.stop()
+
+
+def test_queue_worker_repairs_pending_user_claim_before_persisting_assistant(conversation_api):
+    manager, _base = conversation_api
+    conversation = manager.conversation_database.create_conversation()
+    user = manager.conversation_database.append_message(
+        conversation["id"],
+        "user",
+        "Question whose early request link was missed",
+        client_message_id="fallback-persist-user",
+    )
+    claimed = manager.conversation_database.claim_message_for_request(
+        conversation["id"], user["id"], "pending:original-claim"
+    )
+    assert claimed is not None
+
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    api._queued_conversation_contexts[301] = {
+        "conversation_id": conversation["id"],
+        "current_client_message_id": "fallback-persist-user",
+        "completed_tool_protocol_messages": [],
+    }
+    request = SimpleNamespace(
+        request_id=301,
+        status="completed",
+        result=InferenceResult(
+            text="Recovered assistant answer",
+            reasoning_text="",
+            completion_tokens=3,
+            total_duration_seconds=1.0,
+        ),
+        error=None,
+    )
+
+    api._persist_conversation_request(request)
+
+    saved = manager.conversation_database.get_conversation(conversation["id"])
+    assert [message["role"] for message in saved["messages"]] == ["user", "assistant"]
+    assert saved["messages"][0]["request_id"] == "301"
+    assert saved["messages"][1]["content"] == "Recovered assistant answer"
+    assert saved["messages"][1]["request_id"] == "301"
