@@ -1581,6 +1581,51 @@ def test_request_retry_relinks_existing_conversation_turn_and_context(api_server
     "/v1/requests/nope/retry", "/v1/requests/-1/retry",
     "/v1/requests/+1/retry",
 ])
+def test_request_retry_drops_previous_attempt_tool_state(api_server, tmp_path):
+    manager, api, base = api_server
+    database = ConversationDatabase(tmp_path / "retry-clears-tool-state.sqlite3")
+    manager.conversation_database = database
+    conversation = database.create_conversation("Retry Tool state")
+    user_message = database.append_message(
+        conversation["id"],
+        "user",
+        "Original prompt",
+        client_message_id="client-original",
+        retry_context={
+            "client_message_ids": ["client-original"],
+            "image_context_attachment_ids": None,
+        },
+    )
+    database.link_message_to_request(conversation["id"], user_message["id"], 42)
+    database.append_assistant_response(
+        conversation["id"],
+        {"status": "failed", "error": "temporary failure", "partial_text": ""},
+        request_id=42,
+    )
+    api._queued_conversation_contexts[42] = {
+        "conversation_id": conversation["id"],
+        "current_client_message_id": "client-original",
+        "client_message_ids": ["client-original"],
+        "tool_protocol_messages": [{"role": "tool", "content": "stale result"}],
+        "completed_tool_protocol_messages": [{"role": "tool", "content": "stale result"}],
+        "pending_native_tool_protocol_calls": {"call-old": {}},
+        "base_message_count": 99,
+    }
+
+    status, _payload = request_json(
+        base + "/v1/requests/42/retry",
+        method="POST",
+        payload={},
+    )
+
+    assert status == 200
+    assert api._queued_conversation_contexts[88] == {
+        "conversation_id": conversation["id"],
+        "current_client_message_id": "client-original",
+        "client_message_ids": ["client-original"],
+    }
+
+
 def test_request_retry_requires_persisted_context_when_memory_snapshot_is_missing(api_server, tmp_path):
     manager, api, base = api_server
     database = ConversationDatabase(tmp_path / "retry-without-context.sqlite3")
