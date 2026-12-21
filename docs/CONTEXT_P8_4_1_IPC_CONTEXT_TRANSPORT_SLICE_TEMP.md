@@ -60,7 +60,7 @@ Work in order. Complete and review one task group before moving to the next. Rec
 - [x] Add the separate callback contract `on_context_event(model_turn_request_id, event_data)`.
 - [x] Preserve the existing public `on_turn_event(data)` callback and its behavior for status, text, reasoning, and Tool-call events.
 - [x] Ensure Context events are not relayed through the Manager's public turn-event callback or API SSE path.
-- [x] Ensure the IPC reader invokes the separate internal callback only; WorkerProcess will supply the queue-only callback when its executor is added in Task Group E.
+- [x] Ensure the IPC reader invokes the separate internal callback only; WorkerProcess supplies the queue-only callback backed by its Context executor.
 
 **Checkpoint C:** Context events reach the internal Worker path with their original request correlation; existing turn events behave as before.
 
