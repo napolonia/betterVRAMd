@@ -3545,11 +3545,11 @@ class BetterVRAMdAPI:
                 )
                 else 0
             )
-            for field in ("prompt_tokens", "completion_tokens")
+            for field in ("prompt_tokens", "completion_tokens", "reasoning_tokens")
         }
 
         def add_usage(current: Any) -> None:
-            for field in ("prompt_tokens", "completion_tokens"):
+            for field in ("prompt_tokens", "completion_tokens", "reasoning_tokens"):
                 value = getattr(current, field, None)
                 previous = usage_totals[field]
                 if isinstance(value, bool) or not isinstance(value, int) or value < 0:
@@ -5879,6 +5879,7 @@ class BetterVRAMdAPI:
                     tool_usage_totals = {
                         "prompt_tokens": getattr(result, "prompt_tokens", None),
                         "completion_tokens": getattr(result, "completion_tokens", None),
+                        "reasoning_tokens": getattr(result, "reasoning_tokens", None),
                     }
                     tool_loop_elapsed = 0.0
                     if (
@@ -6132,6 +6133,10 @@ class BetterVRAMdAPI:
                                 "completion_tokens": (
                                     tool_usage_totals.get("completion_tokens")
                                     if tool_rounds else result.completion_tokens
+                                ),
+                                "reasoning_tokens": (
+                                    tool_usage_totals.get("reasoning_tokens")
+                                    if tool_rounds else result.reasoning_tokens
                                 ),
                                 "total_tokens": (
                                     (
@@ -8688,6 +8693,7 @@ class BetterVRAMdAPI:
                     "usage": {
                         "prompt_tokens": result.prompt_tokens,
                         "completion_tokens": result.completion_tokens,
+                        "reasoning_tokens": result.reasoning_tokens,
                         "total_tokens": (
                             result.prompt_tokens + result.completion_tokens
                             if result.prompt_tokens is not None and result.completion_tokens is not None
@@ -9414,15 +9420,23 @@ class BetterVRAMdAPI:
             or completion_tokens < 0
         ):
             completion_tokens = None
+        reasoning_tokens = getattr(result, "reasoning_tokens", None)
+        if (
+            isinstance(reasoning_tokens, bool)
+            or not isinstance(reasoning_tokens, int)
+            or reasoning_tokens < 0
+        ):
+            reasoning_tokens = None
         tokens_per_second = finite_nonnegative(
             getattr(result, "generation_tokens_per_second", None)
         )
-        if elapsed is None and completion_tokens is None and tokens_per_second is None:
+        if elapsed is None and completion_tokens is None and reasoning_tokens is None and tokens_per_second is None:
             return None
         return {
             "version": 1,
             "elapsed_seconds": elapsed,
             "completion_tokens": completion_tokens,
+            "reasoning_tokens": reasoning_tokens,
             "tokens_per_second": tokens_per_second,
         }
 
