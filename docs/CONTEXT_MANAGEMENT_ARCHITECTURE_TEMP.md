@@ -253,10 +253,13 @@ Context Management prepares context whenever a message is submitted for inferenc
 
 - Reuse a saved summary only when its source manifest proves it is valid for the authoritative active-chat snapshot.
 - If no summary exists, or the saved summary is stale, unavailable, or cannot be verified, prepare the request from canonical Chat history using the available request-time selection and compaction strategy. Do not block inference waiting for a durable summary.
-- Summary generation or refresh is optional work for future requests. It must not be required to complete the current message-to-inference operation.
-- A Chat may operate indefinitely without a saved summary. Summaries are not continuously maintained merely because a Chat changes; they are useful only as an optimisation when preparing inference for that Chat.
+- Summary generation or refresh is optional work performed only when context pressure makes a summary useful during request preparation. It must not be required to complete the current message-to-inference operation.
+- Context Management runs inside the selected Worker, so the model is already loaded for the inference request. If summarisation is needed, it uses that Worker model; it does not load or wake another model.
+- A Chat may operate indefinitely without a saved summary. Summaries are not continuously maintained merely because a Chat changes.
+- If summary work occurs during Tool continuation, it uses the pinned canonical snapshot plus the transient active-turn additions. The final assistant outcome is picked up on the next inference preparation.
+- Backup/restore invalidates the saved summary after the database transition commits. The next inference rebuilds from canonical history and summarises only if context pressure requires it.
 
-Because summary generation itself requires model inference, it may run only when a suitable model is already loaded and the work can be performed without disrupting active inference or Tool continuation. Context Management must not cause a model to load or wake solely to generate or refresh a summary. The exact opportunity and scheduling policy for optional summary work remains an implementation decision; correctness must never depend on that work occurring.
+Summary work is part of demand-driven request preparation, not a separate background maintenance job. It must not trigger model loading/waking or interrupt the active inference/Tool continuation. Correctness never depends on a saved summary existing.
 
 ### 6.4 Hierarchical and selective history
 
@@ -344,19 +347,21 @@ At minimum, the design should account for:
 
 The canonical history remains the source of truth. Summaries are an optimization for preserving useful older context within a limited inference budget, not a prerequisite for inference.
 
-The initial lifecycle should be demand-driven:
+The initial lifecycle is demand-driven and tied to inference preparation:
 - Do not generate a summary merely because a Chat has accumulated messages.
-- When context pressure requires older history to be represented more compactly, Context Management may generate a summary of eligible older complete turns.
+- When context pressure requires older history to be represented more compactly, Context Management may generate or update a summary of eligible older complete turns before submitting the current inference.
 - Keep the current user turn, active-turn additions, and the selected recent verbatim window intact.
-- Only finalized, persisted assistant turns become eligible for later summary coverage.
+- Only finalized, persisted assistant turns become eligible for durable summary coverage.
+- During Tool continuation, the canonical source snapshot remains pinned. Tool calls/results are transient active-turn additions, not new canonical history. The final assistant outcome is the expected new canonical addition and is picked up by the next inference preparation for possible summary extension.
+- Backup/restore invalidates the existing summary after its database transition commits; replacement generation waits until the next inference preparation and occurs only if needed.
 
 If summary generation fails, is unavailable, or cannot be completed within its bounded process, inference preparation must fall back to request-only history compaction. Context Management removes older eligible complete turns from the inference representation, starting with the oldest, then reprocesses and revalidates the candidate. Mandatory instructions, the current user turn, and active Tool exchanges remain intact. Canonical database messages and Tool results are never deleted or modified by this fallback. If mandatory material still cannot fit, fail before inference submission with a clear error.
 
-Summary maintenance must not run inside an unfinished native Tool cycle. Newly completed turns may become eligible after their assistant outcome and Tool protocol have been finalized and persisted. Summary generation and publication must use a pinned source snapshot and the concurrency checks described in this architecture.
+Summary generation may occur during request preparation, including preparation of a Tool-resumed stage when context pressure requires it, while preserving the active-turn additions intact. It uses the currently selected Worker model; a separate summarisation model or service is deferred. Summary generation itself must have a bounded input/output budget and must not recursively trigger unbounded summarisation.
 
 For the initial implementation, prefer rebuilding a summary from its covered canonical history rather than repeatedly summarizing an already-compressed summary. This avoids compounding information loss and gives rebuilds a straightforward correctness path. Incremental extension may be considered later as an optimization, with explicit safeguards and source-coverage validation.
 
-The summary producer should initially be the currently selected model/Worker, with producer model identity recorded as provenance rather than used as the ownership key for the conversation summary. A separate summarization model or service is deferred. Summary generation itself must have a bounded input/output budget and must not recursively trigger unbounded summarization.
+The summary producer is the currently selected Worker model. A separate summarisation model or service is deferred. Summary generation itself must have a bounded input/output budget and must not recursively trigger unbounded summarisation.
 
 ## 10. Failure and observability
 
@@ -499,7 +504,7 @@ A stored summary is reusable only when:
 4. Its active state and turn outcome still agree with the manifest.
 5. Every attachment/document dependency represented in the summary still resolves to the same content revision.
 
-New completed turns appended after the covered segment do not by themselves invalidate the summary; they are simply newer uncovered history and can remain verbatim until the next context update.
+New completed turns appended after the covered segment do not by themselves invalidate the summary; they are simply newer uncovered history and can remain verbatim until context pressure requires a summary update. In a normal logical assistant turn, the pinned canonical snapshot is reused across Tool-resume stages. Tool calls/results are transient active-turn additions, and the only expected canonical addition after completion is the final assistant outcome. The next inference preparation can then extend or rebuild summary coverage if needed.
 
 If any covered source changes or cannot be verified, the summary is stale and must be rebuilt from canonical chat history before it is used. When in doubt, canonical history wins.
 
@@ -524,11 +529,11 @@ These are not merely edits to the latest message. Depending on the restore point
 For both operations:
 1. Commit the database transition first. The database's resulting active message timeline is authoritative.
 2. Notify Context Management for the existing conversation ID after the transition.
-3. If derived context exists, mark it unavailable for inference until its coverage has been checked against the new active timeline. Rebuild or safely derive context from the resulting active history.
-4. Never reactivate an older derived summary solely because its message IDs appear again after restore. Its complete source coverage and fingerprints must be checked against the restored flow.
-5. If rebuilding fails, keep the derived artifact stale/unavailable. The next inference must fall back to canonical active messages and may retry context preparation.
+3. Invalidate/clear the existing derived summary so it cannot be reused against the changed active timeline.
+4. Do not synchronously generate a replacement summary as part of the backup/restore operation. The next inference prepares from the resulting canonical history and generates a summary only if context pressure requires one.
+5. Never reactivate an older derived summary solely because its message IDs appear again after restore. Its previous coverage must not be assumed valid for the restored active timeline.
 
-Because backup can replace a large portion of the active flow, the safest initial behavior is a full derived-context rebuild after either preserve-continuation or restore, when a derived artifact exists. An optimized reuse path can be considered later if exact source coverage proves that a previously stored artifact matches the resulting active timeline.
+Backup/restore is an explicit summary-invalidation boundary. The first subsequent inference is responsible for deciding whether a new summary is needed.
 
 If no derived context exists, there is nothing to invalidate or rebuild; the next normal context preparation can initialize it.
 
@@ -747,13 +752,13 @@ The app supplies explicit policy inputs with the prepared request (for example, 
 - The contract must distinguish applying app-supplied numeric policy inputs from owning the policy itself.
 - More protocol states exist than in Option A, especially around fast-path acceptance and slow-path revision.
 
-### 17.4 Provisional recommendation
+### 17.4 Protocol decision remains open
 
-For the first correct implementation, **Option A is the clearest baseline**: every processed candidate receives an explicit app decision, and acceptance reuses the already-prepared native task. It makes ownership and diagnostics unambiguous and avoids guessing which candidate will fit.
+The options above are investigation branches, not an accepted protocol design. No option is selected yet.
 
-The additional IPC wait is a measurable performance cost, not a reason to weaken the initial contract pre-emptively. If profiling later shows it matters, Option C offers a natural optimization without changing the source-coverage model or moving context policy into llama.cpp.
+The next architecture investigation should resume from the existing IPC source findings and trace the concrete protocol mechanisms available on both sides: command/event framing, request correlation, reply routing, concurrent pending operations, dispatch-thread waiting, cancellation and shutdown wake-up, error propagation, and the Python reader/consumer execution model. The goal is to select and specify the actual IPC exchange for per-stage context preparation and post-processing validation while preserving the existing native Tool-call/result flow.
 
-This is a provisional protocol recommendation for review, not authorization to implement it. The exact event payload, reply type, and native route refactor remain part of the implementation slice.
+This is a continuation of the P8.2 native Worker investigation, not a request to redesign the Worker architecture or reopen already-established ownership boundaries. The exact event and reply types, stage state machine, and native route integration should be documented from the source before implementation.
 
 ## 18. First persistence schema candidate
 
