@@ -4672,6 +4672,7 @@
       temperature: request.temperature,
       top_p: request.top_p,
       priority: request.priority,
+      reasoning_budget_tokens: request.reasoning_budget_tokens,
     });
     setChatGenerationScopeStatus("Restored from request history. Global defaults are unchanged.");
 
@@ -5322,6 +5323,7 @@
       byId("chat-max-tokens").value = "512";
       byId("chat-temperature").value = "0.7";
       byId("chat-top-p").value = "0.95";
+      byId("chat-reasoning-budget").value = "256";
       updateThinkingControl();
       return;
     }
@@ -5339,6 +5341,9 @@
     }
     if (typeof options.top_p === "number") {
       byId("chat-top-p").value = String(options.top_p);
+    }
+    if (Number.isInteger(options.reasoning_budget_tokens) && options.reasoning_budget_tokens >= 0) {
+      byId("chat-reasoning-budget").value = String(options.reasoning_budget_tokens);
     }
     // Persisted turn settings describe how that historical request ran.
     // They must not overwrite the user's current per-model Thinking preference
@@ -5394,7 +5399,7 @@
   function setBranchCreationControls(disabled) {
     [
       "chat-input", "chat-model", "chat-max-tokens", "chat-temperature",
-      "chat-top-p", "chat-thinking", "send-button", "chat-edit-cancel",
+      "chat-top-p", "chat-reasoning-budget", "chat-thinking", "send-button", "chat-edit-cancel",
     ].forEach((id) => {
       const control = byId(id);
       if (control) control.disabled = disabled;
@@ -5430,6 +5435,7 @@
           ? Number(byId("chat-temperature").value) : 0.7,
         top_p: Number.isFinite(Number(byId("chat-top-p").value))
           ? Number(byId("chat-top-p").value) : 0.95,
+        reasoning_budget_tokens: Number(byId("chat-reasoning-budget").value) || 0,
         thinking: byId("chat-thinking").checked,
       },
     };
