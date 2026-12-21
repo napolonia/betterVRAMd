@@ -577,7 +577,7 @@ The contract must define terminal outcomes for:
 - request cancellation,
 - Worker shutdown.
 
-A native stage waiting for Context Management must wake on cancellation or shutdown. The IPC reader callback remains transport-only; context work and any reply request that waits for an acknowledgement must run on a separate consumer/executor.
+A native stage waiting for Context Management must wake on cancellation or shutdown. The IPC reader callback remains transport-only; context work and any reply request that waits for an acknowledgement must run on a separate consumer/executor. Preparation and validation events are internal Worker protocol traffic, not user-visible chat stream events.
 
 A failed preparation must stop before inference submission and produce a request-level error with enough diagnostics to identify the stage and accounting failure. It must not leave the logical turn waiting indefinitely or corrupt the active Tool-call/result exchange.
 
