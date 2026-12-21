@@ -5950,6 +5950,7 @@ class BetterVRAMdAPI:
                             tool_usage_totals = {
                                 "prompt_tokens": getattr(result, "prompt_tokens", None),
                                 "completion_tokens": getattr(result, "completion_tokens", None),
+                                "reasoning_tokens": getattr(result, "reasoning_tokens", None),
                             }
                             tool_loop_elapsed = 0.0
                         else:
