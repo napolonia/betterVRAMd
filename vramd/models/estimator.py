@@ -240,7 +240,23 @@ class ModelMemoryEstimator:
                 or not isinstance(value, int)
                 or value < 0
                 for value in raw_kv_heads
-            ) or not any(value > 0 for value in raw_kv_heads):
+            ) or not any(value > 0 for value in raw_kv_heads) or not any(
+                value == 0 for value in raw_kv_heads
+            ):
+                return None
+            raw_swa_pattern = model_metadata.get(
+                prefix + "attention.sliding_window_pattern"
+            )
+            sliding_window = cls._positive_int(
+                model_metadata.get(prefix + "attention.sliding_window")
+            )
+            if (
+                not isinstance(raw_swa_pattern, (list, tuple))
+                or len(raw_swa_pattern) != block_count
+                or any(type(value) is not bool for value in raw_swa_pattern)
+                or not any(raw_swa_pattern)
+                or sliding_window is None
+            ):
                 return None
             recurrent_mask = [value == 0 for value in raw_kv_heads]
         elif recurrent_key in model_metadata:
