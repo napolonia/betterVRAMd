@@ -92,14 +92,14 @@ Work in order. Complete and review one task group before moving to the next. Rec
 
 - [x] Add focused tests for valid `context_prepared` and `context_decision` round trips.
 - [x] Add focused tests for Python acknowledgement-correlation mismatch and structured native rejection handling.
-- [ ] Add native command-handler tests for stale, duplicate, wrong-stage, wrong-sequence, wrong-revision, and wrong-gate replies.
+- [x] Add native command-handler tests for stale, duplicate, wrong-stage, wrong-sequence, wrong-revision, and wrong-gate replies.
 - [x] Add focused tests proving Context events are routed internally and ordinary turn events retain their existing callback.
 - [x] Add focused tests proving the IPC reader does not wait for Context processing or reply acknowledgement.
 - [x] Add focused tests for shutdown resolution, queue-full handling, and executor failure conversion.
 - [x] Add focused tests for Python peer-disconnect handling and original model-turn cancellation identity while a Context event is pending.
-- [ ] Add native tests proving cancellation and peer disconnect wake the C++ Context condition variable.
+- [x] Add native tests proving cancellation and peer disconnect wake the C++ Context condition variable.
 - [x] Verify Context pending state is independent of Tool-result pending state.
-- [ ] Review test coverage and implementation against every task above.
+- [x] Review test coverage and implementation against every task above.
 
 **Checkpoint F:** Transport contract is covered by focused tests. Runtime/build validation is a separate user-authorized activity.
 
@@ -147,10 +147,10 @@ P8.4.1 is complete only when:
 
 | Item | Result |
 |---|---|
-| Implementation commit | Not started |
-| Focused test commit/result | Not started |
+| Implementation commit | Native test additions committed; Python transport implementation already committed (see records above) |
+| Focused test commit/result | Native test additions committed; execution pending user run |
 | Runtime/build validation | Not authorized |
-| Review outcome | Not started |
+| Review outcome | Source review complete; runtime/build verification pending |
 | Follow-up slice | To be defined after P8.4.1 review |
 
 
@@ -252,11 +252,29 @@ Added focused mock-only Python coverage:
 
 The native Context pending state is visibly separate in C++ (`pending_context_operations`, `context_mutex`, `context_condition`) from Tool state (`pending_turns`, `turn_mutex`, `turn_condition`). It is keyed by original request, stage, gate, and candidate revision so a stage can retain duplicate-detection state for prior revisions while accepting the next candidate revision.
 
-**Still incomplete in Task Group F:** native C++ reply-parser/pending-map cases for stale, duplicate, wrong-stage, wrong-sequence, wrong-revision and wrong-gate replies are source-reviewed but do not yet have an executable native test harness. Cancellation/peer-disconnect wake behavior is also source-reviewed, not covered by a native runtime test. These must be closed by a focused native test or explicitly recorded as deferred after review. The Python acknowledgement-mismatch test is not a substitute for testing the C++ command parser.
+**Native test coverage added:** `tests/test-server-ipc.cpp` now exercises:
+- A stale originating model-turn request ID.
+- Wrong stage, wrong stage sequence, wrong candidate revision, and wrong gate rejection.
+- Duplicate reply rejection after the first reply has been accepted.
+- Successful native `context_decision` and `context_prepared` reply acceptance and waiter delivery.
+- Native Context condition-variable wake on cancellation and peer disconnect.
 
-**Execution restriction:** no tests, builds, model loads, inference, benchmarks, or hardware checks were run. The added tests are unexecuted and need user authorization before running.
+The existing CMake registration was confirmed in `tools/server/CMakeLists.txt`: `test-server-ipc` is already built and registered as a `behavior` test when native server tests are enabled. No CMake change was necessary.
+
+**Task Group F review:** Python tests cover the reader/executor boundary, acknowledgement correlation, queue saturation, shutdown, failure conversion, disconnect, and cancellation identity. Native tests now cover the C++ command parser, pending-operation correlation, duplicate protection, and cancellation/disconnect wake paths. The test executable remains unrun, so compile/runtime correctness is not yet established.
+
+**Execution restriction:** no tests, builds, model loads, inference, benchmarks, or hardware checks were run. The user must run the focused native test and report its result.
 
 
 **Additional Task F commits:** `80bccb20c54681dc5337bb7ce9a53e64195dda89`, `eb6430211120c2c3d4ca4d61e923b377e55c4e37`, `f66ef1ce4186d33f6788643385e78aab5ea5b73f`, `5c07681a3156ef00543304719c948bae11f2a659`, `f70a9af422a3591abfe72edd0ce69a825071d3af`, `2a791d1c03d79500a50ee2500b9121a857140577`, `2c4276a4108779a76be7ba731417a69da38236fa`, `b76b99f8ffd333e05039e20fb6303f959da4e0f3`, `1960bc287a638c159defb79d62a4e6a8cbff69bd`, `e019388eec5fb3e844643cae06fd0f8a9142f7b9`, `b4017f383566e55b32d3a56ea1e2f66e8f644d31`. `docs/worker-ipc.md` status was also updated in `a238c91656f33174d14ac469aa436ef5995ce213` to distinguish implemented reply transport from not-yet-emitted Context events.
 
 **Latest test additions:** `a5613d0d2936d522970c8659024e868ede85b15d`, `d79cf3b1cf25a3010c44ebad8e8ad7a7c2330942`.
+
+
+### Task Group F native verification addition
+
+- Added native cases in `tests/test-server-ipc.cpp` for stale request IDs, wrong stage, wrong sequence, wrong revision, wrong gate, duplicate replies, valid prepare/decision replies, cancellation wake, and peer-disconnect wake.
+- The tests drive the real IPC dispatcher over the existing socketpair fixture while a real `model_turn` request is active, then register a Context operation against that request. This exercises the command parser and pending-operation map rather than calling a test-only parser.
+- Confirmed `test-server-ipc` is already registered by `tools/server/CMakeLists.txt` under the `behavior` label; no CMake edit was required.
+- Native test source commits: `df94296fe2b2d600436e17ba230171f63e8289ae`, `64ff0a023ee0e1e09c2d35b51aeda8d099fae35b`, `34e36cc700406ecc828974d6fd2b0a270804e691`.
+- **Not executed:** no CMake configure/build or native test run was performed. User verification remains outstanding.
