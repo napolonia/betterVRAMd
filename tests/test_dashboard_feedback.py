@@ -10,7 +10,7 @@ def test_chat_composer_keeps_model_and_thinking_controls_in_toolbar_and_supports
     assert html.index('id="chat-model"') > html.index('class="composer-controls"')
     assert 'id="chat-thinking-wrap" class="composer-chip thinking-chip"' in html
     assert 'id="chat-thinking-note"' in html
-    assert "wrap.hidden = false;" in app
+    assert "wrap.hidden = !supported;" in app
     assert "toggle.disabled = !supported;" in app
     assert 'event.key !== "Enter" || event.shiftKey || event.isComposing' in app
     assert 'byId("chat-form").requestSubmit();' in app
