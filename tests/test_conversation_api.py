@@ -1,5 +1,6 @@
 """Mock-only HTTP tests for persistent conversation endpoints."""
 import base64
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -2015,6 +2016,54 @@ def test_queued_context_refresh_applies_manual_image_override(conversation_api):
         "mime_type": image["mime_type"],
     }]
 
+
+
+def test_queued_context_refresh_records_library_source_and_materialized_revisions(
+    conversation_api,
+):
+    manager, _base = conversation_api
+    conversation = manager.conversation_database.create_conversation("Library source snapshot")
+    document_text = "# Notes\\nVerified Library source.\\n"
+    metadata = manager.library_store.save_file(
+        "source-notes.md", "text/markdown", document_text.encode("utf-8")
+    )
+    reference = {
+        "type": "library_document",
+        "library_file_id": metadata["id"],
+        "filename": metadata["filename"],
+        "mime_type": metadata["mime_type"],
+        "size_bytes": metadata["size_bytes"],
+        "sha256": metadata["sha256"],
+    }
+    current = manager.conversation_database.append_message(
+        conversation["id"],
+        "user",
+        [{"type": "text", "text": "Use these notes."}, reference],
+        client_message_id="library-source-current",
+    )
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    request = SimpleNamespace(request_id=779, messages=())
+    api._queued_conversation_contexts[779] = {
+        "conversation_id": conversation["id"],
+        "current_client_message_id": current["client_message_id"],
+        "client_message_ids": [current["client_message_id"]],
+    }
+
+    api._prepare_queued_conversation_context(request)
+
+    dependency = request.context_source["dependencies"][0]
+    assert dependency == {
+        "kind": "library_document",
+        "source_id": metadata["id"],
+        "sha256": metadata["sha256"],
+        "size_bytes": metadata["size_bytes"],
+        "mime_type": metadata["mime_type"],
+        "materialized_text_sha256": hashlib.sha256(
+            document_text.encode("utf-8")
+        ).hexdigest(),
+        "materialized_text_size_bytes": len(document_text.encode("utf-8")),
+    }
+    assert document_text in request.messages[-1][1]
 
 
 def test_queued_context_refresh_can_reactivate_an_older_image_outside_text_context(
