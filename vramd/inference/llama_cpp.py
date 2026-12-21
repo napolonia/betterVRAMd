@@ -759,10 +759,10 @@ class LlamaCppBackend(InferenceBackend):
             if tools:
                 template_payload["tools"] = [dict(item) for item in tools]
                 template_payload["tool_choice"] = "auto"
-            if thinking is not None:
-                template_payload["chat_template_kwargs"] = {
-                    "enable_thinking": thinking,
-                }
+            if thinking is False:
+                # Recent llama.cpp builds ignore the deprecated
+                # chat_template_kwargs.enable_thinking request override.
+                template_payload["reasoning_effort"] = "none"
             template_data = self._post_json(
                 "/apply-template",
                 template_payload,
@@ -892,8 +892,10 @@ class LlamaCppBackend(InferenceBackend):
         }
         if payload["stream"]:
             payload["stream_options"] = {"include_usage": True}
-        if thinking is not None:
-            payload["chat_template_kwargs"] = {"enable_thinking": thinking}
+        if thinking is False:
+            # Use llama.cpp's supported per-request reasoning switch. The
+            # enable_thinking template kwarg is deprecated in recent builds.
+            payload["reasoning_effort"] = "none"
         if reasoning_budget_tokens is not None:
             payload["reasoning_budget_tokens"] = reasoning_budget_tokens
         reasoning_allowed = reasoning_channel and thinking is not False
@@ -910,6 +912,7 @@ class LlamaCppBackend(InferenceBackend):
             "finish_reason": None,
             "prompt_tokens": None,
             "completion_tokens": None,
+            "reasoning_tokens": None,
             "generation_tokens_per_second": None,
             "tool_calls": OpenAIChatToolCallStreamAssembler(),
         }
@@ -970,6 +973,17 @@ class LlamaCppBackend(InferenceBackend):
                         and completion_count >= 0
                     ):
                         state["completion_tokens"] = completion_count
+                    details = usage.get("completion_tokens_details")
+                    reasoning_count = (
+                        details.get("reasoning_tokens")
+                        if isinstance(details, dict) else usage.get("reasoning_tokens")
+                    )
+                    if (
+                        isinstance(reasoning_count, int)
+                        and not isinstance(reasoning_count, bool)
+                        and reasoning_count >= 0
+                    ):
+                        state["reasoning_tokens"] = reasoning_count
                 timings = event_data.get("timings")
                 if isinstance(timings, dict):
                     generation_rate = timings.get("predicted_per_second")
@@ -1022,6 +1036,7 @@ class LlamaCppBackend(InferenceBackend):
             finish_reason = state["finish_reason"]
             prompt_tokens = state["prompt_tokens"]
             completion_tokens = state["completion_tokens"]
+            reasoning_tokens = state["reasoning_tokens"]
             generation_rate = state["generation_tokens_per_second"]
             raw_tool_calls = state["tool_calls"].to_payload()
             selected_adapter = tool_protocol_adapter or OpenAIChatCompletionsAdapter()
@@ -1067,6 +1082,17 @@ class LlamaCppBackend(InferenceBackend):
                 usage = {}
             prompt_tokens = usage.get("prompt_tokens")
             completion_tokens = usage.get("completion_tokens")
+            details = usage.get("completion_tokens_details")
+            reasoning_tokens = (
+                details.get("reasoning_tokens")
+                if isinstance(details, dict) else usage.get("reasoning_tokens")
+            )
+            if (
+                isinstance(reasoning_tokens, bool)
+                or not isinstance(reasoning_tokens, int)
+                or reasoning_tokens < 0
+            ):
+                reasoning_tokens = None
             if (
                 isinstance(prompt_tokens, bool)
                 or not isinstance(prompt_tokens, int)
@@ -1090,6 +1116,39 @@ class LlamaCppBackend(InferenceBackend):
                 or generation_rate < 0
             ):
                 generation_rate = None
+
+        if reasoning_tokens is None:
+            reasoning_tokens = 0 if reasoning_channel and not reasoning_text else None
+        if reasoning_text and reasoning_tokens is None:
+            try:
+                token_data = self._post_json(
+                    "/tokenize",
+                    {
+                        "content": reasoning_text,
+                        "add_special": False,
+                        "parse_special": True,
+                    },
+                    timeout,
+                    request_tag=request_tag,
+                )
+                tokens = token_data.get("tokens")
+                if (
+                    isinstance(tokens, list)
+                    and all(
+                        isinstance(token, int) and not isinstance(token, bool)
+                        for token in tokens
+                    )
+                ):
+                    reasoning_tokens = len(tokens)
+            except Exception:
+                # Token accounting must never turn a successful inference into
+                # a failed request. The count remains unavailable if the
+                # tokenizer cannot provide a reliable result.
+                logger.debug(
+                    "Could not tokenize emitted reasoning text for request %s.",
+                    request_tag,
+                    exc_info=True,
+                )
 
         available_tools = tools
         if available_tools and logger.isEnabledFor(logging.DEBUG):
@@ -1131,6 +1190,7 @@ class LlamaCppBackend(InferenceBackend):
             text=text,
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
+            reasoning_tokens=reasoning_tokens,
             finish_reason=finish_reason,
             reasoning_text=reasoning_text,
             generation_tokens_per_second=generation_rate,
