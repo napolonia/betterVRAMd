@@ -477,7 +477,7 @@ class InferenceScheduler:
                     request,
                     messages=copy.deepcopy(request.messages),
                     structured_messages=copy.deepcopy(request.structured_messages),
-                context_source=copy.deepcopy(request.context_source),
+                    context_source=copy.deepcopy(request.context_source),
                 )
 
             if request_id is not None:
@@ -951,16 +951,15 @@ class InferenceScheduler:
             if request_id not in self._requests:
                 raise KeyError(f"Unknown request: {request_id}")
 
-            # Return a shallow copy to prevent external modification of
-            # internal scheduler state. Mutable fields such as result are
-            # still shared references and must not be modified by callers.
+            # Return a detached request snapshot. Mutable fields such as result
+            # remain shared references and must not be modified by callers.
             return replace(self._requests[request_id], messages=copy.deepcopy(self._requests[request_id].messages), structured_messages=copy.deepcopy(self._requests[request_id].structured_messages), context_source=copy.deepcopy(self._requests[request_id].context_source))
 
     def list_requests(self) -> list[InferenceRequest]:
         """Return snapshots of all registered requests."""
         with self._lock:
-            # Shallow copies protect internal request state from external
-            # modification. Mutable fields such as result remain shared.
+            # Detached request snapshots protect message and Context metadata.
+            # Mutable fields such as result remain shared.
             return [
                 replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages), context_source=copy.deepcopy(request.context_source))
                 for request in self._requests.values()
