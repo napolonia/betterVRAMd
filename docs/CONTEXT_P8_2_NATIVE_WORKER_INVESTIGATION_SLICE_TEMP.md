@@ -694,3 +694,14 @@ For any strategy, a compacted request must be rendered and tokenized again becau
 
 The native dispatcher stores the complete assistant Tool-call batch and ordered Tool results in its logical-turn message array only after all results have arrived. The route sees that full array on the next stage. A compaction retry must operate on the full structured message sequence and preserve the active assistant Tool-call/result exchange as a coherent unit. Media-bearing user messages may be candidates for coverage only if their media content is either retained with correct buffer association or deliberately represented by a separately validated derived artifact; silently dropping or detaching media is not acceptable.
 
+
+
+### 9.27 Route-local request state remains alive across a pre-queue wait
+
+The `post_chat_completions` route lambda creates the parsed request body, media `files` vector, and `common_chat_session`, then calls `handle_completions_impl()` synchronously and passes those objects by reference. `handle_completions_impl()` performs prompt processing and calls `rd.post_tasks()` before returning its response generator.
+
+Therefore, a synchronous pre-`rd.post_tasks()` preparation wait inside `handle_completions_impl()` would keep the route invocation's parsed body, chat session, and decoded media buffers alive while Python evaluates the stage. An accepted task can be queued using the already-prepared `server_tokens` while those local objects remain valid.
+
+If Python returns revised messages, the route can in principle update/reparse its request state before task creation. However, the current function signature receives parsed `data`, files, and session separately; it does not retain an explicit reusable original-request/preparation object. A clean implementation would need to make the retry/rebuild ownership explicit rather than mutating only the rendered prompt or reusing stale tokens.
+
+This confirms that local object lifetime does not prevent the proposed gate. The remaining issue is deliberate ownership and reconstruction of request/media state, not a need to persist transient buffers in the database. Durable context state and per-request decoded media have different lifetimes and should not be conflated.
