@@ -1478,12 +1478,21 @@ class LifecycleController:
 
                 # Preserve model identity and cache if the worker
                 # process remains tracked.
-                if worker.process is not None:
+                if worker.process is not None or worker.is_running:
                     raise RuntimeError(
                         f"Model '{name}' startup failed and its worker "
                         "process remains tracked. The model mapping "
                         "has been retained for safe cleanup."
                     ) from exc
+
+                # Startup cleanup succeeded. The stopped Worker object is
+                # not a retained model and must not remain in the pool,
+                # otherwise settings changes are incorrectly blocked.
+                pool = getattr(self, "worker_pool", None)
+                if pool is not None and pool.get(name) is worker:
+                    pool.remove(name)
+                if getattr(self, "worker", None) is worker:
+                    self.worker = None
 
                 self._active_model = None
                 self._active_gpu_layers = None
