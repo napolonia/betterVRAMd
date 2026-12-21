@@ -8375,8 +8375,8 @@ class BetterVRAMdAPI:
                         original_context = owner._queued_conversation_contexts.get(
                             request_id
                         )
-                        original_context = (
-                            dict(original_context) if original_context is not None else None
+                        original_context = _fresh_retry_conversation_context(
+                            original_context
                         )
                     if original_user_message is not None and original_context is None:
                         saved_context = original_user_message.get("retry_context")
