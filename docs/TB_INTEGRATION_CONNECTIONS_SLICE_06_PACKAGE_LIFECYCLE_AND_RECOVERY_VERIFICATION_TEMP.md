@@ -73,7 +73,7 @@ Current relevant test inventory includes:
 
 Coverage gap to verify rather than assume: most API update/uninstall fixtures use a simple package without the real Web Search Tool → Integration → Service graph. The existing Service/Integration API launch tests use controlled fixtures. We still need a focused installed-Web-Search lifecycle regression that joins the real package manifest/provider graph to the mutation, retention, and recovery paths, and must first run the current focused baseline to distinguish missing coverage from an implementation defect.
 
-No code changes were made during this audit. Preserve the accepted runtime and package behavior; the next checkpoint is baseline test execution, followed by only evidence-driven lifecycle tests/fixes.
+No code changes were made during this audit. Preserve the accepted runtime and package behavior; baseline execution and the real-manifest launch-order check are recorded below. Continue only with evidence-driven lifecycle tests/fixes.
 
 ## 3B. Initial baseline results (user-run, 2026-12-21)
 
@@ -116,7 +116,26 @@ The user then ran the remaining provider-graph, dispatch, planning, bootstrap, a
 
 Result: **97 passed in 5.34s**.
 
-The complete baseline is therefore **184 passed** (78 package/runtime + 9 focused API + 97 provider-graph/dispatch/transaction). This confirms the existing package contracts, managed Service readiness/reference handling, Integration connection lifecycle, launch ordering, API update/uninstall behavior, provider resolution, consumer-edge planning, active-use lease handling, bootstrap, archive verification, and startup/shutdown recovery fixtures are green. The remaining coverage question is narrower: these suites exercise the lifecycle pieces and actual Web Search manifest separately, but do not yet establish one integrated regression that follows the installed Web Search graph through package mutation and restart. The next step is to inspect whether existing fixtures can support that regression without duplicating lower-level assertions.
+The complete baseline is therefore **184 passed** (78 package/runtime + 9 focused API + 97 provider-graph/dispatch/transaction). This confirms the existing package contracts, managed Service readiness/reference handling, Integration connection lifecycle, launch ordering, API update/uninstall behavior, provider resolution, consumer-edge planning, active-use lease handling, bootstrap, archive verification, and startup/shutdown recovery fixtures are green. The remaining coverage question is narrower: these suites exercise the lifecycle pieces and actual Web Search manifest, and the API launch-order regression now uses that actual manifest. They do not yet establish one integrated regression that follows the installed Web Search graph through package mutation and restart. Further coverage should be added only if it can prove a lifecycle boundary not already established by the focused tests, without duplicating lower-level assertions.
+
+
+## 3C. Real Web Search manifest launch-order regression (user-run, 2026-12-21)
+
+The API launch-order test was updated to load `packages/web-search/manifest.json` instead of defining a hand-written mock manifest. It now exercises the actual Web Search Integration and Service provider IDs while retaining controlled test doubles for the managed Service endpoint and provider environment. This verifies that the API launch path resolves the real manifest declarations and injects the expected provider-ID-to-loopback-endpoint mapping into the Integration process environment.
+
+Changed test: `tests/test_api_server.py::test_api_launches_integration_after_service_and_injects_provider_endpoint`.
+
+User-run command:
+
+```bash
+.venv/bin/python -m pytest -q tests/test_api_server.py -k "api_launches_integration_after_service_and_injects_provider_endpoint"
+```
+
+Result: **1 passed, 224 deselected in 1.06s**.
+
+Commit: `34b3b84db7bfa456b6aebd6d05e0c0cc5fc02fe5` (`test: exercise Web Search launch with real manifest`).
+
+This regression verifies actual-manifest launch resolution and endpoint injection. It does not by itself exercise a real SearXNG process/archive installation, nor does it combine package update/uninstall, shared-provider retention, and restart recovery into one end-to-end test. Those lifecycle boundaries remain covered by their respective focused tests unless a concrete uncovered behavior is identified.
 
 ## 4. Scope
 
@@ -148,7 +167,8 @@ The complete baseline is therefore **184 passed** (78 package/runtime + 9 focuse
 - [x] Audit current package/provider/Service/Integration lifecycle code and the relevant test inventory.
 - [x] Write down the observed lifecycle state transitions and ownership/retention boundaries before modifying implementation.
 - [x] Run focused baseline tests for Web Search package declarations, Service activation, Integration connection lifecycle, API update/uninstall, startup/shutdown, provider-graph/dispatch/transaction, bootstrap, and archive handling (184 passed).
-- [ ] Verify Service → Integration → Tool activation and readiness ordering on the installed Web Search package.
+- [x] Verify API Service → Integration launch ordering and endpoint injection using the actual Web Search package manifest (1 passed).
+- [ ] Establish whether a further integrated package-mutation/recovery regression is needed; do not duplicate already-covered lifecycle boundaries.
 - [ ] Verify update staging, successful publication, failure rollback, and preservation of the prior working installation.
 - [ ] Verify shared-provider consumer retention and active-lease blocking.
 - [ ] Verify uninstall cleanup versus retained Service data/configuration/credentials.
