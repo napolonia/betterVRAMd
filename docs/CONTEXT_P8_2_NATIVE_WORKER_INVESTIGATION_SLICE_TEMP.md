@@ -1,6 +1,6 @@
 # P8.2 — Native Worker and llama.cpp Context Lifecycle Investigation (SLICE TEMP)
 
-**Status:** In progress. Read-only source review underway; exact local executable revision remains unverified. No implementation decisions or production changes are authorized by this slice.
+**Status:** In progress. Fork source review underway; exact commit used for the currently built local executable is not yet recorded. No implementation decisions or production changes are authorized by this slice.
 
 **Priority:** P8 — Conversation context management and history compaction  
 **Branch:** `vmm-sleep-wake`  
@@ -194,18 +194,76 @@ Review the findings together, then decide the Context Management contract and im
 
 ## 9. Investigation progress checkpoint (2026-12-21)
 
-Preliminary source-backed findings are recorded in [Context Budgeting and History Compaction (TEMP)](CONTEXT_BUDGETING_TEMP.md), under **P8.2 source investigation — preliminary findings**.
+The user clarified that the custom llama.cpp build is built from their fork branch in their Git repository. We can inspect and, if the investigation later requires it, modify files on the relevant fork branch; the user will build and test those changes. Therefore, do not treat the absence of a local shell/version command as a blocker to source investigation. The exact commit corresponding to the currently built binary is still useful provenance, but source inspection should proceed against the fork branch rather than upstream llama.cpp.
 
-Confirmed against the public `napolonia/llama.cpp` `bettervramd-vmm` source at `4ca27e05cfe2c465b538eda14729f64eeded150c`:
+**Source inspected:** [`napolonia/llama.cpp`, branch `bettervramd-vmm`](https://github.com/napolonia/llama.cpp/tree/bettervramd-vmm), inspected HEAD `4ca27e05cfe2c465b538eda14729f64eeded150c`. This is the fork source revision inspected, not yet proof that the currently installed binary was built from that exact commit.
 
-- Native Tool continuation re-submits the full updated message array as a new chat-completion request for every inference stage.
-- Separate reasoning-channel deltas are not included in the assistant message replayed after a Tool result.
-- Each stage reapplies the model chat template and tokenizes the rendered prompt.
-- Output and reasoning budgets are carried across the logical turn, but remaining output capacity is not pre-reserved against each new prompt's context size.
-- Prompt caching can reuse an identical common prefix between requests; it is not an uninterrupted generation session.
-- MTMD media token entries and llama context positions have distinct accounting.
-- The current native IPC payload carries a turn ID but no conversation ID or canonical message IDs.
+### 9.1 Native Tool cycle: confirmed in fork source
 
-**Blocking next action:** establish the exact local `~/llama.cpp` source HEAD and `build-cuda/bin/llama-server` build identity. The latest explicit llama.cpp build milestone recorded in project documentation is `cab85e9` (2026-12-06). The local source checkout was later recorded as fast-forwarded to `ec3cab9` (2026-12-08), but no later native Worker build is documented. Both revisions predate the native model-turn dispatcher added on 2026-12-17, so neither can be assumed to describe the current executable.
+Relevant implementation: `tools/server/server-ipc.cpp`, especially `server_ipc_context::dispatch_model_turn()` and its request/Tool-result handling; chat-completion processing is in `tools/server/server-context.cpp` and the chat/template helpers in `tools/server/server-common.cpp`.
 
-P8.2 remains open. The remaining investigation items in Section 8 are still required; no implementation strategy has been selected.
+The dispatcher maintains a message array for the logical model turn and loops through inference stages:
+
+1. Copy the current message array into a chat-completion generation payload.
+2. Submit that payload through the internal `/v1/chat/completions` route.
+3. Consume the response stream and collect the completed Tool-call batch.
+4. Append an assistant message containing the round's text content and Tool calls.
+5. Wait for the correlated Tool results.
+6. Append Tool result messages to the same message array.
+7. Submit the updated array as another chat-completion request.
+
+This is one logical Worker turn, but each Tool resume is a **new chat-completion request**, not a continuation of the same active generation call. Repeated Tool cycles follow the same loop. This accounts for the observed experience of thinking, calling a Tool, waiting, receiving its result, thinking again, and then answering.
+
+### 9.2 Reasoning-channel continuity: confirmed in fork source
+
+The SSE accumulator emits separate reasoning deltas from `reasoning_content` / `reasoning` / `thinking` fields. In the native dispatcher, the accumulated assistant message for the next stage is built from the round's ordinary text channel and Tool calls. The separate reasoning-channel text is not added as `reasoning_content` to that next-stage message array.
+
+Consequently, streamed reasoning may be visible to the UI and included in usage accounting without being replayed into the next prompt. Logical turn continuity does not mean the model's previous private reasoning text or latent generation state is preserved. The next stage reasons from the re-submitted conversation, including the assistant Tool call and Tool result.
+
+### 9.3 Template and tokenization: confirmed in fork source
+
+Every stage re-enters the internal chat-completion route. The route applies the active model's chat template, including Tool definitions and applicable template options, and tokenizes the rendered prompt before queuing inference. Multimodal requests use the MTMD prompt-processing path.
+
+Thus each Tool resume re-renders and re-tokenizes the full current message array. The native dispatcher does not pass through betterVRAMd's Python `generate_messages()` preflight.
+
+### 9.4 Output budget and context capacity: confirmed in inspected source, runtime values still model-dependent
+
+The native dispatcher carries remaining output-token and reasoning budgets across Tool rounds and decrements them using per-round usage. Usage is aggregated across the logical turn.
+
+The llama.cpp server derives the slot context from the loaded llama context, with applicable per-slot and model-context caps. It rejects a prompt whose token representation exceeds the slot context. However, the inspected native Tool loop does not preflight the next prompt using `prompt_tokens + remaining_max_tokens <= slot_context`. With context shifting disabled, generation can exhaust the available context; an oversized resumed prompt is rejected rather than compacted by this Tool loop.
+
+Important distinction: carrying a turn-wide output budget does not reserve context headroom for the next assistant response after a Tool result. Exact effective capacity depends on the loaded model and runtime configuration.
+
+### 9.5 KV-cache behavior: confirmed in inspected fork source
+
+Each resume is a new request, but llama.cpp prompt caching can reuse a matching common prefix from the previous slot prompt and restore corresponding sequence/KV state. This is opportunistic reuse between requests, not an uninterrupted generation session or durable per-conversation context storage. Reuse depends on the rendered/tokenized prompt prefix matching the cached state. The separate non-contiguous cache-reuse mechanism is disabled by its default setting in the inspected configuration.
+
+The Worker still reconstructs the full message array and the server applies the template and tokenizer on every stage. Cache reuse is an optimization underneath that request lifecycle, not a substitute for context preparation.
+
+### 9.6 Multimodal accounting: confirmed mechanism; exact model-specific implications remain open
+
+The MTMD path represents media chunks in the server token sequence using placeholder entries, with the number of entries based on the media chunk's token count. The same processing path separately tracks llama context positions, and the source notes that media token count and position count need not be one-to-one (for example, M-RoPE).
+
+The current task prompt-size guard uses the server token sequence length. When MTMD is active, the inspected code disables context shifting and non-contiguous cache reuse. Exact implications for the actual model's position accounting, media cache reuse, and effective context capacity still need to be established against the runtime/model path.
+
+### 9.7 Conversation identity at the native boundary: confirmed gap
+
+The betterVRAMd Manager's native Worker payload includes `turn_id`, messages, Tools, and generation options. It does not currently include `conversation_id` or canonical message IDs. The C++ dispatcher correlates pending Tool work using the turn identity and keeps the active turn's message array in its own turn state.
+
+Existing conversation/message IDs remain the chosen basis for derived-context coverage. However, Worker-owned Context Management cannot currently associate a request with a durable per-conversation derived-context record using the present payload alone. The IPC/context contract will need to carry the existing conversation identity and whatever source-coverage metadata the later design requires. Do not invent a parallel ID system.
+
+### 9.8 Source/build provenance
+
+The fork branch source currently inspected contains the native model-turn dispatcher and Tool-result loop. Project development notes record earlier local checkout/build milestones (`cab85e9` on 2026-12-06 and a source fast-forward to `ec3cab9` on 2026-12-08), both before the native dispatcher work added on 2026-12-17. The user has clarified that the custom build comes from their fork branch and that they will build/test if source changes are needed.
+
+The remaining provenance detail is the exact fork commit used for the currently built binary. This is not a reason to stop read-only investigation of the fork source. Any future source changes should be made on the fork branch, with the user responsible for building and runtime validation.
+
+### 9.9 Remaining P8.2 investigation items
+
+- Complete the exact source trace of slot scheduling and concurrent/interleaved turns to establish how one Worker isolates conversations and KV state.
+- Establish exact media position accounting and prompt-cache behavior for the actual multimodal model path.
+- Inspect edit, deletion, and branch semantics in the canonical conversation store to determine whether message-ID watermarks alone can represent derived-context coverage and invalidation.
+- Identify the narrowest Worker-owned context-preparation boundary that runs before the initial inference and after every Tool result.
+- Record the precise fork commit used for the local binary when available, especially before relying on behavior that may differ between source and executable.
+
+P8.2 remains open. These findings do **not** select a Tool-result summarization strategy, a result-size policy, a context reservation strategy, or a persistent-summary schema. Those decisions remain deferred until the remaining investigation is complete and reviewed.
