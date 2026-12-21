@@ -624,3 +624,23 @@ The callback must wait on distinct context-preparation state, not reuse Tool-res
 5. What bounded retry/termination semantics prevent repeated compaction attempts without silently dropping Tool protocol or multimodal content?
 
 The post-tokenization pause is now technically grounded. The compact/rebuild path and exact request/reply contract remain open; no implementation is selected.
+
+
+### 9.25 Runtime capacity and requested output limit are both available at the route gate
+
+Additional source confirmation:
+- `server_context::get_meta()` populates `server_context_meta::slot_n_ctx` using `impl->n_ctx_slot()`.
+- The same value is exposed in server model metadata as `meta.n_ctx` and in `/props` as `n_ctx`.
+- Every slot is initialized with that same `n_ctx_slot()` result.
+- `server_schema::eval_llama_cmpl_schema()` builds `task_params` from server defaults and request overrides before the task is queued.
+- The generation output limit is `task.params.n_predict`; the schema accepts `n_predict`, `max_completion_tokens`, and `max_tokens` aliases.
+
+Therefore the post-tokenization, pre-`rd.post_tasks()` gate can have both:
+- The actual processed prompt representation and its current server token-list count.
+- The effective runtime per-slot context capacity.
+- The parsed requested generation limit, including defaults and request overrides.
+
+A proactive Context Management policy can therefore evaluate prompt cost plus requested output reserve using the actual server values, without Python needing to independently resolve model context settings or guess which output-limit alias/default applied.
+
+This does not mean every request's requested maximum output must be fully reserved by current llama.cpp behavior. It means the values needed for a separate Context Management headroom policy are already present at the gate. Any additional safety margin remains a policy decision.
+
