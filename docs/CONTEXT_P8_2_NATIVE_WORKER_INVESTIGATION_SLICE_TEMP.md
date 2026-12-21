@@ -519,3 +519,65 @@ The current Tool-result wait uses the active turn's condition variable and check
 
 **Protocol preservation implication:** the natural current preparation point is after the complete Tool-result batch has been appended and before the next route submission. Context Management should receive the whole current structured message array at that point, not individual Tool results in isolation. If later designs support partial/streaming Tool outcomes or concurrent stage execution, this assumption must be revisited.
 
+
+
+### 9.23 Actual prompt rendering, multimodal tokenization, and context guard: traced end to end
+
+Relevant llama.cpp fork source:
+- `tools/server/server-common.cpp`: `oaicompat_chat_params_parse()`, `process_mtmd_prompt()`, and `server_tokens`.
+- `tools/server/server-context.cpp`: `server_routes::post_chat_completions`, `handle_completions_impl()`, slot initialization, task admission and generation context checks.
+- `tools/server/server-task.h`: `server_task::n_tokens()`.
+- `tools/server/server-common.h`: `server_tokens::size()`, `pos_next()`, and `size_up_to_pos()`.
+
+The internal chat-completion route has a concrete processing sequence:
+
+1. `post_chat_completions` parses the JSON body and calls `oaicompat_chat_params_parse()`.
+2. That parser converts structured messages and Tools to the common chat representation, resolves template kwargs/reasoning settings, applies the active `common_chat_session` template, and puts the rendered prompt string into `data["prompt"]`.
+3. `handle_completions_impl()` receives that rendered prompt. With multimodal support active for the OpenAI-compatible chat path, it calls `process_mtmd_prompt()`; otherwise it calls the normal prompt tokenizer.
+4. The resulting `server_tokens` are moved into a `server_task`.
+5. The task is queued. Once assigned to a slot, its prompt size is checked against that slot's effective context capacity.
+
+This gives us two real native processing boundaries after the pre-route structured-message callback:
+- **Post-template / pre-tokenization:** rendered prompt string is available, with template already applied. This is useful for template-aware text accounting but is not yet enough for multimodal accounting.
+- **Post-tokenization / pre-task-queue:** the actual `server_tokens` representation exists, including MTMD chunk mapping. This is the earliest point with the same processed prompt representation that the server task will carry into scheduling.
+
+#### Effective slot context capacity
+
+The server calculates `n_ctx_slot()` as:
+- `llama_n_ctx_seq(ctx_tgt)`,
+- capped by `--kv-unified-per-slot` when configured,
+- then capped by `llama_model_n_ctx_train(model_tgt)`.
+
+Every slot receives this `n_ctx_slot()` value as `slot.n_ctx`. The server metadata also reports the slot context size. Thus the authoritative capacity is runtime-derived by the loaded llama context and server configuration, not simply the model's advertised training context or the raw CLI `-c` value.
+
+#### Important nuance: server token-list size versus model positions
+
+`server_task::n_tokens()` returns `server_tokens.size()`, i.e. the number of entries in the server's token/media representation. The admission guard compares this value with `slot.n_ctx`. The generation context-exhaustion guard also compares `slot.prompt.n_tokens()` with `slot.n_ctx`.
+
+For multimodal input, `server_tokens` explicitly documents that a media chunk can occupy multiple token-list entries and that token-list entries do not necessarily map one-to-one to model positions (M-RoPE). It separately exposes `pos_next()` and `size_up_to_pos()` to account for model positions. Therefore:
+- The **current server admission/generation guard semantics** are based on `server_tokens` entry count.
+- The **underlying model position mapping** is separate and media-aware.
+- A Context Management preflight that intends to predict whether the current server will accept/stop a prompt must reproduce the server's current guard semantics.
+- A more principled model-position budget would need to use the media-aware position mapping and be compared carefully with actual server admission behavior. It must not be casually described as identical to current `n_tokens()`.
+
+This distinction matters before designing an exact accounting API. The safest native implementation would expose the processed `server_tokens` metrics and effective slot capacity from the actual route/task path, rather than asking Python to estimate them from text or to independently reimplement MTMD.
+
+#### Output reserve is not currently part of prompt admission
+
+The task's generation limit (`n_predict`, including the requested maximum output) is parsed into task parameters, but the inspected prompt admission check rejects based on prompt size versus slot context. It does not reject merely because `prompt_size + requested_n_predict` exceeds `slot.n_ctx`.
+
+During generation, when context shifting is disabled, the server stops when the growing prompt/KV representation reaches the context boundary. Thus the native server currently enforces prompt admission and generation exhaustion, but does not guarantee the full requested output reserve will fit before generation begins.
+
+A future Context Management budget can deliberately reserve headroom for the requested output and any policy margin. That would be an additional proactive policy, not a description of existing llama.cpp admission behavior. It should use the actual task output limit and the runtime slot capacity, and it must account for the media-aware representation correctly.
+
+#### Consequence for interception design
+
+The source now identifies a plausible three-step native pipeline:
+1. Before route submission, exchange structured messages with betterVRAMd Context Management so it can compact/prepare the stage.
+2. Inside the route, apply the actual chat template and process text/media through llama.cpp's own path.
+3. Expose a native post-processing validation result based on the actual `server_tokens` representation, `slot.n_ctx`, and requested output limit before queueing the task.
+
+This could be implemented as a native validation callback/result or a native prepare-and-validate operation. It is not necessary for Python to duplicate template or MTMD processing. The exact point for a second Python round trip remains a design trade-off: it must avoid repeating expensive media decoding/tokenization unnecessarily and must define what happens if post-processing validation says the prepared messages still do not fit.
+
+No implementation approach is selected yet.
+
