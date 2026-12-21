@@ -501,3 +501,21 @@ The source review identifies protocol requirements that a future design must cov
 
 These are requirements for a later protocol design, not an instruction to add all of them as production code now.
 
+
+
+### 9.22 Native Tool batches establish a natural safe point for context preparation: confirmed
+
+Relevant fork source: `tools/server/server-ipc.cpp`, especially `dispatch_model_turn()`, `register_tool_calls()`, and `wait_for_tool_results()`.
+
+A generated Tool-call batch is validated as a complete set before any Tool-call events are emitted. The dispatcher registers every Tool-call ID in the batch against the active logical turn, then emits the individual Tool-call events. The API can execute those calls independently and return their outcomes through separate `tool_result` IPC requests.
+
+The native dispatcher then waits for **all Tool results in that batch**. It collects them in the original Tool-call order and only then appends the assistant message containing the complete Tool-call batch and the matching Tool result messages to its current message array. The next loop iteration submits the updated array.
+
+This means the existing native stage boundary after a Tool batch is already naturally after the complete assistant-call/result exchange has been assembled. A context-preparation interception there would not need to operate on a partially returned batch under the current sequential loop.
+
+The event `sequence` counter is monotonic for the entire logical turn, not reset for each inference stage. That gives the receiver an ordering signal across status, text, reasoning and Tool-call events. A separate stage identity is still advisable for a request/reply protocol: event sequence identifies event order, while a stage identity identifies the exact preparation operation to which a reply belongs.
+
+The current Tool-result wait uses the active turn's condition variable and checks worker shutdown and cancellation of the originating IPC request. A context-preparation wait can reuse the same broad wait/notify lifecycle, but should have distinct pending-reply state and validation rather than overloading the Tool-call result map. This keeps Tool-call IDs and context-stage correlation semantically separate.
+
+**Protocol preservation implication:** the natural current preparation point is after the complete Tool-result batch has been appended and before the next route submission. Context Management should receive the whole current structured message array at that point, not individual Tool results in isolation. If later designs support partial/streaming Tool outcomes or concurrent stage execution, this assumption must be revisited.
+
