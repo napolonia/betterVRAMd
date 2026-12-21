@@ -748,10 +748,16 @@ class ModelMemoryEstimator:
         else:
             recurrent_ram_bytes, recurrent_gpu_bytes = recurrent_estimate
             if recurrent_ram_bytes or recurrent_gpu_bytes:
-                warnings.append(
-                    "Qwen3.5 recurrent-state memory is included using F32 "
-                    "R/S tensors and the configured parallel slot count."
-                )
+                if metadata.get("architecture") == "lfm3":
+                    warnings.append(
+                        "LFM3 short-convolution state is included using F32 "
+                        "cache rows and the configured parallel slot count."
+                    )
+                else:
+                    warnings.append(
+                        "Qwen3.5 recurrent-state memory is included using F32 "
+                        "R/S tensors and the configured parallel slot count."
+                    )
 
         # Auxiliary GGUF weights (currently mmproj) are placed with the
         # main model: GPU when GPU layers are requested, CPU otherwise.
