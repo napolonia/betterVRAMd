@@ -305,3 +305,8 @@ The source-mapping slice defines the proposed JSON field names, tagged outcomes,
 P8.3.2 source mapping is complete in `docs/CONTEXT_P8_3_2_IPC_SOURCE_MAPPING_SLICE_TEMP.md`. It identified the Python and C++ request/event paths, the native pre-submission route seam, the missing request-ID callback exposure, and the proposed exact Context event/reply envelopes. The obsolete single-flight statement in `docs/worker-ipc.md` has been corrected, and planned Context commands are clearly marked as not implemented.
 
 The next design checkpoint is P8.3.3: review the implementation boundary for source-manifest transport, native route callback/revise propagation, Worker executor supervision/shutdown, and internal summary-purpose routing. No production implementation begins until the user approves that boundary.
+
+
+## 15. P8.3.3 completion handoff
+
+P8.3.3 is complete in `docs/CONTEXT_P8_3_3_IMPLEMENTATION_BOUNDARY_REVIEW_SLICE_TEMP.md`. The selected native route control is a request-scoped typed proceed/revise/fail object; the source snapshot is forwarded separately as opaque `context_source`; the Worker-owned Context executor belongs to the host-side WorkerProcess. The next implementation boundary is P8.4.1, limited to IPC Context event/reply transport. The native route gate and Context policy remain disconnected until later slices.
