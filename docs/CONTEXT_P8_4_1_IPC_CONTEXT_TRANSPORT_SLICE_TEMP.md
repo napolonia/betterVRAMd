@@ -1,6 +1,6 @@
 # P8.4.1 — IPC Context Event/Reply Transport (Temporary Implementation Slice)
 
-**Status:** Not started  
+**Status:** Implemented and focused native verification passed  
 **Branch:** `vmm-sleep-wake`  
 **Scope:** Implement the Context Management IPC transport contract only.  
 **Prerequisites:** P8.3.1 protocol types, P8.3.2 source mapping, and P8.3.3 implementation-boundary review.
@@ -148,9 +148,9 @@ P8.4.1 is complete only when:
 | Item | Result |
 |---|---|
 | Implementation commit | Native test additions committed; Python transport implementation already committed (see records above) |
-| Focused test commit/result | Native test additions committed; execution pending user run |
-| Runtime/build validation | Not authorized |
-| Review outcome | Source review complete; runtime/build verification pending |
+| Focused test commit/result | Python focused tests passed (10 tests); native `test-server-ipc` passed (1/1) in the user's environment |
+| Runtime/build validation | User built `test-server-ipc` successfully and CTest passed 1/1 (2.76 sec) |
+| Review outcome | Source review complete; focused Python and native transport verification passed |
 | Follow-up slice | To be defined after P8.4.1 review |
 
 
@@ -261,9 +261,9 @@ The native Context pending state is visibly separate in C++ (`pending_context_op
 
 The existing CMake registration was confirmed in `tools/server/CMakeLists.txt`: `test-server-ipc` is already built and registered as a `behavior` test when native server tests are enabled. No CMake change was necessary.
 
-**Task Group F review:** Python tests cover the reader/executor boundary, acknowledgement correlation, queue saturation, shutdown, failure conversion, disconnect, and cancellation identity. Native tests now cover the C++ command parser, pending-operation correlation, duplicate protection, and cancellation/disconnect wake paths. The test executable remains unrun, so compile/runtime correctness is not yet established.
+**Task Group F review:** Python tests cover the reader/executor boundary, acknowledgement correlation, queue saturation, shutdown, failure conversion, disconnect, and cancellation identity. Native tests now cover the C++ command parser, pending-operation correlation, duplicate protection, and cancellation/disconnect wake paths. The native test executable has now been built and executed successfully by the user; compile/runtime correctness for this focused target is established.
 
-**Execution restriction:** no tests, builds, model loads, inference, benchmarks, or hardware checks were run. The user must run the focused native test and report its result.
+**Execution record:** the assistant did not run tests, builds, model loads, inference, benchmarks, or hardware checks. The user ran the focused native build and test and reported success.
 
 
 **Additional Task F commits:** `80bccb20c54681dc5337bb7ce9a53e64195dda89`, `eb6430211120c2c3d4ca4d61e923b377e55c4e37`, `f66ef1ce4186d33f6788643385e78aab5ea5b73f`, `5c07681a3156ef00543304719c948bae11f2a659`, `f70a9af422a3591abfe72edd0ce69a825071d3af`, `2a791d1c03d79500a50ee2500b9121a857140577`, `2c4276a4108779a76be7ba731417a69da38236fa`, `b76b99f8ffd333e05039e20fb6303f959da4e0f3`, `1960bc287a638c159defb79d62a4e6a8cbff69bd`, `e019388eec5fb3e844643cae06fd0f8a9142f7b9`, `b4017f383566e55b32d3a56ea1e2f66e8f644d31`. `docs/worker-ipc.md` status was also updated in `a238c91656f33174d14ac469aa436ef5995ce213` to distinguish implemented reply transport from not-yet-emitted Context events.
@@ -278,3 +278,11 @@ The existing CMake registration was confirmed in `tools/server/CMakeLists.txt`: 
 - Confirmed `test-server-ipc` is already registered by `tools/server/CMakeLists.txt` under the `behavior` label; no CMake edit was required.
 - Native test source commits: `df94296fe2b2d600436e17ba230171f63e8289ae`, `64ff0a023ee0e1e09c2d35b51aeda8d099fae35b`, `34e36cc700406ecc828974d6fd2b0a270804e691`.
 - **Not executed:** no CMake configure/build or native test run was performed. User verification remains outstanding.
+
+
+### Task Group F native verification result
+
+- User ran `cmake --build build-cuda --target test-server-ipc -j2` successfully; the executable linked.
+- User ran `ctest --test-dir build-cuda -R '^test-server-ipc$' --output-on-failure` successfully.
+- Result: `1/1` test passed, `0` failed; `test-server-ipc` completed in `2.76 sec` (total CTest time `2.78 sec`).
+- This closes the focused native build/runtime verification for P8.4.1. No broader suite or inference validation is implied.
