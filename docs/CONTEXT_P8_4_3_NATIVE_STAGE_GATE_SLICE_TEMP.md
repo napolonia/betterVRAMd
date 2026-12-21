@@ -413,3 +413,92 @@ Do not treat these as unrelated stale tests, and do not request the focused batc
 - Review the edit generation-options serializer and the new-turn persistence route together; keep strict DB validation.
 - Revisit the plugin test fixture changes separately. In particular, the injected manifest resolver in the two plugin fixture commits is a test seam and must not mask installed-registry behavior that those tests intend to cover.
 - After these reviews, update this checkpoint with the final code/test changes and only then request a targeted user-run batch.
+
+### Behavior-preservation review completed (2026-12-21)
+
+The hold point above is now cleared for a **targeted user-run verification only**. No tests, builds, model loads, or inference runs were performed by the assistant.
+
+#### Thinking capability contract and UI alignment
+
+- Reviewed the native llama.cpp capability implementation in `common/chat.cpp`:
+  - `supports_reasoning_channel` is determined by whether the template accepts `enable_thinking=true`.
+  - `supports_thinking_toggle` is true only when reasoning-channel support exists **and** rendering with `enable_thinking=true` differs from rendering with `false`.
+  - Therefore the Manager's requirement for both flags is intentional and correctly reflects the native capability contract.
+- Python `LlamaCppBackend.get_chat_capabilities()` reads and validates both flags as strict booleans. It does not conflate channel support with actual toggle support.
+- Added `supportsPerRequestThinking()` in the WebUI and applied it consistently to:
+  - Thinking checkbox visibility/enabled state.
+  - Ordinary Chat submission.
+  - In-place edit-and-resubmit.
+  - Branch edit/resubmit.
+- The checkbox is hidden when per-request switching is unsupported. For supported templates, the selected per-model preference is still sent as an explicit boolean, including `false`.
+- Regenerate already submits the checkbox value only when the control is enabled, so explicit OFF remains `false` and unsupported models omit the field.
+- Added static WebUI regression coverage for the capability predicate and all submission paths.
+- Native Worker and llama.cpp backend forwarding were inspected and left unchanged:
+  - Explicit true/false still maps to `chat_template_kwargs.enable_thinking`.
+  - No `reasoning_effort` substitution or top-level `thinking` replacement was introduced.
+  - Existing Manager result finalization continues to suppress hidden reasoning text when OFF while retaining reasoning-token accounting.
+- Manager's two lifecycle tests are intentional:
+  - A cached explicit false capability rejects before model preparation.
+  - Unknown cached capabilities are refreshed after preparation; a newly discovered unsupported toggle rejects generation and sleeps the healthy Worker.
+  - The temporary earlier behavior that rejected unknown cached capabilities was reverted by `a427e887`; the final implementation is correct.
+
+Commits:
+- `170841fa`: align WebUI Thinking controls and payload gates with the native toggle capability.
+- `524214f2`, `d5e23e9c`, `001ecc00`: add and refine static regression coverage for ordinary Chat, edit, branch, regenerate, and explicit OFF behavior.
+
+#### Edit-message and generation-option persistence
+
+- Rechecked the strict `ConversationDatabase._serialize_generation_options()` contract. It still accepts `reasoning_budget_tokens` only as a non-negative integer and rejects null, booleans, and invalid values. No serializer relaxation was made.
+- The edit endpoint continues to persist the generation-options object supplied by the WebUI. The current edit and branch builders supply only supported fields, include the numeric reasoning budget, and include the Thinking boolean only when the selected template supports the toggle.
+- Reviewed `b65e632e`: the ordinary `/v1/conversations/{id}/turns` route now omits `reasoning_budget_tokens` from the persisted options when its value is `None`. This is correct optional-field handling at the API boundary, not a weakening of database validation and not a change to edit persistence.
+- The same commit omits `reasoning_tokens` from assistant generation metadata when no measurement is available, matching the existing optional metadata contract.
+- The synthetic streaming-retry request fixture now includes `reasoning_budget_tokens=None`, because the retry path reads that optional request attribute.
+
+#### Plugin and fixture reconciliation
+
+- The manifest-resolver injections in `9bc2c5d0` and `a93202a1` are appropriate test seams: those tests construct `BetterVRAMdAPI` with `object.__new__` and explicitly test durable event/approval behavior using an in-memory manifest. They do not claim to test installed-registry discovery. Their manifests have no config schema, so the path under test does not need `plugin_config_store`.
+- The plugin-declared failure path previously persisted and returned the plugin's untrusted error message. It now preserves the bounded error code but uses a generic message in the returned Tool result and durable event. This addresses the existing safety regression without changing successful Tool execution.
+  - Commit `26b2e2cb`.
+- Other fixture/expectation changes were checked against current contracts:
+  - `native_model_turn=False` on synthetic legacy retry requests.
+  - `reasoning_tokens=None` in Tool-loop usage totals when the model supplies no measurement; the usage accumulator deliberately includes all three counters as nullable values.
+  - `_context_event_executor=None` for manually constructed Worker fixtures that bypass `__init__`.
+  - Web Search package version assertion updated to the actual manifest version `0.2.5`.
+- No lifecycle boundary, Tool execution path, native Worker true/false behavior, or P8 Context implementation was changed as part of this review.
+
+#### Targeted verification for the user
+
+Please run these commands locally. The assistant has not executed them.
+
+Python regression batch:
+
+```bash
+.venv/bin/python -m pytest -q \\
+  tests/test_conversation_api.py \\
+  tests/test_manager_module_lifecycle.py \\
+  tests/test_manager_parallel_inference.py \\
+  tests/test_llama_cpp_chat.py \\
+  tests/test_plugin_approval_resolution.py \\
+  tests/test_plugin_invocation_events.py \\
+  tests/test_plugin_chat_continuations.py \\
+  tests/test_plugin_chat_tool_delivery.py \\
+  tests/test_plugin_chat_tool_loop.py \\
+  tests/test_plugin_package_builder.py \\
+  tests/test_request_phases.py \\
+  tests/test_sleep_wake_lifecycle.py
+```
+
+WebUI regression:
+
+```bash
+node --test tests/test_webui_chat_interactions.js
+```
+
+Report both exact results before any full-suite rerun. If anything fails, reconcile that failure against the current source rather than reverting the recent edit/Thinking behavior or relabeling intentional Manager lifecycle tests as stale.
+
+#### Current checkpoint
+
+- Behavior-preservation review: complete.
+- Targeted verification: pending user run.
+- P8.4.3 native stage/gate implementation: not started.
+- Next step after results: fix only confirmed remaining failures, then decide whether to rerun the full suite.
