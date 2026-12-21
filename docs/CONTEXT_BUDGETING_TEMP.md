@@ -6,13 +6,46 @@
 
 ## Problem
 
-A multi-round Tool interaction can grow beyond the model's configured context window even when the first inference request fits. One observed failure was a second-round request containing 2,401 tokens against a 2,048-token context. llama.cpp rejected the request with HTTP 400.
+Context budgeting is needed for the conversation history itself, not only for Tool-call growth. There are two distinct points where the request can exceed the model's usable context:
+
+1. **Initial inference:** the first request must fit the system instructions, the conversation history needed for the reply, the current user message, tool definitions/protocol, and generation reservation. This can overflow before any Tool call has happened.
+2. **Continued inference after Tool calls:** each subsequent request must fit the conversation history plus the current interaction, including assistant Tool-call messages and the results returned by Toolbox. Each Tool round can add more content, so the budget must be recalculated before every continuation request.
+
+One observed failure was a second-round request containing 2,401 tokens against a 2,048-token context. llama.cpp rejected the request with HTTP 400. That failure exposed the continued-inference case, but it does not limit the scope of this task to Tool rounds.
+
+Whether the initial-inference path already has sufficient history budgeting is **not yet verified**. It must be inspected and tested explicitly. If it already performs correct model-compatible accounting and safe history compaction, preserve that behavior and add regression coverage; if it does not, bring it under the shared preparation step.
 
 The application must prepare and validate every inference request before submitting it to llama.cpp. Increasing `n_ctx` alone is not a sufficient fix: conversation history and Tool output can continue growing, and available memory may constrain context size.
 
 ## Intended behavior
 
-Introduce a shared context-preparation/budgeting step in the inference request preparation path. It must run for every inference submission, including subsequent Tool rounds, retries, edits/regenerations where applicable, and ordinary chat requests.
+Introduce a shared context-preparation/budgeting step in the inference request preparation path. It must run for **every inference submission**, covering both the initial request and all subsequent requests generated during the same turn. It must also cover retries, edits/regenerations where applicable, and ordinary chat requests.
+
+The two required behaviors are:
+
+### A. Initial inference: history + current request
+
+Before the first model request:
+
+- Account for the relevant conversation history already accumulated in the chat.
+- Include the current user message, system instructions, tool definitions/protocol, formatting/template overhead, and any multimodal content.
+- If the assembled request exceeds the input budget, compact older eligible history while preserving the current request and required instructions.
+- Verify that the final formatted request fits before submitting it to llama.cpp.
+
+This is a first-class requirement even when the chat has no Tool calls. Do not assume it is already handled; C1 and C4 must establish the current behavior and protect it with tests.
+
+### B. Continued inference: history + current turn + new Tool results
+
+Before every model continuation after a Tool response:
+
+- Rebuild/account for the conversation history and the current turn, including assistant Tool-call messages, Tool protocol messages, and all required results returned so far.
+- Recalculate the budget because each Tool round may increase the request size.
+- Compact the oldest eligible completed history first while keeping the active Tool exchange coherent.
+- Verify the newly assembled request again before submitting it to llama.cpp.
+
+This must work across any number of Tool rounds, not as a special case for the second round.
+
+### Shared accounting requirements
 
 The preparation step must:
 
@@ -35,7 +68,7 @@ Preserve, in priority order:
 
 When the budget is exceeded:
 
-- Remove the oldest complete conversation turns first.
+- Remove the oldest complete conversation turns first, whether preparing the initial request or a later Tool continuation.
 - Keep protocol messages atomic. Never leave a Tool result without its matching assistant Tool call, or retain a Tool call while dropping its required result.
 - Do not cut through the active Tool round.
 - Consider bounded reduction of older Tool results only when their structure and semantics permit it. Preserve useful result fields and make any truncation explicit to the model.
@@ -46,11 +79,13 @@ The exact policy for reducing a single oversized Tool result, including structur
 
 ## Intended request pipeline
 
-1. Assemble the same logical inference request currently used by the Worker.
+Run this pipeline independently for every model request, including the initial inference and every Tool continuation:
+
+1. Assemble the logical request from the conversation history and current-turn state. For a continuation, include all required Tool-call messages and results accumulated so far.
 2. Resolve the effective context window and generation reservation.
 3. Tokenize/count the fully formatted request with the model-compatible tokenizer/template.
 4. If it fits, submit it unchanged.
-5. If it does not fit, compact oldest eligible history while preserving protocol integrity and the active turn.
+5. If it does not fit, compact the oldest eligible completed history while preserving the current user request, required instructions, and active Tool exchange.
 6. Re-tokenize and validate the final request.
 7. Submit only after the final budget check succeeds.
 
@@ -60,7 +95,11 @@ This is request preparation, not Scheduler policy. Keep the existing ownership b
 
 ### C1. Trace current token accounting and request assembly
 
-Locate the existing token-counting implementation, effective context-size source, chat-template application, generation reservation, and all inference submission paths. Establish where the observed 2,401-token request is assembled.
+Locate the existing token-counting implementation, effective context-size source, chat-template application, generation reservation, and every inference submission path. Trace both:
+- The initial request assembled from existing conversation history plus the current user message.
+- Subsequent requests assembled from history plus the active turn and accumulated Tool-call/result messages.
+
+Establish where the observed 2,401-token request is assembled. Determine whether initial-inference history is already budgeted correctly; document the actual behavior rather than assuming it is covered.
 
 ### C2. Trace Tool-result aggregation
 
@@ -68,16 +107,21 @@ Follow Tool outputs from Toolbox completion through Worker continuation and hist
 
 ### C3. Implement shared context preparation
 
-Add the pre-inference budgeting/compaction layer at the narrowest shared point that covers every inference submission. Reuse the model-compatible tokenizer and existing request construction rather than introducing a parallel approximation.
+Add the pre-inference budgeting/compaction layer at the narrowest shared point that covers every inference submission, including the first request and all subsequent Tool rounds. Reuse the model-compatible tokenizer and existing request construction rather than introducing a parallel approximation.
+
+If C1 confirms that initial inference already has correct budgeting, retain it or consolidate it into the shared path without regressing its behavior. If not, implement the missing initial-history handling as part of this work.
 
 ### C4. Add focused regression tests
 
 Cover at minimum:
 
+- Initial inference with short history that fits unchanged.
+- Initial inference where accumulated conversation history exceeds the input budget and oldest complete turns are compacted.
+- Initial inference where the current user request and required instructions are retained.
 - A request that fits exactly within its input budget.
 - Generation reservation reducing the available input budget.
-- Multiple Tool rounds where accumulated Tool results exceed the budget.
-- Oldest complete turns removed before newer turns.
+- Multiple Tool rounds where accumulated Tool-call/result messages exceed the budget.
+- Oldest complete turns removed before newer turns in both initial and continued inference.
 - Current user request and active Tool round retained.
 - Assistant Tool-call/result pairs kept intact.
 - Oversized single Tool result behavior.
@@ -87,15 +131,18 @@ Cover at minimum:
 
 ### C5. Verify preservation and accounting
 
-Assert token counts against the final formatted request, not an intermediate message list. Test text and multimodal requests separately where their token accounting differs.
+Assert token counts against the final formatted request, not an intermediate message list. Test text and multimodal requests separately where their token accounting differs. Verify both the initial request and subsequent Tool continuations use the same effective context and generation-reservation rules.
 
 ### C6. Runtime verification
 
-Run a real multi-round Tool interaction with a deliberately small context window. Confirm that the second and later rounds are compacted before submission, the newest context survives, no context-overflow HTTP 400 occurs, and normal Tool-call behavior remains intact.
+Run:
+- A normal chat with substantial existing history and no Tool calls, using a deliberately small context window. Confirm the initial request is compacted before submission and the newest/current context survives.
+- A real multi-round Tool interaction with a deliberately small context window. Confirm that the second and later rounds are compacted before submission, the newest context survives, no context-overflow HTTP 400 occurs, and normal Tool-call behavior remains intact.
 
 ## Scope constraints
 
 - Do not implement this as a special case for the second Tool round.
+- Do not assume initial-inference history budgeting is already correct; verify it and retain/regress-test it if it is.
 - Do not solve it solely by increasing model context size.
 - Do not destructively rewrite conversation records.
 - Do not trim current instructions, the current user request, or the active Tool exchange as a first-line response.
@@ -104,4 +151,4 @@ Run a real multi-round Tool interaction with a deliberately small context window
 
 ## Completion criteria
 
-The task is complete when every inference path performs a final model-compatible token-budget check before llama.cpp submission, overflow is handled by safe request-only compaction or a preflight error, and the focused tests plus a real multi-round Tool test pass.
+The task is complete when every inference path, from the first request through every subsequent Tool continuation, performs a final model-compatible token-budget check before llama.cpp submission. Oversized requests are handled by safe request-only compaction or a preflight error, and focused tests plus runtime tests for both initial-history and multi-round Tool scenarios pass.
