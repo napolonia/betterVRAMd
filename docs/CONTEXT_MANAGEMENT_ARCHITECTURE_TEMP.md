@@ -299,13 +299,27 @@ At minimum, the design should account for:
 - Whether summaries are stored persistently or generated on demand.
 - How concurrent conversation updates avoid producing stale summary state.
 
-The canonical history remains the source of truth. If a summary is missing, stale, or suspect, the system must be able to fall back to original history or regenerate the derived representation within a bounded process.
+The canonical history remains the source of truth. Summaries are an optimization for preserving useful older context within a limited inference budget, not a prerequisite for inference.
 
-The initial budgeting implementation may use request-only compaction without persistent summaries. Persistent summary storage and maintenance should be introduced only after its schema, invalidation, concurrency, and recovery semantics are specified.
+The initial lifecycle should be demand-driven:
+- Do not generate a summary merely because a Chat has accumulated messages.
+- When context pressure requires older history to be represented more compactly, Context Management may generate a summary of eligible older complete turns.
+- Keep the current user turn, active-turn additions, and the selected recent verbatim window intact.
+- Only finalized, persisted assistant turns become eligible for later summary coverage.
+
+If summary generation fails, is unavailable, or cannot be completed within its bounded process, inference preparation must fall back to request-only history compaction. Context Management removes older eligible complete turns from the inference representation, starting with the oldest, then reprocesses and revalidates the candidate. Mandatory instructions, the current user turn, and active Tool exchanges remain intact. Canonical database messages and Tool results are never deleted or modified by this fallback. If mandatory material still cannot fit, fail before inference submission with a clear error.
+
+Summary maintenance must not run inside an unfinished native Tool cycle. Newly completed turns may become eligible after their assistant outcome and Tool protocol have been finalized and persisted. Summary generation and publication must use a pinned source snapshot and the concurrency checks described in this architecture.
+
+For the initial implementation, prefer rebuilding a summary from its covered canonical history rather than repeatedly summarizing an already-compressed summary. This avoids compounding information loss and gives rebuilds a straightforward correctness path. Incremental extension may be considered later as an optimization, with explicit safeguards and source-coverage validation.
+
+The summary producer should initially be the currently selected model/Worker, with producer model identity recorded as provenance rather than used as the ownership key for the conversation summary. A separate summarization model or service is deferred. Summary generation itself must have a bounded input/output budget and must not recursively trigger unbounded summarization.
 
 ## 10. Failure and observability
 
-If mandatory content cannot fit after safe compaction, Context Management must stop before calling the model backend and return a clear application-level error.
+If summary generation fails, Context Management must fall back to request-only compaction of older eligible complete Chat turns. This changes only the inference representation; canonical database history remains untouched. It must then reprocess and revalidate the candidate.
+
+If mandatory content cannot fit after this safe compaction, Context Management must stop before calling the model backend and return a clear application-level error.
 
 It must not rely on a backend HTTP 400 as normal overflow handling, silently drop essential context, or report a successful inference preparation when accounting is uncertain beyond the documented policy.
 
