@@ -555,3 +555,24 @@ Updated the stale assertion to require `wrap.hidden = !supported;`.
 Commit: `74aef094`.
 
 Verification pending: user should rerun the single dashboard test, then the full suite. No tests were run by the assistant. P8.4.3 native stage/gate implementation remains not started.
+
+
+### Final regression and browser verification checkpoint (user-run, 2026-12-21)
+
+The user reran the complete JavaScript and Python suites after the dashboard assertion correction and confirmed both relevant features in the browser.
+
+Automated results:
+
+- `node --test tests/*.js`: **155 passed, 0 failed**.
+- `.venv/bin/python -m pytest -q`: **2,583 passed, 0 failed** in 262.76 seconds.
+- Combined automated result: **2,738 passed, 0 failed**.
+
+Manual browser verification:
+
+- The user tested the WebUI in-browser and confirmed that both recently reviewed features continue to work correctly:
+  - Per-request Thinking control behavior.
+  - Edit-message / edit-and-resubmit behavior.
+
+This completes the test-suite reconciliation and behavior-preservation verification checkpoint. The full automated suite is green, and the user has confirmed the relevant behavior in the actual browser.
+
+**P8.4.3 status:** The prerequisite regression gate is cleared. P8.4.3 native stage/gate implementation is now **ready to start**. No P8.4.3 implementation is recorded as completed by this checkpoint; the next work remains Task Group A, reconfirming the exact current native and Worker source paths before any implementation changes.
