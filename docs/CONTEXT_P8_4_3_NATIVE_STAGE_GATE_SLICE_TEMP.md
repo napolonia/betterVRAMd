@@ -541,3 +541,17 @@ No tests, builds, model loads, or inference runs were performed by the assistant
 If these pass, the prior 347 passing tests and the 70 WebUI tests remain valid for the exact code revision already tested, but the Python batch should still be rerun once as a whole after this small reconciliation to establish a clean combined result.
 
 P8.4.3 native stage/gate implementation remains unstarted.
+
+### Full-suite regression reconciliation (2026-12-21)
+
+User ran `.venv/bin/python -m pytest -q`:
+- 2,582 passed.
+- 1 failed: `tests/test_dashboard_feedback.py::test_chat_composer_keeps_model_and_thinking_controls_in_toolbar_and_supports_enter_send`.
+
+This is a stale static assertion, not a WebUI regression. The test required the old unconditional `wrap.hidden = false;` behavior. The current capability-aware implementation correctly uses `wrap.hidden = !supported;`, hiding the per-request Thinking control when the selected model's template does not support switching. The dedicated WebUI regression test already verifies this contract and passed all 70 tests.
+
+Updated the stale assertion to require `wrap.hidden = !supported;`.
+
+Commit: `74aef094`.
+
+Verification pending: user should rerun the single dashboard test, then the full suite. No tests were run by the assistant. P8.4.3 native stage/gate implementation remains not started.
