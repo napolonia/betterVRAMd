@@ -456,11 +456,11 @@ A new ChatGPT session should read this slice document first, then inspect the cu
 
 | Item | Result |
 |---|---|
-| Implementation commits | Pending |
-| Focused test commits/results | Pending |
-| Runtime/build validation | Pending user-authorized run |
-| Review outcome | Pending |
-| Follow-up slice | Native Context stage event emission and route-gate integration, subject to P8.4.2 findings |
+| Implementation commits | API/DB/manifest, Scheduler/Manager, and native IPC implementation commits recorded under Groups C-E; latest app-doc commit `2457a85e`, latest native implementation commit `6e2d146a` |
+| Focused test commits/results | Groups C and D user-run verification passed (15 + 37 tests); Group E native regression tests authored, execution pending |
+| Runtime/build validation | Pending user-run native `test-server-ipc` build and CTest |
+| Review outcome | Groups A-D verified; Group E implementation review recorded, pending native build/test result |
+| Follow-up slice | Native Context stage event emission and route-gate integration, subject to P8.4.2 completion and review |
  --output-on-failure
 ```
 
