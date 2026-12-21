@@ -268,7 +268,11 @@ When preparation requires a new or updated summary:
 
 The summary request needs an explicit internal purpose marker or equivalent routing distinction so it bypasses Context Management recursion. The exact marker name belongs to implementation types, but this bypass is mandatory.
 
-Source inspection indicates the candidate route waits before task submission and slot acquisition, making same-Worker summary inference plausible. Runtime confirmation is still required that no route lock or other resource prevents the independent request from progressing.
+**The Tool-call gap is explicitly safe with `parallel = 1` from the inspected lifecycle:** the native chat route completes its inference round and its response is consumed/reset before `dispatch_model_turn()` calls `wait_for_tool_results()`. The server releases the inference slot when generation reaches its stop condition. While the native dispatcher waits for Tool results, no inference task from that completed round occupies the slot. Context Management may therefore submit its summary as a separate sequential inference on the same Worker; it does not need a second parallel slot. After the summary finishes, the Tool result is appended and the next inference stage is submitted, again using the one slot.
+
+There is a related but distinct case at the pre-submission validation gate: the candidate route may hold its request/awake reference while waiting for the Context Management decision, but it has not called `rd.post_tasks()` and has not acquired a llama slot. A summary request can use the available slot while that candidate waits. The awake/in-flight reference keeps the server from sleeping; it is not a slot reservation.
+
+This is source-based lifecycle reasoning, not runtime verification. Runtime confirmation is still required that no additional route lock or resource prevents the independent request from progressing. `parallel = 1` limits simultaneous inference tasks, not sequential requests within one logical model turn.
 
 ## 12. Open implementation details (not semantic design gaps)
 
