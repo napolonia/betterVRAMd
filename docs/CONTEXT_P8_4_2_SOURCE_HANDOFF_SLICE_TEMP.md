@@ -147,7 +147,31 @@ P8.4.2 is complete only when:
 - Update this document as decisions are made; do not silently expand the slice.
 - If source inspection reveals a dependency outside this boundary, record it as a follow-up instead of implementing it here.
 
-## 7. Completion record
+## 7. Cross-session handoff and collaboration
+
+This slice may span multiple ChatGPT sessions. The task list and this section are the durable handoff; update them as implementation progresses so a new session can continue without relying on chat history.
+
+### Repository and implementation workflow
+
+- Implement against `napolonia/betterVRAMd`, branch `vmm-sleep-wake`, and the corresponding `napolonia/llama.cpp` branch `bettervramd-vmm` when native changes are required.
+- Use GitHub repository tools to inspect files, make edits, and commit implementation changes. Do **not** use Desktop Commander or remote desktop access for this slice.
+- Do not run local commands, tests, builds, model loads, inference, benchmarks, GPU queries, or hardware checks. The user will perform all build and test execution and report the results.
+- Tests may be authored or updated as part of implementation. Record the exact commands the user should run, but do not execute them.
+- Keep commits scoped to the task group and repository being changed. Record each commit SHA and its purpose below or in the relevant task-group checkpoint.
+
+### Required handoff update at each session boundary
+
+Before ending a session, update this document with:
+
+1. The last completed task group and checkpoint, including any partially completed checklist items.
+2. The exact files/functions changed and the relevant commit SHAs in each repository.
+3. Decisions confirmed, unresolved questions, and any discovered follow-up dependencies.
+4. Focused test/build commands for the user to run, plus results only after the user reports them. Never imply that unrun tests passed.
+5. The single next task group and its first concrete inspection or implementation action.
+
+A new ChatGPT session should read this slice document first, then inspect the current GitHub branch state and the referenced architecture/P8.3.3 decisions before continuing. It must resume from the recorded checkpoint, use GitHub tools for implementation, avoid Desktop Commander, and leave all test/build execution to the user. Do not restart completed task groups or assume unverified local state.
+
+## 8. Completion record
 
 | Item | Result |
 |---|---|
