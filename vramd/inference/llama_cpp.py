@@ -356,6 +356,44 @@ class LlamaCppBackend(InferenceBackend):
             )
         return self._request(command, payload, timeout, request_tag=request_tag)
 
+    def count_text_tokens(
+        self,
+        text: str,
+        *,
+        request_tag: int | None = None,
+    ) -> int | None:
+        """Count plain generated text with the loaded model's tokenizer."""
+        if not isinstance(text, str):
+            return None
+        if not text:
+            return 0
+        try:
+            token_data = self._post_json(
+                "/tokenize",
+                {
+                    "content": text,
+                    "add_special": False,
+                    "parse_special": True,
+                },
+                request_tag=request_tag,
+            )
+            tokens = token_data.get("tokens")
+            if (
+                isinstance(tokens, list)
+                and all(
+                    isinstance(token, int) and not isinstance(token, bool)
+                    for token in tokens
+                )
+            ):
+                return len(tokens)
+        except Exception:
+            logger.debug(
+                "Could not tokenize generated text for request %s.",
+                request_tag,
+                exc_info=True,
+            )
+        return None
+
     def get_chat_capabilities(self) -> dict[str, bool] | None:
         """Read cached chat-template capabilities without waking a sleeping worker."""
         props = self._request("props", {})
