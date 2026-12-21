@@ -1045,6 +1045,7 @@ def test_native_turn_omits_reasoning_budget_when_model_does_not_advertise_suppor
         messages=[{"role": "user", "content": "Question"}],
         native_model_turn=True,
         max_tokens=512,
+        reasoning_budget_tokens=128,
     )
 
     completed = manager.execute_next(request_id=request.request_id)
