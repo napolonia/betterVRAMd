@@ -340,3 +340,25 @@ The current IPC `model_turn` payload validates and carries `turn_id`, `messages`
 - Complete a final review of the findings and then identify the implementation boundary/contract with the user.
 
 P8.2 remains open. The source now confirms that llama.cpp slots and prompt cache are not conversation storage, and that canonical history supports in-place edits, backup continuations, branches and conversation deletion with materially different identity semantics. These findings do **not** select a Tool-result summarization strategy, result-size policy, context reservation strategy, or persistent-summary schema.
+
+
+### 9.14 Multimodal token/position mapping and prompt-cache matching: confirmed in fork source
+
+Relevant source:
+- `tools/server/server-common.cpp`: `process_mtmd_prompt()`, `server_tokens::pos_next()`, `server_tokens::size_up_to_pos()`, `server_tokens::get_common_prefix()`, and media-aware prefix hashing.
+- `tools/server/server-common.h`: `server_tokens` representation and documented token/position distinction.
+- `tools/server/server-context.cpp`: per-slot prompt-size guard and MTMD chunk processing/decoding.
+
+The chat path extracts media payloads and passes the rendered prompt plus media buffers to `process_mtmd_prompt()`. That calls `mtmd_tokenize()` and builds a media-aware `server_tokens` sequence. Media is not reduced to an ordinary text token: the sequence contains `LLAMA_TOKEN_NULL` placeholders and a mapping to the corresponding media chunks.
+
+The source explicitly documents that a media chunk can occupy multiple token-list entries and that token count and model positions are not necessarily one-to-one. Its example has each image represented by three token-list entries but two positions. `server_tokens::pos_next()` and `size_up_to_pos()` account for the chunk's separate `n_tokens` and `n_pos` values. M-RoPE additionally assigns multi-axis positions when the media embeddings are decoded.
+
+The generic prompt-size guard compares `task->n_tokens()` against the slot context limit. For MTMD, that task token count is based on the media-aware token-list representation. The source separately maps media chunks to model positions during decode. Therefore, a plain text tokenizer count is insufficient, and even the server's task token-list length should not automatically be treated as an exact scalar count of model positions for every multimodal model. Exact effective capacity needs to respect the model's MTMD chunk and position mapping.
+
+For cache matching, `server_tokens::get_common_prefix()` compares text token IDs and, for media chunks, compares the MTMD chunk ID and token count. Prefix hashes also incorporate media chunk ID, starting index and token count. The prompt cache can therefore identify matching multimodal prefixes at the server-token representation level. The separate non-contiguous cache-reuse mechanism remains disabled for MTMD, and context shifting is disabled for multimodal operation in the inspected server path.
+
+This confirms two distinct things:
+- Prompt-cache prefix matching has explicit media-chunk identity handling; it is not merely comparing text token IDs.
+- The server's media token-list representation and actual model position mapping are separate accounting dimensions. The cache's ability to recognize a media prefix does not itself establish a universal media context-cost formula.
+
+**Remaining limitation:** source inspection establishes the generic MTMD representation and mapping rules, but not the exact effective context cost for every model/media type or the currently installed binary's model-specific runtime. No runtime/model load or inference was performed.
