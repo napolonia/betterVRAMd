@@ -1065,7 +1065,7 @@ test("Thinking control and every Chat submission path require verified per-reque
   const branchEnd = app.indexOf("\n  async function createAssistantAnswerBranch", branchStart);
   const branch = app.slice(branchStart, branchEnd);
   assert.match(branch, /const supportsThinking = supportsPerRequestThinking\(capabilities\)/);
-  assert.match(branch, /\{\s*\.\.\.\(supportsThinking \? \{thinking: byId\("chat-thinking"\)\.checked\} : \{\}\)/);
+  assert.match(branch, /\.\.\.\(supportsThinking \? \{thinking: byId\("chat-thinking"\)\.checked\} : \{\}\)/);
 
   const editStart = app.indexOf("async function editSavedMessageAndResubmit(");
   const editEnd = app.indexOf("\n  async function ", editStart + 10);
