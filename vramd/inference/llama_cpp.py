@@ -284,6 +284,33 @@ class LlamaCppBackend(InferenceBackend):
                 f"Could not deliver a Tool result to the llama.cpp Worker: {exc}"
             ) from exc
 
+    def _submit_context_reply(self, command: str, payload: Mapping[str, object]) -> dict:
+        if self.ipc_client is None:
+            raise BackendUnavailableError("Worker IPC channel is not configured.")
+        try:
+            submit = (
+                self.ipc_client.send_context_prepared
+                if command == "context_prepared"
+                else self.ipc_client.send_context_decision
+            )
+            return submit(payload)
+        except WorkerIPCRemoteError as exc:
+            raise InferenceRequestError(
+                f"llama.cpp Worker rejected the {command} reply: {exc}"
+            ) from exc
+        except WorkerIPCError as exc:
+            raise BackendUnavailableError(
+                f"Could not deliver the {command} reply to the llama.cpp Worker: {exc}"
+            ) from exc
+
+    def submit_context_prepared(self, payload: Mapping[str, object]) -> dict:
+        """Submit a prepared candidate to its correlated native Context gate."""
+        return self._submit_context_reply("context_prepared", payload)
+
+    def submit_context_decision(self, payload: Mapping[str, object]) -> dict:
+        """Submit a validation decision to its correlated native Context gate."""
+        return self._submit_context_reply("context_decision", payload)
+
     def release_request(self, request_id: int) -> None:
         """Release cancellation state for a completed scheduler request."""
         if self.ipc_client is not None:
