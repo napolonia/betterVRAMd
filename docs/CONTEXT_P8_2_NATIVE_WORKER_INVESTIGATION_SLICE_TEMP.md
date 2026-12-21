@@ -988,3 +988,28 @@ Thus reasoning can be persisted for display/inspection and included in usage acc
 
 No persistence or inference behavior was changed.
 
+### 9.35 Current request instructions and Tool definitions are outside durable conversation history
+
+Relevant source:
+- `vramd/api/server.py`: `_prepare_queued_conversation_context()`.
+- `vramd/core/manager.py`: native Worker payload construction in `_execute_inference()`.
+- llama.cpp fork: `tools/server/server-ipc.cpp`, `dispatch_model_turn()`.
+
+The persistent conversation database supplies selected user/assistant turns and their stored Tool protocol. It is not the complete prompt contract for a request.
+
+During authoritative context refresh, `_prepare_queued_conversation_context()` preserves explicit `system` and `developer` messages from the queued request separately from the database-reconstructed conversation messages. It then builds the structured message snapshot from:
+1. request-level system/developer instructions,
+2. selected canonical user/assistant history (including persisted Tool protocol),
+3. any trusted transient Tool-protocol tail associated with an approved continuation.
+
+The native Manager payload separately carries the Tool definitions and generation options. The llama.cpp dispatcher installs the current message array and Tool definitions into the generation request before each chat-completion route submission. The route therefore renders the current Tool definitions with the messages on every inference stage, including Tool resumes.
+
+#### Context Management implications
+
+- A durable conversation summary cannot replace or absorb request-level system/developer instructions. They remain current request inputs and must be included in each stage's budget.
+- Tool definitions are not canonical conversation messages and are not part of the persisted Tool-call/result protocol. They are current request configuration, re-applied at every stage and included by the actual chat-template rendering.
+- A context-preparation operation must preserve the distinction between canonical conversation history, transient continuation protocol, request-level instructions, Tool definitions, and generation options.
+- Prompt budgeting must account for the complete rendered request, not just the summary plus conversation messages. The post-template/post-tokenization native gate described in 9.23–9.25 is where the combined cost becomes authoritative.
+
+No production code or request contract was changed.
+
