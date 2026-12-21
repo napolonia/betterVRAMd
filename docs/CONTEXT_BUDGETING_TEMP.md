@@ -367,7 +367,7 @@ The existing database IDs remain the correct basis for derived-context coverage,
 
 #### H. Source/build identity is a blocking verification dependency
 
-The latest build milestone recorded in betterVRAMd's development status is llama.cpp commit `cab85e9d5360fb712ce334092cb4c9190f03f35f` (2026-12-06). That revision's `server-ipc.cpp` predates the native `model_turn` dispatcher and correlated Tool-result loop. The native Worker model-turn implementation was added later on 2026-12-17 (notably `86ab6ea5`, with preceding pending-turn IPC and SSE accumulator commits).
+The latest llama.cpp build milestone explicitly recorded in betterVRAMd's development status is commit `cab85e9d5360fb712ce334092cb4c9190f03f35f` (2026-12-06). The same status records that the local `~/llama.cpp` checkout was later fast-forwarded to `ec3cab9ef7902a0f9dea320bcfec418ba2d317a7` on 2026-12-08, but does not record a subsequent native Worker build. Both revisions predate the native `model_turn` dispatcher and correlated Tool-result loop, which were added on 2026-12-17 (notably `86ab6ea5`, with preceding pending-turn IPC and SSE accumulator commits).
 
 The current public `bettervramd-vmm` branch contains that implementation at HEAD `4ca27e05cfe2c465b538eda14729f64eeded150c`, but the exact local checkout and executable build revision are not established. Therefore the source findings above must be checked against the actual local build before being treated as definitive runtime behavior.
 
