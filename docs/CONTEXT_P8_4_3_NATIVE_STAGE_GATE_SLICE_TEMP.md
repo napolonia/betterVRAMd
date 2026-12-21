@@ -1,6 +1,6 @@
 # P8.4.3 — Native Context Stage Events and Route Gate (Temporary Implementation Slice)
 
-**Status:** Planned; implementation not started  
+**Status:** In progress; Task Groups A-B complete, Task Group C underway  
 **Branch:** `vmm-sleep-wake`  
 **Native repository:** `napolonia/llama.cpp`, branch `bettervramd-vmm`  
 **Scope:** Connect the existing Context IPC transport and pinned source handoff to the native model-turn stage lifecycle. Emit Context preparation/validation events and integrate the typed proceed/revise/fail route gate without implementing context policy, budgeting, compaction, or summaries.  
@@ -81,7 +81,7 @@ This slice connects the control path. It does **not** implement the actual Conte
 - Do not implement token budgeting, usable-budget policy, compaction, summary generation/reuse, Context persistence, or summary inference.
 - Do not mutate canonical conversation history.
 - Do not change Scheduler-owned sleep/wake, Worker selection, Manager ownership, or Tool execution.
-- The Context executor currently has no production policy handler and reports a typed internal failure when no handler is configured. Group B must settle the minimal behavior needed to exercise the new gate while preserving current inference behavior. The proposed compatibility behavior is a transparent pass-through handler: prepare returns the candidate unchanged with provenance intact; validation returns `accept`. Confirm this explicitly before wiring it as the active handler. Do not silently accept all candidates without recording this decision.
+- The Context executor's missing-handler behavior remains fail-closed. P8.4.3 adds an explicit selectable **pass-through mode**: prepare returns the candidate unchanged with provenance intact; validation returns `accept`. This mode remains available as a user-selectable setting even after real Context policies are introduced. It is not the executor's implicit default, and selecting it must be an explicit configuration choice. It performs no DB access, tokenization, budgeting, compaction, summary generation, inference, or canonical-history mutation.
 
 ## 3. Task list
 
@@ -174,11 +174,11 @@ Work in order. Complete and review one task group before moving to the next. Rec
 - [x] Confirm stage-sequence and candidate-revision transitions, including how a revised candidate is reprocessed.
 - [x] Confirm how the same pinned source snapshot is referenced across Tool-result continuation stages while active-turn messages evolve.
 - [x] Decide whether legacy native `model_turn` requests without the P8.4.2 conversation/source pair bypass Context gating unchanged; preserve the P8.4.2 compatibility contract unless an explicit architecture decision supersedes it.
-- [ ] Confirm the transparent pass-through handler behavior (unchanged candidate/provenance for prepare; `accept` for validate) as the temporary no-policy behavior, or record the agreed alternative before implementation.
+- [x] Confirm the transparent pass-through handler behavior (unchanged candidate/provenance for prepare; `accept` for validate) as an explicit selectable mode that remains available after policy implementation.
 - [x] Confirm typed errors for prepare failure, validation failure, executor failure, cancellation, shutdown and disconnect.
 - [x] Keep ordinary HTTP and non-`model_turn` routes outside the gate.
 
-**Checkpoint B:** The protocol and compatibility contract are mapped and specified. The temporary no-policy handler decision remains explicitly pending; do not wire a handler or activate the gate until that decision is confirmed.
+**Checkpoint B:** The protocol and compatibility contract are mapped and specified. The user confirmed the transparent pass-through behavior on 2026-12-21 and clarified that it must remain available as a selectable setting after real policies are introduced. Implementation may now proceed.
 
 #### Task Group B findings and payload contract (2026-12-21)
 
@@ -289,13 +289,13 @@ The existing Python IPC reader validates `output_token_limit` as a non-negative 
 - Native route/template/media/tokenization exceptions remain native route errors, not Context errors.
 - Cancellation uses the original model-turn request ID and existing cancellation channel. Shutdown and peer disconnect wake Context waiters through existing native cleanup. No arbitrary timeout is introduced.
 
-**No-policy handler decision still open**
+**Confirmed pass-through mode decision (2026-12-21)**
 
 The proposed temporary compatibility handler is deliberately minimal:
 - `context_prepare` returns `outcome="ready"` with the exact input `messages` and `provenance`, unchanged.
 - `context_validate` returns `decision="accept"`.
 - It performs no DB access, tokenization, budgeting, compaction, summary generation, inference, or canonical-history mutation.
-- Keep `ContextEventExecutor`'s missing-handler behavior fail-closed. Configure this handler explicitly through the production Worker construction path only after the user confirms this compatibility contract; do not silently make it the executor's implicit default.
+- Keep `ContextEventExecutor`'s missing-handler behavior fail-closed. Configure pass-through explicitly through the production Worker construction path when the corresponding setting selects it; do not silently make it the executor's implicit default. Preserve it as a selectable mode alongside future real policies.
 
 
 ### C. Emit native stage preparation events
