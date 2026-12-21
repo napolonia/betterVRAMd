@@ -9,6 +9,7 @@ import threading
 
 import pytest
 
+from vramd.worker.context_executor import ContextEventExecutor
 from vramd.worker.ipc import (
     PROTOCOL_VERSION,
     WorkerIPCClient,
