@@ -39,6 +39,15 @@
 - Complete interactive CLI Tool selection, approval/denial, activity/result presentation, cancellation, and Force Quit.
 - CLI message submission and streaming through Manager are already verified; this task is the missing interactive Tool experience, not a rewrite of the shared Worker-turn lifecycle.
 
+### 1.9 Memory management
+
+- Design and implement a user-controlled Memory capability inspired by ChatGPT Memory: retain useful, durable preferences and context across conversations so the assistant can apply them without the user repeating them.
+- Provide model-assisted memory actions through a dedicated Tool/API contract, with explicit support to propose, save, review, update, and forget memories. The assistant must not silently claim a memory was saved or forgotten unless the operation actually succeeds.
+- Provide a clear user-facing place to inspect and manage the memory summary, correct inaccurate details, and remove information. Make the distinction between updating the summary and fully deleting source information clear.
+- Keep memory separate from conversation history and ordinary Toolbox plugin state. Define what may be retained, how relevance and staleness are handled, and how memory is selected for a conversation.
+- Require user intent/authorization for sensitive or consequential memory changes; avoid retaining secrets or sensitive personal information by default. A request to forget must also account for the original chat and other sources from which a memory may be derived.
+- Add focused tests for persistence, retrieval/relevance, edits, forget/delete behavior, source provenance, authorization, and failure handling. Document privacy, retention, and recovery semantics before treating the feature as accepted.
+
 ### 1.8 VRAM-intensive Tool coordination
 - Implement and accept the application-owned Sleep → resource grant → Tool execution → resource release → Wake coordinator.
 - Cover failure, cancellation, and same-turn continuation.
