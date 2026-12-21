@@ -216,3 +216,50 @@ The `parallel = 1` Tool-gap finding from P8.3.1 remains valid: the inference rou
 ## 10. Scope boundary
 
 No production code has been changed. No tests, builds, model loads, inference, benchmarks, or hardware checks were run. Continue with source mapping and finalize the contract before implementation.
+
+
+## 11. Additional exact route and Worker findings
+
+### HTTP request extension point
+
+The native `server_http_req` definition is in `tools/server/server-http.h`. Its current fields include:
+- request path/body/files;
+- the `should_stop` callback;
+- `ipc_request_id`;
+- optional `diagnostic_sink`.
+
+There is no Context Management callback today. The existing diagnostic sink is a useful precedent for carrying an internal callback through the route request, but Context validation needs a richer return value than a fire-and-forget diagnostic callback.
+
+The chat route is installed in `server-context.cpp`:
+- `server_routes::post_chat_completions` parses the JSON body;
+- `oaicompat_chat_params_parse()` renders the template and extracts media;
+- it passes the parsed body, media buffers, and chat session into `handle_completions_impl()`.
+
+Inside `handle_completions_impl()`, the precise ordering is:
+1. Read the rendered prompt.
+2. Process it into `std::vector<server_tokens> inputs` (text tokenization or MTMD processing).
+3. Construct each `server_task`.
+4. Assign `task.tokens` and evaluate `task.params`.
+5. Add child tasks if configured.
+6. Call `rd.post_tasks()`.
+
+The callback therefore belongs after steps 2–5 and before step 6. The callback must be able to return a typed decision to the route. An accepted candidate proceeds to `rd.post_tasks()`; revise/fail must return without posting the rejected candidate.
+
+### Revision propagation constraint
+
+`server_http_res` currently exposes HTTP status/data and an optional stream function. It has no internal Context revision result. The current native `dispatch_model_turn()` treats a non-2xx route response as an inference error. Therefore a revise decision must not be encoded as an ordinary user-facing HTTP error and accidentally terminate the logical turn.
+
+A narrow implementation could add a private typed route result/callback path used only by the managed Worker request. The exact signature and propagation shape remain open. The key invariant is that the native dispatcher receives the revised structured messages, updates its candidate, and invokes the full route again; the route must not submit tasks for the rejected candidate.
+
+### Worker-owned summary inference path
+
+`WorkerProcess` already exposes its model-owning `backend`. `LlamaCppBackend.generate_messages()` submits a normal `chat_completion` IPC command, whereas `run_model_turn()` submits the special `model_turn` command that emits logical-turn events.
+
+This gives a natural recursion boundary for internal summary inference:
+- Context Management can submit a Tool-free `chat_completion` through the same Worker's backend.
+- It uses the same native server and its ordinary slot/task queue.
+- It does not create another `model_turn`, so it does not recursively enter the Context Management stage-event protocol.
+- It does not ask Scheduler to select or wake another model.
+
+The Context Management executor must still be separate from the IPC reader callback. It must coordinate its summary request with the current Worker's active turn and cancellation/shutdown lifecycle. Whether it calls the existing `generate_messages()` API or a narrower internal method remains an implementation choice.
+
