@@ -278,4 +278,8 @@ def test_resumed_tool_loop_preserves_prior_rounds_usage_and_budgets():
     assert result.tool_calls == ()
     assert rounds == [prior_round]
     assert status == "completed"
-    assert usage == {"prompt_tokens": 14, "completion_tokens": 9}
+    assert usage == {
+        "prompt_tokens": 14,
+        "completion_tokens": 9,
+        "reasoning_tokens": None,
+    }
