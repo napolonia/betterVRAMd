@@ -2,6 +2,8 @@
 
 from types import SimpleNamespace
 
+import pytest
+
 from vramd.api.server import BetterVRAMdAPI
 
 
@@ -16,7 +18,7 @@ def test_generation_metadata_derives_throughput_when_backend_rate_is_missing():
 
     metadata = BetterVRAMdAPI._generation_metadata(result, request=request)
 
-    assert metadata["elapsed_seconds"] == 4.67
+    assert metadata["elapsed_seconds"] == pytest.approx(4.67)
     assert metadata["completion_tokens"] == 63
     assert metadata["reasoning_tokens"] == 54
     assert metadata["tokens_per_second"] == 63 / 4.67
