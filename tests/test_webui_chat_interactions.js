@@ -1031,7 +1031,7 @@ test("chat Tool availability controls render as accessible switches without chan
   assert.match(renderer, /input\.role = "switch"/);
   assert.match(renderer, /input\.checked = checked/);
   assert.match(renderer, /input\.disabled = !canStart/);
-  assert.match(renderer, /runtimeRunning &&/);
+  assert.match(renderer, /activeConversationId\s*\?\s*Boolean\(tool\.available\)/);
   assert.match(renderer, /stopped globally, click to start/);
   assert.match(renderer, /toggle\.className = "chat-tool-switch"/);
   assert.match(app, /api\("\/v1\/plugins\/runtime"\)/);
