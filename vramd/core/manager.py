@@ -1734,10 +1734,9 @@ class VRAMdManager:
                 model_info = self.model_registry.get(request.model_name)
                 cached_capabilities = getattr(model_info, "chat_capabilities", None)
                 if request.thinking is not None and (
-                    isinstance(cached_capabilities, dict)
-                    and (
-                        cached_capabilities.get("supports_reasoning_channel") is not True
-                    )
+                    not isinstance(cached_capabilities, dict)
+                    or cached_capabilities.get("supports_reasoning_channel") is not True
+                    or cached_capabilities.get("supports_thinking_toggle") is not True
                 ):
                     raise RuntimeError(
                         "This model or chat template cannot switch thinking mode per request."
@@ -1853,6 +1852,7 @@ class VRAMdManager:
                 if request.thinking is not None and (
                     not isinstance(capabilities, dict)
                     or capabilities.get("supports_reasoning_channel") is not True
+                    or capabilities.get("supports_thinking_toggle") is not True
                 ):
                     raise RuntimeError(
                         "This model or chat template cannot switch thinking mode per request."
