@@ -264,14 +264,58 @@ All results remain pending the user's local execution and report.
 
 ### D. Preserve the snapshot through Scheduler and Manager
 
-- [ ] Trace every relevant request copy/claim/retry boundary to ensure the opaque snapshot is retained where required.
-- [ ] Preserve the snapshot through Scheduler without interpretation or mutation.
-- [ ] Forward `conversation_id` and the source snapshot as separate native `model_turn` payload fields.
-- [ ] Ensure retries, edits, regenerations, and branches use the correct execution-time refreshed source snapshot for their own inference submission.
-- [ ] Ensure no stale snapshot is accidentally reused after the canonical conversation changes.
-- [ ] Do not alter request queueing, Worker selection, or lifecycle ownership.
+- [x] Trace the relevant request copy/claim/retry boundaries. The API preparation callback runs after Scheduler claim; Manager then forwards the prepared execution request.
+- [x] Preserve the snapshot opaquely through Scheduler request snapshots. Scheduler copy/claim/status-return paths now deep-copy `context_source` when present; they do not inspect its contents.
+- [x] Forward `conversation_id` and the source snapshot as separate native `model_turn` payload fields.
+- [ ] Finish the route audit for edits, regenerations, and branches, and confirm each receives its own execution-time refreshed source snapshot.
+- [x] Avoid reusing an admission-time snapshot: queued persistent requests invoke the common preparation callback at execution time, including the API retry submission path.
+- [x] Do not alter request queueing, Worker selection, or lifecycle ownership.
 
-**Checkpoint D:** The exact source snapshot created for a queued inference request reaches the selected Worker unchanged and separately from model-visible content.
+#### Task Group D implementation record
+
+**Execution boundary**
+
+- `BetterVRAMDAPI._run_queue_worker()` supplies `_prepare_queued_conversation_context` to Manager dispatch/execute.
+- `VRAMDManager.execute_next()` retrieves the claimed Scheduler request, invokes that preparation callback, and then constructs the native Worker payload from the prepared request.
+- The API attaches `conversation_id` and `context_source` only after execution-time DB refresh. They remain separate from `messages`, Tools, and generation options.
+- Persistent native turns now require both a non-empty conversation ID and a non-empty source snapshot. Manager forwards them as separate payload fields and deep-copies the snapshot so the Worker cannot mutate the request's source object.
+- Non-persistent native turns omit both new fields, preserving their existing payload shape.
+- Scheduler's request-copy return paths now deep-copy `context_source` when present, preserving it as opaque metadata without interpreting it.
+
+**Retry path review**
+
+- The API retry/regenerate submission closure creates a fresh queued request and restores the original conversation-selection context.
+- That request is dispatched through the same queue worker preparation callback, so its source manifest is rebuilt from the canonical conversation read at execution time rather than copied from the earlier request.
+- The full edit/branch route audit remains open; do not mark those paths complete until verified.
+
+**Files changed**
+
+- `vramd/core/scheduler.py`
+- `vramd/core/manager.py`
+- `tests/test_manager_parallel_inference.py`
+
+**Implementation commits on `vmm-sleep-wake`**
+
+- `93b63917`: Manager forwards separate persistent conversation/source fields to native Worker turns and rejects incomplete metadata pairs.
+- `ebdfe3e1`: regression test for source-field forwarding.
+- `06cf1fba`: regression test confirms the Worker receives a detached source snapshot.
+- `85f669d1`, `c4ae3141`: Scheduler request copies deep-copy the opaque source snapshot and clarify copy semantics.
+
+**Focused commands for user verification (not run by assistant)**
+
+```bash
+.venv/bin/python -m pytest tests/test_manager_parallel_inference.py -k 'dispatches_native_model_turn_through_queued_worker_path' -q
+.venv/bin/python -m pytest tests/test_scheduler_parallel.py -q
+```
+
+**Review boundary**
+
+- No Scheduler admission-time source snapshot was added: the authoritative source is created only after the request is claimed and refreshed immediately before inference.
+- No queueing, Worker selection, lifecycle, or inference behavior was changed.
+- Native IPC parsing/retention is Task Group E and has not yet been changed.
+- No tests/builds were run by the assistant.
+
+**Checkpoint D:** The prepared source snapshot is now forwarded separately to the selected Worker by Manager. Route-audit completion and user-run focused verification remain pending.
 
 ### E. Native payload retention
 
