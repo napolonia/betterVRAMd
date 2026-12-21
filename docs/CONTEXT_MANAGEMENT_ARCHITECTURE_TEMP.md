@@ -513,7 +513,7 @@ A preparation operation needs a coherent snapshot of the following inputs. They 
 - Ordered active-chat canonical message IDs.
 - The authoritative active-chat message content and structured Tool protocol.
 - Source fingerprints and attachment/document dependency identities needed to validate derived-context coverage.
-- The selection/eligibility outcome established by the execution-time database refresh.
+- The active-chat turn eligibility established by the execution-time database refresh.
 
 This snapshot is the basis for durable summary coverage. It is not replaced by the native Worker’s mutable stage message array.
 
@@ -546,7 +546,7 @@ The native route is authoritative for these runtime values. Context Management m
 The logical lifecycle is:
 
 1. API execution-time refresh establishes the authoritative active-chat source snapshot.
-2. Manager passes conversation identity and source-selection metadata with the initial native model-turn request.
+2. Manager passes the existing conversation identity and active-chat source snapshot/coverage metadata with the initial native model-turn request.
 3. Before each inference stage, the native dispatcher requests a prepared structured message representation from Worker-owned Context Management.
 4. Context Management validates any reusable derived context against the canonical source snapshot and prepares the current stage while preserving mandatory instructions and active-turn protocol.
 5. The native route applies the active chat template and processes text or multimodal inputs.
@@ -697,7 +697,7 @@ A deliberately small first persistence shape is:
 | created_at | Creation timestamp |
 | updated_at | Last successful update timestamp |
 
-The manifest should contain ordered complete-turn entries. Each entry reuses the existing user and assistant message IDs and includes their content/revision fingerprints, the assistant outcome and persisted Tool-protocol fingerprint, plus any attachment/document dependencies that materially contributed to the summary. Coverage remains a contiguous run of eligible selected turns for the first implementation.
+The manifest should contain ordered complete-turn entries. Each entry reuses the existing user and assistant message IDs and includes their content/revision fingerprints, the assistant outcome and persisted Tool-protocol fingerprint, plus any attachment/document dependencies that materially contributed to the summary. Coverage remains a contiguous run of eligible turns from the active chat timeline for the first implementation.
 
 The manifest can be stored as canonical JSON in this first version. A separate row per covered message is not required to establish validity and would introduce more migration and cascade behavior. If later query patterns or hierarchical summaries require normalized coverage rows, that can be a deliberate follow-up migration. The JSON manifest must still be validated against current canonical records; its digest is an integrity/equality aid, not proof by itself.
 
@@ -730,7 +730,7 @@ The exact fingerprint serialization, hashing algorithm, and treatment of externa
 
 ## 19. Source fingerprint contents
 
-The coverage manifest needs fingerprints that detect changes relevant to the inference representation, including in-place edits that retain the same database message ID. The fingerprint should represent what the selected turn contributes to future inference, not indiscriminately hash every database field.
+The coverage manifest needs fingerprints that detect changes relevant to the inference representation, including in-place edits that retain the same database message ID. The fingerprint should represent what an eligible active-chat turn contributes to future inference, not indiscriminately hash every database field.
 
 ### 19.1 Per-message context fingerprint
 
@@ -739,7 +739,7 @@ A candidate message fingerprint should be computed from a versioned canonical re
 - Existing database message ID, role, client-message identity, and conversation position.
 - The normalized message content that the authoritative context-selection path actually replays.
 - The persisted structured Tool protocol for assistant messages, when present.
-- The message's selected-turn relationship and relevant outcome/eligibility classification.
+- The message's turn-pairing relationship and relevant outcome/eligibility classification.
 
 The content projection must follow current replay semantics. For example, persisted assistant reasoning content is not currently replayed as ordinary context, so changing only that display/inspection field should not be treated as a change to the material represented by a summary. If replay semantics change in the future, the fingerprint/coverage version must change accordingly.
 
