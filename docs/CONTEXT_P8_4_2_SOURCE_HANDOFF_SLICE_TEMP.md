@@ -221,6 +221,17 @@ The source snapshot contract and consistency boundary are now specified. The two
 - Source manifest tests cover canonical IDs, stable JSON fingerprints, persisted Tool-protocol fingerprint changes, dependency ordering/de-duplication, conflicting revisions, PDF source/materialized revisions, and invalid source entries.
 - API tests cover the separate request fields, system instruction exclusion, transient Tool protocol separation, and image/Library dependency revisions. Library fingerprint coverage verifies that the fingerprint is computed before server-resolved text is added to the in-memory message part.
 
+**Focused commands for user verification (not run by assistant)**
+
+```bash
+.venv/bin/python -m pytest tests/test_context_source_manifest.py -q
+.venv/bin/python -m pytest tests/test_conversation_database.py -k 'context_source_snapshot or queued_turn_context or tool_protocol_is_restored' -q
+.venv/bin/python -m pytest tests/test_api_server.py -k 'queued_conversation_context_is_refreshed_from_database_before_execution' -q
+.venv/bin/python -m pytest tests/test_conversation_api.py -k 'queued_context_refresh_applies_manual_image_override or queued_context_refresh_records_library_source_and_materialized_revisions' -q
+```
+
+All results remain pending the user's local execution and report.
+
 **Files changed**
 
 - `vramd/db/database.py`
