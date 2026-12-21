@@ -8378,6 +8378,43 @@ class BetterVRAMdAPI:
                         original_context = (
                             dict(original_context) if original_context is not None else None
                         )
+                    if original_user_message is not None and original_context is None:
+                        saved_context = original_user_message.get("retry_context")
+                        saved_client_ids = (
+                            saved_context.get("client_message_ids")
+                            if isinstance(saved_context, dict) else None
+                        )
+                        saved_image_ids = (
+                            saved_context.get("image_context_attachment_ids")
+                            if isinstance(saved_context, dict) else None
+                        )
+                        current_client_id = original_user_message.get("client_message_id")
+                        if (
+                            not isinstance(saved_client_ids, list)
+                            or not saved_client_ids
+                            or any(not isinstance(item, str) or not item for item in saved_client_ids)
+                            or not isinstance(current_client_id, str)
+                            or current_client_id not in saved_client_ids
+                            or (
+                                saved_image_ids is not None
+                                and (
+                                    not isinstance(saved_image_ids, list)
+                                    or any(not isinstance(item, str) or not item for item in saved_image_ids)
+                                )
+                            )
+                        ):
+                            raise ApiRequestError(
+                                409,
+                                "This saved turn does not contain enough conversation-selection context to retry safely.",
+                            )
+                        original_context = {
+                            "conversation_id": original_user_message["conversation_id"],
+                            "current_client_message_id": current_client_id,
+                            "client_message_ids": list(saved_client_ids),
+                            "image_context_attachment_ids": (
+                                list(saved_image_ids) if saved_image_ids is not None else None
+                            ),
+                        }
                     retry_catalog = None
                     retry_conversation_id = (
                         original_context.get("conversation_id")
