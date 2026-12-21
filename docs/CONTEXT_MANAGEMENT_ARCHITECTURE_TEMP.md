@@ -416,7 +416,7 @@ Coverage describes canonical conversation material only. Current request-level s
 
 ### 15.2 Coverage units follow complete eligible turns
 
-The normal coverage unit for history summarization is a complete eligible logical conversation turn, not an arbitrary message boundary.
+The normal coverage unit for history summarization is a complete eligible logical conversation turn, not an arbitrary message boundary. For the initial deterministic strategy, one artifact should cover a contiguous run of complete eligible turns in the ordered selected history (normally the older prefix being compacted). A future selective-retrieval design may support multiple disjoint coverage segments, but it must preserve their exact order and insertion points.
 
 A covered turn may include:
 - its user message,
@@ -435,10 +435,11 @@ The authoritative selected history is reconstructed at execution time, immediate
 For a summary to be eligible for a request:
 
 1. Every source message represented by the summary must be present in the request's selected canonical history.
-2. Each source message must still have the same content/revision fingerprint.
-3. Its active/eligible status and turn outcome must still agree with the recorded coverage.
-4. Every content dependency represented by the summary (such as an attachment or materialized document) must still resolve to the same content revision.
-5. The summary must not include source material excluded by the current request's message selection.
+2. The covered turns must form the same contiguous ordered segment in the selected eligible-turn sequence. The summary must not leap over an uncovered selected turn and silently change its position or relationship to the summarized material.
+3. Each source message must still have the same content/revision fingerprint.
+4. Its active/eligible status and turn outcome must still agree with the recorded coverage.
+5. Every content dependency represented by the summary (such as an attachment or materialized document) must still resolve to the same content revision.
+6. The summary must not include source material excluded by the current request's message selection.
 
 A request may select additional messages beyond those already covered. Those messages remain uncovered and can be included verbatim or represented by a later derived artifact. However, if the request selects only part of the source set represented by an existing summary, that summary cannot be included as-is: doing so would reintroduce content the request explicitly excluded. The system must use a compatible artifact, rebuild a narrower representation, or fall back to the selected canonical messages.
 
