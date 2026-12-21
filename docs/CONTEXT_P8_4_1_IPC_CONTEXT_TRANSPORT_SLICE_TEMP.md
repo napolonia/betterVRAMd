@@ -96,7 +96,8 @@ Work in order. Complete and review one task group before moving to the next. Rec
 - [x] Add focused tests proving Context events are routed internally and ordinary turn events retain their existing callback.
 - [x] Add focused tests proving the IPC reader does not wait for Context processing or reply acknowledgement.
 - [x] Add focused tests for shutdown resolution, queue-full handling, and executor failure conversion.
-- [ ] Add focused tests for native cancellation and peer-disconnect wake behavior.
+- [x] Add focused tests for Python peer-disconnect handling and original model-turn cancellation identity while a Context event is pending.
+- [ ] Add native tests proving cancellation and peer disconnect wake the C++ Context condition variable.
 - [x] Verify Context pending state is independent of Tool-result pending state.
 - [ ] Review test coverage and implementation against every task above.
 
@@ -245,7 +246,7 @@ Implemented in the custom llama.cpp fork, branch `bettervramd-vmm`:
 ### Task Group F test work (not executed)
 
 Added focused mock-only Python coverage:
-- `tests/test_context_ipc_transport.py`: prepare/decision command round trips while `model_turn` remains pending; original request-ID delivery to the internal callback; public status events remain on the public callback; full acknowledgement correlation; mismatched acknowledgement rejection; native structured rejection without losing the IPC channel; and reader responsiveness while the Context handler is deliberately blocked on the separate executor thread.
+- `tests/test_context_ipc_transport.py`: prepare/decision command round trips while `model_turn` remains pending; original request-ID delivery to the internal callback; public status events remain on the public callback; full acknowledgement correlation; mismatched acknowledgement rejection; native structured rejection without losing the IPC channel; reader responsiveness while the Context handler is deliberately blocked on the separate executor thread; peer-disconnect wake of Python reply waiters; and cancellation-channel preservation of the original model-turn request ID while a Context event is pending.
 - `tests/test_context_event_executor.py`: off-reader-thread execution, immutable correlation propagation, queue saturation failure, shutdown `worker_stopping` resolution with duplicate-send prevention, and handler exception conversion to `context_internal_error`.
 - Updated `tests/test_worker_turn_dispatch.py` for WorkerProcess-owned Context callback dispatch.
 
@@ -257,3 +258,5 @@ The native Context pending state is visibly separate in C++ (`pending_context_op
 
 
 **Additional Task F commits:** `80bccb20c54681dc5337bb7ce9a53e64195dda89`, `eb6430211120c2c3d4ca4d61e923b377e55c4e37`, `f66ef1ce4186d33f6788643385e78aab5ea5b73f`, `5c07681a3156ef00543304719c948bae11f2a659`, `f70a9af422a3591abfe72edd0ce69a825071d3af`, `2a791d1c03d79500a50ee2500b9121a857140577`, `2c4276a4108779a76be7ba731417a69da38236fa`, `b76b99f8ffd333e05039e20fb6303f959da4e0f3`, `1960bc287a638c159defb79d62a4e6a8cbff69bd`, `e019388eec5fb3e844643cae06fd0f8a9142f7b9`, `b4017f383566e55b32d3a56ea1e2f66e8f644d31`. `docs/worker-ipc.md` status was also updated in `a238c91656f33174d14ac469aa436ef5995ce213` to distinguish implemented reply transport from not-yet-emitted Context events.
+
+**Latest test additions:** `a5613d0d2936d522970c8659024e868ede85b15d`, `d79cf3b1cf25a3010c44ebad8e8ad7a7c2330942`.
