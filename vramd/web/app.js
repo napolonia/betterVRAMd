@@ -1861,9 +1861,9 @@
         const runtime = toolboxRuntime.plugins?.[tool.plugin_id] || {state: "stopped"};
         const runtimeRunning = runtime.state === "running";
         const canStart = Boolean(tool.global_enabled && tool.dependencies_ready);
-        const checked = canStart && runtimeRunning && (activeConversationId
+        const checked = activeConversationId
           ? Boolean(tool.available)
-          : (pending === false ? false : true));
+          : (pending === false ? false : true);
         const label = document.createElement("label");
         label.className = "chat-tool-option";
         const input = document.createElement("input");
