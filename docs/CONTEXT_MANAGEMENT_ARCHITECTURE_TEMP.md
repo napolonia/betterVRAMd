@@ -494,7 +494,7 @@ A preparation operation needs a coherent snapshot of the following inputs. They 
 **A. Canonical source snapshot**
 - Existing conversation ID.
 - Ordered active-chat canonical message IDs.
-- The authoritative selected message content and structured Tool protocol.
+- The authoritative active-chat message content and structured Tool protocol.
 - Source fingerprints and attachment/document dependency identities needed to validate derived-context coverage.
 - The selection/eligibility outcome established by the execution-time database refresh.
 
@@ -697,7 +697,7 @@ This is a first-slice shape, not a commitment that the product will forever have
 
 ### 18.2 Staleness and concurrency
 
-Do not rely on a stored stale boolean as the source of truth. Eligibility is determined by comparing the stored manifest with the authoritative active-chat source snapshot for the current request. A mismatch means the record is not reusable for that selection.
+Do not rely on a stored stale boolean as the source of truth. Eligibility is determined by comparing the stored manifest with the authoritative active-chat source snapshot for the current request. A mismatch means the record is not reusable for that active chat history.
 
 Summary generation occurs outside a long-running database write transaction. Before publishing:
 1. Begin a write transaction.
