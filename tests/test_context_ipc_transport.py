@@ -225,7 +225,9 @@ def test_context_events_use_internal_callback_and_correlated_reply_commands():
 def test_context_reply_rejects_mismatched_acknowledgement_correlation():
     client_socket, worker_socket = socket.socketpair()
     client = WorkerIPCClient(client_socket)
-    turn_done = threading.Event()
+    context_seen = threading.Event()
+    context_event = {}
+    turn_result = {}
     turn_errors = []
 
     def worker():
@@ -264,27 +266,40 @@ def test_context_reply_rejects_mismatched_acknowledgement_correlation():
         client.wait_ready(timeout=1)
 
         def on_context(request_id, event):
-            payload = {
-                "model_turn_request_id": request_id,
-                "turn_id": event["turn_id"],
-                "stage_id": event["stage_id"],
-                "stage_sequence": event["stage_sequence"],
-                "candidate_revision": event["candidate_revision"],
-                "outcome": "ready",
-                "messages": [],
-                "provenance": [],
-            }
-            with pytest.raises(WorkerIPCProtocolError, match="mismatched correlation"):
-                client.send_context_prepared(payload)
-            turn_done.set()
+            context_event["request_id"] = request_id
+            context_event["event"] = event
+            context_seen.set()
 
-        result = client.request_model_turn(
-            {"turn_id": "turn-ack", "messages": [{"role": "user", "content": "hello"}]},
-            on_event=lambda _event: None,
-            on_context_event=on_context,
-        )
-        assert result["status"] == "completed"
-        assert turn_done.is_set()
+        def run_turn():
+            try:
+                turn_result["value"] = client.request_model_turn(
+                    {"turn_id": "turn-ack", "messages": [{"role": "user", "content": "hello"}]},
+                    on_event=lambda _event: None,
+                    on_context_event=on_context,
+                )
+            except BaseException as exc:
+                turn_errors.append(exc)
+
+        turn_thread = threading.Thread(target=run_turn, daemon=True)
+        turn_thread.start()
+        assert context_seen.wait(2)
+        event = context_event["event"]
+        payload = {
+            "model_turn_request_id": context_event["request_id"],
+            "turn_id": event["turn_id"],
+            "stage_id": event["stage_id"],
+            "stage_sequence": event["stage_sequence"],
+            "candidate_revision": event["candidate_revision"],
+            "outcome": "ready",
+            "messages": [],
+            "provenance": [],
+        }
+        with pytest.raises(WorkerIPCProtocolError, match="mismatched correlation"):
+            client.send_context_prepared(payload)
+        turn_thread.join(timeout=2)
+        assert not turn_thread.is_alive()
+        assert turn_result["value"]["status"] == "completed"
+        assert not turn_errors
         assert not turn_errors
     finally:
         client.close()
