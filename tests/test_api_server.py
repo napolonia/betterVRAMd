@@ -1606,7 +1606,7 @@ def test_request_retry_requires_persisted_context_when_memory_snapshot_is_missin
     )
 
     assert status == 409
-    assert manager.retried is None
+    assert getattr(manager, "retried", None) is None
     assert api._queue_generation == 0
 
 
