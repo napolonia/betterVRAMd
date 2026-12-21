@@ -2023,7 +2023,7 @@ def test_queued_context_refresh_records_library_source_and_materialized_revision
 ):
     manager, _base = conversation_api
     conversation = manager.conversation_database.create_conversation("Library source snapshot")
-    document_text = "# Notes\\nVerified Library source.\\n"
+    document_text = "# Notes\nVerified Library source.\n"
     metadata = manager.library_store.save_file(
         "source-notes.md", "text/markdown", document_text.encode("utf-8")
     )
