@@ -312,6 +312,13 @@ The proposed temporary compatibility handler is deliberately minimal:
 
 This is a prerequisite within Group C, not a relaxation of the provenance contract. The native preparation event must not be emitted with missing, guessed, or misaligned provenance.
 
+**Implementation progress (2026-12-21; user verification pending):**
+
+- `vramd/core/scheduler.py`: added `InferenceRequest.context_provenance` and detached-copy propagation through Scheduler request snapshots and lifecycle return values. Commits `7e97aded` and `10a89c3e`.
+- `vramd/api/server.py`: builds one provenance descriptor alongside each structured message while selected DB rows are available; expands persisted Tool-protocol provenance with its owning assistant row, protocol index and source fingerprint; records request instructions and queued Tool-protocol additions separately; verifies one-to-one alignment. Commits `37e524c9` and `71377163`.
+- `vramd/core/manager.py`: forwards a detached `context_provenance` array separately from `context_source` and rejects persistent native turns whose sidecar is missing or misaligned. Commit `d60cc9bf`.
+- No native stage event has been emitted yet. No tests or builds have been run by the assistant. The sidecar implementation still needs focused regression coverage and user-run verification before it is treated as complete.
+
 - [ ] Create one stage identity and sequence for the initial inference stage.
 - [ ] Emit `context_prepare` before the initial managed native route invocation.
 - [ ] Include the full correlation tuple, existing conversation identity, pinned source snapshot/reference, structured candidate and provenance.
