@@ -206,6 +206,6 @@ Confirmed against the public `napolonia/llama.cpp` `bettervramd-vmm` source at `
 - MTMD media token entries and llama context positions have distinct accounting.
 - The current native IPC payload carries a turn ID but no conversation ID or canonical message IDs.
 
-**Blocking next action:** establish the exact local `~/llama.cpp` source HEAD and `build-cuda/bin/llama-server` build identity. The latest build milestone recorded in project documentation (`cab85e9`, 2026-12-06) predates the native model-turn dispatcher added on 2026-12-17, so it cannot be assumed to describe the current executable.
+**Blocking next action:** establish the exact local `~/llama.cpp` source HEAD and `build-cuda/bin/llama-server` build identity. The latest explicit llama.cpp build milestone recorded in project documentation is `cab85e9` (2026-12-06). The local source checkout was later recorded as fast-forwarded to `ec3cab9` (2026-12-08), but no later native Worker build is documented. Both revisions predate the native model-turn dispatcher added on 2026-12-17, so neither can be assumed to describe the current executable.
 
 P8.2 remains open. The remaining investigation items in Section 8 are still required; no implementation strategy has been selected.
