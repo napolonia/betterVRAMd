@@ -910,3 +910,25 @@ This callback is invoked once for the queued request before `run_model_turn()`; 
 
 No code was changed. This closes the remaining distinction between endpoint submission history and the actual initial native Worker payload.
 
+### 9.32 Conversation identity is model-independent; model selection is per turn
+
+Relevant source:
+- `vramd/db/database.py`: conversation table schema, `create_conversation()`, `get_conversation()`, message schema/mapping, and `get_context_messages_for_turn()`.
+- `vramd/api/server.py`: conversation `/turns` submission path and `_prepare_queued_conversation_context()`.
+
+The conversation row stores conversation identity, title, timestamps, and conversation-level UI state. It has no model ID/name field and does not establish a permanent model association.
+
+The selected model is resolved for each submitted turn (explicit request model or current default). The API stores that model in the current user message's `generation_options`, alongside generation parameters. The database message representation returns these generation options per message. The context-selection helper selects user/assistant turns by client message IDs and conversation order; it does not filter historical turns by model.
+
+Consequently, a single conversation can contain turns submitted to different models. The actual inference request is prepared for the current selected model, but its selected history can include messages and assistant outcomes originating from other models.
+
+#### Context-storage implications
+
+- Conversation identity and model identity are separate dimensions.
+- A per-conversation derived context may represent selected history spanning multiple source models.
+- If summary generation or derived-context preparation is model-dependent, its producing model/version should be recorded as provenance, not mistaken for ownership of the source conversation.
+- A model-specific cache/representation must declare whether it covers the entire selected cross-model history or only a subset. It must not silently omit turns merely because their original generation model differs.
+- The current source does not establish a one-conversation/one-model invariant. Any future schema or API contract must not assume one.
+
+This is a source finding, not a decision to store one shared summary, one summary per model, or any particular model-provenance schema.
+
