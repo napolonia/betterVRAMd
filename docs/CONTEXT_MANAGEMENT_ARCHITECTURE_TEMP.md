@@ -957,7 +957,11 @@ If summary generation is required, the Context Management consumer submits a sep
 - is submitted from the consumer/executor, never synchronously from the IPC reader callback;
 - does not submit the waiting candidate inference task until preparation and validation accept it.
 
-The native candidate route waits before task submission and does not reserve a llama slot at that point. The summary request can therefore use normal Worker slot scheduling. This remains subject to runtime confirmation that no additional route lock or resource prevents concurrent requests.
+The native candidate route waits before task submission and does not reserve a llama slot at that point. Its request/awake reference is not a slot reservation. The summary request can therefore use normal Worker slot scheduling.
+
+This also applies to the Tool-call gap with `parallel = 1`: the native route completes and releases the inference slot before the dispatcher waits for Tool results. Context Management can run summary inference sequentially during that wait, then the Tool-result continuation uses the same slot afterward. No second parallel slot is required. The one-slot setting limits simultaneous inference tasks, not sequential inference requests within one logical model turn.
+
+This is source-based lifecycle reasoning from the custom llama.cpp fork. Runtime confirmation is still required that no additional route lock or resource prevents the independent request from progressing.
 
 ### 20.6 Pending operations, duplicate replies and ordering
 
