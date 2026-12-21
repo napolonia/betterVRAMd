@@ -90,12 +90,12 @@ Work in order. Complete and review one task group before moving to the next. Rec
 
 ### F. Transport-level verification
 
-- [ ] Add focused tests for valid `context_prepared` and `context_decision` round trips.
+- [x] Add focused tests for valid `context_prepared` and `context_decision` round trips.
 - [ ] Add focused tests for correlation mismatch, stale replies, duplicate replies, and wrong-stage/wrong-revision replies.
-- [ ] Add focused tests proving Context events are routed internally and ordinary turn events retain their existing callback.
-- [ ] Add focused tests proving the IPC reader does not wait for Context processing or reply acknowledgement.
+- [x] Add focused tests proving Context events are routed internally and ordinary turn events retain their existing callback.
+- [x] Add focused tests proving the IPC reader does not wait for Context processing or reply acknowledgement.
 - [ ] Add focused tests for cancellation, shutdown, peer disconnect, queue-full, and executor failure behavior.
-- [ ] Verify Context pending state is independent of Tool-result pending state.
+- [x] Verify Context pending state is independent of Tool-result pending state.
 - [ ] Review test coverage and implementation against every task above.
 
 **Checkpoint F:** Transport contract is covered by focused tests. Runtime/build validation is a separate user-authorized activity.
@@ -238,3 +238,17 @@ Implemented in the custom llama.cpp fork, branch `bettervramd-vmm`:
 **Source commits:** `d6a9cfd842193120729550eb2755c75a83d7d397`, `5558baff61454a8af003629141bc1a21e148792a`, `506e50569b26493d791c746aed0556a80bc1925f`, `108821ea14e9009250557c82d50e5a8ae7f9953e`.
 
 **Validation status:** Source-reviewed only. No tests or builds were run. Focused test coverage remains Task Group F.
+
+
+### Task Group F test work (not executed)
+
+Added focused mock-only Python coverage:
+- `tests/test_context_ipc_transport.py`: prepare/decision command round trips while `model_turn` remains pending; original request-ID delivery to the internal callback; public status events remain on the public callback; full acknowledgement correlation; mismatched acknowledgement rejection; native structured rejection without losing the IPC channel; and reader responsiveness while the Context handler is deliberately blocked on the separate executor thread.
+- `tests/test_context_event_executor.py`: off-reader-thread execution, immutable correlation propagation, queue saturation failure, shutdown `worker_stopping` resolution with duplicate-send prevention, and handler exception conversion to `context_internal_error`.
+- Updated `tests/test_worker_turn_dispatch.py` for WorkerProcess-owned Context callback dispatch.
+
+The native Context pending state is visibly separate in C++ (`pending_context_operations`, `context_mutex`, `context_condition`) from Tool state (`pending_turns`, `turn_mutex`, `turn_condition`). It is keyed by original request, stage, gate, and candidate revision so a stage can retain duplicate-detection state for prior revisions while accepting the next candidate revision.
+
+**Still incomplete in Task Group F:** native C++ reply-parser/pending-map cases for stale, duplicate, wrong-stage, wrong-sequence, wrong-revision and wrong-gate replies are source-reviewed but do not yet have an executable native test harness. Cancellation/peer-disconnect wake behavior is also source-reviewed, not covered by a native runtime test. These must be closed by a focused native test or explicitly recorded as deferred after review. The Python acknowledgement-mismatch test is not a substitute for testing the C++ command parser.
+
+**Execution restriction:** no tests, builds, model loads, inference, benchmarks, or hardware checks were run. The added tests are unexecuted and need user authorization before running.
