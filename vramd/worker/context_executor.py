@@ -276,19 +276,19 @@ class ContextEventExecutor:
         code: str,
         message: str,
     ) -> None:
-        payload = self._reply_payload(
-            record,
-            {
-                "outcome": "fail",
-                "error": {"code": code, "message": message},
-            }
-            if record.event_data["type"] == "context_prepare"
-            else {
-                "decision": "fail",
-                "error": {"code": code, "message": message},
-            },
-        )
         try:
+            payload = self._reply_payload(
+                record,
+                {
+                    "outcome": "fail",
+                    "error": {"code": code, "message": message},
+                }
+                if record.event_data["type"] == "context_prepare"
+                else {
+                    "decision": "fail",
+                    "error": {"code": code, "message": message},
+                },
+            )
             if record.event_data["type"] == "context_prepare":
                 self._submit_prepared(payload)
             else:
