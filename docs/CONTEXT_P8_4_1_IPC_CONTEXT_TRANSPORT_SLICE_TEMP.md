@@ -55,23 +55,23 @@ Work in order. Complete and review one task group before moving to the next. Rec
 
 ### C. Python Context event dispatch
 
-- [ ] Extend the IPC response dispatch path to recognize Context event types.
-- [ ] Pass the original outer `model_turn` request ID to the internal Context callback.
-- [ ] Add the separate callback contract `on_context_event(model_turn_request_id, event_data)`.
-- [ ] Preserve the existing public `on_turn_event(data)` callback and its behavior for status, text, reasoning, and Tool-call events.
-- [ ] Ensure Context events are not relayed through the Manager's public turn-event callback or API SSE path.
-- [ ] Ensure the IPC reader callback only enqueues work and returns promptly.
+- [x] Extend the IPC response dispatch path to recognize Context event types.
+- [x] Pass the original outer `model_turn` request ID to the internal Context callback.
+- [x] Add the separate callback contract `on_context_event(model_turn_request_id, event_data)`.
+- [x] Preserve the existing public `on_turn_event(data)` callback and its behavior for status, text, reasoning, and Tool-call events.
+- [x] Ensure Context events are not relayed through the Manager's public turn-event callback or API SSE path.
+- [x] Ensure the IPC reader invokes the separate internal callback only; WorkerProcess will supply the queue-only callback when its executor is added in Task Group E.
 
 **Checkpoint C:** Context events reach the internal Worker path with their original request correlation; existing turn events behave as before.
 
 ### D. Python correlated reply submission
 
-- [ ] Add Worker IPC methods for `context_prepared` and `context_decision`.
-- [ ] Include the complete correlation tuple in every reply.
-- [ ] Track each reply request and its acknowledgement independently of Tool-result requests.
-- [ ] Distinguish accepted acknowledgements from structured rejection responses.
-- [ ] Prevent a late acknowledgement from completing or mutating a different stage operation.
-- [ ] Ensure the Context callback/executor can submit replies without blocking the IPC reader.
+- [x] Add Worker IPC methods for `context_prepared` and `context_decision`.
+- [x] Include the complete correlation tuple in every reply.
+- [x] Track each reply request and its acknowledgement independently of Tool-result requests.
+- [x] Distinguish accepted acknowledgements from structured rejection responses.
+- [x] Prevent a late acknowledgement from completing or mutating a different stage operation.
+- [x] Ensure the Context callback/executor can submit replies without blocking the IPC reader.
 
 **Checkpoint D:** Python can submit both reply types and observe their correlated transport acknowledgements.
 
@@ -203,3 +203,23 @@ Implemented in the custom llama.cpp fork, branch `bettervramd-vmm`:
 **Source commits:** `23b7c8f2de794bb70adb3f4b4fab806a12b09e3e`, `6112581de253f2afae084b67cba79b1c6add3d43`, `414a9002a36ed773574a263c76cc7f35c80db7e8`, `30e73a9361730002e96124eb3aac66f5479c05e3`, `d741bb2183425e5e27da3689fdd90929fbe93112`, `30391c6d32aaf6ff0be645128673a3864e3b8d05`, `7b0ad96fd4bb492039831db9e7ed0607945ba0a6`, `8ff1b4f9653b23f7e7a9e42a7b36a8941354333f`.
 
 **Validation status:** Source-reviewed only. No build or tests were run. Focused tests remain in Task Group F; user runtime/build validation remains separately controlled.
+
+
+### Task Groups C and D implementation record
+
+**C. Python event dispatch**
+- `WorkerIPCClient._PendingRequest` now has a distinct `on_context_event` callback.
+- `WorkerIPCClient.request()` and `request_model_turn()` carry the callback with the original outer request ID supplied by `_dispatch_response()`.
+- `_dispatch_response()` validates `context_prepare` and `context_validate` envelopes and invokes only the internal Context callback for those event types. They are not forwarded to `on_turn_event`.
+- The existing public callback's accepted event types and behavior remain unchanged.
+- The callback is invoked synchronously on the reader thread by design; its concrete WorkerProcess implementation must enqueue only. That queue-only callback is part of Task Group E, not yet present.
+
+**D. Correlated reply submission**
+- Added `send_context_prepared()` and `send_context_decision()` to WorkerIPCClient. Each uses the existing multiplexed request registry and an independent outer request ID, with no arbitrary timeout.
+- Python validates the complete correlation payload before sending and verifies that the accepted acknowledgement echoes the full tuple.
+- LlamaCppBackend and WorkerProcess expose separate Context reply methods. Tool-result submission remains unchanged.
+- Native success acknowledgements now echo `model_turn_request_id`, `turn_id`, `stage_id`, `stage_sequence`, and `candidate_revision`, allowing Python to reject mismatched/late acknowledgements.
+
+**Source commits:** betterVRAMd `a3c568b680e266318e72ceb987c9e75f3fdbe7c3`, `e40fc1f4d6378bd3ec22a4d15202213cacae0f0d`, `31c735032b1581c8ec2bd6adb1587e88d062f1fc`, `811ea1b45551295e2e89b701fdcc79de4e32bcc7`, `c8c80bb34b36e990574cc36e203a4c0809e63ba0`, `6bfa9c942eb129605e3ed1e9a422d9db1c4018d0`; llama.cpp `e87c7cbdf7f003b2ea42bcf4eccf81f9ef056090`.
+
+**Validation status:** Source-reviewed only. No tests or builds were run. Task Group E will supply the actual queue-only WorkerProcess callback and supervise outstanding Context events.
