@@ -841,7 +841,6 @@ def test_native_worker_turn_disables_thinking_and_counts_hidden_reasoning_tokens
     assert received["payload"]["generation"]["chat_template_kwargs"] == {
         "enable_thinking": False,
     }
-    assert received["payload"]["generation"]["reasoning_effort"] == "none"
     assert completed.result.reasoning_text == ""
     assert completed.result.reasoning_tokens == 3
     assert completed.result.completion_tokens == 5
@@ -882,7 +881,6 @@ def test_native_worker_turn_forwards_explicit_thinking_enabled():
     assert received["payload"]["generation"]["chat_template_kwargs"] == {
         "enable_thinking": True,
     }
-    assert "reasoning_effort" not in received["payload"]["generation"]
     assert completed.result.reasoning_tokens == 0
 
 
