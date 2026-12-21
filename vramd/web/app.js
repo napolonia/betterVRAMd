@@ -2847,6 +2847,11 @@
     updateThinkingControl(models);
   }
 
+  function supportsPerRequestThinking(capabilities) {
+    return capabilities?.supports_reasoning_channel === true
+      && capabilities?.supports_thinking_toggle === true;
+  }
+
   function updateThinkingControl(models = null) {
     const picker = byId("chat-model");
     const records = models || Array.from(modelCapabilitiesByName, ([name, chat_capabilities]) => ({
@@ -2862,11 +2867,11 @@
     const hasReasoningChannel = capabilities?.supports_reasoning_channel === true;
     const hasReasoningBudget = capabilities?.supports_reasoning_budget === true;
     // A reasoning-capable template receives the explicit enable_thinking flag.
-    const supported = hasReasoningChannel;
+    const supported = supportsPerRequestThinking(capabilities);
     const wrap = byId("chat-thinking-wrap");
     const toggle = byId("chat-thinking");
     const note = byId("chat-thinking-note");
-    wrap.hidden = false;
+    wrap.hidden = !supported;
     toggle.disabled = !supported;
     note.hidden = false;
     if (supported) {
@@ -5554,7 +5559,7 @@
       return;
     }
     const capabilities = modelCapabilitiesByName.get(modelName);
-    const supportsThinking = capabilities?.supports_reasoning_channel === true;
+    const supportsThinking = supportsPerRequestThinking(capabilities);
     const generationOptions = {
       model: modelName,
       max_tokens: maxTokens,
@@ -5761,7 +5766,7 @@
         temperature,
         top_p: topP,
         reasoning_budget_tokens: Number(byId("chat-reasoning-budget").value),
-        ...(capabilities?.supports_reasoning_channel === true
+        ...(supportsPerRequestThinking(capabilities)
           ? {thinking: byId("chat-thinking").checked} : {}),
       };
       const conversationId = activeConversationId;
@@ -8478,7 +8483,7 @@
         (option) => option.value === selectedModel
       )) byId("chat-model").value = selectedModel;
       const selectedCapabilities = modelCapabilitiesByName.get(selectedModel);
-      const thinkingEnabled = selectedCapabilities?.supports_reasoning_channel === true
+      const thinkingEnabled = supportsPerRequestThinking(selectedCapabilities)
         ? byId("chat-thinking").checked : undefined;
       const requestMessages = context.messages.map((item) => ({
         role: item.role,
