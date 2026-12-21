@@ -1581,6 +1581,35 @@ def test_request_retry_relinks_existing_conversation_turn_and_context(api_server
     "/v1/requests/nope/retry", "/v1/requests/-1/retry",
     "/v1/requests/+1/retry",
 ])
+def test_request_retry_requires_persisted_context_when_memory_snapshot_is_missing(api_server, tmp_path):
+    manager, api, base = api_server
+    database = ConversationDatabase(tmp_path / "retry-without-context.sqlite3")
+    manager.conversation_database = database
+    conversation = database.create_conversation("Retry without context")
+    user_message = database.append_message(
+        conversation["id"],
+        "user",
+        "Original prompt",
+        client_message_id="client-original",
+    )
+    database.link_message_to_request(conversation["id"], user_message["id"], 42)
+    database.append_assistant_response(
+        conversation["id"],
+        {"status": "failed", "error": "temporary failure", "partial_text": ""},
+        request_id=42,
+    )
+
+    status, _payload = request_json(
+        base + "/v1/requests/42/retry",
+        method="POST",
+        payload={},
+    )
+
+    assert status == 409
+    assert manager.retried is None
+    assert api._queue_generation == 0
+
+
 def test_request_retry_route_rejects_invalid_ids(api_server, request_path):
     status, payload = request_json(
         api_server[2] + request_path,
