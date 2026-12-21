@@ -300,7 +300,6 @@ def test_context_reply_rejects_mismatched_acknowledgement_correlation():
         assert not turn_thread.is_alive()
         assert turn_result["value"]["status"] == "completed"
         assert not turn_errors
-        assert not turn_errors
     finally:
         client.close()
         worker_socket.close()
