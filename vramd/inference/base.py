@@ -79,6 +79,7 @@ class InferenceResult:
     text: str
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
+    reasoning_tokens: int | None = None
     total_duration_seconds: float | None = None
     finish_reason: str | None = None
     reasoning_text: str = ""
@@ -94,6 +95,7 @@ class InferenceResult:
         for field_name in (
             "prompt_tokens",
             "completion_tokens",
+            "reasoning_tokens",
         ):
             value = getattr(self, field_name)
 
