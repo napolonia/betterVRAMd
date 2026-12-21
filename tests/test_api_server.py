@@ -1577,10 +1577,6 @@ def test_request_retry_relinks_existing_conversation_turn_and_context(api_server
     assert messages[2]["content"] == "Recovered answer"
 
 
-@pytest.mark.parametrize("request_path", [
-    "/v1/requests/nope/retry", "/v1/requests/-1/retry",
-    "/v1/requests/+1/retry",
-])
 def test_request_retry_drops_previous_attempt_tool_state(api_server, tmp_path):
     manager, api, base = api_server
     database = ConversationDatabase(tmp_path / "retry-clears-tool-state.sqlite3")
@@ -1655,6 +1651,10 @@ def test_request_retry_requires_persisted_context_when_memory_snapshot_is_missin
     assert api._queue_generation == 0
 
 
+@pytest.mark.parametrize("request_path", [
+    "/v1/requests/nope/retry", "/v1/requests/-1/retry",
+    "/v1/requests/+1/retry",
+])
 def test_request_retry_route_rejects_invalid_ids(api_server, request_path):
     status, payload = request_json(
         api_server[2] + request_path,
