@@ -15,6 +15,7 @@ from vramd.worker.ipc import (
     WorkerIPCClient,
     WorkerIPCProtocolError,
     WorkerIPCRemoteError,
+    WorkerIPCUnavailable,
 )
 
 _HEADER = struct.Struct("!I")
@@ -481,7 +482,7 @@ def test_peer_disconnect_wakes_pending_context_reply_request():
             "messages": [],
             "provenance": [],
         }
-        with pytest.raises(Exception, match="closed|channel"):
+        with pytest.raises(WorkerIPCUnavailable, match="closed|channel"):
             client.send_context_prepared(payload)
         thread.join(timeout=2)
         assert not thread.is_alive()
