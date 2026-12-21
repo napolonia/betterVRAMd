@@ -4,6 +4,8 @@
 
 **Branch:** `vmm-sleep-wake`
 
+**Architecture design:** [Context Management Architecture (TEMP)](CONTEXT_MANAGEMENT_ARCHITECTURE_TEMP.md) defines the proposed standalone subsystem, its responsibilities, context strategies, Tool-continuation invariants, summary lifecycle, and deferred design decisions. This document remains the focused budgeting/compaction implementation plan.
+
 ## Problem
 
 Context budgeting is needed for the conversation history itself, not only for Tool-call growth. There are two distinct points where the request can exceed the model's usable context:
