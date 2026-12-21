@@ -18,8 +18,8 @@ class _Backend:
     def is_ready(self):
         return True
 
-    def run_model_turn(self, payload, *, on_event=None, request_tag=None):
-        self.calls.append(("turn", payload, on_event, request_tag))
+    def run_model_turn(self, payload, *, on_event=None, on_context_event=None, request_tag=None):
+        self.calls.append(("turn", payload, on_event, on_context_event, request_tag))
         return {"status": "completed"}
 
     def submit_tool_result(self, payload):
@@ -27,8 +27,19 @@ class _Backend:
         return {"accepted": True}
 
 
+class _ContextExecutor:
+    is_running = True
+
+    def __init__(self):
+        self.events = []
+
+    def enqueue(self, request_id, event):
+        self.events.append((request_id, event))
+
+
 def _worker():
     worker = WorkerProcess.__new__(WorkerProcess)
+    worker._context_event_executor = _ContextExecutor()
     worker._process = _Process()
     worker._backend = _Backend()
     worker._model_state = "awake"
@@ -49,7 +60,9 @@ def test_worker_process_dispatches_complete_model_turn_to_its_backend():
     )
 
     assert result == {"status": "completed"}
-    assert worker.backend.calls == [("turn", payload, events.append, 42)]
+    assert worker.backend.calls == [(
+        "turn", payload, events.append, worker._context_event_executor.enqueue, 42
+    )]
 
 
 def test_worker_process_delivers_tool_outcome_to_same_owned_backend():
@@ -93,4 +106,5 @@ def test_worker_process_does_not_wake_an_already_awake_model():
     worker.run_model_turn({"turn_id": "turn-3"})
 
     assert worker.backend.calls[0][0] == "turn"
+    assert worker.backend.calls[0][3] == worker._context_event_executor.enqueue
     assert all(call[0] != "wake" for call in worker.backend.calls)
