@@ -4404,6 +4404,12 @@ class BetterVRAMdAPI:
         document_state = {"count": 0, "total_bytes": 0}
         prepared_messages: list[tuple[str, Any]] = []
         prepared_structured_messages: list[dict[str, Any]] = []
+        prepared_provenance_descriptors: list[dict[str, Any]] = []
+        source_rows_by_id = {
+            row["id"]: row
+            for row in source_messages
+            if isinstance(row.get("id"), str)
+        }
         for message in messages:
             role = message["role"]
             content = message["content"]
@@ -4435,8 +4441,18 @@ class BetterVRAMdAPI:
                             protocol_message["role"],
                             protocol_message.get("content"),
                         ))
+                        prepared_provenance_descriptors.append({
+                            "kind": "canonical_history",
+                            "message_id": message["id"],
+                            "component": "persisted_tool_protocol",
+                            "protocol_index": len(prepared_provenance_descriptors),
+                        })
             prepared_messages.append((role, content))
             prepared_structured_messages.append({"role": role, "content": content})
+            prepared_provenance_descriptors.append({
+                "kind": "canonical_history",
+                "message_id": message["id"],
+            })
 
         # Tool protocol messages are transient model context, not conversation
         # history. Restore only the server-owned tail captured with the approved
@@ -4460,6 +4476,14 @@ class BetterVRAMdAPI:
             {"role": role, "content": content}
             for role, content in system_messages
         ]
+        system_provenance_descriptors = [
+            {
+                "kind": "request_instruction",
+                "role": role,
+                "instruction_index": index,
+            }
+            for index, (role, _content) in enumerate(system_messages)
+        ]
         request.messages = tuple(
             system_messages
             + prepared_messages
@@ -4473,6 +4497,27 @@ class BetterVRAMdAPI:
             + prepared_structured_messages
             + protocol_messages
         )
+        active_protocol_provenance_descriptors = [
+            {
+                "kind": "active_turn_addition",
+                "origin": "queued_tool_protocol",
+                "message_index": index,
+                "tool_call_ids": (
+                    [
+                        call.get("id")
+                        for call in item.get("tool_calls", [])
+                        if isinstance(call, dict) and isinstance(call.get("id"), str)
+                    ]
+                    if item.get("role") == "assistant"
+                    and isinstance(item.get("tool_calls"), list)
+                    else [item["tool_call_id"]]
+                    if item.get("role") == "tool"
+                    and isinstance(item.get("tool_call_id"), str)
+                    else []
+                ),
+            }
+            for index, item in enumerate(protocol_messages)
+        ]
         # Native Worker turns consume structured_messages even when this is
         # the first model round and there is no prior Tool-protocol tail. Keep
         # the structured snapshot that Scheduler.submit created for them.
@@ -4487,6 +4532,45 @@ class BetterVRAMdAPI:
             dependencies,
             current_client_message_id=current_client_message_id,
         )
+        canonical_entries = {
+            entry["message_id"]: entry
+            for entry in request.context_source["messages"]
+        }
+        provenance: list[dict[str, Any]] = []
+        descriptors = (
+            system_provenance_descriptors
+            + prepared_provenance_descriptors
+            + active_protocol_provenance_descriptors
+        )
+        for descriptor in descriptors:
+            if descriptor["kind"] == "canonical_history":
+                canonical = canonical_entries.get(descriptor["message_id"])
+                if canonical is None:
+                    raise RuntimeError(
+                        "Prepared conversation message has no canonical source identity."
+                    )
+                entry = {
+                    "kind": "canonical_history",
+                    "message_id": canonical["message_id"],
+                    "position": canonical["position"],
+                    "selection_kind": canonical["selection_kind"],
+                    "source_fingerprint": canonical["fingerprint"],
+                }
+                if "client_message_id" in canonical:
+                    entry["client_message_id"] = canonical["client_message_id"]
+                if "turn_outcome" in canonical:
+                    entry["turn_outcome"] = canonical["turn_outcome"]
+                if "component" in descriptor:
+                    entry["component"] = descriptor["component"]
+                    entry["protocol_index"] = descriptor["protocol_index"]
+                provenance.append(entry)
+            else:
+                provenance.append(copy.deepcopy(descriptor))
+        if len(provenance) != len(structured_message_snapshot):
+            raise RuntimeError(
+                "Prepared Context provenance does not align with structured messages."
+            )
+        request.context_provenance = tuple(provenance)
 
     def _refresh_streamed_conversation_messages(
         self,
