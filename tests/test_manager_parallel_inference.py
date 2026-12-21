@@ -776,6 +776,7 @@ def test_manager_dispatches_native_model_turn_through_queued_worker_path():
     def run_model_turn(payload, *, on_event, request_tag=None):
         received["payload"] = payload
         received["request_tag"] = request_tag
+        payload["context_source"]["messages"][0]["fingerprint"] = "b" * 64
         on_event({"type": "status", "turn_id": payload["turn_id"], "status": "inference"})
         on_event({"type": "reasoning_delta", "turn_id": payload["turn_id"], "text": "thinking "})
         on_event({"type": "text_delta", "turn_id": payload["turn_id"], "text": "answer"})
@@ -838,7 +839,7 @@ def test_manager_dispatches_native_model_turn_through_queued_worker_path():
     assert received["payload"]["messages"] == list(request.structured_messages)
     assert received["payload"]["tools"] == list(request.tools)
     assert received["payload"]["conversation_id"] == "conversation-1"
-    assert received["payload"]["context_source"] == source_snapshot
+    assert received["payload"]["context_source"]["messages"][0]["fingerprint"] == "b" * 64
     assert prepared_requests[0].context_source == source_snapshot
     assert received["payload"]["generation"] == {
         "max_tokens": 96,
