@@ -303,3 +303,94 @@ def test_context_reply_rejects_mismatched_acknowledgement_correlation():
     finally:
         client.close()
         worker_socket.close()
+
+
+def test_ipc_reader_remains_responsive_while_context_handler_is_busy():
+    client_socket, worker_socket = socket.socketpair()
+    client = WorkerIPCClient(client_socket)
+    handler_started = threading.Event()
+    release_handler = threading.Event()
+    public_status_seen = threading.Event()
+    turn_result = {}
+    turn_errors = []
+    worker_errors = []
+
+    def submit_prepared(payload):
+        return client.send_context_prepared(payload)
+
+    def submit_decision(payload):
+        return client.send_context_decision(payload)
+
+    def handler(_request_id, _event):
+        handler_started.set()
+        assert release_handler.wait(2)
+        return {"outcome": "ready", "messages": [], "provenance": []}
+
+    executor = ContextEventExecutor(
+        submit_prepared=submit_prepared,
+        submit_decision=submit_decision,
+        handler=handler,
+    )
+    executor.start()
+
+    def worker():
+        try:
+            send_frame(worker_socket, ready())
+            turn_request = receive_frame(worker_socket)
+            request_id = turn_request["id"]
+            turn_id = turn_request["payload"]["turn_id"]
+            send_turn_event(worker_socket, request_id, context_prepare(turn_id))
+            send_turn_event(worker_socket, request_id, {
+                "type": "status",
+                "turn_id": turn_id,
+                "sequence": 2,
+                "status": "still_streaming",
+            })
+            reply = receive_frame(worker_socket)
+            assert reply["command"] == "context_prepared"
+            send_ack(worker_socket, reply, reply["payload"])
+            send_frame(worker_socket, {
+                "version": PROTOCOL_VERSION,
+                "id": request_id,
+                "ok": True,
+                "result": {"status": "completed", "turn_id": turn_id},
+            })
+        except BaseException as exc:
+            worker_errors.append(exc)
+
+    worker_thread = threading.Thread(target=worker, daemon=True)
+    worker_thread.start()
+    try:
+        client.wait_ready(timeout=1)
+
+        def run_turn():
+            try:
+                turn_result["value"] = client.request_model_turn(
+                    {"turn_id": "turn-reader", "messages": [{"role": "user", "content": "hello"}]},
+                    on_event=lambda event: public_status_seen.set()
+                    if event.get("type") == "status" else None,
+                    on_context_event=executor.enqueue,
+                )
+            except BaseException as exc:
+                turn_errors.append(exc)
+
+        turn_thread = threading.Thread(target=run_turn, daemon=True)
+        turn_thread.start()
+        assert handler_started.wait(2)
+        # This event arrives after context_prepare while its handler is blocked.
+        # It must still be dispatched by the same IPC reader thread.
+        assert public_status_seen.wait(2)
+        release_handler.set()
+        turn_thread.join(timeout=2)
+        worker_thread.join(timeout=2)
+        assert not turn_thread.is_alive()
+        assert not worker_thread.is_alive()
+        assert not turn_errors
+        assert not worker_errors
+        assert turn_result["value"]["status"] == "completed"
+    finally:
+        release_handler.set()
+        executor.stop_accepting_and_fail_pending()
+        executor.join()
+        client.close()
+        worker_socket.close()
