@@ -2180,6 +2180,7 @@ def worker():
     instance._model_state = "awake"
     instance._quarantined = False
     instance._gpu_layers = 4
+    instance._context_event_executor = None
     return instance
 
 
@@ -3642,6 +3643,7 @@ def worker():
     instance._model_state = "awake"
     instance._quarantined = False
     instance._gpu_layers = 4
+    instance._context_event_executor = None
     return instance
 
 
@@ -5178,6 +5180,7 @@ def worker():
     instance._model_state = "awake"
     instance._quarantined = False
     instance._gpu_layers = 4
+    instance._context_event_executor = None
     return instance
 
 
