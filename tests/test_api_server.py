@@ -955,10 +955,20 @@ def test_saved_continuation_options_accept_unset_thinking_preference():
         "timeout": None,
         "force": False,
         "thinking": None,
+        "reasoning_budget_tokens": 73,
     })
 
     assert options["max_tokens"] == 64
     assert options["thinking"] is None
+    assert options["reasoning_budget_tokens"] == 73
+
+
+def test_completion_generation_options_preserve_reasoning_budget():
+    options = api_server_module._generation_options({
+        "reasoning_budget_tokens": 91,
+    })
+
+    assert options["reasoning_budget_tokens"] == 91
 
 
 def test_unknown_endpoint_returns_not_found(api_server):
