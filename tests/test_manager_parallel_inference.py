@@ -806,7 +806,25 @@ def test_manager_dispatches_native_model_turn_through_queued_worker_path():
         on_progress=lambda stage, message: events.append((stage, message)),
     )
 
-    completed = manager.execute_next(request_id=request.request_id)
+    source_snapshot = {
+        "schema_version": 1,
+        "messages": [{
+            "message_id": "db-message-1",
+            "fingerprint": "a" * 64,
+        }],
+        "dependencies": [],
+    }
+    prepared_requests = []
+
+    def prepare_request(claimed):
+        claimed.conversation_id = "conversation-1"
+        claimed.context_source = source_snapshot
+        prepared_requests.append(claimed)
+
+    completed = manager.execute_next(
+        request_id=request.request_id,
+        prepare_request=prepare_request,
+    )
 
     assert completed.request_id == request.request_id
     assert completed.status == RequestStatus.COMPLETED
@@ -819,6 +837,9 @@ def test_manager_dispatches_native_model_turn_through_queued_worker_path():
     assert received["payload"]["turn_id"] == request.turn_id
     assert received["payload"]["messages"] == list(request.structured_messages)
     assert received["payload"]["tools"] == list(request.tools)
+    assert received["payload"]["conversation_id"] == "conversation-1"
+    assert received["payload"]["context_source"] == source_snapshot
+    assert prepared_requests[0].context_source == source_snapshot
     assert received["payload"]["generation"] == {
         "max_tokens": 96,
         "temperature": 0.25,
