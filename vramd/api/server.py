@@ -1092,6 +1092,7 @@ class BetterVRAMdAPI:
             self.plugin_tool_availability_store,
             self._resolve_installed_plugin_manifest,
             dependency_ready=self._tool_dependencies_ready,
+            runtime_ready=self._tool_runtime_ready,
             installation_identity=lambda plugin_id: (
                 self.plugin_registry.get_entry(plugin_id).installed_at
                 if self.plugin_registry.get_entry(plugin_id) is not None
@@ -1793,6 +1794,23 @@ class BetterVRAMdAPI:
                 code="plugin_manifest_unavailable",
             )
         return installed.manifest
+
+    def _tool_runtime_ready(
+        self, plugin_id: str, component_id: str, tool: Mapping[str, Any]
+    ) -> bool:
+        """Require a declared plugin process to be running before exposing its Tools."""
+        if not isinstance(tool.get("runtime"), Mapping):
+            return True
+        try:
+            return self.plugin_runtime_service.status(plugin_id).get("state") == "running"
+        except Exception:
+            logger.warning(
+                "Could not verify runtime readiness for Tool %s/%s",
+                plugin_id,
+                component_id,
+                exc_info=True,
+            )
+            return False
 
     def _tool_dependencies_ready(
         self, plugin_id: str, component_id: str, tool: Mapping[str, Any]
