@@ -1,6 +1,6 @@
 # Integration Connections — Slice 06: Package Lifecycle and Recovery Verification (Temporary)
 
-**Status:** Active. Repository audit completed. Initial Web Search/runtime baseline: 78 passed; focused API lifecycle baseline: 9 passed. No implementation changes made in this checkpoint.
+**Status:** Active. Repository audit and focused baseline complete: 184 passed across package/runtime, API lifecycle, provider planning/resolution, dispatch, bootstrap, and archive tests. No implementation changes made in this checkpoint.
 **Parent:** [Integration Connections and Lifecycle](TB_INTEGRATION_CONNECTIONS_TEMP.md)
 **Previous slice:** [Slice 05 — Web Search chat-path regression](TB_INTEGRATION_CONNECTIONS_SLICE_05_REAL_MODEL_CHAT_PATH_REGRESSION_TEMP.md)
 **Branch:** `vmm-sleep-wake`
@@ -102,7 +102,21 @@ The user also ran the focused API lifecycle selection:
 
 Result: **9 passed, 216 deselected in 7.61s**.
 
-These results confirm the existing package contracts, managed Service readiness/reference handling, Integration connection lifecycle, launch ordering, API update/uninstall behavior, and startup/shutdown recovery fixtures are green. They do not yet constitute a single end-to-end test of the actual Web Search package graph through update/uninstall and restart. Continue with the remaining focused provider-graph/dispatch/transaction baselines before adding only a demonstrated missing integration regression.
+The user then ran the remaining provider-graph, dispatch, planning, bootstrap, and archive baseline:
+
+```bash
+.venv/bin/python -m pytest -q \
+  tests/test_plugin_installation_manager_plans.py \
+  tests/test_plugin_integration_dispatch.py \
+  tests/test_plugin_integration_provider_resolution.py \
+  tests/test_installation_manager_bootstrap.py \
+  tests/test_plugin_service_archive_download.py \
+  tests/test_plugin_service_archive_environment.py
+```
+
+Result: **97 passed in 5.34s**.
+
+The complete baseline is therefore **184 passed** (78 package/runtime + 9 focused API + 97 provider-graph/dispatch/transaction). This confirms the existing package contracts, managed Service readiness/reference handling, Integration connection lifecycle, launch ordering, API update/uninstall behavior, provider resolution, consumer-edge planning, active-use lease handling, bootstrap, archive verification, and startup/shutdown recovery fixtures are green. The remaining coverage question is narrower: these suites exercise the lifecycle pieces and actual Web Search manifest separately, but do not yet establish one integrated regression that follows the installed Web Search graph through package mutation and restart. The next step is to inspect whether existing fixtures can support that regression without duplicating lower-level assertions.
 
 ## 4. Scope
 
@@ -133,7 +147,7 @@ These results confirm the existing package contracts, managed Service readiness/
 
 - [x] Audit current package/provider/Service/Integration lifecycle code and the relevant test inventory.
 - [x] Write down the observed lifecycle state transitions and ownership/retention boundaries before modifying implementation.
-- [x] Run focused baseline tests for Web Search package declarations, Service activation, Integration connection lifecycle, API update/uninstall, and startup/shutdown (78 + 9 passed). Remaining provider-graph/dispatch/transaction baseline is still to run.
+- [x] Run focused baseline tests for Web Search package declarations, Service activation, Integration connection lifecycle, API update/uninstall, startup/shutdown, provider-graph/dispatch/transaction, bootstrap, and archive handling (184 passed).
 - [ ] Verify Service → Integration → Tool activation and readiness ordering on the installed Web Search package.
 - [ ] Verify update staging, successful publication, failure rollback, and preservation of the prior working installation.
 - [ ] Verify shared-provider consumer retention and active-lease blocking.
