@@ -1023,3 +1023,30 @@ def test_scheduler_selected_worker_receives_native_model_turn():
     assert received["request_tag"] == request.request_id
     assert received["sleep_called"] is True
     assert backend.total_calls == 0
+
+
+def test_native_turn_omits_reasoning_budget_when_model_does_not_advertise_support(caplog):
+    manager, _lifecycle, backend = _manager_for_parallel_test()
+    received = {}
+
+    def run_model_turn(payload, *, on_event, request_tag=None):
+        received["payload"] = payload
+        return {
+            "turn_id": payload["turn_id"],
+            "status": "completed",
+            "message": {"role": "assistant", "content": "answer"},
+        }
+
+    backend.run_model_turn = run_model_turn
+    request = manager.submit_request(
+        model_name="alpha",
+        messages=[{"role": "user", "content": "Question"}],
+        native_model_turn=True,
+        max_tokens=512,
+    )
+
+    completed = manager.execute_next(request_id=request.request_id)
+
+    assert completed.status == RequestStatus.COMPLETED
+    assert "reasoning_budget_tokens" not in received["payload"]["generation"]
+    assert "does not advertise reasoning-budget support" in caplog.text
