@@ -91,10 +91,12 @@ Work in order. Complete and review one task group before moving to the next. Rec
 ### F. Transport-level verification
 
 - [x] Add focused tests for valid `context_prepared` and `context_decision` round trips.
-- [ ] Add focused tests for correlation mismatch, stale replies, duplicate replies, and wrong-stage/wrong-revision replies.
+- [x] Add focused tests for Python acknowledgement-correlation mismatch and structured native rejection handling.
+- [ ] Add native command-handler tests for stale, duplicate, wrong-stage, wrong-sequence, wrong-revision, and wrong-gate replies.
 - [x] Add focused tests proving Context events are routed internally and ordinary turn events retain their existing callback.
 - [x] Add focused tests proving the IPC reader does not wait for Context processing or reply acknowledgement.
-- [ ] Add focused tests for cancellation, shutdown, peer disconnect, queue-full, and executor failure behavior.
+- [x] Add focused tests for shutdown resolution, queue-full handling, and executor failure conversion.
+- [ ] Add focused tests for native cancellation and peer-disconnect wake behavior.
 - [x] Verify Context pending state is independent of Tool-result pending state.
 - [ ] Review test coverage and implementation against every task above.
 
@@ -200,7 +202,7 @@ Implemented in the custom llama.cpp fork, branch `bettervramd-vmm`:
 - Accepted replies return a normal correlated acknowledgement. Rejections return a correlated structured IPC error. Frame writes continue through the existing serialized `write_frame()` path.
 - Added no-timeout wait support and wake notifications for cancellation, shutdown, peer disconnect, and turn teardown. The model-turn event emitter/route gate is not connected in this task group.
 
-**Source commits:** `23b7c8f2de794bb70adb3f4b4fab806a12b09e3e`, `6112581de253f2afae084b67cba79b1c6add3d43`, `414a9002a36ed773574a263c76cc7f35c80db7e8`, `30e73a9361730002e96124eb3aac66f5479c05e3`, `d741bb2183425e5e27da3689fdd90929fbe93112`, `30391c6d32aaf6ff0be645128673a3864e3b8d05`, `7b0ad96fd4bb492039831db9e7ed0607945ba0a6`, `8ff1b4f9653b23f7e7a9e42a7b36a8941354333f`.
+**Source commits:** `23b7c8f2de794bb70adb3f4b4fab806a12b09e3e`, `6112581de253f2afae084b67cba79b1c6add3d43`, `414a9002a36ed773574a263c76cc7f35c80db7e8`, `30e73a9361730002e96124eb3aac66f5479c05e3`, `d741bb2183425e5e27da3689fdd90929fbe93112`, `30391c6d32aaf6ff0be645128673a3864e3b8d05`, `7b0ad96fd4bb492039831db9e7ed0607945ba0a6`, `8ff1b4f9653b23f7e7a9e42a7b36a8941354333f`, `e87c7cbdf7f003b2ea42bcf4eccf81f9ef056090`, `5d352b47dde32f091bf88623c3b93aa7da4908b8`, `3200546e05e3dbb9e9a5d98f60b207f3d6bce89c`.
 
 **Validation status:** Source-reviewed only. No build or tests were run. Focused tests remain in Task Group F; user runtime/build validation remains separately controlled.
 
@@ -235,7 +237,7 @@ Implemented in the custom llama.cpp fork, branch `bettervramd-vmm`:
 - Worker shutdown stops intake and attempts `worker_stopping` replies before native IPC shutdown, then joins the executor after channel closure. No Context wait timeout or polling timer was introduced.
 - The persistence/service adapter and actual Context preparation/validation policy remain deliberately outside P8.4.1.
 
-**Source commits:** `d6a9cfd842193120729550eb2755c75a83d7d397`, `5558baff61454a8af003629141bc1a21e148792a`, `506e50569b26493d791c746aed0556a80bc1925f`, `108821ea14e9009250557c82d50e5a8ae7f9953e`.
+**Source commits:** `d6a9cfd842193120729550eb2755c75a83d7d397`, `5558baff61454a8af003629141bc1a21e148792a`, `506e50569b26493d791c746aed0556a80bc1925f`, `108821ea14e9009250557c82d50e5a8ae7f9953e`, `d4dc02f67f1b1918d7b41e7e3a639bd8da8942f6`.
 
 **Validation status:** Source-reviewed only. No tests or builds were run. Focused test coverage remains Task Group F.
 
