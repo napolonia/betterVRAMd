@@ -1180,3 +1180,44 @@ The most promising integration point remains the native route's pre-task-submiss
 This gate is inside the native route invoked synchronously by the model-turn dispatcher. The main IPC reader remains independent and can dispatch the reply while the route thread waits. Before adopting this integration, inspect the route's lock/resource lifetime at the gate and verify that a same-Worker summary inference can be submitted concurrently while the candidate stage is waiting. The route must not hold a slot or another resource that prevents the summary request from running.
 
 No implementation decision is made here about the exact decision payload, stage state machine, or whether the native gate performs one or multiple exchanges per candidate. Those remain the next contract-design questions. The existing transport is sufficient; no new channel or broad Worker redesign is indicated.
+
+
+### 9.39 Route validation gate and same-Worker summary inference feasibility
+
+Relevant fork source:
+- `tools/server/server-context.cpp`: `server_routes::post_chat_completions`, `handle_completions_impl()`, `server_routes::create_response()`, and `server_res_generator`.
+- `tools/server/server-http.h`: `server_http_req`.
+- `tools/server/server-ipc.cpp`: synchronous invocation of `routes.post_chat_completions()` from `dispatch_model_turn()`.
+
+The chat route first parses the OpenAI-compatible body with `oaicompat_chat_params_parse()`, producing the rendered prompt, chat session and media buffers. `handle_completions_impl()` then:
+1. Creates a response generator.
+2. Processes the rendered prompt through the actual text-tokenization or MTMD path into `server_tokens`.
+3. Builds the `server_task` objects, including parsed generation parameters and the processed token representation.
+4. Calls `rd.post_tasks()`, after which the request waits for task results.
+
+There is therefore a concrete pre-submission point after actual prompt processing and task construction but before `rd.post_tasks()`. At this point the route has the candidate's actual native prompt representation and parsed output parameters. The task has not yet been submitted to the scheduler/slot queue.
+
+The response generator constructor calls `queue_tasks.wait_until_no_sleep()` and retains an in-flight awake reference until response destruction. This is a server lifecycle/awake reference, not a reserved inference slot. The inspected path does not acquire a llama slot before `rd.post_tasks()`. The candidate's local rendered prompt, processed `server_tokens`, chat session and media buffers remain alive on the route stack while it waits.
+
+**Same-Worker summary inference appears feasible at this gate:** while the candidate route waits before task submission, the C++ main IPC reader can dispatch a separate ordinary `chat_completion` request on another dispatcher thread. That summary request can pass through the same Worker/server and compete for the normal slot scheduler; the waiting candidate has not reserved a slot. The summary request can therefore use the already-loaded Worker model without loading or waking another model.
+
+This is a source-based feasibility conclusion, not yet a runtime-verified guarantee. Before implementation, confirm that no additional lock/resource held by the route or its response generator blocks a concurrent request, and consider the case where all slots are occupied by unrelated in-flight work. The summary request must be a deliberately constrained internal inference request with no Tools and a bounded generation budget.
+
+#### 9.39.1 Revised-candidate handling is not a trivial in-place mutation
+
+The current route boundary matters:
+- `post_chat_completions()` parses the original JSON body and calls `oaicompat_chat_params_parse()` before entering `handle_completions_impl()`.
+- `handle_completions_impl()` receives parsed `data`, rendered prompt and media buffers, not a ready-made API for replacing the original structured message array.
+- The task's processed token representation is derived from the rendered prompt and media inputs.
+
+Therefore, if Context Management returns revised structured messages after native measurement, the implementation must explicitly return control to a layer capable of rebuilding the original chat request and rerunning `oaicompat_chat_params_parse()`, template rendering, media processing and tokenization. Mutating only the existing task's token list or reusing its media buffers would be incorrect.
+
+A likely integration shape is a route-level retry/result contract: the pre-submission gate returns a typed internal `revise` outcome with replacement structured messages to the native model-turn dispatcher; the dispatcher updates `generation["messages"]` and invokes the chat route again. The route must distinguish this internal outcome from an ordinary user-visible HTTP error. The exact mechanism remains open.
+
+#### 9.39.2 Request correlation available at the gate
+
+`server_http_req` already carries `ipc_request_id` and a reference to `should_stop()`. It does not currently carry a Context Management callback. A narrow extension can pass a callback or equivalent context-validation interface from `dispatch_model_turn()` into the chat route, allowing the route to report its processed candidate metrics and wait for a decision without giving the route ownership of the IPC socket.
+
+The callback must preserve the originating request ID, logical turn ID and distinct stage ID. It must observe `should_stop()` and Worker shutdown. The IPC reader remains independent and handles the reply command while the route/model-turn thread waits.
+
+The source supports the required scheduling shape, but exact placement of the callback, internal revise result representation, and re-entry strategy must be designed before implementation. No production code change is authorized by this investigation.
