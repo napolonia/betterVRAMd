@@ -82,11 +82,15 @@ The version must be the integer 1, not a boolean or string. Response IDs must ma
 | chat_completion | Structured chat completion; supports stream=true for text-only content. |
 | model_turn | Worker-owned logical model turn, including sequential inference rounds and Tool-result waits. Emits correlated typed turn_event frames. |
 | tool_result | Deliver a correlated Toolbox outcome to a pending logical model turn. |
+| context_prepared | **P8 design, not implemented yet.** Reply to a pending `context_prepare` gate with a prepared candidate or typed failure. |
+| context_decision | **P8 design, not implemented yet.** Reply to a pending `context_validate` gate with accept, revise, or fail. |
 | sleep | Request manager-controlled SLEEP 2.0 in the worker. |
 | wake | Restore retained model/context and report awake only after successful reconstruction. |
 | shutdown | Acknowledge and begin orderly worker-loop termination. |
 
 Only completion and chat_completion may emit stream events, and only when stream=true is explicitly requested. Streaming events carry the same request ID as the request. The final ordinary response frame terminates that request's stream. Other requests may continue concurrently on the same command channel.
+
+The existing `model_turn` request emits `turn_event` frames for public turn events. The P8 Context Management design adds internal `context_prepare` and `context_validate` event types on that same frame, plus the two reply commands listed above. These Context event types and commands are **not implemented in the current Worker protocol**; their exact proposed envelopes are documented in the P8.3.2 source-mapping slice. When implemented, Context events must be consumed by the Worker-owned Context Management executor and must not enter the public API turn-event/Tool-call stream.
 
 Image-bearing chat uses the non-streaming chat_completion path. Multimodal image streaming is not implemented. The public application API and browser choose the non-streaming route for image-bearing conversations.
 
