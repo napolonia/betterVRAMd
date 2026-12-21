@@ -1061,8 +1061,18 @@ test("Thinking control and every Chat submission path require verified per-reque
   assert.match(control, /const supported = supportsPerRequestThinking\(capabilities\)/);
   assert.match(control, /wrap\.hidden = !supported/);
 
-  assert.match(app, /const supportsThinking = supportsPerRequestThinking\(capabilities\)/);
-  assert.match(app, /supportsPerRequestThinking\(capabilities\)[\s\S]*?\{thinking: byId\("chat-thinking"\)\.checked\}/);
+  const branchStart = app.indexOf("async function createBranchAndResubmit(");
+  const branchEnd = app.indexOf("\\n  async function createAssistantAnswerBranch", branchStart);
+  const branch = app.slice(branchStart, branchEnd);
+  assert.match(branch, /const supportsThinking = supportsPerRequestThinking\(capabilities\)/);
+  assert.match(branch, /\{\s*\.\.\.\(supportsThinking \? \{thinking: byId\("chat-thinking"\)\.checked\} : \{\}\)/);
+
+  const editStart = app.indexOf("async function editSavedMessageAndResubmit(");
+  const editEnd = app.indexOf("\\n  async function ", editStart + 10);
+  const edit = app.slice(editStart, editEnd);
+  assert.match(edit, /supportsPerRequestThinking\(capabilities\)/);
+  assert.match(edit, /\{thinking: byId\("chat-thinking"\)\.checked\}/);
+
   assert.match(app, /const thinkingEnabled = supportsPerRequestThinking\(selectedCapabilities\)/);
   assert.match(app, /if \(retryThinkingToggle && !retryThinkingToggle\.disabled\) \{\s*retryPayload\.thinking = retryThinkingToggle\.checked/);
 });
