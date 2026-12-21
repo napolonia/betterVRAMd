@@ -2027,6 +2027,20 @@ class VRAMdManager:
                     native_payload["context_source"] = copy.deepcopy(
                         dict(request.context_source)
                     )
+                    context_provenance = getattr(
+                        request, "context_provenance", None
+                    )
+                    if (
+                        not isinstance(context_provenance, (tuple, list))
+                        or len(context_provenance) != len(native_payload["messages"])
+                    ):
+                        raise RuntimeError(
+                            "Persistent native model turns require provenance aligned "
+                            "with every structured candidate message."
+                        )
+                    native_payload["context_provenance"] = copy.deepcopy(
+                        list(context_provenance)
+                    )
                 logger.debug(
                     "[CHAT_TRACE request=%s turn=%s stage=manager_to_worker] "
                     "model=%s messages=%s tools=%s generation=%s",
