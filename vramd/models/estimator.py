@@ -54,7 +54,6 @@ class ModelMemoryEstimator:
         "granitehybrid",
         "lfm2",
         "lfm2moe",
-        "lfm3",
         "zaya1",
         "nemotron_h",
         "nemotron_h_moe",
@@ -230,7 +229,21 @@ class ModelMemoryEstimator:
             return result
 
         recurrent_mask = None
-        if recurrent_key in model_metadata:
+        if architecture == "lfm3":
+            raw_kv_heads = model_metadata.get(
+                prefix + "attention.head_count_kv"
+            )
+            if not isinstance(raw_kv_heads, (list, tuple)) or len(raw_kv_heads) != block_count:
+                return None
+            if any(
+                isinstance(value, bool)
+                or not isinstance(value, int)
+                or value < 0
+                for value in raw_kv_heads
+            ) or not any(value > 0 for value in raw_kv_heads):
+                return None
+            recurrent_mask = [value == 0 for value in raw_kv_heads]
+        elif recurrent_key in model_metadata:
             recurrent_mask = decode_recurrent_mask(
                 model_metadata[recurrent_key]
             )
@@ -265,9 +278,9 @@ class ModelMemoryEstimator:
             for index in range(trunk_layers)
             if recurrent_mask[index]
         ]
-        if recurrent_layers and architecture not in ("qwen35", "qwen35moe"):
+        if recurrent_layers and architecture not in ("qwen35", "qwen35moe", "lfm3"):
             return None
-        if recurrent_layers and not has_ssm_metadata:
+        if recurrent_layers and architecture in ("qwen35", "qwen35moe") and not has_ssm_metadata:
             return None
 
         attention_layers = [
@@ -314,11 +327,23 @@ class ModelMemoryEstimator:
 
         kv_head_key = prefix + "attention.head_count_kv"
         if kv_head_key in model_metadata:
-            kv_head_count = cls._positive_int(
-                model_metadata[kv_head_key]
-            )
-            if kv_head_count is None:
-                return None
+            raw_kv_head_count = model_metadata[kv_head_key]
+            if architecture == "lfm3" and isinstance(raw_kv_head_count, (list, tuple)):
+                if not raw_kv_head_count or any(
+                    isinstance(value, bool)
+                    or not isinstance(value, int)
+                    or value < 0
+                    or value > head_count
+                    for value in raw_kv_head_count
+                ):
+                    return None
+                kv_head_count = max(raw_kv_head_count)
+                if kv_head_count <= 0:
+                    return None
+            else:
+                kv_head_count = cls._positive_int(raw_kv_head_count)
+                if kv_head_count is None:
+                    return None
         else:
             kv_head_count = head_count
         if kv_head_count > head_count:
@@ -424,6 +449,32 @@ class ModelMemoryEstimator:
         architecture = metadata.get("architecture")
         model_metadata = metadata.get("metadata", {})
         prefix = f"{architecture}."
+        if architecture == "lfm3":
+            embedding_length = self._positive_int(
+                model_metadata.get(prefix + "embedding_length")
+            )
+            cache_length = self._positive_int(
+                model_metadata.get(prefix + "shortconv.l_cache")
+            )
+            if embedding_length is None or cache_length is None or cache_length <= 1:
+                return None
+            # llama.cpp's LFM3 recurrent cache stores the previous
+            # (l_cache - 1) hidden vectors as F32 short-convolution state.
+            bytes_per_layer = (
+                embedding_length
+                * (cache_length - 1)
+                * 4
+                * self.parallel_requests
+            )
+            gpu_block_count = min(block_count, max(0, gpu_layers - 1))
+            first_gpu_block = block_count - gpu_block_count
+            gpu_recurrent_count = sum(
+                index >= first_gpu_block for index in recurrent_layers
+            )
+            total_bytes = bytes_per_layer * len(recurrent_layers)
+            gpu_bytes = bytes_per_layer * gpu_recurrent_count
+            return total_bytes - gpu_bytes, gpu_bytes
+
         d_conv = self._positive_int(
             model_metadata.get(prefix + "ssm.conv_kernel")
         )
