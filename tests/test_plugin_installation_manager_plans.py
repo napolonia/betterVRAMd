@@ -1,4 +1,6 @@
 from copy import deepcopy
+import json
+from pathlib import Path
 
 import pytest
 
@@ -123,6 +125,50 @@ def build(**changes):
     }
     args.update(changes)
     return build_install_preview_plan(**args)
+
+
+def test_web_search_manifest_builds_complete_provider_consumer_graph():
+    manifest_path = (
+        Path(__file__).resolve().parents[1]
+        / "packages" / "web-search" / "manifest.json"
+    )
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    plan = build_inspected_package_install_plan(
+        package_path="web-search-0.2.5.bvrplugin",
+        package_manifest=manifest,
+        package_sha256="a" * 64,
+        installed_manifests=[],
+        state_snapshot={
+            "providers": [],
+            "consumers": [],
+            "resources": [],
+            "user_intents": [],
+        },
+    )
+
+    expected_provider_ids = {
+        "org.bettervramd.web-search.integration",
+        "org.bettervramd.web-search.integration-python",
+        "org.bettervramd.web-search.engine",
+        "org.bettervramd.web-search.engine-python",
+    }
+    assert plan["executable"] is True
+    assert {
+        item["provider_id"]
+        for item in plan["proposed_provider_installations"]
+    } == expected_provider_ids
+    assert len(plan["proposed_consumer_edges"]) == 4
+
+    edge_bindings = {
+        (item["consumer"]["component_id"], item["provider_id"])
+        for item in plan["proposed_consumer_edges"]
+    }
+    assert edge_bindings == {
+        ("web-search", "org.bettervramd.web-search.integration"),
+        ("searxng-mcp", "org.bettervramd.web-search.engine"),
+        ("searxng-mcp", "org.bettervramd.web-search.integration-python"),
+        ("searxng-engine", "org.bettervramd.web-search.engine-python"),
+    }
 
 
 def test_package_update_preview_releases_old_edge_and_reuses_shared_provider():
