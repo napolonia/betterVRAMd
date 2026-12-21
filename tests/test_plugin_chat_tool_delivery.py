@@ -122,6 +122,7 @@ def test_retry_can_replace_old_tool_definitions_with_fresh_empty_snapshot():
         thinking=None,
         reasoning_budget_tokens=None,
         force=False,
+        native_model_turn=False,
         tools=(old_definition,),
     )
     manager = object.__new__(VRAMdManager)
