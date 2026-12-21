@@ -344,8 +344,8 @@ This is a prerequisite within Group C, not a relaxation of the provenance contra
 - `tools/server/server-ipc.cpp`: validates the persistent request's provenance sidecar, emits the internal `context_prepare` event before route entry, waits on the existing correlated prepare operation, validates the returned candidate, and only then updates the route's structured messages. Stage identity is `<turn_id>:stage:<stage_sequence>`; candidate revision begins at zero. Legacy requests without the persistent source/provenance pair bypass this gate.
 - Native dispatcher now appends explicit active-turn provenance for its own assistant Tool-call and Tool-result messages before preparing the continuation stage.
 - The prepare event includes `source_manifest`, `messages`, `provenance`, `instructions.messages`, `request_config.tools/generation`, and `dependencies.items`, matching the current Python IPC event validator.
-- Commits: `70c75f02`, dependency envelope correction `320c74b8`.
-- `tests/test-server-ipc.cpp`: extended the persistent Tool-turn integration test to reply to both prepare events, verify stage sequence/identity, pinned source/dependencies, initial provenance and native Tool-call/result provenance; updated persistent source fixtures to include the required sidecar. Commit `63570fe5`.
+- Commits: `70c75f02`, dependency envelope correction `320c74b8`, pinned-manifest provenance association and absolute active-message index validation `9805e5fe`.
+- `tests/test-server-ipc.cpp`: extended the persistent Tool-turn integration test to reply to both prepare events, verify stage sequence/identity, pinned source/dependencies, initial provenance and native Tool-call/result provenance; updated persistent source fixtures to include the required sidecar; added rejection coverage for provenance that disagrees with the pinned manifest. Commits `63570fe5`, `e139288a`.
 
 **User-run verification commands (not run by the assistant)**
 
