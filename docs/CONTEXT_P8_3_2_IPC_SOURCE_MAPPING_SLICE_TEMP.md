@@ -576,3 +576,8 @@ Do not encode revise as an ordinary non-2xx HTTP response. The current dispatche
 3. A narrow refactor of the internal route helper to return a typed outcome alongside the response generator.
 
 The selected mechanism must preserve the public HTTP route behavior when no private Context callback is present, and must ensure rejected candidate tasks are never posted. The full route parser/template/media/tokenization path must be rerun by the outer logical-turn stage loop for each replacement.
+
+
+## 17. P8.3.3 handoff update
+
+The P8.3.3 implementation-boundary review is complete in `docs/CONTEXT_P8_3_3_IMPLEMENTATION_BOUNDARY_REVIEW_SLICE_TEMP.md`. It selects the request-scoped typed Context control object for proceed/revise/fail, defines the opaque `context_source` handoff through InferenceRequest and Manager, and assigns the executor to the host-side WorkerProcess. The next implementation boundary is P8.4.1: IPC Context event/reply transport only, with native route interception and Context policy left disconnected.
