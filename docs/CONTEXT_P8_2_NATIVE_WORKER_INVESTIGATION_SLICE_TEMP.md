@@ -267,3 +267,76 @@ The remaining provenance detail is the exact fork commit used for the currently 
 - Record the precise fork commit used for the local binary when available, especially before relying on behavior that may differ between source and executable.
 
 P8.2 remains open. These findings do **not** select a Tool-result summarization strategy, a result-size policy, a context reservation strategy, or a persistent-summary schema. Those decisions remain deferred until the remaining investigation is complete and reviewed.
+
+
+### 9.10 llama.cpp slot scheduling and cache isolation: confirmed in fork source
+
+Relevant source:
+- `tools/server/server-context.cpp`: `server_slot`, slot initialization, task dispatch and slot release.
+- `tools/server/server-slot-sched.cpp` / `.h`: `server_slot_sched::select()`, free-slot selection, prompt cache lookup and restore.
+
+The server initializes a fixed pool of `n_parallel` slots. Each slot receives a numeric slot ID, and the same ID is used as the llama sequence ID when its prompt tokens/embeddings are submitted. Each slot maintains its own prompt-token history and associated KV sequence state. When a slot is cleared, its own sequence memory is removed.
+
+A slot is not permanently associated with a logical model turn or conversation. For each new chat-completion task, the scheduler:
+- Honors an explicitly requested slot ID if one is supplied.
+- Otherwise may select an idle slot with sufficient longest-common-prefix similarity when `slot_prompt_similarity` is enabled.
+- Otherwise selects an empty slot first, then the least-recently-used idle slot.
+
+The native model-turn dispatcher submits each inference stage through the ordinary chat-completion route and does not provide a conversation-pinned slot ID. Therefore, a Tool resume is not guaranteed to use the slot used by the preceding stage. Slot-local KV state is isolated by sequence ID while a task occupies that slot, but slot identity is an execution/cache detail, not durable chat identity.
+
+The optional prompt cache is also content-based rather than conversation-based. It searches cached prompt token sequences for a longest common prefix with the new rendered/tokenized prompt, with LoRA compatibility checks. A cached sequence/KV state can be restored into the selected slot. Cache entries can be evicted, and the cache does not store a conversation ID or canonical message IDs. This is opportunistic acceleration only.
+
+**Implication:** a conversation's context must be represented in the request messages (or another explicit durable context representation) every time. Neither slot affinity nor prompt-cache retention can serve as the source of truth for per-chat Context Management. Concurrent turns may use different slots; sequential turns from the same chat may also use different slots.
+
+### 9.11 Canonical conversation edits, backups, branches and deletion: confirmed in betterVRAMd source
+
+Relevant source:
+- `vramd/db/database.py`: `edit_message_in_conversation()`, `create_conversation_branch()`, `_eligible_branch_prefix()`, `get_context_messages_for_turn()`, `delete_conversation_with_attachments()`.
+- `vramd/api/server.py`: `_prepare_queued_conversation_context()` and conversation edit/branch API handlers.
+
+**In-place edit of the latest user turn:**
+- The existing database message row and its `messages.id` are retained.
+- Its content is replaced, its `client_message_id` is changed to a newly generated edit identity, and its request/retry/generation metadata is reset.
+- Following assistant messages are removed, together with Tool events associated with the replaced request(s).
+- Therefore, a source watermark based only on the message's database ID cannot detect that the content represented by that same ID has changed. The client message identity changes, but a derived-context record must not assume the database message ID is immutable content identity.
+
+**Edit while preserving the previous continuation:**
+- The active target and following messages are moved to backup state, and a new user-message row with a new database ID and new client message ID is inserted at the edited position.
+- Associated Tool events are moved to backup state as well.
+- The ordinary conversation context path excludes backup messages/events. Restoring a backup replaces the active continuation with the preserved one.
+- Backup state is a recoverable alternate continuation, not part of the default active inference history.
+
+**Edit/assistant branch:**
+- Branch creation inserts a new conversation with a new conversation ID, records `parent_conversation_id` and `forked_from_message_id`, and copies an eligible prefix.
+- Every copied message receives a new database message ID. The edited target receives a new client message ID for the new branch.
+- Attachment references are cloned and remapped to branch-owned attachment IDs.
+- The branch prefix filters incomplete/unanswered turns and normalizes some failed/interrupted assistant outcomes to their available partial text.
+- The source conversation remains separate from the new branch.
+
+**Conversation deletion:**
+- Deleting a conversation deletes the conversation row in a transaction; the schema uses cascading foreign keys for its messages, attachments and Tool events. This is whole-conversation deletion, not evidence of an independent single-message deletion operation.
+
+**Implication:** conversation ID plus a simple highest-message-ID watermark is not enough for reliable derived-context coverage. IDs are not an ordering mechanism, in-place edits can change content without changing the database message ID, branch copies have new IDs, and backups are excluded from the active history. The later context-storage design needs a way to identify the exact active source revision/coverage represented by a derived summary and detect when that source changes. The precise representation (version, content fingerprint, ordered coverage set/ranges, or change records) remains undecided.
+
+### 9.12 Existing context-selection semantics and the native Worker integration boundary
+
+The current API reconstructs persistent chat context immediately before Manager submits the queued request. It uses `conversation_id`, the current `client_message_id`, and selected `client_message_ids` to reload selected completed turns from the database. Earlier pending turns without a persisted assistant outcome are omitted. Persisted assistant Tool-protocol messages are expanded into structured inference messages; transient continuation Tool protocol is appended separately. This selection/reconstruction is API/database-owned today.
+
+The Python Worker wrapper's `run_model_turn()` forwards the payload to the backend's `request_model_turn()`. The Python IPC client sends one `model_turn` request and separately sends Tool outcomes using `tool_result`. It does not rebuild the prompt after a Tool result.
+
+In the fork's C++ `server_ipc_context::dispatch_model_turn()`, the full logical-turn message array is initialized from the IPC payload. Inside its loop, immediately before every call to `routes.post_chat_completions()`, it assigns the current array to `generation["messages"]`. After a Tool result batch arrives, the C++ dispatcher appends the assistant Tool-call message and Tool result messages to that array, then loops back through the same point.
+
+This makes the C++ dispatch loop immediately before the internal chat-completion route the **only existing single boundary in the native path that is naturally reached for both the initial stage and every Tool-resumed stage**. The API preflight before `run_model_turn()` only sees the initial prompt; the Python Worker wrapper does not see the updated message array after each Tool result.
+
+The current IPC `model_turn` payload validates and carries `turn_id`, `messages`, optional `tools`, and optional `generation`; it does not carry `conversation_id` or canonical message IDs. The C++ pending-turn registry correlates Tool results by logical `turn_id` and Tool-call IDs, not by conversation identity.
+
+**Integration consequence, not an implementation decision:** if Context Management remains implemented in betterVRAMd's Python layer, the native C++ loop currently has no callback that asks that layer to prepare or budget each updated message array. A future design must explicitly address this cross-boundary requirement, for example by changing where the per-stage loop is owned or by defining an IPC preparation exchange. No approach is selected here. The C++ pre-route location is the proven lifecycle boundary; the eventual subsystem ownership and communication contract still need design review.
+
+### 9.13 Remaining P8.2 investigation items
+
+- Establish exact media position accounting and prompt-cache behavior for the actual multimodal model path, including any model-specific runtime differences not resolved by source inspection.
+- Identify the final Context Management contract across the Python Worker wrapper and C++ native Tool loop, without prematurely selecting an IPC redesign.
+- Record the precise fork commit used for the currently installed local binary when available, especially before relying on behavior that may differ between source and executable.
+- Complete a final review of the findings and then identify the implementation boundary/contract with the user.
+
+P8.2 remains open. The source now confirms that llama.cpp slots and prompt cache are not conversation storage, and that canonical history supports in-place edits, backup continuations, branches and conversation deletion with materially different identity semantics. These findings do **not** select a Tool-result summarization strategy, result-size policy, context reservation strategy, or persistent-summary schema.
