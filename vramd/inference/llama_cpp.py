@@ -799,9 +799,11 @@ class LlamaCppBackend(InferenceBackend):
             if tools:
                 template_payload["tools"] = [dict(item) for item in tools]
                 template_payload["tool_choice"] = "auto"
+            if thinking is not None:
+                template_payload["chat_template_kwargs"] = {
+                    "enable_thinking": thinking,
+                }
             if thinking is False:
-                # Recent llama.cpp builds ignore the deprecated
-                # chat_template_kwargs.enable_thinking request override.
                 template_payload["reasoning_effort"] = "none"
             template_data = self._post_json(
                 "/apply-template",
@@ -932,9 +934,11 @@ class LlamaCppBackend(InferenceBackend):
         }
         if payload["stream"]:
             payload["stream_options"] = {"include_usage": True}
+        if thinking is not None:
+            payload["chat_template_kwargs"] = {"enable_thinking": thinking}
         if thinking is False:
-            # Use llama.cpp's supported per-request reasoning switch. The
-            # enable_thinking template kwarg is deprecated in recent builds.
+            # Keep the explicit OpenAI-compatible off switch as well as the
+            # template kwarg for consistent behaviour across server versions.
             payload["reasoning_effort"] = "none"
         if reasoning_budget_tokens is not None:
             payload["reasoning_budget_tokens"] = reasoning_budget_tokens
