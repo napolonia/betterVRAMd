@@ -288,6 +288,7 @@ All results remain pending the user's local execution and report.
 - The chat-completions retry/regenerate closure creates a fresh queued request and restores the original conversation-selection context. The separate `/v1/requests/{id}/retry` endpoint also creates a fresh request; it now restores context from persisted `retry_context` if the bounded in-memory context map no longer contains it.
 - `VRAMDManager.retry_request()` now preserves `native_model_turn`, causing a native request retry to receive a new Worker turn ID rather than silently falling back to ordinary backend generation.
 - Both retry paths pass through the common queue-worker preparation callback, rebuilding the source manifest from the canonical conversation read at execution time rather than copying the earlier manifest.
+- Dedicated request retries now pass through `_fresh_retry_conversation_context()`, which removes prior-attempt Tool protocol and continuation state. A persistent retry with neither an in-memory selection snapshot nor valid persisted `retry_context` fails with HTTP 409 rather than being submitted without canonical source coverage.
 - WebUI edit and assistant-branch operations create a branch conversation. The subsequent turn submission uses the persistent chat-completions path, so the branch's own canonical history is snapshotted at execution time.
 - The older `/v1/conversations/{id}/turns` endpoint is not used by the current WebUI and submits non-native requests. It can build the request-side snapshot through the shared preparation callback, but does not use the native `model_turn` payload; retain this as a separate compatibility-path review rather than changing its behavior in this slice.
 
@@ -307,15 +308,15 @@ All results remain pending the user's local execution and report.
 - `85f669d1`, `c4ae3141`: Scheduler request copies deep-copy the opaque source snapshot and clarify copy semantics.
 - `9081129c`: Manager retries preserve native Worker-turn ownership and receive a fresh turn ID.
 - `38f364f0`: regression test for native Worker-turn retry ownership.
-- `0bd36af7`: dedicated retry endpoint restores conversation-selection context from persisted message metadata or fails explicitly when unavailable.
-- `8e90cf05`, `f511d5ac`, `2e39b3d0`: retry-route regression coverage for persisted-context recovery and fail-closed behavior.
+- `0bd36af7`, `166d49f3`: dedicated retry endpoint restores conversation-selection context from persisted message metadata, clears prior Tool state, or fails explicitly when unavailable.
+- `8e90cf05`, `f511d5ac`, `2e39b3d0`, `92f82807`: retry-route regression coverage for persisted-context recovery, fail-closed behavior, and prior Tool-state removal.
 
 **Focused commands for user verification (not run by assistant)**
 
 ```bash
 .venv/bin/python -m pytest tests/test_manager_parallel_inference.py -k 'dispatches_native_model_turn_through_queued_worker_path' -q
 .venv/bin/python -m pytest tests/test_manager_queue_submission.py -k 'native_model_turn or retry_submission' -q
-.venv/bin/python -m pytest tests/test_api_server.py -k 'request_retry_relinks_existing_conversation_turn_and_context or request_retry_requires_persisted_context_when_memory_snapshot_is_missing' -q
+.venv/bin/python -m pytest tests/test_api_server.py -k 'request_retry_relinks_existing_conversation_turn_and_context or request_retry_drops_previous_attempt_tool_state or request_retry_requires_persisted_context_when_memory_snapshot_is_missing' -q
 .venv/bin/python -m pytest tests/test_scheduler_parallel.py -q
 ```
 
