@@ -28,11 +28,11 @@ def _canonical_json_bytes(value: Any) -> bytes:
             separators=(",", ":"),
             allow_nan=False,
         )
-    except (TypeError, ValueError) as exc:
+        return encoded.encode("utf-8")
+    except (TypeError, ValueError, UnicodeEncodeError) as exc:
         raise ContextSourceError(
             "Conversation source contains a value that cannot be canonically serialized."
         ) from exc
-    return encoded.encode("utf-8")
 
 
 def _message_fingerprint(message: dict[str, Any]) -> str:
