@@ -1,0 +1,367 @@
+# Context Management Architecture (TEMP)
+
+**Status:** Proposed architecture for review. This document defines the intended Context Management subsystem; it does not claim that the subsystem or any proposed behavior is implemented.
+
+**Related implementation plan:** [Context Budgeting and History Compaction](CONTEXT_BUDGETING_TEMP.md)  
+**Roadmap:** Priority 8 — Conversation context management and history compaction (see [ROADMAP.md](ROADMAP.md)).  
+**Branch:** `vmm-sleep-wake`
+
+## 1. Purpose
+
+Context Management should be a dedicated application subsystem responsible for preparing the information supplied to a model for each inference request.
+
+Its purpose is broader than detecting token overflow or deleting old messages. It should construct a useful, coherent, model-compatible inference context from the durable conversation record and current execution state, while respecting the selected model's context capacity and the generation reserve.
+
+The guiding principle is:
+
+> Preserve the conversation; manage the representation supplied to the model.
+
+A model's finite context window should not force betterVRAMd to destroy or irreversibly shorten the user's conversation history. The system should retain the canonical record and derive a bounded inference representation from it.
+
+This subsystem is a foundation for reliable long-running conversations and multi-step Tool workflows. Tool execution increases the amount and structural complexity of context during a single assistant turn, so Tool-aware budgeting is a core architectural requirement, not a later optional integration.
+
+## 2. Core distinction: conversation history vs inference context
+
+These are separate concepts and must remain separate in storage, APIs, and runtime behavior.
+
+### 2.1 Canonical conversation history
+
+The canonical conversation history is the durable record of what happened in a conversation. It includes, as applicable:
+
+- User messages and attachments or attachment references.
+- Assistant messages, including messages that contain Tool calls.
+- Tool-call identifiers, names, arguments, and protocol metadata.
+- Tool results and their association with the corresponding calls.
+- Turn outcomes, continuation state, and other persisted conversation metadata.
+
+Context compaction must not destructively rewrite this record. The original messages and Tool results remain available for history display, recovery, future context reconstruction, and auditing.
+
+### 2.2 Inference context
+
+The inference context is a derived, request-specific representation assembled for one model inference submission. It may contain:
+
+- Required system and developer instructions.
+- Model- and request-specific formatting or response instructions.
+- Tool definitions and protocol material when Tools are enabled.
+- The current user request and required current-turn messages.
+- Recent original conversation messages.
+- Summaries or selected older information derived from earlier conversation history.
+- The active assistant/Tool exchange when resuming a pending assistant turn.
+- Relevant multimodal inputs and their model-specific representation.
+
+It is rebuilt and budgeted for each inference submission. It is not itself the canonical conversation record.
+
+The same conversation may produce different valid inference contexts for different models, context capacities, enabled Tools, or stages of a multi-step turn.
+
+## 3. Subsystem responsibility and boundaries
+
+Context Management should be a distinct subsystem with a narrow contract. It owns context preparation, not model execution or conversation lifecycle.
+
+### 3.1 Responsibilities
+
+- Assemble the logical input required for the next inference.
+- Resolve the effective context capacity for the selected model/worker.
+- Account for the fully formatted request using the model-compatible tokenizer and chat-template path.
+- Allocate the input budget after reserving generation capacity and any configured safety margin.
+- Select and order original messages, summaries, and other eligible context material.
+- Compact eligible older history when required.
+- Preserve coherent Tool protocol exchanges and active-turn state.
+- Validate the final prepared request before it reaches the model backend.
+- Return accounting and compaction metadata for diagnostics and tests.
+- Fail before backend submission when mandatory content cannot fit safely.
+
+### 3.2 Explicit non-responsibilities
+
+Context Management must not:
+
+- Own model loading, sleeping, waking, worker selection, or scheduling.
+- Execute Tools, grant Tool permissions, or decide whether a Tool call is authorized.
+- Replace or mutate canonical conversation history as a side effect of compaction.
+- Become a second conversation database or a second owner of pending-turn state.
+- Assume all models share the same tokenizer, chat template, context capacity, or multimodal accounting behavior.
+- Silently discard current instructions, the current user request, or active Tool state to force a request to fit.
+- Inject Library or external content automatically. Any future retrieval system needs its own explicit design, provenance, permission, and context-budget contract.
+
+### 3.3 Existing ownership boundaries remain authoritative
+
+- Manager continues to receive API/UI/CLI requests and submit work to Scheduler.
+- Scheduler continues to choose Workers and own automatic sleep/wake decisions.
+- Worker continues to own the model inference process, streaming, Tool wait, and same-turn continuation.
+- Toolbox continues to execute authorized Tools separately.
+- Context Management prepares the inference input requested by the Worker. It does not take over the Worker, Scheduler, Manager, or Toolbox responsibilities.
+
+The implementation should be placed at the narrowest shared inference-preparation boundary that covers every model submission. The exact module and call site must be established by the implementation investigation, not assumed in advance.
+
+## 4. High-level data flow
+
+For each inference submission:
+
+1. Worker identifies the conversation and the current execution stage.
+2. Context Management receives the canonical conversation material needed for that submission, the active-turn state when applicable, enabled Tool definitions/protocol, request options, and selected model/runtime metadata.
+3. It assembles a candidate inference context.
+4. It resolves the effective context window and generation reservation.
+5. It formats/tokenizes or otherwise accounts for the complete request using the same model-compatible path used by inference.
+6. If necessary, it applies safe context-selection or compaction strategies.
+7. It validates the final formatted request against the input budget.
+8. It returns the prepared request plus accounting/compaction metadata.
+9. Worker submits the prepared request to the model backend only after successful preflight.
+
+The preparation pipeline must run independently before the initial inference and before every resumed inference after a Tool result. It also covers retries, edits, regenerations, and any other path that submits a model request.
+
+## 5. Context material and preservation classes
+
+Context items should be classified by their role and whether they can be compacted or omitted.
+
+### 5.1 Mandatory material
+
+Examples include:
+
+- Required system/developer instructions.
+- Required protocol and formatting constraints.
+- Current user request.
+- Messages and protocol state necessary to continue the active assistant turn.
+- Tool-call/result relationships needed to keep the request valid.
+- Required multimodal payload references or model inputs.
+
+Mandatory material is not a first-line compaction target. If mandatory material alone exceeds the available input budget, preflight must fail with a clear actionable error.
+
+### 5.2 Recent verbatim material
+
+Recent completed conversation turns should normally remain in their original form, subject to the budget. The exact recent window may be adaptive and model/context dependent.
+
+Verbatim retention is valuable for exact wording, references, code, identifiers, corrections, and details that summaries may lose.
+
+### 5.3 Derived summaries
+
+Summaries are compact derived representations of older conversation material. They can preserve useful continuity without resending every original message.
+
+Potential summary levels include:
+
+- A compact conversation-level summary for broad continuity.
+- Section or episode summaries for distinct topics or phases of work.
+- More detailed summaries for older sections that are relevant to the current request.
+- Explicit retained decisions, constraints, unresolved tasks, and important facts with provenance.
+
+These are candidate design capabilities, not a requirement to implement every level in the first slice.
+
+A summary must remain distinguishable from original user/assistant messages. It must not be presented as a verbatim quote or as a fact with stronger certainty than its source supports.
+
+### 5.4 Selectively included older material
+
+Older original messages or detailed summaries may be included when relevant to the current request, rather than relying only on a single rolling summary.
+
+Selection must be bounded and must not silently inject unrelated conversation or Library content. The first implementation may use simple recency-based compaction; relevance-based selection can be added when its retrieval and provenance behavior is specified and tested.
+
+### 5.5 Tool material
+
+Tool definitions, assistant Tool-call messages, Tool results, and protocol metadata are context-bearing material. They need explicit accounting and preservation rules. Tool results may be large and may contain structured data that cannot safely be truncated as plain text.
+
+## 6. Context management strategies
+
+Context Management should support multiple strategies rather than treating truncation or summarization as the universal solution.
+
+### 6.1 Budget allocation
+
+Calculate the usable input budget from the effective model context capacity, requested generation capacity, and any explicit safety margin.
+
+The budget must account for the actual fully formatted request, including message framing and template overhead, Tool definitions/protocol, and multimodal content. A count of visible message text alone is insufficient.
+
+The accounting result should make clear:
+
+- Effective context capacity.
+- Reserved generation capacity.
+- Configured safety margin, if any.
+- Final input token/accounting cost.
+- Remaining headroom.
+- Which compaction or selection actions were applied.
+
+The precise generation-reserve policy and whether it is fixed, request-specific, or adaptive remain implementation/design decisions to settle against current configuration and runtime behavior.
+
+### 6.2 Recent-message retention
+
+Keep the newest complete eligible turns in original form, preserving exact wording and active references. When the request is over budget, older eligible completed turns are considered before recent ones.
+
+### 6.3 History summarization
+
+Summarize older completed conversation sections into compact representations. Summarization should preserve information useful for future work, including:
+
+- User-stated goals and constraints.
+- Decisions and their rationale.
+- Important names, paths, identifiers, and technical facts.
+- Work completed and verified outcomes.
+- Unresolved tasks and next steps.
+- Corrections to previous assumptions.
+- Relevant references to source messages or artifacts.
+
+A summary should distinguish confirmed facts from hypotheses, plans, and unresolved questions. It should preserve chronology or supersession where later corrections replace earlier information.
+
+Summarization itself may require model inference. If so, that summarization request must also be budgeted, bounded, and protected against recursion or repeated compaction loops. The architecture must not assume summarization is free or that it can always be performed by the same model under pressure.
+
+### 6.4 Hierarchical and selective history
+
+A future strategy may maintain compact top-level summaries plus more detailed summaries for older sections. Context Management can select the top-level summary for general continuity and include a detailed section summary or original messages when a task requires them.
+
+This can avoid a single summary becoming either too large or too vague. It also provides a path to recover older details without injecting the entire conversation.
+
+The first implementation should not require a full vector database, embeddings, or automatic Library retrieval. Start with deterministic, inspectable structures and add semantic retrieval only through a separately designed capability.
+
+### 6.5 Tool-result compaction
+
+Large Tool results may need bounded representation. Possible approaches include:
+
+- Preserve structured fields that are required for the next reasoning step.
+- Keep a concise result summary plus a reference to the complete persisted result where that reference is usable by the application.
+- Apply Tool-specific result limits only where the Tool contract defines safe reduction.
+- Mark any reduced result explicitly so the model knows it is receiving a compacted representation.
+
+Never arbitrarily cut JSON, code, tables, or other structured output in the middle. Do not remove a result required to satisfy an active Tool-call protocol exchange. Exact per-Tool policies and full-result retrieval semantics remain open design decisions.
+
+### 6.6 Redundancy reduction
+
+Avoid including duplicate instructions, repeated Tool descriptions, or content already represented by a reliable summary when the request protocol permits their omission. Do not deduplicate merely because two messages look similar; repeated user corrections or repeated Tool results may have distinct meaning.
+
+### 6.7 Strategy ordering
+
+A conservative initial strategy should:
+
+1. Preserve mandatory instructions, the current request, and active-turn protocol state.
+2. Preserve the newest completed turns verbatim.
+3. Compact the oldest complete eligible history first.
+4. Use existing or newly generated summaries for older material when available and appropriate.
+5. Consider bounded Tool-result reduction only under an explicit safe policy.
+6. Re-account and validate the fully formatted request after every change.
+7. Fail preflight if the mandatory/current context still cannot fit.
+
+The ordering can evolve, but any policy must be deterministic enough to test and explain.
+
+## 7. Tool execution and same-turn continuation
+
+Tool execution is a first-class context-management scenario.
+
+A Tool call pauses the pending assistant turn while Toolbox executes it. When execution completes, Worker resumes that same pending turn with the Tool result. The resume may be a new backend inference submission, but it is not a new user message or a new logical assistant turn.
+
+For every resume:
+
+- Reconstruct the required conversation and active-turn context.
+- Include assistant Tool-call messages and corresponding Tool results accumulated so far.
+- Include any required Tool protocol metadata and enabled Tool definitions.
+- Recalculate the complete formatted request and generation reserve.
+- Compact only eligible completed history outside the active exchange.
+- Preserve call/result pairing and ordering.
+- Validate before backend submission.
+
+This must support any number of Tool-call/pause/result/resume cycles. Do not special-case the second Tool call or assume the request size from the previous inference remains valid.
+
+Pending calls, approvals, results, and continuation state must remain recoverable in the canonical conversation/execution state. A summary must never replace active protocol messages required to resume correctly.
+
+## 8. Model and modality compatibility
+
+Context capacity and accounting are model/runtime-specific.
+
+The system must obtain the effective context window from the selected model/worker's actual runtime configuration, not from a global default or an assumed model-family value.
+
+Token accounting must use the tokenizer and chat-template path compatible with the actual inference request. The final validation must account for the fully formatted request, not merely a pre-template message list.
+
+Multimodal requests require separate attention. Image, audio, video, and other non-text inputs may consume context in ways that cannot be inferred from visible text length. The implementation must follow the actual backend's accounting/reporting capabilities and must not claim exact token counts when only estimates are available.
+
+If the backend cannot expose an exact count before submission, the design must document the accounting guarantee, safety margin, and remaining uncertainty. A heuristic character/word estimate must not be described as exact model token accounting.
+
+## 9. Summary lifecycle, provenance, and correction
+
+Summaries and other derived context artifacts need a defined lifecycle.
+
+At minimum, the design should account for:
+
+- Which source messages or ranges a summary represents.
+- When and by which mechanism it was produced.
+- Whether it is current, stale, superseded, or invalidated by later corrections.
+- How later messages update or extend it.
+- How a user correction can supersede an incorrect summary.
+- How summaries are regenerated from canonical history.
+- Whether summaries are stored persistently or generated on demand.
+- How concurrent conversation updates avoid producing stale summary state.
+
+The canonical history remains the source of truth. If a summary is missing, stale, or suspect, the system must be able to fall back to original history or regenerate the derived representation within a bounded process.
+
+The initial budgeting implementation may use request-only compaction without persistent summaries. Persistent summary storage and maintenance should be introduced only after its schema, invalidation, concurrency, and recovery semantics are specified.
+
+## 10. Failure and observability
+
+If mandatory content cannot fit after safe compaction, Context Management must stop before calling the model backend and return a clear application-level error.
+
+It must not rely on a backend HTTP 400 as normal overflow handling, silently drop essential context, or report a successful inference preparation when accounting is uncertain beyond the documented policy.
+
+Diagnostics should make it possible to understand:
+
+- Which model/runtime context capacity was used.
+- Generation reserve and safety margin.
+- Input accounting before and after compaction.
+- Which turns or material were compacted or represented by summaries.
+- Whether Tool definitions/results contributed materially to the budget.
+- Why preflight failed, if it failed.
+
+Diagnostics should avoid leaking secrets or unnecessarily duplicating sensitive conversation content. Prefer message identifiers, ranges, categories, and token/accounting metadata over full prompt logging.
+
+## 11. Persistence and recovery
+
+The conversation database remains the owner of canonical messages and active-turn persistence. Context Management may eventually own derived summary records or metadata, but those records must be rebuildable from canonical history.
+
+The design must define how summary writes interact with:
+
+- Conversation edits and message deletion.
+- Retry and regeneration.
+- Interrupted or failed assistant turns.
+- Tool execution recovery.
+- Concurrent requests or conversation updates.
+- Database migration and application restart.
+
+A failed summary update must not corrupt canonical history or prevent a conversation from being reconstructed. Request-only compaction should not require a database mutation.
+
+## 12. Proposed implementation progression
+
+The detailed execution checkpoints and acceptance tests live in [CONTEXT_BUDGETING_TEMP.md](CONTEXT_BUDGETING_TEMP.md). The architecture suggests this progression:
+
+1. **Inspect current behavior:** trace all model submission paths, request assembly, tokenizer/template use, context-size resolution, generation reserve, and Tool continuation state.
+2. **Establish shared accounting:** implement or consolidate one preflight path for initial inference, continuation, retry, edit, and regeneration.
+3. **Implement safe request-only compaction:** retain canonical history and compact oldest eligible complete turns from the inference representation.
+4. **Protect Tool continuation:** verify every pause/resume cycle, call/result pairing, and repeated Tool round.
+5. **Add summary capabilities:** define summary schema, provenance, update/invalidation, and bounded summarization execution before implementing persistent or hierarchical summaries.
+6. **Add selective context retrieval:** only after relevance, provenance, privacy, and deterministic budgeting are designed.
+7. **Verify runtime behavior:** test long ordinary conversations and multi-round Tool workflows under deliberately constrained context windows.
+
+The first accepted implementation does not need every advanced strategy. It must establish the correct subsystem boundary and safe shared budgeting foundation so additional strategies can be added without redesigning inference ownership.
+
+## 13. Non-goals and deferred decisions
+
+The following are not prerequisites for the first budgeting slice:
+
+- Vector databases, embeddings, or semantic search.
+- Automatic retrieval or injection from the Library.
+- A general-purpose long-term user Memory system. Conversation summaries and user memory are distinct concepts and need separate semantics.
+- Arbitrary Tool-result truncation.
+- Automatic changes to model context size or VRAM admission policy.
+- Moving Scheduler, Manager, Worker, or Toolbox responsibilities into Context Management.
+
+Open decisions to settle during design/implementation investigation include:
+
+- The exact module/API boundary and prepared-request data contract.
+- Whether token accounting can be exact for every currently supported text and multimodal request path.
+- Generation reserve and safety-margin configuration semantics.
+- Summary storage format and update/invalidation policy.
+- Whether summaries are produced by the active model or another configured mechanism, and how their own inference is budgeted.
+- How full Tool results can be referenced or selectively recovered after compaction.
+- How context selection should evolve from deterministic recency-based policy to relevance-based retrieval.
+
+## 14. Architectural invariants
+
+1. Canonical conversation history is not destructively compacted to satisfy a model context limit.
+2. Every model inference submission receives a fresh context preflight.
+3. Accounting applies to the fully formatted, model-compatible request.
+4. Generation capacity is reserved before allocating input context.
+5. The current request, required instructions, and active assistant/Tool exchange are protected.
+6. Tool-call/result protocol structure remains coherent.
+7. Each Tool continuation is re-budgeted; no fixed number of Tool rounds is assumed.
+8. Compaction and summaries are derived representations with provenance, not replacements for the source history.
+9. Mandatory content that cannot fit causes a preflight failure before backend submission.
+10. Context Management does not alter Manager/Scheduler/Worker/Toolbox ownership boundaries.
+11. Advanced strategies are introduced incrementally and must not weaken the safe baseline.
