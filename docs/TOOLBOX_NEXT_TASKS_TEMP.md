@@ -48,7 +48,7 @@
 
 ## 4. Installation Manager and shared dependency implementation
 
-- [x] Design accepted and reconciled into `docs/TOOLBOX/TOOLBOX_ARCHITECTURE.md`; see `docs/TB_INSTALLATION_MANAGER_SLICE_01_SHARED_DEPENDENCY_DESIGN_TEMP.md` for the detailed decision record.
+- [x] Shared-dependency design accepted and reconciled into `docs/TOOLBOX/TOOLBOX_ARCHITECTURE.md`, Section 17.
 - [x] **Implementation Slice 01:** provider/requirement manifest contract implemented and user-validated with strict validation and manifest-v1 compatibility. Focused suite: 167 passed (2026-12-19). Checkpoint: `docs/TB_INSTALLATION_MANAGER_IMPL_SLICE_01_PROVIDER_MANIFEST_CONTRACT_TEMP.md`.
 - [x] **Implementation Slice 02:** manager-owned provider state store and write-ahead operation journal implemented and user-validated (79 focused tests passed, 2026-12-19). Checkpoint: `docs/TB_INSTALLATION_MANAGER_IMPL_SLICE_02_STATE_STORE_AND_OPERATION_JOURNAL_TEMP.md`.
 - [x] **Implementation Slice 03:** pure provider resolver and install/remove preview plans. Exact provider matching, version ranges, coexistence, conflicts, deterministic selection, and uninstall impact are implemented and user-validated (193 focused tests passed, 2026-12-19). Checkpoint: `docs/TB_INSTALLATION_MANAGER_IMPL_SLICE_03_RESOLVER_AND_PREVIEW_PLANS_TEMP.md`.
