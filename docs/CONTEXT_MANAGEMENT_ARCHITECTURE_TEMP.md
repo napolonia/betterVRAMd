@@ -1009,3 +1009,25 @@ On terminal preparation failure, native code does not submit the candidate task.
 - Canonical history is pinned for the logical turn and is never mutated by compaction.
 
 This is the proposed logical IPC contract for P8.3. The logical Python/C++ protocol types, correlation tuple, candidate revision rules and native stage state transitions are defined in `docs/CONTEXT_P8_3_1_IPC_PROTOCOL_TYPES_SLICE_TEMP.md`. Exact source mapping, JSON field names, route callback integration and error propagation remain for P8.3.2; those implementation details must preserve the semantics defined here.
+
+
+## 21. P8.3.3 implementation-boundary decisions
+
+The P8.3.3 review selected a request-scoped typed Context control object shared by the native logical-turn dispatcher and its private chat-route invocation.
+
+The control result is one of:
+- `proceed`: consume the normal successful route response;
+- `revise`: route posted no task; dispatcher takes the replacement structured candidate, advances the candidate revision once, and reruns the complete route;
+- `fail`: route posted no task; dispatcher returns a typed logical-turn failure.
+
+The control object is optional and exists only for a managed native model-turn route invocation. Ordinary HTTP routes retain their existing handler and response behavior. The dispatcher checks the control outcome before interpreting a null response or HTTP status. Do not encode Context revision as an HTTP error. The validation gate remains after prompt/task processing and before `rd.post_tasks()`; rejected candidates cannot submit tasks.
+
+The API's execution-time refresh should attach an opaque `context_source` snapshot to the claimed `InferenceRequest`. Scheduler preserves it without interpreting it. Manager forwards it and the existing `conversation_id` separately from model-visible messages, Tools and generation options. The manifest is sourced from canonical DB rows, using DB message `id` as canonical identity and retaining `client_message_id` only as secondary provenance.
+
+The Context executor belongs to the host-side Python `WorkerProcess` that owns the backend. The IPC reader only dispatches Context events to a separate callback that receives the original native model-turn request ID and enqueues work. The existing public `on_turn_event(data)` callback remains unchanged. The Worker executor performs Context policy, persistence-adapter operations, same-Worker summary inference and correlated reply submission.
+
+Worker construction currently receives configuration through LifecycleController's worker factory. The Context persistence adapter must therefore be explicitly injected through that construction path after the Manager's database initialization order is understood. It must expose derived Context storage operations only; canonical conversation history remains owned by ConversationDatabase.
+
+Summary inference uses a Tool-free ordinary `chat_completion`, not `model_turn`. Only `model_turn` creates Context stage events, so the recursion boundary is structural and the private purpose marker is consumed in Python before native payload serialization.
+
+The next implementation boundary is P8.4.1: implement and review the IPC Context event/reply transport independently, leaving the route gate and Context policy disconnected. This makes request correlation, acknowledgement, cancellation and shutdown behavior independently reviewable before native route interception is connected.
