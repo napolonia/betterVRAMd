@@ -813,7 +813,18 @@ def test_context_source_snapshot_keeps_raw_rows_and_selected_inference_rows_toge
         },
         request_id=701,
         tool_protocol=[
-            {"role": "assistant", "content": None, "tool_calls": [{"id": "call-701"}]},
+            {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [{
+                    "id": "call-701",
+                    "type": "function",
+                    "function": {
+                        "name": "echo",
+                        "arguments": "{}",
+                    },
+                }],
+            },
             {"role": "tool", "tool_call_id": "call-701", "content": "result"},
         ],
     )
