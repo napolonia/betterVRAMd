@@ -5534,6 +5534,7 @@
       max_tokens: maxTokens,
       temperature,
       top_p: topP,
+      reasoning_budget_tokens: Number(byId("chat-reasoning-budget").value),
       ...(supportsThinking ? {thinking: byId("chat-thinking").checked} : {}),
     };
     const operationFingerprint = JSON.stringify({
