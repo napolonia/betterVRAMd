@@ -644,3 +644,53 @@ A proactive Context Management policy can therefore evaluate prompt cost plus re
 
 This does not mean every request's requested maximum output must be fully reserved by current llama.cpp behavior. It means the values needed for a separate Context Management headroom policy are already present at the gate. Any additional safety margin remains a policy decision.
 
+
+
+### 9.26 Compaction rebuild and multimodal attachment ownership
+
+Relevant fork source:
+- `tools/server/server-context.cpp`: `post_chat_completions` and `handle_completions_impl()`.
+- `tools/server/server-common.cpp`: `oaicompat_chat_params_parse()`, `oaicompat_content_load_media()`, `handle_media()`, and `process_mtmd_prompt()`.
+- `tools/server/server-ipc.cpp`: native dispatcher retains the original `generation` JSON and replaces only its `messages` field between Tool stages.
+
+The current OpenAI-compatible route parses a local copy of the JSON request body. During `oaicompat_chat_params_parse()`:
+- It walks message content arrays.
+- Image/audio/video entries are resolved by `handle_media()`. Depending on the source, this can read a local file, decode base64/data URI, or download a remote resource.
+- The raw media bytes are appended to a separate `std::vector<raw_buffer>` owned by the route invocation.
+- The parsed message content is mutated: media parts become internal `media_marker` text parts and the original media URL/data field is erased.
+- The chat template is applied to those normalized messages.
+- The rendered prompt and the separate media buffer vector are passed to `handle_completions_impl()`, which then calls `process_mtmd_prompt()` to create the actual media-aware `server_tokens`.
+
+The media buffers therefore remain alive through prompt processing, but their ownership is local to the route call. They are not stored in the native logical-turn message array or in the `generation` JSON retained by `dispatch_model_turn()`.
+
+#### What happens on a route retry today
+
+The native dispatcher retains the original structured `messages` JSON and updates `generation["messages"]` after Tool results. It does not retain the route's parsed/normalized messages or the route-local media buffers.
+
+If the route is called again with a revised message array, the normal chat route parses the JSON again. For media entries this can repeat file reads, base64 decoding, and remote downloads. It also repeats chat-template rendering and MTMD tokenization. This is correct from the current API contract, but potentially wasteful for a compaction retry.
+
+#### Why normalized messages alone are not a sufficient cache
+
+The internal media marker in normalized messages does not identify which raw media buffer belongs to which content part. The current parser preserves media ordering by pushing buffers into one flat vector while walking messages/content arrays. `process_mtmd_prompt()` receives the rendered prompt and that ordered buffer vector.
+
+If Context Management removes or reorders older messages containing media, retaining the normalized prompt and the original flat media vector would risk associating media with the wrong marker unless an explicit mapping is also retained.
+
+A future prepared representation would need one of:
+- A stable per-media-part association between message/content identity and decoded media buffer.
+- A per-message prepared-media bundle that can be retained or discarded together with that message.
+- A simpler full rebuild from original structured messages, accepting that media resolution/decoding may repeat on compaction attempts.
+
+No choice is selected. Existing conversation/message IDs can anchor source coverage, but media-part identity/mapping details may also be required for safe reuse.
+
+#### Candidate retry strategies and trade-offs
+
+1. **Re-enter the ordinary route with revised structured messages.** Simplest semantics and reuses the canonical parser/template/MTMD pipeline. It may re-resolve and re-decode retained media. It also needs a bounded retry counter so the route cannot compact forever.
+2. **Retain a prepared request object with message-to-media associations.** Can reuse decoded buffers for retained media while rebuilding the prompt and MTMD token representation. Requires refactoring route-local ownership and introducing explicit media identity/association.
+3. **Compact only text while preserving every media-bearing message unchanged.** Reduces some complexity but is a policy restriction, not a general solution. It still needs correct ordering and mapping if messages around media are removed.
+
+For any strategy, a compacted request must be rendered and tokenized again because changing messages changes the template output and prompt. Reusing the old `server_tokens` after message mutation would be incorrect.
+
+#### Tool protocol preservation during compaction
+
+The native dispatcher stores the complete assistant Tool-call batch and ordered Tool results in its logical-turn message array only after all results have arrived. The route sees that full array on the next stage. A compaction retry must operate on the full structured message sequence and preserve the active assistant Tool-call/result exchange as a coherent unit. Media-bearing user messages may be candidates for coverage only if their media content is either retained with correct buffer association or deliberately represented by a separately validated derived artifact; silently dropping or detaching media is not acceptable.
+
