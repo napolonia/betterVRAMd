@@ -1051,3 +1051,56 @@ The next review should compare the already-grounded architecture options (9.18) 
 
 Only after that contract is agreed should implementation slices be written. No production changes, builds, tests, model loads, inference, benchmarks, or hardware checks were performed as part of this source investigation.
 
+### 9.37 Architecture comparison: Worker-owned Context Management with native stage exchange is the leading direction
+
+The architecture review compared the three options in 9.18 against the complete native Tool-stage lifecycle and the existing betterVRAMd ownership boundaries.
+
+The user's current preference is **Option B: Context Management remains part of betterVRAMd and the custom llama.cpp Worker participates through an explicit per-stage exchange**. This is the leading direction for the next contract-design step, not yet a finalized IPC or storage specification.
+
+#### Comparative assessment
+
+| Criterion | A. Native-only llama.cpp | B. betterVRAMd Context Management + native stage exchange | C. Move the stage loop to Python |
+|---|---|---|---|
+| Initial and every Tool-resumed stage | Natural native coverage | Native loop requests preparation at each stage | Python sees every stage |
+| Template/tokenizer/MTMD accounting | Direct access | Native route remains authoritative for exact processing and admission | Must call native route for each stage; Python cannot replace its accounting |
+| Durable per-conversation derived state | Requires a new persistence/ownership path in llama.cpp or calls back to the app | Stays with betterVRAMd and its conversation database | Stays with betterVRAMd |
+| Existing ownership boundaries | Context policy and persistence migrate toward llama.cpp | Worker owns execution; app owns durable state; Scheduler and Toolbox remain unchanged | Native Worker turn orchestration is substantially moved or duplicated |
+| Tool batch and output/reasoning semantics | Can preserve current native loop | Can preserve current native loop | Must reproduce or deliberately redesign current native behavior |
+| IPC/protocol complexity | Lower app IPC complexity, higher native persistence coupling | Adds a correlated stage exchange and wait/reply lifecycle | Reduces this particular exchange but creates a broader cross-layer orchestration change |
+| Multimodal rebuild | Native route has media processing access | Native route retains media buffers and owns reprocessing after revised messages | Python must coordinate native media preparation for each stage |
+| Overall change surface | Significant ownership/persistence shift | Focused extension to an existing event/reply architecture | Broadest behavioral and regression surface |
+
+#### Why B currently fits best
+
+1. **The durable source of truth already belongs to betterVRAMd.** Canonical messages, active/backup state, attachments, selected-turn rules, and derived-context persistence all live in the app. Keeping derived context beside that data avoids creating a second conversation-state owner inside llama.cpp.
+2. **Worker ownership is preserved.** Context Management can be a Worker-owned capability without making the Manager or Scheduler responsible for prompt policy. The native Worker asks for preparation at the initial stage and after each complete Tool-result batch.
+3. **Native processing remains authoritative.** betterVRAMd can decide which structured history representation to prepare, while llama.cpp applies the actual template, tokenization and MTMD processing and reports the runtime capacity/admission metrics.
+4. **The existing native Tool loop remains intact.** Tool-call batching, ordered result collection, streaming, reasoning/output budget accounting, and logical-turn completion stay where they currently work.
+5. **The IPC pattern is an extension, not a new transport model.** Existing asynchronous Tool-result delivery demonstrates that the native dispatch thread can wait while the main IPC reader receives a correlated reply. The reader-thread callback constraint still requires preparation work to run on a separate consumer/executor.
+
+#### B's costs and conditions that must be designed explicitly
+
+B is not free or automatically safe. The following are contract requirements, not reasons to abandon the direction:
+
+- **Two distinct stages of responsibility:** betterVRAMd prepares structured messages; llama.cpp validates the actual rendered/processed prompt. The app must not claim exact token or media-position accounting from unrendered message JSON.
+- **A real per-stage protocol:** correlate the preparation request and reply to the originating IPC request, logical turn, and stage. Define duplicate, stale, malformed, missing, and late replies.
+- **Cancellation and shutdown:** a native wait must wake on request cancellation, Worker shutdown, or preparation failure. It must not strand the model-turn thread.
+- **Reader-thread safety:** the IPC reader only validates and forwards the event. Context preparation and the reply IPC request must execute outside that reader thread, or its acknowledgement handling can deadlock.
+- **Compaction/rebuild semantics:** if prepared messages change, the native route must reapply the template and rebuild token/media processing. Existing route-local media buffers cannot be blindly reused after arbitrary message/media reordering.
+- **Canonical coverage validation:** preparation must use the authoritative execution-time selected history and detect changes caused by edits, backup restoration, branch creation, attachment/document changes, or startup reconciliation. Message IDs alone are not sufficient source revision proof.
+- **No protocol damage:** complete assistant Tool-call batches and matching Tool results remain ordered and coherent. Context preparation must not truncate arbitrary structured Tool output or split a call from its result.
+- **Policy remains undecided:** this architecture does not decide when to summarize, whether to summarize a large Tool result, how much output headroom to reserve, or how summaries are generated and refreshed.
+
+#### Recommended next design boundary
+
+Proceed to define the **Context Management contract and native stage-preparation protocol** around these separate responsibilities:
+
+1. betterVRAMd Worker-owned Context Management receives the authoritative request context and source-coverage information, then returns a prepared structured message representation for the current stage.
+2. The native dispatcher invokes this preparation for the initial stage and after each complete Tool-result batch.
+3. The native route applies the active template and processes text or multimodal content.
+4. Before task submission, the native path reports actual processed-prompt metrics and effective slot capacity, then applies the agreed admission/headroom policy.
+5. If the prepared representation must change after validation, the route rebuilds from structured messages and repeats native processing. The retry/rebuild loop, media ownership, and attempt bound must be explicit.
+
+This is a proposed responsibility split for contract design, not an implementation-ready protocol. The exact request/reply payload, storage schema, summary policy, and rebuild behavior remain open.
+
+No production code, database schema, IPC implementation, tests, builds, or runtime behavior were changed or validated in this architecture review.
