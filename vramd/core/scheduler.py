@@ -34,8 +34,6 @@ class InferenceRequest:
     prompt: str | None = None
     messages: tuple[tuple[str, Any], ...] | None = None
     structured_messages: tuple[dict[str, Any], ...] | None = None
-    conversation_id: str | None = None
-    context_source: dict[str, Any] | None = None
     priority: int = 0
     status: RequestStatus = RequestStatus.QUEUED
     phase: str = "queued"
@@ -61,6 +59,8 @@ class InferenceRequest:
     turn_id: str | None = None
     worker_turn_completed: bool = False
     post_completion_action: str | None = None
+    conversation_id: str | None = None
+    context_source: dict[str, Any] | None = None
 
 
 class InferenceScheduler:
