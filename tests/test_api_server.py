@@ -3237,6 +3237,18 @@ def test_queued_conversation_context_is_refreshed_from_database_before_execution
         "conversation_id": conversation["id"],
         "current_client_message_id": "client-current",
         "client_message_ids": ["client-first", "client-current"],
+        "tool_protocol_messages": [
+            {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [{"id": "transient-call"}],
+            },
+            {
+                "role": "tool",
+                "tool_call_id": "transient-call",
+                "content": "transient result",
+            },
+        ],
     }
 
     api._prepare_queued_conversation_context(request)
@@ -3246,12 +3258,16 @@ def test_queued_conversation_context_is_refreshed_from_database_before_execution
         ("user", "First prompt"),
         ("assistant", "First answer"),
         ("user", "Current prompt"),
+        ("assistant", None),
+        ("tool", "transient result"),
     )
     assert request.structured_messages == (
         {"role": "system", "content": "Keep answers concise"},
         {"role": "user", "content": "First prompt"},
         {"role": "assistant", "content": "First answer"},
         {"role": "user", "content": "Current prompt"},
+        {"role": "assistant", "content": None, "tool_calls": [{"id": "transient-call"}]},
+        {"role": "tool", "tool_call_id": "transient-call", "content": "transient result"},
     )
     assert request.conversation_id == conversation["id"]
     assert request.context_source["schema_version"] == 1
