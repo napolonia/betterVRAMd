@@ -4398,7 +4398,9 @@ class BetterVRAMdAPI:
             current_client_message_id,
         )
         messages = selected_context["selected_messages"]
-        source_messages = selected_context["source_messages"]
+        # Preserve the untouched DB rows before document resolution mutates
+        # message parts with server-verified inference text snapshots.
+        source_messages = copy.deepcopy(selected_context["source_messages"])
         dependencies: list[dict[str, Any]] = []
         image_state = {"count": 0, "total_bytes": 0}
         document_state = {"count": 0, "total_bytes": 0}
