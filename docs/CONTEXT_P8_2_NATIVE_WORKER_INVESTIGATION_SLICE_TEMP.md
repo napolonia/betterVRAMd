@@ -383,3 +383,57 @@ This identifies the current transport boundary precisely:
 - C++ `dispatch_model_turn()` owns the internal loop and mutates the active message array after Tool results.
 
 Thus adding conversation identity to the initial payload is a Manager/request-contract concern, but making updated context after every Tool result visible to Python Context Management still requires an explicit per-stage exchange with the C++ loop or moving ownership of the stage loop. These are separate integration problems and must not be conflated.
+
+
+### 9.16 Existing IPC threading makes a per-stage preparation exchange feasible: confirmed in fork source
+
+Relevant source: `tools/server/server-ipc.cpp` and `tools/server/server-ipc.h`.
+
+The private IPC context starts two independent threads:
+- `run()` reads the main framed IPC stream. For each ordinary request, it launches a detached dispatcher thread, allowing the reader to continue accepting further requests while a command is executing.
+- `run_control()` reads the separate cancellation descriptor. This channel currently carries cancellation request IDs, not ordinary request/reply messages.
+
+The native model-turn dispatcher runs on its own detached request thread. The main IPC reader remains available while that thread waits for Tool results. Incoming `tool_result` commands are dispatched independently, correlate against the pending logical turn and Tool-call ID, store the result under the turn mutex, and notify the waiting dispatcher.
+
+**Implication:** a future context-preparation exchange can plausibly use the existing main framed IPC stream, not the cancellation descriptor. The model-turn dispatcher could emit a uniquely correlated preparation event and wait on per-turn/per-stage state; Python's existing IPC reader could receive that event, invoke Worker-owned Context Management, then send a new context-preparation reply command. The main C++ reader can dispatch that reply while the model-turn thread waits, following the same broad concurrency pattern already used for Tool results.
+
+This is a feasibility finding, not a finished protocol design. The current IPC contract has no context-preparation event/reply, no stage correlation field, and no wait/timeout/cancellation/error semantics for such an exchange. Those would need to be designed explicitly. The existing write mutex serializes outbound frames, so events and ordinary responses can share the channel without concurrent frame interleaving. The current IPC implementation is POSIX-only.
+
+### 9.17 Separate message-mutation and exact-accounting boundaries: confirmed route ordering
+
+Relevant source: `tools/server/server-ipc.cpp`, `tools/server/server-context.cpp`, and the chat/template and MTMD processing helpers in `tools/server/server-common.cpp`.
+
+The native dispatch loop's pre-route point, immediately before `routes.post_chat_completions()`, has the complete current structured message array and is reached for the initial stage and every Tool resume. It is therefore a natural place for a context-preparation exchange that returns a revised message array.
+
+However, this point is upstream of chat-template application and prompt processing. The route subsequently applies the active template and constructs the text or MTMD prompt representation. Consequently:
+- A pre-route Context Management callback can inspect and mutate structured messages, preserve Tool protocol, and attach stage metadata.
+- It cannot claim an exact final prompt-token or multimodal-position count merely from the structured messages it receives.
+- Exact validation needs access to the post-template, post-tokenization/prompt-processing representation, or a native server-side accounting/validation operation that uses the same processing path as the actual request.
+- The existing ordinary `/tokenize` route is not by itself proof of exact MTMD position cost; the earlier MTMD findings distinguish server token-list entries from model positions.
+
+This suggests two *logical responsibilities* may exist even if implementation keeps them in one native component: (1) prepare/return the structured message representation before route submission, and (2) validate the rendered prompt against effective context capacity using the actual server processing path. Whether these are separate hooks, a native prepare-and-validate operation, or another design remains open.
+
+### 9.18 Architecture options now technically grounded, but not selected
+
+The user's clarification establishes that both betterVRAMd and the llama.cpp fork are under project control. Existing connection patterns are preferred where useful, but they are not immutable constraints. Database schema, identity metadata and IPC payloads may be extended as the design requires; existing conversation/message IDs remain the starting point rather than a prohibition on additional revision/coverage metadata.
+
+The source investigation now supports these options for later comparison:
+
+**A. Native-only Context Management in the llama.cpp fork**
+- Naturally sees every stage and has direct access to the server's model/template/tokenizer/MTMD processing.
+- Could prepare and validate messages without a Python round trip.
+- Durable per-conversation state would still need a clearly owned persistence interface. Duplicating betterVRAMd's canonical history or database ownership inside llama.cpp would be undesirable.
+
+**B. Native interception with a per-stage IPC exchange to betterVRAMd**
+- Preserves Worker ownership/orchestration of Context Management and betterVRAMd ownership of durable conversation-derived state.
+- Can reach the initial stage and every Tool resume without moving the native Tool loop.
+- The existing IPC threading pattern makes request/reply feasible in principle.
+- Requires explicit correlation, cancellation, failure, and stage semantics, plus a native accounting/validation path after template and multimodal processing.
+
+**C. Move the stage loop to Python**
+- Would make Python Context Management see every stage directly.
+- Would also move or duplicate currently native responsibilities for streaming, Tool-call collection, Tool-result waits, output/reasoning budget accounting, and turn completion.
+- This is a broader ownership change and should not be assumed simpler merely because Context Management is Python-owned.
+
+No option is selected. The next design review should compare implementation complexity, ownership clarity, exact accounting, failure behavior, and preservation of the existing native Tool-turn semantics. In particular, do not implement a callback or schema based only on the feasibility finding.
+
