@@ -2010,6 +2010,21 @@ class VRAMdManager:
                     "tools": copy.deepcopy(list(request.tools)),
                     "generation": generation,
                 }
+                if request.conversation_id is not None or request.context_source is not None:
+                    if (
+                        not isinstance(request.conversation_id, str)
+                        or not request.conversation_id
+                        or not isinstance(request.context_source, Mapping)
+                        or not request.context_source
+                    ):
+                        raise RuntimeError(
+                            "Persistent native model turns require a conversation ID "
+                            "and a non-empty Context source snapshot."
+                        )
+                    native_payload["conversation_id"] = request.conversation_id
+                    native_payload["context_source"] = copy.deepcopy(
+                        dict(request.context_source)
+                    )
                 logger.debug(
                     "[CHAT_TRACE request=%s turn=%s stage=manager_to_worker] "
                     "model=%s messages=%s tools=%s generation=%s",
