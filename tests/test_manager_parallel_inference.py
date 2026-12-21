@@ -798,7 +798,7 @@ def test_native_worker_turn_disables_thinking_and_counts_hidden_reasoning_tokens
             "supports_reasoning_budget": True,
         })
     )
-    backend.count_text_tokens = lambda text, request_tag=None: len(text.split())
+    backend.count_text_tokens = lambda text, timeout=None, request_tag=None: len(text.split())
     received = {}
     events = []
 
