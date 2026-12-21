@@ -27,16 +27,30 @@ def test_scheduler_detaches_opaque_context_source_from_request_snapshots():
     scheduler_request = scheduler._requests[request.request_id]
     scheduler_request.conversation_id = "conversation-1"
     scheduler_request.context_source = source_snapshot
+    provenance = ({
+        "kind": "canonical_history",
+        "message_id": "db-message-1",
+        "position": 0,
+        "selection_kind": "current_user",
+        "source_fingerprint": "a" * 64,
+        "role": "user",
+    },)
+    scheduler_request.context_provenance = provenance
 
     fetched = scheduler.get_request(request.request_id)
     fetched.context_source["messages"][0]["fingerprint"] = "b" * 64
+    fetched.context_provenance[0]["source_fingerprint"] = "b" * 64
     listed = scheduler.list_requests()[0]
     listed.context_source["messages"][0]["fingerprint"] = "c" * 64
+    listed.context_provenance[0]["source_fingerprint"] = "c" * 64
     claimed = scheduler.next_request()
     claimed.context_source["messages"][0]["fingerprint"] = "d" * 64
+    claimed.context_provenance[0]["source_fingerprint"] = "d" * 64
 
     assert scheduler.get_request(request.request_id).context_source == source_snapshot
+    assert scheduler.get_request(request.request_id).context_provenance == provenance
     assert scheduler_request.context_source == source_snapshot
+    assert scheduler_request.context_provenance == provenance
 
 
 def test_scheduler_claims_same_model_up_to_parallel_capacity_and_holds_other_models():
