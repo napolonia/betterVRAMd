@@ -77,14 +77,14 @@ Work in order. Complete and review one task group before moving to the next. Rec
 
 ### E. Worker executor lifecycle and failure handling
 
-- [ ] Establish a separate Worker-owned Context event queue/executor boundary.
-- [ ] Ensure `run_model_turn()` waiting for completion cannot block the executor needed to answer its Context events.
-- [ ] Define queue-full behavior as a typed Context failure; never block the IPC reader waiting for queue capacity.
-- [ ] Convert unexpected executor failures into `context_internal_error` replies when the channel remains usable.
-- [ ] On Worker shutdown, stop accepting new Context events and resolve accepted outstanding work with `worker_stopping` where possible.
-- [ ] Ensure peer disconnect and native cancellation release pending native waits.
-- [ ] Ensure executor shutdown/join does not occur from the IPC reader callback.
-- [ ] Do not introduce arbitrary timeouts.
+- [x] Establish a separate Worker-owned Context event queue/executor boundary.
+- [x] Ensure `run_model_turn()` waiting for completion cannot block the executor needed to answer its Context events.
+- [x] Define queue-full behavior as a typed Context failure; never block the IPC reader waiting for queue capacity.
+- [x] Convert unexpected executor failures into `context_internal_error` replies when the channel remains usable.
+- [x] On Worker shutdown, stop accepting new Context events and resolve accepted outstanding work with `worker_stopping` where possible.
+- [x] Ensure peer disconnect and native cancellation release pending native waits.
+- [x] Ensure executor shutdown/join does not occur from the IPC reader callback.
+- [x] Do not introduce arbitrary timeouts.
 
 **Checkpoint E:** No accepted Context operation is silently abandoned; cancellation, shutdown, and disconnect release pending work.
 
@@ -223,3 +223,18 @@ Implemented in the custom llama.cpp fork, branch `bettervramd-vmm`:
 **Source commits:** betterVRAMd `a3c568b680e266318e72ceb987c9e75f3fdbe7c3`, `e40fc1f4d6378bd3ec22a4d15202213cacae0f0d`, `31c735032b1581c8ec2bd6adb1587e88d062f1fc`, `811ea1b45551295e2e89b701fdcc79de4e32bcc7`, `c8c80bb34b36e990574cc36e203a4c0809e63ba0`, `6bfa9c942eb129605e3ed1e9a422d9db1c4018d0`; llama.cpp `e87c7cbdf7f003b2ea42bcf4eccf81f9ef056090`.
 
 **Validation status:** Source-reviewed only. No tests or builds were run. Task Group E will supply the actual queue-only WorkerProcess callback and supervise outstanding Context events.
+
+
+### Task Group E implementation record
+
+- Added `vramd/worker/context_executor.py` with a dedicated condition-driven executor thread, a bounded work queue, and a non-blocking overflow lane. The IPC callback only validates the event key and enqueues it; queue saturation becomes a typed `context_internal_error` reply.
+- The executor owns accepted-event correlation records and a single-reply claim, preventing a concurrent shutdown failure reply and a late handler result from answering the same native gate twice.
+- A configured handler returns outcome fields; the executor adds the immutable correlation tuple and submits through the distinct WorkerProcess reply methods. Until a Context policy handler is injected by a later slice, events fail explicitly with `context_internal_error` rather than leaving native waits stranded.
+- Unexpected handler/executor failures are converted to typed failures when possible. If a reply cannot be delivered or acknowledged, the Worker closes the IPC peer channel so native waiters are released through disconnect handling.
+- WorkerProcess starts the executor only after the backend readiness handshake, owns its lifecycle, and passes its enqueue-only callback to the backend for each model turn.
+- Worker shutdown stops intake and attempts `worker_stopping` replies before native IPC shutdown, then joins the executor after channel closure. No Context wait timeout or polling timer was introduced.
+- The persistence/service adapter and actual Context preparation/validation policy remain deliberately outside P8.4.1.
+
+**Source commits:** `d6a9cfd842193120729550eb2755c75a83d7d397`, `5558baff61454a8af003629141bc1a21e148792a`, `506e50569b26493d791c746aed0556a80bc1925f`, `108821ea14e9009250557c82d50e5a8ae7f9953e`.
+
+**Validation status:** Source-reviewed only. No tests or builds were run. Focused test coverage remains Task Group F.
