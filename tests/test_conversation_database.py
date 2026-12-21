@@ -882,6 +882,7 @@ def test_retry_inputs_survive_database_reopen(tmp_path):
         "temperature": 0.4,
         "top_p": 0.85,
         "thinking": True,
+        "reasoning_budget_tokens": 192,
         "stop": ["END"],
         "timeout": 42.5,
         "force": True,
