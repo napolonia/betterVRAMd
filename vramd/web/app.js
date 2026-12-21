@@ -5240,12 +5240,25 @@
       setCompletionStats({elapsedSeconds, usage, timings, generationMetadata} = {}) {
         if (role !== "assistant") return;
         if (generationMetadata && generationMetadata.version === 1) {
-          elapsedSeconds = generationMetadata.elapsed_seconds;
+          if (
+            Number.isFinite(generationMetadata.elapsed_seconds) &&
+            generationMetadata.elapsed_seconds >= 0
+          ) {
+            elapsedSeconds = generationMetadata.elapsed_seconds;
+          }
           usage = {
-            completion_tokens: generationMetadata.completion_tokens,
-            reasoning_tokens: generationMetadata.reasoning_tokens,
+            completion_tokens: Number.isInteger(generationMetadata.completion_tokens)
+              ? generationMetadata.completion_tokens
+              : usage?.completion_tokens,
+            reasoning_tokens: Number.isInteger(generationMetadata.reasoning_tokens)
+              ? generationMetadata.reasoning_tokens
+              : usage?.reasoning_tokens,
           };
-          timings = {predicted_per_second: generationMetadata.tokens_per_second};
+          timings = {
+            predicted_per_second: Number.isFinite(generationMetadata.tokens_per_second)
+              ? generationMetadata.tokens_per_second
+              : timings?.predicted_per_second,
+          };
         }
         const parts = [formatCompletionElapsed(elapsedSeconds)];
         const reasoningTokens = usage?.reasoning_tokens;
