@@ -157,6 +157,11 @@ def _manager_for_parallel_test():
 
 def test_native_turn_dispatch_uses_worker_replaced_during_model_preparation():
     manager, lifecycle, backend = _manager_for_parallel_test()
+    manager.model_registry = SimpleNamespace(
+        get=lambda _name: SimpleNamespace(chat_capabilities={
+            "supports_reasoning_budget": True,
+        })
+    )
     dispatches = []
     prepared = {"value": False}
 
