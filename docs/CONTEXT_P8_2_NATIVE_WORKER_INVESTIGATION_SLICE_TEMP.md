@@ -1,6 +1,6 @@
 # P8.2 — Native Worker and llama.cpp Context Lifecycle Investigation (SLICE TEMP)
 
-**Status:** In progress. Fork source review underway; exact commit used for the currently built local executable is not yet recorded. No implementation decisions or production changes are authorized by this slice.
+**Status:** Source investigation complete; architecture/contract review in progress. The exact commit used for the currently built local executable is not yet recorded. No production changes are authorized by this slice.
 
 **Priority:** P8 — Conversation context management and history compaction  
 **Branch:** `vmm-sleep-wake`  
