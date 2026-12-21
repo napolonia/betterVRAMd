@@ -848,6 +848,44 @@ def test_native_worker_turn_disables_thinking_and_counts_hidden_reasoning_tokens
     assert events == [("content", "visible answer")]
 
 
+def test_native_worker_turn_forwards_explicit_thinking_enabled():
+    manager, _lifecycle, backend = _manager_for_parallel_test()
+    manager.model_registry = SimpleNamespace(
+        get=lambda _name: SimpleNamespace(chat_capabilities={
+            "supports_reasoning_channel": True,
+            "supports_thinking_toggle": True,
+            "supports_reasoning_budget": True,
+        })
+    )
+    backend.count_text_tokens = lambda text, timeout=None, request_tag=None: len(text.split())
+    received = {}
+
+    def run_model_turn(payload, *, on_event, request_tag=None):
+        received["payload"] = payload
+        return {
+            "turn_id": payload["turn_id"],
+            "status": "completed",
+            "message": {"role": "assistant", "content": "answer"},
+        }
+
+    backend.run_model_turn = run_model_turn
+    request = manager.submit_request(
+        model_name="alpha",
+        messages=[{"role": "user", "content": "Question"}],
+        thinking=True,
+        native_model_turn=True,
+    )
+
+    completed = manager.execute_next(request_id=request.request_id)
+
+    assert completed.status == RequestStatus.COMPLETED
+    assert received["payload"]["generation"]["chat_template_kwargs"] == {
+        "enable_thinking": True,
+    }
+    assert "reasoning_effort" not in received["payload"]["generation"]
+    assert completed.result.reasoning_tokens == 0
+
+
 def test_native_logical_turn_sleeps_only_after_scheduler_completion_decision():
     manager, lifecycle, backend = _manager_for_parallel_test()
 
