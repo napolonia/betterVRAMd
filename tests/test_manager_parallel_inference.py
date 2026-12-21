@@ -789,6 +789,63 @@ def test_manager_dispatches_native_model_turn_through_queued_worker_path():
     assert manager._active_inference_count == 0
 
 
+def test_native_worker_turn_disables_thinking_and_counts_hidden_reasoning_tokens():
+    manager, _lifecycle, backend = _manager_for_parallel_test()
+    manager.model_registry = SimpleNamespace(
+        get=lambda _name: SimpleNamespace(chat_capabilities={
+            "supports_reasoning_channel": True,
+            "supports_thinking_toggle": True,
+            "supports_reasoning_budget": True,
+        })
+    )
+    backend.count_text_tokens = lambda text, request_tag=None: len(text.split())
+    received = {}
+    events = []
+
+    def run_model_turn(payload, *, on_event, request_tag=None):
+        received["payload"] = payload
+        on_event({
+            "type": "reasoning_delta",
+            "turn_id": payload["turn_id"],
+            "text": "private reasoning words",
+        })
+        on_event({
+            "type": "text_delta",
+            "turn_id": payload["turn_id"],
+            "text": "visible answer",
+        })
+        return {
+            "turn_id": payload["turn_id"],
+            "status": "completed",
+            "message": {
+                "role": "assistant",
+                "content": "visible answer",
+                "reasoning_content": "private reasoning words",
+            },
+        }
+
+    backend.run_model_turn = run_model_turn
+    request = manager.submit_request(
+        model_name="alpha",
+        messages=[{"role": "user", "content": "Question"}],
+        thinking=False,
+        native_model_turn=True,
+    )
+
+    completed = manager.execute_next(
+        request_id=request.request_id,
+        on_event=lambda channel, text: events.append((channel, text)),
+    )
+
+    assert completed.status == RequestStatus.COMPLETED
+    assert received["payload"]["generation"]["thinking"] is False
+    assert received["payload"]["generation"]["reasoning_effort"] == "none"
+    assert completed.result.reasoning_text == ""
+    assert completed.result.reasoning_tokens == 3
+    assert completed.result.completion_tokens == 5
+    assert events == [("content", "visible answer")]
+
+
 def test_native_logical_turn_sleeps_only_after_scheduler_completion_decision():
     manager, lifecycle, backend = _manager_for_parallel_test()
 
