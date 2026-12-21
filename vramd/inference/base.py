@@ -79,12 +79,12 @@ class InferenceResult:
     text: str
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
-    reasoning_tokens: int | None = None
     total_duration_seconds: float | None = None
     finish_reason: str | None = None
     reasoning_text: str = ""
     generation_tokens_per_second: float | None = None
     tool_calls: tuple[InferenceToolCall, ...] = ()
+    reasoning_tokens: int | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.text, str):
