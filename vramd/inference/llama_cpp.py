@@ -909,6 +909,7 @@ class LlamaCppBackend(InferenceBackend):
             "buffer": "",
             "text": "",
             "reasoning_text": "",
+            "reasoning_count_text": "",
             "finish_reason": None,
             "prompt_tokens": None,
             "completion_tokens": None,
@@ -1001,9 +1002,11 @@ class LlamaCppBackend(InferenceBackend):
                 delta = choice.get("delta")
                 if isinstance(delta, dict):
                     reasoning = delta.get("reasoning_content")
-                    if reasoning_allowed and isinstance(reasoning, str) and reasoning:
-                        state["reasoning_text"] += reasoning
-                        emit("thinking", reasoning)
+                    if isinstance(reasoning, str) and reasoning:
+                        state["reasoning_count_text"] += reasoning
+                        if reasoning_allowed:
+                            state["reasoning_text"] += reasoning
+                            emit("thinking", reasoning)
                     content = delta.get("content")
                     if isinstance(content, str) and content:
                         state["text"] += content
@@ -1033,6 +1036,7 @@ class LlamaCppBackend(InferenceBackend):
             )
             text = state["text"]
             reasoning_text = state["reasoning_text"]
+            reasoning_count_text = state["reasoning_count_text"]
             finish_reason = state["finish_reason"]
             prompt_tokens = state["prompt_tokens"]
             completion_tokens = state["completion_tokens"]
@@ -1067,9 +1071,13 @@ class LlamaCppBackend(InferenceBackend):
                 raise InferenceRequestError(
                     "llama.cpp chat-completion response did not contain text content."
                 )
-            reasoning_text = message.get("reasoning_content", "")
-            if not reasoning_allowed or not isinstance(reasoning_text, str):
-                reasoning_text = ""
+            raw_reasoning_text = message.get("reasoning_content", "")
+            reasoning_count_text = (
+                raw_reasoning_text if isinstance(raw_reasoning_text, str) else ""
+            )
+            reasoning_text = (
+                reasoning_count_text if reasoning_allowed else ""
+            )
             if reasoning_text:
                 emit("thinking", reasoning_text)
             if text:
@@ -1118,13 +1126,13 @@ class LlamaCppBackend(InferenceBackend):
                 generation_rate = None
 
         if reasoning_tokens is None:
-            reasoning_tokens = 0 if reasoning_channel and not reasoning_text else None
-        if reasoning_text and reasoning_tokens is None:
+            reasoning_tokens = 0 if reasoning_channel and not reasoning_count_text else None
+        if reasoning_count_text and reasoning_tokens is None:
             try:
                 token_data = self._post_json(
                     "/tokenize",
                     {
-                        "content": reasoning_text,
+                        "content": reasoning_count_text,
                         "add_special": False,
                         "parse_special": True,
                     },
