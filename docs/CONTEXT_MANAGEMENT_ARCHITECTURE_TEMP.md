@@ -446,19 +446,36 @@ New completed turns appended after the covered segment do not by themselves inva
 
 If any covered source changes or cannot be verified, the summary is stale and must be rebuilt from canonical chat history before it is used. When in doubt, canonical history wins.
 
-### 15.4 Branch and backup are explicit chat-history transitions
+### 15.4 Branch and backup are different chat-history transitions
 
-Branching and backup/restore operations occur after the active inference has completed. They therefore do not need to interrupt or mutate a live native stage-preparation exchange.
+Branching and backup/restore operations occur after the active inference has completed. They therefore do not need to interrupt or mutate a live native stage-preparation exchange. They must nevertheless notify Context Management as part of the chat lifecycle, and they must not be treated as equivalent operations.
 
-These operations must nevertheless notify Context Management as part of the same application-level lifecycle:
+**Branch creation: a new Chat with a copied history and a changed latest message**
 
-- **Branch creation:** the new branch has its own conversation ID and newly copied message IDs. If the parent has derived context, Context Management must be invoked for the new branch and rebuild or safely derive coverage against the branch's actual copied history. Parent coverage must never be copied blindly because branch IDs, attachment references, and possibly the edited target differ.
-- **Backup/preserve-continuation operation:** when the active history is moved to backup and a replacement continuation becomes active, notify Context Management for that conversation. If a derived context exists, revalidate and rebuild it for the new active history.
-- **Backup restoration:** notify Context Management after the restored messages and Tool events become active. Revalidate/rebuild against the restored active timeline, not the history that was active before restoration.
+A branch creates a new conversation with its own conversation ID and newly copied message IDs. It carries forward the eligible history, while the edited target/latest user message is represented by the branch's edited version. The parent Chat and its active history remain unchanged.
 
-The database mutation remains authoritative and should commit before the Context Management lifecycle operation runs. If no derived context exists, there is no summary to rebuild; the next normal context preparation can initialize it. If derived context does exist, the operation must not leave it silently usable for the old history. A failure to rebuild should leave it explicitly stale/unavailable so the next inference falls back to canonical history and can retry, never use mismatched derived content.
+If the parent has derived context, Context Management should be invoked for the new branch. It may safely derive a new artifact from the parent's context only if it can account for the changed latest message and prove that the copied source coverage maps correctly; otherwise it rebuilds from the branch's actual canonical history. Parent coverage must never simply be assigned to the branch: the branch has new message identities, its edited message differs, and attachment references may have been cloned/remapped.
 
-This is a lifecycle notification/rebuild requirement, not a decision that branch/backup UI operations must synchronously wait for a model-generated summary. The exact scheduling and failure UX remain to be designed.
+The parent Chat's derived context remains valid because branch creation does not mutate the parent timeline.
+
+**Backup/preserve-continuation and restore: the same Chat's active timeline changes**
+
+Backup is more delicate because it changes which messages constitute the active flow of the existing Chat. In the preserve-continuation path, the previous active continuation is moved into backup state and a replacement continuation becomes active. Restoring the backup performs the inverse kind of transition: the replacement active continuation is removed and the backed-up messages/Tool events become active again.
+
+These are not merely edits to the latest message. Depending on the restore point, the active Chat can switch back to a substantially different conversation flow, including a different set and ordering of messages and Tool exchanges.
+
+For both operations:
+1. Commit the database transition first. The database's resulting active message timeline is authoritative.
+2. Notify Context Management for the existing conversation ID after the transition.
+3. If derived context exists, mark it unavailable for inference until its coverage has been checked against the new active timeline. Rebuild or safely derive context from the resulting active history.
+4. Never reactivate an older derived summary solely because its message IDs appear again after restore. Its complete source coverage and fingerprints must be checked against the restored flow.
+5. If rebuilding fails, keep the derived artifact stale/unavailable. The next inference must fall back to canonical active messages and may retry context preparation.
+
+Because backup can replace a large portion of the active flow, the safest initial behavior is a full derived-context rebuild after either preserve-continuation or restore, when a derived artifact exists. An optimized reuse path can be considered later if exact source coverage proves that a previously stored artifact matches the resulting active timeline.
+
+If no derived context exists, there is nothing to invalidate or rebuild; the next normal context preparation can initialize it.
+
+These lifecycle notifications do not require branch/backup UI operations to synchronously wait for a model-generated summary. The exact scheduling and failure UX remain to be designed.
 
 ### 15.5 Other source changes and validity
 
