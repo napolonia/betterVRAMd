@@ -2646,7 +2646,7 @@ class BetterVRAMdAPI:
                             "failed",
                             error={
                                 "code": code[:128],
-                                "message": (str(exc).strip() or "Tool action failed during execution.")[:1000],
+                                "message": "Tool action failed during execution.",
                             },
                         )
                     except Exception:
