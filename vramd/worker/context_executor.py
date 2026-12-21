@@ -312,6 +312,17 @@ class ContextEventExecutor:
             self._condition.notify_all()
 
     def _notify_transport_failure(self, error: BaseException) -> None:
+        # These native rejections mean the originating wait has already been
+        # cancelled or torn down; they do not indicate a broken IPC channel.
+        if getattr(error, "code", None) in {
+            "cancelled",
+            "unknown_model_turn",
+            "context_operation_not_pending",
+            "context_stage_not_pending",
+            "worker_stopping",
+        }:
+            logger.debug("Native Context operation ended before its reply: %s", error)
+            return
         if self._on_transport_failure is not None:
             try:
                 self._on_transport_failure(error)
