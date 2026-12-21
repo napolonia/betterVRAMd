@@ -108,6 +108,20 @@ For each inference submission:
 
 The preparation pipeline must run independently before the initial inference and before every resumed inference after a Tool result. It also covers retries, edits, regenerations, and any other path that submits a model request.
 
+The Worker owns the orchestration of this cycle. Context Management is invoked both before the first inference and again after each Tool result, before the Worker submits the resumed inference. It is not a one-time preprocessing step at the start of a chat turn.
+
+```mermaid
+flowchart TD
+    W[Worker] -->|prepare initial or resumed context| C[Context Management]
+    C -->|prepared request| I[Inference backend]
+    I -->|assistant response or Tool call| W
+    W -->|Tool call| T[Toolbox]
+    T -->|Tool result| W
+    W -->|prepare updated context for resume| C
+```
+
+The Tool branch forms a loop: after each Tool result, the Worker returns to Context Management to rebuild and re-budget the updated inference context before the next inference submission. This repeats for every Tool-call/result cycle in the same assistant turn. Toolbox executes the Tool; it does not prepare or budget the model context.
+
 ## 5. Context material and preservation classes
 
 Context items should be classified by their role and whether they can be compacted or omitted.
