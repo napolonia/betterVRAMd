@@ -15,28 +15,28 @@
 - Support choosing among multiple eligible instances.
 - Implement field-level chat-specific configuration-value overlays. Chat-specific Integration instance selection already exists and must remain distinct from configuration-value overlays.
 
-### 1.4 Workspace-restricted read-only Files Tool
+### 1.3 Workspace-restricted read-only Files Tool
 - Implement and verify read-only access restricted to the betterVRAMd workspace.
 - Broader folder selection and write/delete access are outside the initial capability.
 
-### 1.5 Dependency and effective-policy explanation
+### 1.4 Dependency and effective-policy explanation
 - Make dependency readiness, effective Tool availability, and effective sandbox permissions understandable in Manage/Settings.
 - Add persistent global sandbox defaults and per-plugin policy overrides with user-facing controls.
 
-### 1.6 Operation controls
+### 1.5 Operation controls
 - Complete user-facing operation cancellation and Force Quit, including operation-level cancellation, cleanup, and durable event outcomes.
 - Complete the distinct dependent-component Force Shutdown flow, confirmation, interruption behavior, and cleanup/error contract. Normal shutdown must continue to be blocked while active-use leases exist.
 
-### 1.7 CLI Tool interaction parity
+### 1.6 CLI Tool interaction parity
 - Complete interactive CLI Tool selection, approval/denial, activity/result presentation, cancellation, and Force Quit.
 - CLI message submission and streaming through Manager are already verified; this task is the missing interactive Tool experience, not a rewrite of the shared Worker-turn lifecycle.
 
-### 1.8 VRAM-intensive Tool coordination
+### 1.7 VRAM-intensive Tool coordination
 - Implement and accept the application-owned Sleep → resource grant → Tool execution → resource release → Wake coordinator.
 - Cover failure, cancellation, and same-turn continuation.
 - Plugins must not control model residency directly. VRAM-intensive Tools remain unsupported until this coordinator exists and is accepted.
 
-### 1.9 Memory Tool
+### 1.8 Memory Tool
 
 - Design and implement a dedicated Toolbox **Memory Tool** that lets the assistant manage durable, useful context across conversations, inspired by ChatGPT Memory.
 - Define the Tool contract and model-facing actions for proposing, saving, reviewing, updating, and forgetting memories. The assistant must receive an explicit result from each action and must not claim a memory was saved or forgotten unless the Tool confirms success.
