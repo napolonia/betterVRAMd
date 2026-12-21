@@ -175,7 +175,7 @@ def test_tool_with_declared_runtime_is_unavailable_until_plugin_is_running(tmp_p
     service, _store = _service(
         tmp_path,
         manifest=manifest,
-        runtime_ready=lambda _plugin, _component, _tool: states["running"],
+        runtime_ready=lambda _plugin, _component, _manifest, _tool: states["running"],
     )
     service.set_global("sample.plugin", "sample.tool", True)
 
@@ -197,7 +197,7 @@ def test_chat_disabled_tool_remains_unavailable_when_runtime_is_running(tmp_path
     service, _store = _service(
         tmp_path,
         manifest=manifest,
-        runtime_ready=lambda _plugin, _component, _tool: True,
+        runtime_ready=lambda _plugin, _component, _manifest, _tool: True,
     )
     service.set_global("sample.plugin", "sample.tool", True)
     service.set_chat("sample.plugin", "sample.tool", "chat-a", False)
