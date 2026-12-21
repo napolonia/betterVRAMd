@@ -688,6 +688,34 @@ def test_model_turn_lease_keeps_worker_awake_between_tool_rounds(caplog):
 
 
 
+def test_failed_inference_keeps_model_identity_until_tool_lease_release():
+    manager, lifecycle, backend = _manager_for_parallel_test()
+    backend.barrier = threading.Barrier(1)
+    backend.release_generation.set()
+
+    def fail_generation(*_args, **_kwargs):
+        raise RuntimeError("request exceeds the available context size")
+
+    backend.generate = fail_generation
+    manager.acquire_model_turn_lease("alpha")
+    request = manager.submit_request(model_name="alpha", prompt="second Tool round")
+
+    failed = manager.execute_next(request_id=request.request_id)
+
+    assert failed.status == RequestStatus.FAILED
+    assert lifecycle.sleep_calls == 0
+    assert manager._active_inference_model == "alpha"
+    assert manager._model_turn_leases == {"alpha": 1}
+
+    manager.release_model_turn_lease("alpha")
+
+    assert lifecycle.sleep_calls == 1
+    assert lifecycle.worker.is_asleep is True
+    assert manager._active_inference_model is None
+    assert manager._model_turn_leases == {}
+
+
+
 def test_manager_relays_typed_native_turn_events_to_separate_consumer():
     manager, _lifecycle, backend = _manager_for_parallel_test()
     received_events = []
