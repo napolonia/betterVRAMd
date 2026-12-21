@@ -4,6 +4,7 @@ import copy
 import hashlib
 import json
 import logging
+import math
 import os
 import tempfile
 import threading
@@ -2076,6 +2077,7 @@ class VRAMdManager:
                     if reasoning_count_text and callable(token_counter):
                         reasoning_tokens = token_counter(
                             reasoning_count_text,
+                            timeout=request.timeout,
                             request_tag=request.request_id,
                         )
                     elif reasoning_channel and not reasoning_count_text:
@@ -2083,6 +2085,7 @@ class VRAMdManager:
                 if completion_tokens is None and callable(token_counter):
                     answer_tokens = token_counter(
                         result_text,
+                        timeout=request.timeout,
                         request_tag=request.request_id,
                     )
                     if answer_tokens is not None and (
