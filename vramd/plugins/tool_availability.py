@@ -230,7 +230,7 @@ class ToolAvailabilityService:
         self, plugin_id: str, component_id: str, conversation_id: str,
         active: bool | None,
     ) -> dict[str, Any]:
-        manifest, tool = self._tool(plugin_id, component_id)
+        _manifest, _tool = self._tool(plugin_id, component_id)
         identity = self._installation_identity(plugin_id)
         if active is True and not self._store.get_global(plugin_id, component_id, identity):
             raise ActionAuthorizationError(
@@ -243,7 +243,7 @@ class ToolAvailabilityService:
     def review(
         self, plugin_id: str, component_id: str, conversation_id: str | None = None
     ) -> dict[str, Any]:
-        _manifest, tool = self._tool(plugin_id, component_id)
+        manifest, tool = self._tool(plugin_id, component_id)
         identity = self._installation_identity(plugin_id)
         result = (
             self._store.effective(plugin_id, component_id, conversation_id, identity)
