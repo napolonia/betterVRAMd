@@ -820,6 +820,14 @@ def test_manager_dispatches_native_model_turn_through_queued_worker_path():
     def prepare_request(claimed):
         claimed.conversation_id = "conversation-1"
         claimed.context_source = source_snapshot
+        claimed.context_provenance = ({
+            "kind": "canonical_history",
+            "message_id": "db-message-1",
+            "position": 0,
+            "selection_kind": "current_user",
+            "source_fingerprint": "a" * 64,
+            "role": "user",
+        },)
         prepared_requests.append(claimed)
 
     completed = manager.execute_next(
@@ -840,6 +848,9 @@ def test_manager_dispatches_native_model_turn_through_queued_worker_path():
     assert received["payload"]["tools"] == list(request.tools)
     assert received["payload"]["conversation_id"] == "conversation-1"
     assert received["payload"]["context_source"]["messages"][0]["fingerprint"] == "b" * 64
+    assert received["payload"]["context_provenance"] == list(
+        prepared_requests[0].context_provenance
+    )
     assert prepared_requests[0].context_source == source_snapshot
     assert received["payload"]["generation"] == {
         "max_tokens": 96,
