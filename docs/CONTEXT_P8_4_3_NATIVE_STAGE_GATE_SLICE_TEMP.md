@@ -312,3 +312,69 @@ Result: native target compiled/linked; CTest `test-server-ipc` passed 1/1 (3.15 
 **Immediate next action:** Reconcile the user's current test failures as a separate task, using fresh failure output and current source. No current P8.4.3 implementation should begin until that reconciliation step is complete or the user explicitly reprioritizes it.
 
 **Known unresolved decision before P8.4.3 implementation:** Confirm the temporary no-policy pass-through handler contract in Task Group B. Proposed behavior is unchanged candidate/provenance on prepare and `accept` on validate. The P8.4.1 executor currently fails explicitly when no handler is configured; do not assume that should remain the runtime behavior once the route gate is connected.
+
+
+## 10. Separate test-suite reconciliation checkpoint (2026-12-21)
+
+This work is separate from P8.4.3 implementation. P8.4.3 remains planned and no native Context stage/gate source changes have been made.
+
+### Baseline reported by user
+
+User ran `.venv/bin/python -m pytest -q` on 2026-12-21:
+
+- 2,537 passed
+- 46 failed
+- 249.57 seconds
+
+Failures were grouped into:
+- 25 conversation API failures (mostly HTTP 400, plus two generation-metadata expectation mismatches)
+- 1 streaming retry HTTP 500
+- 2 Manager thinking-capability lifecycle failures
+- 8 plugin approval/invocation failures
+- 4 plugin continuation/tool delivery usage or fixture failures
+- 1 Web Search package version expectation
+- 1 Manager retry call expectation
+- 4 Worker stop lifecycle fixture failures
+
+### Diagnoses and changes made; user verification pending
+
+| Failure cluster | Diagnosis | Changes |
+|---|---|---|
+| Conversation turn submissions returning 400 | API persisted `reasoning_budget_tokens=None`; DB correctly rejects a null optional integer. The same shared path affected text, image, Library, and retry/idempotency cases. | Omit the optional generation option when unset. Commit `b65e632e`. |
+| Two assistant metadata equality failures | API emitted `reasoning_tokens: null` when no measurement existed; optional metadata should remain absent. | Include the metadata key only when a valid count exists. Commit `b65e632e`. |
+| Manager unsupported-thinking tests | Manager checked reasoning-channel availability but not per-request thinking-toggle capability. A template can expose a reasoning channel without supporting the toggle. | Require both `supports_reasoning_channel` and `supports_thinking_toggle` for explicit per-request thinking mode, for cached and freshly discovered capabilities. Commit `dc6c58cf`. |
+| Plugin approval/invocation tests | Unit fixtures constructed `BetterVRAMdAPI` via `object.__new__` but omitted installed-manifest resolution state. The production API resolves declared actions through the installed registry. | Inject an explicit in-memory manifest resolver in these focused event/approval fixtures. Commits `9bc2c5d0`, `a93202a1`. |
+| Tool-loop and resumed-continuation usage expectations | Usage totals now include the optional `reasoning_tokens` field, represented as `None` when unavailable. The older expected dictionaries listed only prompt/completion counts. | Update expected usage shape without weakening value assertions. Commits `5341e45b`, `6b5f1bd2`. |
+| Tool retry delivery fixture | The retry request fixture predates the `native_model_turn` field now forwarded by Manager retry. | Add `native_model_turn=False` to the fixture. Commit `32753919`. |
+| Manager retry call expectation | Manager retry now forwards the native logical-turn ownership flag. | Assert `native_model_turn=False` for the legacy request fixture. Commit `bface1276`. |
+| Worker stop lifecycle fixtures | These tests construct `WorkerProcess` with `__new__` and bypass `__init__`, so the new Context executor field was absent. Normal Worker construction initializes it. | Initialize the field in the test fixture. Commit `38d6545a`. |
+| Web Search package version | The workspace manifest is now version `0.2.5`; the test still asserted the older `0.2.1`. | Align the assertion with the current package manifest. Commit `cfe38aa1`. |
+| Streaming retry HTTP 500 | The test's synthetic historical request omitted `reasoning_budget_tokens`, which the current retry path reads from the request snapshot. | Add the optional field to the synthetic request fixture. Commit `40061748`. |
+
+### Focused verification requested from user
+
+The assistant has not run any tests. After the above changes, user should run:
+
+```bash
+.venv/bin/python -m pytest -q \
+  tests/test_conversation_api.py \
+  tests/test_manager_module_lifecycle.py \
+  tests/test_plugin_approval_resolution.py \
+  tests/test_plugin_invocation_events.py \
+  tests/test_plugin_chat_continuations.py \
+  tests/test_plugin_chat_tool_delivery.py \
+  tests/test_plugin_chat_tool_loop.py \
+  tests/test_plugin_package_builder.py \
+  tests/test_request_phases.py \
+  tests/test_sleep_wake_lifecycle.py
+```
+
+Record the exact result here before proceeding. If any failures remain, inspect the new traceback/assertion against current source; do not assume the initial diagnosis was complete. Only after these focused results are reviewed should the user decide whether to rerun the full suite.
+
+### Current checkpoint
+
+- Production fixes committed: `b65e632e`, `dc6c58cf`.
+- Test-fixture/expectation updates committed: `9bc2c5d0`, `a93202a1`, `32753919`, `5341e45b`, `6b5f1bd2`, `bface1276`, `38d6545a`, `cfe38aa1`, `40061748`.
+- Focused verification: pending user run.
+- P8.4.3 implementation: not started.
+- Next action: user runs the focused command above and reports the result; then reconcile any remaining failures individually.
