@@ -525,8 +525,8 @@ The logical lifecycle is:
 4. Context Management validates any reusable derived context against the canonical source snapshot and prepares the current stage while preserving mandatory instructions and active-turn protocol.
 5. The native route applies the active chat template and processes text or multimodal inputs.
 6. Before task submission, the native path measures the processed prompt and obtains effective slot capacity and parsed output limit.
-7. The native validation gate determines whether the candidate satisfies the agreed admission and generation-headroom policy.
-8. Only an accepted candidate is submitted to slot scheduling.
+7. The native path returns its measured prompt/runtime facts to Context Management. Context Management applies the agreed usable-budget and generation-headroom policy and replies with accept, revise, or fail.
+8. The native path independently enforces its hard runtime prompt limit. Only a candidate accepted by policy and within the hard limit is submitted to slot scheduling.
 
 Steps 3–8 repeat for the initial stage and every Tool-result resume. A successful previous stage does not imply that the next stage fits.
 
@@ -543,7 +543,7 @@ The exact feedback protocol remains open, including:
 - how many rebuild attempts are permitted and how that bound is enforced;
 - how an unfit mandatory context is reported without submitting a task.
 
-Regardless of the mechanism, the native side alone decides whether the processed candidate passes the actual runtime admission/headroom rule. The app owns the context-selection/compaction decision. Neither side may silently weaken the other's responsibility.
+The responsibilities must remain distinct: llama.cpp reports authoritative processing/capacity facts and enforces its hard prompt limit; betterVRAMd Context Management applies the usable-budget/headroom policy and chooses whether to accept, revise, or fail the candidate. The native route must not queue a candidate that violates its hard limit, and the app must not claim that a candidate is policy-safe without using the native measurements. Neither side may silently weaken the other's responsibility.
 
 ### 16.4 Stage provenance and correlation
 
