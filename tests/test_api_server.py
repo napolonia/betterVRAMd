@@ -223,6 +223,7 @@ class FakeManager:
             text="mock answer",
             prompt_tokens=4,
             completion_tokens=2,
+            reasoning_tokens=1,
             finish_reason="stop",
             generation_tokens_per_second=27.5,
         )
@@ -630,6 +631,7 @@ def test_streaming_chat_completion_prefers_active_model_over_default(api_server)
     assert chunks[-1]["usage"] == {
         "prompt_tokens": 4,
         "completion_tokens": 2,
+        "reasoning_tokens": 1,
         "total_tokens": 6,
     }
     assert chunks[-1]["timings"]["predicted_per_second"] == 27.5
@@ -656,6 +658,7 @@ def test_chat_completion_delegates_to_manager_and_formats_response(api_server):
         "content": "mock answer",
     }
     assert payload["usage"]["total_tokens"] == 6
+    assert payload["usage"]["reasoning_tokens"] == 1
     assert payload["timings"]["predicted_per_second"] == 27.5
     assert manager.run_calls[0]["messages"] == [
         {"role": "user", "content": "Hello"},
