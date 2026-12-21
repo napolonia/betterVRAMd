@@ -842,3 +842,46 @@ A durable coverage representation therefore needs to distinguish at least the so
 
 No schema, summary policy, or production implementation is selected. This section records the current selection semantics for the later Context Management contract.
 
+### 9.30 Persisted turn outcomes and restart reconciliation
+
+Additional relevant betterVRAMd source:
+- `vramd/api/server.py`: `_finish_persistent_conversation_turn()`, `_persist_conversation_request()`, and `_reconcile_conversation_turns()`.
+
+#### Final assistant outcome persistence
+
+For a completed request, the API persists ordinary assistant text (and reasoning content when present). If the result is classified by `_is_incomplete_chat_result()` as ending before a final answer, the stored outcome is changed to status `incomplete` with an explanatory error.
+
+For non-completed terminal outcomes, the assistant message content is a structured object containing:
+- terminal status,
+- error detail,
+- `partial_text` from the generated result (or empty text if unavailable),
+- reasoning content.
+
+Generation metadata is persisted only for completed responses. This status-bearing content is what the database selection helper later normalizes or excludes according to the rules in 9.29.
+
+#### Native Tool-call requests are intermediate stages, not assistant outcomes
+
+`_persist_conversation_request()` explicitly skips persistence when a terminal scheduler request contains Tool calls or has finish reason `tool_calls`. Such a request is an intermediate stage inside the logical assistant turn, not a final assistant response.
+
+When the final assistant outcome is persisted, the API attaches the accumulated `completed_tool_protocol_messages` from the request-scoped context to the assistant message. This is how multiple native Tool-call/result pairs become part of the one durable assistant turn. Pending approval calls are not added to that completed protocol until their results are resolved.
+
+This confirms that a native assistant turn with multiple Tool rounds is represented canonically as one assistant response plus an ordered Tool-protocol sequence, rather than as one persisted assistant answer per native inference stage.
+
+#### Application restart behavior
+
+At API startup, `_reconcile_conversation_turns()` first marks unfinished Tool events (pending, awaiting approval, or running) as interrupted. These operations are explicitly not resumed after restart.
+
+It then finds persisted user messages that have a request ID but no active assistant outcome:
+- If the scheduler still owns a live request, terminal requests are persisted and queued/running requests remain scheduler-owned.
+- If no live runtime request exists, the API appends an assistant outcome with status `interrupted` and empty partial text, identifying that the application restarted before completion.
+
+Under the current context-selection rules, these restart-interrupted turns are excluded from later inference context. This prevents a stale pending user prompt or abandoned Tool operation from being replayed as though it had completed.
+
+#### Additional coverage implications
+
+A derived context must distinguish a completed logical assistant turn from its intermediate native Tool stages. It must include the final assistant response and the associated completed Tool protocol as one source unit. It must not treat a scheduler request ending in `tool_calls` as a completed assistant answer.
+
+Startup reconciliation can also change the effective source state by converting previously pending user turns and unfinished Tool events into interrupted records. Any derived context that was prepared while such a turn was still pending must be revalidated after reconciliation; the interrupted turn is not eligible for normal prior-turn context.
+
+No production behavior was changed. This section records the existing persistence and restart semantics only.
+
