@@ -165,3 +165,41 @@ def test_global_auto_start_master_requires_boolean(tmp_path, value):
     store = ToolAvailabilityStore(tmp_path / "availability.sqlite3")
     with pytest.raises(ValueError, match="auto_start_enabled"):
         store.set_auto_start_enabled(value)
+
+
+def test_tool_with_declared_runtime_is_unavailable_until_plugin_is_running(tmp_path):
+    manifest = _manifest()
+    manifest["runtime"] = {"entrypoint": "plugin.py"}
+    states = {"running": False}
+    service, _store = _service(
+        tmp_path,
+        manifest=manifest,
+        runtime_ready=lambda _plugin, _component, _tool: states["running"],
+    )
+    service.set_global("sample.plugin", "sample.tool", True)
+
+    unavailable = service.review("sample.plugin", "sample.tool", "chat-a")
+    assert unavailable["runtime_ready"] is False
+    assert unavailable["available"] is False
+    with pytest.raises(ActionAuthorizationError, match="not globally enabled"):
+        service.require_available("sample.plugin", "sample.tool", "chat-a")
+
+    states["running"] = True
+    available = service.require_available("sample.plugin", "sample.tool", "chat-a")
+    assert available["runtime_ready"] is True
+    assert available["available"] is True
+
+
+def test_chat_disabled_tool_remains_unavailable_when_runtime_is_running(tmp_path):
+    manifest = _manifest()
+    manifest["runtime"] = {"entrypoint": "plugin.py"}
+    service, _store = _service(
+        tmp_path,
+        manifest=manifest,
+        runtime_ready=lambda _plugin, _component, _tool: True,
+    )
+    service.set_global("sample.plugin", "sample.tool", True)
+    service.set_chat("sample.plugin", "sample.tool", "chat-a", False)
+
+    assert service.review("sample.plugin", "sample.tool", "chat-a")["available"] is False
+    assert service.review("sample.plugin", "sample.tool", "chat-b")["available"] is True
