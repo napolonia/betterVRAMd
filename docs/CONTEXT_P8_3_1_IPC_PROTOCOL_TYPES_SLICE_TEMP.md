@@ -274,19 +274,17 @@ There is a related but distinct case at the pre-submission validation gate: the 
 
 This is source-based lifecycle reasoning, not runtime verification. Runtime confirmation is still required that no additional route lock or resource prevents the independent request from progressing. `parallel = 1` limits simultaneous inference tasks, not sequential requests within one logical model turn.
 
-## 12. Open implementation details (not semantic design gaps)
+## 12. Remaining implementation details (not semantic design gaps)
 
-These details can be finalized while mapping the contract to source types:
-1. Exact JSON field names and enum spelling.
-2. Whether the canonical snapshot is carried in the initial `model_turn` payload or represented by a stable request-scoped reference whose data remains available to Python CM.
-3. Whether the full source manifest is sent once at turn start and referenced by later stage events (preferred) or repeated in every prepare event.
-4. Exact native event-emission callback shape from the chat route to the native model-turn dispatcher.
-5. Exact Python consumer/executor supervision mechanism.
-6. Exact internal purpose marker for summary inference recursion bypass.
-7. Maximum candidate revision guard, grounded in compaction progress and chunk/merge behavior.
-8. Runtime validation of concurrent same-Worker summary inference while a candidate route waits.
+P8.3.2 has now mapped the logical protocol to source and settled the proposed transport envelopes and Python callback boundary. The following remain for the P8.3.3 implementation-boundary review:
+1. Exact source-manifest construction and transport from the API execution-time refresh through Manager into the native `model_turn` payload.
+2. Exact native route callback ownership/lifetime and typed revise propagation back to `dispatch_model_turn()`.
+3. Exact Worker-owned Context executor supervision, queueing, cancellation and shutdown ordering.
+4. Exact internal summary-purpose marker plumbing through `WorkerProcess` and backend without leaking into native chat JSON.
+5. Maximum candidate revision guard, grounded in compaction progress and chunk/merge behavior.
+6. Runtime validation of concurrent same-Worker summary inference while a candidate route waits. This remains a later runtime validation task and is not authorized by the source/design slices.
 
-These choices must not change the correlation, state, ownership, or lifecycle semantics defined here.
+The source-mapping slice defines the proposed JSON field names, tagged outcomes, and internal `on_context_event(model_turn_request_id, event_data)` callback. These choices must not change the correlation, state, ownership, or lifecycle semantics defined here.
 
 ## 13. Acceptance criteria for this design slice
 
@@ -304,11 +302,6 @@ These choices must not change the correlation, state, ownership, or lifecycle se
 
 ## 14. Next slice
 
-P8.3.2 should map these logical types and transitions to the existing Python and C++ source:
-- locate the exact request/event/response structs and dispatch points;
-- identify the narrow native route callback needed for validation;
-- map Python event enqueueing and reply submission;
-- resolve the `worker-ipc.md` single-flight documentation discrepancy from source;
-- finalize exact field names, JSON envelopes and error propagation.
+P8.3.2 source mapping is complete in `docs/CONTEXT_P8_3_2_IPC_SOURCE_MAPPING_SLICE_TEMP.md`. It identified the Python and C++ request/event paths, the native pre-submission route seam, the missing request-ID callback exposure, and the proposed exact Context event/reply envelopes. The obsolete single-flight statement in `docs/worker-ipc.md` has been corrected, and planned Context commands are clearly marked as not implemented.
 
-It should remain design/source-mapping work until the interface is coherent. Implementation begins only after the user approves that next boundary.
+The next design checkpoint is P8.3.3: review the implementation boundary for source-manifest transport, native route callback/revise propagation, Worker executor supervision/shutdown, and internal summary-purpose routing. No production implementation begins until the user approves that boundary.
