@@ -1,6 +1,6 @@
 # P8.4.2 — Request-Scoped Context Source Handoff (Temporary Implementation Slice)
 
-**Status:** Groups A-D implemented and user-verified; Group E implemented; focused native build/test verification pending  
+**Status:** Complete; Groups A-F implemented and focused user verification passed  
 **Branch:** `vmm-sleep-wake`  
 **Scope:** Trace and implement the request-scoped handoff of canonical conversation source identity from the API execution-time refresh to the native `model_turn` dispatcher.  
 **Prerequisites:** P8.3.1 protocol types, P8.3.2 source mapping, P8.3.3 implementation-boundary review, and P8.4.1 IPC Context transport.
@@ -368,123 +368,34 @@ All results remain pending the user's local execution and report.
 - `917f76de`: enforce exact canonical message-entry field shape.
 - `6e2d146a`: assert pinned source state is released when the logical turn completes.
 
-**Focused command for user verification (not run by assistant)**
+**Focused command for user verification (run by user; not run by assistant)**
 
 ```bash
 cmake --build build-cuda --target test-server-ipc -j2 &&
-ctest --test-dir build-cuda -R '^test-server-ipc
-
-### F. Focused regression coverage
-
-- [x] Test API snapshot construction from canonical DB rows, including canonical IDs versus client IDs (authored; Group C focused tests passed).
-- [x] Test persisted Tool protocol inclusion and transient Tool protocol separation (authored; Group C focused tests passed).
-- [x] Test dependency revision/fingerprint representation (authored; Group C focused tests passed).
-- [x] Test opaque preservation through Scheduler and Manager (authored; Group D focused tests passed).
-- [x] Test native payload validation and turn-lifetime retention (authored; user build/test run pending).
-- [x] Test that Tool-result continuation reuses the pinned source snapshot while active-turn additions evolve (authored; user build/test run pending).
-- [x] Test retry/edit/regenerate/branch refresh behavior where the current architecture routes through this handoff (retry tests authored and Group D focused tests passed; edit/branch use the same persistent execution-time preparation path).
-- [x] Test that public/model-visible message payloads and existing Tool protocol behavior remain unchanged (authored; existing native Tool continuation tests retained).
-- [x] Review tests against every task above (execution results are still pending).
-
-**Checkpoint F:** Focused source-handoff behavior and failure cases are covered. Test execution/build verification remains under the user's control.
-
-## 4. Explicit non-goals
-
-Do not implement any of the following in P8.4.2:
-
-- [ ] Native `context_prepare` or `context_validate` event emission.
-- [ ] Native route control/gate integration or proceed/revise/fail behavior.
-- [ ] Context preparation or validation policy.
-- [ ] Token accounting, budget calculation, or compaction.
-- [ ] Summary generation, summary persistence, or summary reuse.
-- [ ] Conversation Context database schema or persistence adapter.
-- [ ] Tool-result summarization or changes to Tool execution.
-- [ ] Changes to canonical conversation history or public HTTP/SSE behavior.
-- [ ] Scheduler/Manager lifecycle or sleep/wake changes.
-
-These belong to later bounded slices.
-
-## 5. Acceptance criteria
-
-P8.4.2 is complete only when:
-
-1. The source snapshot is built from the authoritative execution-time canonical conversation read.
-2. Canonical DB message IDs and agreed fingerprints/dependency revisions are preserved.
-3. Persisted Tool protocol and transient active-turn Tool additions remain distinguishable.
-4. The snapshot is carried separately from model-visible structured messages.
-5. Scheduler preserves it opaquely and Manager forwards it with the existing conversation ID.
-6. Native `model_turn` state pins it for the complete logical turn and all Tool continuations.
-7. Retry/edit/regenerate/branch paths receive a fresh, correct snapshot.
-8. Focused tests cover construction, transport, validation, and continuation behavior.
-9. No Context event, route gate, compaction policy, summary behavior, or inference behavior is activated.
-
-## 6. Implementation discipline
-
-- Keep changes narrow and grouped by the task list above.
-- Do not refactor unrelated API, Scheduler, Manager, Worker, or IPC behavior.
-- Do not assume a current code path is correct without tracing it.
-- Do not run tests, builds, model loads, inference, benchmarks, GPU queries, or hardware checks unless explicitly authorized by the user.
-- After each task group, report changed files, completed checklist items, unresolved decisions, and the next bounded task group.
-- Update this document as decisions are made; do not silently expand the slice.
-- If source inspection reveals a dependency outside this boundary, record it as a follow-up instead of implementing it here.
-
-## 7. Cross-session handoff and collaboration
-
-This slice may span multiple ChatGPT sessions. The task list and this section are the durable handoff; update them as implementation progresses so a new session can continue without relying on chat history.
-
-### Repository and implementation workflow
-
-- Implement against `napolonia/betterVRAMd`, branch `vmm-sleep-wake`, and the corresponding `napolonia/llama.cpp` branch `bettervramd-vmm` when native changes are required.
-- Use GitHub repository tools to inspect files, make edits, and commit implementation changes. Do **not** use Desktop Commander or remote desktop access for this slice.
-- Do not run local commands, tests, builds, model loads, inference, benchmarks, GPU queries, or hardware checks. The user will perform all build and test execution and report the results.
-- Tests may be authored or updated as part of implementation. Record the exact commands the user should run, but do not execute them.
-- Keep commits scoped to the task group and repository being changed. Record each commit SHA and its purpose below or in the relevant task-group checkpoint.
-
-### Required handoff update at each session boundary
-
-Before ending a session, update this document with:
-
-1. The last completed task group and checkpoint, including any partially completed checklist items.
-2. The exact files/functions changed and the relevant commit SHAs in each repository.
-3. Decisions confirmed, unresolved questions, and any discovered follow-up dependencies.
-4. Focused test/build commands for the user to run, plus results only after the user reports them. Never imply that unrun tests passed.
-5. The single next task group and its first concrete inspection or implementation action.
-
-A new ChatGPT session should read this slice document first, then inspect the current GitHub branch state and the referenced architecture/P8.3.3 decisions before continuing. It must resume from the recorded checkpoint, use GitHub tools for implementation, avoid Desktop Commander, and leave all test/build execution to the user. Do not restart completed task groups or assume unverified local state.
-
-## 8. Completion record
-
-| Item | Result |
-|---|---|
-| Implementation commits | API/DB/manifest, Scheduler/Manager, and native IPC implementation commits recorded under Groups C-E; latest app-doc commit `2457a85e`, latest native implementation commit `6e2d146a` |
-| Focused test commits/results | Groups C and D user-run verification passed (15 + 37 tests); Group E native regression tests authored, execution pending |
-| Runtime/build validation | Pending user-run native `test-server-ipc` build and CTest |
-| Review outcome | Groups A-D verified; Group E implementation review recorded, pending native build/test result |
-| Follow-up slice | Native Context stage event emission and route-gate integration, subject to P8.4.2 completion and review |
- --output-on-failure
+ctest --test-dir build-cuda -R '^test-server-ipc$' --output-on-failure
 ```
 
 **Review boundary**
 
 - No Context events, native route gate, compaction, summary behavior, or Context policy were connected.
 - No changes were made to the Worker IPC Python reader; it already forwards the generic `model_turn` payload without filtering the new fields.
-- No tests/builds were run by the assistant.
+- The user performed the native build and test. The assistant did not run tests or builds.
 
-**Checkpoint E:** Native logical-turn state now validates and pins one canonical source snapshot for the full turn, makes a detached copy available for later stage construction, and retains it across Tool continuations. Focused native build/test verification remains pending.
+**Checkpoint E:** Native logical-turn state validates and pins one canonical source snapshot for the full turn, exposes a detached copy for later stage construction, and retains it across Tool continuations. User verification: `test-server-ipc` compiled and linked successfully; CTest passed 1/1 (3.15s test time, 3.17s total).
 
 ### F. Focused regression coverage
 
-- [ ] Test API snapshot construction from canonical DB rows, including canonical IDs versus client IDs.
-- [ ] Test persisted Tool protocol inclusion and transient Tool protocol separation.
-- [ ] Test dependency revision/fingerprint representation.
-- [ ] Test opaque preservation through Scheduler and Manager.
-- [ ] Test native payload validation and turn-lifetime retention.
-- [ ] Test that Tool-result continuation reuses the pinned source snapshot while active-turn additions evolve.
-- [ ] Test retry/edit/regenerate/branch refresh behavior where the current architecture routes through this handoff.
-- [ ] Test that public/model-visible message payloads and existing Tool protocol behavior remain unchanged.
-- [ ] Review tests against every task above.
+- [x] Test API snapshot construction from canonical DB rows, including canonical IDs versus client IDs (Group C focused tests passed).
+- [x] Test persisted Tool protocol inclusion and transient Tool protocol separation (Group C focused tests passed).
+- [x] Test dependency revision/fingerprint representation (Group C focused tests passed).
+- [x] Test opaque preservation through Scheduler and Manager (Group D focused tests passed).
+- [x] Test native payload validation and turn-lifetime retention (native IPC test passed).
+- [x] Test that Tool-result continuation reuses the pinned source snapshot while active-turn additions evolve (native IPC test passed).
+- [x] Test retry/edit/regenerate/branch refresh behavior where the current architecture routes through this handoff (retry tests passed; edit/branch use the same persistent execution-time preparation path).
+- [x] Test that public/model-visible message payloads and existing Tool protocol behavior remain unchanged (existing native Tool continuation coverage retained and passed).
+- [x] Review tests against every task above.
 
-**Checkpoint F:** Focused source-handoff behavior and failure cases are covered. Test execution/build verification remains under the user's control.
+**Checkpoint F:** Focused source-handoff construction, transport, validation, retry handling, and Tool-continuation behavior are covered. User-run focused verification passed across Groups C, D, and E: 53 tests total (15 + 37 + 1).
 
 ## 4. Explicit non-goals
 
@@ -554,8 +465,76 @@ A new ChatGPT session should read this slice document first, then inspect the cu
 
 | Item | Result |
 |---|---|
-| Implementation commits | Pending |
-| Focused test commits/results | Pending |
-| Runtime/build validation | Pending user-authorized run |
-| Review outcome | Pending |
-| Follow-up slice | Native Context stage event emission and route-gate integration, subject to P8.4.2 findings |
+| Implementation commits | API/DB/manifest, Scheduler/Manager, and native IPC implementation commits recorded under Groups C-E; latest native implementation commit `6e2d146a` |
+| Focused test results | Group C: 15 passed; Group D: 37 passed; Group E native IPC test: 1/1 passed |
+| Runtime/build validation | User built and linked `test-server-ipc`; CTest `^test-server-ipc## 4. Explicit non-goals
+
+Do not implement any of the following in P8.4.2:
+
+- [ ] Native `context_prepare` or `context_validate` event emission.
+- [ ] Native route control/gate integration or proceed/revise/fail behavior.
+- [ ] Context preparation or validation policy.
+- [ ] Token accounting, budget calculation, or compaction.
+- [ ] Summary generation, summary persistence, or summary reuse.
+- [ ] Conversation Context database schema or persistence adapter.
+- [ ] Tool-result summarization or changes to Tool execution.
+- [ ] Changes to canonical conversation history or public HTTP/SSE behavior.
+- [ ] Scheduler/Manager lifecycle or sleep/wake changes.
+
+These belong to later bounded slices.
+
+## 5. Acceptance criteria
+
+P8.4.2 is complete only when:
+
+1. The source snapshot is built from the authoritative execution-time canonical conversation read.
+2. Canonical DB message IDs and agreed fingerprints/dependency revisions are preserved.
+3. Persisted Tool protocol and transient active-turn Tool additions remain distinguishable.
+4. The snapshot is carried separately from model-visible structured messages.
+5. Scheduler preserves it opaquely and Manager forwards it with the existing conversation ID.
+6. Native `model_turn` state pins it for the complete logical turn and all Tool continuations.
+7. Retry/edit/regenerate/branch paths receive a fresh, correct snapshot.
+8. Focused tests cover construction, transport, validation, and continuation behavior.
+9. No Context event, route gate, compaction policy, summary behavior, or inference behavior is activated.
+
+## 6. Implementation discipline
+
+- Keep changes narrow and grouped by the task list above.
+- Do not refactor unrelated API, Scheduler, Manager, Worker, or IPC behavior.
+- Do not assume a current code path is correct without tracing it.
+- Do not run tests, builds, model loads, inference, benchmarks, GPU queries, or hardware checks unless explicitly authorized by the user.
+- After each task group, report changed files, completed checklist items, unresolved decisions, and the next bounded task group.
+- Update this document as decisions are made; do not silently expand the slice.
+- If source inspection reveals a dependency outside this boundary, record it as a follow-up instead of implementing it here.
+
+## 7. Cross-session handoff and collaboration
+
+This slice may span multiple ChatGPT sessions. The task list and this section are the durable handoff; update them as implementation progresses so a new session can continue without relying on chat history.
+
+### Repository and implementation workflow
+
+- Implement against `napolonia/betterVRAMd`, branch `vmm-sleep-wake`, and the corresponding `napolonia/llama.cpp` branch `bettervramd-vmm` when native changes are required.
+- Use GitHub repository tools to inspect files, make edits, and commit implementation changes. Do **not** use Desktop Commander or remote desktop access for this slice.
+- Do not run local commands, tests, builds, model loads, inference, benchmarks, GPU queries, or hardware checks. The user will perform all build and test execution and report the results.
+- Tests may be authored or updated as part of implementation. Record the exact commands the user should run, but do not execute them.
+- Keep commits scoped to the task group and repository being changed. Record each commit SHA and its purpose below or in the relevant task-group checkpoint.
+
+### Required handoff update at each session boundary
+
+Before ending a session, update this document with:
+
+1. The last completed task group and checkpoint, including any partially completed checklist items.
+2. The exact files/functions changed and the relevant commit SHAs in each repository.
+3. Decisions confirmed, unresolved questions, and any discovered follow-up dependencies.
+4. Focused test/build commands for the user to run, plus results only after the user reports them. Never imply that unrun tests passed.
+5. The single next task group and its first concrete inspection or implementation action.
+
+A new ChatGPT session should read this slice document first, then inspect the current GitHub branch state and the referenced architecture/P8.3.3 decisions before continuing. It must resume from the recorded checkpoint, use GitHub tools for implementation, avoid Desktop Commander, and leave all test/build execution to the user. Do not restart completed task groups or assume unverified local state.
+
+## 8. Completion record
+
+| Item | Result |
+|---|---|
+: 1/1 passed in 3.15s (3.17s total) |
+| Review outcome | Groups A-F implemented and focused verification passed; acceptance criteria reviewed against the completed source handoff. No broader suite or inference validation is implied. |
+| Follow-up slice | Native Context stage event emission and route-gate integration, as a separate bounded slice |
