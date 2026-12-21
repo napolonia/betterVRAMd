@@ -210,7 +210,7 @@ def test_explicit_thinking_stream_preserves_reasoning_and_answer_channels(backen
         assert command == "chat_completion"
         assert payload["stream"] is True
         assert payload["stream_options"] == {"include_usage": True}
-        assert "chat_template_kwargs" not in payload
+        assert payload["chat_template_kwargs"] == {"enable_thinking": True}
         assert "reasoning_effort" not in payload
         on_event('data: {"choices":[{"delta":{"reasoning_content":"think "},"finish_reason":null}]}\n\n')
         on_event('data: {"choices":[{"delta":{"reasoning_content":"through"}}]}\n\n')
@@ -250,6 +250,7 @@ def test_explicit_thinking_stream_preserves_reasoning_and_answer_channels(backen
         "/apply-template",
         {
             "messages": [{"role": "user", "content": "Question"}],
+            "chat_template_kwargs": {"enable_thinking": True},
         },
         None,
         request_tag=None,
@@ -261,7 +262,7 @@ def test_disabled_thinking_discards_unexpected_reasoning_channel(backend):
 
     def request(command, payload, timeout=None, *, on_event=None, request_tag=None):
         assert payload["reasoning_effort"] == "none"
-        assert "chat_template_kwargs" not in payload
+        assert payload["chat_template_kwargs"] == {"enable_thinking": False}
         on_event('data: {"choices":[{"delta":{"reasoning_content":"must not display"}}]}\n\n')
         on_event('data: {"choices":[{"delta":{"content":"answer"},"finish_reason":"stop"}]}\n\n')
         return {"streamed": True}
@@ -289,6 +290,7 @@ def test_disabled_thinking_discards_unexpected_reasoning_channel(backend):
         "/apply-template",
         {
             "messages": [{"role": "user", "content": "Question"}],
+            "chat_template_kwargs": {"enable_thinking": False},
             "reasoning_effort": "none",
         },
         None,
