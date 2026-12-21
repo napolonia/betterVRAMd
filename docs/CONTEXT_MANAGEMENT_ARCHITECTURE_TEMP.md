@@ -180,20 +180,28 @@ Context Management should support multiple strategies rather than treating trunc
 
 ### 6.1 Budget allocation
 
-Calculate the usable input budget from the effective model context capacity, requested generation capacity, and any explicit safety margin.
+The effective context capacity is established when the model is loaded. It is a property of the loaded model/runtime configuration, including llama.cpp context and KV-cache allocation and the effective per-slot capacity. It does not change from one inference request to the next while that loaded configuration remains in place. Context Management must treat the reported effective capacity as a runtime fact; it must not attempt to resize or reinterpret the loaded context.
 
-The budget must account for the actual fully formatted request, including message framing and template overhead, Tool definitions/protocol, and multimodal content. A count of visible message text alone is insufficient.
+The usable input budget is calculated for each inference stage from that fixed effective capacity, the applicable request's output-token reserve, and a configurable safety margin:
+
+`usable_input_budget = effective_context_capacity - effective_output_reserve - ceil(effective_context_capacity * safety_margin_percent / 100)`
+
+The safety margin is a percentage of the effective loaded context capacity, not a fixed token count. It reduces the app's usable budget and does not alter llama.cpp's hard context limit. Its default and supported range remain to be decided.
+
+The output reserve may vary by request and must follow the actual runtime semantics of the generation settings. In particular, Context Management must establish whether `max_tokens` and `max_thinking_tokens` are overlapping, additive, or otherwise accounted for by the active backend. It must not double-count thinking capacity or assume that the two values can simply be added. Native runtime measurements and enforcement remain authoritative.
+
+The budget must account for the actual fully formatted request, including message framing and template overhead, Tool definitions/protocol, and multimodal content. A count of visible message text alone is insufficient. Where multimodal accounting exposes both server token-list size and model-position information, keep those metrics distinct rather than treating them as interchangeable.
 
 The accounting result should make clear:
 
-- Effective context capacity.
-- Reserved generation capacity.
-- Configured safety margin, if any.
-- Final input token/accounting cost.
+- Effective context capacity reported for the loaded model/slot.
+- Applicable reserved generation capacity and how it was derived.
+- Configured safety margin percentage and its token equivalent.
+- Final input token/accounting cost, with modality-specific metrics identified.
 - Remaining headroom.
 - Which compaction or selection actions were applied.
 
-The precise generation-reserve policy and whether it is fixed, request-specific, or adaptive remain implementation/design decisions to settle against current configuration and runtime behavior.
+The exact output-reserve derivation remains an implementation/design dependency to verify against current configuration and runtime behavior. The effective context capacity itself is not a per-request tuning variable.
 
 ### 6.2 Recent-message retention
 
