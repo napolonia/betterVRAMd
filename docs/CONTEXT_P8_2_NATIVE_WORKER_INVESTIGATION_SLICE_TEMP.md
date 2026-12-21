@@ -932,3 +932,35 @@ Consequently, a single conversation can contain turns submitted to different mod
 
 This is a source finding, not a decision to store one shared summary, one summary per model, or any particular model-provenance schema.
 
+### 9.33 Registered model identity is currently a mutable name/path record, not a durable model ID
+
+Relevant source:
+- `vramd/models/registry.py`: `ModelInfo`, registry loading, and registration.
+- `vramd/core/manager.py`: model resolution and model registration.
+
+The current registry is keyed by the registered model name. `ModelInfo` stores:
+- model name,
+- resolved filesystem path,
+- file size in bytes,
+- format,
+- registration timestamp,
+- optional mmproj path and capabilities/calibration metadata.
+
+The registry does not currently assign a separate immutable model ID or store a content digest for the GGUF file. Manager resolves inference requests to the registered model name, and the same name is used as the model key for lifecycle and Worker selection.
+
+#### Context provenance implications
+
+The registered model name is a practical current runtime key, but it is not by itself a durable content identity. A model can be unregistered/re-registered under the same name, and a file at the same path can be replaced. The current registry's path and size metadata do not prove that the underlying model bytes are unchanged.
+
+If future derived context or summary generation depends on model-specific behavior, its provenance may need to distinguish:
+- registered runtime model key/name,
+- model file identity or revision,
+- tokenizer/template identity and relevant runtime configuration,
+- the model/version used to generate the derived representation.
+
+This does not establish that every context record must be invalidated whenever any model file changes. It establishes only that the current registry does not provide an immutable model identity sufficient to make that decision automatically.
+
+The source also confirms why conversation ID and model identity should not be collapsed into one key: conversations are model-independent (9.32), while the registry's model key identifies a registered runtime model independently of any conversation.
+
+No model registry or context schema changes are proposed.
+
