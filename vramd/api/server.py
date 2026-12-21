@@ -4405,11 +4405,6 @@ class BetterVRAMdAPI:
         prepared_messages: list[tuple[str, Any]] = []
         prepared_structured_messages: list[dict[str, Any]] = []
         prepared_provenance_descriptors: list[dict[str, Any]] = []
-        source_rows_by_id = {
-            row["id"]: row
-            for row in source_messages
-            if isinstance(row.get("id"), str)
-        }
         for message in messages:
             role = message["role"]
             content = message["content"]
@@ -4430,7 +4425,7 @@ class BetterVRAMdAPI:
             elif role == "assistant":
                 saved_tool_protocol = message.get("tool_protocol")
                 if isinstance(saved_tool_protocol, list):
-                    for protocol_message in saved_tool_protocol:
+                    for protocol_index, protocol_message in enumerate(saved_tool_protocol):
                         if (
                             not isinstance(protocol_message, dict)
                             or protocol_message.get("role") not in {"assistant", "tool"}
@@ -4445,13 +4440,15 @@ class BetterVRAMdAPI:
                             "kind": "canonical_history",
                             "message_id": message["id"],
                             "component": "persisted_tool_protocol",
-                            "protocol_index": len(prepared_provenance_descriptors),
+                            "protocol_index": protocol_index,
+                            "role": protocol_message["role"],
                         })
             prepared_messages.append((role, content))
             prepared_structured_messages.append({"role": role, "content": content})
             prepared_provenance_descriptors.append({
                 "kind": "canonical_history",
                 "message_id": message["id"],
+                "role": role,
             })
 
         # Tool protocol messages are transient model context, not conversation
@@ -4555,6 +4552,7 @@ class BetterVRAMdAPI:
                     "position": canonical["position"],
                     "selection_kind": canonical["selection_kind"],
                     "source_fingerprint": canonical["fingerprint"],
+                    "role": descriptor.get("role", canonical["role"]),
                 }
                 if "client_message_id" in canonical:
                     entry["client_message_id"] = canonical["client_message_id"]
