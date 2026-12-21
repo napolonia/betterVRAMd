@@ -2576,6 +2576,7 @@ def test_streaming_retry_attaches_before_queue_claim_and_persists_same_turn(tmp_
         stop=None,
         timeout=None,
         thinking=False,
+        reasoning_budget_tokens=None,
         force=False,
     )
     requests = {91: original}
