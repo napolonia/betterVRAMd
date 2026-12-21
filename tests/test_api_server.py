@@ -930,6 +930,8 @@ def test_invalid_completion_payload_returns_bad_request(api_server, path, payloa
         ("stop", [""], "non-empty strings"),
         ("thinking", "yes", "boolean"),
         ("thinking", None, "boolean"),
+        ("reasoning_budget_tokens", -1, "non-negative integer"),
+        ("reasoning_budget_tokens", True, "non-negative integer"),
     ],
 )
 def test_completion_rejects_invalid_generation_options(api_server, option, value, error_fragment):
