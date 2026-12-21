@@ -283,3 +283,216 @@ Possible API shapes to resolve:
 3. Add the original IPC request ID to Context event data at the Python transport boundary and ensure it is stripped before ordinary API event relay.
 
 Do not use the Scheduler `request_tag` as a substitute. The selected design must preserve the distinction between transport request ID, application request tag, logical `turn_id`, and stage correlation.
+
+
+## 13. Settled callback boundary and exact logical envelopes
+
+### 13.1 Preserve the existing public event callback
+
+Keep the existing `on_turn_event(data)` callback contract unchanged for `status`, `text_delta`, `reasoning_delta`, and `tool_call`.
+
+Add a separate internal Context event callback at the IPC client/backend boundary:
+
+`on_context_event(model_turn_request_id, event_data)`
+
+Rules:
+- The IPC reader obtains `model_turn_request_id` from the outer frame's `id`.
+- It validates and routes only `context_prepare` and `context_validate` event types to this callback.
+- It routes only existing public event types to `on_turn_event`.
+- Context events never enter Manager's public turn-event relay or the API SSE/Tool-call consumer.
+- The callback must only enqueue the event into the Worker-owned Context Management executor. It must not perform DB work, tokenization, summary inference, or wait for an IPC reply.
+- A queue/executor failure must be handled by the Worker-owned supervisor, which must still resolve the native wait with a typed failure or observe cancellation/shutdown. The reader callback must not synchronously wait for a reply.
+- The outer request ID is supplied by the transport; do not copy it into the public event payload or confuse it with `request_tag`.
+
+This keeps the existing Tool-call and public streaming path unchanged while giving Context Management the exact pending request identity.
+
+### 13.2 Event envelope
+
+Context events continue to use the existing outer `turn_event` frame:
+
+```json
+{
+  "version": 1,
+  "id": 41,
+  "event": "turn_event",
+  "data": {
+    "type": "context_prepare",
+    "turn_id": "existing-turn-id",
+    "sequence": 12,
+    "stage_id": "native-stage-id",
+    "stage_sequence": 2,
+    "candidate_revision": 0,
+    "conversation_id": "existing-conversation-id",
+    "source_manifest": {},
+    "messages": [],
+    "provenance": [],
+    "instructions": {},
+    "request_config": {},
+    "dependencies": {}
+  }
+}
+```
+
+For `context_validate`, the data carries the same turn/stage/revision identity and native measurements instead of preparation inputs:
+
+```json
+{
+  "version": 1,
+  "id": 41,
+  "event": "turn_event",
+  "data": {
+    "type": "context_validate",
+    "turn_id": "existing-turn-id",
+    "sequence": 13,
+    "stage_id": "native-stage-id",
+    "stage_sequence": 2,
+    "candidate_revision": 0,
+    "server_token_count": 1234,
+    "slot_context_capacity": 4096,
+    "output_token_limit": 512,
+    "modality": "text",
+    "mtmd_used": false,
+    "media_position_count": null
+  }
+}
+```
+
+The example values and opaque IDs are illustrative only. `sequence` remains the monotonically increasing event sequence for the whole turn; `stage_sequence` is monotonic per logical stage; `candidate_revision` identifies the exact candidate processed by the route.
+
+### 13.3 Reply commands and payloads
+
+Keep two distinct native commands because they answer different gates and have different result unions. Each is a normal IPC request with its own outer positive `id`; the payload's `model_turn_request_id` identifies the still-pending original `model_turn`.
+
+Common required payload fields:
+- `model_turn_request_id`: positive integer, original native `model_turn` IPC request ID;
+- `turn_id`: existing non-empty logical turn ID;
+- `stage_id`: non-empty native stage ID;
+- `stage_sequence`: positive integer;
+- `candidate_revision`: non-negative integer identifying the candidate being answered.
+
+`context_prepared` payload:
+
+```json
+{
+  "model_turn_request_id": 41,
+  "turn_id": "existing-turn-id",
+  "stage_id": "native-stage-id",
+  "stage_sequence": 2,
+  "candidate_revision": 0,
+  "outcome": "ready",
+  "messages": [],
+  "provenance": []
+}
+```
+
+Or a typed failure:
+
+```json
+{
+  "model_turn_request_id": 41,
+  "turn_id": "existing-turn-id",
+  "stage_id": "native-stage-id",
+  "stage_sequence": 2,
+  "candidate_revision": 0,
+  "outcome": "fail",
+  "error": {
+    "code": "context_too_large",
+    "message": "The mandatory current context cannot fit."
+  }
+}
+```
+
+`context_decision` payload:
+
+```json
+{
+  "model_turn_request_id": 41,
+  "turn_id": "existing-turn-id",
+  "stage_id": "native-stage-id",
+  "stage_sequence": 2,
+  "candidate_revision": 0,
+  "decision": "accept"
+}
+```
+
+A `revise` decision carries replacement structured messages and provenance:
+
+```json
+{
+  "model_turn_request_id": 41,
+  "turn_id": "existing-turn-id",
+  "stage_id": "native-stage-id",
+  "stage_sequence": 2,
+  "candidate_revision": 0,
+  "decision": "revise",
+  "messages": [],
+  "provenance": []
+}
+```
+
+A `fail` decision carries the same typed `error` object as `context_prepared`. For `revise`, the supplied `candidate_revision` identifies the candidate being rejected; native code advances to exactly the next revision after accepting the reply. The replacement is never allowed to set an arbitrary revision.
+
+### 13.4 Native pending-operation validation and acknowledgements
+
+The native side maintains a separate pending Context operation map, independent of `pending_turns` and Tool-call results. Key it by the original `model_turn_request_id` plus `turn_id` and `stage_id`; retain expected `stage_sequence`, gate type, and candidate revision in the pending record.
+
+A reply is accepted only if:
+- the original model-turn request is still active and not cancelled;
+- turn and stage identities match;
+- stage sequence and candidate revision match the currently pending gate;
+- the reply command matches the gate (`context_prepared` only for prepare; `context_decision` only for validate);
+- the outcome/decision is one of the defined values and its required fields are present;
+- no reply has already been accepted for that gate.
+
+A stale, duplicate, wrong-stage, wrong-revision, or wrong-gate reply returns a correlated `ok:false` IPC response with a stable error code and does not wake the wrong waiter.
+
+A valid reply returns a normal correlated success acknowledgement, for example:
+
+```json
+{
+  "version": 1,
+  "id": 52,
+  "ok": true,
+  "result": {
+    "accepted": true,
+    "turn_id": "existing-turn-id",
+    "stage_id": "native-stage-id",
+    "candidate_revision": 0
+  }
+}
+```
+
+The acknowledgement confirms only that native code accepted the reply into the pending gate. It does not claim the subsequent inference succeeded.
+
+### 13.5 Wait, cancellation and executor failure
+
+- Native Context waits have no arbitrary timeout.
+- The wait predicate is released by a matching valid reply, original model-turn cancellation, Worker shutdown, peer disconnect, or explicit pending-operation teardown.
+- Cancellation/shutdown/peer disconnect wakes every Context waiter associated with the affected model-turn request.
+- Ending a stage removes its pending Context operation; ending a turn removes all residual Context state for that turn.
+- Worker Context Management supervises its executor and must guarantee one terminal reply for each accepted event unless the native request has already been cancelled or the channel is shutting down.
+- The Python IPC reader remains free to receive the acknowledgement and all other concurrent responses while Context work runs.
+
+### 13.6 Internal summary request marker
+
+Summary inference uses the existing `chat_completion` command, not `model_turn`. Add a private request-purpose marker to the internal backend call (not a user-visible generation option), e.g. `internal_purpose: "context_summary"`.
+
+The marker is consumed/stripped by the Python backend before constructing the native HTTP chat payload. It is for Worker-side routing, diagnostics and recursion prevention only; the native chat route does not need to understand it. The summary call must:
+- use the same awake Worker's backend and model;
+- have no Tools;
+- bypass Context Management event creation;
+- not invoke Scheduler or select/wake another model.
+
+The exact marker name can be finalized during implementation, but it must remain internal and must not leak into the model's chat-completion JSON or template.
+
+## 14. P8.3.2 design outcome
+
+The transport and callback design is now sufficiently concrete to implement without changing the existing public turn-event callback contract:
+- dedicated internal Context callback receives outer model-turn request ID plus Context event data;
+- two correlated reply commands, `context_prepared` and `context_decision`;
+- exact common stage correlation fields and tagged result unions;
+- native Context pending state separate from Tool-result state;
+- native route gate remains before `rd.post_tasks()`;
+- Worker-owned executor performs Context work and same-Worker summary inference.
+
+The remaining work before production implementation is a focused P8.3.3 implementation-boundary review: confirm source-manifest construction/transport, route callback ownership/lifetime and typed revise propagation, executor supervision and shutdown ordering, and the exact internal summary-purpose plumbing. No production changes are authorized by this design slice.
