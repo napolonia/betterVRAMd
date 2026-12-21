@@ -1970,18 +1970,11 @@ class ConversationDatabase:
             result["is_backup"] = bool(row["is_backup"])
         return result
 
-    def get_context_messages_for_turn(
-        self,
-        conversation_id: str,
+    @staticmethod
+    def _validate_context_message_selection(
         client_message_ids: list[str],
         current_client_message_id: str,
-    ) -> list[dict[str, Any]]:
-        """Return selected completed turns plus the current user message.
-
-        Pending earlier turns are omitted until their assistant outcomes have
-        been persisted. This lets a queued request build context at execution
-        time without including unanswered prompts.
-        """
+    ) -> None:
         if (
             not isinstance(client_message_ids, list)
             or not client_message_ids
@@ -2001,10 +1994,59 @@ class ConversationDatabase:
         ):
             raise ValueError("The current client message ID must be the final context message ID.")
 
-        conversation = self.get_conversation(conversation_id)
+    def get_context_snapshot_for_turn(
+        self,
+        conversation_id: str,
+        client_message_ids: list[str],
+        current_client_message_id: str,
+    ) -> dict[str, Any]:
+        """Return conversation history and selected turn rows from one DB snapshot.
+
+        All conversation/message/request-link reads use one explicit SQLite
+        read transaction so image selection and inference source selection can
+        be derived from the same authoritative history state.
+        """
+        self._validate_context_message_selection(
+            client_message_ids, current_client_message_id
+        )
+        with self._connection() as connection:
+            connection.execute("BEGIN")
+            conversation_row = connection.execute(
+                "SELECT * FROM conversations WHERE id = ?",
+                (conversation_id,),
+            ).fetchone()
+            if conversation_row is None:
+                raise ConversationNotFoundError("Conversation not found.")
+            message_rows = connection.execute(
+                """
+                SELECT * FROM messages
+                WHERE conversation_id = ? AND is_backup = 0
+                ORDER BY position ASC
+                """,
+                (conversation_id,),
+            ).fetchall()
+            request_link_rows = connection.execute(
+                """
+                SELECT link.message_id, link.request_id
+                FROM message_requests AS link
+                JOIN messages AS message ON message.id = link.message_id
+                WHERE message.conversation_id = ? AND message.is_backup = 0
+                """,
+                (conversation_id,),
+            ).fetchall()
+            connection.commit()
+
+        conversation = self._conversation(conversation_row)
+        all_messages = [self._message(row) for row in message_rows]
+        linked_requests_by_message: dict[str, set[str]] = {}
+        for row in request_link_rows:
+            linked_requests_by_message.setdefault(row["message_id"], set()).add(
+                row["request_id"]
+            )
+
         users = {
             message["client_message_id"]: message
-            for message in conversation["messages"]
+            for message in all_messages
             if message["role"] == "user"
             and isinstance(message.get("client_message_id"), str)
         }
@@ -2022,22 +2064,18 @@ class ConversationDatabase:
             previous_position = position
             selected_users.append(user_message)
 
-        all_messages = conversation["messages"]
-        result: list[dict[str, Any]] = []
+        selected_messages: list[dict[str, Any]] = []
         for user_message in selected_users:
             if user_message["client_message_id"] == current_client_message_id:
-                result.append(user_message)
+                selected_messages.append(user_message)
                 continue
 
             request_ids = {
                 str(user_message["request_id"])
             } if user_message.get("request_id") is not None else set()
-            with self._connection() as connection:
-                linked_requests = connection.execute(
-                    "SELECT request_id FROM message_requests WHERE message_id = ?",
-                    (user_message["id"],),
-                ).fetchall()
-            request_ids.update(row["request_id"] for row in linked_requests)
+            request_ids.update(
+                linked_requests_by_message.get(user_message["id"], set())
+            )
             assistant_messages = [
                 message for message in all_messages
                 if message["role"] == "assistant"
@@ -2055,9 +2093,26 @@ class ConversationDatabase:
                     [user_message, assistant_message], 2
                 )
                 if eligible_pair:
-                    result.extend(eligible_pair)
+                    selected_messages.extend(eligible_pair)
                     break
-        return result
+
+        return {
+            "conversation": conversation,
+            "all_messages": all_messages,
+            "selected_messages": selected_messages,
+        }
+
+    def get_context_messages_for_turn(
+        self,
+        conversation_id: str,
+        client_message_ids: list[str],
+        current_client_message_id: str,
+    ) -> list[dict[str, Any]]:
+        """Return selected completed turns plus the current user message."""
+        snapshot = self.get_context_snapshot_for_turn(
+            conversation_id, client_message_ids, current_client_message_id
+        )
+        return snapshot["selected_messages"]
 
     def link_message_to_request(
         self,
