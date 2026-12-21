@@ -270,6 +270,7 @@ def test_disabled_thinking_discards_unexpected_reasoning_channel(backend):
     backend._post_json.side_effect = [
         {"prompt": "formatted prompt"},
         {"tokens": [1, 2, 3]},
+        {"tokens": [1, 2, 3, 4]},
     ]
 
     result = backend.generate_messages(
@@ -282,7 +283,7 @@ def test_disabled_thinking_discards_unexpected_reasoning_channel(backend):
 
     assert result.text == "answer"
     assert result.reasoning_text == ""
-    assert result.reasoning_tokens == 0
+    assert result.reasoning_tokens == 4
     assert events == [("content", "answer")]
     assert backend._post_json.call_args_list[0] == call(
         "/apply-template",
