@@ -35,7 +35,7 @@ Cancellation-channel framing:
 
 - Each cancellation signal is one unsigned 64-bit big-endian request ID.
 - The cancellation channel carries no command payloads or responses.
-- The worker compares the ID with the currently active completion/chat-completion request. A stale cancellation cannot affect a later request.
+- The worker compares the ID with the active completion, chat-completion, or logical model-turn request. A stale cancellation cannot affect a later request.
 
 ## Message envelopes
 
