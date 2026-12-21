@@ -300,6 +300,18 @@ The proposed temporary compatibility handler is deliberately minimal:
 
 ### C. Emit native stage preparation events
 
+**Implementation prerequisite identified during source revalidation (2026-12-21):** the current application request has no `context_provenance` field. The canonical `context_source` manifest cannot map expanded structured messages back to database rows, particularly persisted assistant Tool-protocol messages. Before emitting a managed preparation event, implement the provenance sidecar across the existing API → Scheduler request → Manager → native `model_turn` payload path:
+
+- Build one provenance entry alongside every structured candidate message while `_prepare_queued_conversation_context()` still has the actual selected DB row.
+- Canonical row entries carry DB `message_id`, secondary `client_message_id`, `position`, selection/outcome metadata, and the same source fingerprint used by the pinned manifest.
+- Each expanded persisted Tool-protocol message carries its owning canonical assistant `message_id`, protocol index, and owner fingerprint.
+- Request system/developer instructions carry role and instruction index.
+- Queued transient Tool-protocol tail entries carry an active-turn origin marker and Tool-call identity where present.
+- Add the sidecar to `InferenceRequest`; preserve detached copies through Scheduler request snapshots/retries; forward it separately from `context_source` in Manager's initial native payload.
+- Native validates the sidecar/message count and then owns its active-turn evolution. Do not put provenance into `context_source` or infer it from message text.
+
+This is a prerequisite within Group C, not a relaxation of the provenance contract. The native preparation event must not be emitted with missing, guessed, or misaligned provenance.
+
 - [ ] Create one stage identity and sequence for the initial inference stage.
 - [ ] Emit `context_prepare` before the initial managed native route invocation.
 - [ ] Include the full correlation tuple, existing conversation identity, pinned source snapshot/reference, structured candidate and provenance.
