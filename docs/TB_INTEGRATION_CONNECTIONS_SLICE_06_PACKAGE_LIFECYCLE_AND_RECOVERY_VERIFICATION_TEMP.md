@@ -1,6 +1,6 @@
 # Integration Connections — Slice 06: Package Lifecycle and Recovery Verification (Temporary)
 
-**Status:** Active. Repository audit and focused baseline complete: 184 passed across package/runtime, API lifecycle, provider planning/resolution, dispatch, bootstrap, and archive tests. No implementation changes made in this checkpoint.
+**Status:** Verification complete; permanent documentation reconciliation remains. The focused baseline passed 184 tests, the actual-manifest launch-order regression passed, and the actual-manifest provider-graph planning regression passed. No production lifecycle changes were required.
 **Parent:** [Integration Connections and Lifecycle](TB_INTEGRATION_CONNECTIONS_TEMP.md)
 **Previous slice:** [Slice 05 — Web Search chat-path regression](TB_INTEGRATION_CONNECTIONS_SLICE_05_REAL_MODEL_CHAT_PATH_REGRESSION_TEMP.md)
 **Branch:** `vmm-sleep-wake`
@@ -137,6 +137,32 @@ Commit: `34b3b84db7bfa456b6aebd6d05e0c0cc5fc02fe5` (`test: exercise Web Search l
 
 This regression verifies actual-manifest launch resolution and endpoint injection. It does not by itself exercise a real SearXNG process/archive installation, nor does it combine package update/uninstall, shared-provider retention, and restart recovery into one end-to-end test. Those lifecycle boundaries remain covered by their respective focused tests unless a concrete uncovered behavior is identified.
 
+
+## 3D. Real Web Search manifest provider-graph planning regression (user-run, 2026-12-21)
+
+A focused planner regression now loads `packages/web-search/manifest.json` and passes it through `build_inspected_package_install_plan` with an empty authoritative manager-state snapshot. It verifies that the actual package manifest produces the complete expected provider graph:
+
+- Four provider installations: Web Search Integration, its Python runtime, SearXNG Service, and its Python runtime.
+- Four consumer edges: Tool → Integration, Integration → Service, Integration → Integration runtime, and Service → Service runtime.
+
+Changed test: `tests/test_plugin_installation_manager_plans.py::test_web_search_manifest_builds_complete_provider_consumer_graph`.
+
+User-run command:
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_plans.py -k "web_search_manifest_builds_complete_provider_consumer_graph"
+```
+
+Result: **1 passed, 55 deselected in 0.19s**.
+
+Commit: `eed94661dedee7f0cb4aa2496c1bcbe150edf09e` (`test: verify Web Search provider graph planning`).
+
+### Coverage assessment
+
+The focused baseline and the two real-manifest regressions provide complementary evidence. The actual manifest is now exercised through both provider-graph planning and API Integration launch/endpoint injection. The lifecycle behavior after planning is covered by the focused generic transaction/runtime tests: update staging and recovery in `tests/test_plugin_installation_manager_execution.py`; shared Service reference and active-lease behavior in `tests/test_plugin_managed_service_runtime.py`; Integration active-use stop protection in `tests/test_plugin_integration_connections.py`; uninstall data retention and graph-commit recovery in `tests/test_plugin_uninstallation.py`; and API update/uninstall/startup/shutdown ordering in `tests/test_api_server.py`.
+
+A single synthetic test that combines all of those layers with the actual Web Search manifest would mostly duplicate the existing focused coverage and would still need controlled provider/archive/process doubles. No concrete uncovered lifecycle behavior has been identified that justifies that additional integration fixture. The remaining work is therefore permanent documentation reconciliation, not another production or test implementation expansion.
+
 ## 4. Scope
 
 ### In scope
@@ -168,13 +194,13 @@ This regression verifies actual-manifest launch resolution and endpoint injectio
 - [x] Write down the observed lifecycle state transitions and ownership/retention boundaries before modifying implementation.
 - [x] Run focused baseline tests for Web Search package declarations, Service activation, Integration connection lifecycle, API update/uninstall, startup/shutdown, provider-graph/dispatch/transaction, bootstrap, and archive handling (184 passed).
 - [x] Verify API Service → Integration launch ordering and endpoint injection using the actual Web Search package manifest (1 passed).
-- [ ] Establish whether a further integrated package-mutation/recovery regression is needed; do not duplicate already-covered lifecycle boundaries.
-- [ ] Verify update staging, successful publication, failure rollback, and preservation of the prior working installation.
-- [ ] Verify shared-provider consumer retention and active-lease blocking.
-- [ ] Verify uninstall cleanup versus retained Service data/configuration/credentials.
-- [ ] Verify restart recovery and shutdown/reaping behavior.
-- [ ] Fix only concrete failures found by these checks and add focused regression coverage.
-- [ ] Run the focused acceptance suite and record exact commands/results supplied by the user.
+- [x] Establish whether a further integrated package-mutation/recovery regression is needed; no distinct uncovered behavior was found, so existing focused lifecycle tests are retained rather than duplicated.
+- [x] Verify update staging, successful publication, failure rollback, and preservation of the prior working installation through the Installation Manager execution tests and API update tests.
+- [x] Verify shared-provider consumer retention and active-lease blocking through provider planning, managed Service runtime, and Integration connection tests.
+- [x] Verify uninstall cleanup versus retained configuration/credentials and graph-commit recovery through uninstall and API lifecycle tests.
+- [x] Verify startup recovery and shutdown ordering through the API lifecycle tests.
+- [x] No production lifecycle fix was indicated by the focused test results; add only the two actual-manifest regressions described above.
+- [x] Run focused baseline and real-manifest regressions; record exact user-run results in §§3B–3D.
 - [ ] Reconcile permanent Toolbox documentation and update the parent task index/progress.
 - [ ] Mark Slice 06 accepted, then retire the parent and temporary slice documents when their useful evidence is reconciled.
 
