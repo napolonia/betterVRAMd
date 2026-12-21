@@ -964,3 +964,27 @@ The source also confirms why conversation ID and model identity should not be co
 
 No model registry or context schema changes are proposed.
 
+### 9.34 Persisted reasoning content is not replayed as ordinary conversation context
+
+Relevant source:
+- `vramd/api/server.py`: `_prepare_queued_conversation_context()` and initial conversation `/turns` history construction.
+- `vramd/api/server.py`: `_finish_persistent_conversation_turn()` and `_persist_conversation_request()`.
+- llama.cpp fork: native `dispatch_model_turn()` Tool-stage message reconstruction (see 9.2).
+
+Completed assistant outcomes can persist a structured content object containing both `text` and `reasoning_content`. The current persistent-context reconstruction does not replay the reasoning field:
+- For a normal assistant message with a `text` field, the preliminary endpoint history uses only that text.
+- The authoritative `_prepare_queued_conversation_context()` uses the database-selected assistant content and builds the ordinary assistant message from the selected content representation; it does not add the persisted `reasoning_content` field to the structured inference message.
+- For failed/cancelled/interrupted outcomes, it uses the normalized `partial_text` where the selection helper permits the turn, not the separately stored reasoning content.
+
+Likewise, during a native Tool cycle, the fork accumulates the ordinary text channel and Tool calls into the assistant message replayed after Tool results. The separate streamed reasoning channel is not copied into that next-stage message array (see 9.2).
+
+Thus reasoning can be persisted for display/inspection and included in usage accounting without becoming part of the next inference prompt. The model's next stage receives the selected ordinary conversation text and structured Tool protocol, not the previous private reasoning transcript.
+
+#### Derived-context implications
+
+- A summary intended to replace older inference history should represent the material that the next prompt would otherwise receive, not automatically ingest every persisted assistant field.
+- Persisted `reasoning_content` is not currently part of normal replayed context. Including it in a derived summary would change the existing prompt semantics and should be a deliberate product/design decision, not an accidental consequence of reading the full stored content object.
+- Tool-call arguments/results remain a separate structured protocol component and must not be conflated with reasoning text.
+
+No persistence or inference behavior was changed.
+
