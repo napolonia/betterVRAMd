@@ -12,6 +12,33 @@ def test_scheduler_model_selection_policy_defaults_to_drain_active_and_accepts_f
     )
 
 
+def test_scheduler_detaches_opaque_context_source_from_request_snapshots():
+    scheduler = InferenceScheduler(VRAMdConfig())
+    request = scheduler.submit(
+        "alpha",
+        messages=[{"role": "user", "content": "source snapshot"}],
+        native_model_turn=True,
+    )
+    source_snapshot = {
+        "schema_version": 1,
+        "messages": [{"message_id": "db-message-1", "fingerprint": "a" * 64}],
+        "dependencies": [],
+    }
+    scheduler_request = scheduler._requests[request.request_id]
+    scheduler_request.conversation_id = "conversation-1"
+    scheduler_request.context_source = source_snapshot
+
+    fetched = scheduler.get_request(request.request_id)
+    fetched.context_source["messages"][0]["fingerprint"] = "b" * 64
+    listed = scheduler.list_requests()[0]
+    listed.context_source["messages"][0]["fingerprint"] = "c" * 64
+    claimed = scheduler.next_request()
+    claimed.context_source["messages"][0]["fingerprint"] = "d" * 64
+
+    assert scheduler.get_request(request.request_id).context_source == source_snapshot
+    assert scheduler_request.context_source == source_snapshot
+
+
 def test_scheduler_claims_same_model_up_to_parallel_capacity_and_holds_other_models():
     scheduler = InferenceScheduler(
         VRAMdConfig(worker_max_parallel_requests=2)
