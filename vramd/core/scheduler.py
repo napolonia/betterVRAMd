@@ -480,7 +480,7 @@ class InferenceScheduler:
                     messages=copy.deepcopy(request.messages),
                     structured_messages=copy.deepcopy(request.structured_messages),
                     context_source=copy.deepcopy(request.context_source),
-                context_provenance=copy.deepcopy(request.context_provenance),
+                    context_provenance=copy.deepcopy(request.context_provenance),
                 )
 
             if request_id is not None:
