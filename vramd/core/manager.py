@@ -1956,7 +1956,17 @@ class VRAMdManager:
                         "enable_thinking": request.thinking,
                     }
                 if request.reasoning_budget_tokens is not None:
-                    generation["reasoning_budget_tokens"] = request.reasoning_budget_tokens
+                    if reasoning_budget_supported:
+                        generation["reasoning_budget_tokens"] = (
+                            request.reasoning_budget_tokens
+                        )
+                    else:
+                        logger.warning(
+                            "Model %s does not advertise reasoning-budget support; "
+                            "the configured %s-token reasoning cap cannot be enforced.",
+                            request.model_name,
+                            request.reasoning_budget_tokens,
+                        )
                 saw_tool_call = False
 
                 def relay_turn_event(event: dict) -> None:
