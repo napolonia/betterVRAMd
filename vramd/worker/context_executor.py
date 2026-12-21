@@ -127,11 +127,12 @@ class ContextEventExecutor:
                 else:
                     self._queue.append(record)
                 self._condition.notify()
-        except BaseException:
-            # The IPC reader callback must never propagate executor failures
-            # back into the framed reader. The supervisor/peer teardown path
-            # is responsible for releasing a native wait if enqueue fails.
+        except BaseException as exc:
+            # Never propagate executor failures into the framed reader. If an
+            # event could not be accepted, closing the peer channel is the
+            # only safe way to release its native wait without blocking here.
             logger.exception("Could not enqueue native Context event.")
+            self._notify_transport_failure(exc)
 
     def stop_accepting_and_fail_pending(self) -> None:
         """Stop intake and resolve accepted events before backend shutdown."""
@@ -164,6 +165,27 @@ class ContextEventExecutor:
                 self._accepting = False
 
     def _run(self) -> None:
+        try:
+            self._run_loop()
+        except BaseException as exc:
+            logger.exception("Context event executor terminated unexpectedly.")
+            with self._condition:
+                self._accepting = False
+                claimed = []
+                for record in self._pending.values():
+                    if not record.reply_claimed:
+                        record.reply_claimed = True
+                        claimed.append(record)
+                self._condition.notify_all()
+            for record in claimed:
+                self._submit_claimed_failure(
+                    record,
+                    "context_internal_error",
+                    str(exc) or "Context event executor failed.",
+                )
+            self._notify_transport_failure(exc)
+
+    def _run_loop(self) -> None:
         while True:
             with self._condition:
                 self._condition.wait_for(
