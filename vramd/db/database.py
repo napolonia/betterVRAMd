@@ -593,9 +593,11 @@ class ConversationDatabase:
             return None
         if not isinstance(metadata, dict):
             raise TypeError("Generation metadata must be an object.")
-        if set(metadata) != {
+        legacy_fields = {
             "version", "elapsed_seconds", "completion_tokens", "tokens_per_second"
-        }:
+        }
+        current_fields = legacy_fields | {"reasoning_tokens"}
+        if set(metadata) not in (legacy_fields, current_fields):
             raise ValueError("Generation metadata contains unsupported or missing fields.")
         if isinstance(metadata.get("version"), bool) or not isinstance(metadata.get("version"), int) or metadata.get("version") != 1:
             raise ValueError("Generation metadata version must be 1.")
@@ -617,6 +619,15 @@ class ConversationDatabase:
             if isinstance(tokens, bool) or not isinstance(tokens, int) or tokens < 0:
                 raise ValueError("Generation metadata completion_tokens must be a non-negative integer.")
         normalized["completion_tokens"] = tokens
+        reasoning_tokens = metadata.get("reasoning_tokens")
+        if reasoning_tokens is not None and (
+            isinstance(reasoning_tokens, bool)
+            or not isinstance(reasoning_tokens, int)
+            or reasoning_tokens < 0
+        ):
+            raise ValueError("Generation metadata reasoning_tokens must be a non-negative integer.")
+        if "reasoning_tokens" in metadata:
+            normalized["reasoning_tokens"] = reasoning_tokens
         rate = metadata.get("tokens_per_second")
         if rate is not None:
             if (
@@ -629,9 +640,10 @@ class ConversationDatabase:
             normalized["tokens_per_second"] = float(rate)
         else:
             normalized["tokens_per_second"] = None
-        if all(normalized[field] is None for field in (
-            "elapsed_seconds", "completion_tokens", "tokens_per_second"
-        )):
+        metric_fields = ["elapsed_seconds", "completion_tokens", "tokens_per_second"]
+        if "reasoning_tokens" in normalized:
+            metric_fields.append("reasoning_tokens")
+        if all(normalized[field] is None for field in metric_fields):
             raise ValueError("Generation metadata must contain at least one metric.")
         return json.dumps(normalized, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
