@@ -261,11 +261,29 @@ Context Management prepares context whenever a message is submitted for inferenc
 
 Summary work is part of demand-driven request preparation, not a separate background maintenance job. It must not trigger model loading/waking or interrupt the active inference/Tool continuation. Correctness never depends on a saved summary existing.
 
+#### 6.3.2 Progressive, oldest-first compaction
+
+Compaction is triggered only when the fully prepared inference request exceeds its usable context budget. Since the previous inference completed without requiring a summary, the recent tail of canonical history, including the previous assistant outcome, should be preserved initially rather than proactively summarised.
+
+The preparation strategy is progressive:
+
+1. Measure the complete candidate request, including the current user message, request instructions, and any active-turn additions.
+2. If it fits, submit it without generating or updating a summary.
+3. If it does not fit, compact the oldest eligible complete canonical turns first, retaining the newest completed turns verbatim.
+4. Rebuild and remeasure the candidate after each compaction step. Stop as soon as it fits with the required headroom.
+5. If older history has been compacted and the candidate still exceeds the budget, progressively extend compaction towards the recent tail. The previous assistant outcome and other recent turns may therefore be compacted, but only when necessary.
+6. If the portion requiring compaction is too large for one bounded summarisation input, divide it into ordered chunks at complete eligible turn boundaries and summarise/merge those chunks hierarchically. Chunking is an implementation technique used only when required by the size of the material being compacted; it is not a mandatory first step or a reason to summarise the entire Chat.
+7. Rebuild and remeasure after every structural change. Stop at the first candidate that fits.
+
+The current user message and active-turn additions, including coherent Tool-call/result exchanges, remain intact and are not ordinary history-compaction candidates. If mandatory content cannot fit even after all eligible canonical history has been compacted, fail preparation clearly before inference submission.
+
+This policy minimises information loss and summarisation work: compact only enough history to satisfy the current request, preserve the recent tail as long as possible, and never process older history merely because it exists.
+
 ### 6.4 Hierarchical and selective history
 
-A future strategy may maintain compact top-level summaries plus more detailed summaries for older sections. Context Management can select the top-level summary for general continuity and include a detailed section summary or original messages when a task requires them.
+Hierarchical chunk summarisation is a bounded fallback when the specific portion selected for compaction is itself too large to summarise in one operation. It is not the default preparation strategy: Context Management first attempts the smallest oldest-first compaction that can recover the required budget, expanding towards the recent tail only when necessary.
 
-This can avoid a single summary becoming either too large or too vague. It also provides a path to recover older details without injecting the entire conversation.
+A future strategy may maintain compact top-level summaries plus more detailed summaries for older sections, allowing Context Management to select additional detail when a task requires it. This is separate from the initial progressive compaction policy and is not required for its first implementation.
 
 The first implementation should not require a full vector database, embeddings, or automatic Library retrieval. Start with deterministic, inspectable structures and add semantic retrieval only through a separately designed capability.
 
