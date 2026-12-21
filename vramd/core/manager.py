@@ -3667,6 +3667,7 @@ class VRAMdManager:
             "thinking": request.thinking,
             "reasoning_budget_tokens": request.reasoning_budget_tokens,
             "force": request.force,
+            "native_model_turn": request.native_model_turn,
         }
         if tools is not None:
             submit_options["tools"] = tools
