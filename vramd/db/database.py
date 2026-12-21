@@ -2065,9 +2065,12 @@ class ConversationDatabase:
             selected_users.append(user_message)
 
         selected_messages: list[dict[str, Any]] = []
+        source_messages: list[dict[str, Any]] = []
+        messages_by_id = {message["id"]: message for message in all_messages}
         for user_message in selected_users:
             if user_message["client_message_id"] == current_client_message_id:
                 selected_messages.append(user_message)
+                source_messages.append(user_message)
                 continue
 
             request_ids = {
@@ -2094,12 +2097,16 @@ class ConversationDatabase:
                 )
                 if eligible_pair:
                     selected_messages.extend(eligible_pair)
+                    source_messages.extend(
+                        messages_by_id[item["id"]] for item in eligible_pair
+                    )
                     break
 
         return {
             "conversation": conversation,
             "all_messages": all_messages,
             "selected_messages": selected_messages,
+            "source_messages": source_messages,
         }
 
     def get_context_messages_for_turn(
