@@ -1,6 +1,6 @@
 # P8.2 — Native Worker and llama.cpp Context Lifecycle Investigation (SLICE TEMP)
 
-**Status:** Investigation only. No implementation decisions or production changes are authorized by this slice.
+**Status:** In progress. Read-only source review underway; exact local executable revision remains unverified. No implementation decisions or production changes are authorized by this slice.
 
 **Priority:** P8 — Conversation context management and history compaction  
 **Branch:** `vmm-sleep-wake`  
@@ -190,3 +190,22 @@ P8.2 is complete when:
 ## 8. Next step after this slice
 
 Review the findings together, then decide the Context Management contract and implementation sequence. In particular, only then decide how Tool results should be represented or reduced, how much context should be reserved for continuation, and whether persistent summaries need a watermark, diff/change tracking, or both.
+
+
+## 9. Investigation progress checkpoint (2026-12-21)
+
+Preliminary source-backed findings are recorded in [Context Budgeting and History Compaction (TEMP)](CONTEXT_BUDGETING_TEMP.md), under **P8.2 source investigation — preliminary findings**.
+
+Confirmed against the public `napolonia/llama.cpp` `bettervramd-vmm` source at `4ca27e05cfe2c465b538eda14729f64eeded150c`:
+
+- Native Tool continuation re-submits the full updated message array as a new chat-completion request for every inference stage.
+- Separate reasoning-channel deltas are not included in the assistant message replayed after a Tool result.
+- Each stage reapplies the model chat template and tokenizes the rendered prompt.
+- Output and reasoning budgets are carried across the logical turn, but remaining output capacity is not pre-reserved against each new prompt's context size.
+- Prompt caching can reuse an identical common prefix between requests; it is not an uninterrupted generation session.
+- MTMD media token entries and llama context positions have distinct accounting.
+- The current native IPC payload carries a turn ID but no conversation ID or canonical message IDs.
+
+**Blocking next action:** establish the exact local `~/llama.cpp` source HEAD and `build-cuda/bin/llama-server` build identity. The latest build milestone recorded in project documentation (`cab85e9`, 2026-12-06) predates the native model-turn dispatcher added on 2026-12-17, so it cannot be assumed to describe the current executable.
+
+P8.2 remains open. The remaining investigation items in Section 8 are still required; no implementation strategy has been selected.
