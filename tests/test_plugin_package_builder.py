@@ -240,12 +240,8 @@ def test_web_search_workspace_builds_with_generated_provider_artifacts(tmp_path,
         "artifacts": [],
     }, indent=2, sort_keys=True).encode("utf-8")
     monkeypatch.setattr(builder, "build_python_provider_lock", lambda _path: lock_payload)
-    monkeypatch.setattr(
-        builder.urllib.request,
-        "urlopen",
-        lambda *_args, **_kwargs: io.BytesIO(b"pinned service source"),
-    )
-
+    # The workspace now pins this archive digest in its source manifest.
+    # The builder must preserve the pin instead of fetching/re-hashing it.
     result = build_package(workspace, tmp_path / "web-search.bvrplugin")
     inspected = inspect_package(result.path)
 
@@ -255,9 +251,9 @@ def test_web_search_workspace_builds_with_generated_provider_artifacts(tmp_path,
         item.path for item in inspected.files
     }
     service_provider = inspected.manifest["components"][2]["provides"][0]
-    assert service_provider["provisioning"]["archive"]["sha256"] == hashlib.sha256(
-        b"pinned service source"
-    ).hexdigest()
+    source_manifest = json.loads((workspace / "manifest.json").read_text(encoding="utf-8"))
+    source_archive = source_manifest["components"][2]["provides"][0]["provisioning"]["archive"]
+    assert service_provider["provisioning"]["archive"]["sha256"] == source_archive["sha256"]
 
     generated_version = service_provider["provisioning"]["archive"]["generated_files"][0]
     assert generated_version["path"] == "searx/version_frozen.py"
