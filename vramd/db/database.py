@@ -487,7 +487,7 @@ class ConversationDatabase:
             raise TypeError("Generation options must be an object.")
         allowed = {
             "model", "max_tokens", "temperature", "top_p", "thinking",
-            "stop", "timeout", "force",
+            "reasoning_budget_tokens", "stop", "timeout", "force",
         }
         if set(options) - allowed:
             raise ValueError("Generation options contain unsupported fields.")
@@ -516,6 +516,13 @@ class ConversationDatabase:
             if not isinstance(options["thinking"], bool):
                 raise ValueError("Generation option thinking must be boolean.")
             normalized["thinking"] = options["thinking"]
+        if "reasoning_budget_tokens" in options:
+            value = options["reasoning_budget_tokens"]
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise ValueError(
+                    "Generation option reasoning_budget_tokens must be a non-negative integer."
+                )
+            normalized["reasoning_budget_tokens"] = value
         if "stop" in options:
             stop = options["stop"]
             if stop is not None and (
