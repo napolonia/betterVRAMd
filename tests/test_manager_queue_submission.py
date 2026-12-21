@@ -142,6 +142,21 @@ def test_request_submission_cancels_queued_request_when_persistence_hook_fails(m
     assert manager.get_queue_status()["cancelled"] == 1
 
 
+def test_retry_submission_preserves_native_model_turn_ownership(manager):
+    original = manager.submit_request(
+        "demo",
+        messages=[{"role": "user", "content": "Retry this native turn"}],
+        native_model_turn=True,
+    )
+    manager.scheduler.cancel_if_queued(original.request_id)
+
+    retried = manager.retry_request(original.request_id)
+
+    assert retried.native_model_turn is True
+    assert retried.turn_id
+    assert retried.turn_id != original.turn_id
+
+
 def test_retry_submission_hook_runs_before_request_can_be_claimed(manager):
     original = manager.submit_request(
         "demo",
