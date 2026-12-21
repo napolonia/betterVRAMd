@@ -585,3 +585,66 @@ A failed preparation must stop before inference submission and produce a request
 This section defines the responsibilities and information that must cross the boundary. It does not finalize IPC command names, JSON field names, exact stage-state serialization, retry protocol, SQL schema, or compaction policy.
 
 The first implementation slice should turn this logical contract into explicit Python and C++ types and state transitions only after the remaining feedback/rebuild questions are resolved. It must preserve the native Tool loop and the existing Manager/Scheduler/Worker/Toolbox ownership boundaries.
+
+## 17. Validation feedback protocol options
+
+The source investigation establishes that the native route can pause after template application and prompt processing, before task submission, while the route-local request and media state remain alive. The main IPC reader can receive a correlated reply while the model-turn dispatcher waits. This makes an app decision at the post-processing gate feasible.
+
+The remaining design question is how often that gate must synchronously involve betterVRAMd.
+
+### 17.1 Option A: explicit app decision for every processed candidate
+
+For each candidate:
+1. Native code applies the template and processes text/MTMD input.
+2. Before task submission, native code sends a correlated measurement event containing the actual prompt metrics, effective capacity, and parsed generation limit.
+3. The app's internal context consumer invokes Context Management.
+4. Context Management returns one of: accept this candidate, provide a revised structured message representation, or fail with a reason.
+5. Native code queues the already-processed task on accept, rebuilds the request on revise, or returns an error on fail.
+
+**Advantages**
+- The app directly applies its own usable-budget and generation-headroom policy using actual native measurements.
+- The native route can reuse the already-tokenized task on acceptance.
+- Compaction can be iterative and informed by the measured result of each candidate.
+- The ownership contract is explicit and easy to reason about.
+
+**Costs**
+- Adds a blocking app roundtrip for every inference stage, including candidates that fit comfortably.
+- Each additional compaction attempt adds another measurement/decision cycle.
+- Requires a dedicated internal event/response path and well-defined wait/cancellation handling.
+
+### 17.2 Option B: app supplies an ordered candidate set
+
+Context Management prepares multiple progressively compacted candidate message representations in one response. Native code processes them in order and selects the first candidate that satisfies the app-supplied budget target and the hard runtime limit.
+
+**Advantages**
+- Avoids an app roundtrip after every candidate.
+- Keeps all template/tokenization/MTMD measurements native.
+- Allows the native route to reuse the selected candidate's already-processed task.
+
+**Costs**
+- The app must generate a useful candidate sequence without seeing the exact cost of each candidate first.
+- Candidate payloads and repeated media processing may increase memory and work.
+- The protocol needs deterministic ordering, candidate identity, and a clear all-candidates-failed result.
+- It is less adaptive when a candidate is close to the limit or when multimodal processing changes the expected cost.
+
+### 17.3 Option C: native fast-path check with app callback only when needed
+
+The app supplies explicit policy inputs with the prepared request (for example, the configured generation reserve and safety margin). Native code measures the processed prompt and compares it with the resulting app-defined target. If it fits, it queues without waiting for another app decision. If it does not, it sends the measurement to Context Management and waits for a revised candidate or failure.
+
+**Advantages**
+- Avoids the post-processing roundtrip for the common fit case.
+- Keeps the policy parameters owned/configured by the app while using native measurements.
+- Retains adaptive compaction for candidates that exceed the target.
+
+**Costs**
+- The native side must evaluate a small, precisely specified policy expression supplied by the app.
+- The contract must distinguish applying app-supplied numeric policy inputs from owning the policy itself.
+- More protocol states exist than in Option A, especially around fast-path acceptance and slow-path revision.
+
+### 17.4 Provisional recommendation
+
+For the first correct implementation, **Option A is the clearest baseline**: every processed candidate receives an explicit app decision, and acceptance reuses the already-prepared native task. It makes ownership and diagnostics unambiguous and avoids guessing which candidate will fit.
+
+The additional IPC wait is a measurable performance cost, not a reason to weaken the initial contract pre-emptively. If profiling later shows it matters, Option C offers a natural optimization without changing the source-coverage model or moving context policy into llama.cpp.
+
+This is a provisional protocol recommendation for review, not authorization to implement it. The exact event payload, reply type, and native route refactor remain part of the implementation slice.
