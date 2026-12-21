@@ -2164,7 +2164,11 @@ class VRAMdManager:
                 result = replace(
                     result,
                     text=partial_text or result.text,
-                    reasoning_text=partial_reasoning or result.reasoning_text,
+                    reasoning_text=(
+                        ""
+                        if request.thinking is False
+                        else partial_reasoning or result.reasoning_text
+                    ),
                 )
             if self.scheduler.is_cancel_requested(request.request_id):
                 raise InferenceCancelledError("Inference request was cancelled.")
