@@ -13,6 +13,7 @@ from vramd.core.config import VRAMdConfig
 from vramd.inference.base import BackendUnavailableError, InferenceTimeoutError
 from vramd.inference.llama_cpp import LlamaCppBackend
 from vramd.worker.ipc import WorkerIPCClient
+from vramd.worker.context_executor import ContextEventExecutor
 
 logger = logging.getLogger(__name__)
 PROC_ROOT = Path("/proc")
@@ -33,8 +34,10 @@ class WorkerShutdownError(WorkerProcessError):
 class WorkerProcess:
     """Own the custom llama.cpp worker subprocess lifecycle."""
 
-    def __init__(self, config: VRAMdConfig):
+    def __init__(self, config: VRAMdConfig, *, context_event_handler=None):
         self.config = config
+        self._context_event_handler = context_event_handler
+        self._context_event_executor: ContextEventExecutor | None = None
         self._process: subprocess.Popen | None = None
         self._backend: LlamaCppBackend | None = None
         self._model_state = "unloaded"
@@ -214,6 +217,13 @@ class WorkerProcess:
                     "Worker process started; waiting for llama.cpp model readiness.",
                 )
             self._wait_until_ready()
+            self._context_event_executor = ContextEventExecutor(
+                submit_prepared=self.submit_context_prepared,
+                submit_decision=self.submit_context_decision,
+                handler=self._context_event_handler,
+                on_transport_failure=self._handle_context_transport_failure,
+            )
+            self._context_event_executor.start()
             self._model_state = "awake"
 
             logger.info(
@@ -509,7 +519,7 @@ class WorkerProcess:
             logger.exception("Could not verify Worker backend readiness")
             return False
 
-    def run_model_turn(self, payload, *, on_event=None, on_context_event=None, request_tag=None):
+    def run_model_turn(self, payload, *, on_event=None, request_tag=None):
         """Wake this model-owning Worker when needed, then dispatch its logical turn."""
         if self.is_running and self.is_asleep:
             self.wake_model()
@@ -519,10 +529,13 @@ class WorkerProcess:
         dispatch = getattr(backend, "run_model_turn", None)
         if not callable(dispatch):
             raise WorkerProcessError("The Worker backend does not support logical model turns.")
+        executor = self._context_event_executor
+        if executor is None or not executor.is_running:
+            raise WorkerProcessError("The Worker Context event executor is not running.")
         return dispatch(
             payload,
             on_event=on_event,
-            on_context_event=on_context_event,
+            on_context_event=executor.enqueue,
             request_tag=request_tag,
         )
 
@@ -564,6 +577,9 @@ class WorkerProcess:
             return
 
         logger.info("Stopping owned llama.cpp worker (PID %s)", process.pid)
+        context_executor = self._context_event_executor
+        if context_executor is not None:
+            context_executor.stop_accepting_and_fail_pending()
         backend = self._backend
         term_sent = False
         if backend is not None:
@@ -638,6 +654,9 @@ class WorkerProcess:
                 f"{self._shutdown_failure_detail(process)}"
             ) from exc
 
+        if context_executor is not None:
+            context_executor.join()
+            self._context_event_executor = None
         logger.info("Owned llama.cpp worker process group stopped.")
         self._clear_state()
 
@@ -693,8 +712,23 @@ class WorkerProcess:
         self._clear_state()
 
 
+    def _handle_context_transport_failure(self, error: BaseException) -> None:
+        """Break the IPC peer connection so native Context waiters cannot strand."""
+        logger.error("Context reply transport failed; closing Worker IPC to release native waits: %s", error)
+        backend = self._backend
+        if backend is not None:
+            try:
+                backend.close()
+            except Exception:
+                logger.debug("Error closing Worker IPC after Context transport failure", exc_info=True)
+
     def _clear_state(self) -> None:
         """Close residual IPC state and clear references after process exit."""
+        executor = self._context_event_executor
+        if executor is not None:
+            executor.stop_accepting_and_fail_pending()
+            executor.join()
+            self._context_event_executor = None
         if self._backend is not None:
             try:
                 self._backend.close()
