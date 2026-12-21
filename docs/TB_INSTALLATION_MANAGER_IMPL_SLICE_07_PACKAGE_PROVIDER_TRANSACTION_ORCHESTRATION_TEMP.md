@@ -1,10 +1,10 @@
 # Installation Manager Implementation Slice 07: Package and Provider Transaction Orchestration (Temporary)
 
-**Status:** Checkpoints A, B, B.1, C, D.2, D.3, D.4, D.6a, and D.7 implemented and user-validated. D.8 atomic update graph-commit primitive implemented; focused validation pending. Full package update orchestration and end-to-end Web Search runtime verification remain open.
+**Status:** Package install, shared-aware removal, and package update transaction paths are implemented and user-validated through the D.10b API checkpoint. The full API server module passes (225 tests), and the package update execution module passes (72 tests). End-to-end Web Search runtime verification remains open.
 **Branch:** vmm-sleep-wake
 **Previous slice:** Slice 06, Provider-Specific Integration Launch Wiring (accepted 2026-12-19).
 **Primary objective:** Make a validated `.bvrplugin` install an application-owned transaction that stages package content and all required shared providers, then commits the package/provider graph with recoverable compensation.
-**Related follow-up:** Shared-aware package update and uninstall behavior must preserve provider installations still consumed elsewhere. This slice will establish the transaction primitives and install path; update/uninstall integration may be split into a subsequent slice if the audit shows it cannot be completed without widening the transaction surface.
+**Related follow-up:** Shared-aware package install, update, and uninstall behavior must preserve provider installations still consumed elsewhere. Update orchestration is now included in this slice and has passed focused and full API verification.
 
 ## 1. Scope and guardrails
 
@@ -1271,3 +1271,60 @@ Focused validation pending (user-run):
 ```bash
 .venv/bin/python -m pytest -q tests/test_plugin_installation_manager_plans.py
 ```
+
+
+### Checkpoint D.10a — package update transaction coordinator
+
+Added `execute_package_update_operation()` to coordinate the complete package
+replacement against the Installation Manager journal and provider graph.
+
+- Validates that the supplied immutable plan is an executable update and that
+  every proposed provider uses a supported provisioning strategy.
+- Stages the replacement package and required Python/managed-Service archive
+  providers, and reconciles generated files for retained Service providers.
+- Publishes the replacement package and provider resources, then commits the
+  shared-aware manager graph through the update commit boundary.
+- Publishes the PluginRegistry entry and completes predecessor cleanup as
+  post-commit follow-up. Pre-commit failures use the existing journaled
+  compensation path; a committed graph is never rolled back.
+- Closes the staged package handle on every exit path.
+
+Added an end-to-end coordinator regression covering replacement publication,
+registry update, and the journaled commit/finalization steps.
+
+**Focused validation result (user-run, passed):** 72 passed in 1.79s.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_plugin_installation_manager_execution.py
+```
+
+### Checkpoint D.10b — route package updates through Installation Manager
+
+The existing `PUT /v1/plugins/{plugin_id}` route now uses the shared-aware
+Installation Manager update plan and transaction coordinator instead of the
+legacy `update_plugin_package()` path.
+
+The route preserves the existing request contract and runtime/integration
+mutation guards. It validates the uploaded package identity and strictly newer
+version, builds the removal preview from the current provider graph and active
+Service references, builds the combined update plan, journals the operation,
+and executes the package/provider transaction. Existing response fields and
+error categories are retained.
+
+**Focused API validation result (user-run, passed):** 4 passed, 221 deselected
+in 6.33s.
+
+**Full API validation result (user-run, passed):** 225 passed in 120.74s.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_api_server.py \\
+  -k "plugin_api_updates_installed_package_and_preserves_install_timestamp or plugin_api_update_rejects_mismatched_and_non_newer_packages or plugin_api_update_rejects_unknown_request_fields or plugin_package_mutations_are_blocked_while_runtime_is_active"
+
+.venv/bin/python -m pytest -q tests/test_api_server.py
+```
+
+D.10a and D.10b supersede the earlier D.8 and D.9 notes that described the
+update graph primitive and preview as not yet connected to a live transaction
+route. The update path is now transaction-backed and validated at the API
+module boundary. Web Search runtime integration remains a separate open
+verification item; it is not claimed as part of this update-route validation.
