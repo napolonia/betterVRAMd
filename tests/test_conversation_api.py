@@ -2006,6 +2006,14 @@ def test_queued_context_refresh_applies_manual_image_override(conversation_api):
 
     assert request.messages[0][0] == "user"
     assert request.messages[0][1][1]["type"] == "image_file"
+    assert request.conversation_id == conversation["id"]
+    assert request.context_source["dependencies"] == [{
+        "kind": "image_attachment",
+        "source_id": image["attachment_id"],
+        "sha256": image["sha256"],
+        "size_bytes": image["size_bytes"],
+        "mime_type": image["mime_type"],
+    }]
 
 
 
