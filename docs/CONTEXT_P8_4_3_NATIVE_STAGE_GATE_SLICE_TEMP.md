@@ -378,3 +378,38 @@ Record the exact result here before proceeding. If any failures remain, inspect 
 - Focused verification: pending user run.
 - P8.4.3 implementation: not started.
 - Next action: user runs the focused command above and reports the result; then reconcile any remaining failures individually.
+
+
+### User caution and behavior-preservation review (2026-12-21)
+
+User explicitly warned that this failure batch may overlap recent, not-yet-retested fixes to:
+- Edit-message / edit-and-resubmit generation-option persistence.
+- Chat Thinking checkbox ON/OFF behavior.
+
+Do not treat these as unrelated stale tests, and do not request the focused batch or full suite until the following review is complete.
+
+#### Edit-message behavior to preserve
+
+- Database generation-options serializer intentionally accepts and validates `reasoning_budget_tokens` as a non-negative integer; it must not be weakened to accept arbitrary null/invalid values.
+- Commits `0f79280` and `740b437` added/persisted this field. User previously ran the focused persistence checks successfully (2 passed).
+- WebUI edit and branch-resubmit paths construct generation options containing `reasoning_budget_tokens`; they include the explicit `thinking` boolean when the selected model advertises reasoning support.
+- Edit/resubmit must preserve selected model and generation settings; an explicit `thinking: false` is meaningful and must not be dropped.
+- The new conversation-turn route currently builds the persistence dictionary with `reasoning_budget_tokens` even when the API default is `None`. Commit `b65e632e` changed this route to omit the key when unset. This is a proposed consistency fix at the route boundary, not a change to the strict database serializer or edit endpoint. It remains unverified and must be reviewed against the current intended API contract before being treated as final.
+
+#### Thinking ON/OFF behavior to preserve
+
+- Native Worker model-turn generation must forward explicit `true` and `false` as `generation.chat_template_kwargs.enable_thinking`; do not add `reasoning_effort` or replace this with a top-level `thinking` field.
+- The llama.cpp chat-completion backend uses the same `chat_template_kwargs.enable_thinking` mapping.
+- When OFF, hidden reasoning text must not be exposed in the assistant result/events, but reasoning token counts remain available for accounting.
+- Relevant existing regression coverage is in `tests/test_manager_parallel_inference.py` and `tests/test_llama_cpp_chat.py`; prior commits include `0c02a3a` and `09ab523`, and the established template-only switch tests were updated in `990f570f5968a172db567ce63b4af9f262ce7326`.
+- Manager capability validation added in this reconciliation checks both `supports_reasoning_channel` and `supports_thinking_toggle`. The two failing Manager lifecycle tests explicitly expect unsupported toggles to be rejected before generation (and to sleep a newly awakened healthy Worker). These are intentional behavior tests, not stale lifecycle expectations.
+- **Review finding:** current WebUI `updateThinkingControl()` enables the checkbox based on `supports_reasoning_channel` alone, while Manager now also requires `supports_thinking_toggle`. Edit/branch generation-option construction and ordinary chat submission also key off reasoning-channel support. This capability-gate mismatch must be resolved deliberately so the UI never offers a toggle that the Manager will reject, while preserving explicit OFF as `false` for supported models.
+
+#### Hold point
+
+- Do not ask the user to run the previously proposed combined focused command yet.
+- Do not label the two Manager failures stale.
+- Review the UI capability predicate and all three submission paths (ordinary Chat, in-place edit, branch edit/regenerate) together with the native true/false forwarding tests.
+- Review the edit generation-options serializer and the new-turn persistence route together; keep strict DB validation.
+- Revisit the plugin test fixture changes separately. In particular, the injected manifest resolver in the two plugin fixture commits is a test seam and must not mask installed-registry behavior that those tests intend to cover.
+- After these reviews, update this checkpoint with the final code/test changes and only then request a targeted user-run batch.
