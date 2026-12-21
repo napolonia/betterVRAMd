@@ -529,7 +529,7 @@ class WorkerProcess:
         dispatch = getattr(backend, "run_model_turn", None)
         if not callable(dispatch):
             raise WorkerProcessError("The Worker backend does not support logical model turns.")
-        executor = self._context_event_executor
+        executor = getattr(self, "_context_event_executor", None)
         if executor is None or not executor.is_running:
             raise WorkerProcessError("The Worker Context event executor is not running.")
         return dispatch(
@@ -577,7 +577,7 @@ class WorkerProcess:
             return
 
         logger.info("Stopping owned llama.cpp worker (PID %s)", process.pid)
-        context_executor = self._context_event_executor
+        context_executor = getattr(self, "_context_event_executor", None)
         if context_executor is not None:
             context_executor.stop_accepting_and_fail_pending()
         backend = self._backend
