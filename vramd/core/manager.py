@@ -2311,15 +2311,23 @@ class VRAMdManager:
                             retain_model_for_queued_work = True
                         else:
                             retain_model_for_queued_work = (
-                                not calibration_request
-                                and not bool(self._active_model_abort_reason)
-                                and cleanup_model is not None
-                                and not self.scheduler.should_sleep_model(
-                                    cleanup_model,
-                                    model_turn_leased=(
-                                        self._model_turn_leases.get(cleanup_model, 0) > 0
-                                    ),
-                                    completing_request_id=request.request_id,
+                                cleanup_model is not None
+                                and (
+                                    # Keep the active-model identity until the
+                                    # API releases the logical Tool-turn lease.
+                                    # Otherwise release_model_turn_lease cannot
+                                    # apply Scheduler's final Sleep decision after
+                                    # a failed Worker request.
+                                    self._model_turn_leases.get(cleanup_model, 0) > 0
+                                    or (
+                                        not calibration_request
+                                        and not bool(self._active_model_abort_reason)
+                                        and not self.scheduler.should_sleep_model(
+                                            cleanup_model,
+                                            model_turn_leased=False,
+                                            completing_request_id=request.request_id,
+                                        )
+                                    )
                                 )
                             )
                     self._inference_transition = True
