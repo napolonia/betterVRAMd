@@ -61,6 +61,7 @@ class InferenceRequest:
     post_completion_action: str | None = None
     conversation_id: str | None = None
     context_source: dict[str, Any] | None = None
+    context_provenance: tuple[dict[str, Any], ...] | None = None
 
 
 class InferenceScheduler:
@@ -387,6 +388,7 @@ class InferenceScheduler:
                 messages=copy.deepcopy(request.messages),
                 structured_messages=copy.deepcopy(request.structured_messages),
                 context_source=copy.deepcopy(request.context_source),
+                context_provenance=copy.deepcopy(request.context_provenance),
                 tools=copy.deepcopy(request.tools),
             )
 
@@ -478,6 +480,7 @@ class InferenceScheduler:
                     messages=copy.deepcopy(request.messages),
                     structured_messages=copy.deepcopy(request.structured_messages),
                     context_source=copy.deepcopy(request.context_source),
+                context_provenance=copy.deepcopy(request.context_provenance),
                 )
 
             if request_id is not None:
@@ -682,6 +685,7 @@ class InferenceScheduler:
                 messages=copy.deepcopy(request.messages),
                 structured_messages=copy.deepcopy(request.structured_messages),
                 context_source=copy.deepcopy(request.context_source),
+                context_provenance=copy.deepcopy(request.context_provenance),
             )
 
     def set_phase(self, request_id: int, phase: str) -> InferenceRequest:
@@ -694,7 +698,7 @@ class InferenceScheduler:
             self._require_running(request)
             request.phase = phase
             request.phase_updated_at = time.time()
-            return replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages), context_source=copy.deepcopy(request.context_source))
+            return replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages), context_source=copy.deepcopy(request.context_source), context_provenance=copy.deepcopy(request.context_provenance))
 
     def _finish_model_turn_unlocked(self, model_name: str) -> None:
         """Rotate a drained model behind other models that still have queued work."""
@@ -763,6 +767,7 @@ class InferenceScheduler:
                 messages=copy.deepcopy(request.messages),
                 structured_messages=copy.deepcopy(request.structured_messages),
                 context_source=copy.deepcopy(request.context_source),
+                context_provenance=copy.deepcopy(request.context_provenance),
             )
 
     def complete(
@@ -807,7 +812,7 @@ class InferenceScheduler:
             request.phase_updated_at = time.time()
             request.finished_at = request.phase_updated_at
 
-            completed_request = replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages), context_source=copy.deepcopy(request.context_source))
+            completed_request = replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages), context_source=copy.deepcopy(request.context_source), context_provenance=copy.deepcopy(request.context_provenance))
             self._prune_history()
 
             return completed_request
@@ -849,7 +854,7 @@ class InferenceScheduler:
             request.phase_updated_at = time.time()
             request.finished_at = request.phase_updated_at
 
-            failed_request = replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages), context_source=copy.deepcopy(request.context_source))
+            failed_request = replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages), context_source=copy.deepcopy(request.context_source), context_provenance=copy.deepcopy(request.context_provenance))
             self._prune_history()
 
             return failed_request
@@ -883,7 +888,7 @@ class InferenceScheduler:
                 raise RuntimeError("Cancellation has already been requested for this request.")
             request.cancellation_requested = True
             request.phase_updated_at = time.time()
-            return replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages), context_source=copy.deepcopy(request.context_source))
+            return replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages), context_source=copy.deepcopy(request.context_source), context_provenance=copy.deepcopy(request.context_provenance))
 
     def clear_cancel_request(self, request_id: int) -> None:
         """Roll back a cancellation request that the active backend could not accept."""
@@ -915,7 +920,7 @@ class InferenceScheduler:
             request.phase = "finished"
             request.phase_updated_at = time.time()
             request.finished_at = request.phase_updated_at
-            cancelled_request = replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages), context_source=copy.deepcopy(request.context_source))
+            cancelled_request = replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages), context_source=copy.deepcopy(request.context_source), context_provenance=copy.deepcopy(request.context_provenance))
             self._prune_history()
             return cancelled_request
 
@@ -961,7 +966,7 @@ class InferenceScheduler:
             # Detached request snapshots protect message and Context metadata.
             # Mutable fields such as result remain shared.
             return [
-                replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages), context_source=copy.deepcopy(request.context_source))
+                replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages), context_source=copy.deepcopy(request.context_source), context_provenance=copy.deepcopy(request.context_provenance))
                 for request in self._requests.values()
             ]
 
