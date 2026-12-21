@@ -88,7 +88,7 @@ The version must be the integer 1, not a boolean or string. Response IDs must ma
 | wake | Restore retained model/context and report awake only after successful reconstruction. |
 | shutdown | Acknowledge and begin orderly worker-loop termination. |
 
-Only completion and chat_completion may emit stream events, and only when stream=true is explicitly requested. Streaming events carry the same request ID as the request. The final ordinary response frame terminates that request's stream. Other requests may continue concurrently on the same command channel.
+Only completion and chat_completion emit `chunk` stream events, and only when stream=true is explicitly requested. The `model_turn` command emits correlated `turn_event` frames for its logical-turn events, independent of the stream=true option. All events carry the originating request ID. The final ordinary response frame terminates that request. Other requests may continue concurrently on the same command channel.
 
 The existing `model_turn` request emits `turn_event` frames for public turn events. The P8 Context Management design adds internal `context_prepare` and `context_validate` event types on that same frame, plus the two reply commands listed above. These Context event types and commands are **not implemented in the current Worker protocol**; their exact proposed envelopes are documented in the P8.3.2 source-mapping slice. When implemented, Context events must be consumed by the Worker-owned Context Management executor and must not enter the public API turn-event/Tool-call stream.
 
