@@ -2626,3 +2626,19 @@ def test_queue_worker_repairs_pending_user_claim_before_persisting_assistant(con
     assert saved["messages"][0]["request_id"] == "301"
     assert saved["messages"][1]["content"] == "Recovered assistant answer"
     assert saved["messages"][1]["request_id"] == "301"
+
+    current = manager.conversation_database.append_message(
+        conversation["id"],
+        "user",
+        "Follow-up that should receive the prior assistant turn",
+        client_message_id="fallback-current-user",
+    )
+    model_context = manager.conversation_database.get_context_messages_for_turn(
+        conversation["id"],
+        ["fallback-persist-user", "fallback-current-user"],
+        "fallback-current-user",
+    )
+    assert [message["role"] for message in model_context] == [
+        "user", "assistant", "user"
+    ]
+    assert model_context[1]["content"] == "Recovered assistant answer"
