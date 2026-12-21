@@ -1952,11 +1952,13 @@ class VRAMdManager:
                 if request.stop is not None:
                     generation["stop"] = list(request.stop)
                 if request.thinking is not None:
-                    generation["thinking"] = request.thinking
+                    generation["chat_template_kwargs"] = {
+                        "enable_thinking": request.thinking,
+                    }
                     if request.thinking is False:
-                        # Pass the current llama.cpp per-request control as
-                        # well as the legacy Worker hint. Newer servers ignore
-                        # chat_template_kwargs.enable_thinking.
+                        # The Worker forwards this object to the native
+                        # chat-completions route. Use its explicit off switch
+                        # as well as the template kwarg for compatibility.
                         generation["reasoning_effort"] = "none"
                 if request.reasoning_budget_tokens is not None:
                     generation["reasoning_budget_tokens"] = request.reasoning_budget_tokens
