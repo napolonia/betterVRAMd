@@ -797,6 +797,57 @@ def test_queued_turn_context_includes_completed_answers_and_skips_pending_turns(
     ]
 
 
+def test_context_source_snapshot_keeps_raw_rows_and_selected_inference_rows_together(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "context-source-snapshot.sqlite3")
+    conversation = database.create_conversation("Context source snapshot")
+    first = database.append_message(
+        conversation["id"], "user", "First prompt", client_message_id="snapshot-first"
+    )
+    database.link_message_to_request(conversation["id"], first["id"], 701)
+    partial = database.append_assistant_response(
+        conversation["id"],
+        {
+            "status": "failed",
+            "error": "temporary failure",
+            "partial_text": "Partial answer",
+        },
+        request_id=701,
+        tool_protocol=[
+            {"role": "assistant", "content": None, "tool_calls": [{"id": "call-701"}]},
+            {"role": "tool", "tool_call_id": "call-701", "content": "result"},
+        ],
+    )
+    pending = database.append_message(
+        conversation["id"], "user", "Pending prompt", client_message_id="snapshot-pending"
+    )
+    current = database.append_message(
+        conversation["id"], "user", "Current prompt", client_message_id="snapshot-current"
+    )
+
+    snapshot = database.get_context_source_snapshot(conversation["id"])
+    selected = database.select_context_messages_from_snapshot(
+        snapshot,
+        ["snapshot-first", "snapshot-pending", "snapshot-current"],
+        "snapshot-current",
+    )
+
+    assert [message["id"] for message in snapshot["all_messages"]] == [
+        first["id"], partial["id"], pending["id"], current["id"]
+    ]
+    assert [message["id"] for message in selected["selected_messages"]] == [
+        first["id"], partial["id"], current["id"]
+    ]
+    assert selected["selected_messages"][1]["content"] == "Partial answer"
+    assert selected["source_messages"][1]["content"] == {
+        "status": "failed",
+        "error": "temporary failure",
+        "partial_text": "Partial answer",
+    }
+    assert selected["source_messages"][1]["tool_protocol"] == partial["tool_protocol"]
+    assert selected["source_messages"][-1]["id"] == current["id"]
+    assert snapshot["linked_requests_by_message"][first["id"]] == {"701"}
+
+
 def test_tool_protocol_is_restored_with_its_completed_assistant_turn(tmp_path: Path):
     database = ConversationDatabase(tmp_path / "tool-protocol.sqlite3")
     conversation = database.create_conversation("Tool protocol history")
