@@ -2026,6 +2026,123 @@ def test_queued_context_refresh_applies_manual_image_override(conversation_api):
 
 
 
+def test_queued_context_refresh_tracks_persisted_and_active_tool_provenance(
+    conversation_api,
+):
+    manager, _base = conversation_api
+    conversation = manager.conversation_database.create_conversation("Tool provenance")
+    database = manager.conversation_database
+    prior = database.append_message(
+        conversation["id"],
+        "user",
+        "Find the stored result.",
+        request_id=781,
+        client_message_id="tool-provenance-prior",
+    )
+    assistant = database.append_message(
+        conversation["id"],
+        "assistant",
+        "The stored result is ready.",
+        request_id=781,
+        client_message_id="tool-provenance-assistant",
+        tool_protocol=[
+            {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [{
+                    "id": "call-persisted",
+                    "type": "function",
+                    "function": {"name": "lookup", "arguments": "{}"},
+                }],
+            },
+            {
+                "role": "tool",
+                "tool_call_id": "call-persisted",
+                "content": "persisted result",
+            },
+        ],
+    )
+    current = database.append_message(
+        conversation["id"],
+        "user",
+        "Continue with the active result.",
+        client_message_id="tool-provenance-current",
+    )
+    active_protocol = [
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{
+                "id": "call-active",
+                "type": "function",
+                "function": {"name": "lookup", "arguments": "{}"},
+            }],
+        },
+        {
+            "role": "tool",
+            "tool_call_id": "call-active",
+            "content": "active result",
+        },
+    ]
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    request = SimpleNamespace(
+        request_id=782,
+        messages=(("system", "System instruction"), ("developer", "Developer instruction")),
+        structured_messages=(),
+    )
+    api._queued_conversation_contexts[782] = {
+        "conversation_id": conversation["id"],
+        "current_client_message_id": current["client_message_id"],
+        "client_message_ids": [
+            prior["client_message_id"],
+            current["client_message_id"],
+        ],
+        "tool_protocol_messages": active_protocol,
+    }
+
+    api._prepare_queued_conversation_context(request)
+
+    assert [message["role"] for message in request.structured_messages] == [
+        "system", "developer", "user", "assistant", "tool",
+        "assistant", "user", "assistant", "tool",
+    ]
+    provenance = request.context_provenance
+    assert len(provenance) == len(request.structured_messages)
+    assert provenance[0] == {
+        "kind": "request_instruction",
+        "role": "system",
+        "instruction_index": 0,
+    }
+    assert provenance[1] == {
+        "kind": "request_instruction",
+        "role": "developer",
+        "instruction_index": 1,
+    }
+    assert provenance[2]["message_id"] == prior["id"]
+    assert provenance[3]["message_id"] == assistant["id"]
+    assert provenance[3]["component"] == "persisted_tool_protocol"
+    assert provenance[3]["protocol_index"] == 0
+    assert provenance[4]["message_id"] == assistant["id"]
+    assert provenance[4]["component"] == "persisted_tool_protocol"
+    assert provenance[4]["protocol_index"] == 1
+    assert provenance[5]["message_id"] == assistant["id"]
+    assert provenance[6]["message_id"] == current["id"]
+    assert provenance[7] == {
+        "kind": "active_turn_addition",
+        "origin": "queued_tool_protocol",
+        "message_index": 0,
+        "role": "assistant",
+        "tool_call_ids": ["call-active"],
+    }
+    assert provenance[8] == {
+        "kind": "active_turn_addition",
+        "origin": "queued_tool_protocol",
+        "message_index": 1,
+        "role": "tool",
+        "tool_call_ids": ["call-active"],
+    }
+
+
 def test_queued_context_refresh_records_library_source_and_materialized_revisions(
     conversation_api,
 ):
