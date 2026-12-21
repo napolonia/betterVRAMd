@@ -1013,3 +1013,41 @@ The native Manager payload separately carries the Tool definitions and generatio
 
 No production code or request contract was changed.
 
+### 9.36 Consolidated investigation status and remaining evidence gaps
+
+The source-only investigations recorded in 9.1–9.35 now cover the originally identified P8.2 areas:
+
+- Native model-turn dispatch and repeated Tool-call/result/resume stages.
+- Reasoning-channel versus ordinary text replay.
+- Per-stage chat-template application, tokenization, MTMD prompt processing, slot admission, context capacity and output-token limits.
+- Slot/KV prompt-cache selection and why it is not durable conversation context.
+- Multimodal token-list versus model-position accounting, media buffer ownership and rebuild implications.
+- Native Tool batch completion, event correlation, IPC threading, cancellation and the possible per-stage preparation/validation gates.
+- Existing betterVRAMd Tool event handoff and the reader-thread constraint.
+- Canonical conversation selection, edits, backup/restore, branches, deletion, attachment/document identity and active-source coverage.
+- Tool protocol persistence versus operational Tool events, final assistant outcome persistence and startup reconciliation.
+- The authoritative execution-time context refresh and its difference from the initial endpoint history.
+- Model-independent conversation identity, per-turn model selection, and current model-registry identity limitations.
+- Request-level system/developer instructions, Tool definitions, generation options and transient Tool continuation context as inputs outside durable conversation history.
+
+#### Remaining evidence gaps (not source-reading blockers)
+
+1. **Currently installed binary provenance.** The inspected fork branch HEAD is `4ca27e05cfe2c465b538eda14729f64eeded150c`. The exact commit used to build the currently installed local executable is not recorded. Source findings describe that fork revision; runtime equivalence remains unverified until the build revision is known.
+2. **Model-specific multimodal effective cost.** Source inspection establishes the generic MTMD representation and current server admission metric, but does not establish exact effective position/capacity behavior for every media type and the user's actual loaded model/build. This requires the user's later build/runtime validation or instrumentation; it must not be guessed from text token counts.
+3. **Runtime-loaded capacity/configuration.** The native route has access to effective slot capacity and parsed output limits, but the actual values for a particular local Worker instance are runtime facts. They are not inferred from the model registry's training context or from a static config template.
+4. **No selected architecture or policy.** The findings establish viable native interception and IPC exchange boundaries, but do not choose where the durable Context Management service lives, how it communicates with the native stage loop, how prepared prompts are retried/rebuilt, how summaries are generated/updated, what Tool-result treatment is appropriate, or how much output headroom to reserve.
+
+#### Investigation exit assessment
+
+The source investigation is sufficiently complete to move into a **joint architecture/contract review**, provided the above runtime provenance and model-specific cost limitations remain explicit. They do not justify selecting a summary schema or implementing a speculative callback now.
+
+The next review should compare the already-grounded architecture options (9.18) against the full stage lifecycle and source-coverage requirements. It should define the boundary between:
+- canonical conversation history and its selected source coverage,
+- durable derived context,
+- per-request/per-stage prepared messages,
+- native rendered/tokenized prompt validation,
+- transient media buffers,
+- current request instructions, Tool definitions and generation options.
+
+Only after that contract is agreed should implementation slices be written. No production changes, builds, tests, model loads, inference, benchmarks, or hardware checks were performed as part of this source investigation.
+
