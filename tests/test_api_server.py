@@ -5027,6 +5027,11 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
     package_root = tmp_path / "web-search"
     package_root.mkdir()
     (package_root / "integration.py").write_text("pass\n", encoding="utf-8")
+    manifest_path = (
+        Path(__file__).resolve().parents[1]
+        / "packages" / "web-search" / "manifest.json"
+    )
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     provider_root = tmp_path / "provider-environment"
     bin_directory = provider_root / "bin"
     purelib = provider_root / "lib" / "python3.14" / "site-packages"
@@ -5044,25 +5049,7 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
     installed = SimpleNamespace(
         status="installed",
         entry=SimpleNamespace(plugin_id="web.search", install_dir="web-search"),
-        manifest={
-            "components": [{
-                "id": "searxng-mcp",
-                "type": "integration",
-                "runtime": {"kind": "python", "entrypoint": "integration.py"},
-                "requires": [
-                    {
-                        "id": "engine",
-                        "provider": "org.example.engine",
-                        "kind": "service",
-                    },
-                    {
-                        "id": "python",
-                        "provider": "org.example.integration-python",
-                        "kind": "python-runtime",
-                    },
-                ],
-            }]
-        },
+        manifest=manifest,
     )
     monkeypatch.setattr(
         api_server_module,
@@ -5071,14 +5058,14 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
     )
     state = {
         "providers": [{
-            "installation_id": "prv_service_one",
-            "provider_id": "org.example.engine",
+            "installation_id": "prv_web_search_engine",
+            "provider_id": "org.bettervramd.web-search.engine",
             "kind": "service",
             "lifecycle_state": "installed",
             "verification_status": "verified",
         }, {
-            "installation_id": "prv_python_one",
-            "provider_id": "org.example.integration-python",
+            "installation_id": "prv_web_search_integration_python",
+            "provider_id": "org.bettervramd.web-search.integration-python",
             "kind": "python-runtime",
             "lifecycle_state": "installed",
             "verification_status": "verified",
@@ -5099,7 +5086,7 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
     service_calls = []
     api.start_integration_service_dependencies = (
         lambda plugin_id, component_id: {
-            "prv_service_one": "http://127.0.0.1:8123"
+            "prv_web_search_engine": "http://127.0.0.1:8123"
         }
     )
     api.stop_integration_service_dependencies = (
@@ -5128,7 +5115,7 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
     assert process.poll() is None
     assert launcher.environment == {
         "BETTER_VRAMD_SERVICE_ENDPOINTS": (
-            '{"org.example.engine":"http://127.0.0.1:8123"}'
+            '{"org.bettervramd.web-search.engine":"http://127.0.0.1:8123"}'
         )
     }
     assert launcher.spec.provider_environment_root == str(provider_root)
