@@ -803,8 +803,6 @@ class LlamaCppBackend(InferenceBackend):
                 template_payload["chat_template_kwargs"] = {
                     "enable_thinking": thinking,
                 }
-            if thinking is False:
-                template_payload["reasoning_effort"] = "none"
             template_data = self._post_json(
                 "/apply-template",
                 template_payload,
@@ -936,10 +934,6 @@ class LlamaCppBackend(InferenceBackend):
             payload["stream_options"] = {"include_usage": True}
         if thinking is not None:
             payload["chat_template_kwargs"] = {"enable_thinking": thinking}
-        if thinking is False:
-            # Keep the explicit OpenAI-compatible off switch as well as the
-            # template kwarg for consistent behaviour across server versions.
-            payload["reasoning_effort"] = "none"
         if reasoning_budget_tokens is not None:
             payload["reasoning_budget_tokens"] = reasoning_budget_tokens
         reasoning_allowed = reasoning_channel and thinking is not False
