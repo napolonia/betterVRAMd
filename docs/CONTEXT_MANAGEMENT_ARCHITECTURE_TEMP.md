@@ -244,6 +244,20 @@ A summary should distinguish confirmed facts from hypotheses, plans, and unresol
 
 Summarization itself may require model inference. If so, that summarization request must also be budgeted, bounded, and protected against recursion or repeated compaction loops. The architecture must not assume summarization is free or that it can always be performed by the same model under pressure.
 
+
+#### 6.3.1 Summaries are an optional inference-preparation optimisation
+
+Canonical active Chat history is always the source of truth. A saved summary is a derived optimisation that can make preparation of a later inference request faster; it is not required state for a Chat and is never a prerequisite for inference.
+
+Context Management prepares context whenever a message is submitted for inference in that Chat. During that preparation:
+
+- Reuse a saved summary only when its source manifest proves it is valid for the authoritative active-chat snapshot.
+- If no summary exists, or the saved summary is stale, unavailable, or cannot be verified, prepare the request from canonical Chat history using the available request-time selection and compaction strategy. Do not block inference waiting for a durable summary.
+- Summary generation or refresh is optional work for future requests. It must not be required to complete the current message-to-inference operation.
+- A Chat may operate indefinitely without a saved summary. Summaries are not continuously maintained merely because a Chat changes; they are useful only as an optimisation when preparing inference for that Chat.
+
+Because summary generation itself requires model inference, it may run only when a suitable model is already loaded and the work can be performed without disrupting active inference or Tool continuation. Context Management must not cause a model to load or wake solely to generate or refresh a summary. The exact opportunity and scheduling policy for optional summary work remains an implementation decision; correctness must never depend on that work occurring.
+
 ### 6.4 Hierarchical and selective history
 
 A future strategy may maintain compact top-level summaries plus more detailed summaries for older sections. Context Management can select the top-level summary for general continuity and include a detailed section summary or original messages when a task requires them.
