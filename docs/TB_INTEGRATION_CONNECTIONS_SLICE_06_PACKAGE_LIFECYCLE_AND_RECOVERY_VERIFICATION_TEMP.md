@@ -1,6 +1,6 @@
 # Integration Connections — Slice 06: Package Lifecycle and Recovery Verification (Temporary)
 
-**Status:** Ready for implementation. Slice 05 is accepted; this checkpoint owns the remaining installed-package lifecycle and permanent documentation reconciliation.
+**Status:** Active. Repository implementation and test-inventory audit completed; focused baseline execution is next. No implementation changes made in this audit checkpoint.
 **Parent:** [Integration Connections and Lifecycle](TB_INTEGRATION_CONNECTIONS_TEMP.md)
 **Previous slice:** [Slice 05 — Web Search chat-path regression](TB_INTEGRATION_CONNECTIONS_SLICE_05_REAL_MODEL_CHAT_PATH_REGRESSION_TEMP.md)
 **Branch:** `vmm-sleep-wake`
@@ -46,6 +46,35 @@ Likely relevant areas include:
 
 Discover the exact current test/module names from the repository before editing. Do not assume a test path listed here is exhaustive or still named identically.
 
+## 3A. Initial repository audit (2026-12-21)
+
+The current Web Search package declares this provider chain:
+
+- Tool `web-search` requires the package-scoped Integration provider `org.bettervramd.web-search.integration`.
+- Integration `searxng-mcp` requires the Service provider `org.bettervramd.web-search.engine` and its own isolated Python runtime.
+- Service `searxng-engine` requires a separate isolated Python runtime and uses a revision- and SHA-256-pinned SearXNG source archive. The Tool, Integration entrypoint, and Service entrypoint remain package-authored.
+
+Observed runtime path:
+
+1. API startup runs Installation Manager operation recovery, provider-graph bootstrap, and committed-removal recovery before serving requests.
+2. Integration activation is lazy. On a declared Tool action, the application resolves/binds the Integration instance and connects through the existing Integration connection manager.
+3. Starting the Integration first resolves committed Service consumer edges, starts the required verified Service providers, waits for each managed Service host to publish its ready loopback endpoint, then injects a generic provider-ID-to-endpoint map into the Integration process.
+4. The Web Search Integration entrypoint resolves its declared SearXNG provider ID from that map and validates the endpoint as loopback HTTP before starting the MCP wrapper.
+5. The Integration process host releases its Service consumer references only after the Integration process is stopped. Failed Integration startup also releases those references.
+6. Tool dispatch holds the selected Integration instance's usage lease across the MCP call. Package mutation first enters the Integration mutation guard and stops package-owned Integration connections/processes before changing package/provider state. Shared Service processes remain alive while another consumer retains a reference.
+7. API shutdown drains active requests, stops Integration connections/processes, then stops the managed Service runtime. Startup recovery does not recreate old process handles or live operation leases; Integration/Service activation is reconstructed lazily from committed provider state.
+
+Current relevant test inventory includes:
+
+- `tests/test_web_search_package.py`, `tests/test_web_search_integration_entrypoint.py`, and `tests/test_web_search_service_entrypoint.py` for package declarations and authored entrypoints.
+- `tests/test_plugin_managed_service.py`, `tests/test_plugin_managed_service_runtime.py`, `tests/test_plugin_integration_connections.py`, and `tests/test_plugin_integration_launch.py` for Service readiness, shared references, Integration process lifecycle, and connection leases.
+- `tests/test_plugin_installation_manager_execution.py` and `tests/test_plugin_uninstallation.py` for journaled package/provider transactions, compensation/recovery, and data-retention policy.
+- `tests/test_api_server.py` for API update/uninstall, startup recovery, Service-before-Integration launch, Integration-before-Service shutdown, and package mutation behavior.
+
+Coverage gap to verify rather than assume: most API update/uninstall fixtures use a simple package without the real Web Search Tool → Integration → Service graph. The existing Service/Integration API launch tests use controlled fixtures. We still need a focused installed-Web-Search lifecycle regression that joins the real package manifest/provider graph to the mutation, retention, and recovery paths, and must first run the current focused baseline to distinguish missing coverage from an implementation defect.
+
+No code changes were made during this audit. Preserve the accepted runtime and package behavior; the next checkpoint is baseline test execution, followed by only evidence-driven lifecycle tests/fixes.
+
 ## 4. Scope
 
 ### In scope
@@ -73,8 +102,8 @@ Discover the exact current test/module names from the repository before editing.
 
 ## 5. Implementation sequence
 
-- [ ] Audit current package/provider/Service/Integration lifecycle code and the relevant test inventory.
-- [ ] Write down the observed lifecycle state transitions and ownership/retention boundaries before modifying implementation.
+- [x] Audit current package/provider/Service/Integration lifecycle code and the relevant test inventory.
+- [x] Write down the observed lifecycle state transitions and ownership/retention boundaries before modifying implementation.
 - [ ] Run focused baseline tests for package install, provider publication, Service activation, Integration connection lifecycle, and startup/shutdown.
 - [ ] Verify Service → Integration → Tool activation and readiness ordering on the installed Web Search package.
 - [ ] Verify update staging, successful publication, failure rollback, and preservation of the prior working installation.
