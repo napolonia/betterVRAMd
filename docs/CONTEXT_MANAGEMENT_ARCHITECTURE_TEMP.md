@@ -493,7 +493,7 @@ A preparation operation needs a coherent snapshot of the following inputs. They 
 
 **A. Canonical source snapshot**
 - Existing conversation ID.
-- Ordered selected canonical message IDs.
+- Ordered active-chat canonical message IDs.
 - The authoritative selected message content and structured Tool protocol.
 - Source fingerprints and attachment/document dependency identities needed to validate derived-context coverage.
 - The selection/eligibility outcome established by the execution-time database refresh.
@@ -528,7 +528,7 @@ The native route is authoritative for these runtime values. Context Management m
 
 The logical lifecycle is:
 
-1. API execution-time refresh establishes the authoritative selected canonical source snapshot.
+1. API execution-time refresh establishes the authoritative active-chat source snapshot.
 2. Manager passes conversation identity and source-selection metadata with the initial native model-turn request.
 3. Before each inference stage, the native dispatcher requests a prepared structured message representation from Worker-owned Context Management.
 4. Context Management validates any reusable derived context against the canonical source snapshot and prepares the current stage while preserving mandatory instructions and active-turn protocol.
@@ -697,7 +697,7 @@ This is a first-slice shape, not a commitment that the product will forever have
 
 ### 18.2 Staleness and concurrency
 
-Do not rely on a stored stale boolean as the source of truth. Eligibility is determined by comparing the stored manifest with the authoritative selected source snapshot for the current request. A mismatch means the record is not reusable for that selection.
+Do not rely on a stored stale boolean as the source of truth. Eligibility is determined by comparing the stored manifest with the authoritative active-chat source snapshot for the current request. A mismatch means the record is not reusable for that selection.
 
 Summary generation occurs outside a long-running database write transaction. Before publishing:
 1. Begin a write transaction.
