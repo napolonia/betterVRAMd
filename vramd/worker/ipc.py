@@ -56,6 +56,7 @@ class _PendingRequest:
     on_event: Callable[[str], None] | None
     on_diagnostic: Callable[[dict[str, Any]], None] | None = None
     on_turn_event: Callable[[dict[str, Any]], None] | None = None
+    on_context_event: Callable[[int, dict[str, Any]], None] | None = None
     request_tag: int | None = None
     completed: threading.Event = field(default_factory=threading.Event)
     result: dict[str, Any] | None = None
@@ -171,6 +172,7 @@ class WorkerIPCClient:
         on_event: Callable[[str], None] | None = None,
         on_diagnostic: Callable[[dict[str, Any]], None] | None = None,
         on_turn_event: Callable[[dict[str, Any]], None] | None = None,
+        on_context_event: Callable[[int, dict[str, Any]], None] | None = None,
         request_tag: int | None = None,
     ) -> dict[str, Any]:
         """Send a request and wait for its correlated response.
@@ -188,6 +190,8 @@ class WorkerIPCClient:
             raise TypeError("on_diagnostic must be callable")
         if on_turn_event is not None and not callable(on_turn_event):
             raise TypeError("on_turn_event must be callable")
+        if on_context_event is not None and not callable(on_context_event):
+            raise TypeError("on_context_event must be callable")
         if request_tag is not None and (
             isinstance(request_tag, bool) or not isinstance(request_tag, int) or request_tag < 0
         ):
@@ -210,6 +214,7 @@ class WorkerIPCClient:
                 on_event=on_event,
                 on_diagnostic=on_diagnostic,
                 on_turn_event=on_turn_event,
+                on_context_event=on_context_event,
                 request_tag=request_tag,
             )
             self._pending[request_id] = pending
@@ -278,6 +283,7 @@ class WorkerIPCClient:
         request_tag: int | None = None,
         on_diagnostic: Callable[[dict[str, Any]], None] | None = None,
         on_turn_event: Callable[[dict[str, Any]], None] | None = None,
+        on_context_event: Callable[[int, dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
         """Consume a stream and optional typed diagnostics for one request."""
         if not callable(on_chunk):
@@ -290,6 +296,7 @@ class WorkerIPCClient:
             on_event=on_chunk,
             on_diagnostic=on_diagnostic,
             on_turn_event=on_turn_event,
+            on_context_event=on_context_event,
             request_tag=request_tag,
         )
 
@@ -298,6 +305,7 @@ class WorkerIPCClient:
         payload: Mapping[str, Any],
         *,
         on_event: Callable[[dict[str, Any]], None],
+        on_context_event: Callable[[int, dict[str, Any]], None] | None = None,
         request_tag: int | None = None,
     ) -> dict[str, Any]:
         """Run one complete Worker-owned model turn without a client deadline."""
@@ -308,6 +316,7 @@ class WorkerIPCClient:
             payload,
             timeout=None,
             on_turn_event=on_event,
+            on_context_event=on_context_event,
             request_tag=request_tag,
         )
 
@@ -423,12 +432,71 @@ class WorkerIPCClient:
                 turn_id = data.get("turn_id")
                 sequence = data.get("sequence")
                 if (
-                    event_type not in {"status", "text_delta", "reasoning_delta", "tool_call"}
-                    or not isinstance(turn_id, str) or not turn_id
+                    not isinstance(turn_id, str) or not turn_id
                     or isinstance(sequence, bool) or not isinstance(sequence, int)
                     or sequence < 1
                 ):
                     raise WorkerIPCProtocolError("Worker turn event has an invalid envelope.")
+
+                if event_type in {"context_prepare", "context_validate"}:
+                    stage_id = data.get("stage_id")
+                    stage_sequence = data.get("stage_sequence")
+                    candidate_revision = data.get("candidate_revision")
+                    if (
+                        not isinstance(stage_id, str) or not stage_id
+                        or isinstance(stage_sequence, bool) or not isinstance(stage_sequence, int)
+                        or stage_sequence < 1
+                        or isinstance(candidate_revision, bool) or not isinstance(candidate_revision, int)
+                        or candidate_revision < 0
+                    ):
+                        raise WorkerIPCProtocolError("Worker Context event has invalid stage correlation.")
+                    if event_type == "context_prepare":
+                        if (
+                            candidate_revision != 0
+                            or not isinstance(data.get("conversation_id"), str)
+                            or not data["conversation_id"]
+                            or not isinstance(data.get("source_manifest"), dict)
+                            or not isinstance(data.get("messages"), list)
+                            or not isinstance(data.get("provenance"), list)
+                            or not isinstance(data.get("instructions"), dict)
+                            or not isinstance(data.get("request_config"), dict)
+                            or not isinstance(data.get("dependencies"), dict)
+                        ):
+                            raise WorkerIPCProtocolError("Worker context_prepare event has invalid preparation data.")
+                    else:
+                        for field_name in ("server_token_count", "slot_context_capacity", "output_token_limit"):
+                            value = data.get(field_name)
+                            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                                raise WorkerIPCProtocolError(
+                                    f"Worker context_validate event has invalid {field_name}."
+                                )
+                        media_position_count = data.get("media_position_count")
+                        if (
+                            not isinstance(data.get("modality"), str) or not data["modality"]
+                            or not isinstance(data.get("mtmd_used"), bool)
+                            or (
+                                media_position_count is not None
+                                and (
+                                    isinstance(media_position_count, bool)
+                                    or not isinstance(media_position_count, int)
+                                    or media_position_count < 0
+                                )
+                            )
+                        ):
+                            raise WorkerIPCProtocolError("Worker context_validate event has invalid modality/media accounting.")
+                    if pending.on_context_event is None:
+                        raise WorkerIPCProtocolError(
+                            "Worker sent a Context event without an internal Context consumer."
+                        )
+                    if pending.callback_error is None:
+                        try:
+                            pending.on_context_event(request_id, dict(data))
+                        except BaseException as exc:
+                            pending.callback_error = exc
+                    return
+
+                if event_type not in {"status", "text_delta", "reasoning_delta", "tool_call"}:
+                    raise WorkerIPCProtocolError("Worker turn event has an unsupported type.")
                 if event_type in {"text_delta", "reasoning_delta"} and not isinstance(data.get("text"), str):
                     raise WorkerIPCProtocolError("Worker text event has invalid text.")
                 if event_type == "status" and not isinstance(data.get("status"), str):
