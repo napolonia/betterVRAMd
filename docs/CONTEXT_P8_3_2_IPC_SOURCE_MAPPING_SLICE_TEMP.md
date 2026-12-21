@@ -554,3 +554,25 @@ This is a proposed request-field/handoff contract, not an instruction to recompu
 ### Fingerprint detail still open
 
 The DB row exposes stored content and persisted Tool protocol, so a canonical message fingerprint can be computed before attachment/document resolution changes the inference representation. The exact canonical serialization/hash helper and dependency fingerprint source need to be chosen in P8.3.3. Do not fingerprint only the resolved prompt text: that loses the distinction between canonical source and its materialized inference representation.
+
+
+## 16. Native route callback lifetime and revise propagation seam
+
+A final source check narrows the C++ callback lifetime:
+
+- `dispatch_model_turn()` constructs `server_http_req http_request` as a local object.
+- It invokes `routes.post_chat_completions(http_request)` synchronously.
+- The returned response generator is consumed before `dispatch_model_turn()` returns, while the local request remains alive.
+- The route's `server_res_generator::set_req(&req)` stores a pointer to that request for stream/cancellation checks; the request therefore already has a lifetime spanning response consumption.
+- The validation gate in `handle_completions_impl()` runs before `rd.post_tasks()`.
+
+This supports a request-scoped internal validation callback carried on `server_http_req`. The callback can capture the native dispatcher event emitter and stage correlation, emit `context_validate`, wait on the distinct pending-context condition variable, and return a typed decision. The Python IPC reader remains independent and can receive the reply command while the dispatcher thread is waiting.
+
+The unresolved part is not callback lifetime; it is how a `revise` result exits the current route without being mistaken for a normal HTTP/inference failure, while returning replacement messages to the outer `dispatch_model_turn()` loop.
+
+Do not encode revise as an ordinary non-2xx HTTP response. The current dispatcher treats non-2xx route responses as inference failures. A dedicated internal route outcome is needed, with one of these shapes to evaluate in P8.3.3:
+1. A private typed result returned by an internal managed-chat route wrapper, containing either the normal response generator or a Context revise outcome.
+2. A request-scoped internal control object shared by the route and dispatcher, with a typed revise state and replacement candidate; the route returns without posting tasks and the dispatcher detects that state before consuming a normal response.
+3. A narrow refactor of the internal route helper to return a typed outcome alongside the response generator.
+
+The selected mechanism must preserve the public HTTP route behavior when no private Context callback is present, and must ensure rejected candidate tasks are never posted. The full route parser/template/media/tokenization path must be rerun by the outer logical-turn stage loop for each replacement.
