@@ -362,3 +362,24 @@ This confirms two distinct things:
 - The server's media token-list representation and actual model position mapping are separate accounting dimensions. The cache's ability to recognize a media prefix does not itself establish a universal media context-cost formula.
 
 **Remaining limitation:** source inspection establishes the generic MTMD representation and mapping rules, but not the exact effective context cost for every model/media type or the currently installed binary's model-specific runtime. No runtime/model load or inference was performed.
+
+
+### 9.15 Exact betterVRAMd native payload construction point: confirmed
+
+Relevant source: `vramd/core/manager.py`, inside `VRAMDManager._execute_inference()` native-model-turn branch.
+
+Manager builds the native payload as:
+- `turn_id`
+- a deep copy of `request.structured_messages`
+- a deep copy of `request.tools`
+- generation options
+
+It then calls the selected Worker object's `run_model_turn()`. The current payload construction does not add `conversation_id`, canonical message IDs, or the API's selected `client_message_ids`. Those selection details currently live in the API's request-scoped `_queued_conversation_contexts` bookkeeping and are consumed by API-side context reconstruction before Manager dispatch.
+
+This identifies the current transport boundary precisely:
+- API reconstructs selected canonical messages before Manager dispatch.
+- Manager constructs the native logical-turn payload.
+- Python Worker forwards that payload through `request_model_turn()`.
+- C++ `dispatch_model_turn()` owns the internal loop and mutates the active message array after Tool results.
+
+Thus adding conversation identity to the initial payload is a Manager/request-contract concern, but making updated context after every Tool result visible to Python Context Management still requires an explicit per-stage exchange with the C++ loop or moving ownership of the stage loop. These are separate integration problems and must not be conflated.
