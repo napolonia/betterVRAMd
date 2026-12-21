@@ -267,8 +267,9 @@ All results remain pending the user's local execution and report.
 - [x] Trace the relevant request copy/claim/retry boundaries. The API preparation callback runs after Scheduler claim; Manager then forwards the prepared execution request.
 - [x] Preserve the snapshot opaquely through Scheduler request snapshots. Scheduler copy/claim/status-return paths now deep-copy `context_source` when present; they do not inspect its contents.
 - [x] Forward `conversation_id` and the source snapshot as separate native `model_turn` payload fields.
-- [ ] Finish the route audit for edits, regenerations, and branches, and confirm each receives its own execution-time refreshed source snapshot.
-- [x] Avoid reusing an admission-time snapshot: queued persistent requests invoke the common preparation callback at execution time, including the API retry submission path.
+- [x] Edit and assistant-branch flows create a separate branch conversation; the WebUI then submits its turn through the same persistent `/v1/chat/completions` queued path and execution-time preparation callback.
+- [x] Regeneration and retry submissions use fresh queued requests. The dedicated request-retry route now restores selection metadata from persisted `retry_context` when its in-memory context has expired; if neither exists, it rejects the retry rather than guessing.
+- [x] Avoid reusing an admission-time snapshot: queued persistent requests invoke the common preparation callback at execution time, including retry, edit, regeneration, and branch submissions.
 - [x] Do not alter request queueing, Worker selection, or lifecycle ownership.
 
 #### Task Group D implementation record
@@ -284,15 +285,19 @@ All results remain pending the user's local execution and report.
 
 **Retry path review**
 
-- The API retry/regenerate submission closure creates a fresh queued request and restores the original conversation-selection context.
-- That request is dispatched through the same queue worker preparation callback, so its source manifest is rebuilt from the canonical conversation read at execution time rather than copied from the earlier request.
-- The full edit/branch route audit remains open; do not mark those paths complete until verified.
+- The chat-completions retry/regenerate closure creates a fresh queued request and restores the original conversation-selection context. The separate `/v1/requests/{id}/retry` endpoint also creates a fresh request; it now restores context from persisted `retry_context` if the bounded in-memory context map no longer contains it.
+- `VRAMDManager.retry_request()` now preserves `native_model_turn`, causing a native request retry to receive a new Worker turn ID rather than silently falling back to ordinary backend generation.
+- Both retry paths pass through the common queue-worker preparation callback, rebuilding the source manifest from the canonical conversation read at execution time rather than copying the earlier manifest.
+- WebUI edit and assistant-branch operations create a branch conversation. The subsequent turn submission uses the persistent chat-completions path, so the branch's own canonical history is snapshotted at execution time.
+- The older `/v1/conversations/{id}/turns` endpoint is not used by the current WebUI and submits non-native requests. It can build the request-side snapshot through the shared preparation callback, but does not use the native `model_turn` payload; retain this as a separate compatibility-path review rather than changing its behavior in this slice.
 
 **Files changed**
 
 - `vramd/core/scheduler.py`
 - `vramd/core/manager.py`
 - `tests/test_manager_parallel_inference.py`
+- `tests/test_manager_queue_submission.py`
+- `tests/test_api_server.py`
 
 **Implementation commits on `vmm-sleep-wake`**
 
@@ -300,11 +305,17 @@ All results remain pending the user's local execution and report.
 - `ebdfe3e1`: regression test for source-field forwarding.
 - `06cf1fba`: regression test confirms the Worker receives a detached source snapshot.
 - `85f669d1`, `c4ae3141`: Scheduler request copies deep-copy the opaque source snapshot and clarify copy semantics.
+- `9081129c`: Manager retries preserve native Worker-turn ownership and receive a fresh turn ID.
+- `38f364f0`: regression test for native Worker-turn retry ownership.
+- `0bd36af7`: dedicated retry endpoint restores conversation-selection context from persisted message metadata or fails explicitly when unavailable.
+- `8e90cf05`, `f511d5ac`, `2e39b3d0`: retry-route regression coverage for persisted-context recovery and fail-closed behavior.
 
 **Focused commands for user verification (not run by assistant)**
 
 ```bash
 .venv/bin/python -m pytest tests/test_manager_parallel_inference.py -k 'dispatches_native_model_turn_through_queued_worker_path' -q
+.venv/bin/python -m pytest tests/test_manager_queue_submission.py -k 'native_model_turn or retry_submission' -q
+.venv/bin/python -m pytest tests/test_api_server.py -k 'request_retry_relinks_existing_conversation_turn_and_context or request_retry_requires_persisted_context_when_memory_snapshot_is_missing' -q
 .venv/bin/python -m pytest tests/test_scheduler_parallel.py -q
 ```
 
@@ -315,7 +326,7 @@ All results remain pending the user's local execution and report.
 - Native IPC parsing/retention is Task Group E and has not yet been changed.
 - No tests/builds were run by the assistant.
 
-**Checkpoint D:** The prepared source snapshot is now forwarded separately to the selected Worker by Manager. Route-audit completion and user-run focused verification remain pending.
+**Checkpoint D:** Manager now forwards the prepared source snapshot separately to the selected Worker, native retries retain Worker ownership, and persistent retry context can be recovered after an in-memory context-map miss. The edit/regenerate/branch route audit is complete. Focused user-run verification remains pending.
 
 ### E. Native payload retention
 
