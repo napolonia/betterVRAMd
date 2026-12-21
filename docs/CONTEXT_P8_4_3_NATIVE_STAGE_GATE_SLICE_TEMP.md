@@ -473,18 +473,18 @@ Please run these commands locally. The assistant has not executed them.
 Python regression batch:
 
 ```bash
-.venv/bin/python -m pytest -q \\
-  tests/test_conversation_api.py \\
-  tests/test_manager_module_lifecycle.py \\
-  tests/test_manager_parallel_inference.py \\
-  tests/test_llama_cpp_chat.py \\
-  tests/test_plugin_approval_resolution.py \\
-  tests/test_plugin_invocation_events.py \\
-  tests/test_plugin_chat_continuations.py \\
-  tests/test_plugin_chat_tool_delivery.py \\
-  tests/test_plugin_chat_tool_loop.py \\
-  tests/test_plugin_package_builder.py \\
-  tests/test_request_phases.py \\
+.venv/bin/python -m pytest -q \
+  tests/test_conversation_api.py \
+  tests/test_manager_module_lifecycle.py \
+  tests/test_manager_parallel_inference.py \
+  tests/test_llama_cpp_chat.py \
+  tests/test_plugin_approval_resolution.py \
+  tests/test_plugin_invocation_events.py \
+  tests/test_plugin_chat_continuations.py \
+  tests/test_plugin_chat_tool_delivery.py \
+  tests/test_plugin_chat_tool_loop.py \
+  tests/test_plugin_package_builder.py \
+  tests/test_request_phases.py \
   tests/test_sleep_wake_lifecycle.py
 ```
 
