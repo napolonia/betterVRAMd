@@ -41,14 +41,49 @@ Work in order. Complete and review one task group before moving to the next. Rec
 
 ### A. Reconfirm the current source path
 
-- [ ] Inspect the current API execution-time refresh and identify where canonical DB rows, persisted Tool protocol, transient Tool protocol, and resolved attachments are available.
-- [ ] Inspect the current request/Scheduler/Manager data structures and confirm whether an opaque source snapshot already exists in whole or in part.
-- [ ] Inspect the current native `model_turn` payload parser and dispatcher state.
-- [ ] Re-read the P8.3.3 canonical serialization, fingerprint, and dependency-identity decisions before implementing any helper.
-- [ ] Confirm the current branch revisions and exact insertion points; do not rely solely on this task description.
-- [ ] Record the source-to-native data flow and any already-implemented portions here.
+- [x] Inspect the current API execution-time refresh and identify where canonical DB rows, persisted Tool protocol, transient Tool protocol, and resolved attachments are available.
+- [x] Inspect the current request/Scheduler/Manager data structures and confirm whether an opaque source snapshot already exists in whole or in part.
+- [x] Inspect the current native `model_turn` payload parser and dispatcher state.
+- [x] Re-read the P8.3.3 canonical serialization, fingerprint, and dependency-identity decisions before implementing any helper.
+- [x] Confirm the current branch revisions and exact insertion points; do not rely solely on this task description.
+- [x] Record the source-to-native data flow and any already-implemented portions here.
 
 **Checkpoint A:** Current source path and implementation state are verified. No duplicate or conflicting snapshot mechanism is introduced.
+
+#### Task Group A findings (verified against current branch source)
+
+**Inspected revisions**
+
+- Application branch `vmm-sleep-wake`: HEAD `774d2c28bc4dcf63551fba9ae9875e4bd43192df`.
+- Native fork branch `bettervramd-vmm`: HEAD `51602ac0e402bd7d310f5ac04d4081111f571b17`.
+- Key source files inspected: `vramd/api/server.py`, `vramd/core/scheduler.py`, `vramd/core/manager.py`, `vramd/db/database.py`, `vramd/worker/process.py`, `vramd/inference/llama_cpp.py`, `vramd/worker/ipc.py`, `tools/server/server-ipc.cpp`, and `tools/server/server-ipc.h`.
+- Architecture decisions cross-checked against P8.3.2 source mapping, P8.3.3 implementation-boundary review, and the Context Management architecture/budgeting documents.
+
+**Verified current data flow**
+
+1. The API queue worker passes `self._prepare_queued_conversation_context` to Manager as `prepare_request`. Manager invokes it on the claimed `InferenceRequest` before model execution/native payload construction (`VRAMDManager.execute_next()`).
+2. The helper retrieves the queued selection metadata from `_queued_conversation_contexts`, reloads the conversation, resolves image selection, expands selected user-message context where selected images require it, and calls `ConversationDatabase.get_context_messages_for_turn()`.
+3. The DB method resolves selected user messages by `client_message_id`, then includes eligible completed assistant outcomes. Returned rows are full message dictionaries from `_message()`, retaining canonical DB `id`, `conversation_id`, `position`, `role`, stored `content`, `request_id`, `client_message_id`, generation/retry metadata, and persisted `tool_protocol`.
+4. The API resolves user image and Library-document references into inference payload content. Image metadata includes attachment identity and SHA-256/size/MIME metadata. Library-document references include file identity and SHA-256/size/MIME metadata; PDF extraction also has a text digest, size, and extraction-method marker. The helper currently materializes these into model input; it does not return a separate dependency manifest.
+5. For each persisted assistant row, the API restores its saved `tool_protocol` messages into the prepared structured prompt. Separately, it appends the server-owned transient `context["tool_protocol_messages"]` tail after canonical selected rows. The transient tail is explicitly not persisted conversation history.
+6. The helper replaces `request.messages` and `request.structured_messages`. It does not currently attach `conversation_id`, canonical message IDs, fingerprints, dependency revisions, or any `context_source` field.
+7. `InferenceRequest` is defined in `vramd/core/scheduler.py`; it currently has no conversation/source metadata field. Scheduler request creation and claim/snapshot/result paths use `dataclasses.replace()`, often explicitly copying messages/structured messages/tools. A future field will be carried by `replace()` unless a call overrides it, but current copy paths have not yet been adapted or tested for an opaque snapshot.
+8. Manager builds the native payload with exactly the current logical fields `turn_id`, `messages`, `tools`, and `generation`. It does not forward conversation identity or source metadata. The Worker/backend IPC path forwards that payload unchanged as `model_turn`.
+9. Native `server_ipc_context::dispatch_model_turn()` validates the current turn/messages/tools/generation fields, registers the logical turn, and keeps the initial structured messages in a dispatcher-local `messages` JSON value. During Tool continuation it appends generated assistant Tool-call messages and returned Tool-result messages to that mutable array before the next round. No canonical source snapshot is currently parsed or pinned separately. The active native dispatcher stack is the natural logical-turn lifetime boundary; the existing `pending_turn` structure currently tracks Tool results, not canonical source identity.
+
+**Important source-path observations and open points**
+
+- The API currently calls `database.get_conversation(conversation_id)` to determine image context, then `get_context_messages_for_turn()` internally calls `get_conversation()` again. The selected rows therefore come from a second DB read, not literally the same read as the initial image-selection snapshot. This is a potential consistency boundary to resolve before claiming that source identity and selection were built from one coherent snapshot. Do not silently paper over it in the snapshot helper.
+- The DB selection API takes client message IDs, but the selected returned rows expose canonical DB IDs. Canonical coverage must use each selected row's `id`; client IDs remain secondary provenance.
+- Persisted assistant Tool protocol is attached to canonical assistant rows and must contribute to their source identity. The transient Tool tail is appended separately and must remain outside canonical source coverage.
+- Request-supplied system/developer messages are kept separately at the front of the prepared prompt. Their provenance/classification must not be accidentally represented as canonical DB message rows.
+- Attachment/document resolution currently produces inference payloads but no explicit dependency collection. Task Group B/C must establish how to retain dependency identity/revision without hashing only the resolved prompt bytes. The existing verified metadata gives candidate revision inputs; do not assume one generic revision rule covers images, Library text files, and extracted PDFs.
+- The source docs define the intended separate source snapshot and its broad contents, but the exact canonical serialization/hash contract is still open. P8.3.2 explicitly leaves fingerprint and dependency fingerprint details for the later boundary; P8.3.3 confirms the API/Manager/native seam but does not define a final schema.
+- The same preparation helper is also used by a streamed-message refresh path before queue submission. P8.4.2 must preserve existing behavior there and distinguish that pre-submit refresh from the authoritative claimed-request refresh used for native execution.
+
+**Task Group A outcome**
+
+The expected source path is confirmed, and the source-identity gap remains present exactly where the design anticipated. No existing end-to-end source snapshot mechanism was found in the inspected request, Manager, Worker IPC, or native dispatcher boundaries. No production code was changed. The two-read consistency point and exact fingerprint/dependency contract are carried into Task Group B rather than resolved by assumption.
 
 ### B. Define and verify the snapshot contract
 
