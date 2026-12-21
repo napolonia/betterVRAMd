@@ -9449,6 +9449,17 @@ class BetterVRAMdAPI:
         tokens_per_second = finite_nonnegative(
             getattr(result, "generation_tokens_per_second", None)
         )
+        # Native Worker turns may not expose llama.cpp's predicted_per_second
+        # timing even when token usage and scheduler execution duration are
+        # available. Preserve the measured backend rate when present; otherwise
+        # report the observed completion throughput rather than "unavailable".
+        if (
+            tokens_per_second is None
+            and elapsed is not None
+            and elapsed > 0
+            and completion_tokens is not None
+        ):
+            tokens_per_second = completion_tokens / elapsed
         if elapsed is None and completion_tokens is None and reasoning_tokens is None and tokens_per_second is None:
             return None
         return {
