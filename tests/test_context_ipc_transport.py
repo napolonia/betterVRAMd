@@ -13,6 +13,7 @@ from vramd.worker.ipc import (
     PROTOCOL_VERSION,
     WorkerIPCClient,
     WorkerIPCProtocolError,
+    WorkerIPCRemoteError,
 )
 
 _HEADER = struct.Struct("!I")
@@ -438,9 +439,9 @@ def test_context_reply_surfaces_native_rejection_without_closing_ipc():
             "candidate_revision": 0,
             "decision": "accept",
         }
-        with pytest.raises(Exception) as caught:
+        with pytest.raises(WorkerIPCRemoteError, match="does not match the pending gate") as caught:
             client.send_context_decision(payload)
-        assert getattr(caught.value, "code", None) == "context_wrong_gate"
+        assert caught.value.code == "context_wrong_gate"
         assert client.is_ready
         assert client.request("props", timeout=1) == {"ready": True}
         thread.join(timeout=2)
