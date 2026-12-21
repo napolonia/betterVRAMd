@@ -394,3 +394,58 @@ def test_ipc_reader_remains_responsive_while_context_handler_is_busy():
         executor.join()
         client.close()
         worker_socket.close()
+
+
+def test_context_reply_surfaces_native_rejection_without_closing_ipc():
+    client_socket, worker_socket = socket.socketpair()
+    client = WorkerIPCClient(client_socket)
+    worker_errors = []
+
+    def worker():
+        try:
+            send_frame(worker_socket, ready())
+            reply = receive_frame(worker_socket)
+            assert reply["command"] == "context_decision"
+            send_frame(worker_socket, {
+                "version": PROTOCOL_VERSION,
+                "id": reply["id"],
+                "ok": False,
+                "error": {
+                    "code": "context_wrong_gate",
+                    "message": "The Context reply command does not match the pending gate.",
+                },
+            })
+            follow_up = receive_frame(worker_socket)
+            assert follow_up["command"] == "props"
+            send_frame(worker_socket, {
+                "version": PROTOCOL_VERSION,
+                "id": follow_up["id"],
+                "ok": True,
+                "result": {"ready": True},
+            })
+        except BaseException as exc:
+            worker_errors.append(exc)
+
+    thread = threading.Thread(target=worker, daemon=True)
+    thread.start()
+    try:
+        client.wait_ready(timeout=1)
+        payload = {
+            "model_turn_request_id": 41,
+            "turn_id": "turn-1",
+            "stage_id": "stage-1",
+            "stage_sequence": 1,
+            "candidate_revision": 0,
+            "decision": "accept",
+        }
+        with pytest.raises(Exception) as caught:
+            client.send_context_decision(payload)
+        assert getattr(caught.value, "code", None) == "context_wrong_gate"
+        assert client.is_ready
+        assert client.request("props", timeout=1) == {"ready": True}
+        thread.join(timeout=2)
+        assert not thread.is_alive()
+        assert not worker_errors
+    finally:
+        client.close()
+        worker_socket.close()
