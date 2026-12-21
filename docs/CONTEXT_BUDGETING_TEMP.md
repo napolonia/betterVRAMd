@@ -297,3 +297,15 @@ These paths differ in how their input is reconstructed, but persistent chat requ
 - Confirm whether the Worker has internal context trimming, and if so, its preservation and Tool-protocol semantics.
 
 **P8.1 conclusion:** request assembly and ownership are now traced through the Python repository. Existing exact preflight is confirmed for the legacy text-chat backend path only. The normal persistent-chat path and its internal Tool resumes cross into the custom Worker executable, whose internal request-preparation behavior remains unverified. No implementation change should be selected until that boundary is understood.
+
+## P8.2 — Native Worker and llama.cpp Context Lifecycle Investigation
+
+The next work is an investigation-only slice: [P8.2 Native Worker and llama.cpp Context Lifecycle Investigation](CONTEXT_P8_2_NATIVE_WORKER_INVESTIGATION_SLICE_TEMP.md).
+
+P8.1 traced the Python-side request assembly and IPC flow, but the custom native Worker implementation remains the critical unknown. P8.2 must identify its exact source/build revision and trace the model's initial prompt, Tool-call pause, Tool-result delivery, and every resumed inference stage through the actual llama.cpp integration.
+
+The user-observed behavior to explain is one assistant turn that begins thinking, emits a Tool call, waits for the result, resumes thinking with the result, and then answers normally. The investigation must establish what is retained or reconstructed between stages, including prompt/template/tokenizer behavior, context capacity and generation reservation, KV-cache reuse/invalidation, overflow/trimming, multimodal inputs, and isolation when one Worker serves multiple conversations.
+
+Conversation and message IDs already exist and should be reused when investigating derived-context source coverage. Determine whether a per-conversation watermark is sufficient or whether edits, deletions, and branches require diff/change tracking. Do not design the storage schema yet.
+
+**No implementation strategy is authorized until P8.2 findings are reviewed.** In particular, do not choose between Tool-result summarization, reserving additional context for results, or another strategy before understanding the native Worker/llama.cpp continuation behavior. P8.2 is read-only source investigation and documentation only; the existing no-tests/builds/model-loads/inference/benchmark/GPU/hardware-check restriction remains in force.
