@@ -705,3 +705,61 @@ Therefore, a synchronous pre-`rd.post_tasks()` preparation wait inside `handle_c
 If Python returns revised messages, the route can in principle update/reparse its request state before task creation. However, the current function signature receives parsed `data`, files, and session separately; it does not retain an explicit reusable original-request/preparation object. A clean implementation would need to make the retry/rebuild ownership explicit rather than mutating only the rendered prompt or reusing stale tokens.
 
 This confirms that local object lifetime does not prevent the proposed gate. The remaining issue is deliberate ownership and reconstruction of request/media state, not a need to persist transient buffers in the database. Durable context state and per-request decoded media have different lifetimes and should not be conflated.
+
+
+### 9.28 Canonical attachment identity and message association
+
+Relevant betterVRAMd source:
+- `vramd/db/attachments.py`: `AttachmentStore.save_image()`, `get_image()`, `stage_clones()`, and `get_image_input()`.
+- `vramd/db/database.py`: message attachment-reference validation, `_attachment_ids()`, attachment CRUD, and branch attachment remapping.
+- `vramd/api/server.py`: `_conversation_content_for_inference()` and `_prepare_queued_conversation_context()`.
+- `vramd/api/image_context.py`: image selection and filtering.
+
+#### Durable image representation
+
+A saved image has two related but distinct records:
+- The attachment row is keyed by a generated `attachment_id` and stores `conversation_id`, storage key, MIME type, byte size, SHA-256 and creation time.
+- The canonical message stores an `image_attachment` content part containing `attachment_id`, MIME type, byte size and SHA-256.
+
+The attachment table is conversation-scoped, not message-scoped. It does not record a canonical `message_id` or content-part index. The message JSON reference supplies the association. Message insertion validates that every referenced attachment belongs to the same conversation and that MIME type, size and digest match the stored metadata.
+
+The image bytes live in the AttachmentStore filesystem. Retrieval verifies file type, size and SHA-256 before producing an `ImageInput`. The ID is therefore a lookup identity; the digest is the content-integrity identity.
+
+#### Message selection and inference materialization
+
+Immediately before queued inference, the API:
+1. Reloads the conversation's active messages from the database.
+2. Resolves which historical image attachments are relevant to the current user turn.
+3. Adds the owning user messages to the selected message set when a selected image belongs to an otherwise unselected turn.
+4. Filters unselected image references from each user message.
+5. Resolves selected image references to verified image inputs and converts them into the inference message representation.
+
+Historical images remain stored even when not selected for a particular request. The selection policy can reactivate an earlier image based on the current prompt or explicit image-context selection. Consequently, summary coverage cannot assume that an image is permanently irrelevant merely because it was omitted from one earlier inference request.
+
+#### Edits, backups, branches and deletion implications
+
+- In-place latest-user edits retain the database message row ID while changing its content and client message identity. An attachment set or content fingerprint can therefore change without the message row ID changing.
+- Preserved edit continuations move prior active messages into backup state. Normal context selection excludes those backup messages. Restoring a backup changes which message content is active again.
+- Branch creation clones every referenced attachment into a new conversation. It generates new attachment IDs and rewrites the copied message content references, while preserving the underlying MIME type, size and SHA-256. Branch messages also receive new database message IDs. Thus source and branch can refer to identical image bytes while having distinct conversation, message and attachment identities.
+- Conversation deletion removes its attachment metadata and files. A deleted conversation's derived context must not outlive the conversation as an independently usable record.
+- Attachment deletion removes the attachment record and file; canonical message JSON references are not rewritten by the attachment deletion method. A later context reconstruction will fail to resolve a dangling reference rather than silently receive the old bytes.
+
+#### Library documents are a different persistence model
+
+A `library_document` message part refers to a Library file using its Library ID and source metadata. During inference preparation, the API verifies the Library file and embeds a text snapshot into the in-memory message part. PDF snapshots also carry extracted-text digest, byte size and extraction-method metadata.
+
+For edit and branch operations, the API prepares the content with snapshotting enabled and passes the mutated content back into the database operation. The resulting edited/branched canonical message can therefore retain the extracted text snapshot. The ordinary new-message append path validates/materializes the Library document for inference but appends the original submitted content, so the first stored version may remain a Library reference without the embedded snapshot. On later reconstruction, the API resolves the Library reference again if no snapshot is present. This distinction should be accounted for before treating a Library document's source ID as a durable content snapshot.
+
+#### Derived-context coverage implications
+
+A single highest message-ID watermark is not enough:
+- Message IDs can remain stable while content changes.
+- Active/backup status changes which messages participate in context.
+- Branches create new IDs and remap attachment IDs.
+- The same image digest can exist under different attachment IDs in separate branches.
+- Library references can resolve to mutable/external Library availability unless an extracted text snapshot is stored with the message.
+- Image selection is request-dependent and can re-include older image-bearing messages.
+
+A robust derived-context record will need to describe the exact active source revision/coverage it represents, not merely the last message ID. Candidate evidence includes ordered message identity plus content/revision fingerprints, active/backup state, and attachment/document content identities (including image SHA-256 and, where applicable, Library source and extracted-text digests). Whether this becomes a revision counter, coverage manifest, fingerprint, or combination remains a design decision.
+
+No production schema or implementation is proposed here. This subsection records current canonical behavior and the invalidation cases a later context-storage design must handle.
