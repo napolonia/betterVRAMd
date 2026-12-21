@@ -210,7 +210,8 @@ def test_explicit_thinking_stream_preserves_reasoning_and_answer_channels(backen
         assert command == "chat_completion"
         assert payload["stream"] is True
         assert payload["stream_options"] == {"include_usage": True}
-        assert payload["chat_template_kwargs"] == {"enable_thinking": True}
+        assert "chat_template_kwargs" not in payload
+        assert "reasoning_effort" not in payload
         on_event('data: {"choices":[{"delta":{"reasoning_content":"think "},"finish_reason":null}]}\n\n')
         on_event('data: {"choices":[{"delta":{"reasoning_content":"through"}}]}\n\n')
         on_event('data: {"choices":[{"delta":{"content":"answer"}}]}\n\n')
@@ -222,6 +223,7 @@ def test_explicit_thinking_stream_preserves_reasoning_and_answer_channels(backen
     backend._post_json.side_effect = [
         {"prompt": "formatted prompt"},
         {"tokens": [1, 2, 3]},
+        {"tokens": [4, 5]},
     ]
 
     result = backend.generate_messages(
@@ -237,6 +239,7 @@ def test_explicit_thinking_stream_preserves_reasoning_and_answer_channels(backen
     assert result.finish_reason == "stop"
     assert result.prompt_tokens == 12
     assert result.completion_tokens == 3
+    assert result.reasoning_tokens == 2
     assert result.generation_tokens_per_second == 31.5
     assert events == [
         ("thinking", "think "),
@@ -247,7 +250,6 @@ def test_explicit_thinking_stream_preserves_reasoning_and_answer_channels(backen
         "/apply-template",
         {
             "messages": [{"role": "user", "content": "Question"}],
-            "chat_template_kwargs": {"enable_thinking": True},
         },
         None,
         request_tag=None,
@@ -258,7 +260,8 @@ def test_disabled_thinking_discards_unexpected_reasoning_channel(backend):
     events = []
 
     def request(command, payload, timeout=None, *, on_event=None, request_tag=None):
-        assert payload["chat_template_kwargs"] == {"enable_thinking": False}
+        assert payload["reasoning_effort"] == "none"
+        assert "chat_template_kwargs" not in payload
         on_event('data: {"choices":[{"delta":{"reasoning_content":"must not display"}}]}\n\n')
         on_event('data: {"choices":[{"delta":{"content":"answer"},"finish_reason":"stop"}]}\n\n')
         return {"streamed": True}
