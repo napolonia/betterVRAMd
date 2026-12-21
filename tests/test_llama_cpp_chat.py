@@ -282,7 +282,17 @@ def test_disabled_thinking_discards_unexpected_reasoning_channel(backend):
 
     assert result.text == "answer"
     assert result.reasoning_text == ""
+    assert result.reasoning_tokens == 0
     assert events == [("content", "answer")]
+    assert backend._post_json.call_args_list[0] == call(
+        "/apply-template",
+        {
+            "messages": [{"role": "user", "content": "Question"}],
+            "reasoning_effort": "none",
+        },
+        None,
+        request_tag=None,
+    )
 
 
 def test_non_streaming_thinking_response_preserves_explicit_reasoning(backend):
@@ -300,6 +310,7 @@ def test_non_streaming_thinking_response_preserves_explicit_reasoning(backend):
     backend._post_json.side_effect = [
         {"prompt": "formatted prompt"},
         {"tokens": [1, 2, 3]},
+        {"tokens": [4, 5, 6]},
     ]
 
     result = backend.generate_messages(
@@ -311,6 +322,7 @@ def test_non_streaming_thinking_response_preserves_explicit_reasoning(backend):
 
     assert result.text == "final"
     assert result.reasoning_text == "model-emitted reasoning"
+    assert result.reasoning_tokens == 3
     assert result.prompt_tokens == 4
     assert result.completion_tokens == 3
     assert result.generation_tokens_per_second == 22.75
