@@ -1979,7 +1979,7 @@ def test_queued_context_refresh_applies_manual_image_override(conversation_api):
         [{"type": "text", "text": "Original image."}, image],
         client_message_id="queued-image-turn",
     )
-    database.append_message(
+    assistant = database.append_message(
         conversation["id"],
         "assistant",
         "It shows a red car.",
@@ -2015,6 +2015,13 @@ def test_queued_context_refresh_applies_manual_image_override(conversation_api):
         "size_bytes": image["size_bytes"],
         "mime_type": image["mime_type"],
     }]
+    assert len(request.context_provenance) == len(request.structured_messages)
+    assert [item["message_id"] for item in request.context_provenance] == [
+        prior["id"], assistant["id"], current["id"],
+    ]
+    assert request.context_provenance[0]["source_fingerprint"] == (
+        request.context_source["messages"][0]["fingerprint"]
+    )
 
 
 
@@ -2080,6 +2087,15 @@ def test_queued_context_refresh_records_library_source_and_materialized_revision
         ).encode("utf-8")
     ).hexdigest()
     assert request.context_source["messages"][0]["fingerprint"] == expected_fingerprint
+    assert request.context_provenance == ({
+        "kind": "canonical_history",
+        "message_id": current["id"],
+        "position": 0,
+        "selection_kind": "current_user",
+        "source_fingerprint": expected_fingerprint,
+        "client_message_id": current["client_message_id"],
+        "role": "user",
+    },)
 
 
 def test_queued_context_refresh_can_reactivate_an_older_image_outside_text_context(
