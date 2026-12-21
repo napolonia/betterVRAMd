@@ -33,11 +33,11 @@ Work in order. Complete and review one task group before moving to the next. Rec
 
 ### A. Reconfirm current transport seams
 
-- [ ] Re-read the current native IPC frame reader, command dispatcher, writer, and model-turn event emitter.
-- [ ] Re-read Python `WorkerIPCClient` response dispatch, pending-request handling, and `WorkerProcess.run_model_turn()`.
-- [ ] Confirm the current cancellation and shutdown paths on both sides.
-- [ ] Record exact insertion points and current function/type names here before editing.
-- [ ] Confirm no existing behavior requires changing the public `on_turn_event(data)` contract.
+- [x] Re-read the current native IPC frame reader, command dispatcher, writer, and model-turn event emitter.
+- [x] Re-read Python `WorkerIPCClient` response dispatch, pending-request handling, and `WorkerProcess.run_model_turn()`.
+- [x] Confirm the current cancellation and shutdown paths on both sides.
+- [x] Record exact insertion points and current function/type names here before editing.
+- [x] Confirm no existing behavior requires changing the public `on_turn_event(data)` contract.
 
 **Checkpoint A:** Source map is current; no implementation assumptions are based solely on earlier notes.
 
@@ -149,3 +149,42 @@ P8.4.1 is complete only when:
 | Runtime/build validation | Not authorized |
 | Review outcome | Not started |
 | Follow-up slice | To be defined after P8.4.1 review |
+
+
+### Task Group A source map (reconfirmed)
+
+**Repository revisions inspected**
+- betterVRAMd `vmm-sleep-wake`: `vramd/worker/ipc.py` SHA `0467cbcb714bfd189a17dddf4b14583ad634d292`; `vramd/worker/process.py` SHA `fc148e8b1ebe4937c02f3b5f8dd61daa10f1843c`; `vramd/inference/llama_cpp.py` SHA `f0b4c0b5be4f7c4e6bb2587023a2f6c4eb89e83b`.
+- llama.cpp `bettervramd-vmm`: `tools/server/server-ipc.cpp` SHA `d3b35d4e8543c9f7ece0555feebbccfe4a07393d`; `tools/server/server-ipc.h` SHA `81b86bfcab8df0b393dc1f2006ccc3b9f3ecc744`; `tools/server/server-context.cpp` SHA `49af44545298e152c454ae7da531b3c57ef3a183`.
+
+**Native insertion points**
+- Framing and dispatch: `server_ipc_context::read_frame()`, `write_frame()`, `dispatch()`, and `run()` in `tools/server/server-ipc.cpp`.
+- Current command handling: `server_ipc_context::dispatch()`; `tool_result` is handled before `model_turn`, and ordinary commands are dispatched on independent detached threads from `run()`.
+- Model-turn event emission and logical-turn loop: `server_ipc_context::dispatch_model_turn()`; its local `emit_event` writes `turn_event` frames correlated to the original model-turn request ID.
+- Tool result pending state: `pending_turns`, `begin_turn()`, `register_tool_calls()`, `wait_for_tool_results()`, and `end_turn()`; these use `turn_mutex` and `turn_condition`.
+- Serialized frame writes: `server_ipc_context::write_frame()` uses the existing write mutex.
+- Cancellation and shutdown: `run_control()` records cancelled outer request IDs and notifies `turn_condition`; `stop()` and `run()` set `stopping` and notify waiters; `dispatch_model_turn()` checks cancellation/peer closure through its `should_stop` callback and cleanup guard.
+- Worker teardown: `run()` waits for detached dispatchers to finish after terminating the server context. The cancellation descriptor is separate from the framed command channel.
+
+**Python insertion points**
+- Pending request model and reader state: `_PendingRequest`, `WorkerIPCClient.__init__()`, and `request()` in `vramd/worker/ipc.py`.
+- Reader thread: `_reader_loop()` calls `_dispatch_response()` directly on the dedicated reader thread.
+- Event routing: `_dispatch_response()` validates `turn_event` and invokes `pending.on_turn_event(dict(data))` synchronously. Its currently accepted event types are `status`, `text_delta`, `reasoning_delta`, and `tool_call`.
+- Model-turn entry: `request_model_turn()` registers the existing turn callback through `request()`.
+- Backend bridge: `LlamaCppBackend.run_model_turn()` wraps the callback for tracing and calls `WorkerIPCClient.request_model_turn()`; `submit_tool_result()` independently calls `send_tool_result()`.
+- Worker owner: `WorkerProcess.run_model_turn()` delegates to the backend. `WorkerProcess.stop()` asks the backend to shut down, then closes the IPC channels. There is currently no Context executor or Context callback lifecycle on WorkerProcess.
+
+**Confirmed transport behavior**
+1. Python request IDs are monotonically allocated and each `_PendingRequest` is stored independently in `_pending`. Multiple requests can be outstanding concurrently.
+2. Python response frames are correlated by their outer `id`. The reader dispatches event callbacks synchronously; callback work therefore must remain enqueue-only.
+3. Python `_write_frame()` serializes frame writes with `_write_lock`. `_abort()` marks the client closed, clears pending requests, wakes their waiters, and closes both the main and cancellation sockets.
+4. Native `run()` reads framed requests and dispatches ordinary commands on independent detached threads. `write_frame()` serializes response/event frames with `write_mutex`.
+5. Native `tool_result` is accepted on a separate command-dispatch thread while `dispatch_model_turn()` waits on `turn_condition`. Context reply commands can use the same concurrent-command pattern but must have their own pending map and condition/state, not reuse `pending_turns`.
+6. Native cancellation is keyed by the original outer request ID. Cancellation/shutdown/peer-close paths already notify the Tool condition; a new Context condition must receive equivalent notifications.
+7. Native model-turn events already carry the original outer request ID and logical `turn_id`; `emit_event` assigns a monotonically increasing per-turn `sequence`. Context event routing can therefore preserve the outer ID without changing public turn-event payloads.
+
+**Public callback decision**
+The current public callback is used by Manager to relay user-facing status, content, reasoning, and Tool-call events. Keep its accepted event set and behavior unchanged. Context event types must be recognized as a separate internal event class and delivered to a distinct callback. The callback executes on the reader thread and must only enqueue; all Context processing and reply submission happen elsewhere.
+
+**Task Group A checkpoint**
+Source mapping is current. No implementation assumptions were taken from prior notes without checking the current branch revisions. No production code was changed.
