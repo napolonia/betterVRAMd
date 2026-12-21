@@ -1,10 +1,12 @@
 """Tests for persisted chat generation metadata."""
 
+import json
 from types import SimpleNamespace
 
 import pytest
 
 from vramd.api.server import BetterVRAMdAPI
+from vramd.db.database import ConversationDatabase
 
 
 def test_generation_metadata_derives_throughput_when_backend_rate_is_missing():
@@ -35,3 +37,16 @@ def test_generation_metadata_prefers_backend_measured_throughput():
     metadata = BetterVRAMdAPI._generation_metadata(result)
 
     assert metadata["tokens_per_second"] == 22.5
+
+
+
+def test_generation_metadata_serializer_accepts_reasoning_tokens():
+    serialized = ConversationDatabase._serialize_generation_metadata({
+        "version": 1,
+        "elapsed_seconds": 4.67,
+        "completion_tokens": 63,
+        "reasoning_tokens": 54,
+        "tokens_per_second": 13.49,
+    })
+
+    assert json.loads(serialized)["reasoning_tokens"] == 54
