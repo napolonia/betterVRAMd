@@ -360,6 +360,7 @@ class LlamaCppBackend(InferenceBackend):
         self,
         text: str,
         *,
+        timeout: float | None = None,
         request_tag: int | None = None,
     ) -> int | None:
         """Count plain generated text with the loaded model's tokenizer."""
@@ -375,6 +376,7 @@ class LlamaCppBackend(InferenceBackend):
                     "add_special": False,
                     "parse_special": True,
                 },
+                timeout,
                 request_tag=request_tag,
             )
             tokens = token_data.get("tokens")
@@ -1166,35 +1168,11 @@ class LlamaCppBackend(InferenceBackend):
         if reasoning_tokens is None:
             reasoning_tokens = 0 if reasoning_channel and not reasoning_count_text else None
         if reasoning_count_text and reasoning_tokens is None:
-            try:
-                token_data = self._post_json(
-                    "/tokenize",
-                    {
-                        "content": reasoning_count_text,
-                        "add_special": False,
-                        "parse_special": True,
-                    },
-                    timeout,
-                    request_tag=request_tag,
-                )
-                tokens = token_data.get("tokens")
-                if (
-                    isinstance(tokens, list)
-                    and all(
-                        isinstance(token, int) and not isinstance(token, bool)
-                        for token in tokens
-                    )
-                ):
-                    reasoning_tokens = len(tokens)
-            except Exception:
-                # Token accounting must never turn a successful inference into
-                # a failed request. The count remains unavailable if the
-                # tokenizer cannot provide a reliable result.
-                logger.debug(
-                    "Could not tokenize emitted reasoning text for request %s.",
-                    request_tag,
-                    exc_info=True,
-                )
+            reasoning_tokens = self.count_text_tokens(
+                reasoning_count_text,
+                timeout=timeout,
+                request_tag=request_tag,
+            )
 
         available_tools = tools
         if available_tools and logger.isEnabledFor(logging.DEBUG):
