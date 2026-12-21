@@ -332,6 +332,8 @@ This is a prerequisite within Group C, not a relaxation of the provenance contra
 
 #### Task Group C implementation record (2026-12-21)
 
+**Branch heads at this checkpoint:** native `napolonia/llama.cpp` / `bettervramd-vmm`: `e139288a896e6812eddd469669eac477466c74b0`; application `napolonia/betterVRAMd` / `vmm-sleep-wake`: `8c113041e18582ae64d069c97d6041bb77310d41`.
+
 **Application provenance sidecar**
 
 - `vramd/core/scheduler.py`: added `InferenceRequest.context_provenance`; detached copies are preserved by request creation/claim, getters, lists, phase updates, completion/failure/cancellation snapshots. Commit `7e97aded`, formatting follow-up `10a89c3e`.
