@@ -21,7 +21,7 @@ def test_failed_start_removes_worker_when_process_cleanup_succeeded():
 
     controller = LifecycleController.__new__(LifecycleController)
     controller._lock = RLock()
-    controller.config = SimpleNamespace(gpu_offload="auto")
+    controller.config = SimpleNamespace(gpu_offload="auto", threads=4)
     controller.registry = Mock()
     controller.registry.get.return_value = SimpleNamespace(
         path="model.gguf",
