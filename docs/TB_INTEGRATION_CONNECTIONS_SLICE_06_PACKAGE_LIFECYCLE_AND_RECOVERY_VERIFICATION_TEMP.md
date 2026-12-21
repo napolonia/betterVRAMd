@@ -1,6 +1,6 @@
 # Integration Connections — Slice 06: Package Lifecycle and Recovery Verification (Temporary)
 
-**Status:** Active. Repository implementation and test-inventory audit completed; focused baseline execution is next. No implementation changes made in this audit checkpoint.
+**Status:** Active. Repository audit completed. Initial Web Search/runtime baseline: 78 passed; focused API lifecycle baseline: 9 passed. No implementation changes made in this checkpoint.
 **Parent:** [Integration Connections and Lifecycle](TB_INTEGRATION_CONNECTIONS_TEMP.md)
 **Previous slice:** [Slice 05 — Web Search chat-path regression](TB_INTEGRATION_CONNECTIONS_SLICE_05_REAL_MODEL_CHAT_PATH_REGRESSION_TEMP.md)
 **Branch:** `vmm-sleep-wake`
@@ -75,6 +75,35 @@ Coverage gap to verify rather than assume: most API update/uninstall fixtures us
 
 No code changes were made during this audit. Preserve the accepted runtime and package behavior; the next checkpoint is baseline test execution, followed by only evidence-driven lifecycle tests/fixes.
 
+## 3B. Initial baseline results (user-run, 2026-12-21)
+
+The user ran the following package/runtime baseline:
+
+```bash
+.venv/bin/python -m pytest -q \
+  tests/test_web_search_package.py \
+  tests/test_web_search_integration_entrypoint.py \
+  tests/test_web_search_service_entrypoint.py \
+  tests/test_plugin_managed_service.py \
+  tests/test_plugin_managed_service_runtime.py \
+  tests/test_plugin_integration_connections.py \
+  tests/test_plugin_integration_launch.py \
+  tests/test_plugin_uninstallation.py
+```
+
+Result: **78 passed in 4.16s**.
+
+The user also ran the focused API lifecycle selection:
+
+```bash
+.venv/bin/python -m pytest -q tests/test_api_server.py -k \
+"startup_recovers_package_installs_before_provider_graph_bootstrap or plugin_api_updates_installed_package_and_preserves_install_timestamp or plugin_api_uninstalls_registered_package or plugin_package_mutations_are_blocked_while_runtime_is_active or api_startup_recovers_committed_plugin_removal or api_launches_integration_after_service_and_injects_provider_endpoint or api_shutdown_stops_integration_processes_before_managed_services or component_plugin_start_connects_declared_tool_integrations or component_plugin_start_rolls_back_integrations_on_failure"
+```
+
+Result: **9 passed, 216 deselected in 7.61s**.
+
+These results confirm the existing package contracts, managed Service readiness/reference handling, Integration connection lifecycle, launch ordering, API update/uninstall behavior, and startup/shutdown recovery fixtures are green. They do not yet constitute a single end-to-end test of the actual Web Search package graph through update/uninstall and restart. Continue with the remaining focused provider-graph/dispatch/transaction baselines before adding only a demonstrated missing integration regression.
+
 ## 4. Scope
 
 ### In scope
@@ -104,7 +133,7 @@ No code changes were made during this audit. Preserve the accepted runtime and p
 
 - [x] Audit current package/provider/Service/Integration lifecycle code and the relevant test inventory.
 - [x] Write down the observed lifecycle state transitions and ownership/retention boundaries before modifying implementation.
-- [ ] Run focused baseline tests for package install, provider publication, Service activation, Integration connection lifecycle, and startup/shutdown.
+- [x] Run focused baseline tests for Web Search package declarations, Service activation, Integration connection lifecycle, API update/uninstall, and startup/shutdown (78 + 9 passed). Remaining provider-graph/dispatch/transaction baseline is still to run.
 - [ ] Verify Service → Integration → Tool activation and readiness ordering on the installed Web Search package.
 - [ ] Verify update staging, successful publication, failure rollback, and preservation of the prior working installation.
 - [ ] Verify shared-provider consumer retention and active-lease blocking.
