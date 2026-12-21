@@ -64,6 +64,16 @@ def _api(tmp_path, *, runtime=None, authorization=None):
     api.plugin_tool_availability = _Availability()
     api.plugin_action_authorization = authorization or _Authorization()
     api.plugin_runtime_service = runtime or _Runtime()
+    manifest = {
+        "components": [{
+            "id": "sample_tool",
+            "type": "tool",
+            "actions": [{"id": "read", "permissions": ["filesystem.read"]}],
+        }],
+    }
+    # Keep these tests focused on invocation-event persistence and use an
+    # explicit manifest fixture instead of constructing installed registry state.
+    api._resolve_installed_plugin_manifest = lambda _plugin_id: manifest
     return api, database, conversation["id"], ActionExecutionContext(
         "chat", conversation["id"], True, True
     )
