@@ -27,8 +27,9 @@ Command-channel framing:
 - The header is not included in the length.
 - Maximum payload is 32 MiB. Zero-length and oversized frames are rejected.
 - Reads and writes must handle partial stream operations and EINTR.
-- Only one command may be outstanding at a time.
-- Requests and responses are correlated by a monotonically increasing positive integer ID.
+- Multiple commands may be outstanding concurrently. Each request and its events/response are correlated by a monotonically increasing positive integer ID.
+- Python's client tracks independent pending requests and has a dedicated reader thread. The native reader dispatches ordinary commands independently; writes are serialized so frames cannot interleave.
+- A command's completion releases only that request. It does not reserve or release the channel for other requests.
 
 Cancellation-channel framing:
 
@@ -79,11 +80,13 @@ The version must be the integer 1, not a boolean or string. Response IDs must ma
 | props | Return cached model and chat-template properties, including reasoning-channel and thinking-toggle capabilities; safe while the worker sleeps. |
 | completion | Plain completion; supports stream=true. |
 | chat_completion | Structured chat completion; supports stream=true for text-only content. |
+| model_turn | Worker-owned logical model turn, including sequential inference rounds and Tool-result waits. Emits correlated typed turn_event frames. |
+| tool_result | Deliver a correlated Toolbox outcome to a pending logical model turn. |
 | sleep | Request manager-controlled SLEEP 2.0 in the worker. |
 | wake | Restore retained model/context and report awake only after successful reconstruction. |
 | shutdown | Acknowledge and begin orderly worker-loop termination. |
 
-Only completion and chat_completion may emit stream events, and only when stream=true is explicitly requested. Streaming events carry the same request ID as the request. The final ordinary response frame terminates the stream and releases the single-flight channel for the next command.
+Only completion and chat_completion may emit stream events, and only when stream=true is explicitly requested. Streaming events carry the same request ID as the request. The final ordinary response frame terminates that request's stream. Other requests may continue concurrently on the same command channel.
 
 Image-bearing chat uses the non-streaming chat_completion path. Multimodal image streaming is not implemented. The public application API and browser choose the non-streaming route for image-bearing conversations.
 
@@ -94,7 +97,7 @@ Cancellation is independent of the command channel:
 1. WorkerIPCClient records the active request ID and command.
 2. cancel_active() sends that ID over the cancellation socket.
 3. The C++ worker control thread records the requested ID.
-4. The active completion/chat-completion request's stop callback observes the matching ID.
+4. The active completion, chat-completion, or logical model-turn request's stop callback observes the matching ID.
 5. The native server cancellation path stops the active inference at its normal cancellation checkpoint.
 6. The command channel returns a correlated cancelled error; the worker process and loaded model remain available.
 
@@ -105,9 +108,9 @@ A disconnect from a public SSE client is translated into this cooperative cancel
 - The worker sends ready only after model/context startup, metadata preparation, and task-loop readiness.
 - Sleep/wake operations execute inside the worker, which owns the model and VMM allocations.
 - A valid remote operation error does not by itself corrupt the IPC channel; the manager applies lifecycle policy.
-- A request timeout makes the final operation state uncertain. The client closes its channels; the manager quarantines and stops the worker before releasing model mappings.
+- On an inference request timeout, the client attempts cooperative cancellation and drains the correlated terminal response. If cancellation cannot be confirmed, the client closes its channels; the manager quarantines and stops the worker before releasing model mappings.
 - Protocol/transport errors and unexpected EOF make the channel unusable. Do not retry another command on that channel.
-- Graceful shutdown must not wait behind an in-flight inference command. If the single-flight command channel is busy, closing the channels causes the worker to observe EOF and enter teardown.
+- Graceful shutdown is handled by the native command-reader thread rather than queued behind an in-flight inference dispatcher. Closing the channels remains the fallback that makes the worker observe EOF and enter teardown.
 - Process-group termination escalation remains the fallback if the worker does not exit.
 - Never clear worker/model ownership until the worker process group has actually exited.
 
