@@ -263,3 +263,23 @@ This gives a natural recursion boundary for internal summary inference:
 
 The Context Management executor must still be separate from the IPC reader callback. It must coordinate its summary request with the current Worker's active turn and cancellation/shutdown lifecycle. Whether it calls the existing `generate_messages()` API or a narrower internal method remains an implementation choice.
 
+
+
+## 12. Transport correlation is not currently exposed to the Worker callback
+
+P8.3.1 requires Context replies to identify the original `model_turn_request_id`. The current Python callback contract does not expose that value:
+
+- `WorkerIPCClient._dispatch_response()` reads the outer response `id` and uses it to find `_PendingRequest`.
+- For `turn_event`, it calls `pending.on_turn_event(dict(data))`.
+- The callback receives the event data only; the outer IPC request ID is not included.
+- `request_tag` is the Scheduler/application request tag used for cancellation grouping. It is not the native IPC request ID and must not be substituted.
+- `WorkerProcess.run_model_turn()` currently receives only the caller's callback and request tag; it cannot independently infer the native IPC request ID.
+
+This is a concrete gap for a Worker-owned Context Management executor. It needs the original IPC request ID to send a correlated reply while `model_turn` remains pending.
+
+Possible API shapes to resolve:
+1. Add a dedicated Context event callback that receives both the outer IPC request ID and event data, leaving the existing public turn-event callback unchanged.
+2. Introduce a typed IPC event envelope carrying `request_id` and `data`, then adapt the existing callback boundary.
+3. Add the original IPC request ID to Context event data at the Python transport boundary and ensure it is stripped before ordinary API event relay.
+
+Do not use the Scheduler `request_tag` as a substitute. The selected design must preserve the distinction between transport request ID, application request tag, logical `turn_id`, and stage correlation.
