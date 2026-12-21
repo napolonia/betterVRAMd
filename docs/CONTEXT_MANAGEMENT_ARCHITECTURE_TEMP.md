@@ -197,7 +197,28 @@ The precise generation-reserve policy and whether it is fixed, request-specific,
 
 ### 6.2 Recent-message retention
 
-Keep the newest complete eligible turns in original form, preserving exact wording and active references. When the request is over budget, older eligible completed turns are considered before recent ones.
+Recent-history retention is a policy choice rather than a single hard-coded rule. The initial design should support two policies:
+
+1. **Maximum context:** Retain as many recent complete eligible turns verbatim as the available input budget permits. Older eligible turns are compacted or omitted first. The budget determines how much recent history survives.
+2. **Protect recent turns:** Protect a configurable number of the latest completed eligible exchanges for verbatim retention. Older eligible turns are compacted or omitted first. If the protected exchanges cannot fit after older history has been removed or compacted, fail clearly rather than silently dropping protected exchanges.
+
+The protected count applies to completed eligible exchanges, not the current unfinished turn. The current user request and active-turn additions already have their own mandatory preservation rules.
+
+Both policies preserve the same invariants: canonical history is never modified, current-turn material remains intact, active Tool-call/result exchanges remain coherent, and the final formatted request is re-accounted after each change. The setting changes only how much recent completed history is preferentially retained.
+
+The default policy and default protected count remain to be decided.
+
+### 6.2.1 Context Management settings principle
+
+When multiple reasonable behaviours have meaningful user-visible trade-offs, expose the choice as a Context Management setting rather than burying it in implementation logic.
+
+This principle does not make every internal detail configurable:
+
+- **User-facing policies** are candidates for settings when users may reasonably prefer different trade-offs.
+- **Invariants and safeguards** remain unconditional and cannot be disabled by settings. Examples include preserving canonical history, keeping active Tool protocol coherent, and respecting the native hard context limit.
+- **Implementation strategies** remain internal when they can change without altering the user's chosen behaviour or guarantees.
+
+Maintain a candidate settings register while the architecture is being designed. Record the behaviour, available choices, trade-offs, scope, and any unresolved default. Final setting names, UI placement, persistence, and defaults can be settled when the policy set is clearer.
 
 ### 6.3 History summarization
 
