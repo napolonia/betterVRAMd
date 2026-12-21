@@ -3045,6 +3045,144 @@ def execute_package_install_operation(
         if staged_package is not None:
             staged_package.close()
 
+def execute_package_update_operation(
+    store: InstallationManagerStateStore,
+    plan: Mapping[str, Any],
+    source_path: str | os.PathLike[str],
+    registry: PluginRegistry,
+    environment_manager: PythonProviderEnvironmentManager,
+    *,
+    managed_root: str | os.PathLike[str] | None = None,
+    artifact_cache: Any = None,
+    service_archive_manager: ServiceArchiveEnvironmentManager | None = None,
+    progress_callback: Any = None,
+) -> dict[str, Any]:
+    """Execute a complete package update through its journaled transaction.
+
+    The manager graph commit is the irreversible boundary. Before it, failures
+    compensate operation-owned generated files, replacement package content,
+    and newly published providers. After it, registry publication and cleanup
+    are recoverable post-commit work.
+    """
+    if not isinstance(store, InstallationManagerStateStore):
+        raise InstallationExecutionError("invalid_state_store", "An InstallationManagerStateStore is required.")
+    if not isinstance(registry, PluginRegistry):
+        raise InstallationExecutionError("invalid_registry", "A PluginRegistry is required.")
+    if not isinstance(environment_manager, PythonProviderEnvironmentManager):
+        raise InstallationExecutionError("invalid_environment_manager", "A PythonProviderEnvironmentManager is required.")
+
+    body, _digest = _plan_body(plan)
+    if body.get("operation_type") != "update" or body.get("executable") is not True:
+        raise InstallationExecutionError("unsupported_operation", "Only executable package update plans can be executed.")
+    proposals = body.get("proposed_provider_installations")
+    if not isinstance(proposals, list):
+        raise InstallationExecutionError("invalid_provider_plan", "Update plan provider proposals are invalid.")
+    for proposal in proposals:
+        provisioning = proposal.get("provisioning") if isinstance(proposal, dict) else None
+        supported = (
+            isinstance(proposal, dict)
+            and (
+                (proposal.get("kind") == "python-runtime" and isinstance(provisioning, dict) and provisioning.get("strategy") == "python-wheel-set")
+                or (proposal.get("kind") == "integration" and isinstance(provisioning, dict) and provisioning.get("strategy") == "package-payload")
+                or (proposal.get("kind") == "service" and isinstance(provisioning, dict) and provisioning.get("strategy") in {"managed-service", "managed-service-archive"})
+            )
+        )
+        if not supported:
+            raise InstallationExecutionError("unsupported_provider_strategy", "The package update executor encountered an unsupported provider strategy.")
+
+    archive_manager = service_archive_manager or ServiceArchiveEnvironmentManager()
+    staged_package: StagedPackageReplacement | None = None
+    staged_python: list[StagedPythonProviderInstallation] = []
+    staged_archives: list[StagedServiceArchive] = []
+    try:
+        if callable(progress_callback):
+            progress_callback("Staging the replacement plugin package…")
+        staged_package = stage_package_replacement_operation(
+            store, plan, source_path, managed_root=managed_root,
+        )
+        for proposal in proposals:
+            if callable(progress_callback):
+                label = proposal.get("provider_id") or proposal.get("kind", "provider")
+                progress_callback(f"Provisioning replacement provider: {label}…")
+            if proposal["kind"] == "python-runtime":
+                staged_python.append(stage_python_provider_installation_operation(
+                    store, plan, staged_package, proposal["installation_id"],
+                    environment_manager, artifact_cache=artifact_cache,
+                    **({"progress_callback": progress_callback} if callable(progress_callback) else {}),
+                ))
+            elif proposal["kind"] == "service" and proposal.get("provisioning", {}).get("strategy") == "managed-service-archive":
+                staged_archives.append(stage_service_archive_provider_installation_operation(
+                    store, plan, proposal["installation_id"], archive_manager,
+                ))
+
+        if callable(progress_callback):
+            progress_callback("Reconciling retained Service files…")
+        reconcile_update_generated_service_files_operation(store, operation_id_for_plan(plan), archive_manager)
+
+        if callable(progress_callback):
+            progress_callback("Publishing the replacement plugin package…")
+        publish_package_replacement_operation(store, plan, staged_package)
+        published_package = published_package_replacement_handle(staged_package)
+
+        published_providers: list[Any] = []
+        for staged in staged_python:
+            published_providers.append(publish_python_provider_installation_operation(
+                store, plan, staged, environment_manager,
+            ))
+        for staged in staged_archives:
+            published_providers.append(publish_service_archive_provider_installation_operation(
+                store, plan, staged, archive_manager,
+            ))
+        for proposal in proposals:
+            if proposal["kind"] == "integration" or (
+                proposal["kind"] == "service"
+                and proposal.get("provisioning", {}).get("strategy") == "managed-service"
+            ):
+                published_providers.append(verify_package_payload_provider_installation_operation(
+                    store, plan, published_package, proposal["installation_id"],
+                ))
+
+        if callable(progress_callback):
+            progress_callback("Committing the updated provider graph…")
+        graph_commit = commit_package_update_graph_operation(
+            store, plan, published_package, published_providers,
+        )
+        if callable(progress_callback):
+            progress_callback("Publishing the updated plugin registry entry…")
+        registry_entry = recover_package_update_postcommit_operation(
+            store, operation_id_for_plan(plan), registry,
+            managed_root=managed_root,
+            environment_manager=environment_manager,
+            service_archive_manager=archive_manager,
+        )
+        return {
+            "operation_id": operation_id_for_plan(plan),
+            "graph_commit": graph_commit,
+            "registry_entry": registry_entry,
+        }
+    except Exception:
+        operation_id = operation_id_for_plan(plan)
+        latest = store.read_state()
+        operation = next(
+            (item for item in latest["operations"] if item["operation_id"] == operation_id),
+            None,
+        )
+        if (
+            operation is not None
+            and operation["phase"] in {"applying", "compensating"}
+            and operation["commit_marker"] is False
+        ):
+            recover_precommit_package_install_operation(
+                store, operation_id, environment_manager,
+                managed_root=managed_root,
+                service_archive_manager=archive_manager,
+            )
+        raise
+    finally:
+        if staged_package is not None:
+            staged_package.close()
+
+
 def publish_package_install_registry_operation(
     store: InstallationManagerStateStore,
     plan: Mapping[str, Any],
@@ -4100,6 +4238,7 @@ __all__ = [
     "recover_pending_package_install_registry_operations",
     "recover_installation_manager_operations",
     "execute_package_install_operation",
+    "execute_package_update_operation",
     "publish_python_provider_installation_operation",
     "load_package_python_provider_lockfile",
     "stage_package_install_operation",
