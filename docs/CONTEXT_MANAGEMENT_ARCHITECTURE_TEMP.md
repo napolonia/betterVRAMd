@@ -630,13 +630,14 @@ The native route is authoritative for these runtime values. Context Management m
 The logical lifecycle is:
 
 1. API execution-time refresh establishes the authoritative active-chat source snapshot.
-2. Manager passes the existing conversation identity and active-chat source snapshot/coverage metadata with the initial native model-turn request.
-3. Before each inference stage, the native dispatcher requests a prepared structured message representation from Worker-owned Context Management.
-4. Context Management validates any reusable derived context against the canonical source snapshot and prepares the current stage while preserving mandatory instructions and active-turn protocol.
-5. The native route applies the active chat template and processes text or multimodal inputs.
-6. Before task submission, the native path measures the processed prompt and obtains effective slot capacity and parsed output limit.
-7. The native path returns its measured prompt/runtime facts to Context Management. Context Management applies the agreed usable-budget and generation-headroom policy and replies with accept, revise, or fail.
-8. The native path independently enforces its hard runtime prompt limit. Only a candidate accepted by policy and within the hard limit is submitted to slot scheduling.
+2. Scheduler selects the Worker and performs its normal wake/awake transition before dispatching the model turn. Context Management runs only after the selected Worker's model is awake; it never initiates a separate model load/wake or uses another model.
+3. Manager passes the existing conversation identity and active-chat source snapshot/coverage metadata with the initial native model-turn request.
+4. Before each inference stage, the native dispatcher requests a prepared structured message representation from Worker-owned Context Management.
+5. Context Management validates any reusable derived context against the canonical source snapshot and prepares the current stage while preserving mandatory instructions and active-turn protocol. Any required summary inference uses this same already-awake Worker model.
+6. The native route applies the active chat template and processes text or multimodal inputs.
+7. Before task submission, the native path measures the processed prompt and obtains effective slot capacity and parsed output limit.
+8. The native path returns its measured prompt/runtime facts to Context Management. Context Management applies the agreed usable-budget and generation-headroom policy and replies with accept, revise, or fail.
+9. The native path independently enforces its hard runtime prompt limit. Only a candidate accepted by policy and within the hard limit is submitted to slot scheduling.
 
 Steps 3–8 repeat for the initial stage and every Tool-result resume. A successful previous stage does not imply that the next stage fits.
 
@@ -712,6 +713,8 @@ The contract must define terminal outcomes for:
 A native stage waiting for Context Management must wake on cancellation or shutdown. The IPC reader callback remains transport-only; context work and any reply request that waits for an acknowledgement must run on a separate consumer/executor. Preparation and validation events are internal Worker protocol traffic, not user-visible chat stream events.
 
 A failed preparation must stop before inference submission and produce a request-level error with enough diagnostics to identify the stage and accounting failure. It must not leave the logical turn waiting indefinitely or corrupt the active Tool-call/result exchange.
+
+All preparation retries, progressive compaction attempts, and same-Worker summary inference belong to the lifetime of the already-awake Worker request. Context Management must not independently sleep or wake the model. On terminal preparation failure, request cleanup must release every in-flight/awake reference and pending native stage resource. Control then returns to the Scheduler's normal queue-aware lifecycle policy; when no further work is queued for that Worker, it must be allowed to sleep rather than being kept awake by the failed preparation.
 
 ### 16.7 Contract boundary, not final wire schema
 
