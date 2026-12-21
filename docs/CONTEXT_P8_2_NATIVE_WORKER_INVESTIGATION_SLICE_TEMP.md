@@ -885,3 +885,28 @@ Startup reconciliation can also change the effective source state by converting 
 
 No production behavior was changed. This section records the existing persistence and restart semantics only.
 
+### 9.31 Authoritative context refresh occurs at Manager dispatch, before the native Worker turn
+
+Relevant source:
+- `vramd/api/server.py`: conversation `/turns` submission path, `_run_queue_worker()`, and `_prepare_queued_conversation_context()`.
+- `vramd/core/manager.py`: `_execute_inference()` and its `prepare_request` callback.
+
+The conversation submission endpoint initially constructs a history list from the active conversation messages and passes it into `submit_request()`. It also records the selected client-message IDs, current client-message ID, conversation ID, and image-context selection in request-scoped context.
+
+That initial history construction has its own normalization pass. In particular, its local rule can retain an interrupted assistant's partial text when non-empty. However, the production queue worker passes `_prepare_queued_conversation_context` to `Manager.dispatch_next()` as `prepare_request`. Manager invokes this callback inside `_execute_inference()` before image-workload inspection and before the Worker inference call.
+
+For persistent conversation requests, this callback reloads the active conversation from the database and reconstructs the request using `get_context_messages_for_turn()`. That database helper applies the stricter rules in 9.29, including excluding an earlier interrupted user/assistant pair even if the assistant record contains partial text. The refreshed messages replace the initial queued `request.messages` and native `request.structured_messages` snapshot.
+
+Therefore the initial endpoint-built history is not the final authority for a persistent queued inference. The execution-time database refresh is authoritative for the native Worker request. It also means the selected source can change between submission and execution as earlier queued turns acquire persisted outcomes, provided the original selected client-message IDs still resolve and remain active.
+
+This callback is invoked once for the queued request before `run_model_turn()`; it is not invoked again inside the llama.cpp Tool-result loop. The C++ dispatcher owns later stage message-array updates. This confirms the existing seam: the current API refresh can reconstruct the initial request from canonical history, but it does not prepare the post-Tool-result arrays.
+
+#### Implications
+
+- Context coverage should be based on the execution-time prepared request, not the earlier request body or the endpoint's preliminary history list.
+- The effective prior-turn selection policy is the database helper's rule set in 9.29 for persistent queued chats.
+- If a derived context is prepared before the request reaches Manager dispatch, its source coverage must be checked against the execution-time active messages and selected IDs.
+- The callback's once-per-request timing does not satisfy the requirement to re-evaluate context after each native Tool result. That still requires a native-stage integration contract, as described in 9.12 and 9.19–9.24.
+
+No code was changed. This closes the remaining distinction between endpoint submission history and the actual initial native Worker payload.
+
