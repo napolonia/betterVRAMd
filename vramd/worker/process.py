@@ -536,6 +536,26 @@ class WorkerProcess:
             raise WorkerProcessError("The Worker backend cannot receive Tool results.")
         return submit(payload)
 
+    def submit_context_prepared(self, payload):
+        """Deliver a prepared Context candidate to the native model turn."""
+        backend = self._backend
+        if not self.is_running or backend is None or not backend.is_ready():
+            raise WorkerProcessError("Cannot reply to Context on an inactive Worker.")
+        submit = getattr(backend, "submit_context_prepared", None)
+        if not callable(submit):
+            raise WorkerProcessError("The Worker backend cannot submit Context preparation replies.")
+        return submit(payload)
+
+    def submit_context_decision(self, payload):
+        """Deliver a Context validation decision to the native model turn."""
+        backend = self._backend
+        if not self.is_running or backend is None or not backend.is_ready():
+            raise WorkerProcessError("Cannot reply to Context on an inactive Worker.")
+        submit = getattr(backend, "submit_context_decision", None)
+        if not callable(submit):
+            raise WorkerProcessError("The Worker backend cannot submit Context validation replies.")
+        return submit(payload)
+
     def stop(self) -> None:
         """Ask the worker to stop, then verify its entire process group exits."""
         process = self._process
