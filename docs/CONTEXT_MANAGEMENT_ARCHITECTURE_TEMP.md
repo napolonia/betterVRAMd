@@ -994,4 +994,4 @@ On terminal preparation failure, native code does not submit the candidate task.
 - The selected Worker remains awake throughout the active request; terminal failure releases its awake/in-flight references for Scheduler lifecycle handling.
 - Canonical history is pinned for the logical turn and is never mutated by compaction.
 
-This is the proposed logical IPC contract for P8.3. Exact C++/Python enum names, JSON serialization details and implementation types can be finalized during the protocol-type slice without changing these semantics.
+This is the proposed logical IPC contract for P8.3. The logical Python/C++ protocol types, correlation tuple, candidate revision rules and native stage state transitions are defined in `docs/CONTEXT_P8_3_1_IPC_PROTOCOL_TYPES_SLICE_TEMP.md`. Exact source mapping, JSON field names, route callback integration and error propagation remain for P8.3.2; those implementation details must preserve the semantics defined here.
