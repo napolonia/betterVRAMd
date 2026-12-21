@@ -323,7 +323,7 @@ All results remain pending the user's local execution and report.
 **Review boundary**
 
 - No Scheduler admission-time source snapshot was added: the authoritative source is created only after the request is claimed and refreshed immediately before inference.
-- No queueing, Worker selection, lifecycle, or inference behavior was changed.
+- No queueing, Worker selection, lifecycle, or sleep/wake policy changed. Retry requests now retain their original native-versus-non-native execution mode.
 - Native IPC parsing/retention is Task Group E and has not yet been changed.
 - No tests/builds were run by the assistant.
 
