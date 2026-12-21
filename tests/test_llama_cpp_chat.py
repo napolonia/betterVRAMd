@@ -261,7 +261,7 @@ def test_disabled_thinking_discards_unexpected_reasoning_channel(backend):
     events = []
 
     def request(command, payload, timeout=None, *, on_event=None, request_tag=None):
-        assert payload["reasoning_effort"] == "none"
+        assert "reasoning_effort" not in payload
         assert payload["chat_template_kwargs"] == {"enable_thinking": False}
         on_event('data: {"choices":[{"delta":{"reasoning_content":"must not display"}}]}\n\n')
         on_event('data: {"choices":[{"delta":{"content":"answer"},"finish_reason":"stop"}]}\n\n')
