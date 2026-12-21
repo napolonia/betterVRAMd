@@ -930,7 +930,9 @@ The prepare event must carry enough information for Context Management to distin
 - active-turn additions, including complete ordered Tool-call/result exchanges;
 - request configuration such as Tools, formatting and generation options.
 
-The conversation identity and pinned canonical source snapshot are established by the initial model-turn dispatch and remain fixed throughout the logical turn. Later Tool-resumed stages carry the same source identity and updated active-turn additions. The final assistant outcome is not part of that snapshot; it becomes canonical only after the logical turn completes and is considered during a later user-triggered inference.
+The current native model-turn payload does not yet carry conversation identity or canonical message IDs. The protocol implementation must extend that initial payload to include the existing `conversation_id` and the execution-time-refreshed canonical source snapshot/coverage manifest (including its ordered existing message IDs and fingerprints). This is required input, not optional diagnostic metadata. The native dispatcher retains this pinned source identity for the lifetime of the logical turn and includes/references it in every `context_prepare` event. The Python Worker Context Management session is keyed by the existing `turn_id` and references the existing conversation ID; it must not invent a parallel conversation/message identity.
+
+Later Tool-resumed stages carry the same source identity and updated active-turn additions. The final assistant outcome is not part of that snapshot; it becomes canonical only after the logical turn completes and is considered during a later user-triggered inference.
 
 The validation event must report, at minimum:
 - candidate revision and stage correlation;
