@@ -291,7 +291,6 @@ def test_disabled_thinking_discards_unexpected_reasoning_channel(backend):
         {
             "messages": [{"role": "user", "content": "Question"}],
             "chat_template_kwargs": {"enable_thinking": False},
-            "reasoning_effort": "none",
         },
         None,
         request_tag=None,
