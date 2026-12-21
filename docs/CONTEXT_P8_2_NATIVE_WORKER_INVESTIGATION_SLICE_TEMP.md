@@ -763,3 +763,82 @@ A single highest message-ID watermark is not enough:
 A robust derived-context record will need to describe the exact active source revision/coverage it represents, not merely the last message ID. Candidate evidence includes ordered message identity plus content/revision fingerprints, active/backup state, and attachment/document content identities (including image SHA-256 and, where applicable, Library source and extracted-text digests). Whether this becomes a revision counter, coverage manifest, fingerprint, or combination remains a design decision.
 
 No production schema or implementation is proposed here. This subsection records current canonical behavior and the invalidation cases a later context-storage design must handle.
+
+### 9.29 Active conversation selection, incomplete outcomes, Tool protocol persistence, and backup restoration
+
+Relevant betterVRAMd source:
+- `vramd/db/database.py`: `get_conversation()`, `_eligible_branch_prefix()`, `get_context_messages_for_turn()`, `edit_message_in_conversation()`, `restore_conversation_backup()`, `_serialize_tool_protocol()`, `_message()`, `create_tool_event()`, `update_tool_event()`, and `mark_incomplete_tool_events_interrupted()`.
+- `vramd/api/server.py`: `_prepare_queued_conversation_context()`, `_record_native_tool_protocol_call()`, and `_complete_pending_native_tool_protocol_call()`.
+
+#### Active versus backup history
+
+`get_conversation()` returns active messages only (`is_backup = 0`) and separately exposes backup Tool events. Normal message retrieval therefore does not merge the preserved continuation into the active transcript.
+
+When an edit preserves the following continuation:
+- The target user message and every following active message are moved to backup positions and marked `is_backup = 1`.
+- Tool events associated with the moved request IDs are also marked as backup.
+- A replacement user message is inserted as a new database message row with a new DB ID and client message ID.
+- Any previous backup is replaced, so the database retains one recoverable pre-edit continuation.
+
+When the backup is restored:
+- The currently active replacement continuation from the backup start position onward is deleted, together with its active Tool events.
+- Backup Tool events are made active.
+- Backup messages are moved back to their original position range and marked active.
+- The backup marker is removed.
+
+Thus backup restoration changes the active source history as a unit. A derived context based on the edited continuation must not remain active after restoration unless its source coverage is revalidated against the restored messages and Tool protocol.
+
+#### Exact prior-turn eligibility rules
+
+`get_context_messages_for_turn()` validates the selected client message IDs, requires unique IDs in conversation order, and requires the current user message ID to be the final selection.
+
+For each selected user message:
+- The current user message is included directly, even though its assistant outcome has not yet been persisted.
+- An earlier user message is paired with an assistant message found by its request ID / linked request IDs, or by the fallback assistant client ID `assistant-<user-client-message-id>`.
+- If multiple matching assistant messages exist, the method checks them in reverse order and uses the first eligible pair.
+- Earlier selected user messages without a persisted eligible assistant outcome are omitted. This is intentional queue-time behavior: unanswered earlier prompts do not leak into a later request's context.
+
+The eligibility helper has these exact outcome rules for a user/assistant pair:
+- **No matching assistant message:** omit the earlier user turn.
+- **Assistant status `incomplete`:** omit both user and assistant.
+- **Assistant status `interrupted`:** omit both user and assistant, even if a partial-text field exists.
+- **Assistant status `failed` or `cancelled` with no non-empty `partial_text`:** omit both.
+- **Assistant status `failed` or `cancelled` with non-empty `partial_text`:** retain the user message and replace the assistant content with that partial text.
+- **Normal assistant content:** retain the user message and assistant response text.
+- An assistant message with no non-empty resulting text is omitted.
+
+This means "failed/interrupted responses may contribute partial text" needs a precise qualification: failed/cancelled outcomes with partial text are retained; interrupted outcomes are excluded by the current pair-selection rule.
+
+The branch-prefix helper applies the same eligibility normalization when constructing a branch prefix. It excludes unanswered/incomplete turns, converts eligible failed/cancelled/interrupted assistant records to their partial text where applicable, and excludes empty assistant text. In the actual pair-selection path above, interrupted pairs are filtered before that conversion can preserve them.
+
+#### Tool protocol persistence versus Tool event records
+
+Native Tool protocol is persisted on the assistant message in the dedicated `tool_protocol_json` field, not as ordinary user-visible assistant text and not by replaying the `tool_events` table.
+
+The stored protocol validator currently requires an ordered list of assistant and Tool messages:
+- Each assistant protocol entry has `content: null` and exactly one function Tool call, including its call ID, function name and serialized arguments.
+- Each Tool entry has a non-empty `tool_call_id` and non-empty string content.
+- The serialized protocol is capped at 1 MiB.
+- Protocol data may be attached only to an assistant message.
+
+During context reconstruction, `_prepare_queued_conversation_context()` inserts each selected assistant message's persisted Tool protocol entries into the structured inference message list immediately before that assistant's ordinary content. It validates that entries have assistant or Tool roles. This restores the Tool exchange as model context while keeping the canonical assistant response separately represented.
+
+For native calls generated during the current turn, the API accumulator records the assistant Tool-call entry and matching Tool result entry as a pair. Pending approval calls are held separately until their outcome is resolved; only then is the completed pair added to the protocol accumulator. This avoids persisting an unresolved call as though it had a completed result.
+
+The `tool_events` table serves a different purpose: it records durable operational state for a Tool action (pending, awaiting approval, running, completed, failed, interrupted, and related lifecycle transitions), arguments, result/error and request association. It is filtered by its own backup flag and is not the canonical structured Tool protocol fed to inference. A failed/interrupted Tool action can still have a completed assistant-call/Tool-result protocol pair whose Tool content encodes the failure outcome.
+
+#### Derived-context coverage implications
+
+A summary or other derived context must reflect the *effective selected inference history*, not merely the active transcript's latest message ID:
+- Selection is client-message-ID based and can be a subset of active turns.
+- Earlier pending turns are deliberately omitted until an eligible assistant outcome exists.
+- The current user message is included before its assistant outcome exists.
+- Failed/cancelled turns with partial text can enter context in normalized text form; incomplete and interrupted turns are omitted by the current selection rule.
+- Persisted Tool protocol is part of inference context and must be covered together with the assistant message it belongs to. Operational Tool events alone are not a substitute.
+- Backup/restore switches which message and Tool-event continuation is active.
+- A selected historical image can cause its owning user message to be re-included even when that turn was not in the original selected client-message list (see 9.28).
+
+A durable coverage representation therefore needs to distinguish at least the source conversation, the exact selected/active message revisions, assistant outcome normalization, associated persisted Tool protocol, and any selected attachment/document material. The current source does not establish a single scalar watermark that can represent all these dimensions.
+
+No schema, summary policy, or production implementation is selected. This section records the current selection semantics for the later Context Management contract.
+
