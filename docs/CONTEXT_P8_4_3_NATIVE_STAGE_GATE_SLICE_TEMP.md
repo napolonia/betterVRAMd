@@ -1,0 +1,314 @@
+# P8.4.3 — Native Context Stage Events and Route Gate (Temporary Implementation Slice)
+
+**Status:** Planned; implementation not started  
+**Branch:** `vmm-sleep-wake`  
+**Native repository:** `napolonia/llama.cpp`, branch `bettervramd-vmm`  
+**Scope:** Connect the existing Context IPC transport and pinned source handoff to the native model-turn stage lifecycle. Emit Context preparation/validation events and integrate the typed proceed/revise/fail route gate without implementing context policy, budgeting, compaction, or summaries.  
+**Prerequisites:** P8.3.1 protocol types, P8.3.2 source mapping, P8.3.3 implementation-boundary decisions, P8.4.1 IPC Context transport, and P8.4.2 request-scoped source handoff.
+
+## 1. Objective
+
+Connect the already implemented transport and source-identity foundations to the native inference lifecycle.
+
+For every managed initial inference stage and every Tool-result continuation stage:
+
+1. Native creates and identifies the stage.
+2. Native emits `context_prepare` before invoking the native chat route.
+3. The Worker-owned Context executor returns a correlated `context_prepared` candidate.
+4. The native route applies the template and processes text/multimodal input.
+5. Before `rd.post_tasks()`, native emits `context_validate` with authoritative processing and capacity measurements.
+6. The Worker returns one correlated `context_decision`: `accept`, `revise`, or `fail`.
+7. Native submits only an accepted, fully processed candidate. A revised candidate is rebuilt through the complete route; a failed candidate is never submitted.
+
+The same pinned canonical source snapshot from P8.4.2 remains authoritative for the complete logical turn. Tool calls/results continue to evolve in the active-turn message sequence independently of that snapshot.
+
+This slice connects the control path. It does **not** implement the actual Context Management policy. Its completion must leave existing inference behavior unchanged until a later policy slice deliberately changes candidate preparation or acceptance.
+
+## 2. Fixed architecture and constraints
+
+### 2.1 Existing transport and source handoff are foundations, not reimplementation tasks
+
+- P8.4.1 already implements native Context reply parsing/correlation, Python event dispatch, the Worker-owned Context event executor, cancellation/disconnect/shutdown handling, and correlated acknowledgements.
+- P8.4.2 already carries `conversation_id` and the canonical `context_source` snapshot separately through API, Scheduler, Manager, Worker and native logical-turn state.
+- Reuse these contracts. Reconfirm current source and exact function names before changing code; do not duplicate transport, source-manifest, or executor mechanisms.
+- Native `pending_turn` retains the pinned source snapshot for the logical turn. Do not reconstruct it from mutable active-turn messages.
+
+### 2.2 Event lifecycle and correlation
+
+- Emit `context_prepare` before the initial route invocation and before every Tool-result continuation route invocation.
+- Emit `context_validate` after template rendering and text/MTMD processing, but before `rd.post_tasks()`.
+- Use the existing correlation tuple: `model_turn_request_id`, `turn_id`, `stage_id`, `stage_sequence`, and `candidate_revision`.
+- Stage sequence advances for each initial/Tool-resumed inference stage in one logical turn. Candidate revision starts at zero for a stage and advances exactly once for each accepted `revise` decision.
+- The outer IPC request ID for each reply remains independent of the original model-turn request/cancellation ID.
+- A Tool-result continuation gets a new stage identity/sequence, the same pinned canonical source snapshot, and the evolved ordered active-turn messages.
+- A revised candidate remains in the same stage, advances candidate revision, and is reprocessed from the beginning of the native route. Do not reuse processed prompt/token/media state from the rejected candidate.
+- A revision does not silently trigger another `context_prepare` unless the reviewed protocol explicitly requires it; follow the P8.3.3 stage state machine.
+
+### 2.3 Source and message provenance
+
+- `context_prepare` must expose the existing conversation identity and pinned source snapshot, plus the structured candidate and provenance needed to distinguish:
+  - canonical DB-backed messages;
+  - request-level system/developer instructions;
+  - active-turn additions, including complete ordered Tool-call/result exchanges.
+- Canonical DB message `id` remains identity; `client_message_id` remains secondary provenance.
+- Persisted assistant Tool protocol remains part of canonical source identity. Transient Tool protocol and native Tool-call/result additions remain active-turn material outside the pinned source manifest.
+- Do not invent a parallel conversation/message identity system or derive canonical identity from rendered prompt text.
+- Preserve message order, structured content, multimodal parts and per-message provenance through prepare/revise replies.
+
+### 2.4 Native route gate
+
+- Follow the P8.3.3 typed request-scoped control-object decision:
+  - `proceed`: consume the normal successful route response;
+  - `revise`: the route posted no task; replace the structured candidate, advance revision once, and rerun the complete route;
+  - `fail`: the route posted no task; return a typed logical-turn failure.
+- The control object is optional and exists only for a managed native `model_turn` invocation.
+- Check the Context control outcome before interpreting a null route response or HTTP status. Do not encode `revise` as an HTTP error.
+- The validation gate is strictly before `rd.post_tasks()`. A rejected candidate must never submit inference.
+- Ordinary HTTP routes and ordinary `completion`/`chat_completion` requests retain their existing handlers and behavior.
+- Preserve existing native hard prompt-limit enforcement. Application policy and native hard limits remain separate responsibilities.
+
+### 2.5 Worker and IPC boundaries
+
+- The IPC reader validates/routes Context events and enqueues them only. It must not perform Context work, wait for replies, or block on queue capacity.
+- The Worker-owned Context executor handles the event and submits the correlated reply using the existing reply methods.
+- Context events must never enter Manager's public turn-event relay, API SSE, or Toolbox Tool-call handling.
+- Preserve the existing public `on_turn_event(data)` contract and Tool-result flow.
+- No arbitrary Context wait timeout. Matching reply, cancellation, shutdown, or peer disconnect must release a native wait.
+- Keep Context pending state independent of Tool-result pending state.
+
+### 2.6 No policy activation in this slice
+
+- Do not implement token budgeting, usable-budget policy, compaction, summary generation/reuse, Context persistence, or summary inference.
+- Do not mutate canonical conversation history.
+- Do not change Scheduler-owned sleep/wake, Worker selection, Manager ownership, or Tool execution.
+- The Context executor currently has no production policy handler and reports a typed internal failure when no handler is configured. Group B must settle the minimal behavior needed to exercise the new gate while preserving current inference behavior. The proposed compatibility behavior is a transparent pass-through handler: prepare returns the candidate unchanged with provenance intact; validation returns `accept`. Confirm this explicitly before wiring it as the active handler. Do not silently accept all candidates without recording this decision.
+
+## 3. Task list
+
+Work in order. Complete and review one task group before moving to the next. Record changed files, exact functions, commits, tests, and decisions under each group.
+
+### A. Reconfirm current native and Worker source paths
+
+- [ ] Inspect the current `bettervramd-vmm` branch and exact revisions of native IPC dispatcher, model-turn stage loop, route invocation, chat-template/media processing, and task-submission path.
+- [ ] Identify the exact initial-stage and Tool-continuation insertion points.
+- [ ] Trace how native `turn_event` frames are emitted and how `context_prepare`/`context_validate` envelopes must be shaped for the existing Python reader.
+- [ ] Re-read `server_ipc_context::pending_turn`, pinned source accessor, Context pending-operation map, cancellation, peer-disconnect and teardown paths.
+- [ ] Re-read Python `WorkerIPCClient`, `WorkerProcess`, and `ContextEventExecutor`; confirm the current handler injection point and current no-handler behavior.
+- [ ] Reconfirm the P8.3.3 control-object decision and architecture Sections 20-21 against current source.
+- [ ] Inspect current tests and fixtures before deciding which existing tests should be extended.
+- [ ] Record exact source files, functions, types, current branch SHAs and insertion points below.
+
+**Checkpoint A:** Current native stage/route and Worker executor seams are verified. No implementation assumptions rely only on this task description.
+
+### B. Confirm event payload and compatibility behavior
+
+- [ ] Map the P8.3.1 event/reply schema and P8.3.3 provenance/control decisions to the current P8.4.1 transport types.
+- [ ] Specify the exact `context_prepare` payload, including correlation, conversation ID, pinned source identity, candidate messages and provenance.
+- [ ] Specify the exact `context_validate` payload, including correlation and authoritative native measurements.
+- [ ] Confirm stage-sequence and candidate-revision transitions, including how a revised candidate is reprocessed.
+- [ ] Confirm how the same pinned source snapshot is referenced across Tool-result continuation stages while active-turn messages evolve.
+- [ ] Decide whether legacy native `model_turn` requests without the P8.4.2 conversation/source pair bypass Context gating unchanged; preserve the P8.4.2 compatibility contract unless an explicit architecture decision supersedes it.
+- [ ] Confirm the transparent pass-through handler behavior (unchanged candidate/provenance for prepare; `accept` for validate) as the temporary no-policy behavior, or record the agreed alternative before implementation.
+- [ ] Confirm typed errors for prepare failure, validation failure, executor failure, cancellation, shutdown and disconnect.
+- [ ] Keep ordinary HTTP and non-`model_turn` routes outside the gate.
+
+**Checkpoint B:** Event payloads, stage/revision transitions, compatibility behavior and the temporary no-policy response are explicit and reviewed before implementation.
+
+### C. Emit native stage preparation events
+
+- [ ] Create one stage identity and sequence for the initial inference stage.
+- [ ] Emit `context_prepare` before the initial managed native route invocation.
+- [ ] Include the full correlation tuple, existing conversation identity, pinned source snapshot/reference, structured candidate and provenance.
+- [ ] Wait for the matching `context_prepared` operation through the existing native Context pending-operation mechanism.
+- [ ] Validate the response outcome and preserve structured message order and provenance.
+- [ ] Ensure stale, duplicate, wrong-stage, wrong-sequence, wrong-revision and wrong-request replies cannot release the current stage.
+- [ ] Keep the original model-turn request ID as cancellation identity.
+- [ ] Preserve the legacy/non-managed route path unchanged.
+
+**Checkpoint C:** The initial managed stage cannot enter the native chat route until its correlated preparation reply is accepted.
+
+### D. Emit native validation events at the task-submission boundary
+
+- [ ] Locate the authoritative post-template, post-text/MTMD processing point immediately before `rd.post_tasks()`.
+- [ ] Build `context_validate` from native measurements, not estimates from Python.
+- [ ] Include at minimum processed server token-list count, effective slot context capacity, output-token limit/reserve, modality/MTMD path, and available media/model-position accounting as distinct metrics.
+- [ ] Register and wait for the matching `context_decision` through the existing native Context pending-operation mechanism.
+- [ ] On `accept`, submit the already processed task exactly once.
+- [ ] On `fail`, return a typed logical-turn failure without submitting a task.
+- [ ] On `revise`, do not submit the rejected task; advance candidate revision exactly once and pass the replacement candidate to the full route-rebuild path.
+- [ ] Ensure every initial and Tool-resumed stage reaches this same validation boundary.
+- [ ] Ensure ordinary HTTP routes do not acquire this gate.
+
+**Checkpoint D:** Every managed stage is validated after authoritative processing and before task submission; rejected candidates cannot reach the scheduler.
+
+### E. Integrate the Worker-owned Context handler
+
+- [ ] Inject the reviewed temporary pass-through handler into the existing Worker-owned Context executor without moving work onto the IPC reader.
+- [ ] For `context_prepare`, return the candidate unchanged with its provenance and correlation intact.
+- [ ] For `context_validate`, return `accept` with the full correlation tuple.
+- [ ] Preserve typed failure behavior if the handler raises, is unavailable, or cannot submit its reply.
+- [ ] Ensure a reply is claimed/sent at most once, including races with cancellation and Worker shutdown.
+- [ ] Ensure no arbitrary timeout, blocking queue operation, or new polling loop is introduced.
+- [ ] Do not add DB persistence, tokenization, compaction, summary inference, or Context policy.
+
+**Checkpoint E:** The new native gate has a minimal Worker-owned responder that preserves current candidate content and allows existing inference behavior to continue unchanged.
+
+### F. Implement full-route revision and Tool-stage lifecycle
+
+- [ ] Rebuild revised candidates through the complete route parse/template/media/tokenization path; never mutate or reuse the rejected processed task.
+- [ ] Advance candidate revision monotonically and reject stale/duplicate replies from earlier revisions.
+- [ ] Ensure a revised candidate remains in the same stage and a Tool-result continuation starts a new stage sequence.
+- [ ] Ensure Tool-result continuation reuses the pinned canonical source snapshot and adds active-turn Tool messages in their original order.
+- [ ] Preserve current user content, instructions, multimodal parts, and complete active-turn Tool exchanges through the no-op handler.
+- [ ] Ensure final completion, route error, typed Context failure, cancellation, peer disconnect and Worker teardown release stage and logical-turn state.
+- [ ] Confirm no Context event leaks to public turn events, API SSE or Toolbox execution.
+
+**Checkpoint F:** Stage progression, revision, Tool continuation and all terminal cleanup paths preserve the established logical-turn and source-identity contracts.
+
+### G. Focused regression coverage
+
+- [ ] Native test: initial managed stage emits `context_prepare` with the exact correlation and pinned source identity.
+- [ ] Native test: initial stage emits `context_validate` after processing and before task submission.
+- [ ] Native test: no task is submitted before an `accept` decision.
+- [ ] Native test: `fail` terminates without task submission.
+- [ ] Native test: `revise` rebuilds the complete route, advances revision once, and does not reuse processed task/media state.
+- [ ] Native test: stale, duplicate, wrong-stage, wrong-sequence, wrong-revision and wrong-gate replies are rejected.
+- [ ] Native test: Tool-result continuation gets a new stage sequence and retains the same canonical source snapshot while active-turn messages evolve.
+- [ ] Native test: cancellation, peer disconnect and teardown release Context waits and pinned state.
+- [ ] Python test: pass-through handler preserves messages/provenance and returns correlated `accept`.
+- [ ] Python test: executor remains off the IPC reader and public `on_turn_event` behavior is unchanged.
+- [ ] Python test: handler failure and shutdown/cancellation races cannot double-reply or strand a native wait.
+- [ ] Regression test: legacy non-persistent `model_turn` and ordinary HTTP routes retain their existing behavior.
+- [ ] Regression test: public model-visible payload and Tool-call/result behavior are unchanged under the pass-through handler.
+- [ ] Review tests against every task and acceptance criterion above.
+
+**Checkpoint G:** Native stage/gate and Worker responder behavior are covered by focused tests. Test/build execution remains under the user's control.
+
+### H. Final review and completion
+
+- [ ] Review the complete source diff against P8.3.1-P8.3.3, P8.4.1, P8.4.2 and this task list.
+- [ ] Verify every initial and Tool-resumed managed stage passes through prepare and validate exactly once per candidate revision.
+- [ ] Verify `revise` never posts the rejected candidate and always rebuilds from structured messages.
+- [ ] Verify legacy routes, ordinary HTTP routes, public turn events, Tool execution and lifecycle boundaries remain unchanged.
+- [ ] Record exact files/functions, commits in both repositories, user-run focused commands/results and unresolved follow-ups.
+- [ ] Update `docs/worker-ipc.md` only after behavior is implemented and verified; do not mark planned behavior implemented prematurely.
+- [ ] Mark this slice complete only after user-run focused native and Python verification passes.
+
+**Checkpoint H:** P8.4.3 is complete and its cross-session handoff records the next separately bounded Context Management policy slice.
+
+## 4. Explicit non-goals
+
+Do not implement any of the following in P8.4.3:
+
+- [ ] Token counting policy, usable-budget/headroom calculations or context budgeting decisions.
+- [ ] History compaction, truncation, summarization or summary reuse.
+- [ ] Context database schema, persistence adapter or summary storage.
+- [ ] Same-Worker summary inference or Tool-free summary request routing.
+- [ ] Tool-result summarization or changes to Toolbox/Tool execution.
+- [ ] Canonical conversation-history mutation or new conversation/message identity.
+- [ ] New public HTTP/SSE events or changes to the public turn-event contract.
+- [ ] Changes to Scheduler/Manager ownership, Worker selection, queueing or automatic sleep/wake.
+- [ ] Changes to model loading, calibration, admission or GPU/resource policy.
+- [ ] General IPC refactoring or unrelated test-suite cleanup.
+
+These belong to later bounded slices or separate maintenance work.
+
+## 5. Acceptance criteria
+
+P8.4.3 is complete only when:
+
+1. Every managed initial and Tool-resumed native inference stage emits a correlated `context_prepare` before route invocation.
+2. Every managed candidate emits a correlated `context_validate` after authoritative template/media processing and before `rd.post_tasks()`.
+3. Native waits use the existing Context pending-operation transport and preserve cancellation identity; no arbitrary timeout is introduced.
+4. The Worker-owned executor responds through the reviewed no-policy compatibility handler without blocking the IPC reader.
+5. `accept`, `revise`, and `fail` follow the P8.3.3 typed control contract.
+6. A revised candidate is fully reprocessed and the rejected candidate is never submitted.
+7. Tool continuations retain the pinned P8.4.2 source snapshot while active-turn messages evolve separately.
+8. Context events remain private and do not alter public turn events, API SSE, Tool execution or ordinary HTTP routes.
+9. Legacy/non-managed paths preserve their existing behavior.
+10. Focused native and Python regression tests pass under user-run verification.
+11. No Context budgeting policy, compaction, summaries or canonical history mutation is activated.
+
+## 6. Separate follow-up: test-suite reconciliation
+
+Test-suite reconciliation is intentionally separate from P8.4.3 implementation and must not be hidden inside this slice.
+
+After this document is created, reconcile the user's currently failing tests as a distinct bounded task:
+
+1. Start from the exact current user-reported test output and current branch HEAD; do not assume historical failures are still present.
+2. Classify each failure as:
+   - stale test expectation after an intentional architecture/UI/API change;
+   - test not updated after a valid application-side fix;
+   - genuine application regression;
+   - fixture/mock drift or test isolation problem;
+   - environment/build/setup failure.
+3. Trace each failure to the current implementation and the relevant architecture/task decision before editing.
+4. Fix production behavior when the application is wrong; update tests only when the expected behavior has legitimately changed.
+5. Preserve regression coverage. Do not delete, broadly skip, weaken assertions, or change expected behavior merely to obtain a green suite.
+6. Keep repairs grouped and targeted; record the exact test, diagnosis, changed files, commit and user-run result for each group.
+7. Run tests only when the user runs them and reports results.
+
+This reconciliation is the immediate next work item after the slice document is committed. It is not authorization to begin P8.4.3 implementation.
+
+## 7. Implementation discipline
+
+- Keep changes narrow and grouped by the task list above.
+- Do not refactor unrelated native route, IPC, Worker, Scheduler, Manager or API behavior.
+- Do not assume a current code path is correct without tracing it against the current branch.
+- Use GitHub repository tools to inspect and edit source/document files. Do not use Desktop Commander or remote desktop access.
+- Do not run local commands, tests, builds, model loads, inference, benchmarks, GPU queries or hardware checks. The user performs all execution and reports the results.
+- Tests may be authored or updated as part of implementation. Record exact commands for the user to run; never claim an unrun test passed.
+- Keep commits scoped to the task group and repository. Record each commit SHA and purpose.
+- After each task group, report changed files/functions, completed checklist items, unresolved decisions and the next bounded task group.
+- Update this document as decisions are made; do not silently expand the slice.
+- If source inspection reveals a dependency outside this boundary, record it as a follow-up instead of implementing it here.
+
+## 8. Cross-session handoff and collaboration
+
+This slice may span multiple ChatGPT sessions. This section and the task groups above are the durable handoff; update them as implementation progresses so a new session can continue without relying on chat history.
+
+### Repository and implementation workflow
+
+- Application repository: `napolonia/betterVRAMd`, branch `vmm-sleep-wake`.
+- Native repository: `napolonia/llama.cpp`, branch `bettervramd-vmm`.
+- Use GitHub repository tools for source inspection, edits and commits. Do **not** use Desktop Commander or remote desktop access.
+- Do not run local commands, tests, builds, model loads, inference, benchmarks, GPU queries or hardware checks. The user will perform all execution.
+- The user prefers bounded implementation slices and targeted checkpoints. Do not expand a task group into unrelated cleanup.
+- Preserve the architecture boundaries: canonical history belongs to `ConversationDatabase`; Scheduler owns automatic sleep/wake; Worker owns the backend, Tool wait and Context executor; Toolbox executes Tools separately; native llama.cpp owns prompt processing/tokenization and hard prompt limits.
+- Do not connect Context policy, persistence, compaction or summaries in P8.4.3.
+
+### Required handoff update at each session boundary
+
+Before ending a session, update this document with:
+
+1. The last completed task group/checkpoint and any partially completed items.
+2. Exact files/functions changed and relevant commit SHAs in each repository.
+3. Decisions confirmed, unresolved questions and discovered follow-up dependencies.
+4. Focused test/build commands for the user to run, plus results only after the user reports them. Never imply unrun tests passed.
+5. The single next task group and its first concrete inspection or implementation action.
+6. The separate test-suite reconciliation status, without mixing its changes into P8.4.3.
+
+A new ChatGPT session must:
+
+1. Read this slice document first.
+2. Inspect the current GitHub branch heads and source state; do not trust recorded SHAs as proof that no later changes exist.
+3. Re-read the relevant P8.3.1-P8.3.3 decisions, P8.4.1 and P8.4.2 records, Context Architecture Sections 20-21, and `docs/worker-ipc.md`.
+4. Resume from the last recorded checkpoint without restarting completed groups.
+5. Use GitHub tools only for implementation and leave all test/build execution to the user.
+
+## 9. Initial handoff
+
+**Completed before implementation:** P8.4.1 transport and P8.4.2 source handoff are recorded as complete. The user most recently reported the native command:
+
+```bash
+cmake --build build-cuda --target test-server-ipc -j2 &&
+ctest --test-dir build-cuda -R '^test-server-ipc$' --output-on-failure
+```
+
+Result: native target compiled/linked; CTest `test-server-ipc` passed 1/1 (3.15 seconds test time, 3.17 seconds total). This is focused native IPC verification, not a full native suite or inference validation.
+
+**P8.4.3 implementation status:** Not started. No P8.4.3 source files changed.
+
+**Immediate next action:** Reconcile the user's current test failures as a separate task, using fresh failure output and current source. No current P8.4.3 implementation should begin until that reconciliation step is complete or the user explicitly reprioritizes it.
+
+**Known unresolved decision before P8.4.3 implementation:** Confirm the temporary no-policy pass-through handler contract in Task Group B. Proposed behavior is unchanged candidate/provenance on prepare and `accept` on validate. The P8.4.1 executor currently fails explicitly when no handler is configured; do not assume that should remain the runtime behavior once the route gate is connected.
