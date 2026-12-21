@@ -87,13 +87,104 @@ The expected source path is confirmed, and the source-identity gap remains prese
 
 ### B. Define and verify the snapshot contract
 
-- [ ] Confirm the exact serialized fields and canonical ordering against P8.3.3.
-- [ ] Confirm how message identity, role/content, persisted Tool-call/result protocol, and dependency revisions contribute to fingerprints.
-- [ ] Confirm how transient active-turn Tool protocol is represented separately from canonical source coverage.
-- [ ] Confirm snapshot validation behavior for missing, malformed, duplicated, or inconsistent source entries.
-- [ ] Keep the snapshot opaque to Scheduler and unrelated Manager logic.
+- [x] Confirm the exact serialized fields and canonical ordering against P8.3.3 and the architecture's ordered source-coverage requirements.
+- [x] Define canonical DB identity, role/content/persisted Tool-protocol fingerprinting, and separate dependency revisions.
+- [x] Define transient active-turn Tool protocol as structured request/turn state outside canonical source coverage.
+- [x] Define version, identity, ordering, digest, dependency, and association validation behavior.
+- [x] Keep the snapshot opaque to Scheduler and unrelated Manager logic.
 
 **Checkpoint B:** A single, documented request-scoped source snapshot contract is established, consistent with P8.3.3.
+
+#### Task Group B findings and agreed v1 contract
+
+**B1. One authoritative conversation read**
+
+The current two-read path is not acceptable as the source boundary: the API obtains all conversation messages with `get_conversation()`, then `get_context_messages_for_turn()` calls `get_conversation()` again. In addition, `get_conversation()` executes multiple SELECT statements on a connection without explicitly opening a read transaction, so the method does not itself guarantee that all returned rows came from one SQLite read snapshot under concurrent writes.
+
+P8.4.2 must introduce/use one ConversationDatabase read-snapshot operation for the execution-time refresh. It must:
+
+- Open an explicit SQLite read transaction before reading conversation/message state.
+- Read the active conversation row and ordered non-backup message rows once.
+- Resolve the selected user rows and their eligible assistant outcomes using the existing request-link and history-eligibility rules within that same read transaction/connection.
+- Return the conversation snapshot and selected canonical rows together, so image-context selection and source-manifest construction use the same rows as the inference selection.
+- Preserve the existing public `get_conversation()` and `get_context_messages_for_turn()` behavior for unrelated callers unless a narrowly tested shared internal helper is appropriate.
+
+Attachment bytes and Library file bytes remain independently resolved and integrity-verified by their owning stores. Their immutable source IDs and content digests are recorded as dependencies; a missing or changed dependency must fail the current preparation rather than silently changing the pinned revision. Cross-database atomicity between the conversation DB and Library DB is not claimed.
+
+**B2. Snapshot boundary and versioning**
+
+The API attaches a JSON-safe `context_source` object to the claimed request. The existing `conversation_id` remains a separate field and is forwarded separately in native `model_turn`. The v1 object is:
+
+```json
+{
+  "schema_version": 1,
+  "selection_rules_version": "conversation_turn_selection_v1",
+  "message_fingerprint_version": 1,
+  "dependency_revision_version": 1,
+  "messages": [],
+  "dependencies": []
+}
+```
+
+The exact arrays are populated as follows.
+
+**Canonical message entries** are in ascending database `position` order and contain:
+
+- `message_id`: canonical database `id` (required; this is the identity).
+- `client_message_id`: existing client ID when present, secondary provenance only.
+- `position`: canonical integer position.
+- `role`: stored role.
+- `selection_kind`: `current_user` for the current submitted user message, otherwise `eligible_historical_turn_member` for a selected historical row.
+- `turn_outcome`: explicit outcome derived from the persisted assistant outcome where applicable; retain the actual outcome classification (including partial failed/cancelled outcomes accepted by the existing eligibility helper) rather than relabeling every selected pair as completed.
+- `fingerprint`: lowercase SHA-256 hex digest of the canonical source payload defined below.
+
+The selected rows, not prompt-message count, determine this array. Persisted assistant `tool_protocol` is part of the corresponding assistant row's fingerprint. The order inside that protocol array is preserved. The current user row is included even though its assistant outcome does not yet exist.
+
+**Message fingerprint v1** is SHA-256 over UTF-8 bytes of canonical JSON for this envelope:
+
+```json
+{
+  "fingerprint_version": 1,
+  "role": "<stored role>",
+  "content": "<unmodified parsed DB content>",
+  "tool_protocol": null
+}
+```
+
+For an assistant row, `tool_protocol` is the exact parsed persisted value (including the distinction between null and an empty array); for other rows it is the stored value, normally null. The canonical JSON encoding is UTF-8, object keys sorted lexicographically, array order preserved, no insignificant whitespace (`separators=(',', ':')`), non-ASCII characters emitted directly (`ensure_ascii=False`), and non-finite numbers rejected (`allow_nan=False`). The fingerprint is computed from the unmodified DB row before image filtering, Library resolution, or any inference-payload transformation. Canonical DB ID is carried separately and is not substituted with a client ID. Position, selection kind, outcome, and rules version remain explicit manifest metadata rather than being mixed into the content fingerprint.
+
+Do not include request-level system/developer messages, generation options, Tool definitions, transient Tool protocol, or resolved prompt text in this fingerprint. A change to stored content or persisted assistant Tool protocol changes the fingerprint. Eligibility/selection changes are detected by the explicit selection metadata/rules version and ordered manifest membership.
+
+**Dependency entries** are deduplicated by dependency kind + source ID + content revision, and ordered by first occurrence while walking canonical message rows and their content parts:
+
+- Image attachment: `kind=image_attachment`, `source_id=attachment_id`, source `sha256`, `size_bytes`, and `mime_type`, taken from the verified attachment metadata/reference. The attachment's stored content digest is the revision; the verified bytes must match it.
+- Library document: `kind=library_document`, `source_id=library_file_id`, source `sha256`, `size_bytes`, and `mime_type`, plus the digest and byte size of the exact materialized text supplied to inference. For PDF, also record the extraction method/version marker (currently `pypdf`). For TXT/Markdown, the materialized text digest must match the source-file digest under the existing UTF-8 resolution path.
+
+Only dependencies that survive the existing image-context filtering and actually contribute to the prepared candidate are included. Keep source-file revision separate from materialized-text revision: a PDF extractor change can change the text supplied to inference without changing the original PDF bytes. Never use resolved prompt bytes as a replacement for source identity.
+
+**Transient and request-only material** stays outside `context_source`:
+
+- Request-level system/developer instructions remain request inputs.
+- The server-owned transient Tool protocol tail remains in the structured active-turn messages and is not added to canonical source coverage.
+- Native Tool calls/results produced during the turn are appended to the mutable active-turn message sequence; the native dispatcher keeps the original `context_source` pinned and unchanged across continuations.
+- Tool definitions and generation options remain separate native payload fields.
+
+**Validation contract**
+
+- Require the supported schema/rules/fingerprint/dependency versions; unknown versions fail explicitly rather than being guessed.
+- Require the separate non-empty `conversation_id`, a non-empty message array containing the current user row, unique non-empty canonical message IDs, strictly increasing non-negative positions, valid roles/selection kinds, and 64-character lowercase SHA-256 fingerprints.
+- Client IDs are optional secondary provenance and never satisfy the canonical ID requirement.
+- Require dependency entries to have a supported kind, non-empty source ID, valid MIME type, positive integer size, and valid SHA-256 digests; PDF extraction metadata is required only for PDF dependencies and must be internally consistent.
+- Reject duplicate/conflicting dependency identities, malformed entries, missing required source metadata, or inconsistent conversation/source associations. Do not fabricate an empty snapshot for a persistent conversation request.
+- Native validates the transport shape and pins the JSON snapshot; it does not recompute Python fingerprints or query the DB.
+
+**B3. Existing helper assessment**
+
+The relevant DB and API code uses JSON serialization and SHA-256 for individual integrity/idempotency checks, but the inspected source did not expose a shared canonical JSON fingerprint helper suitable for this contract. Implement the canonical encoder in a small Context/source-manifest helper with explicit versioning; do not broaden this into a generic serialization refactor.
+
+**Task Group B outcome**
+
+The source snapshot contract and consistency boundary are now specified. The two-read issue is resolved at the design level by requiring a single explicit DB read-snapshot operation; implementation belongs to Task Group C. The exact v1 fingerprint and dependency revision inputs are recorded above. No production code was changed and no tests/builds were run.
 
 ### C. Attach the snapshot at API execution-time refresh
 
