@@ -750,6 +750,7 @@ def test_manager_dispatches_native_model_turn_through_queued_worker_path():
             "turn_id": payload["turn_id"],
             "status": "completed",
             "message": {"role": "assistant", "content": "answer"},
+            "finish_reason": "stop",
         }
 
     backend.run_model_turn = run_model_turn
@@ -777,6 +778,7 @@ def test_manager_dispatches_native_model_turn_through_queued_worker_path():
     assert completed.request_id == request.request_id
     assert completed.status == RequestStatus.COMPLETED
     assert completed.result.text == "answer"
+    assert completed.result.finish_reason == "stop"
     assert completed.result.reasoning_text == "thinking "
     assert completed.worker_turn_completed is True
     assert completed.post_completion_action == "sleep"
