@@ -266,7 +266,7 @@ class ToolAvailabilityService:
         state = self.review(plugin_id, component_id, conversation_id)
         if not state["available"]:
             raise ActionAuthorizationError(
-                "Tool is not globally enabled, active in this chat, or dependency-ready.",
+                "Tool is not globally enabled, active in this chat, dependency-ready, or runtime-ready.",
                 code="tool_not_available",
             )
         return state
