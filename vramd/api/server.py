@@ -8028,7 +8028,11 @@ class BetterVRAMdAPI:
                                     "max_tokens": options["max_tokens"],
                                     "temperature": options["temperature"],
                                     "top_p": options["top_p"],
-                                    "reasoning_budget_tokens": options.get("reasoning_budget_tokens"),
+                                    **(
+                                        {"reasoning_budget_tokens": options["reasoning_budget_tokens"]}
+                                        if options.get("reasoning_budget_tokens") is not None
+                                        else {}
+                                    ),
                                     **(
                                         {"thinking": options["thinking"]}
                                         if options.get("thinking") is not None
@@ -9642,13 +9646,15 @@ class BetterVRAMdAPI:
             tokens_per_second = completion_tokens / elapsed
         if elapsed is None and completion_tokens is None and reasoning_tokens is None and tokens_per_second is None:
             return None
-        return {
+        metadata = {
             "version": 1,
             "elapsed_seconds": elapsed,
             "completion_tokens": completion_tokens,
-            "reasoning_tokens": reasoning_tokens,
             "tokens_per_second": tokens_per_second,
         }
+        if reasoning_tokens is not None:
+            metadata["reasoning_tokens"] = reasoning_tokens
+        return metadata
 
     def _finish_persistent_conversation_turn(
         self,
