@@ -85,7 +85,11 @@ def test_tool_result_is_returned_to_model_before_final_answer():
     assert result[1][0]["tool_calls"][0]["id"] == "call-1"
     assert result[1][0]["tool_results"][0]["status"] == "completed"
     assert result[2] == "completed"
-    assert result[3] == {"prompt_tokens": 8, "completion_tokens": 3}
+    assert result[3] == {
+        "prompt_tokens": 8,
+        "completion_tokens": 3,
+        "reasoning_tokens": None,
+    }
     assert dispatched[0][0] == 81
     assert len(submissions) == 1
     messages = submissions[0]["messages"]
