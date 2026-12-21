@@ -2670,21 +2670,19 @@ class BetterVRAMdAPI:
                     )
                     if not isinstance(code, str) or not code:
                         code = "tool_action_failed"
+                    safe_error = {
+                        "code": code[:128],
+                        "message": "Tool action reported failure.",
+                    }
                     database.update_tool_event(
                         context.scope_id,
                         event_id,
                         "failed",
-                        error={
-                            "code": code[:128],
-                            "message": (
-                                plugin_error.get("message")
-                                if isinstance(plugin_error, dict)
-                                and isinstance(plugin_error.get("message"), str)
-                                and plugin_error.get("message").strip()
-                                else "Tool action reported failure."
-                            )[:1000],
-                        },
+                        error=safe_error,
                     )
+                    # Plugin-declared error text is untrusted. Do not expose it
+                    # to the model, caller, or durable conversation event.
+                    return {"ok": False, "error": safe_error}
                 return response
 
         try:
