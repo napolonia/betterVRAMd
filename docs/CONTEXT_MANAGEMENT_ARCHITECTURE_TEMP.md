@@ -580,7 +580,17 @@ The native exchange needs to distinguish:
 
 The existing request ID and turn ID should be reused. A stage correlation value is additionally required so delayed or duplicate preparation/validation replies cannot be applied to another stage. This is ephemeral protocol correlation, not a replacement conversation or message identity.
 
-The stage message representation also needs provenance sufficient to identify which messages came from the canonical snapshot and which were added as transient request or active-turn state. Do not infer this solely from message role or content shape: a Tool message in persisted history and a Tool message in the current active exchange can have different lifecycle requirements.
+The stage message representation needs explicit provenance for each message. Role and content shape are insufficient: a persisted Tool message and a Tool message produced during the current native turn can look identical while having different lifecycle requirements.
+
+The logical provenance categories are:
+
+1. **Canonical active-chat history:** persisted messages reconstructed from the authoritative active Chat timeline, including the current persisted user message. Only older, complete eligible turns may be represented by durable summary context. The current user turn remains verbatim and is not summary-eligible until its assistant outcome is finalized and persisted.
+2. **Request instructions:** system/developer messages supplied for the current inference request. They must be preserved and reapplied at every stage, but are not part of the durable Chat summary.
+3. **Active-turn additions:** assistant Tool-call messages, completed Tool results, and any other transient protocol material accumulated inside the native logical turn but not yet finalized into canonical persisted history. These must remain ordered and coherent across every stage and must not be compacted as ordinary old history.
+
+Tool definitions, generation options, and formatting configuration remain separate request configuration; they are not message provenance categories and must not be absorbed into the durable summary.
+
+When the logical assistant turn is finalized, its completed Tool protocol is persisted with the assistant outcome. On a later inference, that protocol is reconstructed as canonical active-chat history rather than treated as transient active-turn state. Pending approval calls are not completed Tool exchanges and must remain outside the completed protocol until their outcomes are resolved.
 
 ### 16.5 Media and request lifetime
 
