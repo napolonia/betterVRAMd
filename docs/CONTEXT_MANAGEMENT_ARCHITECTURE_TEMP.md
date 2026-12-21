@@ -57,6 +57,10 @@ The same conversation may produce different valid inference contexts for differe
 
 Context Management should be a distinct subsystem with a narrow contract. It owns context preparation, not model execution or conversation lifecycle.
 
+**Ownership direction:** Context Management should live within the Worker boundary. A Worker represents the selected model at runtime, so it is the natural owner/orchestrator of model-specific context preparation. The Worker invokes Context Management for each conversation it serves, while Context Management keeps each conversation's working context isolated. A Worker serving multiple chats must never allow one chat's summary, messages, or active Tool state to leak into another chat.
+
+"Worker-owned" describes runtime ownership and orchestration; it does not mean that derived context data must exist only in Worker memory or disappear when a Worker sleeps, wakes, or is recreated. Durable context state belongs in separate persistent storage behind a clear contract.
+
 ### 3.1 Responsibilities
 
 - Assemble the logical input required for the next inference.
@@ -319,6 +323,14 @@ Diagnostics should avoid leaking secrets or unnecessarily duplicating sensitive 
 ## 11. Persistence and recovery
 
 The conversation database remains the owner of canonical messages and active-turn persistence. Context Management may eventually own derived summary records or metadata, but those records must be rebuildable from canonical history.
+
+The proposed direction is to store durable conversation summaries/context state in a **separate database table**, rather than adding summary content to canonical conversation messages or Tool-call/result events. This keeps derived context maintenance independent from the actual chat history and protects the integrity of the event/message record.
+
+A conceptual record is a mapping from a conversation to its derived summary context. The exact schema is deliberately not settled yet. At minimum, the design will need to identify the conversation and the portion of canonical history represented by the summary (for example, a source message/event watermark or covered-through identifier), so reconstruction cannot accidentally skip or duplicate messages. It may also need summary version/status and timestamps. Do not bind durable state to a transient Worker process ID; Worker restart or sleep/wake must not lose it.
+
+The conversation association is the isolation boundary: every chat gets its own derived context record(s), even when several chats are handled by the same Worker. Whether summary content itself should be shared across model identities, or whether model-specific variants are needed, remains an open design decision. Keep that separate from the per-model runtime budgeting and formatting performed by the Worker-owned Context Management subsystem.
+
+This storage is derived state, not a second canonical history. It must be possible to invalidate or rebuild it from the original conversation history. The first budgeting implementation may still use request-only compaction without writing summaries; persistent summary storage should be introduced only after its schema, source watermark, invalidation, concurrency, and recovery semantics are specified.
 
 The design must define how summary writes interact with:
 
