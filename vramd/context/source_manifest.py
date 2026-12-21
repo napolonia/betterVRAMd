@@ -91,6 +91,17 @@ def _validate_dependency(dependency: Any) -> dict[str, Any]:
     )
     if mime_type not in allowed_mime_types:
         raise ContextSourceError("Conversation source dependency MIME type is unsupported.")
+    expected_fields = {
+        "kind", "source_id", "sha256", "size_bytes", "mime_type"
+    }
+    if kind == "library_document":
+        expected_fields.update({
+            "materialized_text_sha256", "materialized_text_size_bytes"
+        })
+        if mime_type == "application/pdf":
+            expected_fields.add("extraction_method")
+    if set(dependency) != expected_fields:
+        raise ContextSourceError("Conversation source dependency has an invalid shape.")
 
     result = {
         "kind": kind,
