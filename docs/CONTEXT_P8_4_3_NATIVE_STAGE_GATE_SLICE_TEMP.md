@@ -168,17 +168,135 @@ Work in order. Complete and review one task group before moving to the next. Rec
 
 ### B. Confirm event payload and compatibility behavior
 
-- [ ] Map the P8.3.1 event/reply schema and P8.3.3 provenance/control decisions to the current P8.4.1 transport types.
-- [ ] Specify the exact `context_prepare` payload, including correlation, conversation ID, pinned source identity, candidate messages and provenance.
-- [ ] Specify the exact `context_validate` payload, including correlation and authoritative native measurements.
-- [ ] Confirm stage-sequence and candidate-revision transitions, including how a revised candidate is reprocessed.
-- [ ] Confirm how the same pinned source snapshot is referenced across Tool-result continuation stages while active-turn messages evolve.
-- [ ] Decide whether legacy native `model_turn` requests without the P8.4.2 conversation/source pair bypass Context gating unchanged; preserve the P8.4.2 compatibility contract unless an explicit architecture decision supersedes it.
+- [x] Map the P8.3.1 event/reply schema and P8.3.3 provenance/control decisions to the current P8.4.1 transport types.
+- [x] Specify the exact `context_prepare` payload, including correlation, conversation ID, pinned source identity, candidate messages and provenance.
+- [x] Specify the exact `context_validate` payload, including correlation and authoritative native measurements.
+- [x] Confirm stage-sequence and candidate-revision transitions, including how a revised candidate is reprocessed.
+- [x] Confirm how the same pinned source snapshot is referenced across Tool-result continuation stages while active-turn messages evolve.
+- [x] Decide whether legacy native `model_turn` requests without the P8.4.2 conversation/source pair bypass Context gating unchanged; preserve the P8.4.2 compatibility contract unless an explicit architecture decision supersedes it.
 - [ ] Confirm the transparent pass-through handler behavior (unchanged candidate/provenance for prepare; `accept` for validate) as the temporary no-policy behavior, or record the agreed alternative before implementation.
-- [ ] Confirm typed errors for prepare failure, validation failure, executor failure, cancellation, shutdown and disconnect.
-- [ ] Keep ordinary HTTP and non-`model_turn` routes outside the gate.
+- [x] Confirm typed errors for prepare failure, validation failure, executor failure, cancellation, shutdown and disconnect.
+- [x] Keep ordinary HTTP and non-`model_turn` routes outside the gate.
 
-**Checkpoint B:** Event payloads, stage/revision transitions, compatibility behavior and the temporary no-policy response are explicit and reviewed before implementation.
+**Checkpoint B:** The protocol and compatibility contract are mapped and specified. The temporary no-policy handler decision remains explicitly pending; do not wire a handler or activate the gate until that decision is confirmed.
+
+#### Task Group B findings and payload contract (2026-12-21)
+
+**Protocol and correlation**
+
+- P8.3.1 Sections 3-10, P8.3.2 Sections 13.2-13.3, P8.3.3 Section 9.1, and Context Management Architecture Sections 20.1-20.7 agree on the same contract.
+- The full reply correlation tuple is `model_turn_request_id`, `turn_id`, `stage_id`, `stage_sequence`, and `candidate_revision`.
+- On the event, `model_turn_request_id` is supplied by the existing outer `turn_event.id`; it is passed to the Worker callback and inserted into the reply by `ContextEventExecutor`. Do not duplicate it in event data or confuse it with the independent outer ID of `context_prepared`/`context_decision`.
+- `sequence` remains the public turn-event ordering counter. `stage_sequence` is a separate monotonically increasing inference-stage counter.
+- Initial stage: create a unique `stage_id`, increment `stage_sequence` from 1, set `candidate_revision=0`, emit one `context_prepare`.
+- A `context_prepared(ready)` reply supplies the complete structured candidate and aligned provenance for that stage. A prepare failure is terminal before route invocation.
+- Each candidate revision receives one `context_validate`. `accept` authorizes the already processed task; `fail` is terminal; `revise` carries the replacement messages/provenance for exactly the next revision. The reply identifies the rejected revision. Native increments once, retains the same stage ID/sequence, and reruns the complete route without another prepare event.
+- A Tool-result continuation creates a new stage ID, increments stage sequence, resets candidate revision to zero, reuses the pinned source manifest, and appends the ordered Tool protocol to the active candidate/provenance.
+- Legacy `model_turn` requests with neither `conversation_id` nor `context_source` bypass Context events and the route gate unchanged. The pair remains all-or-nothing. Ordinary HTTP, `completion`, and `chat_completion` requests remain outside the gate.
+
+**Exact `context_prepare` event data**
+
+The event is sent in the existing outer `turn_event` frame. Its `data` object is:
+
+```json
+{
+  "type": "context_prepare",
+  "turn_id": "<existing logical turn>",
+  "sequence": 1,
+  "stage_id": "<native-generated stage ID>",
+  "stage_sequence": 1,
+  "candidate_revision": 0,
+  "conversation_id": "<existing conversation ID>",
+  "source_manifest": {},
+  "messages": [],
+  "provenance": [],
+  "instructions": { "messages": [] },
+  "request_config": {
+    "tools": [],
+    "generation": {}
+  },
+  "dependencies": { "items": [] }
+}
+```
+
+- `source_manifest` is a detached copy of the complete pinned P8.4.2 `context_source` object. Native obtains it from `get_turn_context_source()`; it does not reconstruct or mutate the canonical snapshot.
+- `messages` is the current structured candidate in original order, before native template rendering.
+- `provenance` is a one-to-one array aligned with `messages`. This requires a separate `context_provenance` sidecar on the initial native `model_turn` payload, populated by the API while it still has the selected DB rows and their exact mapping to the prepared messages. Do not infer canonical identity later by comparing rendered prompt text or message content.
+- Provenance categories:
+  - `canonical_history`: canonical DB-backed user/assistant messages, carrying canonical `message_id`, optional secondary `client_message_id`, position, selection/outcome metadata and source fingerprint.
+  - `canonical_history` with `component="persisted_tool_protocol"`: a replayed protocol message owned by the canonical assistant DB row, carrying its owner `message_id` and protocol index. Persisted Tool protocol is included in that row's source fingerprint.
+  - `request_instruction`: request-level system/developer messages, with role and instruction index. These are preserved on every candidate revision and are not added to the canonical source manifest.
+  - `active_turn_addition`: transient queued Tool-protocol tail and native Tool-call/result messages, with an origin marker and Tool-call identity where applicable. These remain outside the pinned canonical manifest.
+- `instructions.messages` repeats the immutable system/developer instruction messages as an explicit request-instruction view; the same messages remain in the ordered candidate and provenance array.
+- `request_config` contains the current Tool definitions and generation/formatting options required to rebuild the route, excluding the candidate `messages` array. The native route remains responsible for rendering these options.
+- `dependencies.items` mirrors the dependency entries in `source_manifest.dependencies` for direct handler access. It does not create a second source of truth.
+- A ready reply must return the full replacement `messages` and aligned `provenance`. The original request instructions and active-turn protocol must remain intact.
+
+**Exact `context_validate` event data**
+
+```json
+{
+  "type": "context_validate",
+  "turn_id": "<existing logical turn>",
+  "sequence": 2,
+  "stage_id": "<same stage ID>",
+  "stage_sequence": 1,
+  "candidate_revision": 0,
+  "server_token_count": 1234,
+  "model_position_count": 1234,
+  "slot_context_capacity": 4096,
+  "output_token_limit": 512,
+  "modality": "text",
+  "mtmd_used": false,
+  "media_position_count": null
+}
+```
+
+Metric semantics are grounded in the current native route:
+
+- `server_token_count` is `server_task.tokens.size()`, the processed server token-list count. Media placeholders are part of this list and must not be silently equated with model positions.
+- `model_position_count` is `server_task.tokens.pos_next()`. The current `server_tokens` implementation accounts for MTMD chunks whose model-position count differs from their token-list entries. This is the authoritative total model-position count for the processed candidate.
+- `slot_context_capacity` is `server_context_meta.slot_n_ctx`, populated from `server_context_impl::n_ctx_slot()`.
+- `output_token_limit` is the parsed `server_task.params.n_predict` value after `eval_llama_cmpl_schema()`. Native uses `-1` for no explicit output-token cap; the Python event validator must allow exactly this sentinel as well as non-negative finite limits. Context policy can then apply its configured reserve when the request is unbounded. Normal Manager submissions currently supply a positive `max_tokens`.
+- `modality` is `text` when no media files contribute to the parsed chat request and `multimodal` when media files contribute. This is a coarse input-modality classification, not a media MIME inventory.
+- `mtmd_used` records whether this route actually used `process_mtmd_prompt()`. It can be true for text-only input when the loaded server has an MTMD context; it is not synonymous with the presence of media.
+- `media_position_count` remains null until the native token wrapper exposes a reliable media-only position subtotal. Do not fill it with the total model-position count. `model_position_count` already provides the authoritative total needed for context-capacity policy.
+- These measurements are captured from the processed `server_task` immediately before `rd.post_tasks()`, after template/media processing and task parameter evaluation. No Python estimate or global default substitutes for them.
+
+**Provenance handoff gap identified**
+
+The current API execution-time refresh builds `prepared_structured_messages` but intentionally strips DB IDs from those model-visible messages. The separate `context_source` manifest retains canonical IDs/fingerprints, but it does not identify which expanded structured messages came from each row. This is especially important when a canonical assistant row expands into multiple persisted Tool-protocol messages. Therefore:
+- Add optional `context_provenance` to `InferenceRequest` as a separate sidecar, not inside `context_source`.
+- Build it in `_prepare_queued_conversation_context()` in lockstep with `prepared_structured_messages`, using the actual selected DB row while appending each candidate message.
+- Preserve it through Scheduler request copies and retries.
+- Forward a detached copy from Manager in the initial native `model_turn` payload.
+- Native validates that it is present for persistent managed turns and has exactly one entry per candidate message. It then evolves the local provenance array alongside native Tool-call/result additions.
+- The canonical `context_source` remains unchanged and contains only canonical source rows/dependencies. Request instructions and active-turn additions never become canonical source coverage.
+
+**Current reader compatibility refinements required**
+
+The existing Python IPC reader validates `output_token_limit` as a non-negative integer and does not yet validate `model_position_count`. The native contract above requires:
+- permit `output_token_limit == -1` as the native unlimited sentinel; reject values below -1;
+- validate `model_position_count` as a non-negative integer;
+- keep `media_position_count` optional and null unless a true media-only subtotal is implemented;
+- validate prepare provenance length against the candidate message count at the Worker/native boundary, not merely that both are lists.
+
+**Typed failure mapping**
+
+- Prepare and validation handler failures return their typed `error.code` and `error.message` in the respective reply union.
+- Missing/invalid pinned source or provenance fails closed before route submission (`source_snapshot_invalid` or `unsupported_content` as appropriate).
+- Executor exceptions/queue saturation use `context_internal_error`; executor shutdown uses `worker_stopping`.
+- Native route/template/media/tokenization exceptions remain native route errors, not Context errors.
+- Cancellation uses the original model-turn request ID and existing cancellation channel. Shutdown and peer disconnect wake Context waiters through existing native cleanup. No arbitrary timeout is introduced.
+
+**No-policy handler decision still open**
+
+The proposed temporary compatibility handler is deliberately minimal:
+- `context_prepare` returns `outcome="ready"` with the exact input `messages` and `provenance`, unchanged.
+- `context_validate` returns `decision="accept"`.
+- It performs no DB access, tokenization, budgeting, compaction, summary generation, inference, or canonical-history mutation.
+- Keep `ContextEventExecutor`'s missing-handler behavior fail-closed. Configure this handler explicitly through the production Worker construction path only after the user confirms this compatibility contract; do not silently make it the executor's implicit default.
+
 
 ### C. Emit native stage preparation events
 
