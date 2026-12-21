@@ -649,3 +649,56 @@ For the first correct implementation, **Option A is the clearest baseline**: eve
 The additional IPC wait is a measurable performance cost, not a reason to weaken the initial contract pre-emptively. If profiling later shows it matters, Option C offers a natural optimization without changing the source-coverage model or moving context policy into llama.cpp.
 
 This is a provisional protocol recommendation for review, not authorization to implement it. The exact event payload, reply type, and native route refactor remain part of the implementation slice.
+
+## 18. First persistence schema candidate
+
+The current database is SQLite, with additive schema migrations controlled by ConversationDatabase.SCHEMA_VERSION. Canonical conversation rows and messages already have stable IDs, conversation deletion uses foreign-key cascades, and message content plus Tool protocol are stored separately from operational Tool events.
+
+A deliberately small first persistence shape is:
+
+**Table: conversation_contexts**
+
+| Column | Purpose |
+|---|---|
+| conversation_id | Primary key and foreign key to conversations(id) with ON DELETE CASCADE; one current derived-context record per conversation |
+| summary_json | Structured derived summary content; never canonical conversation content |
+| source_manifest_json | Ordered source-coverage manifest using existing message IDs and content/dependency fingerprints |
+| source_manifest_sha256 | Digest of the canonical serialized manifest for fast equality and compare-before-write checks |
+| artifact_version | Monotonically increasing revision of the stored derived artifact |
+| format_version | Version of the summary representation format |
+| selection_policy_version | Version of the canonical turn-selection/eligibility rules used to establish coverage |
+| producer_model_key | Registered model key/name used to generate the summary, when model-generated |
+| producer_model_revision | Optional stronger model revision identity when available; the current registry does not guarantee one |
+| created_at | Creation timestamp |
+| updated_at | Last successful update timestamp |
+
+The manifest should contain ordered complete-turn entries. Each entry reuses the existing user and assistant message IDs and includes their content/revision fingerprints, the assistant outcome and persisted Tool-protocol fingerprint, plus any attachment/document dependencies that materially contributed to the summary. Coverage remains a contiguous run of eligible selected turns for the first implementation.
+
+The manifest can be stored as canonical JSON in this first version. A separate row per covered message is not required to establish validity and would introduce more migration and cascade behavior. If later query patterns or hierarchical summaries require normalized coverage rows, that can be a deliberate follow-up migration. The JSON manifest must still be validated against current canonical records; its digest is an integrity/equality aid, not proof by itself.
+
+### 18.1 Why one row per conversation is a reasonable first step
+
+- It matches the initial requirement for a separate chat-to-summary/context record.
+- Conversation identity remains the isolation boundary and existing conversation ID is reused as the key.
+- It survives Worker sleep, wake, and recreation without binding state to a Worker process or model instance.
+- A single summary can represent cross-model conversation history; the producer model is provenance, not source ownership.
+- Model-specific prompt formatting and budgeting remain runtime work performed for each selected Worker.
+- Whole-conversation deletion naturally cascades the derived record.
+
+This is a first-slice shape, not a commitment that the product will forever have only one summary per conversation. If multiple independent artifacts or hierarchical summaries become necessary, the storage can evolve to one-to-many artifact records with their own coverage manifests.
+
+### 18.2 Staleness and concurrency
+
+Do not rely on a stored stale boolean as the source of truth. Eligibility is determined by comparing the stored manifest with the authoritative selected source snapshot for the current request. A mismatch means the record is not reusable for that selection.
+
+Summary generation occurs outside a long-running database write transaction. Before publishing:
+1. Begin a write transaction.
+2. Reconstruct or verify the source manifest against the current canonical database state.
+3. Confirm that it matches the snapshot used to generate the summary.
+4. Confirm that the expected artifact revision has not been superseded by another writer.
+5. Update the derived record and increment its artifact version.
+6. Commit atomically.
+
+If source content or eligibility changed during generation, do not publish the result as current. Rebuild from a fresh snapshot. A failed or stale summary write must never block canonical conversation writes or corrupt conversation history.
+
+The exact fingerprint serialization, hashing algorithm, and treatment of external Library document changes still need to be specified against the attachment/document materialization paths before schema implementation.
