@@ -168,10 +168,13 @@ class ToolAvailabilityService:
         manifest_resolver: Callable[[str], Mapping[str, Any]],
         *,
         dependency_ready: Callable[[str, str, Mapping[str, Any]], bool] | None = None,
+        runtime_ready: Callable[[str, str, Mapping[str, Any]], bool] | None = None,
         installation_identity: Callable[[str], str] | None = None,
     ) -> None:
         if not isinstance(store, ToolAvailabilityStore) or not callable(manifest_resolver):
             raise TypeError("Availability store and installed manifest resolver are required.")
+        if runtime_ready is not None and not callable(runtime_ready):
+            raise TypeError("runtime_ready must be callable.")
         if installation_identity is not None and not callable(installation_identity):
             raise TypeError("installation_identity must be callable.")
         self._store = store
@@ -181,6 +184,9 @@ class ToolAvailabilityService:
         # Integration readiness provider is wired, dependency-bearing Tools fail closed.
         self._dependency_ready = dependency_ready or (
             lambda _plugin, _component, tool: not bool(tool.get("dependencies"))
+        )
+        self._runtime_ready = runtime_ready or (
+            lambda _plugin, _component, _tool: True
         )
 
     def _tool(self, plugin_id: str, component_id: str) -> tuple[Mapping[str, Any], Mapping[str, Any]]:
@@ -249,9 +255,11 @@ class ToolAvailabilityService:
             }
         )
         ready = bool(self._dependency_ready(plugin_id, component_id, tool))
+        running = bool(self._runtime_ready(plugin_id, component_id, tool))
         result["dependencies_ready"] = ready
+        result["runtime_ready"] = running
         if conversation_id is not None:
-            result["available"] = bool(result["available"] and ready)
+            result["available"] = bool(result["available"] and ready and running)
         return result
 
     def require_available(self, plugin_id: str, component_id: str, conversation_id: str) -> dict[str, Any]:
