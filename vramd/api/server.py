@@ -441,6 +441,14 @@ def _generation_options(
     if "thinking" in payload and type(thinking) is not bool:
         raise ApiRequestError(400, "'thinking' must be a boolean when supplied.")
 
+    reasoning_budget_tokens = payload.get("reasoning_budget_tokens")
+    if reasoning_budget_tokens is not None and (
+        isinstance(reasoning_budget_tokens, bool)
+        or not isinstance(reasoning_budget_tokens, int)
+        or reasoning_budget_tokens < 0
+    ):
+        raise ApiRequestError(400, "'reasoning_budget_tokens' must be a non-negative integer.")
+
     stop = payload.get("stop")
     if isinstance(stop, str):
         stop = [stop]
@@ -458,6 +466,7 @@ def _generation_options(
         "timeout": timeout,
         "force": force,
         "thinking": thinking,
+        "reasoning_budget_tokens": reasoning_budget_tokens,
     }
 
 def _fresh_retry_conversation_context(context: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -5256,6 +5265,7 @@ class BetterVRAMdAPI:
                             "timeout": retry_request.timeout,
                             "force": retry_request.force,
                             "thinking": retry_request.thinking,
+                            "reasoning_budget_tokens": retry_request.reasoning_budget_tokens,
                         }
                     # Regenerate is a fresh generation: the currently selected
                     # Chat model and explicitly supplied settings take precedence
@@ -5271,7 +5281,7 @@ class BetterVRAMdAPI:
                             options["thinking"] = None
                     generation_fields = {
                         "max_tokens", "temperature", "top_p", "stop",
-                        "timeout", "force", "thinking",
+                        "timeout", "force", "thinking", "reasoning_budget_tokens",
                     }
                     if generation_fields.intersection(payload):
                         merged_options = {
@@ -7947,6 +7957,7 @@ class BetterVRAMdAPI:
                                     "max_tokens": options["max_tokens"],
                                     "temperature": options["temperature"],
                                     "top_p": options["top_p"],
+                                    "reasoning_budget_tokens": options.get("reasoning_budget_tokens"),
                                     **(
                                         {"thinking": options["thinking"]}
                                         if options.get("thinking") is not None
