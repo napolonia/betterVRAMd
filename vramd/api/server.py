@@ -6177,7 +6177,11 @@ class BetterVRAMdAPI:
                                 ),
                             },
                             "timings": {
-                                "predicted_per_second": result.generation_tokens_per_second,
+                                "predicted_per_second": (
+                                    generation_metadata.get("tokens_per_second")
+                                    if generation_metadata is not None
+                                    else result.generation_tokens_per_second
+                                ),
                             },
                             "elapsed_seconds": (
                                 generation_metadata.get("elapsed_seconds")
