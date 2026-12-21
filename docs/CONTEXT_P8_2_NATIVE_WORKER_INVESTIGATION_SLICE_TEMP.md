@@ -581,3 +581,46 @@ This could be implemented as a native validation callback/result or a native pre
 
 No implementation approach is selected yet.
 
+
+
+### 9.24 Post-tokenization validation can pause before task submission without losing the prepared prompt
+
+Relevant fork source:
+- `tools/server/server-ipc.cpp`: `dispatch_model_turn()` constructs `server_http_req` and synchronously invokes `routes.post_chat_completions(http_request)` on the model-turn dispatch thread.
+- `tools/server/server-context.cpp`: `server_routes::post_chat_completions` parses the request, applies the chat template, then calls `handle_completions_impl()`.
+- `handle_completions_impl()` tokenizes/processes the prompt into `server_tokens`, creates `server_task` objects, and calls `rd.post_tasks()`.
+- The main IPC reader is a separate thread and remains available while the model-turn dispatch thread is executing the route.
+
+This establishes a concrete synchronization opportunity:
+
+1. Native model-turn dispatch invokes the chat route synchronously on its own request thread.
+2. The route applies the template and creates the final text/MTMD `server_tokens`.
+3. Before `rd.post_tasks()`, the route has the exact processed prompt representation and has not yet submitted the task to slot scheduling.
+4. A per-request preparation/validation callback at this point could emit a correlated IPC event and wait for Python's decision.
+5. The Python IPC reader remains free to receive the reply command on the main IPC channel, dispatch it independently, and wake the waiting route thread.
+6. If accepted, the route can enqueue the same already-tokenized task. No template re-render or MTMD reprocessing is needed on the normal-fit path.
+
+This is stronger than the earlier pre-route callback feasibility finding: the callback can be placed at the actual post-tokenization, pre-queue boundary, where it can report the same `server_tokens` metrics used by the task admission checks.
+
+#### What this does and does not solve
+
+- **Normal accepted prompt:** the prepared task can continue unchanged, avoiding a second template/tokenization/MTMD pass.
+- **Prompt needs compaction:** changed structured messages necessarily require a new rendered prompt and new token/media processing. The current route does not retain an automatic way to derive a new `server_tokens` object from only a changed message array. A retry/rebuild path or a route refactor would be needed.
+- **Capacity:** the route can report effective slot capacity from the server's runtime context configuration. Current slots are initialized with the same `n_ctx_slot()` value. The current admission guard uses `server_task::n_tokens()`; a separate position metric can also be reported for visibility, but must not be conflated with current admission semantics.
+- **Output reserve:** the callback can also receive the parsed task generation limit (`n_predict`) and apply a proactive headroom policy. This would add a Context Management policy on top of current server admission, not alter the description of the existing guard.
+
+#### Threading and correlation
+
+The `server_http_req` created by native model-turn dispatch already carries the originating `ipc_request_id` and `should_stop` cancellation predicate. A callback attached to this request can therefore use the existing request identity and cancellation lifecycle. The logical turn ID and a per-stage identity should accompany the event/reply as established in earlier findings.
+
+The callback must wait on distinct context-preparation state, not reuse Tool-result state. The IPC reader must continue to do transport-only dispatch; Context Management runs on the separate API/Worker consumer lane and sends the reply through the main IPC channel. The waiting route thread then resumes and either queues the prepared task or follows a defined retry/error path.
+
+#### Remaining design questions
+
+1. Should the native callback return only an accept/reject decision, or should it also return a revised structured request when the current processed prompt fails policy?
+2. If revised messages are returned, should the route loop back through chat parsing and prompt processing, or should a reusable preparation object expose a rebuild method while retaining attachment/file references?
+3. Should Context Management see both current server admission count and media-aware model-position count, with an explicit field naming contract?
+4. How should the policy handle a prompt that is within the server's hard admission limit but leaves insufficient requested output headroom?
+5. What bounded retry/termination semantics prevent repeated compaction attempts without silently dropping Tool protocol or multimodal content?
+
+The post-tokenization pause is now technically grounded. The compact/rebuild path and exact request/reply contract remain open; no implementation is selected.
