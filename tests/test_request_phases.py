@@ -134,6 +134,7 @@ def test_manager_retry_reuses_original_chat_input_and_generation_options(schedul
         thinking=None,
         reasoning_budget_tokens=None,
         force=True,
+        native_model_turn=False,
     )
 
 
