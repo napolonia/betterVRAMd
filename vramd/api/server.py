@@ -4499,6 +4499,7 @@ class BetterVRAMdAPI:
                 "kind": "active_turn_addition",
                 "origin": "queued_tool_protocol",
                 "message_index": index,
+                "role": item["role"],
                 "tool_call_ids": (
                     [
                         call.get("id")
