@@ -451,3 +451,105 @@ def test_context_reply_surfaces_native_rejection_without_closing_ipc():
     finally:
         client.close()
         worker_socket.close()
+
+
+def test_peer_disconnect_wakes_pending_context_reply_request():
+    client_socket, worker_socket = socket.socketpair()
+    client = WorkerIPCClient(client_socket)
+    worker_errors = []
+
+    def worker():
+        try:
+            send_frame(worker_socket, ready())
+            reply = receive_frame(worker_socket)
+            assert reply["command"] == "context_prepared"
+            worker_socket.close()
+        except BaseException as exc:
+            worker_errors.append(exc)
+
+    thread = threading.Thread(target=worker, daemon=True)
+    thread.start()
+    try:
+        client.wait_ready(timeout=1)
+        payload = {
+            "model_turn_request_id": 41,
+            "turn_id": "turn-disconnect",
+            "stage_id": "stage-1",
+            "stage_sequence": 1,
+            "candidate_revision": 0,
+            "outcome": "ready",
+            "messages": [],
+            "provenance": [],
+        }
+        with pytest.raises(Exception, match="closed|channel"):
+            client.send_context_prepared(payload)
+        thread.join(timeout=2)
+        assert not thread.is_alive()
+        assert not worker_errors
+    finally:
+        client.close()
+        worker_socket.close()
+
+
+def test_cancellation_keeps_original_model_turn_request_identity_during_context_event():
+    client_socket, worker_socket = socket.socketpair()
+    cancel_client, cancel_worker = socket.socketpair()
+    client = WorkerIPCClient(client_socket, control_channel=cancel_client)
+    context_seen = threading.Event()
+    context_ids = []
+    worker_errors = []
+    turn_errors = []
+
+    def worker():
+        try:
+            send_frame(worker_socket, ready())
+            turn_request = receive_frame(worker_socket)
+            request_id = turn_request["id"]
+            send_turn_event(
+                worker_socket,
+                request_id,
+                context_prepare(turn_request["payload"]["turn_id"]),
+            )
+            cancelled_id = struct.unpack("!Q", receive_exact(cancel_worker, 8))[0]
+            context_ids.append((request_id, cancelled_id))
+            send_frame(worker_socket, {
+                "version": PROTOCOL_VERSION,
+                "id": request_id,
+                "ok": False,
+                "error": {"code": "cancelled", "message": "cancelled during Context wait"},
+            })
+        except BaseException as exc:
+            worker_errors.append(exc)
+
+    thread = threading.Thread(target=worker, daemon=True)
+    thread.start()
+    try:
+        client.wait_ready(timeout=1)
+
+        def run_turn():
+            try:
+                client.request_model_turn(
+                    {"turn_id": "turn-cancel", "messages": [{"role": "user", "content": "hello"}]},
+                    on_event=lambda _event: None,
+                    on_context_event=lambda request_id, _event: context_seen.set(),
+                    request_tag=77,
+                )
+            except BaseException as exc:
+                turn_errors.append(exc)
+
+        turn_thread = threading.Thread(target=run_turn, daemon=True)
+        turn_thread.start()
+        assert context_seen.wait(2)
+        assert client.cancel_request_tag(77)
+        turn_thread.join(timeout=2)
+        thread.join(timeout=2)
+        assert not turn_thread.is_alive()
+        assert not thread.is_alive()
+        assert len(context_ids) == 1
+        assert context_ids[0][0] == context_ids[0][1]
+        assert turn_errors
+        assert not worker_errors
+    finally:
+        client.close()
+        worker_socket.close()
+        cancel_worker.close()
