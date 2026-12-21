@@ -159,3 +159,141 @@ Run:
 ## Completion criteria
 
 The task is complete when every model inference submission, from the first request through every resume after Tool execution, performs a final model-compatible token-budget check before llama.cpp submission. Oversized requests are handled by safe request-only compaction or a preflight error, and focused tests plus runtime tests for both initial-history and Tool pause/resume scenarios pass.
+
+
+---
+
+## P8.1 Investigation Findings (2026-12-21)
+
+**Investigation scope:** read-only inspection of the two Context Management temporary documents and the current `vmm-sleep-wake` source. No production code was changed. No tests, builds, model loads, inference, benchmarks, or hardware checks were run.
+
+**Inspected revision:** `fea40990c20d6061c9f86ea1c013d50ab4388051`.
+
+### 1. Executive finding
+
+There are two materially different chat inference paths:
+
+1. **Legacy/direct backend chat generation** reaches `LlamaCppBackend.generate_messages()`. This path already performs model-template-based token accounting and removes oldest complete turns when necessary.
+2. **Persistent queued chat** is marked `native_model_turn=True`. Manager sends the structured messages and Tool definitions to the selected Worker through `run_model_turn()`. It does not call `generate_messages()`. The Python-side template/tokenize/compaction loop therefore does not protect the normal persistent-chat native-turn path.
+
+The implementation inside the custom llama.cpp Worker executable that handles a native logical turn is not present in this repository. The Python source establishes the IPC boundary and event/result flow, but cannot establish whether the executable independently formats, counts, or budgets every internal inference submission. This is an unresolved investigation dependency, not evidence that the executable has no safeguards.
+
+### 2. Initial request assembly
+
+Persistent chat request preparation currently spans these layers:
+
+- `BetterVRAMdAPI._prepare_queued_conversation_context()` reloads the conversation, resolves the selected user-message context and image context, retrieves the selected messages from the database, resolves attachments/documents, and reconstructs structured messages.
+- Persisted assistant Tool-protocol messages and the transient server-owned Tool-protocol tail are added to the structured request. This is reconstruction/selection, not token-budget compaction.
+- `_run_queued_stream()` marks persistent queued chats as native Worker turns.
+- `InferenceScheduler.submit()` validates and preserves structured message data, Tool definitions, generation options, and the native-turn marker. It does not count tokens or compact history.
+- `VRAMDManager._execute_inference()` dispatches native requests to `worker.run_model_turn()`, passing structured messages, Tools, and generation options. The native branch does not invoke `backend.generate_messages()`.
+
+The selected context is not necessarily the entire canonical conversation: the API uses the supplied context-message selection and image-context selection. Any future Context Management boundary must receive the intended reconstructed context without taking over database selection or silently broadening it.
+
+Relevant source:
+- `vramd/api/server.py`: `_prepare_queued_conversation_context()`, `_refresh_streamed_conversation_messages()`, and `_run_queued_stream()`.
+- `vramd/core/scheduler.py`: `InferenceRequest` and `InferenceScheduler.submit()`.
+- `vramd/core/manager.py`: `VRAMDManager._execute_inference()`.
+
+### 3. Existing token accounting
+
+#### 3.1 Text chat through `generate_messages()`
+
+The legacy/direct backend path in `vramd/inference/llama_cpp.py`:
+
+- Normalizes chat messages and validates structured Tool-call/result history.
+- Converts Tool protocol history through the selected protocol adapter.
+- Separates system/developer messages from conversation turns.
+- Builds a candidate request from system/developer messages and the remaining turns.
+- Calls `/apply-template` with the candidate messages, Tool definitions, and relevant template options.
+- Calls `/tokenize` on the rendered prompt with special-token handling enabled.
+- Accepts the request when `len(tokens) + max_tokens <= self.config.context_size`.
+- Otherwise removes the oldest complete turn and repeats template application and tokenization.
+- Fails if the system instructions and latest user turn still do not fit.
+
+This is genuine tokenizer/template-aware accounting for that text path. It does not destructively modify the database conversation. The output reservation is `max_tokens`; no additional context safety margin was found in this check.
+
+#### 3.2 Paths not covered by that loop
+
+- **Native Worker turns:** bypass `generate_messages()`; Python-side preflight is not established.
+- **Image-bearing messages:** `generate_messages()` diverts these to `_generate_multimodal_messages()` before entering the text budgeting loop. That method validates and converts image inputs and submits chat completion, but does not perform the same local rendered-prompt token preflight.
+- **Plain completion:** `generate()` validates `max_tokens` against the configured context size but does not tokenize and budget the prompt before submission.
+
+Consequently, the existing budgeting behavior must not be described as universal coverage of all chat submissions.
+
+#### 3.3 Context capacity and generation reservation
+
+The configuration has a `context_size` setting (default 2048). The Worker launch command receives the configured context size, and model-specific Worker runtime configuration is used in lifecycle/model-load paths. In the legacy text-chat budget check, however, the comparison is against the backend instance's `self.config.context_size`.
+
+The generation reservation currently identified in the legacy text-chat check is `max_tokens`. Reasoning-budget assignment is a separate generation-option concern; it is not an additional input-context reservation in this comparison.
+
+#### 3.4 Usage accounting is not preflight
+
+The backend parses prompt/completion/reasoning usage reported after generation. Native Manager execution reads usage from the completed Worker response. Where completion or reasoning usage is absent, Manager may count generated text with `count_text_tokens()`. That helper tokenizes generated text only; it is not a full-request preflight mechanism. Native prompt usage is accepted from Worker usage when valid, otherwise it remains unavailable.
+
+### 4. Native Tool-call/result/resume flow
+
+For persistent native Worker turns, one logical turn remains inside `run_model_turn()` while Tool execution is coordinated by the API:
+
+1. Worker emits a Tool-call event over IPC.
+2. The API stream-consumer thread receives the event. The IPC reader callback itself only queues events.
+3. `_handle_native_worker_tool_call()` validates the event and dispatches the action through the existing Toolbox path.
+4. For a completed/failed outcome, the API serializes the result and delivers it through `_live_worker_turns.deliver_tool_result()`. The registered callback ultimately invokes the Worker/Backend `submit_tool_result()` path.
+5. The Worker remains the owner of the pending model turn and its continuation.
+
+The API also records exact assistant Tool-call/result pairs in the request-scoped `completed_tool_protocol_messages` accumulator. Pending approval calls are tracked separately and completed when the approval continuation resolves. These messages are transient inference context while the turn runs; they are attached to the durable assistant response's Tool-protocol metadata when the turn is persisted.
+
+**Important boundary:** the Python repository does not show how the native Worker rebuilds and submits its next internal model prompt after receiving a Tool result. Therefore it cannot yet establish whether every internal resume re-renders, re-tokenizes, or compacts the accumulated active-turn context. That is the most important unresolved part of P8.1 and must be investigated against the actual Worker implementation or its documented IPC contract.
+
+### 5. Multiple Tool rounds and alternate continuation path
+
+There is also a Python/API-managed `_run_chat_tool_loop()` path:
+
+- It appends an assistant Tool-call message and corresponding Tool result messages to a working message list.
+- It stores the protocol tail separately from the canonical persisted conversation.
+- It submits a follow-up streamed request with the accumulated messages and a fresh Tool catalog.
+- It aggregates usage across the separate inference requests.
+- It has explicit bounded Tool-round/call/result-transfer limits (including a default maximum of four dispatched rounds).
+
+This path re-enters normal queued request submission for each follow-up. It is not the same mechanism as the persistent native Worker turn, which resumes inside one Worker-owned logical turn. The two paths must not be conflated when designing shared context preparation.
+
+Tool-result transfer limits are byte-based controls, not token budgeting. In the API-managed loop, oversized outcomes can be replaced by an explicit omitted/error representation. That is not a general structured-result compaction policy and must not be repurposed as arbitrary truncation. The native Tool-result delivery path has its own serialization/delivery flow.
+
+### 6. Approval pause and resume
+
+When a native Tool call requires approval, the API stores a continuation snapshot containing the current messages, pending call/outcome identity, model/options, conversation context, Tool-round state, and usage/transfer counters. The model-turn lease is retained while approval is pending.
+
+On approval, `claim_chat_continuation()` validates the saved call and Tool event, reconstructs the assistant Tool-call message and correlated Tool result, restores the protocol tail, and dispatches the continuation stream using the saved model/options/context.
+
+This is a continuation of the pending assistant operation, not a new user-authored turn. Any context-preparation contract must preserve that distinction and protect the pending call/result relationship.
+
+### 7. Retry, regenerate, and edit paths
+
+- `VRAMDManager.retry_request()` copies the prior request's structured messages (or reconstructs them from ordinary messages), generation options, and Tools into a new Scheduler request.
+- The streaming API retry path can use the in-memory Scheduler request or reconstruct the original selected conversation context from persisted retry metadata when the original request is no longer in Scheduler history.
+- `_fresh_retry_conversation_context()` deliberately removes continuation-only Tool protocol state for a fresh regeneration, so the new attempt does not inherit the previous answer's active Tool exchange.
+- Before queued persistent inference, the normal conversation-preparation callback reloads the selected canonical conversation messages and reconstructs the request context.
+- Editing a user message updates the conversation through the database edit operation; branch operations create a separate conversation branch for edit/assistant regeneration. These are new inference submissions and should receive the same preflight as an ordinary initial request.
+
+These paths differ in how their input is reconstructed, but persistent chat requests ultimately use the native Worker-turn dispatch. They therefore share the same unresolved native Worker preflight gap. A shared Context Management boundary must be applied to the final request representation after the retry/edit/branch context has been reconstructed, rather than relying on whichever earlier path happened to create it.
+
+### 8. Architectural implications
+
+1. **A Manager-only preflight immediately before `run_model_turn()` would cover only the initial native prompt.** It would not, by itself, cover internal Worker inference submissions after Tool results. The actual native Worker continuation boundary must be included in the eventual contract.
+2. **The existing `generate_messages()` loop is useful behavior to preserve, not a universal subsystem.** Its template/tokenize implementation may be reusable for accounting, but its current call-site coverage is incomplete.
+3. **Multimodal accounting needs an explicit guarantee.** The current Python image path does not use the same local preflight. Exact accounting versus a documented backend estimate/safety policy remains open.
+4. **Context Management should receive reconstructed structured context, not own reconstruction.** API/database selection, attachment resolution, Scheduler admission, Worker execution, and Toolbox dispatch should retain their current owners.
+5. **The active Tool exchange must be supplied at each actual inference submission.** In the native path, the Worker owns the in-flight call/result state; the API's persistence accumulator is not automatically proof that the Worker prompt builder uses the same representation.
+6. **Tool transfer byte limits and context token limits are separate controls.** A transfer-limit placeholder is not a safe general-purpose method for compacting structured Tool output.
+7. **Post-generation usage metrics cannot substitute for preflight.** They are useful for diagnostics and calibration, but overflow prevention must happen before the model submission.
+8. **Canonical history remains intact.** The existing transient protocol tail and request-scoped reconstructed messages provide a useful separation, but compaction must remain request-only and must not mutate persisted messages or their Tool protocol metadata.
+
+### 9. Remaining investigation dependencies before implementation design
+
+- Inspect the custom llama.cpp Worker implementation that receives `run_model_turn` and `submit_tool_result`, or obtain its exact source/revision and trace its per-round prompt construction.
+- Establish whether native Worker internal submissions use the same chat-template and tokenizer behavior as `/apply-template` and `/tokenize`.
+- Establish how native Worker context capacity is resolved at runtime and whether usage/diagnostic events expose per-round prompt token counts.
+- Trace multimodal handling inside native Worker turns, including how image payload cost is represented.
+- Confirm whether the Worker has internal context trimming, and if so, its preservation and Tool-protocol semantics.
+
+**P8.1 conclusion:** request assembly and ownership are now traced through the Python repository. Existing exact preflight is confirmed for the legacy text-chat backend path only. The normal persistent-chat path and its internal Tool resumes cross into the custom Worker executable, whose internal request-preparation behavior remains unverified. No implementation change should be selected until that boundary is understood.
