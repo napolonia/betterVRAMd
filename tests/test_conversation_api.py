@@ -2130,14 +2130,14 @@ def test_queued_context_refresh_tracks_persisted_and_active_tool_provenance(
     assert provenance[7] == {
         "kind": "active_turn_addition",
         "origin": "queued_tool_protocol",
-        "message_index": 0,
+        "message_index": 7,
         "role": "assistant",
         "tool_call_ids": ["call-active"],
     }
     assert provenance[8] == {
         "kind": "active_turn_addition",
         "origin": "queued_tool_protocol",
-        "message_index": 1,
+        "message_index": 8,
         "role": "tool",
         "tool_call_ids": ["call-active"],
     }
