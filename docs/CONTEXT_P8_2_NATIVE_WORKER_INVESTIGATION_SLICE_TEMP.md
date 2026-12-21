@@ -437,3 +437,67 @@ The source investigation now supports these options for later comparison:
 
 No option is selected. The next design review should compare implementation complexity, ownership clarity, exact accounting, failure behavior, and preservation of the existing native Tool-turn semantics. In particular, do not implement a callback or schema based only on the feasibility finding.
 
+
+
+### 9.19 Existing Tool event handoff is a direct pattern for Context Management: confirmed
+
+Relevant betterVRAMd source:
+- `vramd/worker/ipc.py`: `WorkerIPCClient._reader_loop()`, `_dispatch_response()`, `request_model_turn()`, and `send_tool_result()`.
+- `vramd/inference/llama_cpp.py`: `LlamaCppBackend.run_model_turn()` and `submit_tool_result()`.
+- `vramd/core/manager.py`: native `relay_turn_event()` callback in `_execute_inference()`.
+- `vramd/api/server.py`: `_run_queue_worker()`, `emit_turn_event()`, `_handle_native_worker_tool_call()`, and queued stream-consumer event handling.
+- `vramd/worker/turn_registry.py`: `LiveWorkerTurnRegistry`.
+
+The current Tool event flow is deliberately split across threads:
+
+1. The Python IPC reader receives a C++ `turn_event` and invokes the registered callback synchronously.
+2. Manager's `relay_turn_event()` forwards the event to the API callback. Its source comment explicitly requires the IPC reader callback to remain transport-only.
+3. API `emit_turn_event()` publishes the event to the request's stream queue; it does not execute Toolbox work.
+4. A separate queued stream-consumer thread receives the `worker_turn_event` and calls `_handle_native_worker_tool_call()`.
+5. That handler dispatches Toolbox and serializes the outcome.
+6. `LiveWorkerTurnRegistry` correlates the result to the active turn and invokes the registered `submit_tool_result` callback.
+7. The backend sends a separate `tool_result` IPC request. C++ accepts it on the independent IPC reader/dispatcher path, stores it against the pending turn and Tool-call ID, then notifies the waiting model-turn thread.
+
+This is not merely an architectural analogy: it is the existing mechanism that allows the native turn thread to wait while Python handles work and returns a correlated response.
+
+**Critical threading constraint:** `WorkerIPCClient._dispatch_response()` invokes `on_turn_event` synchronously on its dedicated reader thread. That reader is also responsible for receiving the acknowledgement for any new IPC request. Therefore, a context-preparation event handler must not synchronously call a request method that waits for its reply/acknowledgement from inside the reader callback. Doing so can block the only reader that can complete that request. The event must be handed off to another thread/consumer, as the existing Tool path does.
+
+A future context-preparation exchange can follow the same broad pattern:
+- C++ emits a correlated per-stage preparation event on the active `model_turn` request.
+- Python IPC reader validates and forwards it only.
+- Manager/API queues it to a non-reader consumer.
+- Worker-owned Context Management prepares the stage and returns a response through a registered live-turn callback.
+- Python sends a dedicated context-preparation reply command.
+- C++ accepts and correlates that reply, wakes the waiting model-turn thread, and uses the returned structured messages before submitting the stage to the chat-completion route.
+
+This is a candidate flow, not a finalized protocol. The existing live-turn registry currently stores a Tool-result callback only; a context callback or a more general correlated turn-response interface would be a later contract choice. Similarly, the current IPC client only accepts `status`, `text_delta`, `reasoning_delta`, and `tool_call` turn-event types. A context-preparation event type and payload validation would need to be added deliberately.
+
+### 9.20 Existing API consumer and live-turn registry provide the right execution lane
+
+The API's `_run_queue_worker()` runs Manager dispatch and publishes request events. Its `emit_turn_event()` callback only places typed events onto the stream queue. The API's stream-consumer path processes those events separately; Tool-call events are dispatched there, and the active turn is registered with a callback that can submit Tool outcomes independently.
+
+The registry invokes the stored callback outside its lock for approval outcomes, because that callback performs an IPC operation. Immediate Tool outcomes are also delivered through the registered callback after the Toolbox result has been prepared. This demonstrates that the existing architecture already separates:
+- native turn waiting,
+- IPC event reading,
+- API event consumption,
+- external Tool execution,
+- and correlated response delivery.
+
+**Design implication:** Context Management should not run inside the IPC reader callback, inside the C++ socket reader, or inside the Toolbox. The existing API/Worker event-consumer lane is a viable place to invoke Worker-owned Context Management and then return its result to the native stage waiter. The exact class/module ownership can be decided when the subsystem contract is designed.
+
+### 9.21 Context-preparation exchange requirements exposed by the existing pattern
+
+The source review identifies protocol requirements that a future design must cover:
+
+- **Correlation:** active IPC request ID, logical `turn_id`, and a distinct stage identity. A per-turn sequence can help order events, but should not be overloaded as the only identity if replies may be delayed or retried.
+- **Single outstanding stage:** the native loop is sequential today. The protocol should explicitly state whether only one preparation request can be pending per logical turn.
+- **Reply semantics:** prepared structured messages plus any context metadata needed for later accounting/diagnostics; no canonical-history mutation.
+- **Failure semantics:** preparation failure, invalid reply, duplicate reply, unknown turn/stage, and worker shutdown must wake the native waiter with a defined failure rather than leave the turn blocked.
+- **Cancellation:** current turn cancellation is tracked by the originating IPC request ID and wakes Tool-result waits. A preparation wait must observe the same cancellation/shutdown state.
+- **Ordering:** the prepared assistant Tool-call and matching Tool result messages must remain a coherent protocol exchange. Context Management must not leave a Tool result without its call, remove an unresolved call, reorder calls/results, or silently change Tool-call identity.
+- **Reader-thread safety:** event callbacks only validate/forward/enqueue. Any blocking Context Management work and reply IPC call happen on a separate consumer/executor.
+- **Frame and payload sizing:** the current IPC frame maximum is 32 MiB. This is a transport ceiling, not a context budget or permission to truncate structured content.
+- **Turn lifecycle:** the live-turn registry must retain the response callback until the native turn finishes and remove pending stage/approval mappings on terminal completion or cancellation.
+
+These are requirements for a later protocol design, not an instruction to add all of them as production code now.
+
