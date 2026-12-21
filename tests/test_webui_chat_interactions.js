@@ -1051,3 +1051,18 @@ test("chat Tool availability controls render as accessible switches without chan
   assert.match(css, /:has\(input:checked\) \.chat-tool-switch/);
   assert.match(css, /:focus-visible \+ span \+ \.chat-tool-switch/);
 });
+
+
+test("Thinking control and every Chat submission path require verified per-request toggle support", () => {
+  assert.match(app, /function supportsPerRequestThinking\(capabilities\) \{[\s\S]*?supports_reasoning_channel === true[\s\S]*?supports_thinking_toggle === true/);
+  const controlStart = app.indexOf("function updateThinkingControl(");
+  const controlEnd = app.indexOf("\n  function formatTimestamp", controlStart);
+  const control = app.slice(controlStart, controlEnd);
+  assert.match(control, /const supported = supportsPerRequestThinking\(capabilities\)/);
+  assert.match(control, /wrap\.hidden = !supported/);
+
+  assert.match(app, /const supportsThinking = supportsPerRequestThinking\(capabilities\)/);
+  assert.match(app, /supportsPerRequestThinking\(capabilities\)[\s\S]*?\{thinking: byId\("chat-thinking"\)\.checked\}/);
+  assert.match(app, /const thinkingEnabled = supportsPerRequestThinking\(selectedCapabilities\)/);
+  assert.match(app, /if \(retryThinkingToggle && !retryThinkingToggle\.disabled\) \{\s*retryPayload\.thinking = retryThinkingToggle\.checked/);
+});
