@@ -1044,3 +1044,16 @@ Group F is closed. Group G has started with a read-only comparison of its accept
 **Next concrete action:** add one focused API preparation regression using multiple complete historical exchanges plus a current user message. Assert that the generated summary-source manifest covers only the exact eligible contiguous older prefix, excludes the protected recent tail/current request, and remains aligned with the prepared structured messages/provenance. Reuse the resulting prepared request in the existing managed-session test boundary if that can be done without introducing a broad integration fixture. Do not change context selection or force a summary manifest into the existing retry/edit/branch fixtures.
 
 Group G remains open. Multimodal accounting after summary substitution, exact-fit/repeated-revision cases, invalid-summary and summary-budget exhaustion paths, and the complete cross-path matrix still require review before Group G can close.
+
+
+### Group G reduction-order discrepancy found during source review (2026-12-22)
+
+Before adding cross-path tests, comparison of the current implementation with the settled architecture found one behavior-order discrepancy that must be resolved first:
+
+- Architecture Sections 6.3.2 and 6.7, and this slice's Section 6, specify progressive oldest-first compaction of eligible completed history before historical summarization is used for remaining context pressure.
+- The current ManagedContextSessionStore validation path attempts cached/generated historical summarization before calling choose_oldest_removable_turn() for P8.5 compaction.
+- The Group D checkpoint notes explicitly describe historical summary generation/publication before the P8.5 fallback. That implementation order therefore conflicts with the higher-level settled architecture and this slice's stated reduction ordering; it must not be silently cemented by new Group G tests.
+
+No production behavior has been changed. The 347-pass Group F suite remains valid for the tested diagnostics and failure propagation, but it does not resolve this ordering question.
+
+**Next concrete action:** inspect the summary-source manifest and candidate-replacement contracts against the pinned original source and the current post-compaction candidate. Define the smallest way to summarize only the exact oldest-first compacted source prefix while retaining the newer verbatim tail, active Tool additions and current request. Then implement that ordering with focused session tests before extending the API cross-path matrix. Do not change the settled architecture or weaken source/provenance validation to fit the current implementation.
