@@ -885,6 +885,99 @@ def test_multiple_completed_active_tool_results_keep_distinct_sources_and_summar
         "call-status",
     ]
 
+def test_active_tool_summary_failure_preserves_original_and_falls_back_to_history_compaction():
+    turn_id = "turn-summary-failure"
+    original_result = {"records": [{"id": "record-1", "state": "ready"}]}
+    messages = [
+        {"role": "user", "content": "Older request."},
+        {"role": "assistant", "content": "Older answer."},
+        {"role": "user", "content": "Inspect the records."},
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{
+                "id": "call-1",
+                "type": "function",
+                "function": {"name": "lookup_records", "arguments": "{}"},
+            }],
+        },
+        {"role": "tool", "tool_call_id": "call-1", "content": original_result},
+    ]
+    source_rows = [
+        {
+            "message_id": "old-user",
+            "position": 0,
+            "role": "user",
+            "selection_kind": "eligible_historical_turn_member",
+        },
+        {
+            "message_id": "old-assistant",
+            "position": 1,
+            "role": "assistant",
+            "selection_kind": "eligible_historical_turn_member",
+            "turn_outcome": "completed",
+        },
+        {
+            "message_id": "current-user",
+            "position": 2,
+            "role": "user",
+            "selection_kind": "current_user",
+        },
+    ]
+    provenance = [
+        {"kind": "canonical_history", "message_id": "old-user", "position": 0},
+        {"kind": "canonical_history", "message_id": "old-assistant", "position": 1},
+        {"kind": "canonical_history", "message_id": "current-user", "position": 2},
+        {
+            "kind": "active_turn_addition",
+            "origin": "native_tool_call",
+            "turn_id": turn_id,
+            "message_index": 3,
+            "role": "assistant",
+            "tool_call_ids": ["call-1"],
+        },
+        {
+            "kind": "active_turn_addition",
+            "origin": "native_tool_result",
+            "turn_id": turn_id,
+            "status": "completed",
+            "message_index": 4,
+            "role": "tool",
+            "tool_call_ids": ["call-1"],
+        },
+    ]
+
+    def fail_summary(*_args, **_kwargs):
+        raise RuntimeError("summary generation unavailable")
+
+    store = ManagedContextSessionStore(summary_generator=fail_summary)
+    store.handle_event(
+        74,
+        prepare_event(
+            turn_id,
+            messages=messages,
+            provenance=provenance,
+            source_manifest={"messages": source_rows, "dependencies": []},
+        ),
+    )
+    outcome = store.handle_event(
+        74,
+        validate_event(turn_id, model_position_count=5000),
+    )
+
+    assert outcome["decision"] == "revise"
+    assert outcome["messages"] == messages[2:]
+    assert outcome["provenance"] == provenance[2:]
+    assert outcome["messages"][-1]["content"] == original_result
+    assert outcome["provenance"][-1]["origin"] == "native_tool_result"
+    snapshot = store.get_session(turn_id)
+    assert snapshot["active_tool_result_sources"]["call-1"]["message"]["content"] == (
+        original_result
+    )
+    assert snapshot["compacted_turn_count"] == 1
+    assert snapshot["compacted_message_ids"] == ["old-user", "old-assistant"]
+
+
 def test_failed_active_tool_result_is_never_sent_to_summary_generator():
     turn_id = "turn-1"
     messages = [
