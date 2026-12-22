@@ -6774,6 +6774,12 @@ class BetterVRAMdAPI:
                     if (
                         not isinstance(summary_manifest, dict)
                         or len(summary_manifest.get("messages", [])) != len(source_messages)
+                        or any(
+                            entry.get("role") == "assistant"
+                            and entry.get("turn_outcome") != "completed"
+                            for entry in summary_manifest.get("messages", [])
+                            if isinstance(entry, dict)
+                        )
                     ):
                         raise ApiRequestError(
                             409,
@@ -6801,6 +6807,18 @@ class BetterVRAMdAPI:
                         if message["id"] not in covered_ids:
                             continue
                         content = message["content"]
+                        if message["role"] == "assistant" and isinstance(content, dict):
+                            if (
+                                content.get("status") not in {None, "completed"}
+                                or not isinstance(content.get("text"), str)
+                                or not content["text"].strip()
+                            ):
+                                raise ApiRequestError(
+                                    409,
+                                    "A canonical assistant turn is not complete enough to summarize.",
+                                    "context_summary_source_incomplete",
+                                )
+                            content = content["text"]
                         if message["role"] == "user":
                             content = _conversation_content_for_inference(
                                 content,
