@@ -15,6 +15,15 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
+from vramd.context.source_manifest import (
+    DEPENDENCY_REVISION_VERSION,
+    MESSAGE_FINGERPRINT_VERSION,
+    SOURCE_SCHEMA_VERSION,
+    SOURCE_SELECTION_RULES_VERSION,
+    _canonical_json_bytes,
+    _message_fingerprint,
+)
+
 
 class ConversationDatabaseError(Exception):
     """Base error for conversation database operations."""
@@ -31,7 +40,7 @@ class ConversationOperationConflictError(ConversationDatabaseError):
 class ConversationDatabase:
     """Persist conversations independently of volatile scheduler history."""
 
-    SCHEMA_VERSION = 13
+    SCHEMA_VERSION = 14
     MESSAGE_ROLES = frozenset({"system", "developer", "user", "assistant"})
 
     def __init__(self, database_file: Path | str):
@@ -311,6 +320,27 @@ class ConversationDatabase:
                         connection.execute(
                             "ALTER TABLE tool_events ADD COLUMN is_backup INTEGER NOT NULL DEFAULT 0 CHECK(is_backup IN (0, 1))"
                         )
+                if version < 14:
+                    connection.execute(
+                        "ALTER TABLE conversations ADD COLUMN context_generation INTEGER NOT NULL DEFAULT 0 CHECK(context_generation >= 0)"
+                    )
+                    connection.execute(
+                        """
+                        CREATE TABLE conversation_context_summaries (
+                            conversation_id TEXT PRIMARY KEY
+                                REFERENCES conversations(id) ON DELETE CASCADE,
+                            artifact_json TEXT NOT NULL,
+                            source_manifest_json TEXT NOT NULL,
+                            source_manifest_sha256 TEXT NOT NULL
+                                CHECK(length(source_manifest_sha256) = 64),
+                            timeline_generation INTEGER NOT NULL CHECK(timeline_generation >= 0),
+                            coverage_message_count INTEGER NOT NULL CHECK(coverage_message_count > 0),
+                            coverage_end_position INTEGER NOT NULL CHECK(coverage_end_position >= 0),
+                            created_at REAL NOT NULL,
+                            updated_at REAL NOT NULL
+                        )
+                        """
+                    )
                 connection.execute(f"PRAGMA user_version = {self.SCHEMA_VERSION}")
                 connection.commit()
             except Exception:
@@ -769,6 +799,7 @@ class ConversationDatabase:
             "pinned": bool(row["pinned"]) if "pinned" in row.keys() else False,
             "parent_conversation_id": row["parent_conversation_id"] if "parent_conversation_id" in row.keys() else None,
             "forked_from_message_id": row["forked_from_message_id"] if "forked_from_message_id" in row.keys() else None,
+            "context_generation": row["context_generation"] if "context_generation" in row.keys() else 0,
             **(
                 {"message_count": row["message_count"]}
                 if "message_count" in row.keys()
@@ -1767,6 +1798,14 @@ class ConversationDatabase:
                 )
                 # Replacing a backup also replaces every Tool event in it.
                 connection.execute(
+                    "UPDATE conversations SET context_generation = context_generation + 1 WHERE id = ?",
+                    (conversation_id,),
+                )
+                connection.execute(
+                    "DELETE FROM conversation_context_summaries WHERE conversation_id = ?",
+                    (conversation_id,),
+                )
+                connection.execute(
                     "DELETE FROM tool_events WHERE conversation_id = ? AND is_backup = 1",
                     (conversation_id,),
                 )
@@ -1892,6 +1931,14 @@ class ConversationDatabase:
                     (conversation_id, *sorted(replaced_request_ids)),
                 )
             connection.execute(
+                "UPDATE conversations SET context_generation = context_generation + 1 WHERE id = ?",
+                (conversation_id,),
+            )
+            connection.execute(
+                "DELETE FROM conversation_context_summaries WHERE conversation_id = ?",
+                (conversation_id,),
+            )
+            connection.execute(
                 """DELETE FROM messages
                    WHERE conversation_id = ? AND is_backup = 0 AND position >= ?""",
                 (conversation_id, backup["start_position"]),
@@ -1994,6 +2041,272 @@ class ConversationDatabase:
         ):
             raise ValueError("The current client message ID must be the final context message ID.")
 
+    @staticmethod
+    def _context_summary_manifest_coverage(
+        connection: sqlite3.Connection,
+        conversation_id: str,
+        manifest: dict[str, Any],
+    ) -> tuple[int, int] | None:
+        """Verify exact active source coverage; return (message count, end position)."""
+        if not isinstance(manifest, dict):
+            return None
+        expected_versions = {
+            "schema_version": SOURCE_SCHEMA_VERSION,
+            "selection_rules_version": SOURCE_SELECTION_RULES_VERSION,
+            "message_fingerprint_version": MESSAGE_FINGERPRINT_VERSION,
+            "dependency_revision_version": DEPENDENCY_REVISION_VERSION,
+        }
+        if any(manifest.get(key) != value for key, value in expected_versions.items()):
+            return None
+        entries = manifest.get("messages")
+        dependencies = manifest.get("dependencies")
+        if (
+            not isinstance(entries, list)
+            or not entries
+            or len(entries) % 2
+            or not isinstance(dependencies, list)
+        ):
+            return None
+
+        seen_ids: set[str] = set()
+        previous_position = -1
+        verified: list[dict[str, Any]] = []
+        for index, entry in enumerate(entries):
+            if not isinstance(entry, dict):
+                return None
+            message_id = entry.get("message_id")
+            position = entry.get("position")
+            role = entry.get("role")
+            if (
+                not isinstance(message_id, str)
+                or not message_id
+                or message_id in seen_ids
+                or isinstance(position, bool)
+                or not isinstance(position, int)
+                or position <= previous_position
+                or role != ("user" if index % 2 == 0 else "assistant")
+                or entry.get("selection_kind") != "eligible_historical_turn_member"
+            ):
+                return None
+            row = connection.execute(
+                """SELECT * FROM messages
+                   WHERE id = ? AND conversation_id = ? AND is_backup = 0""",
+                (message_id, conversation_id),
+            ).fetchone()
+            if row is None or row["position"] != position or row["role"] != role:
+                return None
+            message = ConversationDatabase._message(row)
+            if _message_fingerprint(message) != entry.get("fingerprint"):
+                return None
+            if role == "assistant":
+                if entry.get("turn_outcome") != "completed":
+                    return None
+                pair = [verified[-1], message]
+                if len(ConversationDatabase._eligible_branch_prefix(pair, 2)) != 2:
+                    return None
+            verified.append(message)
+            seen_ids.add(message_id)
+            previous_position = position
+
+        image_dependencies: dict[str, dict[str, Any]] = {}
+        for dependency in dependencies:
+            if (
+                not isinstance(dependency, dict)
+                or dependency.get("kind") not in {"image_attachment", "library_document"}
+                or not isinstance(dependency.get("source_id"), str)
+            ):
+                return None
+            source_id = dependency["source_id"]
+            if dependency["kind"] == "image_attachment":
+                if source_id in image_dependencies:
+                    return None
+                image_dependencies[source_id] = dependency
+                attachment = connection.execute(
+                    """SELECT mime_type, size_bytes, sha256 FROM attachments
+                       WHERE id = ? AND conversation_id = ?""",
+                    (source_id, conversation_id),
+                ).fetchone()
+                if attachment is None or any(
+                    dependency.get(field) != attachment[field]
+                    for field in ("mime_type", "size_bytes", "sha256")
+                ):
+                    return None
+
+        referenced_images: set[str] = set()
+        for message in verified:
+            referenced_images.update(ConversationDatabase._attachment_ids(message["content"]))
+        if not referenced_images.issubset(image_dependencies):
+            return None
+        return len(entries), previous_position
+
+    def get_context_summary(
+        self,
+        conversation_id: str,
+        *,
+        expected_timeline_generation: int | None = None,
+    ) -> dict[str, Any] | None:
+        """Return a derived summary only while its exact source coverage remains valid."""
+        with self._connection() as connection:
+            connection.execute("BEGIN")
+            conversation = connection.execute(
+                "SELECT context_generation FROM conversations WHERE id = ?",
+                (conversation_id,),
+            ).fetchone()
+            if conversation is None:
+                raise ConversationNotFoundError("Conversation not found.")
+            row = connection.execute(
+                "SELECT * FROM conversation_context_summaries WHERE conversation_id = ?",
+                (conversation_id,),
+            ).fetchone()
+            if row is None:
+                connection.commit()
+                return None
+            generation = int(conversation["context_generation"])
+            if (
+                row["timeline_generation"] != generation
+                or (
+                    expected_timeline_generation is not None
+                    and expected_timeline_generation != generation
+                )
+            ):
+                connection.commit()
+                return None
+            try:
+                manifest = json.loads(row["source_manifest_json"])
+                artifact = json.loads(row["artifact_json"])
+                digest = __import__("hashlib").sha256(
+                    _canonical_json_bytes(manifest)
+                ).hexdigest()
+            except (TypeError, ValueError, json.JSONDecodeError):
+                connection.commit()
+                return None
+            coverage = self._context_summary_manifest_coverage(
+                connection, conversation_id, manifest
+            )
+            if (
+                digest != row["source_manifest_sha256"]
+                or coverage is None
+                or coverage != (
+                    row["coverage_message_count"], row["coverage_end_position"]
+                )
+            ):
+                connection.commit()
+                return None
+            connection.commit()
+        return {
+            "artifact": artifact,
+            "source_manifest": manifest,
+            "timeline_generation": generation,
+            "coverage_message_count": coverage[0],
+            "coverage_end_position": coverage[1],
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
+
+    def publish_context_summary(
+        self,
+        conversation_id: str,
+        artifact: dict[str, Any],
+        source_manifest: dict[str, Any],
+        *,
+        expected_timeline_generation: int,
+    ) -> bool:
+        """Atomically publish a validated derived summary for unchanged active source."""
+        if not isinstance(artifact, dict) or not artifact:
+            raise ValueError("Context summary artifact must be a non-empty object.")
+        if (
+            isinstance(expected_timeline_generation, bool)
+            or not isinstance(expected_timeline_generation, int)
+            or expected_timeline_generation < 0
+        ):
+            raise ValueError("Context summary timeline generation is invalid.")
+        artifact_json = _canonical_json_bytes(artifact).decode("utf-8")
+        manifest_json = _canonical_json_bytes(source_manifest).decode("utf-8")
+        manifest_digest = __import__("hashlib").sha256(
+            manifest_json.encode("utf-8")
+        ).hexdigest()
+        now = time.time()
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            conversation = connection.execute(
+                "SELECT context_generation FROM conversations WHERE id = ?",
+                (conversation_id,),
+            ).fetchone()
+            if conversation is None:
+                connection.rollback()
+                raise ConversationNotFoundError("Conversation not found.")
+            if conversation["context_generation"] != expected_timeline_generation:
+                connection.rollback()
+                return False
+            coverage = self._context_summary_manifest_coverage(
+                connection, conversation_id, source_manifest
+            )
+            if coverage is None:
+                connection.rollback()
+                return False
+            existing = connection.execute(
+                "SELECT * FROM conversation_context_summaries WHERE conversation_id = ?",
+                (conversation_id,),
+            ).fetchone()
+            if existing is not None:
+                try:
+                    existing_manifest = json.loads(existing["source_manifest_json"])
+                    existing_digest = __import__("hashlib").sha256(
+                        _canonical_json_bytes(existing_manifest)
+                    ).hexdigest()
+                    existing_coverage = self._context_summary_manifest_coverage(
+                        connection, conversation_id, existing_manifest
+                    )
+                    existing_valid = (
+                        existing["timeline_generation"] == expected_timeline_generation
+                        and existing_digest == existing["source_manifest_sha256"]
+                        and existing_coverage is not None
+                    )
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    existing_valid = False
+                    existing_coverage = None
+                if existing_valid and existing_coverage >= coverage:
+                    connection.commit()
+                    return False
+            connection.execute(
+                """
+                INSERT INTO conversation_context_summaries(
+                    conversation_id, artifact_json, source_manifest_json,
+                    source_manifest_sha256, timeline_generation,
+                    coverage_message_count, coverage_end_position, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(conversation_id) DO UPDATE SET
+                    artifact_json = excluded.artifact_json,
+                    source_manifest_json = excluded.source_manifest_json,
+                    source_manifest_sha256 = excluded.source_manifest_sha256,
+                    timeline_generation = excluded.timeline_generation,
+                    coverage_message_count = excluded.coverage_message_count,
+                    coverage_end_position = excluded.coverage_end_position,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    conversation_id, artifact_json, manifest_json, manifest_digest,
+                    expected_timeline_generation, coverage[0], coverage[1], now, now,
+                ),
+            )
+            connection.commit()
+        return True
+
+    def invalidate_context_summary(self, conversation_id: str) -> None:
+        """Delete optional derived summary state without touching canonical Chat history."""
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                "DELETE FROM conversation_context_summaries WHERE conversation_id = ?",
+                (conversation_id,),
+            )
+            exists = connection.execute(
+                "SELECT 1 FROM conversations WHERE id = ?", (conversation_id,)
+            ).fetchone()
+            connection.commit()
+        if exists is None:
+            raise ConversationNotFoundError("Conversation not found.")
+
     def get_context_source_snapshot(
         self, conversation_id: str
     ) -> dict[str, Any]:
@@ -2032,6 +2345,7 @@ class ConversationDatabase:
             )
         return {
             "conversation": self._conversation(conversation_row),
+            "timeline_generation": int(conversation_row["context_generation"]),
             "all_messages": [self._message(row) for row in message_rows],
             "linked_requests_by_message": linked_requests_by_message,
         }
