@@ -218,6 +218,39 @@ def test_managed_session_tool_continuation_keeps_source_and_starts_revision_zero
     assert decision == {"decision": "accept"}
 
 
+def test_context_diagnostics_are_content_free_and_report_budget_and_compaction_counts():
+    store = ManagedContextSessionStore(safety_margin_percent=5.0)
+    store.handle_event(41, prepare_event())
+    store.handle_event(41, validate_event())
+
+    diagnostics = store.get_diagnostics("turn-1", outcome="accepted")
+
+    assert diagnostics == {
+        "mode": "managed",
+        "outcome": "accepted",
+        "history_retention": "maximum",
+        "safety_margin_percent": 5.0,
+        "protected_recent_turns": 0,
+        "stage_count": 1,
+        "revision_count": 0,
+        "compacted_turn_count": 0,
+        "compacted_message_count": 0,
+        "last_stage": {
+            "server_token_count": 12,
+            "model_position_count": 15,
+            "slot_context_capacity": 2048,
+            "output_token_limit": 64,
+            "modality": "text",
+            "mtmd_used": False,
+            "media_position_count": None,
+            "usable_input_budget": 1881,
+            "safety_margin_tokens": 103,
+        },
+    }
+    assert "message_id" not in repr(diagnostics)
+    assert "request for turn-1" not in repr(diagnostics)
+
+
 def test_discard_and_clear_release_managed_turn_state():
     store = ManagedContextSessionStore()
     store.handle_event(1, prepare_event("turn-a"))
