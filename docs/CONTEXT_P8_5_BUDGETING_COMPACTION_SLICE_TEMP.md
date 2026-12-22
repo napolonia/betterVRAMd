@@ -195,7 +195,7 @@ The source manifest and dependencies remain pinned and unchanged. The candidate 
 
 ## 8. Current checkpoint
 
-Groups A and the user-approval portion of B are complete. Remaining Group B items (final config bounds/field contract and typed error/diagnostic contract) must be settled before Group D/E policy integration. Group C implementation is committed and awaiting user-run focused verification. Group D and later groups have not started.
+Groups A and the user-approval portion of B are complete. Remaining Group B items (final config bounds/field contract and typed error/diagnostic contract) must be settled before Group D/E policy integration. Group C implementation is committed and user-verified. Group D and later groups have not started.
 
 ### Group C implementation checkpoint (2026-12-22)
 
@@ -236,5 +236,5 @@ Commits:
   tests/test_config_persistence.py
 ```
 
-No builds or tests have been run by the assistant. Do not select `managed` in the live user config yet; it deliberately fails closed with `context_policy_unavailable` until Group D implements budgeting/compaction.
+User-run focused verification on 2026-12-22: `.venv/bin/python -m pytest -q tests/test_context_session.py tests/test_context_event_executor.py tests/test_worker_turn_dispatch.py tests/test_config_persistence.py` — **41 passed in 0.73s**. No builds or tests have been run by the assistant. Do not select `managed` in the live user config yet; it deliberately fails closed with `context_policy_unavailable` until Group D implements budgeting/compaction.
 
