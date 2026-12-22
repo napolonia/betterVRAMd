@@ -509,6 +509,12 @@ def get_config_field_inventory() -> list[dict]:
                 "estimation checks remain active. CUDA allocation may still fail "
                 "when physical free VRAM is insufficient."
             )
+        if name == "context_management_mode":
+            description = (
+                "pass_through returns the native candidate unchanged and accepts validation; "
+                "fail_closed leaves managed Context events without a handler so they fail closed. "
+                "Changing this mode requires a Worker restart."
+            )
         if name == "api_api_key_file":
             description = (
                 "Path to a local file containing the API bearer token. Only this path is "
