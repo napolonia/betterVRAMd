@@ -848,3 +848,139 @@ def test_generate_messages_rejects_missing_tool_result_in_history(backend):
         )
 
     backend._generate_chat_completion.assert_not_called()
+
+def test_generate_summary_uses_bounded_tool_free_chat_completion_without_trimming(backend):
+    backend._generate_chat_completion = Mock(return_value=InferenceResult(
+        text='{"summary":"preserved facts"}',
+        prompt_tokens=3,
+        completion_tokens=8,
+        finish_reason="stop",
+    ))
+    messages = [
+        {"role": "system", "content": "Summarize faithfully."},
+        {"role": "user", "content": "Source material"},
+    ]
+
+    result = backend.generate_summary(
+        messages,
+        context_capacity=100,
+        max_input_tokens=60,
+        max_tokens=20,
+        request_tag=81,
+    )
+
+    assert result.text == '{"summary":"preserved facts"}'
+    assert backend._post_json.call_args_list == [
+        call(
+            "/apply-template",
+            {"messages": messages},
+            request_tag=81,
+        ),
+        call(
+            "/tokenize",
+            {
+                "content": "formatted prompt",
+                "add_special": True,
+                "parse_special": True,
+            },
+            request_tag=81,
+        ),
+    ]
+    backend._generate_chat_completion.assert_called_once_with(
+        messages,
+        thinking=None,
+        reasoning_channel=False,
+        reasoning_budget_tokens=None,
+        max_tokens=20,
+        temperature=0.1,
+        top_p=0.9,
+        stop=None,
+        timeout=None,
+        on_token=None,
+        on_event=None,
+        request_tag=81,
+        tools=None,
+        tool_call_protocol=None,
+        tool_protocol_adapter=None,
+    )
+    backend.generate.assert_not_called()
+
+
+def test_generate_summary_rejects_oversized_complete_source_without_trimming(backend):
+    backend._post_json.side_effect = [
+        {"prompt": "formatted prompt"},
+        {"tokens": list(range(61))},
+    ]
+    backend._generate_chat_completion = Mock()
+
+    with pytest.raises(InferenceRequestError, match="complete Context summary input"):
+        backend.generate_summary(
+            [{"role": "user", "content": "Complete source"}],
+            context_capacity=100,
+            max_input_tokens=60,
+            max_tokens=20,
+        )
+
+    backend._generate_chat_completion.assert_not_called()
+    backend.generate.assert_not_called()
+
+
+def test_generate_summary_tokenizes_multimodal_prompt_before_chat_completion(backend, tmp_path):
+    image_path = tmp_path / "summary-image.png"
+    image_path.write_bytes(bytes.fromhex(
+        "89504e470d0a1a0a0000000d4948445200000001000000010804000000b51c0c02"
+        "0000000b4944415478da6360f80f0003030200efa3459b0000000049454e44ae426082"
+    ))
+    image = load_image(image_path)
+    backend._generate_chat_completion = Mock(return_value=InferenceResult(
+        text='{"summary":"image facts"}',
+        completion_tokens=7,
+        finish_reason="stop",
+    ))
+
+    result = backend.generate_summary(
+        [{
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "Summarize this source image."},
+                image.to_message_part(),
+            ],
+        }],
+        context_capacity=100,
+        max_input_tokens=60,
+        max_tokens=20,
+    )
+
+    assert result.text == '{"summary":"image facts"}'
+    token_payload = backend._post_json.call_args_list[1].args[1]
+    assert token_payload["content"]["prompt_string"] == "formatted prompt"
+    assert len(token_payload["content"]["multimodal_data"]) == 1
+    assert token_payload["content"]["multimodal_data"][0]
+    chat_messages = backend._generate_chat_completion.call_args.args[0]
+    assert chat_messages[0]["content"][0] == {
+        "type": "text",
+        "text": "Summarize this source image.",
+    }
+    assert chat_messages[0]["content"][1]["type"] == "image_url"
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"context_capacity": 0, "max_input_tokens": 1, "max_tokens": 1}, "context_capacity"),
+        ({"context_capacity": 10, "max_input_tokens": 8, "max_tokens": 3}, "exceed"),
+        ({"context_capacity": 10, "max_input_tokens": 0, "max_tokens": 3}, "max_input_tokens"),
+        ({"context_capacity": 10, "max_input_tokens": 2, "max_tokens": 0}, "max_tokens"),
+    ],
+)
+def test_generate_summary_rejects_invalid_budgets_before_native_requests(backend, kwargs, message):
+    with pytest.raises(ValueError, match=message):
+        backend.generate_summary(
+            [{"role": "user", "content": "Source"}],
+            **kwargs,
+        )
+
+    backend._post_json.assert_not_called()
+    backend._generate_chat_completion = Mock()
+    backend._generate_chat_completion.assert_not_called()
+
