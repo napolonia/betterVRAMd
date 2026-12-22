@@ -6,6 +6,8 @@ import subprocess
 import sys
 import threading
 import time
+
+import pytest
 from types import SimpleNamespace
 
 from vramd.core.config import VRAMdConfig
@@ -171,3 +173,48 @@ def test_worker_readiness_rejects_exited_process_even_with_ready_backend():
     worker._model_state = "awake"
 
     assert worker.is_ready_for_inference() is False
+
+
+@pytest.mark.parametrize("dispatch_error", [None, RuntimeError("cancelled by test")])
+def test_logical_turn_cleanup_discards_transient_context_state(dispatch_error):
+    """Successful and cancelled/failed logical turns release active summary sources."""
+    config = VRAMdConfig(context_management_mode="managed")
+    worker = WorkerProcess(config)
+    turn_id = "turn-cleanup"
+    store = worker._context_session_store
+    assert store is not None
+    store._sessions[turn_id] = {
+        "turn_id": turn_id,
+        "active_tool_result_sources": {
+            "call-1": {
+                "message": {"role": "tool", "tool_call_id": "call-1", "content": "original"},
+                "provenance": {"origin": "native_tool_result", "status": "completed"},
+                "tool_name": "lookup",
+            }
+        },
+        "active_tool_summary_attempted_call_ids": ["call-1"],
+        "active_tool_summary_attempted_stage_keys": ["1:call-1"],
+    }
+
+    def dispatch(*_args, **_kwargs):
+        if dispatch_error is not None:
+            raise dispatch_error
+        return {"status": "completed"}
+
+    worker._process = SimpleNamespace(poll=lambda: None)
+    worker._backend = SimpleNamespace(is_ready=lambda: True, run_model_turn=dispatch)
+    worker._model_state = "awake"
+    worker._context_event_executor = SimpleNamespace(
+        is_running=True,
+        enqueue=lambda _event: None,
+    )
+
+    if dispatch_error is None:
+        result = worker.run_model_turn({"turn_id": turn_id})
+        assert result["status"] == "completed"
+    else:
+        with pytest.raises(RuntimeError, match="cancelled by test"):
+            worker.run_model_turn({"turn_id": turn_id})
+
+    assert store.get_session(turn_id) is None
+    assert turn_id not in store.active_turn_ids
