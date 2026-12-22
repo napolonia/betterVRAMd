@@ -308,6 +308,7 @@ Commits:
 - `0ff525e163ea02195e3a9da08a0f3a9cb8c70259` — cover Context diagnostics on cancelled native requests.
 - `5b2815bb089e48ea3bc3cf24120fec511778f807` — retain Worker-attached Context diagnostics on the Manager keyboard-interruption path.
 - `d0927dbfdcbc39c8f82d930776cc0bb8012bac4c` — cover Context diagnostics on interrupted native requests.
+- `41b5e86be2080f707c3849f9ebf8054dfaff9510` — make the cancellation diagnostics test request cancellation through the Manager API before simulating the backend acknowledgement.
 
 **User-run verification (2026-12-22):**
 - `.venv/bin/python -m pytest -q tests/test_context_session.py tests/test_worker_turn_dispatch.py tests/test_manager_parallel_inference.py tests/test_config_persistence.py tests/test_llama_cpp_chat.py` — **114 passed in 2.38s**.
