@@ -302,6 +302,8 @@ Commits:
 - `387940d75f2da26d9d4f66655c872d9a1a70f0d1` — cover typed prepare failure without session state.
 - `ab803d87fcaadc82309cbe32c7331e839f2a76f5` — preserve typed remote error code/details through the llama.cpp backend wrapper.
 - `c2515f483e4c18fdb9f25b7169e6772b060481b5` — verify typed Context failure propagation through the backend wrapper.
+- `3be3828bd05be0a3022bcd1b1571eb272b782622` — clarify that compaction omits canonical history from the request only.
+- `1cab98a4649a6b2c52eb409d9ac9878b4cb397aa` — cover request-only compaction wording in the UI test.
 
 **Focused verification requested from user:**
 
