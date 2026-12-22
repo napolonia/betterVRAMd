@@ -1,6 +1,6 @@
 # P8.6 Context Summarization (TEMP)
 
-**Status:** DESIGN CHECKPOINT DRAFT. No implementation or tests are authorized by this document yet.
+**Status:** DESIGN RECONCILIATION DRAFT. The shared summary contract and active Tool-result lifecycle are defined by the main Context Management Architecture. This slice translates those decisions into a bounded implementation plan; it does not authorize implementation until reviewed.
 
 **Branch:** `vmm-sleep-wake`
 
@@ -119,68 +119,34 @@ The existing conservative strategy remains the starting point:
 
 The exact ordering between historical summary generation and active Tool-result summary generation must be confirmed against the pinned-snapshot and summary-budget constraints. It must not be resolved by arbitrary truncation or by weakening active protocol preservation.
 
-## 7. Design decisions required before implementation
+## 7. Settled design contract
 
-This checkpoint must settle the following questions and record the selected behavior and rationale.
+The design decisions for this slice are recorded in [Context Management Architecture (TEMP)](CONTEXT_MANAGEMENT_ARCHITECTURE_TEMP.md), including the shared summary contract, bounded generation, active Tool-result lifecycle, preservation/re-summary behavior, historical summary persistence, failure behavior, and diagnostics.
 
-### 7.1 Summary representation and contract
+The implementation must carry those decisions forward without reopening them:
 
-- What exact output structure distinguishes summary content from source content?
-- Which required fields capture source identity, scope, completeness, and uncertainty?
-- How are facts, exact values/identifiers, decisions, constraints, and unresolved details represented?
-- How does validation detect malformed, incomplete, or unsupported summaries?
-- What minimum fidelity criteria can be asserted deterministically, and what remains a model-quality limitation?
+- One shared summary contract and summarization mechanism applies to historical Chat material and active Tool results. Their provenance, eligibility, ownership, and lifecycle remain source-specific.
+- Summaries are derived model-facing representations. Canonical Chat history and original complete Tool results remain unchanged.
+- Only complete eligible historical turns and complete available Tool results may be summarized.
+- Active Tool call/result identity, pairing, status, ordering, and protocol structure remain intact. A Tool-result summary does not become historical coverage until the logical assistant turn completes and is persisted.
+- Summary generation is demand-driven during per-stage inference preparation, using the already-awake selected Worker model. It has bounded input/output and cannot recursively trigger unbounded summarization.
+- If a later stage needs detail absent from an active Tool-result summary, Context Management uses the preserved original result as the source for a further bounded summary. No model-callable retrieval Tool or separate retrieval subsystem is introduced.
+- Every changed candidate is rebuilt through the complete native route and remeasured. If summarization is unavailable or invalid, use the established request-only history-compaction fallback; fail before submission if mandatory content still cannot fit.
+- Historical summary persistence and invalidation follow the main architecture. Summary state is optional and rebuildable from canonical history.
 
-### 7.2 Summary inference budgeting
-
-- How is the summary input bounded when the source itself exceeds the available context?
-- How is output capacity reserved without stealing the generation reserve for the user-facing inference stage?
-- How is summary generation accounted for against the already-awake Worker model and its current runtime capacity?
-- How is recursion prevented when summary input itself needs reduction?
-- What happens when there is insufficient capacity to produce a summary safely?
-
-### 7.3 Active Tool-result source and recovery
-
-- Which exact execution-state object owns the original Tool result through pause/resume and recovery?
-- How is a summary tied to the exact Tool call and result, including retries or repeated calls?
-- Does the active turn retain both original result and summary, or retain the original plus a derived summary reference?
-- How can a later stage request or recover omitted details?
-- What happens if a Tool result is no longer available, a Worker is recreated, or the pending turn is recovered after interruption?
-- Which Tool result statuses are eligible for summarization?
-
-### 7.4 Historical summary persistence and validity
-
-- What is the smallest durable schema that supports conversation association, ordered source coverage, content/revision fingerprints, versioning, and invalidation?
-- How do writes avoid publishing a summary if the canonical source changes during generation?
-- How do edits, retries, regeneration, branching, backup/restore, attachments, and startup reconciliation affect validity?
-- Is full rebuild from canonical history the initial implementation, with incremental extension deferred?
-
-### 7.5 Shared behavior and source-specific policy
-
-- Which contract fields and validation rules are identical for historical and Tool-result summaries?
-- Which lifecycle and storage rules must remain source-specific?
-- Should summary generation use one common operation with typed source adapters, or a shared engine with separate orchestration paths?
-- How are multiple Tool results grouped or summarized without losing call/result boundaries?
-
-### 7.6 Failure and diagnostics
-
-- Which typed errors distinguish unavailable summary generation, invalid summary output, stale source, and budget exhaustion?
-- When should the system fall back to request-only historical compaction?
-- When must it fail because an active Tool result cannot safely be reduced or recovered?
-- Which content-free diagnostics prove what was summarized, what remained verbatim, and how the final candidate was measured?
+This slice is responsible for translating the settled architecture into implementation boundaries and acceptance tests, not inventing alternate policies.
 
 ## 8. Required design outputs
 
 Before implementation begins, this checkpoint should produce:
 
-1. One shared summary contract, including source provenance and validation.
-2. A source adapter/lifecycle definition for completed historical Chat turns.
-3. A source adapter/lifecycle definition for active-turn Tool results.
-4. A bounded summary-generation and native revalidation flow.
-5. A defined full-result preservation and detail-recovery path for active Tool results.
-6. A persistence/invalidation decision for historical summaries.
-7. A failure matrix and content-free diagnostics contract.
-8. A focused implementation slice plan with explicit boundaries and acceptance tests.
+1. A focused implementation slice plan that follows the settled main architecture.
+2. Explicit source adapters/lifecycle boundaries for historical Chat turns and active Tool results.
+3. A bounded summary-generation flow using the selected Worker model, with recursion prevention.
+4. Native route reprocessing and fresh measurement after each candidate revision.
+5. Preservation and bounded re-summary behavior for original active Tool results.
+6. Historical summary persistence/invalidation integration points.
+7. A failure matrix, content-free diagnostics, and focused acceptance tests.
 
 ## 9. Out of scope
 
@@ -197,8 +163,6 @@ Before implementation begins, this checkpoint should produce:
 
 ## 10. Review gate
 
-This document is a proposal for design review, not implementation authorization.
+This document is a slice-level implementation plan derived from the settled main Context Management Architecture. Review should focus on whether the proposed implementation boundaries and acceptance tests faithfully implement those decisions. Do not reopen the shared summary contract or introduce a separate Tool-result reduction/retrieval strategy.
 
-The next review should confirm that historical Chat material and active Tool results use the same summary contract, while retaining distinct source provenance and lifecycle. Once the decisions in Section 7 are resolved, the design can be reconciled into the main Context Management architecture and converted into a narrowly scoped implementation slice.
-
-No production code, configuration, tests, or runtime behavior are changed by this checkpoint.
+Once the slice boundaries and tests are reviewed, implementation can proceed as a narrowly scoped follow-up. No production code, configuration, tests, or runtime behavior are changed by this document update.
