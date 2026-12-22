@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import threading
 
 import pytest
@@ -48,7 +49,14 @@ def prepare_event(
     }
 
 
-def validate_event(turn_id="turn-1", *, stage_id="stage-1", stage_sequence=1, revision=0):
+def validate_event(
+    turn_id="turn-1",
+    *,
+    stage_id="stage-1",
+    stage_sequence=1,
+    revision=0,
+    model_position_count=15,
+):
     return {
         "type": "context_validate",
         "turn_id": turn_id,
@@ -56,7 +64,7 @@ def validate_event(turn_id="turn-1", *, stage_id="stage-1", stage_sequence=1, re
         "stage_sequence": stage_sequence,
         "candidate_revision": revision,
         "server_token_count": 12,
-        "model_position_count": 15,
+        "model_position_count": model_position_count,
         "slot_context_capacity": 2048,
         "output_token_limit": 64,
         "modality": "text",
@@ -616,3 +624,153 @@ def test_managed_session_rejects_missing_candidate_or_source_contract():
             **prepare_event("turn-b"),
             "source_manifest": None,
         })
+
+
+
+def test_context_pressure_summarizes_only_completed_active_tool_results_from_original_content():
+    turn_id = "turn-1"
+    original_result = {
+        "records": [{"id": "record-1", "status": "ready"}],
+        "count": 1,
+    }
+    messages = [
+        {"role": "user", "content": "Inspect the records."},
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{
+                "id": "call-1",
+                "type": "function",
+                "function": {"name": "lookup_records", "arguments": "{}"},
+            }],
+        },
+        {"role": "tool", "tool_call_id": "call-1", "content": original_result},
+    ]
+    provenance = [
+        {
+            "kind": "canonical_history",
+            "message_id": "source-turn-1",
+            "position": 0,
+            "selection_kind": "current_user",
+            "source_fingerprint": "a" * 64,
+            "role": "user",
+        },
+        {
+            "kind": "active_turn_addition",
+            "origin": "native_tool_call",
+            "turn_id": turn_id,
+            "message_index": 1,
+            "role": "assistant",
+            "tool_call_ids": ["call-1"],
+        },
+        {
+            "kind": "active_turn_addition",
+            "origin": "native_tool_result",
+            "turn_id": turn_id,
+            "status": "completed",
+            "message_index": 2,
+            "role": "tool",
+            "tool_call_ids": ["call-1"],
+        },
+    ]
+    generated = []
+
+    def generate(summary_messages, **_kwargs):
+        user_parts = summary_messages[1]["content"]
+        prompt = user_parts[0]["text"]
+        request_id = prompt.split("Request ID: ", 1)[1].split("\n", 1)[0]
+        generated.append(summary_messages)
+        return InferenceResult(
+            text=json.dumps({
+                "request_id": request_id,
+                "complete": True,
+                "summary": "One record is ready.",
+                "key_facts": ["record-1 is ready."],
+                "uncertainties": [],
+                "limitations": [],
+            }),
+            completion_tokens=24,
+            finish_reason="stop",
+        )
+
+    store = ManagedContextSessionStore(summary_generator=generate)
+    prepared = prepare_event(turn_id, messages=messages, provenance=provenance)
+    store.handle_event(71, prepared)
+
+    outcome = store.handle_event(
+        71,
+        validate_event(turn_id, model_position_count=5000),
+    )
+
+    assert outcome["decision"] == "revise"
+    assert len(generated) == 1
+    assert outcome["messages"][2]["role"] == "tool"
+    assert outcome["messages"][2]["tool_call_id"] == "call-1"
+    assert "One record is ready." in outcome["messages"][2]["content"]
+    assert outcome["provenance"][2]["origin"] == "native_tool_result_summary"
+    assert outcome["provenance"][2]["status"] == "completed"
+    assert outcome["provenance"][2]["tool_call_ids"] == ["call-1"]
+    assert len(outcome["provenance"][2]["source_sha256"]) == 64
+
+    snapshot = store.get_session(turn_id)
+    assert snapshot["active_tool_result_sources"]["call-1"]["message"]["content"] == original_result
+    assert snapshot["messages"][2]["content"] == outcome["messages"][2]["content"]
+    assert snapshot["active_tool_summary_attempted_call_ids"] == ["call-1"]
+
+
+def test_failed_active_tool_result_is_never_sent_to_summary_generator():
+    turn_id = "turn-1"
+    messages = [
+        {"role": "user", "content": "Inspect the records."},
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{
+                "id": "call-1",
+                "type": "function",
+                "function": {"name": "lookup_records", "arguments": "{}"},
+            }],
+        },
+        {"role": "tool", "tool_call_id": "call-1", "content": "The lookup failed."},
+    ]
+    provenance = [
+        {
+            "kind": "canonical_history",
+            "message_id": "source-turn-1",
+            "position": 0,
+            "selection_kind": "current_user",
+            "source_fingerprint": "a" * 64,
+            "role": "user",
+        },
+        {
+            "kind": "active_turn_addition",
+            "origin": "native_tool_call",
+            "turn_id": turn_id,
+            "message_index": 1,
+            "role": "assistant",
+            "tool_call_ids": ["call-1"],
+        },
+        {
+            "kind": "active_turn_addition",
+            "origin": "native_tool_result",
+            "turn_id": turn_id,
+            "status": "failed",
+            "message_index": 2,
+            "role": "tool",
+            "tool_call_ids": ["call-1"],
+        },
+    ]
+    generated = []
+    store = ManagedContextSessionStore(
+        summary_generator=lambda *args, **kwargs: generated.append((args, kwargs))
+    )
+    store.handle_event(72, prepare_event(turn_id, messages=messages, provenance=provenance))
+
+    outcome = store.handle_event(
+        72,
+        validate_event(turn_id, model_position_count=5000),
+    )
+
+    assert generated == []
+    assert outcome["decision"] == "fail"
+    assert outcome["provenance"] == provenance
