@@ -1,6 +1,6 @@
 # Context Budgeting and History Compaction (TEMP)
 
-**Status:** Deferred task. Captured for later implementation; no runtime behavior is changed by this document.
+**Status:** Historical investigation and early task notes. The active implementation plan is now [P8.5 Context Budgeting and Request-Only Compaction](CONTEXT_P8_5_BUDGETING_COMPACTION_SLICE_TEMP.md); this document retains the P8.1/P8.2 source findings and earlier requirements that informed that slice.
 
 **Branch:** `vmm-sleep-wake`
 
