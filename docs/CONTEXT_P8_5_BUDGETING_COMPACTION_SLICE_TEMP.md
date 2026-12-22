@@ -105,7 +105,7 @@ The source manifest and dependencies remain pinned and unchanged. The candidate 
 
 ### Proposed defaults for review
 
-- Context mode: keep `pass_through` as the compatibility default; add an explicit opt-in `managed` mode for the new policy. Keep `fail_closed` available.
+- Context mode: make `managed` the normal default once P8.5 is implemented and verified; retain `pass_through` as an explicit selectable compatibility mode, and keep `fail_closed` available for strict operation when no handler is configured. Until P8.5 is complete, the existing `pass_through` template default remains unchanged.
 - Safety margin: **5%** of effective per-slot context capacity, rounded up to whole model positions.
 - History retention policy: **maximum context** by default, retaining as many recent complete eligible turns as fit.
 - Optional alternative: **protect recent turns**, with a configurable count of latest completed eligible exchanges that cannot be removed; if those plus mandatory material cannot fit, fail clearly.
