@@ -967,3 +967,17 @@ Recent closeout commits:
 - `69d129923c81b9ab24b3d95ee878926577b2a72a` — correct expected provenance reindexing after fallback compaction.
 
 **Disposition:** Group E exit gate is satisfied. No production code changed in these final checkpoints. Group F is the next group; begin with a focused review of existing content-free Context diagnostics and typed failure propagation before making changes. Group G/H remain untouched.
+
+
+### Group F diagnostics and failure-path reconnaissance (2026-12-22)
+
+Initial source inspection before implementation:
+
+- `ManagedContextSessionStore.get_diagnostics()` currently reports managed mode, outcome, retention policy, stage/revision counts, compaction counts, last native measurements/budget, and optional typed error code/details. Existing tests assert the diagnostics are content-free.
+- It does not yet report summary attempts, accepted/rejected summary counts, summary source category/coverage counts, or which candidate revisions involved summary substitution. The active Tool summary attempt/source state is retained internally in the session but is not exposed as aggregate diagnostics.
+- Active Tool summary generation currently catches all generation/validation exceptions and returns to the established fallback path. This preserves the request but loses the summary-specific failure classification from diagnostics. Group F must make the operation observable without converting an optional summary failure into a request failure.
+- Worker `run_model_turn()` attaches Context diagnostics to typed Context failures and preserves their code/details on the exception. Its `finally` still clears the transient session after the complete logical turn. The no-session fallback currently emits only mode/outcome/error code and bounded error details.
+- `ContextEventExecutor` keeps IPC reader callbacks non-blocking and has explicit stop/fail-pending behavior. Inspect its reply/error handling alongside Worker/backend/Manager request records before changing propagation.
+- Existing `tests/test_context_session.py` already verifies content-free base diagnostics; Worker integration tests cover transient state cleanup. No Group F implementation changes have been made.
+
+**Next Group F action:** trace one Context summary failure and one mandatory budget failure end-to-end from session/executor through Worker/backend and API request details. Then define the smallest content-free diagnostic fields and typed propagation tests before editing production code.
