@@ -590,6 +590,15 @@ class WorkerProcess:
                         getattr(exc, "details", None) if context_failure else None
                     ),
                 )
+                if diagnostics is None and context_failure:
+                    diagnostics = {
+                        "mode": "managed",
+                        "outcome": "rejected",
+                        "error_code": error_code,
+                    }
+                    error_details = getattr(exc, "details", None)
+                    if isinstance(error_details, Mapping):
+                        diagnostics["error_details"] = dict(error_details)
                 if diagnostics is not None:
                     try:
                         exc.context_diagnostics = diagnostics
