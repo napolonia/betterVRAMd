@@ -325,9 +325,9 @@ def test_context_pressure_generates_and_publishes_summary_from_original_history(
     assert decision["messages"][1:] == messages[2:]
     source_parts = generation_calls[0][0][1]["content"]
     assert source_parts[1:] == [
-        {"type": "text", "text": "\\n[USER]\\n"},
+        {"type": "text", "text": "\n[USER]\n"},
         {"type": "text", "text": "Original oldest user message."},
-        {"type": "text", "text": "\\n[ASSISTANT]\\n"},
+        {"type": "text", "text": "\n[ASSISTANT]\n"},
         {"type": "text", "text": "Original oldest assistant response."},
     ]
     assert generation_calls[0][1] == {
