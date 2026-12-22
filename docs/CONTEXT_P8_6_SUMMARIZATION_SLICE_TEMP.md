@@ -934,3 +934,16 @@ Application test commits:
 ```
 
 No native changes are part of this checkpoint. The next Group E review after this run is to verify the remaining source lifecycle edge cases, especially logical-turn completion and the failure fallback preserving original results, before considering the Group E exit gate. Group F remains untouched.
+
+
+### Group E failure-fallback and logical-turn completion review (2026-12-22)
+
+- Source review confirmed active Tool-result summary generation is optional and atomic: generation/validation exceptions return no replacement candidate, after which preparation continues through historical-summary handling and the existing P8.5 oldest-first compaction path. Original Tool-result messages remain in the session's pinned source map.
+- Added `test_active_tool_summary_failure_preserves_original_and_falls_back_to_history_compaction`. It injects a summary-generation failure, verifies the completed Tool result and its provenance remain original, and verifies the oldest eligible historical turn is compacted instead. User execution is pending.
+- Logical-turn completion source review: `VRAMDAPI._persist_conversation_request()` skips intermediate Tool-call-only request results, then persists the final assistant response together with `completed_tool_protocol_messages` through `ConversationDatabase.append_assistant_response()`. The canonical Tool-call/result exchange therefore enters ordinary conversation history only with the completed logical assistant turn; Worker `run_model_turn()` independently discards transient Context state in its `finally` block.
+- Test-only commit: `f8bac9ec5a9eee546fc581e923adcb8de47ce327`.
+- Focused user-run verification pending:
+  ```bash
+  .venv/bin/python -m pytest -q tests/test_context_session.py tests/test_context_summarization.py tests/test_worker_process_integration.py
+  ```
+- Group E remains open until this regression test is green and the remaining acceptance coverage is reviewed. Group F has not started.
