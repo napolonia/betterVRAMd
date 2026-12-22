@@ -2268,6 +2268,167 @@ class ConversationDatabase:
             return None
         return len(entries), previous_position
 
+    def build_context_summary_source_manifest(
+        self,
+        conversation_id: str,
+        request_manifest: dict[str, Any],
+        *,
+        expected_timeline_generation: int,
+    ) -> dict[str, Any] | None:
+        """Derive the oldest contiguous historical coverage from a request manifest.
+
+        Dependencies are reconstructed from canonical persisted messages rather
+        than copied from the inference-selected dependency list. This includes
+        historical attachments/documents even when the current request's image
+        selection excluded them.
+        """
+        if not isinstance(request_manifest, dict):
+            return None
+        if (
+            isinstance(expected_timeline_generation, bool)
+            or not isinstance(expected_timeline_generation, int)
+            or expected_timeline_generation < 0
+        ):
+            return None
+        version_fields = (
+            "schema_version",
+            "selection_rules_version",
+            "message_fingerprint_version",
+            "dependency_revision_version",
+        )
+        if any(field not in request_manifest for field in version_fields):
+            return None
+        entries = request_manifest.get("messages")
+        if not isinstance(entries, list) or not entries:
+            return None
+        current_indexes = [
+            index for index, entry in enumerate(entries)
+            if isinstance(entry, dict)
+            and entry.get("selection_kind") == "current_user"
+        ]
+        if len(current_indexes) != 1:
+            return None
+        historical_entries = entries[:current_indexes[0]]
+        if not historical_entries or len(historical_entries) < 2:
+            return None
+
+        # A summary can cover only a complete oldest-first prefix. Stop at the
+        # first gap or malformed pair; never bridge omitted canonical turns.
+        covered_entries: list[dict[str, Any]] = []
+        previous_position: int | None = None
+        for offset in range(0, len(historical_entries) - 1, 2):
+            user_entry = historical_entries[offset]
+            assistant_entry = historical_entries[offset + 1]
+            if (
+                not isinstance(user_entry, dict)
+                or not isinstance(assistant_entry, dict)
+                or user_entry.get("role") != "user"
+                or assistant_entry.get("role") != "assistant"
+                or user_entry.get("selection_kind") != "eligible_historical_turn_member"
+                or assistant_entry.get("selection_kind") != "eligible_historical_turn_member"
+            ):
+                break
+            user_position = user_entry.get("position")
+            assistant_position = assistant_entry.get("position")
+            if (
+                isinstance(user_position, bool)
+                or not isinstance(user_position, int)
+                or isinstance(assistant_position, bool)
+                or not isinstance(assistant_position, int)
+                or assistant_position != user_position + 1
+                or (previous_position is not None and user_position != previous_position + 1)
+            ):
+                break
+            covered_entries.extend((user_entry, assistant_entry))
+            previous_position = assistant_position
+        if not covered_entries:
+            return None
+
+        message_ids = [entry.get("message_id") for entry in covered_entries]
+        if any(not isinstance(message_id, str) or not message_id for message_id in message_ids):
+            return None
+
+        with self._connection() as connection:
+            connection.execute("BEGIN")
+            conversation = connection.execute(
+                "SELECT context_generation FROM conversations WHERE id = ?",
+                (conversation_id,),
+            ).fetchone()
+            if (
+                conversation is None
+                or conversation["context_generation"] != expected_timeline_generation
+            ):
+                connection.commit()
+                return None
+            placeholders = ",".join("?" for _ in message_ids)
+            rows = connection.execute(
+                f"""SELECT * FROM messages
+                    WHERE conversation_id = ? AND is_backup = 0
+                    AND id IN ({placeholders})""",
+                (conversation_id, *message_ids),
+            ).fetchall()
+            messages_by_id = {row["id"]: self._message(row) for row in rows}
+            if set(messages_by_id) != set(message_ids):
+                connection.commit()
+                return None
+
+            image_ids: set[str] = set()
+            library_dependencies: dict[str, dict[str, Any]] = {}
+            for entry in covered_entries:
+                message = messages_by_id[entry["message_id"]]
+                if (
+                    message["position"] != entry.get("position")
+                    or message["role"] != entry.get("role")
+                    or message.get("client_message_id") != entry.get("client_message_id")
+                    or _message_fingerprint(message) != entry.get("fingerprint")
+                ):
+                    connection.commit()
+                    return None
+                try:
+                    image_ids.update(self._attachment_ids(message["content"]))
+                    for part in self._library_document_parts(message["content"]):
+                        dependency = self._library_document_dependency(part)
+                        source_id = dependency["source_id"]
+                        previous = library_dependencies.get(source_id)
+                        if previous is not None and previous != dependency:
+                            connection.commit()
+                            return None
+                        library_dependencies[source_id] = dependency
+                except (TypeError, ValueError, UnicodeEncodeError):
+                    connection.commit()
+                    return None
+
+            dependencies: list[dict[str, Any]] = []
+            for attachment_id in sorted(image_ids):
+                attachment = connection.execute(
+                    """SELECT mime_type, size_bytes, sha256 FROM attachments
+                       WHERE id = ? AND conversation_id = ?""",
+                    (attachment_id, conversation_id),
+                ).fetchone()
+                if attachment is None:
+                    connection.commit()
+                    return None
+                dependencies.append({
+                    "kind": "image_attachment",
+                    "source_id": attachment_id,
+                    "mime_type": attachment["mime_type"],
+                    "size_bytes": attachment["size_bytes"],
+                    "sha256": attachment["sha256"],
+                })
+            dependencies.extend(
+                library_dependencies[key] for key in sorted(library_dependencies)
+            )
+            manifest = {
+                **{field: request_manifest[field] for field in version_fields},
+                "messages": covered_entries,
+                "dependencies": dependencies,
+            }
+            coverage = self._context_summary_manifest_coverage(
+                connection, conversation_id, manifest
+            )
+            connection.commit()
+        return manifest if coverage == (len(covered_entries), covered_entries[-1]["position"]) else None
+
     def get_context_summary(
         self,
         conversation_id: str,
