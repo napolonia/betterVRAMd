@@ -1,0 +1,239 @@
+from __future__ import annotations
+
+import copy
+import threading
+
+import pytest
+
+from vramd.worker.context_session import (
+    ContextSessionError,
+    ManagedContextSessionStore,
+)
+
+
+def prepare_event(
+    turn_id="turn-1",
+    *,
+    stage_id="stage-1",
+    stage_sequence=1,
+    messages=None,
+    provenance=None,
+    source_manifest=None,
+):
+    return {
+        "type": "context_prepare",
+        "turn_id": turn_id,
+        "stage_id": stage_id,
+        "stage_sequence": stage_sequence,
+        "candidate_revision": 0,
+        "conversation_id": f"conversation-{turn_id}",
+        "source_manifest": source_manifest or {
+            "messages": [{"message_id": f"source-{turn_id}", "position": 0}],
+            "dependencies": [],
+        },
+        "messages": messages if messages is not None else [
+            {"role": "user", "content": f"request for {turn_id}"}
+        ],
+        "provenance": provenance if provenance is not None else [
+            {"kind": "canonical_history", "message_id": f"source-{turn_id}", "position": 0}
+        ],
+        "instructions": {"messages": [{"role": "system", "content": "system"}]},
+        "request_config": {"generation": {"max_tokens": 64}, "tools": []},
+        "dependencies": {"items": []},
+    }
+
+
+def validate_event(turn_id="turn-1", *, stage_id="stage-1", stage_sequence=1, revision=0):
+    return {
+        "type": "context_validate",
+        "turn_id": turn_id,
+        "stage_id": stage_id,
+        "stage_sequence": stage_sequence,
+        "candidate_revision": revision,
+        "server_token_count": 12,
+        "model_position_count": 15,
+        "slot_context_capacity": 2048,
+        "output_token_limit": 64,
+        "modality": "text",
+        "mtmd_used": False,
+        "media_position_count": None,
+    }
+
+
+def test_managed_session_retains_detached_candidate_and_pinned_request_context():
+    store = ManagedContextSessionStore()
+    event = prepare_event()
+    outcome = store.handle_event(41, event)
+
+    assert outcome == {
+        "outcome": "ready",
+        "messages": event["messages"],
+        "provenance": event["provenance"],
+    }
+    assert outcome["messages"] is not event["messages"]
+    assert outcome["provenance"] is not event["provenance"]
+
+    event["messages"][0]["content"] = "mutated by caller"
+    snapshot = store.get_session("turn-1")
+    assert snapshot["messages"][0]["content"] == "request for turn-1"
+    assert snapshot["source_manifest"]["messages"][0]["message_id"] == "source-turn-1"
+    assert snapshot["instructions"]["messages"][0]["role"] == "system"
+    assert snapshot["request_config"]["generation"]["max_tokens"] == 64
+    assert snapshot["dependencies"] == {"items": []}
+
+
+def test_managed_sessions_are_isolated_for_concurrent_logical_turns():
+    store = ManagedContextSessionStore()
+    barrier = threading.Barrier(3)
+    errors = []
+
+    def prepare(turn_id):
+        try:
+            barrier.wait()
+            store.handle_event(1, prepare_event(turn_id))
+        except BaseException as exc:
+            errors.append(exc)
+
+    threads = [
+        threading.Thread(target=prepare, args=("turn-a",)),
+        threading.Thread(target=prepare, args=("turn-b",)),
+    ]
+    for thread in threads:
+        thread.start()
+    barrier.wait()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
+    assert set(store.active_turn_ids) == {"turn-a", "turn-b"}
+    assert store.get_session("turn-a")["messages"][0]["content"] == "request for turn-a"
+    assert store.get_session("turn-b")["messages"][0]["content"] == "request for turn-b"
+
+
+def test_managed_session_rejects_source_changes_and_nonsequential_tool_stages():
+    store = ManagedContextSessionStore()
+    first = prepare_event()
+    store.handle_event(1, first)
+
+    changed_source = copy.deepcopy(first["source_manifest"])
+    changed_source["messages"][0]["message_id"] = "different-source"
+    with pytest.raises(ContextSessionError, match="pinned Context source changed"):
+        store.handle_event(1, prepare_event(
+            stage_id="stage-2",
+            stage_sequence=2,
+            source_manifest=changed_source,
+        ))
+
+    with pytest.raises(ContextSessionError, match="advance the Context stage sequence"):
+        store.handle_event(1, prepare_event(
+            stage_id="stage-3",
+            stage_sequence=3,
+            source_manifest=first["source_manifest"],
+        ))
+
+
+def test_managed_session_validates_exact_stage_and_candidate_revision():
+    store = ManagedContextSessionStore()
+    store.handle_event(1, prepare_event())
+
+    with pytest.raises(ContextSessionError, match="does not match"):
+        store.handle_event(1, validate_event(stage_id="other-stage"))
+
+    assert store.handle_event(1, validate_event()) == {"decision": "accept"}
+    snapshot = store.get_session("turn-1")
+    assert snapshot["last_measurements"]["model_position_count"] == 15
+    assert snapshot["last_measurements"]["server_token_count"] == 12
+
+
+def test_candidate_revision_replacement_is_atomic_and_advances_once():
+    store = ManagedContextSessionStore()
+    store.handle_event(1, prepare_event())
+    revised_messages = [{"role": "user", "content": "revised request"}]
+    revised_provenance = [{"kind": "canonical_history", "message_id": "source-turn-1", "position": 0}]
+
+    revision = store.replace_candidate(
+        "turn-1",
+        stage_id="stage-1",
+        stage_sequence=1,
+        current_revision=0,
+        messages=revised_messages,
+        provenance=revised_provenance,
+    )
+
+    assert revision == 1
+    snapshot = store.get_session("turn-1")
+    assert snapshot["candidate_revision"] == 1
+    assert snapshot["messages"] == revised_messages
+    assert snapshot["provenance"] == revised_provenance
+    with pytest.raises(ContextSessionError, match="stale or mismatched"):
+        store.replace_candidate(
+            "turn-1",
+            stage_id="stage-1",
+            stage_sequence=1,
+            current_revision=0,
+            messages=[],
+            provenance=[],
+        )
+    assert store.handle_event(1, validate_event(revision=1)) == {"decision": "accept"}
+
+
+def test_managed_session_tool_continuation_keeps_source_and_starts_revision_zero():
+    store = ManagedContextSessionStore()
+    first = prepare_event()
+    store.handle_event(1, first)
+    store.handle_event(1, validate_event())
+
+    second_messages = [
+        {"role": "user", "content": "request for turn-1"},
+        {"role": "assistant", "tool_calls": [{"id": "call-1"}]},
+        {"role": "tool", "tool_call_id": "call-1", "content": "result"},
+    ]
+    second_provenance = [
+        first["provenance"][0],
+        {"kind": "active_turn_addition", "message_index": 1},
+        {"kind": "active_turn_addition", "message_index": 2},
+    ]
+    second = prepare_event(
+        stage_id="stage-2",
+        stage_sequence=2,
+        messages=second_messages,
+        provenance=second_provenance,
+        source_manifest=first["source_manifest"],
+    )
+    store.handle_event(1, second)
+
+    snapshot = store.get_session("turn-1")
+    assert snapshot["source_manifest"] == first["source_manifest"]
+    assert snapshot["stage_id"] == "stage-2"
+    assert snapshot["stage_sequence"] == 2
+    assert snapshot["candidate_revision"] == 0
+    assert snapshot["messages"] == second_messages
+    assert store.handle_event(1, validate_event(stage_id="stage-2", stage_sequence=2)) == {
+        "decision": "accept"
+    }
+
+
+def test_discard_and_clear_release_managed_turn_state():
+    store = ManagedContextSessionStore()
+    store.handle_event(1, prepare_event("turn-a"))
+    store.handle_event(1, prepare_event("turn-b"))
+
+    store.discard_turn("turn-a")
+    assert store.active_turn_ids == ("turn-b",)
+    store.clear()
+    assert store.active_turn_ids == ()
+
+
+def test_managed_session_rejects_missing_candidate_or_source_contract():
+    store = ManagedContextSessionStore()
+    with pytest.raises(ContextSessionError, match="message and provenance"):
+        store.handle_event(1, {
+            **prepare_event(),
+            "messages": [],
+            "provenance": [{"kind": "canonical_history"}],
+        })
+    with pytest.raises(ContextSessionError, match="pinned source manifest"):
+        store.handle_event(1, {
+            **prepare_event("turn-b"),
+            "source_manifest": None,
+        })
