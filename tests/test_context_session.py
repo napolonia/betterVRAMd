@@ -8,7 +8,8 @@ import pytest
 from vramd.worker.context_session import (
     ContextSessionError,
     ManagedContextSessionStore,
-)from vramd.context.summarization import historical_chat_source_identity
+)
+from vramd.context.summarization import historical_chat_source_identity
 
 
 
