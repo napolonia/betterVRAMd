@@ -709,7 +709,7 @@ class ManagedContextSessionStore:
         session: dict[str, Any],
         measurements: Mapping[str, Any],
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], str] | None:
-        """Generate and publish one bounded summary from the pinned original prefix."""
+        """Generate and publish a bounded summary for the fully compacted pinned prefix."""
         if self._summary_generator is None or self._summary_persistence is None:
             return None
         summary_manifest = session.get("summary_source_manifest")
@@ -728,6 +728,26 @@ class ManagedContextSessionStore:
             or isinstance(timeline_generation, bool)
             or not isinstance(timeline_generation, int)
             or timeline_generation < 0
+        ):
+            return None
+        source_ids = [
+            entry.get("message_id")
+            for entry in summary_messages
+            if isinstance(entry, Mapping)
+        ]
+        candidate_ids = {
+            item.get("message_id")
+            for item in session.get("provenance", [])
+            if isinstance(item, Mapping)
+            and item.get("kind") == "canonical_history"
+        }
+        compacted_ids = set(session.get("compacted_message_ids", []))
+        if (
+            len(source_ids) != len(summary_messages)
+            or not source_ids
+            or len(set(source_ids)) != len(source_ids)
+            or any(message_id not in compacted_ids for message_id in source_ids)
+            or any(message_id in candidate_ids for message_id in source_ids)
         ):
             return None
 
