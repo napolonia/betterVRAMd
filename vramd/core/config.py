@@ -77,6 +77,9 @@ class VRAMdConfig(BaseModel):
     default_gpu_layers: int = Field(default=10, ge=0)
     threads: int = Field(default=4, ge=1)
     gpu_offload: str | float = "auto"
+
+    # Native model-turn Context event handling mode.
+    context_management_mode: Literal["fail_closed", "pass_through"] = "fail_closed"
     
     # Owned llama.cpp worker
     worker_startup_timeout_seconds: int = Field(default=60, ge=1)
@@ -233,6 +236,9 @@ TOML_MAPPING = {
         "worker_startup_timeout_seconds": "worker_startup_timeout_seconds",
         "worker_request_timeout_seconds": "worker_request_timeout_seconds",
         "worker_max_parallel_requests": "worker_max_parallel_requests",
+    },
+    "context": {
+        "management_mode": "context_management_mode",
     },
     "worker": {
         "use_separate_process": "use_separate_process",
@@ -437,6 +443,7 @@ _CONFIG_GROUP_LABELS = {
     "gpu": "GPU",
     "memory": "System memory and cache",
     "inference": "Inference",
+    "context": "Context Management",
     "worker": "Worker lifecycle",
     "scheduler": "Scheduler and queue",
     "registry": "Model registry",
