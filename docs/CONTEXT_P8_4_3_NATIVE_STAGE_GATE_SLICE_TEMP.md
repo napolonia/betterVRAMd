@@ -1,6 +1,6 @@
 # P8.4.3 — Native Context Stage Events and Route Gate (Temporary Implementation Slice)
 
-**Status:** In progress; Task Groups A-E implemented; Groups A-D user-verified; Group E focused verification passed (29 tests), user review pending; full-route revision remains Group F  
+**Status:** In progress; Task Groups A-E implemented and user-verified/closed; Group F native full-route revision and Tool-stage lifecycle implemented; focused native verification pending  
 **Branch:** `vmm-sleep-wake`  
 **Native repository:** `napolonia/llama.cpp`, branch `bettervramd-vmm`  
 **Scope:** Connect the existing Context IPC transport and pinned source handoff to the native model-turn stage lifecycle. Emit Context preparation/validation events and integrate the typed proceed/revise/fail route gate without implementing context policy, budgeting, compaction, or summaries.  
@@ -407,13 +407,13 @@ Group D is closed. The user reviewed the implementation and reported both focuse
 
 ### F. Implement full-route revision and Tool-stage lifecycle
 
-- [ ] Rebuild revised candidates through the complete route parse/template/media/tokenization path; never mutate or reuse the rejected processed task.
-- [ ] Advance candidate revision monotonically and reject stale/duplicate replies from earlier revisions.
-- [ ] Ensure a revised candidate remains in the same stage and a Tool-result continuation starts a new stage sequence.
-- [ ] Ensure Tool-result continuation reuses the pinned canonical source snapshot and adds active-turn Tool messages in their original order.
-- [ ] Preserve current user content, instructions, multimodal parts, and complete active-turn Tool exchanges through the no-op handler.
-- [ ] Ensure final completion, route error, typed Context failure, cancellation, peer disconnect and Worker teardown release stage and logical-turn state.
-- [ ] Confirm no Context event leaks to public turn events, API SSE or Toolbox execution.
+- [x] Rebuild revised candidates through the complete route parse/template/media/tokenization path; never mutate or reuse the rejected processed task.
+- [x] Advance candidate revision monotonically and reject stale/duplicate replies from earlier revisions.
+- [x] Ensure a revised candidate remains in the same stage and a Tool-result continuation starts a new stage sequence.
+- [x] Ensure Tool-result continuation reuses the pinned canonical source snapshot and adds active-turn Tool messages in their original order.
+- [x] Preserve current user content, instructions, multimodal parts, and complete active-turn Tool exchanges through the no-op handler.
+- [x] Ensure final completion, route error, typed Context failure, cancellation, peer disconnect and Worker teardown release stage and logical-turn state.
+- [x] Confirm no Context event leaks to public turn events, API SSE or Toolbox execution.
 
 **Checkpoint F:** Stage progression, revision, Tool continuation and all terminal cleanup paths preserve the established logical-turn and source-identity contracts.
 
@@ -551,20 +551,21 @@ A new ChatGPT session must:
 ## 9. Current implementation handoff (updated 2026-12-22)
 
 **Completed and user-verified:**
-- Task Groups A-D are complete. Group C's provenance sidecar and native preparation-stage checklist is fully ticked and its focused application/native verification is recorded above.
-- Group D's post-processing validation gate is complete and verified: native build + CTest `test-server-ipc` passed 1/1; `tests/test_context_ipc_transport.py` passed 6/6.
-- Group E's Worker-owned selectable pass-through responder is implemented. Its focused verification passed **23 tests**; user review is the remaining checkpoint before Group F.
+- Task Groups A-D are complete. Group C provenance sidecar and native preparation-stage behavior are verified.
+- Group D post-processing validation gate is verified: native build + CTest `test-server-ipc` passed 1/1; `tests/test_context_ipc_transport.py` passed 6/6.
+- Group E Worker-owned selectable pass-through responder is reviewed, explicitly accepted by the user, and closed. Focused Python verification: **29 passed in 0.23s**.
 
-**Current Group E implementation:**
-- Application repository: `napolonia/betterVRAMd`, branch `vmm-sleep-wake`.
-- Native repository: `napolonia/llama.cpp`, branch `bettervramd-vmm`; no Group E native changes.
-- The pass-through handler is selected through `context_management_mode`; `config/default.toml` selects `pass_through`, while the programmatic default remains `fail_closed`.
-- The handler preserves candidate messages/provenance on prepare and accepts validation. The existing executor remains responsible for correlation and reply submission.
+**Current Group F implementation:**
+- Native repository: `napolonia/llama.cpp`, branch `bettervramd-vmm`, current HEAD `e7196cabe5ed714ab4c7036ce8882688a95a0576`.
+- Application repository: `napolonia/betterVRAMd`, branch `vmm-sleep-wake`, current HEAD `c6b03a179aa276fd68939a0cb6a5555aa344d819`.
+- A validation `revise` decision now returns control to the native dispatcher without posting a task or encoding revision as an HTTP error. The dispatcher validates the replacement candidate, advances its revision, and invokes the same chat route again with the replacement structured messages.
+- Revisions retain the same stage ID and sequence; each Tool-result continuation still creates the next stage sequence and starts at revision zero.
+- Candidate revisions preserve the current user message, request instructions and active-turn additions exactly, and preserve the relative order/source identity of all retained messages. Older canonical history may be omitted.
+- Native regression tests now cover full-route re-entry, stale reply rejection, Tool-stage revision with ordered Tool additions, typed failure cleanup, and rejection of altered current-user content.
+- Focused native verification is pending user execution. The assistant has not run builds or tests.
 
-**Next action:** User reviews Group E's implementation. Do not begin Group F until that review is complete. Group F owns full-route candidate revision/rebuild and Tool-stage lifecycle. The assistant does not run local tests/builds; all execution remains user-run.
+**Next action:** User runs the Group F native build and focused CTest command recorded in the latest Group F implementation checkpoint. Do not update `docs/worker-ipc.md` until implementation and verification are complete.
 
-**Earlier handoff notes below are historical records, not current status.**
- 
 ## 10. Separate test-suite reconciliation checkpoint (2026-12-21)
 
 This work is separate from P8.4.3 implementation. P8.4.3 remains planned and no native Context stage/gate source changes have been made.
@@ -1755,7 +1756,7 @@ The two native compiler corrections are committed:
 
 Group D is closed. The temporary fail-closed response to revise remains intentional until Group F implements complete route rebuilding.
 
-### Group E implementation record (focused verification passed; user review pending)
+### Group E implementation record (reviewed, accepted and closed)
 
 Application repository napolonia/betterVRAMd, branch vmm-sleep-wake:
 - vramd/worker/context_executor.py: added pass_through_context_event_handler(). For prepare it deep-copies and returns the structured candidate messages and provenance unchanged; for validation it returns accept. The executor continues to attach the immutable correlation tuple and submit replies on its existing worker thread.
@@ -1780,4 +1781,38 @@ Native repository: no Group E changes. The native stage gate and IPC transport a
 
 Result: **29 passed in 0.23s**. This includes the added cancellation regression test. The TOML fixture correction resolved the sole failure from the previous 28-pass run.
 
-Group E implementation and focused verification are complete. Await the user's review and explicit acceptance before closing Group E or beginning Group F. No tests or builds were run by the assistant.
+Group E implementation and focused verification are complete. The user reviewed and explicitly accepted Group E on 2026-12-22. Group E is closed and Group F may proceed. No tests or builds were run by the assistant.
+
+### Group F implementation checkpoint (native changes committed; user verification pending)
+
+Native repository `napolonia/llama.cpp`, branch `bettervramd-vmm`:
+
+- `tools/server/server-http.h`: `server_http_req::context_stage_control` now carries a shared decision result so the dispatcher can inspect the validation outcome before interpreting the route response.
+- `tools/server/server-context.cpp`: `handle_completions_impl()` returns no route response for `revise` and `fail`, before `rd.post_tasks()`. Only `accept` reaches task submission. The route remains the same `post_chat_completions()` path for every revision.
+- `tools/server/server-ipc.cpp`:
+  - The candidate revision is mutable within one stage. The initial `context_prepare` remains once per stage at revision zero.
+  - The validation callback stores the full correlated decision in the request-scoped control result.
+  - The dispatcher consumes `revise` before checking for a null route response or HTTP status, validates the replacement candidate, increments the revision once, updates structured `generation.messages`, and calls `routes.post_chat_completions()` again. This re-enters `oaicompat_chat_params_parse()`, template rendering, media extraction/processing, tokenization and task construction. The rejected processed task is not reused.
+  - `fail` becomes the typed logical-turn error. `accept` requires the normal route response.
+  - Revision validation permits older canonical history to be omitted while requiring retained provenance to remain an ordered subsequence. Request instructions, the current user message (including multimodal parts), and all active-turn additions must remain unchanged and in order. Active-turn `message_index` is allowed to shift when older history is removed.
+  - Candidate revision is bounded to the protocol's non-negative integer range. Previously consumed revision operations remain recorded until logical-turn cleanup, so stale/duplicate replies are rejected by the existing correlation map.
+- `tests/test-server-ipc.cpp`:
+  - Added a route-reentry test proving the same stage/sequence is retained, revision advances from zero to one, preparation is not repeated, old revision replies are rejected, and a historical message can be omitted while request instructions and multimodal current-user content remain unchanged.
+  - Extended the Tool-continuation test to revise and rebuild the Tool-resumed stage while retaining the ordered assistant Tool-call/result additions and pinned source snapshot.
+  - Added typed Context failure cleanup and rejection of a revision that alters current-user content.
+- Native commits:
+  - `e2587f675f21c712a2f20238fd921520f6547688` request-scoped decision result.
+  - `6fdc6d3aa3c8eeeac944110bc5c0d814a6b84730` route returns revise/fail before task submission.
+  - `6832de23bf84e2ce9e80eccf020e5c2448420cd5` dispatcher full-route revision loop.
+  - `2d54deef1041d04b29ad3b0ff213d3e3644fedf9` candidate revision scope.
+  - `858622db0c7aa4e11515bc34dd8f642613083c21` protected content and provenance ordering.
+  - `8dbefc65aca9f37d9f5a0fdbcc8d795f77413861`, `d10a35c75b059dcd245608b700fd426710addd7c`, `b5a1c7d8e610c9558df1e7b79e0c82cee46f8879`, `c06473dec773882e77c6053988d921880bd442a0`, `e7196cabe5ed714ab4c7036ce8882688a95a0576`: focused native regression coverage and explicit route-stub return types.
+
+**Focused user-run verification requested:**
+
+```bash
+cmake --build build-cuda --target test-server-ipc -j2 &&
+ctest --test-dir build-cuda -R '^test-server-ipc$' --output-on-failure
+```
+
+No native build or test has been run by the assistant. Group F implementation is committed but remains under review and user verification. Group G coverage review and Group H final review remain open.
