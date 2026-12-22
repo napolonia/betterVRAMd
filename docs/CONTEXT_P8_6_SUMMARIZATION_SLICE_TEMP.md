@@ -693,6 +693,7 @@ Corrections:
 - `355b5db773e5da803a262732f08da4368059fef2` — verify historical summary coverage during branch context rebuild.
 - `5d507b1ae29bcb1e0038edc81b75bc91c2eb4025` — verify historical summary coverage during edited-prompt context rebuild.
 - `db4634d4ee121701fba6824a48abf07a76242978` — adjust retry/branch/edit persistence assertions for retained preceding history.
+- `05e6c74d8919dce06f0b515ed630da9675fd7e20` — exercise summary generation after a Tool continuation adds active Tool messages.
 
 **User verification pending.** ChatGPT has not run tests, builds or runtime checks. Run:
 
@@ -700,7 +701,7 @@ Corrections:
 .venv/bin/python -m pytest -q tests/test_context_session.py tests/test_conversation_api.py
 ```
 
-Inspect failures before expanding the regression matrix. If this passes, add a focused Worker-level Tool-continuation regression that exercises multiple native `context_prepare` / `context_validate` stages with summary substitution and active Tool additions, then review the retry/edit/branch source selection assertions. Keep active Tool-result summarization as a separate lifecycle and do not start it in this checkpoint.
+The generation test was strengthened to model a first native stage that accepts without summarizing, followed by a Tool continuation that crosses the context budget. It now verifies that generation uses the original first-stage canonical source and that summary substitution preserves the continuation's active Tool-call/result additions. This closes the previously noted session-level gap; a separate Worker/native IPC end-to-end harness is not currently present in the existing Python test suite, so do not invent one merely for coverage.
 ### Required handoff update at each session boundary
 
 Before ending a session, update this document with:
