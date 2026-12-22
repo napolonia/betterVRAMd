@@ -141,15 +141,18 @@
         && payload?.type === "progress"
       ) {
         if (typeof onEvent === "function") {
-          onEvent("progress", {
+          const progress = {
             stage: typeof payload.stage === "string" ? payload.stage : "",
             message: typeof payload.message === "string" ? payload.message : "",
-            elapsed_seconds: (
-              typeof payload.elapsed_seconds === "number"
-              && Number.isFinite(payload.elapsed_seconds)
-              && payload.elapsed_seconds >= 0
-            ) ? payload.elapsed_seconds : null,
-          });
+          };
+          if (
+            typeof payload.elapsed_seconds === "number"
+            && Number.isFinite(payload.elapsed_seconds)
+            && payload.elapsed_seconds >= 0
+          ) {
+            progress.elapsed_seconds = payload.elapsed_seconds;
+          }
+          onEvent("progress", progress);
         }
         return;
       }
