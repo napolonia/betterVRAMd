@@ -1660,6 +1660,7 @@ class VRAMdManager:
         cleanup_error: Exception | None = None
         failure_phase: str | None = None
         result = None
+        context_diagnostics = None
         partial_text = ""
         partial_reasoning = ""
         model_ready = False
@@ -2058,6 +2059,9 @@ class VRAMdManager:
                 )
                 if not isinstance(native_response, Mapping):
                     raise RuntimeError("Native Worker returned an invalid model-turn response.")
+                raw_context_diagnostics = native_response.get("context_diagnostics")
+                if isinstance(raw_context_diagnostics, Mapping):
+                    context_diagnostics = copy.deepcopy(dict(raw_context_diagnostics))
                 final_message = native_response.get("message")
                 if not isinstance(final_message, Mapping):
                     raise RuntimeError("Native Worker model turn returned no final assistant message.")
@@ -2152,6 +2156,7 @@ class VRAMdManager:
                     reasoning_text=result_reasoning,
                     generation_tokens_per_second=generation_rate,
                     finish_reason=native_finish_reason,
+                    context_diagnostics=context_diagnostics,
                 )
                 if saw_tool_call:
                     self._tool_call_observed_models.add(request.model_name)
@@ -2269,6 +2274,9 @@ class VRAMdManager:
             )
         except Exception as exc:
             execution_error = exc
+            raw_context_diagnostics = getattr(exc, "context_diagnostics", None)
+            if isinstance(raw_context_diagnostics, Mapping):
+                context_diagnostics = copy.deepcopy(dict(raw_context_diagnostics))
             failure_phase = "generating" if generation_started else "preparing"
             if model_ready and generation_started:
                 with self._inference_condition:
@@ -2424,10 +2432,22 @@ class VRAMdManager:
                             f"{cleanup_exception}"
                         )
         partial_result = result
-        if partial_result is None and (partial_text or partial_reasoning):
+        if partial_result is None and (
+            partial_text or partial_reasoning or context_diagnostics is not None
+        ):
             partial_result = InferenceResult(
                 text=partial_text,
                 reasoning_text=partial_reasoning,
+                context_diagnostics=context_diagnostics,
+            )
+        elif (
+            context_diagnostics is not None
+            and isinstance(partial_result, InferenceResult)
+            and partial_result.context_diagnostics is None
+        ):
+            partial_result = replace(
+                partial_result,
+                context_diagnostics=context_diagnostics,
             )
 
         def sleep_after_terminal_request():
