@@ -872,7 +872,14 @@ class InferenceScheduler:
             request.phase_updated_at = time.time()
             request.finished_at = request.phase_updated_at
 
-            failed_request = replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages), context_source=copy.deepcopy(request.context_source), context_provenance=copy.deepcopy(request.context_provenance))
+            failed_request = replace(
+                request,
+                messages=copy.deepcopy(request.messages),
+                structured_messages=copy.deepcopy(request.structured_messages),
+                context_source=copy.deepcopy(request.context_source),
+                context_provenance=copy.deepcopy(request.context_provenance),
+                error_details=copy.deepcopy(request.error_details),
+            )
             self._prune_history()
 
             return failed_request
@@ -976,7 +983,13 @@ class InferenceScheduler:
 
             # Return a detached request snapshot. Mutable fields such as result
             # remain shared references and must not be modified by callers.
-            return replace(self._requests[request_id], messages=copy.deepcopy(self._requests[request_id].messages), structured_messages=copy.deepcopy(self._requests[request_id].structured_messages), context_source=copy.deepcopy(self._requests[request_id].context_source))
+            return replace(
+                self._requests[request_id],
+                messages=copy.deepcopy(self._requests[request_id].messages),
+                structured_messages=copy.deepcopy(self._requests[request_id].structured_messages),
+                context_source=copy.deepcopy(self._requests[request_id].context_source),
+                error_details=copy.deepcopy(self._requests[request_id].error_details),
+            )
 
     def list_requests(self) -> list[InferenceRequest]:
         """Return snapshots of all registered requests."""
@@ -984,7 +997,14 @@ class InferenceScheduler:
             # Detached request snapshots protect message and Context metadata.
             # Mutable fields such as result remain shared.
             return [
-                replace(request, messages=copy.deepcopy(request.messages), structured_messages=copy.deepcopy(request.structured_messages), context_source=copy.deepcopy(request.context_source), context_provenance=copy.deepcopy(request.context_provenance))
+                replace(
+                    request,
+                    messages=copy.deepcopy(request.messages),
+                    structured_messages=copy.deepcopy(request.structured_messages),
+                    context_source=copy.deepcopy(request.context_source),
+                    context_provenance=copy.deepcopy(request.context_provenance),
+                    error_details=copy.deepcopy(request.error_details),
+                )
                 for request in self._requests.values()
             ]
 
