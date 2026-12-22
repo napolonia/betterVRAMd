@@ -1,6 +1,6 @@
 # P8.6 Context Summarization (TEMP)
 
-**Status:** DESIGN RECONCILIATION DRAFT. The shared summary contract and active Tool-result lifecycle are defined by the main Context Management Architecture. This slice translates those decisions into a bounded implementation plan; it does not authorize implementation until reviewed.
+**Status:** IMPLEMENTATION IN PROGRESS. Group A reconnaissance and source-to-code mapping are complete. Groups B-H remain pending.
 
 **Branch:** `vmm-sleep-wake`
 
@@ -173,14 +173,42 @@ The groups below are the execution order for P8.6. Keep changes incremental and 
 
 ### Group A — Implementation reconnaissance and contract mapping
 
-- [ ] Audit the current P8.5 Context session, candidate/provenance representation, Worker executor, summary-inference-capable backend path, persistence adapter, and native stage revise/reprocess path.
-- [ ] Map each architecture contract to its existing implementation point or the specific missing implementation point. Record file/function ownership in this slice before changing code.
-- [ ] Confirm the summary-generation call can use the already-awake selected Worker model without entering the managed native model-turn preparation loop.
-- [ ] Confirm the source identities available for historical messages, attachments/documents, completed Tool results, logical turn, conversation, stage, and candidate revision.
-- [ ] Confirm how a revised candidate replaces messages and aligned provenance, then re-enters the complete native route for fresh template/media processing and measurement.
-- [ ] Record any genuine mismatch between implementation and architecture. Resolve only implementation mapping here; do not reopen settled product behavior.
+- [x] Audit the current P8.5 Context session, candidate/provenance representation, Worker executor, summary-inference-capable backend path, persistence adapter, and native stage revise/reprocess path.
+- [x] Map each architecture contract to its existing implementation point or the specific missing implementation point. Record file/function ownership in this slice before changing code.
+- [x] Confirm the summary-generation call can use the already-awake selected Worker model without entering the managed native model-turn preparation loop.
+- [x] Confirm the source identities available for historical messages, attachments/documents, completed Tool results, logical turn, conversation, stage, and candidate revision.
+- [x] Confirm how a revised candidate replaces messages and aligned provenance, then re-enters the complete native route for fresh template/media processing and measurement.
+- [x] Record any genuine mismatch between implementation and architecture. Resolve only implementation mapping here; do not reopen settled product behavior.
 
-**Group A exit gate:** A concrete source-to-code map exists, and the implementation path for bounded same-Worker summary inference and full candidate revalidation is understood.
+#### Group A source-to-code map
+
+| Contract / responsibility | Existing implementation | P8.6 work still required |
+|---|---|---|
+| Execution-time canonical source refresh | `vramd/api/server.py::_prepare_queued_conversation_context()` | Consume its pinned source snapshot; do not reconstruct canonical identity from model-facing messages. |
+| Canonical message identity, turn eligibility and fingerprints | `vramd/context/source_manifest.py::build_context_source_snapshot()`; `ConversationDatabase.get_context_source_snapshot()`; `select_context_messages_from_snapshot()` | Reuse existing DB message IDs, ordered coverage, fingerprints, turn outcomes and dependency revisions for persisted summaries. |
+| Stage candidate and aligned provenance | `vramd/api/server.py::_prepare_queued_conversation_context()`; native `context_prepare` event; `ManagedContextSessionStore._prepare()` | Add derived summary coverage to candidate preparation without changing canonical messages or the pinned manifest. |
+| Per-turn state, stage/revision correlation and candidate replacement | `vramd/worker/context_session.py::ManagedContextSessionStore`; `replace_candidate()` | Extend session state for summary use and transient active Tool-result summaries; keep stage and source checks intact. |
+| Current budget and oldest-first compaction | `vramd/worker/context_policy.py::validate_measurements()`, `usable_input_budget()`, `choose_oldest_removable_turn()`, `revised_candidate_without_turn()` | Preserve P8.5 behavior and integrate summary steps in the architecture's ordered reduction strategy. |
+| Worker event execution | `vramd/worker/context_executor.py::ContextEventExecutor`; constructed by `WorkerProcess.start()` in `vramd/worker/process.py` | Run summary work only on this separate executor thread, never on the IPC reader callback. |
+| Same-Worker summary inference | `vramd/inference/llama_cpp.py::LlamaCppBackend.generate_messages()` → `_generate_chat_completion()` → ordinary `chat_completion` IPC request | Add a dedicated bounded, Tool-free summary call contract. Do not call `model_turn`, which would re-enter Context preparation. |
+| IPC multiplexing and ordinary inference | `vramd/worker/ipc.py::WorkerIPCClient`; native `server-ipc.cpp` model-turn dispatcher | Existing IPC supports independent pending requests. Runtime confirmation of sequential summary progress remains part of live verification. |
+| Native stage reprocessing | `server-ipc.cpp` handles a `revise` decision by replacing messages/provenance, incrementing candidate revision and continuing the route loop. `server-context.cpp` performs template/media/token processing and calls validation before `rd.post_tasks()`. | Every summary revision must return structured messages and aligned provenance; native route must reprocess the full candidate and emit fresh measurements. |
+| Durable Tool execution result | `ConversationDatabase.create_tool_event()`, `update_tool_event()`, `get_tool_event()`, `list_tool_events()`; `tool_events.result_json` stores completed results. | Resolve complete result sources by original Tool event and call identities; exclude non-completed statuses. |
+| Active Tool-call/result association | `vramd/worker/turn_registry.py::LiveWorkerTurnRegistry`; API Tool-result recording and native continuation protocol | Preserve the call ID, Tool event ID, status, order and native protocol. The active native continuation is not historical coverage. |
+| Historical summary persistence | No derived-summary table/adapter exists. `ConversationDatabase` is schema version 13 and owns canonical messages and operational Tool events. | Add conversation-scoped derived summary storage, manifest validation, atomic publication and invalidation/rebuild behavior. |
+| Database lifecycle integration | `VRAMdManager.conversation_database` is lazy; `LifecycleController` constructs workers through its factory; `WorkerProcess` currently constructs its own in-memory session store. | Inspect/inject a narrow derived-context persistence adapter through the existing Worker factory without moving canonical history ownership or coupling Context Management to Manager lifecycle. |
+
+#### Confirmed execution details
+
+1. **Summary inference path:** the existing backend's `generate_messages()` performs normal template/tokenization preparation and submits an ordinary `chat_completion` request. With no Tools supplied, this is Tool-free. It is structurally separate from `run_model_turn`, which is the only entry that creates the managed native Context stage loop.
+2. **No slot reservation at the Context gate:** native `server-context.cpp` builds and processes the candidate, invokes the Context validation callback, and only calls `rd.post_tasks()` after an `accept`. The waiting candidate has not reserved a llama slot. The architecture's Section 20.5 therefore matches the inspected route: a bounded ordinary summary request can use the already-awake Worker sequentially, including with one parallel slot. Runtime confirmation remains required.
+3. **Reader/executor boundary:** `WorkerIPCClient` multiplexes independent pending requests. Context events are enqueued by the IPC reader and handled by `ContextEventExecutor`; the executor can issue the ordinary inference request and then submit the correlated Context reply.
+4. **Revision behavior:** a validation `revise` replaces the candidate and aligned provenance, increments `candidate_revision`, and restarts the complete native route. The route re-renders the template and reprocesses text/media before fresh validation. No already-processed task is reused.
+5. **Historical source identity:** the API refresh already builds a canonical source manifest from DB rows before resolving inference payloads. It retains DB message IDs, ordered positions, eligibility/outcome, fingerprints and attachment/document dependency revisions. System/developer instructions and transient Tool protocol remain separate provenance categories.
+6. **Tool source ownership:** completed operational results are available from `tool_events` by durable event ID, while the active native continuation is correlated by logical turn and `tool_call_id`. The assistant's persisted Tool protocol is the historical inference replay source after turn completion; operational Tool-event rows alone are not a substitute for that protocol.
+7. **Persistence gap:** there is no summary persistence adapter yet. The canonical database is schema v13. Worker creation is currently owned by `LifecycleController` via its worker factory, while the Manager's canonical ConversationDatabase is lazily initialized. The narrow derived-context adapter injection point must be designed without changing ownership boundaries.
+
+**Group A exit gate:** Complete. The source-to-code map exists, same-Worker bounded summary inference has a confirmed implementation path, and the native revise/reprocess boundary is understood. No source code or tests were changed in Group A.
 
 ### Group B — Shared summary contract and bounded generation
 
