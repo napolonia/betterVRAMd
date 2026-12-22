@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import threading
 
-from vramd.worker.context_executor import ContextEventExecutor
+from vramd.worker.context_executor import (
+    ContextEventExecutor,
+    pass_through_context_event_handler,
+)
 
 
 def prepare_event(stage_id="stage-1", sequence=1):
@@ -171,3 +174,51 @@ def test_handler_exception_is_returned_as_context_internal_error():
     finally:
         executor.stop_accepting_and_fail_pending()
         executor.join()
+
+
+
+def test_pass_through_handler_preserves_candidate_and_accepts_validation():
+    messages = [
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "inspect this"},
+                {"type": "image_url", "image_url": {"url": "data:image/png;base64,abc"}},
+            ],
+        },
+        {
+            "role": "assistant",
+            "tool_calls": [
+                {"id": "call-1", "type": "function", "function": {
+                    "name": "lookup", "arguments": "{}"
+                }},
+            ],
+        },
+        {"role": "tool", "tool_call_id": "call-1", "content": "{\"ok\":true}"},
+    ]
+    provenance = [
+        {"kind": "canonical", "message_id": "message-1", "position": 0},
+        {"kind": "active_turn", "message_index": 1},
+        {"kind": "active_turn", "message_index": 2},
+    ]
+    prepared = pass_through_context_event_handler(41, {
+        "type": "context_prepare",
+        "messages": messages,
+        "provenance": provenance,
+    })
+
+    assert prepared == {
+        "outcome": "ready",
+        "messages": messages,
+        "provenance": provenance,
+    }
+    assert prepared["messages"] is not messages
+    assert prepared["messages"][0] is not messages[0]
+    assert prepared["provenance"] is not provenance
+
+    assert pass_through_context_event_handler(41, {
+        "type": "context_validate",
+        "server_token_count": 12,
+        "model_position_count": 12,
+        "slot_context_capacity": 2048,
+    }) == {"decision": "accept"}
