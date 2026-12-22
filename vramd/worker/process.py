@@ -13,6 +13,7 @@ from pathlib import Path
 from vramd.core.config import VRAMdConfig
 from vramd.inference.base import BackendUnavailableError, InferenceTimeoutError
 from vramd.inference.llama_cpp import LlamaCppBackend
+from vramd.context.persistence import ContextSummaryPersistenceAdapter
 from vramd.worker.ipc import WorkerIPCClient
 from vramd.worker.context_executor import (
     ContextEventExecutor,
@@ -45,6 +46,7 @@ class WorkerProcess:
         config: VRAMdConfig,
         *,
         context_event_handler=_CONTEXT_EVENT_HANDLER_UNSET,
+        context_database_provider=None,
     ):
         self.config = config
         self._context_session_store: ManagedContextSessionStore | None = None
@@ -53,10 +55,15 @@ class WorkerProcess:
             if context_mode == "pass_through":
                 context_event_handler = pass_through_context_event_handler
             elif context_mode == "managed":
+                summary_persistence = (
+                    ContextSummaryPersistenceAdapter(context_database_provider)
+                    if callable(context_database_provider) else None
+                )
                 self._context_session_store = ManagedContextSessionStore(
                     safety_margin_percent=config.context_safety_margin_percent,
                     history_retention=config.context_history_retention,
                     protected_recent_turns=config.context_protected_recent_turns,
+                    summary_persistence=summary_persistence,
                 )
                 context_event_handler = self._context_session_store.handle_event
             else:
