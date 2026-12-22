@@ -524,11 +524,28 @@ def get_config_field_inventory() -> list[dict]:
             )
         if name == "context_management_mode":
             description = (
-                "managed retains per-logical-turn Context candidates in the Worker and currently "
-                "fails closed until the P8.5 budgeting policy is complete; pass_through returns "
-                "the native candidate unchanged and accepts validation; fail_closed leaves Context "
-                "events without a handler. Changing this mode requires a Worker restart. The "
-                "shipped template remains pass_through until managed policy verification is complete."
+                "managed applies Worker-owned per-stage context budgeting and oldest-first "
+                "request-only compaction; pass_through returns the native candidate unchanged "
+                "and accepts validation as a compatibility mode; fail_closed leaves Context "
+                "events without a handler. Changing this mode requires a Worker restart. "
+                "The shipped template remains pass_through until the complete P8.5 verification."
+            )
+        if name == "context_safety_margin_percent":
+            description = (
+                "Percentage of the effective native per-slot context capacity reserved as "
+                "input headroom. It is rounded up to whole model positions and applied after "
+                "the request's positive max_tokens output reserve. Changes require a Worker restart."
+            )
+        if name == "context_history_retention":
+            description = (
+                "maximum removes the oldest eligible complete canonical exchanges only as "
+                "needed to fit. protect_recent additionally makes the configured newest "
+                "completed exchanges ineligible for removal. Changes require a Worker restart."
+            )
+        if name == "context_protected_recent_turns":
+            description = (
+                "Number of newest completed canonical exchanges protected when history "
+                "retention is protect_recent. Ignored by maximum. Changes require a Worker restart."
             )
         if name == "api_api_key_file":
             description = (
