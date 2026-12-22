@@ -550,6 +550,54 @@ cmake --build build-cuda --target test-server-ipc && ctest --test-dir build-cuda
 The earlier P8.6 transport result remains: `tests/test_context_session.py tests/test_conversation_api.py -k 'historical_summary_source or queued_context_refresh_applies_manual_image_override'` — **2 passed, 92 deselected**.
 
 **Review note:** this checkpoint intentionally stops before cache lookup. `ManagedContextSessionStore._validate()` still uses the established P8.5 compaction path; saved-summary reuse has not yet been connected. After native verification, the next implementation is to load and validate the persisted historical artifact against the pinned summary manifest, source identity, `historical_chat` purpose and timeline generation, then return `decision="revise"` so native rebuilds and remeasures the candidate. Keep summary generation/publication as a separate subsequent step, and retain the original canonical source messages/provenance for every rebuild.
+### Group D cached historical-summary reuse checkpoint (2026-12-22)
+
+**Implementation authored; focused application tests pending.**
+
+With native provenance validation verified by the user (`cmake --build build-cuda --target test-server-ipc -j2 && ctest --test-dir build-cuda -R '^test-server-ipc
+
+Before ending a session, update this document with:
+
+1. The last completed task group/checkpoint and any partially completed items.
+2. Exact files/functions changed and relevant commit SHAs in each repository.
+3. Decisions confirmed, unresolved implementation questions and discovered follow-up dependencies. Do not reopen settled architecture decisions.
+4. Focused test/build commands for the user to run, plus results only after the user reports them. Never imply unrun tests passed.
+5. The single next task group and its first concrete inspection or implementation action.
+6. Any known regressions, blocked tasks, or scope changes, keeping unrelated test-suite reconciliation separate from P8.6.
+
+A new ChatGPT session must:
+
+1. Read this slice document first, including the tasklist, current handoff and latest checkpoint.
+2. Inspect the current GitHub branch heads and source state in both repositories as relevant; do not trust recorded SHAs as proof that no later changes exist.
+3. Re-read the main [Context Management Architecture](CONTEXT_MANAGEMENT_ARCHITECTURE_TEMP.md), especially Sections 5-7, 9-11, 15-17 and 20-21, plus the [P8.5 Budgeting and Compaction slice](CONTEXT_P8_5_BUDGETING_COMPACTION_SLICE_TEMP.md).
+4. Confirm the current P8.5 implementation and test baseline from repository source and recorded user-run results before changing code.
+5. Resume from the last recorded task group without restarting completed groups or asking the user to repeat decisions already recorded here.
+6. Use GitHub tools only for implementation and leave all test/build/runtime execution to the user.
+
+ --output-on-failure`: **1/1 passed**), Group D now has the first saved-summary reuse path.
+
+- `vramd/context/summarization.py` adds `historical_chat_source_identity()`, a stable SHA-256 identity over the canonical JSON summary-only manifest, and `validate_summary_artifact()`, which checks the exact persisted artifact shape, schema version, request ID, source type, purpose, source identity, summary body and bounded fact/uncertainty arrays.
+- `ManagedContextSessionStore._prepare()` retains detached `original_messages` and `original_provenance` for the stage, separately from the mutable candidate used by native reprocessing. Each new stage resets the one-shot cache lookup state.
+- On the first native measurement that exceeds the usable budget, `_validate()` attempts a single persisted-summary lookup before P8.5 compaction. Lookup is bound to the pinned canonical `timeline_generation`; the returned generation, exact source manifest, coverage count and end position are checked again in the session.
+- The artifact is validated for `source_type="historical_chat"`, `purpose="historical_chat"`, and the manifest-derived identity. Any absent, stale, malformed, unavailable or nonmatching cache entry is treated as a miss, then the existing P8.5 oldest-first compaction path runs unchanged.
+- A hit replaces only the exact contiguous canonical-history prefix identified by the historical-only manifest. It inserts one user-role derived message and `kind="historical_summary"` provenance with the summary request ID, ordered source message IDs and covered end position. Current user material and the remaining history are retained. The session returns `decision="revise"` so native rebuilds and remeasures the full candidate.
+- Original canonical messages/provenance remain pinned and are not overwritten by summary substitution. The cache lookup is one-shot per Context stage; if the summary candidate still exceeds budget after native remeasurement, the next validation proceeds to the existing compaction fallback rather than repeatedly applying the same summary.
+- Added focused tests for successful prefix substitution/original-source retention in `tests/test_context_session.py` and exact artifact identity/schema validation in `tests/test_context_summarization.py`.
+
+**Application commits (`napolonia/betterVRAMd`, branch `vmm-sleep-wake`):**
+- `0cf03e73d712e7e4ba9218555dc6b772c5db02d6` — stable historical source identity and persisted artifact validation.
+- `203674446ae5fefc8d86c2be6f2e619a2dd9ba4b` — cached historical summary reuse before compaction.
+- `0a22cdf4a9adab150d4daafae7e08b560362025f` — remove unused validation import.
+- `7ade24bf8a635df4cfb15f5d82796d2ab507c409` — test cached summary candidate substitution and preservation of original canonical material.
+- `b0f2e91bea3959fae7f12dbb24093514fd9b1f7c` — test persisted artifact identity and schema validation.
+
+**User verification pending.** ChatGPT has not run application tests, builds or runtime checks. Run:
+
+```bash
+.venv/bin/python -m pytest -q tests/test_context_session.py tests/test_context_summarization.py
+```
+
+**Known boundary:** this checkpoint implements cache reuse only. It does not yet generate or publish summaries when the cache misses. The next Group D task, after the focused tests pass, is to wire bounded historical summary generation from the already-awake selected Worker backend, build the exact source material from the pinned original canonical messages and their resolved dependencies, publish against the captured timeline generation, and then return a native `decision="revise"` candidate. Keep generation/publication separate from cache lookup where practical, and retain P8.5 compaction as fallback for every generation or publication miss/failure.
 ### Required handoff update at each session boundary
 
 Before ending a session, update this document with:
