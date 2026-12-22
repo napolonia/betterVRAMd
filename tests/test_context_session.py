@@ -33,7 +33,12 @@ def prepare_event(
         "candidate_revision": 0,
         "conversation_id": f"conversation-{turn_id}",
         "source_manifest": source_manifest or {
-            "messages": [{"message_id": f"source-{turn_id}", "position": 0}],
+            "messages": [{
+                "message_id": f"source-{turn_id}",
+                "position": 0,
+                "role": "user",
+                "selection_kind": "current_user",
+            }],
             "dependencies": [],
         },
         "summary_source_manifest": summary_source_manifest,
@@ -557,7 +562,7 @@ def test_historical_summary_generation_failure_preserves_canonical_source_after_
     assert snapshot["messages"] == messages[2:]
     assert snapshot["provenance"] == provenance[2:]
     assert snapshot["compacted_message_ids"] == ["old-user", "old-assistant"]
-    diagnostics = store.get_diagnostics(turn_id, outcome="failed")
+    diagnostics = store.get_diagnostics(turn_id, outcome="rejected")
     assert diagnostics["summary"]["attempted"] == 1
     assert diagnostics["summary"]["accepted"] == 0
     assert diagnostics["summary"]["rejected"] == 1
