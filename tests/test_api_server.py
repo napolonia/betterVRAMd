@@ -849,6 +849,49 @@ def test_non_streaming_typed_context_failures_preserve_safe_code_and_details(api
     assert "private native context failure" not in json.dumps(payload)
 
 
+def test_request_details_include_typed_context_failure_and_content_free_diagnostics(api_server):
+    manager, _, base = api_server
+    manager.requests = [
+        InferenceRequest(
+            request_id=91,
+            model_name="demo",
+            status=RequestStatus.FAILED,
+            error="context budget exceeded",
+            error_code="context_budget_exceeded",
+            error_details={"required_tokens": 1400, "available_tokens": 1024},
+            result=InferenceResult(
+                text="",
+                context_diagnostics={
+                    "mode": "managed",
+                    "outcome": "rejected",
+                    "error_code": "context_budget_exceeded",
+                    "summary": {
+                        "attempted": 1,
+                        "accepted": 0,
+                        "rejected": 1,
+                        "covered_sources": 0,
+                    },
+                },
+            ),
+        )
+    ]
+
+    status, payload = request_json(base + "/v1/requests/91")
+
+    assert status == 200
+    assert payload["error_code"] == "context_budget_exceeded"
+    assert payload["error_details"] == {
+        "required_tokens": 1400,
+        "available_tokens": 1024,
+    }
+    assert payload["result"]["context_diagnostics"]["summary"] == {
+        "attempted": 1,
+        "accepted": 0,
+        "rejected": 1,
+        "covered_sources": 0,
+    }
+
+
 def test_chat_completion_returns_model_emitted_reasoning_separately(api_server):
     manager, _, base = api_server
     def run(**kwargs):
