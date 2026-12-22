@@ -491,6 +491,28 @@ class ManagedContextSessionStore:
                     material.append(copy.deepcopy(dict(part)))
             else:
                 return None
+
+        summary_manifest = session.get("summary_source_manifest")
+        dependencies = (
+            summary_manifest.get("dependencies", [])
+            if isinstance(summary_manifest, Mapping) else []
+        )
+        expected_image_digests = {
+            dependency.get("sha256")
+            for dependency in dependencies
+            if isinstance(dependency, Mapping)
+            and dependency.get("kind") == "image_attachment"
+        }
+        supplied_image_digests = {
+            part.get("sha256")
+            for part in material
+            if part.get("type") == "image_file"
+        }
+        # Historical image selection may omit images unrelated to the current
+        # request. Never publish a summary whose identity includes images the
+        # selected Worker did not actually receive as source material.
+        if expected_image_digests != supplied_image_digests:
+            return None
         return material
 
     @staticmethod
