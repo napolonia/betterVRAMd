@@ -166,7 +166,7 @@ def revised_candidate_without_turn(
     provenance: list[dict[str, Any]],
     turn: tuple[str, str],
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Remove every inference component owned by the selected canonical pair."""
+    """Remove one canonical pair and reindex retained active-turn provenance."""
     removed_ids = set(turn)
     kept_messages: list[dict[str, Any]] = []
     kept_provenance: list[dict[str, Any]] = []
