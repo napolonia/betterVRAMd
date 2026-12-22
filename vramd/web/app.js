@@ -42,6 +42,7 @@
   let contextSummaryLoadSequence = 0;
   let contextSummaryReturnFocus = null;
   let contextSummaryConversationId = null;
+  let contextSummaryGenerationConversationId = null;
   let contextSummaryGenerationInProgress = false;
   let contextSummaryElapsedTimer = null;
   let contextSummaryGenerationStartedAt = null;
@@ -6238,15 +6239,28 @@
     const sequence = ++contextSummaryLoadSequence;
     const previousConversationId = contextSummaryConversationId;
     contextSummaryConversationId = conversationId;
-    if (previousConversationId !== conversationId && !contextSummaryGenerationInProgress) {
+    if (previousConversationId !== conversationId) {
       byId("context-summary-log")?.replaceChildren();
-      addText(
-        byId("context-summary-log"),
-        "p",
-        "Generate a summary to see the live Scheduler and model activity here.",
-        "context-summary-log-empty"
-      );
-      byId("context-summary-elapsed").textContent = "Idle";
+      if (
+        contextSummaryGenerationInProgress
+        && contextSummaryGenerationConversationId !== conversationId
+      ) {
+        addText(
+          byId("context-summary-log"),
+          "p",
+          "A summary for another conversation is still running.",
+          "context-summary-log-empty"
+        );
+        byId("context-summary-elapsed").textContent = "Running elsewhere";
+      } else {
+        addText(
+          byId("context-summary-log"),
+          "p",
+          "Generate a summary to see the live Scheduler and model activity here.",
+          "context-summary-log-empty"
+        );
+        byId("context-summary-elapsed").textContent = "Idle";
+      }
     }
     const modal = byId("context-summary-modal");
     const content = byId("context-summary-content");
@@ -6334,6 +6348,7 @@
     if (!conversationId || contextSummaryGenerationInProgress) return;
     const button = byId("context-summary-generate");
     contextSummaryGenerationInProgress = true;
+    contextSummaryGenerationConversationId = conversationId;
     contextSummaryGenerationStartedAt = Date.now();
     button.disabled = true;
     button.textContent = "Generating…";
@@ -6417,6 +6432,7 @@
         );
       }
       contextSummaryGenerationStartedAt = null;
+      contextSummaryGenerationConversationId = null;
       contextSummaryGenerationInProgress = false;
       button.disabled = false;
       button.textContent = "Generate summary";
