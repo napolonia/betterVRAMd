@@ -300,6 +300,8 @@ Commits:
 - `f9320a21fe5a7d75d135aa9675695c00b154ab64` — verify policy settings remain pinned across Tool continuation stages.
 - `572c8bf269e027405f6efb34dede7cf0e0816d27` — retain typed Context errors even if preparation failed before session creation.
 - `387940d75f2da26d9d4f66655c872d9a1a70f0d1` — cover typed prepare failure without session state.
+- `ab803d87fcaadc82309cbe32c7331e839f2a76f5` — preserve typed remote error code/details through the llama.cpp backend wrapper.
+- `c2515f483e4c18fdb9f25b7169e6772b060481b5` — verify typed Context failure propagation through the backend wrapper.
 
 **Focused verification requested from user:**
 
@@ -308,7 +310,8 @@ Commits:
   tests/test_context_session.py \
   tests/test_worker_turn_dispatch.py \
   tests/test_manager_parallel_inference.py \
-  tests/test_config_persistence.py
+  tests/test_config_persistence.py \
+  tests/test_llama_cpp_chat.py
 
 node --test tests/test_webui_chat_interactions.js
 node --check vramd/web/app.js
