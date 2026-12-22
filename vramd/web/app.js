@@ -6422,6 +6422,7 @@
         appendContextSummaryLog("FAILED: " + message);
       }
     } finally {
+      const finishedForConversationId = contextSummaryGenerationConversationId;
       if (contextSummaryElapsedTimer !== null) {
         window.clearInterval(contextSummaryElapsedTimer);
         contextSummaryElapsedTimer = null;
@@ -6430,6 +6431,19 @@
         byId("context-summary-elapsed").textContent = formatContextSummaryElapsed(
           (Date.now() - contextSummaryGenerationStartedAt) / 1000
         );
+      }
+      if (
+        contextSummaryConversationId
+        && contextSummaryConversationId !== finishedForConversationId
+      ) {
+        byId("context-summary-log").replaceChildren();
+        addText(
+          byId("context-summary-log"),
+          "p",
+          "Summary generation for another conversation finished. Reopen that conversation to inspect its saved summary.",
+          "context-summary-log-empty"
+        );
+        byId("context-summary-elapsed").textContent = "Finished elsewhere";
       }
       contextSummaryGenerationStartedAt = null;
       contextSummaryGenerationConversationId = null;
