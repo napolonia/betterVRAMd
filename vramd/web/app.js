@@ -1316,7 +1316,7 @@
       const actions = toolboxElement("div", "toolbox-plugin-actions");
       const runtimeButton = toolboxElement("button", "button primary compact-button", running ? "Stop" : "Start");
       runtimeButton.type = "button";
-      runtimeButton.disabled = !toolboxRuntime.available || runtime.cleanup_pending || transitioning || plugin.status !== "installed";
+      runtimeButton.disabled = runtime.cleanup_pending || transitioning || plugin.status !== "installed";
       runtimeButton.addEventListener("click", () => void setToolboxPluginRuntime(plugin.id, !running, runtimeButton));
       actions.append(runtimeButton);
       if (plugin.status === "installed") {
@@ -1863,7 +1863,7 @@
         const canStart = Boolean(tool.global_enabled && tool.dependencies_ready);
         const checked = activeConversationId
           ? Boolean(tool.available)
-          : (pending === false ? false : true);
+          : pending === true;
         const label = document.createElement("label");
         label.className = "chat-tool-option";
         const input = document.createElement("input");
@@ -1992,8 +1992,7 @@
   async function setChatToolActive(pluginId, componentId, active, sourceCheckbox = null) {
     const key = pluginId + "/" + componentId;
     if (!activeConversationId) {
-      if (active) pendingNewChatToolOverrides.delete(key);
-      else pendingNewChatToolOverrides.set(key, false);
+      pendingNewChatToolOverrides.set(key, Boolean(active));
       renderChatToolSelector();
       return;
     }
@@ -2070,7 +2069,7 @@
           }),
         });
       } else {
-        pendingNewChatToolOverrides.delete(pluginId + "/" + componentId);
+        pendingNewChatToolOverrides.set(pluginId + "/" + componentId, true);
       }
       await refreshChatToolSelector();
       notice(pluginName + " started globally and this Tool is enabled in the current chat.");
