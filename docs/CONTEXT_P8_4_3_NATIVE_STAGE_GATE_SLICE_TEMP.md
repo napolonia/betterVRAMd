@@ -5675,7 +5675,7 @@ Result: **29 passed in 0.23s**. These Python tests were the focused Group E veri
 
 **Relevant repository heads:**
 - Native `napolonia/llama.cpp`, branch `bettervramd-vmm`: `7c7437a713946175ca0ea4d5bf92e5264ebdc413`.
-- Application `napolonia/betterVRAMd`, branch `vmm-sleep-wake`: `fe4dda4ea179d408f863fd4e13c2c3e63ef903df`.
+- Application `napolonia/betterVRAMd`, branch `vmm-sleep-wake`: `0376e020022cbbcf459be764f6d3e2d9bcd461d2` (final P8.4.3 checkpoint update; `docs/worker-ipc.md` protocol documentation commit is `fe4dda4ea179d408f863fd4e13c2c3e63ef903df`).
 
 **Recorded limitations/follow-ups:**
 - The model-free native IPC fixture does not directly spy on `rd.post_tasks()` or inspect real processed media/task objects. The route boundary is covered by source review and dispatcher regression tests; a future model-backed integration test may add direct end-to-end coverage without a production-only seam.
