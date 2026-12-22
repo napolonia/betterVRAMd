@@ -79,7 +79,7 @@ class VRAMdConfig(BaseModel):
     gpu_offload: str | float = "auto"
 
     # Native model-turn Context event handling mode.
-    context_management_mode: Literal["fail_closed", "pass_through"] = "fail_closed"
+    context_management_mode: Literal["fail_closed", "pass_through", "managed"] = "fail_closed"
     
     # Owned llama.cpp worker
     worker_startup_timeout_seconds: int = Field(default=60, ge=1)
@@ -511,9 +511,11 @@ def get_config_field_inventory() -> list[dict]:
             )
         if name == "context_management_mode":
             description = (
-                "pass_through returns the native candidate unchanged and accepts validation; "
-                "fail_closed leaves managed Context events without a handler so they fail closed. "
-                "Changing this mode requires a Worker restart."
+                "managed retains per-logical-turn Context candidates in the Worker and applies "
+                "the managed Context policy; pass_through returns the native candidate unchanged "
+                "and accepts validation; fail_closed leaves Context events without a handler. "
+                "Changing this mode requires a Worker restart. The shipped template remains "
+                "pass_through until the managed policy is complete."
             )
         if name == "api_api_key_file":
             description = (
