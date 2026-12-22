@@ -528,7 +528,7 @@ The native IPC contract now treats a historical summary as a distinct derived ca
 
 - `valid_context_source_snapshot()` now supports a historical-summary source mode that accepts only ordered, contiguous, complete historical user/assistant pairs and no current-user entry.
 - `valid_context_summary_source_manifest()` validates that the summary-only manifest is a prefix of the separately pinned canonical source manifest. The summary manifest's dependency metadata is independently shape/version validated.
-- `valid_context_candidate()` accepts `kind="historical_summary"` only for a user-role message and only when its provenance identifies the exact summary coverage: `purpose="historical_chat"`, a 32-character summary request ID, the ordered source message IDs, and the covered end position.
+- `valid_context_candidate()` accepts `kind="historical_summary"` only for a user-role message and only when its provenance identifies the exact summary coverage: `purpose="historical_chat"`, a 32-character summary request ID, the ordered source message IDs, and the covered end position. A candidate may contain at most one historical-summary representation.
 - The full canonical source manifest and the summary-only source manifest remain separate. The latter is forwarded on every `context_prepare` event and is not substituted for canonical source identity.
 - `valid_context_revision()` treats the derived summary as protected material. A later revision may compact other eligible canonical history, but cannot remove, reorder, or alter the summary entry.
 - Native IPC regression coverage exercises a valid summary candidate through prepare, route reprocessing and a later revision; rejects a summary manifest that differs from the canonical prefix; and rejects a later revision that removes the summary.
@@ -537,6 +537,7 @@ The native IPC contract now treats a historical summary as a distinct derived ca
 - `3679d932d5f1fd9d5eab4bb55ca896e4860aa0ba` — validate derived historical-summary provenance and bind it to the pinned canonical prefix.
 - `60e2d059d5246f856173db5f9d07b98ee735c8a1` — add native historical-summary provenance lifecycle coverage.
 - `978e65dba4dff7602c35b2b06df991ed475e2fdf` — cover rejection when a later revision removes the pinned summary.
+- `b3c29657a38dcb96be999a781dc00057d791dfa5` — reject duplicate historical-summary entries in one candidate.
 
 **User verification pending.** ChatGPT has not run native tests or builds. From the llama.cpp repository root, run:
 
