@@ -80,6 +80,9 @@ class VRAMdConfig(BaseModel):
 
     # Native model-turn Context event handling mode.
     context_management_mode: Literal["fail_closed", "pass_through", "managed"] = "fail_closed"
+    context_safety_margin_percent: float = Field(default=5.0, ge=0.0, le=100.0, allow_inf_nan=False)
+    context_history_retention: Literal["maximum", "protect_recent"] = "maximum"
+    context_protected_recent_turns: int = Field(default=0, ge=0, le=1000)
     
     # Owned llama.cpp worker
     worker_startup_timeout_seconds: int = Field(default=60, ge=1)
@@ -239,6 +242,9 @@ TOML_MAPPING = {
     },
     "context": {
         "management_mode": "context_management_mode",
+        "safety_margin_percent": "context_safety_margin_percent",
+        "history_retention": "context_history_retention",
+        "protected_recent_turns": "context_protected_recent_turns",
     },
     "worker": {
         "use_separate_process": "use_separate_process",
