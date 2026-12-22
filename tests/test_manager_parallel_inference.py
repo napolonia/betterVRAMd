@@ -1314,3 +1314,53 @@ def test_native_turn_omits_reasoning_budget_when_model_does_not_advertise_suppor
     assert completed.status == RequestStatus.COMPLETED
     assert "reasoning_budget_tokens" not in received["payload"]["generation"]
     assert "does not advertise reasoning-budget support" in caplog.text
+
+
+def test_scheduled_summary_inference_uses_worker_backend_and_scheduler_sleep():
+    manager, lifecycle, backend = _manager_for_parallel_test()
+    calls = []
+    progress = []
+
+    def generate_summary(messages, **options):
+        calls.append((messages, options))
+        options["on_progress"](
+            "summary_model_generation",
+            "The scheduled Worker is generating the summary.",
+        )
+        return InferenceResult(
+            text='{"summary":"scheduled summary"}',
+            completion_tokens=12,
+            finish_reason="stop",
+        )
+
+    backend.generate_summary = generate_summary
+    manager._refresh_tool_capabilities = lambda *_args: None
+    request = manager.submit_request(
+        model_name="alpha",
+        messages=[
+            {"role": "system", "content": "Summarize faithfully."},
+            {"role": "user", "content": "Canonical source."},
+        ],
+        max_tokens=128,
+        on_progress=lambda stage, message: progress.append((stage, message)),
+        native_model_turn=False,
+        summary_generation=True,
+        summary_context_capacity=2048,
+        summary_max_input_tokens=1920,
+    )
+
+    completed = manager.dispatch_next()
+
+    assert completed.request_id == request.request_id
+    assert completed.status == RequestStatus.COMPLETED
+    assert calls[0][0] == [
+        {"role": "system", "content": "Summarize faithfully."},
+        {"role": "user", "content": "Canonical source."},
+    ]
+    assert calls[0][1]["context_capacity"] == 2048
+    assert calls[0][1]["max_input_tokens"] == 1920
+    assert calls[0][1]["max_tokens"] == 128
+    assert any(stage == "summary_model_generation" for stage, _message in progress)
+    assert backend.total_calls == 0
+    assert lifecycle.sleep_calls == 1
+    assert lifecycle.worker.is_asleep is True
