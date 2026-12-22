@@ -4553,6 +4553,11 @@ class BetterVRAMdAPI:
             conversation_id,
             request.context_source,
             expected_timeline_generation=conversation_snapshot["timeline_generation"],
+            protected_recent_turns=(
+                self.config.context_protected_recent_turns
+                if self.config.context_history_retention == "protect_recent"
+                else 0
+            ),
         )
         canonical_entries = {
             entry["message_id"]: entry
