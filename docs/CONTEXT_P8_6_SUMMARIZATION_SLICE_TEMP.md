@@ -1,6 +1,6 @@
 # P8.6 Context Summarization (TEMP)
 
-**Status:** IMPLEMENTATION IN PROGRESS. Group A reconnaissance and source-to-code mapping are complete. Groups B-H remain pending.
+**Status:** IMPLEMENTATION IN PROGRESS. Groups A and B are complete. Groups C-H remain pending.
 
 **Branch:** `vmm-sleep-wake`
 
@@ -230,7 +230,7 @@ The groups below are the execution order for P8.6. Keep changes incremental and 
 - The summary path should render the exact chat template, account for the complete rendered prompt, enforce explicit input/output bounds against the effective slot capacity, then submit a Tool-free `chat_completion` request. An oversized single summary input must fail as a whole; it must not be clipped or reduced by the generic whole-turn trimming loop.
 - The dedicated method must be invoked by the Worker-owned Context executor while the native candidate is waiting before task submission. It must not call `run_model_turn`, create a second Context stage, or modify the canonical/source messages.
 
-**Group B implementation checkpoint (in progress):**
+**Group B implementation checkpoint (complete):**
 
 - Added `LlamaCppBackend.generate_summary()` in `vramd/inference/llama_cpp.py`. It accepts only system/developer/user messages, preserves the complete source, enforces caller-supplied input/output budgets against the effective slot capacity, and submits a Tool-free ordinary `chat_completion`. It does not call `generate_messages()`, `generate()`, or `model_turn`.
 - Added a native input-accounting response field, `model_position_count`, alongside existing `input_tokens` in `server_routes::handle_count_tokens()` (`tools/server/server-context.cpp`). The value is `server_tokens::pos_next()`, preserving the distinction between server token-list count and model positions.
@@ -239,7 +239,7 @@ The groups below are the execution order for P8.6. Keep changes incremental and 
 - Added `vramd/context/summarization.py`: a common `ContextSummarizer`, source-bound artifact envelope, strict JSON output validation, request correlation, explicit completion/limitations checks, and shared handling for `historical_chat` and `active_tool_result`.
 - Added focused tests in `tests/test_llama_cpp_chat.py` and `tests/test_context_summarization.py` for text and multimodal preflight, position-count budgeting, IPC mapping, bounded inputs/outputs, provenance binding, malformed/partial output, and duplicate JSON keys.
 - **Not yet integrated:** WorkerProcess/ContextEventExecutor does not yet construct or invoke the shared summarizer. Historical and active Tool source adapters, persistence, and session integration remain later groups.
-- **Execution status:** user reran the focused suites after the fixture correction: `tests/test_llama_cpp_chat.py` and `tests/test_context_summarization.py` passed, **79/79**. The user also reported the native `test-server-ipc` target linked and its CTest passed (**1/1**). The supplied build command targeted only `test-server-ipc`. Its output shows `server-ipc.cpp` compiled and `test-server-ipc` linked, but does not show `server-context.cpp` compiled or `llama-server` linked. The native IPC command mapping is therefore compile/test checked, while the changed input-accounting handler and actual server executable still need a `llama-server` target build. No application runtime/inference verification has occurred. The test correction is committed as `6b44f44efe5656984f69ae5eb70fb00a26f072fd`.
+- **Execution status:** user-reported focused Python verification passed: `tests/test_llama_cpp_chat.py` and `tests/test_context_summarization.py`, **79/79**. Native `test-server-ipc` CTest passed (**1/1**), and the subsequent `cmake --build build-cuda --target llama-server -j2` completed successfully, linking `bin/llama-server`. No application runtime/inference verification has occurred. The test correction is committed as `6b44f44efe5656984f69ae5eb70fb00a26f072fd`.
 
 **Group B exit gate:** A single bounded, validated summary mechanism exists and can be exercised independently of historical persistence and Tool continuation.
 
@@ -356,14 +356,13 @@ This slice may span multiple ChatGPT sessions. This section and the task groups 
 
 ### Current checkpoint
 
-- **Completed:** Group A — implementation reconnaissance and source-to-code mapping.
-- **In progress:** Group B — shared summary contract and bounded generation. The dedicated backend entry point, native position accounting, shared summary envelope and focused tests have been authored; the user's first focused run reported 78/79 passing; the sole failure was a test-fixture stub shadowing the real `_post_json` helper. The test now explicitly invokes the real helper (fix commit above); rerun is pending. The Worker executor is not yet wired to the summarizer.
-- **Application repository:** `napolonia/betterVRAMd`, branch `vmm-sleep-wake`. Latest implementation/test-fix commit: `6b44f44efe5656984f69ae5eb70fb00a26f072fd`. User verification: focused Python suites 79/79 passed; native `test-server-ipc` CTest 1/1 passed.
-- **Native repository:** `napolonia/llama.cpp`, branch `bettervramd-vmm`. Native commits: `71784a621c3dc55d5895a78746c361da52822ca8` (return model position count from chat input accounting); `875631262cf881e1c713ccd97ba78d1dd3b79ad0` (expose that handler through Worker IPC).
+- **Completed:** Group A — implementation reconnaissance and source-to-code mapping; Group B — shared summary contract and bounded generation. Group B's exit gate is satisfied: the shared mechanism is independently testable, bounded, provenance-bound and validated.
+- **Application repository:** `napolonia/betterVRAMd`, branch `vmm-sleep-wake`. Latest implementation/test-fix commit: `6b44f44efe5656984f69ae5eb70fb00a26f072fd`. User verification: focused Python suites 79/79 passed.
+- **Native repository:** `napolonia/llama.cpp`, branch `bettervramd-vmm`. Native commits: `71784a621c3dc55d5895a78746c361da52822ca8` (return model position count from chat input accounting); `875631262cf881e1c713ccd97ba78d1dd3b79ad0` (expose that handler through Worker IPC). User verification: `test-server-ipc` CTest passed 1/1, then `cmake --build build-cuda --target llama-server -j2` completed and linked `bin/llama-server`.
 - **Application implementation:** `vramd/inference/llama_cpp.py` adds `generate_summary()` and the input-token IPC mapping; `vramd/context/summarization.py` adds the shared source-bound summary mechanism and strict output validation.
-- **Tests authored:** `tests/test_llama_cpp_chat.py` and `tests/test_context_summarization.py`. User-run result after the fixture correction: focused Python suites 79/79 passed; native `test-server-ipc` CTest 1/1 passed. The supplied native output does not confirm whether `llama-server` and the changed `server-context.cpp` were rebuilt. No test/build/runtime execution has been performed by ChatGPT.
-- **Next action:** user reruns `.venv/bin/python -m pytest tests/test_llama_cpp_chat.py tests/test_context_summarization.py` and rebuilds the custom llama.cpp branch `bettervramd-vmm`, then reports both results. Do not mark Group B complete until those user-reported checks pass. After that, wire the shared summarizer into the Worker-owned Context executor and begin Group C persistence.
-- **Known boundary:** the summary method is not yet called from `ManagedContextSessionStore`; no historical summaries are persisted and no active Tool-result summary state exists yet. Canonical history, Tool execution results and current P8.5 policy remain unchanged.
+- **Tests authored:** `tests/test_llama_cpp_chat.py` and `tests/test_context_summarization.py`. User-run focused result: 79/79 passed. Native IPC CTest: 1/1 passed. Native `llama-server` target build/link: passed. No test/build/runtime execution has been performed by ChatGPT.
+- **Next action:** begin Group C — inspect the main Context Management Architecture's historical summary persistence contract and the current ConversationDatabase schema/migration and source-manifest APIs. Keep Worker executor invocation as the subsequent integration boundary; do not begin historical/active source adapters prematurely.
+- **Known boundary:** `generate_summary()` is not yet called from `ManagedContextSessionStore` or `ContextEventExecutor`; no historical summaries are persisted and no active Tool-result summary state exists yet. Canonical history, Tool execution results and current P8.5 policy remain unchanged.
 
 ### Required handoff update at each session boundary
 
