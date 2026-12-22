@@ -720,6 +720,21 @@ Commit:
 ```
 
 Do not loosen or alter production context selection merely to force a summary manifest in retry/branch fixtures. If further failures show the intended prior messages are not actually in the selected canonical context, inspect the API selection contract and make a targeted test fixture that represents the intended scenario.
+### Final retry/edit/branch assertion follow-up (2026-12-22)
+
+The user reran the focused suite after the previous assertion correction: **167 passed, 1 failed**. The remaining failure was the edited-prompt test's separate preflight assertion, which still assumed the selected context had an eligible historical-summary prefix. The test's canonical history and persisted retry metadata assertions passed; only the summary-manifest expectation was invalid.
+
+- Updated the edited-prompt preflight assertion to expect `context_summary_source is None`, matching the actual selected context and the branch/retry fixtures.
+- No production code or context-selection behavior changed.
+
+Commit:
+- `0f55aa7fbbc1681845e7707a5a30bf12738b9cbc` — correct edited-prompt summary eligibility assertion.
+
+**User verification pending.** Rerun the same focused suite:
+
+```bash
+.venv/bin/python -m pytest -q tests/test_context_session.py tests/test_context_summarization.py tests/test_conversation_database.py tests/test_conversation_api.py tests/test_worker_process_integration.py
+```
 ### Required handoff update at each session boundary
 
 Before ending a session, update this document with:
