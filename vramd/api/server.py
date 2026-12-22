@@ -7075,6 +7075,30 @@ class BetterVRAMdAPI:
                         result = self._get(path, parsed.query)
                     elif method == "POST":
                         payload = self._body()
+                        summary_prefix = "/v1/conversations/"
+                        summary_suffix = "/summary/generate/stream"
+                        if (
+                            path.startswith(summary_prefix)
+                            and path.endswith(summary_suffix)
+                        ):
+                            raw_conversation_id = path[
+                                len(summary_prefix):-len(summary_suffix)
+                            ].strip("/")
+                            conversation_id = unquote(raw_conversation_id)
+                            if (
+                                not raw_conversation_id
+                                or "/" in conversation_id
+                                or len(conversation_id) > 128
+                            ):
+                                raise ApiRequestError(400, "Invalid conversation ID.")
+                            if not isinstance(payload, dict):
+                                raise ApiRequestError(
+                                    400, "Manual summary generation requires a JSON object."
+                                )
+                            self._stream_context_summary_generation(
+                                conversation_id, payload
+                            )
+                            return
                         if (
                             path.startswith("/v1/requests/")
                             and path.endswith("/retry/stream")
