@@ -82,15 +82,61 @@ The version must be the integer 1, not a boolean or string. Response IDs must ma
 | chat_completion | Structured chat completion; supports stream=true for text-only content. |
 | model_turn | Worker-owned logical model turn, including sequential inference rounds and Tool-result waits. Emits correlated typed turn_event frames. |
 | tool_result | Deliver a correlated Toolbox outcome to a pending logical model turn. |
-| context_prepared | Native reply parsing/correlation and Python submission implemented in P8.4.1. Requires a live native Context prepare gate; event emission is not connected yet. |
-| context_decision | Native reply parsing/correlation and Python submission implemented in P8.4.1. Requires a live native Context validation gate; event emission is not connected yet. |
+| context_prepared | Return a prepared structured candidate and provenance, or a typed preparation failure, to a pending managed Context stage. |
+| context_decision | Accept, revise, or fail the exact candidate revision at a pending managed Context validation gate. |
 | sleep | Request manager-controlled SLEEP 2.0 in the worker. |
 | wake | Restore retained model/context and report awake only after successful reconstruction. |
 | shutdown | Acknowledge and begin orderly worker-loop termination. |
 
 Only completion and chat_completion emit `chunk` stream events, and only when stream=true is explicitly requested. The `model_turn` command emits correlated `turn_event` frames for its logical-turn events, independent of the stream=true option. All events carry the originating request ID. The final ordinary response frame terminates that request. Other requests may continue concurrently on the same command channel.
 
-The existing `model_turn` request currently emits `turn_event` frames for public turn events only. P8.4.1 adds Python-side recognition/routing for internal `context_prepare` and `context_validate` event types, the Worker-owned queue/executor boundary, and native `context_prepared`/`context_decision` reply-command parsing, correlation, and acknowledgements. The native model-turn dispatcher does not emit the Context events yet, and no route validation gate or Context policy is connected. Until a later slice connects those pieces, the new reply commands can only be accepted when a matching native Context operation has been registered. Context events must never enter the public API turn-event/Tool-call stream.
+The `model_turn` request emits `turn_event` frames for public turn events and private Context stage events. Context events are consumed only by the Worker-owned Context executor; they never enter the public API turn-event/Tool-call stream. The native dispatcher registers a matching pending Context operation before emitting each event. Reply commands are independent IPC requests and are correlated to the original model-turn request and exact stage/candidate.
+
+
+## Managed Context stage gate
+
+Persistent managed `model_turn` requests carry `conversation_id`, `context_source`, and `context_provenance` together. The three fields are an all-or-nothing contract. The native dispatcher validates and pins the canonical source snapshot for the lifetime of the logical turn. Legacy non-persistent `model_turn` requests may omit all three and bypass the Context gate. Ordinary HTTP routes and standalone `completion`/`chat_completion` requests are not gated.
+
+Each managed inference stage follows this sequence:
+
+1. Native creates a stage ID and increments `stage_sequence`; `candidate_revision` starts at zero.
+2. Before invoking the chat route, native emits one private `context_prepare` event containing the conversation/source identity, structured candidate messages and aligned provenance, request instructions/configuration, and dependency envelope.
+3. Python's Worker-owned Context executor handles the event off the IPC reader and replies with `context_prepared`. A `ready` reply supplies the prepared structured messages and provenance. A typed `fail` terminates the logical turn before route submission.
+4. The native chat route performs its normal parsing, template rendering, media processing, tokenization and task construction. Immediately before task submission, it emits `context_validate` with measurements from the processed task.
+5. Python replies with `context_decision`:
+   - `accept`: the processed task is submitted.
+   - `revise`: the rejected task is not submitted. Native validates the replacement candidate, advances `candidate_revision` by exactly one, updates the structured messages, and invokes the same complete chat route again. The revised candidate is re-templated, reprocessed and re-tokenized; processed task/media state is not reused. The stage ID and sequence remain unchanged, and `context_prepare` is not repeated.
+   - `fail`: native returns the typed logical-turn error without submitting the task.
+
+A Tool-result continuation begins a new stage with a new stage ID and incremented `stage_sequence`, resets candidate revision to zero, retains the same pinned canonical source snapshot, and adds the ordered native assistant Tool-call and Tool-result messages with their provenance. This repeats for every Tool continuation.
+
+### Context event correlation
+
+Every Context event and reply is correlated by the complete tuple:
+
+- `model_turn_request_id`: the outer IPC request ID of the original `model_turn`.
+- `turn_id`: the logical assistant turn.
+- `stage_id`: the native-generated inference-stage identity.
+- `stage_sequence`: the positive stage order within the logical turn.
+- `candidate_revision`: the exact structured candidate revision being prepared or validated.
+
+The reply command's own outer IPC request ID is independent and acknowledges only that reply command. It does not replace `model_turn_request_id`. The ordinary public event `sequence` remains distinct from `stage_sequence`.
+
+### Native validation measurements
+
+`context_validate` reports measurements after native request processing and before task submission:
+
+| Field | Meaning |
+| --- | --- |
+| `server_token_count` | Processed server token-list size (`task.tokens.size()`); may include multimodal placeholders. |
+| `model_position_count` | Model positions after multimodal accounting (`task.tokens.pos_next()`). Keep distinct from token-list size. |
+| `slot_context_capacity` | Effective per-slot context capacity (`meta->slot_n_ctx`). |
+| `output_token_limit` | Evaluated `n_predict`; `-1` is the native unbounded sentinel, otherwise non-negative. |
+| `modality` | `text` when no media files contribute, otherwise `multimodal`. |
+| `mtmd_used` | Whether the route actually used the MTMD prompt-processing path. This can be true even for text-only input when an MTMD context is loaded. |
+| `media_position_count` | `null` until the native path exposes a reliable media-only subtotal. Do not substitute total model positions. |
+
+Context waits are separate from Tool-result waits. Cancellation, peer disconnect and Worker shutdown wake pending Context operations and release logical-turn stage/source state. No arbitrary Context IPC timeout is introduced. Context Management does not own model sleep/wake; Scheduler/Worker lifecycle ownership remains unchanged.
 
 Image-bearing chat uses the non-streaming chat_completion path. Multimodal image streaming is not implemented. The public application API and browser choose the non-streaming route for image-bearing conversations.
 
