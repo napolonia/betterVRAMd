@@ -1,6 +1,6 @@
 # P8.5 — Context Budgeting and Request-Only Compaction (TEMP)
 
-**Status:** Planning and policy review. P8.4.3 native stage gate is complete and user-verified. No P8.5 production code has been changed.
+**Status:** In progress. Group A source/contract reconciliation is complete. The user approved the proposed managed-mode, 5% safety-margin and maximum-context defaults on 2026-12-22. Group C Worker-owned session implementation is committed and awaiting focused user verification. Groups D-H remain untouched.
 
 **Branch:** `vmm-sleep-wake`
 
@@ -111,7 +111,7 @@ The source manifest and dependencies remain pinned and unchanged. The candidate 
 - Optional alternative: **protect recent turns**, with a configurable count of latest completed eligible exchanges that cannot be removed; if those plus mandatory material cannot fit, fail clearly.
 - No summary generation or summary persistence in P8.5. If request-only compaction is insufficient for continuity, optional summaries are a later slice, not a prerequisite.
 
-These defaults are proposals, not yet user-approved settings.
+**User-approved defaults (2026-12-22):** The user approved the managed-mode default after P8.5 verification, the 5% effective per-slot safety margin, maximum-context retention, and the optional protected-recent-turns alternative. The safety margin and retention values remain configurable, not hardcoded.
 
 ## 6. Ordered implementation groups
 
@@ -122,18 +122,18 @@ These defaults are proposals, not yet user-approved settings.
 - [x] Identify the required per-turn Context candidate/session state and cleanup boundary.
 
 ### Group B — Policy decisions and setting contract
-- [ ] User review/approval of proposed managed-mode, safety-margin and history-retention defaults.
+- [x] User review/approval of managed-mode, 5% safety-margin and history-retention defaults (2026-12-22).
 - [ ] Finalize config field names, bounds, persistence and restart/live-application behavior.
 - [ ] Finalize typed preflight errors and diagnostics exposed for a rejected mandatory candidate.
 - [ ] Confirm no summary persistence/generation or Tool-result compaction enters this slice.
 
 ### Group C — Worker-owned Context session
-- [ ] Add a managed Context handler/service selected only by explicit `context_management_mode = "managed"`.
-- [ ] Retain candidate messages, provenance, source identity and request configuration per `turn_id`.
-- [ ] Update session candidate atomically when returning `revise`.
-- [ ] Preserve independent sessions for concurrent logical turns on one Worker.
-- [ ] Release session state on normal return, native error, cancellation and exception from `run_model_turn()`.
-- [ ] Keep the existing pass-through and fail-closed behavior unchanged.
+- [x] Add a managed Context handler/service selected only by explicit `context_management_mode = "managed"`.
+- [x] Retain candidate messages, provenance, source identity, instructions, dependencies and request configuration per `turn_id`.
+- [x] Add an atomic candidate replacement operation that advances the exact stage revision once; Group D will connect the policy's `revise` decision to it.
+- [x] Preserve independent sessions for concurrent logical turns on one Worker, keyed by `turn_id`.
+- [x] Release session state in the `run_model_turn()` `finally` path for normal return, native error, cancellation and exceptions; Worker shutdown also clears all sessions.
+- [x] Keep pass-through and fail-closed behavior unchanged; managed mode is a separate explicit selection.
 
 ### Group D — Budget and compaction policy
 - [ ] Validate native measurement types/ranges and compute usable input budget from per-slot capacity, request output limit and safety margin.
@@ -195,4 +195,38 @@ These defaults are proposals, not yet user-approved settings.
 
 ## 8. Current checkpoint
 
-Group A source/contract reconciliation is complete. Group B is waiting for review of the proposed policy defaults. No production code changes have been made for P8.5. Group C must not begin until the policy contract is approved.
+Groups A and the user-approval portion of B are complete. Remaining Group B items (final config bounds/field contract and typed error/diagnostic contract) must be settled before Group D/E policy integration. Group C implementation is committed and awaiting user-run focused verification. Group D and later groups have not started.
+
+### Group C implementation checkpoint (2026-12-22)
+
+Application repository `napolonia/betterVRAMd`, branch `vmm-sleep-wake`:
+
+- `vramd/worker/context_session.py` introduces `ManagedContextSessionStore`, keyed by logical `turn_id`. It retains detached candidate messages/provenance, pinned source manifest and conversation identity, instructions, request configuration, dependencies, current stage/revision and latest native measurements.
+- The store checks that Tool continuation stages retain the same pinned source and advance the stage sequence exactly once. New stages start at revision zero.
+- Validation must match the current stage and candidate revision. The initial managed implementation accepts validation unchanged; Group D will replace that baseline with budget decisions.
+- `replace_candidate()` atomically replaces aligned messages/provenance and advances one revision, rejecting stale stage/revision updates. Group D will call it when producing `revise`.
+- `WorkerProcess` selects this handler only when explicitly configured as `managed`. The shipped `config/default.toml` remains `pass_through` until the policy is implemented and verified. Explicit handler injection still overrides config selection.
+- `run_model_turn()` releases the matching turn session in `finally`, covering normal completion, native terminal errors, cancellation and raised exceptions. Worker clear/shutdown clears any remaining sessions.
+- Config schema/inventory now recognizes `managed`; the existing pass-through and fail-closed semantics remain unchanged.
+- Focused tests added for per-turn isolation, source pinning, stage sequencing, revision atomicity, Tool continuation, cleanup and config/Worker selection.
+
+Commits:
+- `9f9f59847a1e2ea688690688e9918dfc0a0a0e3f` — managed per-turn session store.
+- `3b30db7a83c6f7cba3fd708a11d78951f3a69494` — Worker wiring and logical-turn cleanup.
+- `9968552d458f2839d520e012eca83ca3913612ee` — managed config mode.
+- `4907c1b7fc155b98aa876dee4554995fd9ff946a` — session lifecycle tests.
+- `c127547ee17ce18f5ab20abd12c2f5c982672fdf` — Worker mode selection and cleanup tests.
+- `7036a4d66e5695c765e1feca60cc1d5f772818e5` — config inventory test update.
+
+**Verification requested from user:**
+
+```bash
+.venv/bin/python -m pytest -q \\
+  tests/test_context_session.py \\
+  tests/test_context_event_executor.py \\
+  tests/test_worker_turn_dispatch.py \\
+  tests/test_config_persistence.py -k 'context or managed or pass_through'
+```
+
+No builds or tests have been run by the assistant. Do not select `managed` in the live user config yet; its validation handler is currently a session-aware pass-through baseline until Group D implements budgeting/compaction.
+
