@@ -8,7 +8,8 @@ import pytest
 from vramd.worker.context_session import (
     ContextSessionError,
     ManagedContextSessionStore,
-)
+)from vramd.context.summarization import historical_chat_source_identity
+
 
 
 def prepare_event(
@@ -116,6 +117,103 @@ def test_managed_session_pins_historical_summary_source_separately_from_request_
             stage_sequence=2,
             source_manifest=first["source_manifest"],
         ))
+
+
+def test_cached_historical_summary_replaces_only_its_verified_prefix_before_compaction():
+    source_messages = [
+        {"message_id": "old-user", "position": 0, "role": "user"},
+        {"message_id": "old-assistant", "position": 1, "role": "assistant"},
+        {"message_id": "recent-user", "position": 2, "role": "user"},
+        {"message_id": "recent-assistant", "position": 3, "role": "assistant"},
+        {"message_id": "current-user", "position": 4, "role": "user"},
+    ]
+    full_manifest = {
+        "timeline_generation": 7,
+        "messages": source_messages,
+        "dependencies": [],
+    }
+    summary_manifest = {
+        "messages": source_messages[:2],
+        "dependencies": [],
+    }
+    identity = historical_chat_source_identity(summary_manifest)
+    artifact = {
+        "schema_version": 1,
+        "request_id": "a" * 32,
+        "source_type": "historical_chat",
+        "source_identity": identity,
+        "purpose": "historical_chat",
+        "summary": "The earlier exchange established the project constraints.",
+        "key_facts": ["The original history remains canonical."],
+        "uncertainties": ["One detail remains unconfirmed."],
+    }
+
+    class SummaryCache:
+        def __init__(self):
+            self.calls = []
+
+        def load(self, conversation_id, *, expected_timeline_generation):
+            self.calls.append((conversation_id, expected_timeline_generation))
+            return {
+                "artifact": artifact,
+                "source_manifest": summary_manifest,
+                "timeline_generation": 7,
+                "coverage_message_count": 2,
+                "coverage_end_position": 1,
+            }
+
+    cache = SummaryCache()
+    messages = [
+        {"role": "user", "content": "Old user turn."},
+        {"role": "assistant", "content": "Old assistant turn."},
+        {"role": "user", "content": "Recent user turn."},
+        {"role": "assistant", "content": "Recent assistant turn."},
+        {"role": "user", "content": "Current request."},
+    ]
+    provenance = [
+        {"kind": "canonical_history", "message_id": entry["message_id"]}
+        for entry in source_messages
+    ]
+    store = ManagedContextSessionStore(summary_persistence=cache)
+    event = prepare_event(
+        messages=messages,
+        provenance=provenance,
+        source_manifest=full_manifest,
+        summary_source_manifest=summary_manifest,
+    )
+    store.handle_event(41, event)
+
+    pressure = validate_event()
+    pressure["model_position_count"] = 4096
+    decision = store.handle_event(41, pressure)
+
+    assert decision["decision"] == "revise"
+    assert len(decision["messages"]) == 4
+    assert decision["messages"][0] == {
+        "role": "user",
+        "content": (
+            "Historical conversation summary (derived, not canonical history):\n"
+            "The earlier exchange established the project constraints."
+            "\n\nKey facts:\n- The original history remains canonical."
+            "\n\nUncertainties:\n- One detail remains unconfirmed."
+        ),
+    }
+    assert decision["provenance"][0] == {
+        "kind": "historical_summary",
+        "purpose": "historical_chat",
+        "summary_request_id": "a" * 32,
+        "source_message_ids": ["old-user", "old-assistant"],
+        "source_end_position": 1,
+    }
+    assert decision["messages"][1:] == messages[2:]
+    assert decision["provenance"][1:] == provenance[2:]
+    assert cache.calls == [(event["conversation_id"], 7)]
+    snapshot = store.get_session("turn-1")
+    assert snapshot["original_messages"] == messages
+    assert snapshot["original_provenance"] == provenance
+    assert snapshot["summary_applied"] is True
+    assert snapshot["summary_lookup_attempted"] is True
+
 
 def test_managed_sessions_are_isolated_for_concurrent_logical_turns():
     store = ManagedContextSessionStore()
