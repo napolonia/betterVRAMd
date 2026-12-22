@@ -801,6 +801,27 @@ cmake --build build-cuda --target test-server-ipc -j2 && ctest --test-dir build-
 After the native test passes, next inspect and implement the Python stage adapter in `ManagedContextSessionStore`: pair `native_tool_result` entries to their assistant Tool-call messages by `tool_call_id`, require `status="completed"`, and bind source identity to `turn_id`, call ID, Tool name and result-content fingerprint. Then introduce a distinct transient derived-result representation, validated against the original active Tool result, and ensure it survives later revisions without altering canonical protocol messages or historical summary persistence.
 
 Do not treat denied/failed Tool outputs as summarization input. Do not write active Tool summaries to `conversation_context_summaries`. Keep the original result available as the source for any later rebuild and preserve the user's multimodal deferral.
+### Group E active Tool-result summary implementation checkpoint (2026-12-22)
+
+**User verification of the first native provenance checkpoint:** `cmake --build build-cuda --target test-server-ipc -j2 && ctest --test-dir build-cuda -R '^test-server-ipc$' --output-on-failure` passed, 1/1. This verified the explicit active-turn Tool-call/result provenance fields and terminal status.
+
+**Python source contract (`napolonia/betterVRAMd`, `vmm-sleep-wake`):**
+
+- `vramd/context/summarization.py` now exposes `active_tool_result_source_identity()` and `active_tool_result_source_material()`. Identity binds logical turn ID, exact Tool-call ID, Tool name, completed status and SHA-256 of canonicalized original result content. The material is serialized as source data for the shared `ContextSummarizer`.
+- `ManagedContextSessionStore` captures completed native Tool results before substitution, pairing each role=tool message to its assistant Tool call by exact `tool_call_id` and function name. It retains original result content in a separate per-turn source map across Tool continuation stages.
+- On measured Context pressure, the session can generate summaries for unattempted completed active results from the retained original result. It replaces only the model-facing role=tool content, preserving the role and `tool_call_id`; provenance changes to `origin="native_tool_result_summary"` and carries completed status, Tool name, source SHA-256 and summary request ID.
+- Failed/denied results are excluded. Active Tool summaries are transient to the logical turn and are not written to historical summary persistence. If generation fails, the existing historical summary and P8.5 compaction paths remain available.
+- Focused Python tests were added for exact source identity, original-content retention, completed-result summary substitution and failed-result exclusion. They have not yet been run by the user.
+
+**Native revision support (`napolonia/llama.cpp`, `bettervramd-vmm`):**
+
+- `d33bfa922caccc4d46a84138f350c33f1b864514` allows the distinct `native_tool_result_summary` active-turn provenance origin, validating role=tool, matching call ID, active turn, completed status, Tool name, source SHA-256 and summary request ID.
+- Revision-order and protected-entry comparison normalize a completed raw Tool result and its derived summary to the same protected Tool-result protocol slot. This permits content substitution while retaining the exact call slot and ordering across subsequent candidate revisions.
+- `42d318b2c9c60292239b0d97bd17cc2adfe84f19` extends the native IPC continuation test to revise a completed Tool result into a derived summary and assert that the routed continuation retains the role=tool message and call ID.
+
+**Current verification status:** only the earlier native provenance checkpoint is user-verified. The native summary-revision test and new Python active-result tests require user execution. No builds/tests were run by ChatGPT.
+
+Next: user runs native `test-server-ipc` again, then focused Python `tests/test_context_session.py tests/test_context_summarization.py`. Inspect any failures before extending Group E to additional edge cases. Keep image-specific summarization deferred as requested.
 ### Required handoff update at each session boundary
 
 Before ending a session, update this document with:
