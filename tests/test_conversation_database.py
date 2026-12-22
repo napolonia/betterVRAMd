@@ -1,5 +1,6 @@
 """Tests for durable SQLite conversation and message storage."""
 
+import hashlib
 import sqlite3
 import time
 from pathlib import Path
