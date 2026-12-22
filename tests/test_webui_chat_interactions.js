@@ -389,6 +389,18 @@ test("Settings dialog keeps a stable frame and exposes shared persistent save fe
   assert.match(app, /Saved for future launches\. Restart betterVRAMd to apply\./);
 });
 
+test("Context Management policy fields are exposed in Advanced Settings", () => {
+  const start = app.indexOf("const advancedGroups = new Set([");
+  const end = app.indexOf("]);", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const groups = app.slice(start, end);
+  assert.match(groups, /"Context Management"/);
+  assert.match(app, /field\.disposition === "internal"[^\n]*\?/);
+  assert.match(app, /"Restart required"/);
+  assert.match(app, /api\("\/v1\/config\/persist"/);
+});
+
 test("Advanced settings group headings have stronger visual hierarchy", () => {
   assert.match(css, /\.config-advanced-group h3\s*\{[\s\S]*?font-size: 15px;[\s\S]*?font-weight: 750;/);
 });
