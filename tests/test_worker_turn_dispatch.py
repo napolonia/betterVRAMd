@@ -243,6 +243,30 @@ def test_worker_marks_context_not_completed_when_native_turn_fails_before_valida
         raise AssertionError("Expected native turn failure")
 
 
+def test_worker_retains_typed_context_failure_when_prepare_did_not_create_session():
+    worker = _worker()
+    worker._context_session_store = ManagedContextSessionStore()
+
+    def fail_dispatch(*_args, **_kwargs):
+        exc = RuntimeError("Managed Context preparation failed.")
+        exc.code = "context_internal_error"
+        exc.details = {"stage_sequence": 1}
+        raise exc
+
+    worker.backend.run_model_turn = fail_dispatch
+    try:
+        worker.run_model_turn({"turn_id": "turn-no-session"})
+    except RuntimeError as exc:
+        assert exc.context_diagnostics == {
+            "mode": "managed",
+            "outcome": "rejected",
+            "error_code": "context_internal_error",
+            "error_details": {"stage_sequence": 1},
+        }
+    else:
+        raise AssertionError("Expected managed Context preparation failure")
+
+
 def test_worker_clear_state_releases_any_remaining_managed_context_sessions():
     worker = _worker()
     worker._context_session_store = ManagedContextSessionStore()
