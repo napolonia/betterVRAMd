@@ -4554,8 +4554,8 @@ class BetterVRAMdAPI:
             request.context_source,
             expected_timeline_generation=conversation_snapshot["timeline_generation"],
             protected_recent_turns=(
-                self.config.context_protected_recent_turns
-                if self.config.context_history_retention == "protect_recent"
+                getattr(self.config, "context_protected_recent_turns", 0)
+                if getattr(self.config, "context_history_retention", "maximum") == "protect_recent"
                 else 0
             ),
         )
