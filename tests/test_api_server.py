@@ -26,7 +26,12 @@ from vramd.api.server import (
 )
 from vramd.api import server as api_server_module
 from vramd.core.config import load_config
-from vramd.inference.base import InferenceCancelledError, InferenceResult, InferenceToolCall
+from vramd.inference.base import (
+    InferenceCancelledError,
+    InferenceRequestError,
+    InferenceResult,
+    InferenceToolCall,
+)
 from vramd.core.scheduler import InferenceRequest, RequestStatus
 from vramd.db import ConversationDatabase
 from vramd.plugins import PluginConfigStore, PluginRegistry
@@ -1435,6 +1440,60 @@ def test_streaming_typed_context_failures_preserve_safe_code_and_details(api_ser
         "details": {"required_tokens": 1400, "available_tokens": 1024},
     }
     assert "private native context failure" not in body
+
+
+def test_queued_stream_reconstructs_typed_context_failure(api_server):
+    manager, api, _ = api_server
+    request_id = 93
+    failed_request = SimpleNamespace(
+        request_id=request_id,
+        turn_id=None,
+        status=RequestStatus.FAILED,
+        error="context budget exceeded",
+        error_code="context_budget_exceeded",
+        error_details={"required_tokens": 1400, "available_tokens": 1024},
+        result=InferenceResult(
+            text="",
+            context_diagnostics={"mode": "managed", "outcome": "rejected"},
+        ),
+    )
+
+    def submit_request(*, on_submitted, **_kwargs):
+        request = SimpleNamespace(request_id=request_id, turn_id=None)
+        on_submitted(request)
+        return request
+
+    manager.submit_request = submit_request
+    api._wake_queue_workers = lambda: api._publish_stream_event(
+        request_id,
+        {"type": "completed", "request": failed_request},
+    )
+
+    with pytest.raises(InferenceRequestError) as captured:
+        api._run_queued_stream(
+            model_name="demo",
+            prompt="prompt",
+            messages=None,
+            options={},
+            priority=0,
+            on_request_started=lambda _request_id: None,
+            on_token=lambda _token: None,
+            on_event=lambda _channel, _token: None,
+            on_progress=lambda _stage, _message: None,
+            is_disconnected=lambda: False,
+            write_keepalive=lambda: True,
+            write_submitted=lambda _request_id: True,
+        )
+
+    assert captured.value.code == "context_budget_exceeded"
+    assert captured.value.details == {
+        "required_tokens": 1400,
+        "available_tokens": 1024,
+    }
+    assert captured.value.context_diagnostics == {
+        "mode": "managed",
+        "outcome": "rejected",
+    }
 
 
 def test_stream_flag_must_be_boolean(api_server):
