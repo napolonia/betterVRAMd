@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from vramd.context.summarization import (
+    ContextSummaryError,
     ContextSummarizer,
     active_tool_result_source_identity,
     active_tool_result_source_material,
@@ -174,6 +175,10 @@ class ManagedContextSessionStore:
                 current.get("summary_request_id")
                 if current is not None else None
             ),
+            "summary_diagnostics": copy.deepcopy(
+                current.get("summary_diagnostics", self._empty_summary_diagnostics())
+                if current is not None else self._empty_summary_diagnostics()
+            ),
             "instructions": copy.deepcopy(event.get("instructions", {})),
             "request_config": copy.deepcopy(event.get("request_config", {})),
             "dependencies": copy.deepcopy(event.get("dependencies", {})),
@@ -287,6 +292,12 @@ class ManagedContextSessionStore:
                     session["active_tool_summary_call_ids"] = sorted(set(
                         session["active_tool_summary_call_ids"] + summarized_call_ids
                     ))
+                    self._record_summary_diagnostics(
+                        session,
+                        "active_tool_result",
+                        accepted=len(summarized_call_ids),
+                        covered_sources=len(summarized_call_ids),
+                    )
                     return {
                         "decision": "revise",
                         "messages": copy.deepcopy(revised_messages),
@@ -308,6 +319,14 @@ class ManagedContextSessionStore:
                         )
                         session["summary_applied"] = True
                         session["summary_request_id"] = summary_request_id
+                        self._record_summary_diagnostics(
+                            session,
+                            "historical_chat",
+                            accepted=1,
+                            covered_sources=len(
+                                session["summary_source_manifest"].get("messages", [])
+                            ),
+                        )
                         # A cached summary that still exceeds budget must fall
                         # through to P8.5, not regenerate the same source.
                         session["summary_generation_attempted"] = True
@@ -336,6 +355,14 @@ class ManagedContextSessionStore:
                         session["summary_applied"] = True
                         session["summary_request_id"] = summary_request_id
                         session["summary_generated"] = True
+                        self._record_summary_diagnostics(
+                            session,
+                            "historical_chat",
+                            accepted=1,
+                            covered_sources=len(
+                                session["summary_source_manifest"].get("messages", [])
+                            ),
+                        )
                         return {
                             "decision": "revise",
                             "messages": copy.deepcopy(revised_messages),
@@ -519,6 +546,7 @@ class ManagedContextSessionStore:
 
         replacements: dict[int, tuple[dict[str, Any], dict[str, Any]]] = {}
         summarized_call_ids: list[str] = []
+        attempted_count = 0
         try:
             for call_id, source in eligible:
                 index = candidate_positions.get(call_id)
@@ -565,6 +593,7 @@ class ManagedContextSessionStore:
                     tool_name=tool_name,
                     result_content=original_message["content"],
                 )
+                attempted_count += 1
                 artifact = ContextSummarizer(self._summary_generator).summarize(
                     source_type="active_tool_result",
                     source_identity=identity,
@@ -599,11 +628,23 @@ class ManagedContextSessionStore:
                 })
                 replacements[index] = (revised_message, revised_source)
                 summarized_call_ids.append(call_id)
-        except Exception:
+        except Exception as exc:
             # Optional active-result summarization fails open to historical
             # summarization and the existing P8.5 compaction path.
+            self._record_summary_diagnostics(
+                session,
+                "active_tool_result",
+                attempted=attempted_count,
+                rejected=attempted_count,
+                failure_code=self._summary_failure_code(exc),
+            )
             return None
 
+        self._record_summary_diagnostics(
+            session,
+            "active_tool_result",
+            attempted=attempted_count,
+        )
         if not replacements:
             return None
         for index, (message, source) in replacements.items():
@@ -701,6 +742,7 @@ class ManagedContextSessionStore:
             summary_input_tokens = capacity - summary_output_tokens
             if summary_input_tokens < 1:
                 return None
+            attempted = True
             artifact = ContextSummarizer(self._summary_generator).summarize(
                 source_type="historical_chat",
                 source_identity=identity,
@@ -717,10 +759,40 @@ class ManagedContextSessionStore:
                 expected_timeline_generation=timeline_generation,
             )
             if not published:
+                self._record_summary_diagnostics(
+                    session,
+                    "historical_chat",
+                    attempted=1,
+                    rejected=1,
+                    failure_code="context_summary_publish_rejected",
+                )
                 return None
-            return self._historical_summary_candidate(session, artifact)
-        except Exception:
+            candidate = self._historical_summary_candidate(session, artifact)
+            if candidate is None:
+                self._record_summary_diagnostics(
+                    session,
+                    "historical_chat",
+                    attempted=1,
+                    rejected=1,
+                    failure_code="context_summary_candidate_rejected",
+                )
+                return None
+            self._record_summary_diagnostics(
+                session,
+                "historical_chat",
+                attempted=1,
+            )
+            return candidate
+        except Exception as exc:
             # Summary generation/publication is optional; use P8.5 on any failure.
+            if locals().get("attempted", False):
+                self._record_summary_diagnostics(
+                    session,
+                    "historical_chat",
+                    attempted=1,
+                    rejected=1,
+                    failure_code=self._summary_failure_code(exc),
+                )
             return None
 
     @staticmethod
@@ -923,6 +995,64 @@ class ManagedContextSessionStore:
             session["last_budget"] = None
             return next_revision
 
+    @staticmethod
+    def _empty_summary_diagnostics() -> dict[str, Any]:
+        return {
+            "attempted": 0,
+            "accepted": 0,
+            "rejected": 0,
+            "covered_sources": 0,
+            "by_source": {
+                "active_tool_result": {
+                    "attempted": 0,
+                    "accepted": 0,
+                    "rejected": 0,
+                    "covered_sources": 0,
+                },
+                "historical_chat": {
+                    "attempted": 0,
+                    "accepted": 0,
+                    "rejected": 0,
+                    "covered_sources": 0,
+                },
+            },
+            "last_failure_code": None,
+        }
+
+    @staticmethod
+    def _summary_failure_code(error: Exception) -> str:
+        if isinstance(error, ContextSummaryError):
+            return "context_summary_invalid"
+        return "context_summary_generation_failed"
+
+    @classmethod
+    def _record_summary_diagnostics(
+        cls,
+        session: dict[str, Any],
+        source_type: str,
+        *,
+        attempted: int = 0,
+        accepted: int = 0,
+        rejected: int = 0,
+        covered_sources: int = 0,
+        failure_code: str | None = None,
+    ) -> None:
+        diagnostics = session.setdefault(
+            "summary_diagnostics",
+            cls._empty_summary_diagnostics(),
+        )
+        source = diagnostics["by_source"][source_type]
+        for field, amount in (
+            ("attempted", attempted),
+            ("accepted", accepted),
+            ("rejected", rejected),
+            ("covered_sources", covered_sources),
+        ):
+            diagnostics[field] += amount
+            source[field] += amount
+        if failure_code is not None:
+            diagnostics["last_failure_code"] = failure_code
+
     def get_diagnostics(
         self,
         turn_id: str,
@@ -942,6 +1072,9 @@ class ManagedContextSessionStore:
             budget = copy.deepcopy(session.get("last_budget"))
             policy = copy.deepcopy(session["policy"])
             compacted_message_count = len(session.get("compacted_message_ids", []))
+            summary_diagnostics = copy.deepcopy(
+                session.get("summary_diagnostics", self._empty_summary_diagnostics())
+            )
             result = {
                 "mode": "managed",
                 "outcome": outcome,
@@ -953,6 +1086,8 @@ class ManagedContextSessionStore:
                 ),
                 "stage_count": session.get("stage_count", 0),
                 "revision_count": session.get("revision_count", 0),
+                "candidate_revision": session.get("candidate_revision", 0),
+                "summary": summary_diagnostics,
                 "compacted_turn_count": session.get("compacted_turn_count", 0),
                 "compacted_message_count": compacted_message_count,
                 "last_stage": None,
