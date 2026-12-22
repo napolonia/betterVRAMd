@@ -6,6 +6,7 @@ request IDs are optional diagnostics and never define conversation identity.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import sqlite3
@@ -22,6 +23,7 @@ from vramd.context.source_manifest import (
     SOURCE_SELECTION_RULES_VERSION,
     _canonical_json_bytes,
     _message_fingerprint,
+    _validate_dependency,
 )
 
 
@@ -321,12 +323,18 @@ class ConversationDatabase:
                             "ALTER TABLE tool_events ADD COLUMN is_backup INTEGER NOT NULL DEFAULT 0 CHECK(is_backup IN (0, 1))"
                         )
                 if version < 14:
-                    connection.execute(
-                        "ALTER TABLE conversations ADD COLUMN context_generation INTEGER NOT NULL DEFAULT 0 CHECK(context_generation >= 0)"
-                    )
+                    conversation_columns = {
+                        row["name"] for row in connection.execute(
+                            "PRAGMA table_info(conversations)"
+                        ).fetchall()
+                    }
+                    if "context_generation" not in conversation_columns:
+                        connection.execute(
+                            "ALTER TABLE conversations ADD COLUMN context_generation INTEGER NOT NULL DEFAULT 0 CHECK(context_generation >= 0)"
+                        )
                     connection.execute(
                         """
-                        CREATE TABLE conversation_context_summaries (
+                        CREATE TABLE IF NOT EXISTS conversation_context_summaries (
                             conversation_id TEXT PRIMARY KEY
                                 REFERENCES conversations(id) ON DELETE CASCADE,
                             artifact_json TEXT NOT NULL,
@@ -2109,18 +2117,21 @@ class ConversationDatabase:
             previous_position = position
 
         image_dependencies: dict[str, dict[str, Any]] = {}
+        seen_dependencies: set[tuple[str, str]] = set()
         for dependency in dependencies:
-            if (
-                not isinstance(dependency, dict)
-                or dependency.get("kind") not in {"image_attachment", "library_document"}
-                or not isinstance(dependency.get("source_id"), str)
-            ):
+            try:
+                normalized_dependency = _validate_dependency(dependency)
+            except (TypeError, ValueError):
                 return None
-            source_id = dependency["source_id"]
-            if dependency["kind"] == "image_attachment":
+            key = (normalized_dependency["kind"], normalized_dependency["source_id"])
+            if key in seen_dependencies:
+                return None
+            seen_dependencies.add(key)
+            source_id = normalized_dependency["source_id"]
+            if normalized_dependency["kind"] == "image_attachment":
                 if source_id in image_dependencies:
                     return None
-                image_dependencies[source_id] = dependency
+                image_dependencies[source_id] = normalized_dependency
                 attachment = connection.execute(
                     """SELECT mime_type, size_bytes, sha256 FROM attachments
                        WHERE id = ? AND conversation_id = ?""",
@@ -2174,9 +2185,7 @@ class ConversationDatabase:
             try:
                 manifest = json.loads(row["source_manifest_json"])
                 artifact = json.loads(row["artifact_json"])
-                digest = __import__("hashlib").sha256(
-                    _canonical_json_bytes(manifest)
-                ).hexdigest()
+                digest = hashlib.sha256(_canonical_json_bytes(manifest)).hexdigest()
             except (TypeError, ValueError, json.JSONDecodeError):
                 connection.commit()
                 return None
@@ -2222,9 +2231,7 @@ class ConversationDatabase:
             raise ValueError("Context summary timeline generation is invalid.")
         artifact_json = _canonical_json_bytes(artifact).decode("utf-8")
         manifest_json = _canonical_json_bytes(source_manifest).decode("utf-8")
-        manifest_digest = __import__("hashlib").sha256(
-            manifest_json.encode("utf-8")
-        ).hexdigest()
+        manifest_digest = hashlib.sha256(manifest_json.encode("utf-8")).hexdigest()
         now = time.time()
         with self._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
@@ -2251,7 +2258,7 @@ class ConversationDatabase:
             if existing is not None:
                 try:
                     existing_manifest = json.loads(existing["source_manifest_json"])
-                    existing_digest = __import__("hashlib").sha256(
+                    existing_digest = hashlib.sha256(
                         _canonical_json_bytes(existing_manifest)
                     ).hexdigest()
                     existing_coverage = self._context_summary_manifest_coverage(
