@@ -1,6 +1,6 @@
 # P8.6 Context Summarization (TEMP)
 
-**Status:** IMPLEMENTATION IN PROGRESS. Groups A and B are complete. Groups C-H remain pending.
+**Status:** IMPLEMENTATION IN PROGRESS. Groups A-D are complete. Groups E-H remain pending.
 
 **Branch:** `vmm-sleep-wake`
 
@@ -373,17 +373,17 @@ Review boundary: this completes the lazy persistence injection seam, not summary
 
 ### Group D — Historical summarization in per-stage preparation
 
-- [ ] Integrate the shared summary mechanism into the existing P8.5 per-stage Context preparation flow.
-- [ ] Trigger historical summary generation/refresh only during inference preparation and only when the architecture's context-pressure strategy requires it.
-- [ ] Keep normal inference fully functional when no saved summary exists or summary generation cannot be performed.
-- [ ] Apply the architecture's ordered reduction strategy, preserving mandatory instructions, the current request, active-turn additions, and protected recent turns.
-- [ ] Use summaries only for eligible older completed history; retain recent original turns verbatim according to policy.
-- [ ] After each summary or other structural candidate change, rebuild the complete structured request and re-run native template processing, multimodal processing, and fresh native measurement.
-- [ ] Keep the existing P8.5 request-only compaction fallback when summary generation or validation fails.
-- [ ] Fail before inference submission with the existing typed budget error if mandatory content still cannot fit.
-- [ ] Add tests for summary reuse, summary generation under pressure, no-pressure behavior, stale/missing summary fallback, invalid-summary fallback, oldest-first coverage progression, and exact native revalidation.
+- [x] Integrate the shared summary mechanism into the existing P8.5 per-stage Context preparation flow.
+- [x] Trigger historical summary generation/refresh only during inference preparation and only when the architecture's context-pressure strategy requires it.
+- [x] Keep normal inference fully functional when no saved summary exists or summary generation cannot be performed.
+- [x] Apply the architecture's ordered reduction strategy, preserving mandatory instructions, the current request, active-turn additions, and protected recent turns.
+- [x] Use summaries only for eligible older completed history; retain recent original turns verbatim according to policy.
+- [x] After each summary or other structural candidate change, rebuild the complete structured request and re-run native template processing, multimodal processing, and fresh native measurement.
+- [x] Keep the existing P8.5 request-only compaction fallback when summary generation or validation fails.
+- [x] Fail before inference submission with the existing typed budget error if mandatory content still cannot fit.
+- [x] Add tests for summary reuse, summary generation under pressure, no-pressure behavior, stale/missing summary fallback, invalid-summary fallback, oldest-first coverage progression, and exact native revalidation.
 
-**Group D exit gate:** Historical summaries participate in inference preparation without becoming canonical Chat state or a prerequisite for inference.
+**Group D exit gate:** Complete. Historical summaries participate in per-stage inference preparation as derived model-facing context only. Canonical Chat history remains unchanged, summary storage is optional, and P8.5 compaction remains the fallback.
 
 ### Group E — Active-turn Tool-result summarization
 
@@ -735,6 +735,30 @@ Commit:
 ```bash
 .venv/bin/python -m pytest -q tests/test_context_session.py tests/test_context_summarization.py tests/test_conversation_database.py tests/test_conversation_api.py tests/test_worker_process_integration.py
 ```
+### Group D historical-summary verification and Group E handoff (2026-12-22)
+
+**User verification:** The user ran the focused application regression suite and reported **168 passed in 44.67s**:
+
+```bash
+.venv/bin/python -m pytest -q tests/test_context_session.py tests/test_context_summarization.py tests/test_conversation_database.py tests/test_conversation_api.py tests/test_worker_process_integration.py
+```
+
+This verifies the historical-summary path across session reuse/generation, persistence, API context preparation, and Worker integration, including the corrected retry/edit/branch fixtures and Tool-continuation session regression. Group D's exit gate is satisfied. ChatGPT did not run tests, builds or runtime checks.
+
+Multimodal summary source parts remain preserved through the existing selected-Worker summary path. More specialized image-description behavior is not being expanded in this checkpoint; the user explicitly deferred that concern.
+
+**Next task: Group E — Active-turn Tool-result summarization.** First inspect the current implementations and ownership contracts for:
+
+- `ConversationDatabase` Tool-event creation/update/read APIs and `tool_events.result_json` completion/status fields.
+- `LiveWorkerTurnRegistry` logical-turn and `tool_call_id` correlation.
+- API Tool-result recording and the native Tool-continuation payload/provenance.
+- `ManagedContextSessionStore` stage inheritance and candidate replacement, especially where a transient Tool-result summary can survive later stages without entering historical summary persistence.
+
+Then define the narrow source adapter that identifies complete successful Tool results for the current pending logical turn, preserving original result payloads and call/result protocol. Implement only after confirming the exact durable event ↔ active call ↔ candidate mapping. Reuse the existing `ContextSummarizer` (`source_type="active_tool_result"`) and bounded `generate_summary()` path. Do not mix active Tool summaries into the historical conversation summary table, do not summarize pending/failed/unavailable results, and do not alter canonical Tool events.
+
+Do not start Group F diagnostics or broad Group G coverage until Group E's source lifecycle and candidate substitution are implemented and focused tests pass. No native change is presumed necessary; inspect native continuation only where required to confirm the call/result identity is retained.
+
+**Execution boundary remains unchanged:** GitHub tools only for source edits; the user runs all tests/builds/runtime checks.
 ### Required handoff update at each session boundary
 
 Before ending a session, update this document with:
