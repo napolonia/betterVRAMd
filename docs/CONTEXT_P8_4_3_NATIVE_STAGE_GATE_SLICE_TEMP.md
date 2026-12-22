@@ -483,9 +483,9 @@ P8.4.3 is complete only when:
 
 ## 6. Separate follow-up: test-suite reconciliation
 
-Test-suite reconciliation is intentionally separate from P8.4.3 implementation and must not be hidden inside this slice.
+Test-suite reconciliation was intentionally kept separate from P8.4.3 implementation. It was completed and user-verified on 2026-12-21 (see the full-suite regression reconciliation and final verification records below). The following items preserve the original reconciliation procedure as historical context, not as pending work:
 
-After this document is created, reconcile the user's currently failing tests as a distinct bounded task:
+Original reconciliation procedure:
 
 1. Start from the exact current user-reported test output and current branch HEAD; do not assume historical failures are still present.
 2. Classify each failure as:
@@ -548,24 +548,23 @@ A new ChatGPT session must:
 4. Resume from the last recorded checkpoint without restarting completed groups.
 5. Use GitHub tools only for implementation and leave all test/build execution to the user.
 
-## 9. Initial handoff
+## 9. Current implementation handoff (updated 2026-12-22)
 
-**Completed before implementation:** P8.4.1 transport and P8.4.2 source handoff are recorded as complete. The user most recently reported the native command:
+**Completed and user-verified:**
+- Task Groups A-D are complete. Group C's provenance sidecar and native preparation-stage checklist is fully ticked and its focused application/native verification is recorded above.
+- Group D's post-processing validation gate is complete and verified: native build + CTest `test-server-ipc` passed 1/1; `tests/test_context_ipc_transport.py` passed 6/6.
+- Group E's Worker-owned selectable pass-through responder is implemented. Its focused verification passed **23 tests**; user review is the remaining checkpoint before Group F.
 
-```bash
-cmake --build build-cuda --target test-server-ipc -j2 &&
-ctest --test-dir build-cuda -R '^test-server-ipc$' --output-on-failure
-```
+**Current Group E implementation:**
+- Application repository: `napolonia/betterVRAMd`, branch `vmm-sleep-wake`.
+- Native repository: `napolonia/llama.cpp`, branch `bettervramd-vmm`; no Group E native changes.
+- The pass-through handler is selected through `context_management_mode`; `config/default.toml` selects `pass_through`, while the programmatic default remains `fail_closed`.
+- The handler preserves candidate messages/provenance on prepare and accepts validation. The existing executor remains responsible for correlation and reply submission.
 
-Result: native target compiled/linked; CTest `test-server-ipc` passed 1/1 (3.15 seconds test time, 3.17 seconds total). This is focused native IPC verification, not a full native suite or inference validation.
+**Next action:** User reviews Group E's implementation. Do not begin Group F until that review is complete. Group F owns full-route candidate revision/rebuild and Tool-stage lifecycle. The assistant does not run local tests/builds; all execution remains user-run.
 
-**P8.4.3 implementation status:** Not started. No P8.4.3 source files changed.
-
-**Immediate next action:** Reconcile the user's current test failures as a separate task, using fresh failure output and current source. No current P8.4.3 implementation should begin until that reconciliation step is complete or the user explicitly reprioritizes it.
-
-**Known unresolved decision before P8.4.3 implementation:** Confirm the temporary no-policy pass-through handler contract in Task Group B. Proposed behavior is unchanged candidate/provenance on prepare and `accept` on validate. The P8.4.1 executor currently fails explicitly when no handler is configured; do not assume that should remain the runtime behavior once the route gate is connected.
-
-
+**Earlier handoff notes below are historical records, not current status.**
+ 
 ## 10. Separate test-suite reconciliation checkpoint (2026-12-21)
 
 This work is separate from P8.4.3 implementation. P8.4.3 remains planned and no native Context stage/gate source changes have been made.
