@@ -981,3 +981,15 @@ Initial source inspection before implementation:
 - Existing `tests/test_context_session.py` already verifies content-free base diagnostics; Worker integration tests cover transient state cleanup. No Group F implementation changes have been made.
 
 **Next Group F action:** trace one Context summary failure and one mandatory budget failure end-to-end from session/executor through Worker/backend and API request details. Then define the smallest content-free diagnostic fields and typed propagation tests before editing production code.
+
+### Group F typed failure propagation checkpoint (2026-12-22)
+
+- Source trace confirmed that WorkerIPCRemoteError already carries native code and details, and LlamaCppBackend.run_model_turn() already preserves both on its InferenceRequestError. WorkerProcess.run_model_turn() also attaches content-free Context diagnostics before its unconditional transient-session cleanup.
+- The previous loss occurred above the backend: Manager reduced a failed request to an error string, Scheduler retained only that string, and synchronous Manager.run() reconstructed a generic RuntimeError. The API then replaced all non-overflow failures with inference_failed.
+- Added error_code and error_details to Scheduler-owned InferenceRequest records. Scheduler.fail() validates the Context code namespace, copies the bounded details mapping, and detached request snapshots deep-copy those details.
+- Manager now carries only typed context_* codes/details into failed request records. Synchronous execution reconstructs an InferenceRequestError with the original code/details and attaches the partial result's Context diagnostics when available.
+- API non-streaming and SSE error paths now preserve typed Context codes/details while continuing to use safe authored messages rather than arbitrary exception text. context_budget_exceeded receives a request-appropriate 400 message describing the usable input budget after eligible history compaction; other typed Context failures remain sanitized 500 responses.
+- Added regression coverage for non-streaming/SSE Context budget errors, Request details serialization, and detached Scheduler error-detail snapshots.
+- The optional active Tool-summary failure remains non-fatal: its attempted/rejected counters and stable failure classification are exposed in successful request diagnostics, while the original Tool result remains available for fallback. No summary body or Tool-result content is included in diagnostics.
+- Commits: e8488d7 (Scheduler request fields), 85c4b55 (Manager propagation), ca7fea5 (API propagation), 5aa5f91 (accurate budget guidance), 115dd9d (detached snapshots), plus focused regression tests.
+- Verification pending: the user has not yet run the combined Group F focused suite. Group F remains open. The remaining review is to verify the queued streaming/request-details path end-to-end and confirm cancellation, shutdown, IPC failure and logical-turn cleanup tests still pass.
