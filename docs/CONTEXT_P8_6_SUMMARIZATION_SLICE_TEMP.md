@@ -287,3 +287,43 @@ The groups below are the execution order for P8.6. Keep changes incremental and 
 - Do not broaden the slice into unrelated refactoring or P8.5 cleanup.
 - If implementation reveals a genuine architectural contradiction, stop at that boundary and update/review the main architecture before proceeding. Do not invent a parallel policy in code.
 - P8.5 remains the regression baseline. Every group must preserve its existing budgeting, compaction, stage-validation, and cleanup behavior.
+
+## Cross-session handoff and collaboration
+
+This slice may span multiple ChatGPT sessions. This section and the task groups above are the durable handoff; update them as implementation progresses so a new session can continue without relying on chat history.
+
+### Repository and implementation workflow
+
+- Application repository: `napolonia/betterVRAMd`, branch `vmm-sleep-wake`.
+- Native repository: `napolonia/llama.cpp`, branch `bettervramd-vmm`.
+- Use GitHub repository tools for source inspection, edits and commits. Do **not** use Desktop Commander or remote desktop access.
+- Do not run local commands, tests, builds, model loads, inference, benchmarks, GPU queries or hardware checks. The user will perform all execution.
+- The user prefers bounded implementation slices and targeted checkpoints. Do not expand a task group into unrelated cleanup.
+- Preserve the architecture boundaries: canonical history belongs to `ConversationDatabase`; Scheduler owns automatic sleep/wake; Worker owns the backend, Tool wait and Context executor; Toolbox executes Tools separately; native llama.cpp owns prompt processing/tokenization and hard prompt limits.
+- P8.5 budgeting, native validation, request-only history compaction, Worker session lifecycle and diagnostics are the established foundation. Preserve them; do not reimplement or weaken them.
+- Implement the settled P8.6 contract from [Context Management Architecture](CONTEXT_MANAGEMENT_ARCHITECTURE_TEMP.md). One shared summary mechanism applies to historical Chat material and active Tool results; source ownership, provenance and lifecycle remain distinct.
+- Keep canonical Chat history and original complete Tool results unchanged. Summary representations are derived inference-preparation material only.
+- Summary generation must use the already-awake selected Worker model, remain bounded and non-recursive, and every changed candidate must pass through complete native processing and fresh measurement.
+- Do not introduce a separate Tool-result truncation/reduction strategy, a model-callable retrieval Tool, a separate summarization service/model, background summary maintenance, or changes to Scheduler/Manager/Worker/Toolbox ownership.
+- Inspect the native repository when the implementation boundary requires it, but do not assume native changes are necessary. Keep any native changes narrowly scoped and record their exact branch/commit separately.
+
+### Required handoff update at each session boundary
+
+Before ending a session, update this document with:
+
+1. The last completed task group/checkpoint and any partially completed items.
+2. Exact files/functions changed and relevant commit SHAs in each repository.
+3. Decisions confirmed, unresolved implementation questions and discovered follow-up dependencies. Do not reopen settled architecture decisions.
+4. Focused test/build commands for the user to run, plus results only after the user reports them. Never imply unrun tests passed.
+5. The single next task group and its first concrete inspection or implementation action.
+6. Any known regressions, blocked tasks, or scope changes, keeping unrelated test-suite reconciliation separate from P8.6.
+
+A new ChatGPT session must:
+
+1. Read this slice document first, including the tasklist, current handoff and latest checkpoint.
+2. Inspect the current GitHub branch heads and source state in both repositories as relevant; do not trust recorded SHAs as proof that no later changes exist.
+3. Re-read the main [Context Management Architecture](CONTEXT_MANAGEMENT_ARCHITECTURE_TEMP.md), especially Sections 5-7, 9-11, 15-17 and 20-21, plus the [P8.5 Budgeting and Compaction slice](CONTEXT_P8_5_BUDGETING_COMPACTION_SLICE_TEMP.md).
+4. Confirm the current P8.5 implementation and test baseline from repository source and recorded user-run results before changing code.
+5. Resume from the last recorded task group without restarting completed groups or asking the user to repeat decisions already recorded here.
+6. Use GitHub tools only for implementation and leave all test/build/runtime execution to the user.
+
