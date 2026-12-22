@@ -902,6 +902,40 @@ def test_generate_summary_uses_bounded_tool_free_chat_completion_without_trimmin
     backend.generate.assert_not_called()
 
 
+def test_generate_summary_reports_real_preflight_and_generation_stages(backend):
+    backend._post_json.side_effect = None
+    backend._post_json.return_value = {
+        "input_tokens": 3,
+        "model_position_count": 3,
+    }
+    backend._generate_chat_completion = Mock(return_value=InferenceResult(
+        text='{"summary":"preserved facts"}',
+        completion_tokens=8,
+        finish_reason="stop",
+    ))
+    progress = []
+
+    backend.generate_summary(
+        [
+            {"role": "system", "content": "Summarize faithfully."},
+            {"role": "user", "content": "Source material"},
+        ],
+        context_capacity=100,
+        max_input_tokens=60,
+        max_tokens=20,
+        on_progress=lambda stage, message: progress.append((stage, message)),
+    )
+
+    assert [stage for stage, _message in progress] == [
+        "summary_preparing",
+        "summary_measuring",
+        "summary_measured",
+        "summary_model_generation",
+        "summary_model_response",
+    ]
+    assert "3 model positions" in progress[2][1]
+
+
 def test_generate_summary_rejects_oversized_complete_source_without_trimming(backend):
     backend._post_json.side_effect = None
     backend._post_json.return_value = {
