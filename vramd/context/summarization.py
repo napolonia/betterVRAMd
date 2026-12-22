@@ -104,7 +104,7 @@ def build_summary_messages(
     """Build the one shared Tool-free prompt envelope for either source type."""
     if not isinstance(request_id, str) or not _REQUEST_ID_RE.fullmatch(request_id):
         raise ContextSummaryError("Summary request identity must be a 32-character hexadecimal ID.")
-    if source_type not in SUMMARY_SOURCE_TYPES:
+    if not isinstance(source_type, str) or source_type not in SUMMARY_SOURCE_TYPES:
         raise ContextSummaryError("Summary source type is unsupported.")
     if not isinstance(source_identity, Mapping) or not source_identity:
         raise ContextSummaryError("Summary source identity must be a non-empty object.")
@@ -187,8 +187,18 @@ def validate_summary_output(
         raise ContextSummaryError("Generated Context summary is not valid UTF-8.") from exc
     if encoded_size > _MAX_SUMMARY_OUTPUT_BYTES:
         raise ContextSummaryError("Generated Context summary exceeds its output bound.")
+    def reject_duplicate_keys(pairs):
+        payload_object = {}
+        for key, value in pairs:
+            if key in payload_object:
+                raise ContextSummaryError("Generated Context summary contains duplicate JSON keys.")
+            payload_object[key] = value
+        return payload_object
+
     try:
-        payload = json.loads(text)
+        payload = json.loads(text, object_pairs_hook=reject_duplicate_keys)
+    except ContextSummaryError:
+        raise
     except (json.JSONDecodeError, RecursionError) as exc:
         raise ContextSummaryError("Generated Context summary is not valid JSON.") from exc
     expected_keys = {
@@ -226,13 +236,19 @@ def validate_summary_output(
         maximum_items=_MAX_UNCERTAINTIES,
     )
     # Revalidate host-owned metadata before binding it to the generated content.
-    build_summary_messages(
-        request_id=request_id,
-        source_type=source_type,
-        source_identity=source_identity,
-        purpose=purpose,
-        source_material="provenance validation",
+    if not isinstance(request_id, str) or not _REQUEST_ID_RE.fullmatch(request_id):
+        raise ContextSummaryError("Summary request identity is invalid.")
+    if not isinstance(source_type, str) or source_type not in SUMMARY_SOURCE_TYPES:
+        raise ContextSummaryError("Summary source type is unsupported.")
+    if not isinstance(source_identity, Mapping) or not source_identity:
+        raise ContextSummaryError("Summary source identity must be a non-empty object.")
+    _canonical_json(
+        dict(source_identity),
+        label="Summary source identity",
+        max_bytes=_MAX_SOURCE_IDENTITY_BYTES,
     )
+    if not isinstance(purpose, str) or not purpose.strip() or len(purpose) > 512:
+        raise ContextSummaryError("Summary purpose must contain 1 to 512 characters.")
     return ContextSummaryArtifact(
         request_id=request_id,
         source_type=source_type,
@@ -268,7 +284,8 @@ class ContextSummarizer:
         request_id: str | None = None,
     ) -> ContextSummaryArtifact:
         """Generate once from original source material; reject every partial result."""
-        request_id = request_id or uuid.uuid4().hex
+        if request_id is None:
+            request_id = uuid.uuid4().hex
         messages = build_summary_messages(
             request_id=request_id,
             source_type=source_type,
