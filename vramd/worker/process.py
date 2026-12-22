@@ -7,6 +7,7 @@ import signal
 import socket
 import subprocess
 import time
+from collections.abc import Mapping
 from pathlib import Path
 
 from vramd.core.config import VRAMdConfig
@@ -557,17 +558,45 @@ class WorkerProcess:
         if executor is None or not executor.is_running:
             raise WorkerProcessError("The Worker Context event executor is not running.")
         turn_id = payload.get("turn_id") if isinstance(payload, dict) else None
+        session_store = getattr(self, "_context_session_store", None)
         try:
-            return dispatch(
+            response = dispatch(
                 payload,
                 on_event=on_event,
                 on_context_event=executor.enqueue,
                 request_tag=request_tag,
             )
+        except BaseException as exc:
+            if session_store is not None and isinstance(turn_id, str):
+                diagnostics = session_store.get_diagnostics(
+                    turn_id,
+                    outcome="failed",
+                    error_code=getattr(exc, "code", None),
+                    error_details=getattr(exc, "details", None),
+                )
+                if diagnostics is not None:
+                    try:
+                        exc.context_diagnostics = diagnostics
+                    except Exception:
+                        logger.debug("Could not attach Context diagnostics to Worker error.")
+            raise
+        else:
+            if (
+                session_store is not None
+                and isinstance(turn_id, str)
+                and isinstance(response, Mapping)
+            ):
+                diagnostics = session_store.get_diagnostics(
+                    turn_id,
+                    outcome="accepted",
+                )
+                if diagnostics is not None:
+                    response = dict(response)
+                    response["context_diagnostics"] = diagnostics
+            return response
         finally:
             # run_model_turn spans the full native logical turn, including
             # every Tool pause/resume. Do not retain candidate state beyond it.
-            session_store = getattr(self, "_context_session_store", None)
             if session_store is not None:
                 session_store.discard_turn(turn_id)
 
