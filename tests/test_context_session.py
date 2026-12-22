@@ -131,11 +131,26 @@ def test_managed_session_pins_historical_summary_source_separately_from_request_
 
 def test_cached_historical_summary_replaces_only_its_verified_prefix_before_compaction():
     source_messages = [
-        {"message_id": "old-user", "position": 0, "role": "user"},
-        {"message_id": "old-assistant", "position": 1, "role": "assistant"},
-        {"message_id": "recent-user", "position": 2, "role": "user"},
-        {"message_id": "recent-assistant", "position": 3, "role": "assistant"},
-        {"message_id": "current-user", "position": 4, "role": "user"},
+        {
+            "message_id": "old-user", "position": 0, "role": "user",
+            "selection_kind": "eligible_historical_turn_member",
+        },
+        {
+            "message_id": "old-assistant", "position": 1, "role": "assistant",
+            "selection_kind": "eligible_historical_turn_member", "turn_outcome": "completed",
+        },
+        {
+            "message_id": "recent-user", "position": 2, "role": "user",
+            "selection_kind": "eligible_historical_turn_member",
+        },
+        {
+            "message_id": "recent-assistant", "position": 3, "role": "assistant",
+            "selection_kind": "eligible_historical_turn_member", "turn_outcome": "completed",
+        },
+        {
+            "message_id": "current-user", "position": 4, "role": "user",
+            "selection_kind": "current_user",
+        },
     ]
     full_manifest = {
         "timeline_generation": 7,
