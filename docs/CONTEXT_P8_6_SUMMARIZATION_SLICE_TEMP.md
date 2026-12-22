@@ -343,6 +343,16 @@ This slice may span multiple ChatGPT sessions. This section and the task groups 
 - Do not introduce a separate Tool-result truncation/reduction strategy, a model-callable retrieval Tool, a separate summarization service/model, background summary maintenance, or changes to Scheduler/Manager/Worker/Toolbox ownership.
 - Inspect the native repository when the implementation boundary requires it, but do not assume native changes are necessary. Keep any native changes narrowly scoped and record their exact branch/commit separately.
 
+### Current checkpoint
+
+- **Completed:** Group A — implementation reconnaissance and source-to-code mapping.
+- **Documentation commits:** `d6472ba98fabb40dc2e5f9603cb007404175163` (Group A map); `1e3764b8440bffc5fd3ad5d206a22f63b86a06bf` (Group B backend-path findings).
+- **Application/native source changes:** none.
+- **Tests/builds/runtime checks:** none run; execution remains with the user.
+- **Group B progress:** confirmed that `generate_messages()` is not a suitable direct summary API: the text-only no-Tool path falls back to `generate(prompt)` / text-completion IPC, its generic fitting loop removes whole old turns, and its capacity check uses configured context size rather than the effective native slot capacity. The multimodal path uses chat completion but does not expose the required effective-slot preflight.
+- **Next action:** design and implement a dedicated Worker-backend summary-generation entry point that always uses Tool-free `chat_completion`, enforces the native stage's effective slot capacity and explicit input/output bounds, and never trims or silently drops summary source material. Then define the shared source-bound summary envelope and its deterministic validation before wiring it into the Context session.
+- **Open implementation detail:** preserve support for source material containing image/document dependencies while maintaining bounded generation. Document dependencies already have materialized-text fingerprints; image-bearing summary input needs a bounded native-chat path that does not assume text token counts fully represent multimodal positions.
+
 ### Required handoff update at each session boundary
 
 Before ending a session, update this document with:
