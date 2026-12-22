@@ -2378,3 +2378,54 @@ footer { max-width: 1160px; margin: 0 auto; }
 .toolbox-install-progress[hidden] { display: none; }
 .toolbox-install-progress strong { font-size: 11px; }
 .toolbox-install-progress ol { display: grid; gap: 5px; max-height: 180px; overflow-y: auto; margin: 8px 0 0; padding-left: 0; list-style: none; color: var(--muted); font-size: 11px; }
+
+
+/* Read-only inspection of a persisted conversation summary. */
+.context-summary-modal { z-index: 76; }
+.context-summary-dialog {
+  width: min(760px, 100%);
+  height: min(78dvh, 760px);
+  min-height: 0;
+  max-height: min(88dvh, 820px);
+}
+.context-summary-dialog > .settings-modal-header { flex: 0 0 auto; }
+.context-summary-dialog > #context-summary-status {
+  flex: 0 0 auto;
+  padding: 0 24px 12px;
+}
+.context-summary-content {
+  min-height: 0;
+  overflow: auto;
+  padding: 0 24px 24px;
+}
+.context-summary-body {
+  padding: 16px;
+  border: 1px solid #293645;
+  border-radius: 10px;
+  color: var(--text);
+  background: #0c1118;
+  font-size: 12px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.context-summary-section-title {
+  margin: 18px 0 8px;
+  color: #c7d4e2;
+  font-size: 11px;
+  letter-spacing: .04em;
+}
+.context-summary-list {
+  margin: 0;
+  padding-left: 20px;
+  color: #c3cedb;
+  font-size: 11px;
+  line-height: 1.6;
+}
+.context-summary-list li + li { margin-top: 5px; }
+.conversation-actions [data-summary-conversation] { border-color: #405348; color: #c8e8b3; }
+@media (max-width: 620px) {
+  .context-summary-dialog { height: min(84dvh, 760px); }
+  .context-summary-dialog > #context-summary-status { padding-inline: 16px; }
+  .context-summary-content { padding-inline: 16px; }
+}
