@@ -1948,7 +1948,35 @@ class VRAMdManager:
             if isinstance(backend, LlamaCppBackend):
                 generation_options["request_tag"] = request.request_id
 
-            if request.native_model_turn:
+            if request.summary_generation:
+                generate_summary = getattr(backend, "generate_summary", None)
+                if not callable(generate_summary):
+                    raise RuntimeError(
+                        "The active inference backend does not support bounded Context summaries."
+                    )
+                summary_messages = request.structured_messages
+                if not isinstance(summary_messages, (tuple, list)) or not summary_messages:
+                    raise RuntimeError(
+                        "A scheduled Context summary request has no structured messages."
+                    )
+                report_progress(
+                    "summary_generating",
+                    "The model Worker is generating the Context summary.",
+                )
+                result = generate_summary(
+                    copy.deepcopy(list(summary_messages)),
+                    context_capacity=request.summary_context_capacity,
+                    max_input_tokens=request.summary_max_input_tokens,
+                    max_tokens=request.max_tokens,
+                    temperature=request.temperature,
+                    top_p=request.top_p,
+                    request_tag=(
+                        request.request_id
+                        if isinstance(backend, LlamaCppBackend) else None
+                    ),
+                    on_progress=report_progress,
+                )
+            elif request.native_model_turn:
                 worker = _selected_worker
                 if worker is None:
                     worker_getter = getattr(self.lifecycle, "get_worker_for_model", None)
