@@ -41,6 +41,10 @@
   let historyPreviewScrollY = null;
   let contextSummaryLoadSequence = 0;
   let contextSummaryReturnFocus = null;
+  let contextSummaryConversationId = null;
+  let contextSummaryGenerationInProgress = false;
+  let contextSummaryElapsedTimer = null;
+  let contextSummaryGenerationStartedAt = null;
   let conversationLoadPending = false;
   let imageReadInProgress = false;
   let libraryReadInProgress = false;
@@ -6223,6 +6227,7 @@
     contextSummaryLoadSequence += 1;
     const modal = byId("context-summary-modal");
     if (modal) modal.hidden = true;
+    contextSummaryConversationId = null;
     if (restoreFocus && contextSummaryReturnFocus?.isConnected) {
       contextSummaryReturnFocus.focus();
     }
@@ -6231,6 +6236,18 @@
 
   async function openContextSummary(conversationId, trigger = null) {
     const sequence = ++contextSummaryLoadSequence;
+    const previousConversationId = contextSummaryConversationId;
+    contextSummaryConversationId = conversationId;
+    if (previousConversationId !== conversationId && !contextSummaryGenerationInProgress) {
+      byId("context-summary-log")?.replaceChildren();
+      addText(
+        byId("context-summary-log"),
+        "p",
+        "Generate a summary to see the live Scheduler and model activity here.",
+        "context-summary-log-empty"
+      );
+      byId("context-summary-elapsed").textContent = "Idle";
+    }
     const modal = byId("context-summary-modal");
     const content = byId("context-summary-content");
     const row = conversationRows.find((item) => item.id === conversationId);
@@ -6257,32 +6274,151 @@
         return;
       }
 
-      byId("context-summary-title").textContent = "Conversation summary";
-      byId("context-summary-status").textContent =
-        "Saved historical summary · " + String(summary.covered_message_count || 0) + " source messages";
-      const body = addText(content, "div", summary.summary, "context-summary-body");
-      body.setAttribute("role", "document");
-
-      if (Array.isArray(summary.key_facts) && summary.key_facts.length) {
-        addText(content, "h3", "Key facts", "context-summary-section-title");
-        const facts = addText(content, "ul", "", "context-summary-list");
-        for (const fact of summary.key_facts) {
-          if (typeof fact === "string" && fact.trim()) addText(facts, "li", fact);
-        }
-      }
-      if (Array.isArray(summary.uncertainties) && summary.uncertainties.length) {
-        addText(content, "h3", "Uncertainties", "context-summary-section-title");
-        const uncertainties = addText(content, "ul", "", "context-summary-list");
-        for (const item of summary.uncertainties) {
-          if (typeof item === "string" && item.trim()) addText(uncertainties, "li", item);
-        }
-      }
+      renderContextSummaryArtifact(summary);
     } catch (error) {
       if (sequence !== contextSummaryLoadSequence) return;
       byId("context-summary-status").textContent =
         "Could not load the saved summary: " + formatError(error);
     }
   }
+
+  function formatContextSummaryElapsed(seconds) {
+    const safeSeconds = Math.max(0, Math.floor(seconds));
+    const minutes = Math.floor(safeSeconds / 60);
+    const remainder = safeSeconds % 60;
+    return String(minutes).padStart(2, "0") + ":" + String(remainder).padStart(2, "0");
+  }
+
+  function appendContextSummaryLog(message, elapsedSeconds = null) {
+    const log = byId("context-summary-log");
+    if (!log) return;
+    if (log.querySelector(".context-summary-log-empty")) log.replaceChildren();
+    const prefix = Number.isFinite(elapsedSeconds)
+      ? "[" + formatContextSummaryElapsed(elapsedSeconds) + "] "
+      : "";
+    addText(log, "p", prefix + String(message || "Working…"));
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function renderContextSummaryArtifact(summary) {
+    const content = byId("context-summary-content");
+    content.replaceChildren();
+    if (!summary || typeof summary.summary !== "string" || !summary.summary.trim()) {
+      byId("context-summary-status").textContent =
+        "No saved summary exists for this conversation yet.";
+      return;
+    }
+    byId("context-summary-title").textContent = "Conversation summary";
+    byId("context-summary-status").textContent =
+      "Saved historical summary · " + String(summary.covered_message_count || 0) + " source messages";
+    const body = addText(content, "div", summary.summary, "context-summary-body");
+    body.setAttribute("role", "document");
+    if (Array.isArray(summary.key_facts) && summary.key_facts.length) {
+      addText(content, "h3", "Key facts", "context-summary-section-title");
+      const facts = addText(content, "ul", "", "context-summary-list");
+      for (const fact of summary.key_facts) {
+        if (typeof fact === "string" && fact.trim()) addText(facts, "li", fact);
+      }
+    }
+    if (Array.isArray(summary.uncertainties) && summary.uncertainties.length) {
+      addText(content, "h3", "Uncertainties", "context-summary-section-title");
+      const uncertainties = addText(content, "ul", "", "context-summary-list");
+      for (const item of summary.uncertainties) {
+        if (typeof item === "string" && item.trim()) addText(uncertainties, "li", item);
+      }
+    }
+  }
+
+  async function generateContextSummary() {
+    const conversationId = contextSummaryConversationId;
+    if (!conversationId || contextSummaryGenerationInProgress) return;
+    const button = byId("context-summary-generate");
+    contextSummaryGenerationInProgress = true;
+    contextSummaryGenerationStartedAt = Date.now();
+    button.disabled = true;
+    button.textContent = "Generating…";
+    byId("context-summary-status").textContent =
+      "Generating from canonical conversation history…";
+    byId("context-summary-log").replaceChildren();
+    appendContextSummaryLog("Manual summary generation requested.", 0);
+    byId("context-summary-elapsed").textContent = "00:00";
+    contextSummaryElapsedTimer = window.setInterval(() => {
+      if (contextSummaryGenerationStartedAt === null) return;
+      byId("context-summary-elapsed").textContent = formatContextSummaryElapsed(
+        (Date.now() - contextSummaryGenerationStartedAt) / 1000
+      );
+    }, 1000);
+
+    try {
+      const selectedModel = byId("chat-model")?.value
+        || latestStatus?.active_model
+        || latestStatus?.default_model
+        || null;
+      const headers = {"Content-Type": "application/json"};
+      if (bearerToken) headers.Authorization = "Bearer " + bearerToken;
+      const response = await fetch(
+        "/v1/conversations/" + encodeURIComponent(conversationId) + "/summary/generate/stream",
+        {
+          method: "POST",
+          headers,
+          body: JSON.stringify(selectedModel ? {model: selectedModel} : {}),
+        }
+      );
+      const result = await window.betterVRAMdConsumeSSE(
+        response,
+        () => {},
+        (type, detail) => {
+          if (type === "progress" && detail && typeof detail === "object") {
+            appendContextSummaryLog(
+              detail.message || detail.stage || "Working…",
+              detail.elapsed_seconds
+            );
+          } else if (type === "request_started") {
+            appendContextSummaryLog("Scheduler started request " + String(detail) + ".");
+          }
+        },
+        (requestId) => {
+          appendContextSummaryLog("Queued with Scheduler as request " + String(requestId) + ".");
+        }
+      );
+      if (
+        result?.object !== "bettervramd.summary"
+        || result?.type !== "complete"
+        || !result.data
+      ) {
+        throw new Error("The summary stream ended without a completed summary artifact.");
+      }
+      renderContextSummaryArtifact(result.data);
+      appendContextSummaryLog(
+        "Summary generated, validated, and saved for "
+          + String(result.data.covered_message_count || 0)
+          + " canonical messages."
+      );
+    } catch (error) {
+      const message = formatError(error);
+      byId("context-summary-status").textContent =
+        "Summary generation failed: " + message;
+      appendContextSummaryLog("FAILED: " + message);
+    } finally {
+      if (contextSummaryElapsedTimer !== null) {
+        window.clearInterval(contextSummaryElapsedTimer);
+        contextSummaryElapsedTimer = null;
+      }
+      if (contextSummaryGenerationStartedAt !== null) {
+        byId("context-summary-elapsed").textContent = formatContextSummaryElapsed(
+          (Date.now() - contextSummaryGenerationStartedAt) / 1000
+        );
+      }
+      contextSummaryGenerationStartedAt = null;
+      contextSummaryGenerationInProgress = false;
+      button.disabled = false;
+      button.textContent = "Generate summary";
+    }
+  }
+
+  byId("context-summary-generate").addEventListener("click", () => {
+    void generateContextSummary();
+  });
 
   byId("chat-summary-open").addEventListener("click", (event) => {
     void openContextSummary(activeConversationId, event.currentTarget);
