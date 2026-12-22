@@ -284,13 +284,16 @@ Implementation commits:
 - `09f25f21dee390956c32771f72f5aa62672d51ef` — give persistence fixtures explicit canonical user/assistant turn identities.
 - `93c98cdc1a85905be70f18c524b91c8d2c6d1e10` — make malformed persisted attachment references a fail-closed cache miss.
 - `7e919ec373537483ee099817541e3d26f1bb400b` — fix the two failures from the first user-run focused persistence test.
+- `ff3b1dab04d8e77b46b0a1e17f56d923f8c4e0ad` — verify document dependency revisions against persisted Library snapshots and require contiguous message positions in summary coverage.
+- `99b5b549c4fac466a0d618c8a27fe3b5daf6ba17` — add regression tests for non-contiguous coverage and mismatched Library document revisions.
+- `8293828b5d6d0aa120b8b2fa55e96c32953fb030` — add the hashing import used by the document dependency fixture.
 
 **Files changed:**
 - `vramd/db/database.py`
   - Bumped `ConversationDatabase.SCHEMA_VERSION` to 14.
   - Added `conversations.context_generation` and conversation-owned `conversation_context_summaries` storage with cascading deletion.
   - Added `get_context_summary()`, `publish_context_summary()`, and `invalidate_context_summary()`.
-  - Summary reads and writes verify source-manifest versions, exact active message IDs/positions/roles/client identities/fingerprints, persisted request/client-ID user/assistant pairing, completed-turn outcomes, eligible-turn rules, and exact managed image-attachment revisions. Library-document source text remains protected by the canonical message fingerprint because the materialized text snapshot is stored in message content.
+  - Summary reads and writes verify source-manifest versions, exact active message IDs/positions/roles/client identities/fingerprints, persisted request/client-ID user/assistant pairing, completed-turn outcomes, eligible-turn rules, and exact managed image-attachment revisions. Library-document dependencies are reconstructed and verified against the exact canonical materialized snapshot, including PDF extraction metadata; image dependencies are verified against the conversation attachment row.
   - Publication uses `BEGIN IMMEDIATE`, checks the captured timeline generation, and refuses to replace a still-valid summary with equal or broader coverage.
   - `get_context_source_snapshot()` now returns the captured timeline generation.
   - Backup-preserving edits and backup restore increment the generation and delete the derived summary in the same transaction as the active-timeline transition. Ordinary source edits are detected through coverage fingerprint/membership verification; later appended turns do not invalidate an unchanged covered segment.
@@ -306,7 +309,14 @@ Fix commit: `7e919ec373537483ee099817541e3d26f1bb400b`.
 
 **Successful user verification (reported 2026-12-22):** The user reran `.venv/bin/python -m pytest tests/test_conversation_database.py tests/test_context_source_manifest.py`; all **62 tests passed** (54 database tests and 8 source-manifest tests). This clears the two failures from the first run. No runtime or inference integration has been added. Group C remains open pending source review and completion of its remaining integration-facing persistence contract work.
 
-**Important boundary:** Persistence accepts a deliberately narrowed historical coverage manifest. It rejects current-user entries and incomplete user/assistant pairs. Worker injection, summary source selection, recent-verbatim policy wiring, and Context executor integration remain outside this checkpoint.
+**Source-review checkpoint (2026-12-22):**
+- Confirmed: append-only later turns preserve a valid earlier covered segment; source edits are caught by message fingerprints/coverage membership; backup-preserving edits and restore atomically advance the timeline generation and clear summary state; branches receive new conversation identity and do not inherit the parent's summary row.
+- Corrected: summary coverage now rejects position gaps between covered messages. Library-document dependencies are now compared against the exact saved message snapshot, including materialized text digest/size and PDF extraction method; dependency mismatch or missing snapshot fails closed.
+- Added focused regression tests for skipped-message coverage and mismatched Library-document dependency metadata. These additions have not yet been run by the user.
+- Remaining Group C boundary: recent-verbatim eligibility is selected by Context policy, but the architecture currently describes two supported policies without choosing a configured policy. Do not invent a default in persistence. Resolve policy wiring when the Context preparation adapter is introduced, and confirm whether that satisfies the Group C gate before closure.
+- Worker persistence-adapter injection and Context executor integration remain outstanding.
+
+**Important boundary:** Persistence accepts a narrowed historical coverage manifest. It rejects current-user entries, incomplete user/assistant pairs, position gaps, and dependency mismatches. Worker injection, summary source selection, recent-verbatim policy wiring, and Context executor integration remain outside this checkpoint.
 
 **Focused user-run command:**
 
@@ -429,12 +439,12 @@ This slice may span multiple ChatGPT sessions. This section and the task groups 
 
 - **Completed:** Group A — implementation reconnaissance and source-to-code mapping; Group B — shared summary contract and bounded generation. Group B's exit gate is satisfied: the shared mechanism is independently testable, bounded, provenance-bound and validated.
 - **Group C status:** Persistence foundation authored and focused persistence/source-manifest verification passed (62/62 on 2026-12-22). Source review and remaining integration-facing persistence contract work are still pending; do not mark Group C complete yet.
-- **Application repository:** `napolonia/betterVRAMd`, branch `vmm-sleep-wake`. Latest implementation/test commit: `7e919ec373537483ee099817541e3d26f1bb400b`. Group C implementation commits: `7fc15b32bcc887abbee9071ef716f013f5d54a35`, `4b77c1b23e379b4cc27a1af68e8b951d2ebdee1e`, `5e1225a90c5315ccb91642a4b30366168a2849f8`, `761abdaee728033d89fca70e1c9ee1d893d83429`, `da6211403420d30c8c2eb0274b227a2d79258479`, `a50275d73a89f3287d6c3e323845c13433c1670a`.
+- **Application repository:** `napolonia/betterVRAMd`, branch `vmm-sleep-wake`. Latest implementation/test commit: `8293828b5d6d0aa120b8b2fa55e96c32953fb030`. Group C implementation commits: `7fc15b32bcc887abbee9071ef716f013f5d54a35`, `4b77c1b23e379b4cc27a1af68e8b951d2ebdee1e`, `5e1225a90c5315ccb91642a4b30366168a2849f8`, `761abdaee728033d89fca70e1c9ee1d893d83429`, `da6211403420d30c8c2eb0274b227a2d79258479`, `a50275d73a89f3287d6c3e323845c13433c1670a`.
 - **Native repository:** `napolonia/llama.cpp`, branch `bettervramd-vmm`. Native commits: `71784a621c3dc55d5895a78746c361da52822ca8` (return model position count from chat input accounting); `875631262cf881e1c713ccd97ba78d1dd3b79ad0` (expose that handler through Worker IPC). User verification: `test-server-ipc` CTest passed 1/1, then `cmake --build build-cuda --target llama-server -j2` completed and linked `bin/llama-server`.
 - **Group B implementation:** `vramd/inference/llama_cpp.py` adds `generate_summary()` and the input-token IPC mapping; `vramd/context/summarization.py` adds the shared source-bound summary mechanism and strict output validation. User-run focused Python suites `tests/test_llama_cpp_chat.py` and `tests/test_context_summarization.py`: 79/79 passed.
 - **Group C implementation:** `vramd/db/database.py` adds schema v14, conversation-scoped derived-summary storage, timeline-generation capture, source-manifest verification, atomic publication/retrieval/invalidation, stale-writer protection, and transactional backup/restore invalidation. `tests/test_conversation_database.py` adds focused persistence tests and updates schema expectations. Exact functions and decisions are recorded in the Group C implementation checkpoint above.
-- **No Group C tests/builds/runtime checks have been run by ChatGPT.** User-run focused verification is pending. No Worker or Context executor integration has been added.
-- **Next action:** review the Group C persistence implementation against the settled architecture, starting with `ConversationDatabase.get_context_summary()`, `publish_context_summary()`, `invalidate_context_summary()`, timeline-generation updates, and every canonical source-transition path that should invalidate or preserve coverage. Check the persistence API against the architecture's recent-verbatim eligibility policy and the worker-injection boundary. Make only narrowly justified corrections, then identify the remaining Group C work before proceeding to Group D.
+- **Execution boundary:** ChatGPT has not run tests, builds or runtime checks. User-run focused verification passed 62/62 before the latest two regression tests; rerun is pending. No Worker or Context executor integration has been added.
+- **Next action:** user runs `.venv/bin/python -m pytest tests/test_conversation_database.py tests/test_context_source_manifest.py` to verify the two new regression tests and the persistence changes. If clean, finish the Group C policy/injection boundary review and define the narrow Worker persistence adapter contract before proceeding to Group D.
 - **Known boundary:** `generate_summary()` is not yet called from `ManagedContextSessionStore` or `ContextEventExecutor`; no historical summaries are yet consumed by inference and no active Tool-result summary state exists. Canonical history, Tool execution results and current P8.5 policy remain unchanged.
 
 ### Required handoff update at each session boundary
