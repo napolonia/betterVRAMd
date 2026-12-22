@@ -3086,7 +3086,8 @@
           "p",
           "Compaction: " + number(contextDiagnostics.compacted_turn_count)
             + " historical turn(s) · "
-            + number(contextDiagnostics.compacted_message_count) + " message(s) removed"
+            + number(contextDiagnostics.compacted_message_count)
+            + " canonical message(s) omitted from this request"
         );
         addText(
           detailBody,
