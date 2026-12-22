@@ -19,7 +19,7 @@ The same agreed summary contract applies to both:
 
 These are different source lifecycles, not different reduction strategies. Do not design a separate Tool-result truncation or reduction contract. Tool-result reduction uses a summary.
 
-This is a design checkpoint only. It records the scope and decisions that must be resolved before implementation is planned.
+This slice now includes the ordered implementation tasklist in Section 11. The tasklist is the execution checklist for P8.6; the main architecture remains the source of truth for behavior and invariants.
 
 ## 2. Established foundation
 
@@ -117,7 +117,7 @@ The existing conservative strategy remains the starting point:
 7. Submit only when both the managed usable budget and native hard limit pass.
 8. If required material still cannot fit, fail before inference submission.
 
-The exact ordering between historical summary generation and active Tool-result summary generation must be confirmed against the pinned-snapshot and summary-budget constraints. It must not be resolved by arbitrary truncation or by weakening active protocol preservation.
+Implement the strategy ordering defined by Section 6.7 of the main Context Management Architecture. Any implementation detail that appears to conflict with the pinned-snapshot or summary-budget constraints must be resolved against that architecture before code is changed, never by arbitrary truncation or by weakening active protocol preservation.
 
 ## 7. Settled design contract
 
@@ -163,6 +163,127 @@ Before implementation begins, this checkpoint should produce:
 
 ## 10. Review gate
 
-This document is a slice-level implementation plan derived from the settled main Context Management Architecture. Review should focus on whether the proposed implementation boundaries and acceptance tests faithfully implement those decisions. Do not reopen the shared summary contract or introduce a separate Tool-result reduction/retrieval strategy.
+This document is a slice-level implementation plan derived from the settled main Context Management Architecture. Review should focus on whether the implementation groups and acceptance tests faithfully implement those decisions. Do not reopen the shared summary contract or introduce a separate Tool-result reduction/retrieval strategy.
 
-Once the slice boundaries and tests are reviewed, implementation can proceed as a narrowly scoped follow-up. No production code, configuration, tests, or runtime behavior are changed by this document update.
+Implementation proceeds group by group in Section 11. Each group is a checkpoint: inspect the relevant existing path, make the smallest coherent change, add focused tests, run those tests, review the diff, and only then mark the group complete. Do not mark a task complete based solely on code being present.
+
+## 11. Ordered implementation tasklist
+
+The groups below are the execution order for P8.6. Keep changes incremental and preserve the P8.5 behavior throughout. Existing P8.5 budgeting, native validation, request-only history compaction, Worker session lifecycle, and diagnostics are the foundation; do not reimplement them.
+
+### Group A — Implementation reconnaissance and contract mapping
+
+- [ ] Audit the current P8.5 Context session, candidate/provenance representation, Worker executor, summary-inference-capable backend path, persistence adapter, and native stage revise/reprocess path.
+- [ ] Map each architecture contract to its existing implementation point or the specific missing implementation point. Record file/function ownership in this slice before changing code.
+- [ ] Confirm the summary-generation call can use the already-awake selected Worker model without entering the managed native model-turn preparation loop.
+- [ ] Confirm the source identities available for historical messages, attachments/documents, completed Tool results, logical turn, conversation, stage, and candidate revision.
+- [ ] Confirm how a revised candidate replaces messages and aligned provenance, then re-enters the complete native route for fresh template/media processing and measurement.
+- [ ] Record any genuine mismatch between implementation and architecture. Resolve only implementation mapping here; do not reopen settled product behavior.
+
+**Group A exit gate:** A concrete source-to-code map exists, and the implementation path for bounded same-Worker summary inference and full candidate revalidation is understood.
+
+### Group B — Shared summary contract and bounded generation
+
+- [ ] Define the shared internal summary input/output representation, including source type, exact source identity/coverage, purpose, provenance, and explicit summary boundaries.
+- [ ] Implement one summarization mechanism usable by both completed historical Chat material and active Tool results.
+- [ ] Bound summary input, requested output, and generation work using the selected Worker's available context and generation budget.
+- [ ] Ensure summary generation is Tool-free and cannot recursively enter Context summarization or the native managed model-turn stage loop.
+- [ ] Make summary output distinguishable from original messages/results and preserve material facts, values, identifiers, constraints, relationships, chronology, and uncertainty.
+- [ ] Validate that the returned summary belongs to the requested source and satisfies the declared output contract before it can enter a candidate.
+- [ ] Reject empty, malformed, incomplete, uncorrelated, or otherwise invalid summary output. Never use partial output as a successful summary.
+- [ ] Keep original source material unchanged and available to its owning subsystem.
+- [ ] Add focused unit tests for bounded inputs/outputs, provenance, fidelity constraints, validation, recursion prevention, and generation failure.
+
+**Group B exit gate:** A single bounded, validated summary mechanism exists and can be exercised independently of historical persistence and Tool continuation.
+
+### Group C — Historical summary coverage and persistence
+
+- [ ] Implement the architecture's conversation-scoped derived-summary persistence contract using canonical message identities and ordered source coverage.
+- [ ] Persist enough source-manifest/fingerprint information to prove which complete eligible turns and source revisions the summary represents.
+- [ ] Ensure summaries cover only complete eligible turns and never cross an invalid or incomplete boundary.
+- [ ] Enforce the configured recent-verbatim retention policy when determining which turns are eligible for summary coverage.
+- [ ] Reuse a saved summary only when its manifest matches the authoritative active-chat snapshot; treat absent, stale, unverifiable, or unavailable summary state as a cache miss.
+- [ ] Implement the architecture-defined invalidation/rebuild behavior for edits, deletions/eligibility changes, attachment or document changes, branch creation, backup/restore, and other source transitions.
+- [ ] Handle concurrent summary generation/update without allowing an older source snapshot to overwrite a newer valid summary.
+- [ ] Ensure recovery, database migration, and backup/restore behavior leave canonical Chat history authoritative and summaries optional/rebuildable.
+- [ ] Add focused persistence, manifest, staleness, invalidation, concurrency, migration, and recovery tests.
+
+**Group C exit gate:** Historical summary state is durable but optional, verifiably tied to canonical source coverage, and safely rebuildable.
+
+### Group D — Historical summarization in per-stage preparation
+
+- [ ] Integrate the shared summary mechanism into the existing P8.5 per-stage Context preparation flow.
+- [ ] Trigger historical summary generation/refresh only during inference preparation and only when the architecture's context-pressure strategy requires it.
+- [ ] Keep normal inference fully functional when no saved summary exists or summary generation cannot be performed.
+- [ ] Apply the architecture's ordered reduction strategy, preserving mandatory instructions, the current request, active-turn additions, and protected recent turns.
+- [ ] Use summaries only for eligible older completed history; retain recent original turns verbatim according to policy.
+- [ ] After each summary or other structural candidate change, rebuild the complete structured request and re-run native template processing, multimodal processing, and fresh native measurement.
+- [ ] Keep the existing P8.5 request-only compaction fallback when summary generation or validation fails.
+- [ ] Fail before inference submission with the existing typed budget error if mandatory content still cannot fit.
+- [ ] Add tests for summary reuse, summary generation under pressure, no-pressure behavior, stale/missing summary fallback, invalid-summary fallback, oldest-first coverage progression, and exact native revalidation.
+
+**Group D exit gate:** Historical summaries participate in inference preparation without becoming canonical Chat state or a prerequisite for inference.
+
+### Group E — Active-turn Tool-result summarization
+
+- [ ] Identify complete, available Tool results in the pending logical assistant turn and associate each with its original Tool call identity and execution metadata.
+- [ ] Feed eligible Tool-result content through the same shared summary mechanism and quality/validation contract used for historical Chat material.
+- [ ] Preserve the full original Tool results in their existing execution/turn state; change only the model-facing candidate representation.
+- [ ] Preserve Tool-call/result pairing, call IDs, Tool identity, status, ordering, and all protocol metadata needed to resume the same logical assistant turn.
+- [ ] Exclude pending, incomplete, failed, and unavailable Tool results from successful-result summarization.
+- [ ] Keep active Tool-result summaries transient to the pending turn; do not count them as completed historical Chat coverage or persist them as if the assistant turn had completed.
+- [ ] Retain the reduced representation across subsequent stages of the same pending turn without changing the pinned canonical source snapshot.
+- [ ] When a later stage needs detail absent from the current summary, generate a further bounded summary from the preserved original Tool result using the same mechanism. Do not add a model-callable retrieval Tool or separate retrieval subsystem.
+- [ ] On summary failure, retain the original result and follow the established history-compaction fallback; fail before submission if mandatory active content still cannot fit.
+- [ ] On logical-turn completion, allow the persisted Tool-call/result exchange to enter the ordinary historical eligibility and summary lifecycle.
+- [ ] Add tests for multiple Tool calls/results, distinct source provenance, incomplete/failed results, continuation-stage reuse, re-summary from original content, cancellation, failure, and logical-turn completion.
+
+**Group E exit gate:** Large active Tool results can be represented by validated summaries while the original results and active protocol remain fully recoverable and coherent.
+
+### Group F — Diagnostics and failure-path integration
+
+- [ ] Extend existing content-free Context diagnostics to report summary attempts, accepted/rejected summaries, source category, covered source counts, and candidate revisions.
+- [ ] Keep diagnostic output free of full Chat content, Tool-result content, summary bodies, and unnecessary sensitive source data.
+- [ ] Preserve typed summary-generation/validation failures and the established budget failure through Worker, backend, Manager request records, and Request details.
+- [ ] Ensure cancellation, Worker shutdown, IPC failure, and logical-turn cleanup release transient active Tool summary state and pending summary operations.
+- [ ] Ensure failed summary work cannot leave a partially updated candidate, manifest, or persisted summary.
+- [ ] Add focused tests for diagnostics, error propagation, cancellation, shutdown, and atomicity.
+
+**Group F exit gate:** Summary operations are observable without content leakage, and every failure/cleanup path leaves canonical and execution state intact.
+
+### Group G — Cross-path regression and acceptance coverage
+
+- [ ] Cover initial inference, Tool-result continuation, multiple Tool rounds, retry, edit, regenerate, and branch paths through the same per-stage preparation contract.
+- [ ] Verify every stage gets fresh native accounting after summary substitution or candidate revision.
+- [ ] Verify multimodal requests retain the distinction between server token-list counts and model-position counts.
+- [ ] Verify exact-fit acceptance, repeated revisions, summary budget exhaustion, invalid summary output, and mandatory-content failure.
+- [ ] Verify canonical Chat rows, attachments/documents, and original Tool results remain unchanged by summarization.
+- [ ] Verify concurrent conversations and concurrent source updates cannot leak or cross-apply summary state.
+- [ ] Run focused Context, Worker, native IPC, conversation, backend, and relevant WebUI/diagnostics regression suites.
+- [ ] Review the full focused test results and changed-file diff; fix regressions before proceeding.
+
+**Group G exit gate:** Automated coverage proves the shared summary contract across historical and active Tool sources and all supported inference-stage entry paths.
+
+### Group H — Live verification and closeout
+
+- [ ] Verify ordinary long-chat history can use a saved or newly generated summary under real context pressure.
+- [ ] Verify inference still succeeds when no summary exists and when summary generation is deliberately made unavailable or invalid, provided the established fallback can fit.
+- [ ] Verify a large Tool result can be summarized during a Tool continuation and the same logical assistant turn completes.
+- [ ] Verify a later Tool continuation can request a further bounded summary from the preserved original result without losing Tool-call/result protocol.
+- [ ] Verify cases that remain too large fail before native task submission with the expected typed error.
+- [ ] Inspect diagnostics to confirm stages, revisions, summary source counts, and native measurements agree with the observed request.
+- [ ] Verify canonical history and original Tool results remain intact after live runs.
+- [ ] Perform final ownership review: Context Management remains Worker-owned; Scheduler retains automatic sleep/wake; Manager and Toolbox ownership is unchanged.
+- [ ] Record exact user-run commands/results, implementation commits, known limitations, and review disposition in this slice.
+- [ ] Mark P8.6 complete only after Groups A-G are reviewed and Group H live verification and final review are accepted.
+
+**Group H exit gate:** The implementation is user-verified under ordinary history pressure and real multi-stage Tool continuation, with preservation and failure behavior demonstrated.
+
+## 12. Implementation discipline
+
+- Work one group at a time in the order above. Do not silently skip a group or mark future groups complete.
+- Each task should be checked only after its implementation, focused tests, and review are complete.
+- Keep commits small and attributable to one task or closely related task cluster.
+- Do not broaden the slice into unrelated refactoring or P8.5 cleanup.
+- If implementation reveals a genuine architectural contradiction, stop at that boundary and update/review the main architecture before proceeding. Do not invent a parallel policy in code.
+- P8.5 remains the regression baseline. Every group must preserve its existing budgeting, compaction, stage-validation, and cleanup behavior.
