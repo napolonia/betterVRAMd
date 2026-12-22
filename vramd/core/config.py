@@ -511,11 +511,11 @@ def get_config_field_inventory() -> list[dict]:
             )
         if name == "context_management_mode":
             description = (
-                "managed retains per-logical-turn Context candidates in the Worker and applies "
-                "the managed Context policy; pass_through returns the native candidate unchanged "
-                "and accepts validation; fail_closed leaves Context events without a handler. "
-                "Changing this mode requires a Worker restart. The shipped template remains "
-                "pass_through until the managed policy is complete."
+                "managed retains per-logical-turn Context candidates in the Worker and currently "
+                "fails closed until the P8.5 budgeting policy is complete; pass_through returns "
+                "the native candidate unchanged and accepts validation; fail_closed leaves Context "
+                "events without a handler. Changing this mode requires a Worker restart. The "
+                "shipped template remains pass_through until managed policy verification is complete."
             )
         if name == "api_api_key_file":
             description = (
