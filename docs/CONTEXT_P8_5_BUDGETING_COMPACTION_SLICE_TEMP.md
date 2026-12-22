@@ -1,0 +1,198 @@
+# P8.5 — Context Budgeting and Request-Only Compaction (TEMP)
+
+**Status:** Planning and policy review. P8.4.3 native stage gate is complete and user-verified. No P8.5 production code has been changed.
+
+**Branch:** `vmm-sleep-wake`
+
+**Architecture:** [Context Management Architecture (TEMP)](CONTEXT_MANAGEMENT_ARCHITECTURE_TEMP.md)  
+**Prior investigation/plan:** [Context Budgeting and History Compaction (TEMP)](CONTEXT_BUDGETING_TEMP.md)  
+**Native stage-gate foundation:** [P8.4.3 Native Stage Gate (TEMP)](CONTEXT_P8_4_3_NATIVE_STAGE_GATE_SLICE_TEMP.md)
+
+## 1. Objective
+
+Replace the explicit P8.4.3 pass-through compatibility handler with an opt-in managed Context policy that budgets every persistent native model-turn inference stage and safely compacts only the request representation when required.
+
+The same policy must cover:
+- Initial inference.
+- Every Tool-result continuation stage, including multiple rounds within one pending assistant turn.
+- Retry, Edit, Regenerate and Branch requests after their normal canonical context reconstruction.
+- Text and currently supported multimodal chat inputs.
+
+P8.5 implements deterministic request-only oldest-first compaction. It does **not** implement durable summaries, summary generation, hierarchical summarization, semantic retrieval, or Tool-result rewriting. Those remain separate optional follow-up capabilities. A Chat must work correctly without any saved summary.
+
+## 2. Non-negotiable invariants
+
+1. Canonical active Chat history remains the source of truth. No compaction operation edits or deletes database messages.
+2. The pinned `context_source` remains unchanged for the full native logical turn.
+3. Only complete eligible historical user/assistant turns may be removed from the inference candidate.
+4. Request instructions, the current user request, and active-turn additions remain unchanged.
+5. Persisted assistant Tool protocol entries are removed only together with their owning complete historical assistant turn.
+6. Active assistant Tool-call/result messages remain intact, ordered, and paired. Never truncate arbitrary Tool output or structured payloads.
+7. Every revised candidate is reprocessed by the full native route and revalidated using fresh native measurements.
+8. No candidate is submitted unless it satisfies both the app usable-input budget and native hard prompt limit.
+9. If mandatory/current/active-turn content cannot fit after all eligible history is removed, fail before inference submission with an actionable error.
+10. Context Management does not own model selection, sleep/wake, scheduling, Tool execution, or canonical conversation persistence.
+11. The P8.4.3 `pass_through` compatibility mode remains available and unchanged. Missing handlers remain fail-closed.
+
+## 3. P8.4.3 integration contract
+
+The native stage gate already supplies the required cycle:
+
+- `context_prepare` includes the candidate messages, aligned provenance, pinned source manifest, request instructions/configuration and dependencies.
+- The Worker-owned `ContextEventExecutor` invokes the selected handler off the IPC reader.
+- `context_validate` supplies measurements after template/media/token processing and task construction, immediately before native task submission. It does not repeat the candidate messages; the Context service must retain the candidate established by `context_prepare`.
+- `accept` submits the already-processed task.
+- `revise` replaces structured messages/provenance, advances the candidate revision, and re-enters the complete native route.
+- `fail` terminates the logical turn without task submission.
+- Tool continuation begins a new stage with a new stage sequence, revision zero, the same pinned source snapshot, and accumulated active-turn additions.
+
+A managed Context session therefore needs per-logical-turn candidate state. It must be updated when a revision is returned and released when `WorkerProcess.run_model_turn()` completes or raises. It must support concurrent logical turns on one Worker by keying state by `turn_id`; it must not be a process-global single candidate.
+
+## 4. Source-audit findings (Group A)
+
+The following were verified against current application/native source:
+
+### Request construction and provenance
+- API execution-time refresh reconstructs the selected context from the authoritative ConversationDatabase snapshot.
+- The selected canonical history consists of eligible complete user/assistant turn pairs plus the current user message. Persisted assistant Tool protocol is expanded into structured inference messages and carries provenance back to its owning assistant database message.
+- Request system/developer instructions have separate `request_instruction` provenance.
+- Native Tool-call/result messages accumulated during the current logical turn have `active_turn_addition` provenance and absolute candidate-array message indices.
+- The source manifest contains ordered canonical message IDs, positions, roles, fingerprints, selection kinds, assistant outcomes and external content dependencies. The current user is explicitly marked `current_user`.
+- The source snapshot is pinned for the native logical turn. Compaction must change only the candidate arrays, not the source manifest.
+
+### Native accounting
+- `slot_context_capacity` is the effective per-slot context capacity after native per-slot/training-context caps.
+- `server_token_count` is the processed server token-list size. It can include multimodal placeholders and is not interchangeable with model positions.
+- `model_position_count` is `task.tokens.pos_next()`, the total model positions after multimodal processing. Use this as the policy's prompt-cost metric; retain server token-list count as a diagnostic.
+- `output_token_limit` is the parsed request `n_predict` value reported at the post-processing validation boundary. The persistent API model-turn path supplies a positive `max_tokens` value.
+- Manager's `reasoning_budget_tokens` is calculated as a subdivision of `max_tokens`: `min(configured_reasoning_cap, max(0, max_tokens - answer_reserve - transition_reserve))`. It does not add another generation reserve. Do not double-count it.
+- Native hard prompt-limit enforcement remains authoritative. The app policy adds generation headroom and an optional safety margin before allowing a task to be posted.
+
+### Existing handler/session gap
+- The current pass-through handler is stateless and accepts every validation. It is intentionally not a policy implementation.
+- Validation events carry measurements/correlation, not a second copy of the candidate. A managed handler must retain the most recent prepared/revised candidate per `turn_id`.
+- `WorkerProcess.run_model_turn()` is the natural logical-turn lifetime boundary: it synchronously dispatches the complete native turn, including Tool pauses/resumes, and can release that turn's Context session in a `finally` path. Confirm concurrency and exception behavior with focused tests before implementation.
+
+## 5. Proposed first policy
+
+### Budget calculation
+
+Use the native measurements for each processed candidate:
+
+`safety_margin_tokens = ceil(slot_context_capacity * safety_margin_percent / 100)`
+
+`usable_input_budget = slot_context_capacity - output_token_limit - safety_margin_tokens`
+
+Accept when `model_position_count <= usable_input_budget`. The native hard prompt limit remains an independent final guard.
+
+For persistent managed model turns, `output_token_limit` should be the positive request `max_tokens`. The reasoning budget is already contained within that total generation allowance and is not added again.
+
+If capacity, output limit, or model-position measurement is missing/invalid, fail closed with a typed Context error. Do not substitute global config context size, visible-text estimates, or `server_token_count` for model positions.
+
+### Oldest-first request-only compaction
+
+When a candidate exceeds the usable budget:
+
+1. Identify the oldest complete eligible canonical user/assistant turn still represented in the current candidate.
+2. Remove all candidate messages belonging to that turn, including persisted Tool protocol components owned by its assistant message.
+3. Preserve request instructions, current user message, all active-turn additions, and every newer canonical turn.
+4. Return `revise` with aligned messages and provenance.
+5. Let native rerun the full route and report fresh measurements.
+6. Repeat until the candidate fits or no eligible historical turn remains.
+7. If mandatory/current/active-turn content still exceeds the usable budget, return a typed preflight failure.
+
+The source manifest and dependencies remain pinned and unchanged. The candidate provenance must remain a valid ordered subsequence accepted by the native validator. No arbitrary Tool-result reduction is part of P8.5.
+
+### Proposed defaults for review
+
+- Context mode: keep `pass_through` as the compatibility default; add an explicit opt-in `managed` mode for the new policy. Keep `fail_closed` available.
+- Safety margin: **5%** of effective per-slot context capacity, rounded up to whole model positions.
+- History retention policy: **maximum context** by default, retaining as many recent complete eligible turns as fit.
+- Optional alternative: **protect recent turns**, with a configurable count of latest completed eligible exchanges that cannot be removed; if those plus mandatory material cannot fit, fail clearly.
+- No summary generation or summary persistence in P8.5. If request-only compaction is insufficient for continuity, optional summaries are a later slice, not a prerequisite.
+
+These defaults are proposals, not yet user-approved settings.
+
+## 6. Ordered implementation groups
+
+### Group A — Source and contract reconciliation
+- [x] Reconcile P8.4.3 event fields, candidate provenance, native measurement semantics and turn lifetime.
+- [x] Verify current API max_tokens and reasoning-budget semantics.
+- [x] Trace canonical complete-turn selection and persisted Tool-protocol provenance.
+- [x] Identify the required per-turn Context candidate/session state and cleanup boundary.
+
+### Group B — Policy decisions and setting contract
+- [ ] User review/approval of proposed managed-mode, safety-margin and history-retention defaults.
+- [ ] Finalize config field names, bounds, persistence and restart/live-application behavior.
+- [ ] Finalize typed preflight errors and diagnostics exposed for a rejected mandatory candidate.
+- [ ] Confirm no summary persistence/generation or Tool-result compaction enters this slice.
+
+### Group C — Worker-owned Context session
+- [ ] Add a managed Context handler/service selected only by explicit `context_management_mode = "managed"`.
+- [ ] Retain candidate messages, provenance, source identity and request configuration per `turn_id`.
+- [ ] Update session candidate atomically when returning `revise`.
+- [ ] Preserve independent sessions for concurrent logical turns on one Worker.
+- [ ] Release session state on normal return, native error, cancellation and exception from `run_model_turn()`.
+- [ ] Keep the existing pass-through and fail-closed behavior unchanged.
+
+### Group D — Budget and compaction policy
+- [ ] Validate native measurement types/ranges and compute usable input budget from per-slot capacity, request output limit and safety margin.
+- [ ] Use `model_position_count` for text and multimodal candidate cost.
+- [ ] Implement oldest-first removal of complete eligible canonical user/assistant turns, grouping persisted Tool protocol with its owning assistant row.
+- [ ] Preserve request instructions, current user message, active-turn additions, newer turns and pinned source manifest.
+- [ ] Return one revised candidate per native validation cycle; stop at first candidate that fits.
+- [ ] Fail before task submission when mandatory/current/active content cannot fit.
+- [ ] Add bounded progress/attempt diagnostics without arbitrary fixed Tool-round limits.
+
+### Group E — Configuration and user-visible diagnostics
+- [ ] Add managed mode and approved policy settings to validated config and Advanced Settings inventory.
+- [ ] Keep `config/default.toml` explicit and backward-compatible.
+- [ ] Expose useful context budget/compaction outcome in request diagnostics without leaking internal Context events into the public turn stream.
+- [ ] Ensure settings changes do not mutate a running stage's already-pinned policy inputs.
+
+### Group F — Focused regression coverage
+- [ ] Initial request fits unchanged and causes no revision.
+- [ ] Oldest complete turn is removed first; newer turns remain verbatim.
+- [ ] Persisted Tool protocol is removed only with its owning assistant turn.
+- [ ] Current user, instructions and active-turn Tool exchange remain byte/structure-identical.
+- [ ] Exact budget boundary accepts; one position over triggers revision.
+- [ ] Output reservation and safety-margin arithmetic, including rounding and invalid values.
+- [ ] Reasoning budget is not double-counted against max_tokens.
+- [ ] Multiple Tool pause/result/resume stages re-budget correctly using the same pinned source.
+- [ ] Multimodal accounting uses model positions, not server token-list count.
+- [ ] Mandatory content that cannot fit fails before task submission.
+- [ ] Canonical database history, attachments and persisted Tool protocol remain unchanged after compaction.
+- [ ] Retry/Edit/Regenerate/Branch reconstructed requests receive the same preflight.
+- [ ] Concurrent logical turns on one Worker do not share candidate state.
+- [ ] Cancellation, Worker shutdown and terminal errors release session state.
+- [ ] Pass-through and fail-closed modes retain their current semantics.
+
+### Group G — User-run verification
+- [ ] Run focused Python Context executor/Worker/config/database tests.
+- [ ] Run native `test-server-ipc` regression target.
+- [ ] Run targeted API/conversation tests for initial and resumed native turns.
+- [ ] User verifies a long ordinary chat under a deliberately small context.
+- [ ] User verifies multiple real Tool rounds under a deliberately small context.
+- [ ] Confirm no backend context-overflow rejection occurs for a request that policy should compact, and normal Tool behavior remains intact.
+
+### Group H — Final review and closeout
+- [ ] Review source against architecture and all invariants.
+- [ ] Confirm no canonical DB mutation and no Scheduler/Manager lifecycle ownership drift.
+- [ ] Record commits, exact user-run commands/results, and any remaining test-harness limitations.
+- [ ] Update `docs/worker-ipc.md`, `docs/DEVELOPMENT_STATUS.md` and `docs/ROADMAP.md` only after behavior is implemented and verified.
+- [ ] Mark P8.5 complete only after focused tests and runtime verification pass.
+
+## 7. Explicit exclusions
+
+- Durable summary schema, summary generation/refresh, summary invalidation and hierarchical summaries.
+- User Memory or Toolbox Memory tools.
+- Semantic retrieval, embeddings, vector stores or automatic Library injection.
+- Tool-result truncation, rewriting, summarization or retrieval.
+- Changes to canonical ConversationDatabase history selection or persistence.
+- Changes to Scheduler/Manager/Worker sleep-wake ownership or native Tool execution.
+- Changes to native hard context enforcement or automatic context resizing.
+- Broad refactors of the native route or IPC protocol.
+
+## 8. Current checkpoint
+
+Group A source/contract reconciliation is complete. Group B is waiting for review of the proposed policy defaults. No production code changes have been made for P8.5. Group C must not begin until the policy contract is approved.
