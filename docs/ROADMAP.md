@@ -189,7 +189,7 @@ The Library stores and manages TXT, Markdown, and PDF files. Automated/parser ev
 
 ## Priority 8 — Conversation context management and history compaction
 
-**Status: DEFERRED.** The proposed subsystem architecture is captured in [Context Management Architecture (TEMP)](CONTEXT_MANAGEMENT_ARCHITECTURE_TEMP.md), and the focused implementation plan is captured in [Context Budgeting and History Compaction](CONTEXT_BUDGETING_TEMP.md). This priority is queued for a later bounded implementation pass; do not treat either temporary document as implemented behavior.
+**Status: IN PROGRESS.** P8.4.3 native stage preparation/validation gate is complete and user-verified. The next bounded implementation slice is [P8.5 Context Budgeting and Request-Only Compaction](CONTEXT_P8_5_BUDGETING_COMPACTION_SLICE_TEMP.md); its source/contract reconciliation is complete and policy defaults are awaiting review. The subsystem architecture remains in [Context Management Architecture (TEMP)](CONTEXT_MANAGEMENT_ARCHITECTURE_TEMP.md), with earlier investigation evidence in [Context Budgeting and History Compaction](CONTEXT_BUDGETING_TEMP.md). These temporary documents describe planned work, not implemented policy behavior.
 
 The work must provide reliable context budgeting for both ordinary conversation history and assistant responses that pause for Tool execution and then resume. The current runtime checkpoint confirms that per-chat response-token and reasoning-budget settings work, and that a context-overflow failure returns the model to sleep. Those controls do not replace request-level context budgeting.
 
@@ -201,7 +201,7 @@ Required scope:
 4. **Safe request-only compaction:** remove oldest complete eligible turns first while preserving required instructions, the current user request, the active assistant/Tool exchange, and coherent Tool-call/result pairs. Keep persisted conversation history unchanged. Never silently truncate arbitrary structured Tool output.
 5. **Clear preflight failure:** if mandatory content cannot fit, stop before calling llama.cpp and return an actionable error rather than relying on a backend HTTP 400.
 
-Implementation checkpoints, request-assembly/Worker-flow investigation, regression coverage, runtime verification, and completion criteria are maintained in [CONTEXT_BUDGETING_TEMP.md](CONTEXT_BUDGETING_TEMP.md). Keep Scheduler-owned automatic sleep/wake and the existing Manager/Worker ownership boundaries unchanged.
+P8.5 implements deterministic request-only oldest-first compaction using the P8.4.3 native validation gate. Durable summaries remain optional and outside P8.5; canonical Chat history remains authoritative. The P8.5 task document records the policy review, ordered implementation groups, verification and exclusions. Keep Scheduler-owned automatic sleep/wake and the existing Manager/Worker ownership boundaries unchanged.
 
 ## Deferred / out of current scope
 
