@@ -745,6 +745,7 @@ class ManagedContextSessionStore:
         if (
             len(source_ids) != len(summary_messages)
             or not source_ids
+            or any(not isinstance(message_id, str) or not message_id for message_id in source_ids)
             or len(set(source_ids)) != len(source_ids)
             or any(message_id not in compacted_ids for message_id in source_ids)
             or any(message_id in candidate_ids for message_id in source_ids)
