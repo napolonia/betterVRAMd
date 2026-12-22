@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from vramd.core.config import VRAMdConfig
+from vramd.worker.context_executor import pass_through_context_event_handler
 from vramd.worker.process import WorkerProcess
 
 
@@ -129,3 +131,20 @@ def test_worker_process_delivers_context_replies_to_its_owned_backend():
         ("context_prepared", prepared),
         ("context_decision", decision),
     ]
+
+
+
+def test_worker_selects_context_pass_through_only_when_configured():
+    pass_through_worker = WorkerProcess(
+        VRAMdConfig(context_management_mode="pass_through")
+    )
+    assert pass_through_worker._context_event_handler is pass_through_context_event_handler
+
+    fail_closed_worker = WorkerProcess(VRAMdConfig(context_management_mode="fail_closed"))
+    assert fail_closed_worker._context_event_handler is None
+
+    explicit_override = WorkerProcess(
+        VRAMdConfig(context_management_mode="pass_through"),
+        context_event_handler=None,
+    )
+    assert explicit_override._context_event_handler is None
