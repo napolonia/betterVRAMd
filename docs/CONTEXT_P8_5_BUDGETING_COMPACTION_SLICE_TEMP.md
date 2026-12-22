@@ -222,6 +222,7 @@ Commits:
 - `93231c599e9cf82540a885cf7681b489ac86cad5` — verify Worker reset/shutdown clears residual session state.
 - `ecf478b75a81c76dd3a9035bf13bb23dcf046580` — fail closed while managed policy is not yet implemented.
 - `3e877f3e23cdabab47048324713794e858930526` — assert the pre-policy managed decision is typed failure.
+- `0d0e0849da3549a31b9c9d0b676bd441bacc3f94` — make the Advanced Settings description explicit that managed mode currently fails closed.
 
 **Verification requested from user:**
 
