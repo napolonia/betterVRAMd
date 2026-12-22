@@ -772,4 +772,6 @@ def test_failed_active_tool_result_is_never_sent_to_summary_generator():
 
     assert generated == []
     assert outcome["decision"] == "fail"
-    assert outcome["provenance"] == provenance
+    snapshot = store.get_session(turn_id)
+    assert snapshot["messages"] == messages
+    assert snapshot["provenance"] == provenance
