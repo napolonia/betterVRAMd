@@ -138,6 +138,13 @@ class VRAMdConfig(BaseModel):
             return None
         return Path(value).expanduser()
 
+    @field_validator("context_safety_margin_percent", mode="before")
+    @classmethod
+    def validate_context_safety_margin_percent(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("context_safety_margin_percent must be a finite number from 0 to 100.")
+        return value
+
     @field_validator("estimate_safety_multiplier", mode="before")
     @classmethod
     def validate_estimate_safety_multiplier(cls, value):
