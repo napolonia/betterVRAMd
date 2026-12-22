@@ -725,6 +725,7 @@ class ManagedContextSessionStore:
         ):
             return None
 
+        attempted = False
         try:
             source_material = self._historical_summary_source_material(
                 session,
@@ -785,7 +786,7 @@ class ManagedContextSessionStore:
             return candidate
         except Exception as exc:
             # Summary generation/publication is optional; use P8.5 on any failure.
-            if locals().get("attempted", False):
+            if attempted:
                 self._record_summary_diagnostics(
                     session,
                     "historical_chat",
