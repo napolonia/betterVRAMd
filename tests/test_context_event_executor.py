@@ -222,3 +222,62 @@ def test_pass_through_handler_preserves_candidate_and_accepts_validation():
         "model_position_count": 12,
         "slot_context_capacity": 2048,
     }) == {"decision": "accept"}
+
+
+
+def test_executor_without_handler_preserves_fail_closed_behavior():
+    replies = []
+    replied = threading.Event()
+
+    def submit(payload):
+        replies.append(dict(payload))
+        replied.set()
+
+    executor = ContextEventExecutor(
+        submit_prepared=submit,
+        submit_decision=submit,
+    )
+    executor.start()
+    try:
+        executor.enqueue(71, prepare_event())
+        assert replied.wait(2)
+        assert replies[0]["outcome"] == "fail"
+        assert replies[0]["error"]["code"] == "context_internal_error"
+        assert replies[0]["error"]["message"] == (
+            "Context Management event handler is not configured."
+        )
+    finally:
+        executor.stop_accepting_and_fail_pending()
+        executor.join()
+
+
+def test_executor_notifies_transport_failure_when_correlated_reply_cannot_be_submitted():
+    failed = threading.Event()
+    failures = []
+
+    def submit(_payload):
+        raise RuntimeError("reply transport unavailable")
+
+    def on_transport_failure(error):
+        failures.append(error)
+        failed.set()
+
+    executor = ContextEventExecutor(
+        submit_prepared=submit,
+        submit_decision=submit,
+        handler=pass_through_context_event_handler,
+        on_transport_failure=on_transport_failure,
+    )
+    executor.start()
+    try:
+        executor.enqueue(72, {
+            **prepare_event(),
+            "messages": [{"role": "user", "content": "keep this"}],
+            "provenance": [{"kind": "canonical", "message_id": "m1", "position": 0}],
+        })
+        assert failed.wait(2)
+        assert len(failures) == 1
+        assert str(failures[0]) == "reply transport unavailable"
+    finally:
+        executor.stop_accepting_and_fail_pending()
+        executor.join()
