@@ -126,6 +126,7 @@ class ManagedContextSessionStore:
 
         snapshot = {
             "model_turn_request_id": model_turn_request_id,
+            "turn_id": turn_id,
             "active_tool_result_sources": active_tool_result_sources,
             "active_tool_summary_attempted_call_ids": (
                 copy.deepcopy(current.get("active_tool_summary_attempted_call_ids", []))
