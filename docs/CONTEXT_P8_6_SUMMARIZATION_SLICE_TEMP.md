@@ -283,6 +283,7 @@ Implementation commits:
 - `2e0d8609362aad0dc029c1984879508a052a4c95` — verify that each covered assistant row is linked to its preceding user turn by request identity.
 - `09f25f21dee390956c32771f72f5aa62672d51ef` — give persistence fixtures explicit canonical user/assistant turn identities.
 - `93c98cdc1a85905be70f18c524b91c8d2c6d1e10` — make malformed persisted attachment references a fail-closed cache miss.
+- `7e919ec373537483ee099817541e3d26f1bb400b` — fix the two failures from the first user-run focused persistence test.
 
 **Files changed:**
 - `vramd/db/database.py`
@@ -297,7 +298,11 @@ Implementation commits:
   - Added migration/table assertions and focused round-trip, source-staleness, incomplete-coverage, stale-writer, and backup/restore generation tests.
   - Updated schema-version assertions to 14.
 
-**Verification status:** Tests are authored but have not been run by ChatGPT. User-run verification is pending. No runtime or inference integration has been added. Do not mark Group C complete until the user reports focused test results and any review fixes are addressed.
+**First user verification (reported 2026-12-22):** `.venv/bin/python -m pytest tests/test_conversation_database.py tests/test_context_source_manifest.py` collected 62 tests and reported 60 passed, 2 failed. Failures:
+- `test_schema_v11_migration_preserves_existing_conversation_backups` expected schema 13; corrected assertion to schema 14.
+- `test_newer_summary_coverage_cannot_be_overwritten_by_older_writer` had a fixture assistant message without the canonical client-message identity required by coverage verification; added `client_message_id="assistant-user-1"` to match its preceding user turn.
+
+Fix commit: `7e919ec373537483ee099817541e3d26f1bb400b`. Focused rerun is pending. No runtime or inference integration has been added. Do not mark Group C complete until the user reports the rerun and any further review fixes are addressed.
 
 **Important boundary:** Persistence accepts a deliberately narrowed historical coverage manifest. It rejects current-user entries and incomplete user/assistant pairs. Worker injection, summary source selection, recent-verbatim policy wiring, and Context executor integration remain outside this checkpoint.
 
@@ -422,7 +427,7 @@ This slice may span multiple ChatGPT sessions. This section and the task groups 
 
 - **Completed:** Group A — implementation reconnaissance and source-to-code mapping; Group B — shared summary contract and bounded generation. Group B's exit gate is satisfied: the shared mechanism is independently testable, bounded, provenance-bound and validated.
 - **Group C status:** Persistence foundation authored; focused verification and review pending. Do not mark Group C complete yet.
-- **Application repository:** `napolonia/betterVRAMd`, branch `vmm-sleep-wake`. Latest implementation/test commit: `93c98cdc1a85905be70f18c524b91c8d2c6d1e10`. Group C implementation commits: `7fc15b32bcc887abbee9071ef716f013f5d54a35`, `4b77c1b23e379b4cc27a1af68e8b951d2ebdee1e`, `5e1225a90c5315ccb91642a4b30366168a2849f8`, `761abdaee728033d89fca70e1c9ee1d893d83429`, `da6211403420d30c8c2eb0274b227a2d79258479`, `a50275d73a89f3287d6c3e323845c13433c1670a`.
+- **Application repository:** `napolonia/betterVRAMd`, branch `vmm-sleep-wake`. Latest implementation/test commit: `7e919ec373537483ee099817541e3d26f1bb400b`. Group C implementation commits: `7fc15b32bcc887abbee9071ef716f013f5d54a35`, `4b77c1b23e379b4cc27a1af68e8b951d2ebdee1e`, `5e1225a90c5315ccb91642a4b30366168a2849f8`, `761abdaee728033d89fca70e1c9ee1d893d83429`, `da6211403420d30c8c2eb0274b227a2d79258479`, `a50275d73a89f3287d6c3e323845c13433c1670a`.
 - **Native repository:** `napolonia/llama.cpp`, branch `bettervramd-vmm`. Native commits: `71784a621c3dc55d5895a78746c361da52822ca8` (return model position count from chat input accounting); `875631262cf881e1c713ccd97ba78d1dd3b79ad0` (expose that handler through Worker IPC). User verification: `test-server-ipc` CTest passed 1/1, then `cmake --build build-cuda --target llama-server -j2` completed and linked `bin/llama-server`.
 - **Group B implementation:** `vramd/inference/llama_cpp.py` adds `generate_summary()` and the input-token IPC mapping; `vramd/context/summarization.py` adds the shared source-bound summary mechanism and strict output validation. User-run focused Python suites `tests/test_llama_cpp_chat.py` and `tests/test_context_summarization.py`: 79/79 passed.
 - **Group C implementation:** `vramd/db/database.py` adds schema v14, conversation-scoped derived-summary storage, timeline-generation capture, source-manifest verification, atomic publication/retrieval/invalidation, stale-writer protection, and transactional backup/restore invalidation. `tests/test_conversation_database.py` adds focused persistence tests and updates schema expectations. Exact functions and decisions are recorded in the Group C implementation checkpoint above.
