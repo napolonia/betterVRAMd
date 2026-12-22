@@ -1,6 +1,6 @@
 # P8.4.3 — Native Context Stage Events and Route Gate (Temporary Implementation Slice)
 
-**Status:** In progress; Task Groups A-C complete and user-verified; Group D validation boundary implemented, focused user verification pending; full-route revision remains Group F  
+**Status:** In progress; Task Groups A-D complete and user-verified; Group E pass-through responder implemented, focused user verification pending; full-route revision remains Group F  
 **Branch:** `vmm-sleep-wake`  
 **Native repository:** `napolonia/llama.cpp`, branch `bettervramd-vmm`  
 **Scope:** Connect the existing Context IPC transport and pinned source handoff to the native model-turn stage lifecycle. Emit Context preparation/validation events and integrate the typed proceed/revise/fail route gate without implementing context policy, budgeting, compaction, or summaries.  
@@ -843,7 +843,7 @@ No tests or builds have been run by the assistant. The implementation and focuse
 
 **Checkpoint D:** Every managed stage is validated after authoritative processing and before task submission; rejected candidates cannot reach the scheduler. The route currently fails closed with typed `unsupported_content` when a `revise` decision arrives; Group F will replace this temporary terminal handling with the full same-stage route rebuild and monotonic candidate revision.
 
-**Group D implementation record (user verification pending)**
+**Group D implementation record (user-verified 2026-12-22)**
 
 Native repository `napolonia/llama.cpp`, branch `bettervramd-vmm`:
 - `tools/server/server-http.h`: added the request-scoped private `context_stage_control` object, attached only to managed native model-turn requests.
@@ -851,15 +851,15 @@ Native repository `napolonia/llama.cpp`, branch `bettervramd-vmm`:
 - `tools/server/server-context.cpp`: emits native measurements at the post-template/post-media/post-tokenization/post-parameter-evaluation boundary immediately before `rd.post_tasks()`; submits only on `accept`.
 - `tests/test-server-ipc.cpp`: extends the managed initial + Tool-continuation test to exercise correlated validation decisions and assert exactly one prepare and validate event per stage.
 - Native commits: `3b5894055b0407dd769085d7a0f24063d698a06e`, `9324952a03850078eb8d1b6b8af05b25d39fe6a3`, `9751ea75004de8b9da26a8ea82b21439776a69c9`, `3ddfee6429a9da4d0ef1246ab8e7a5336d9c1be8`, `f375c80b23b7507573a21a6844a95f4e64f5bd61`, `d238be87cf670c5c0f2af52b9b588d551e16bb82`, `de28962ea73aa3f12674f103a2617168745dd820`.
-- Native branch head: `de28962ea73aa3f12674f103a2617168745dd820`.
+- Native follow-up compiler-fix commits: `ac78fcee61a3eb13596199c14c9d9fc8c73622ec` (use common_json in the private callback signature) and `7fab1a9d51356064acc0152aab967b2a723eef30` (move stage identity declarations to the enclosing loop scope).
 
 Application repository `napolonia/betterVRAMd`, branch `vmm-sleep-wake`:
 - `vramd/worker/ipc.py`: validates nonnegative `model_position_count` and permits `output_token_limit == -1` as the sole unbounded sentinel.
 - `tests/test_context_ipc_transport.py`: exercises a validation event with the unbounded output-token sentinel.
 - App commits: `c73147894d181bf1fd6cf2546ccaf713b32428af`, `1b8368f3c36a0e0ab63424deb76a761d6701df40`.
-- App branch head: `1b8368f3c36a0e0ab63424deb76a761d6701df40`.
+- App Group D verification commits: `c73147894d181bf1fd6cf2546ccaf713b32428af`, `1b8368f3c36a0e0ab63424deb76a761d6701df40`.
 
-**Focused user-run verification commands (not yet run/reported):**
+**Focused user-run verification (2026-12-22):**
 
 Native:
 ```bash
@@ -874,7 +874,7 @@ Application:
 .venv/bin/python -m pytest -q tests/test_context_ipc_transport.py
 ```
 
-Do not begin Group E until the user reports these focused results and reviews Group D.
+Group D is closed. The user reviewed the implementation and reported both focused checks passing.
 
 ### E. Integrate the Worker-owned Context handler
 
@@ -2225,3 +2225,39 @@ Manual browser verification:
 This completes the test-suite reconciliation and behavior-preservation verification checkpoint. The full automated suite is green, and the user has confirmed the relevant behavior in the actual browser.
 
 **P8.4.3 status:** The prerequisite regression gate is cleared. P8.4.3 native stage/gate implementation is now **ready to start**. No P8.4.3 implementation is recorded as completed by this checkpoint; the next work remains Task Group A, reconfirming the exact current native and Worker source paths before any implementation changes.
+
+### Group D review and closure (2026-12-22)
+
+The user reviewed Group D after running the focused native and application checks. Both passed:
+
+- Native build and CTest: test-server-ipc built successfully; **1/1 passed**.
+- Application: tests/test_context_ipc_transport.py: **6 passed**.
+
+The two native compiler corrections are committed:
+- ac78fcee61a3eb13596199c14c9d9fc8c73622ec: use common_json for the callback type in server-http.h.
+- 7fab1a9d51356064acc0152aab967b2a723eef30: declare stage identity and revision at the enclosing stage-loop scope.
+
+Group D is closed. The temporary fail-closed response to revise remains intentional until Group F implements complete route rebuilding.
+
+### Group E implementation record (focused verification pending)
+
+Application repository napolonia/betterVRAMd, branch vmm-sleep-wake:
+- vramd/worker/context_executor.py: added pass_through_context_event_handler(). For prepare it deep-copies and returns the structured candidate messages and provenance unchanged; for validation it returns accept. The executor continues to attach the immutable correlation tuple and submit replies on its existing worker thread.
+- vramd/worker/process.py: selects the handler only when context_management_mode == "pass_through"; an explicit context_event_handler=None still overrides configuration, and fail_closed leaves the handler absent. Missing-handler behavior in ContextEventExecutor remains fail-closed.
+- vramd/core/config.py: added the validated context_management_mode setting with fail_closed and pass_through choices, mapped into the advanced Settings inventory as a restart-required Context Management setting.
+- config/default.toml: explicitly selects pass_through to preserve current managed inference behavior while this slice has no active policy. The Pydantic/programmatic default remains fail_closed; the executor itself has no implicit pass-through default.
+- Tests added for structured/multimodal/Tool candidate preservation, acceptance, Worker mode selection and persistent advanced-setting configuration.
+- Commits: 06db69863f5bbfad266f65695d0ccbf23cef1dd9, 5f03bc7571e16e6bc5beaafd1dbaf89ebb5157c8, e27bc278e933579bd48b389ed2dd51c0e80e1f0c, f3ec45442806623ae2f267831c96e2be2771f042, 86bae0521c9cebfd4d8db35068528504c39564c7, d3f8394f34b2a79723c43094f3309cbef2df3da6, 65549ff4c87cd91311c7aa8ccd72fba021053ce9.
+
+Native repository: no Group E changes. The native stage gate and IPC transport are reused as implemented in Groups C and D.
+
+**Focused user-run verification requested:**
+
+```bash
+.venv/bin/python -m pytest -q \
+  tests/test_context_event_executor.py \
+  tests/test_worker_turn_dispatch.py \
+  tests/test_config_persistence.py
+```
+
+Do not begin Group F until the user has reviewed Group E and reported these results. No tests or builds were run by the assistant.
