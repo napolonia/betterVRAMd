@@ -205,6 +205,40 @@ def test_managed_session_revises_oldest_turn_then_accepts_fresh_measurement():
     assert accepted == {"decision": "accept"}
 
 
+def test_compaction_repeats_one_complete_turn_per_native_validation_until_exhausted():
+    store = ManagedContextSessionStore(safety_margin_percent=5.0)
+    store.handle_event(41, prepare_event())
+
+    first = store.handle_event(41, validation(model_positions=171))
+    assert first["decision"] == "revise"
+    second = store.handle_event(41, validation(model_positions=171, revision=1))
+    assert second["decision"] == "revise"
+    assert [item.get("message_id") for item in second["provenance"] if item["kind"] == "canonical_history"] == [
+        "current-user"
+    ]
+
+    third = store.handle_event(41, validation(model_positions=171, revision=2))
+    assert third["decision"] == "fail"
+    assert third["error"]["code"] == "context_budget_exceeded"
+    snapshot = store.get_session("turn-policy")
+    assert snapshot["candidate_revision"] == 2
+    assert snapshot["compacted_turn_count"] == 2
+    assert snapshot["source_manifest"] == manifest()
+
+
+def test_incomplete_historical_exchange_is_never_selected_for_compaction():
+    source = manifest()
+    source["messages"][1]["turn_outcome"] = "partial"
+    messages, provenance = candidate()
+    assert choose_oldest_removable_turn(
+        messages=messages,
+        provenance=provenance,
+        source_manifest=source,
+        history_retention="maximum",
+        protected_recent_turns=0,
+    ) == ("user-2", "assistant-2")
+
+
 def test_exact_budget_boundary_accepts_even_when_server_token_count_is_larger():
     store = ManagedContextSessionStore(safety_margin_percent=5.0)
     store.handle_event(41, prepare_event())
