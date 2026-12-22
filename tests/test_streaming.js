@@ -348,3 +348,25 @@ test("consumeSSE reports when a request has been accepted by the scheduler", asy
   assert.equal(completion.choices[0].delta.content, "answer");
   assert.equal(completion.usage.total_tokens, 3);
 });
+
+
+test("consumeSSE forwards elapsed time on live progress events", async () => {
+  const events = [];
+  const response = responseFromChunks([
+    'data: {"object":"bettervramd.request","type":"progress","stage":"summary_model_generation","message":"Generating summary.","elapsed_seconds":2.5}\n\n',
+    "data: [DONE]\n\n",
+  ]);
+  await consumeSSE(
+    response,
+    () => {},
+    (name, value) => events.push([name, value]),
+  );
+  assert.deepEqual(events, [[
+    "progress",
+    {
+      stage: "summary_model_generation",
+      message: "Generating summary.",
+      elapsed_seconds: 2.5,
+    },
+  ]]);
+});
