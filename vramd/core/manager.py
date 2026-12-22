@@ -34,7 +34,11 @@ from vramd.core.scheduler import (
     InferenceScheduler,
     RequestStatus,
 )
-from vramd.inference.base import InferenceCancelledError, InferenceResult
+from vramd.inference.base import (
+    InferenceCancelledError,
+    InferenceRequestError,
+    InferenceResult,
+)
 from vramd.inference.llama_cpp import LlamaCppBackend
 from vramd.inference.media import describe_image_workload, load_image
 from vramd.models.cache import RAMCacheManager
@@ -1289,6 +1293,23 @@ class VRAMdManager:
                 )
 
             if completed.status == RequestStatus.FAILED:
+                if (
+                    isinstance(completed.error_code, str)
+                    and completed.error_code.startswith("context_")
+                ):
+                    error = InferenceRequestError(
+                        "Context processing failed. Check the application logs."
+                    )
+                    error.code = completed.error_code
+                    error.details = copy.deepcopy(completed.error_details)
+                    completed_diagnostics = getattr(
+                        completed.result, "context_diagnostics", None
+                    )
+                    if isinstance(completed_diagnostics, Mapping):
+                        error.context_diagnostics = copy.deepcopy(
+                            dict(completed_diagnostics)
+                        )
+                    raise error
                 raise RuntimeError(
                     f"Inference failed: {completed.error}"
                 )
@@ -1666,6 +1687,8 @@ class VRAMdManager:
         failure_phase: str | None = None
         result = None
         context_diagnostics = None
+        context_error_code = None
+        context_error_details = None
         partial_text = ""
         partial_reasoning = ""
         model_ready = False
@@ -2295,6 +2318,12 @@ class VRAMdManager:
             raw_context_diagnostics = getattr(exc, "context_diagnostics", None)
             if isinstance(raw_context_diagnostics, Mapping):
                 context_diagnostics = copy.deepcopy(dict(raw_context_diagnostics))
+            raw_error_code = getattr(exc, "code", None)
+            if isinstance(raw_error_code, str) and raw_error_code.startswith("context_"):
+                context_error_code = raw_error_code[:128]
+                raw_error_details = getattr(exc, "details", None)
+                if isinstance(raw_error_details, Mapping):
+                    context_error_details = copy.deepcopy(dict(raw_error_details))
             failure_phase = "generating" if generation_started else "preparing"
             if model_ready and generation_started:
                 with self._inference_condition:
@@ -2604,6 +2633,8 @@ class VRAMdManager:
                 failed_request = self.scheduler.fail(
                     request.request_id,
                     str(execution_error),
+                    error_code=context_error_code,
+                    error_details=context_error_details,
                     **failure_options,
                 )
                 cleanup_failure = cleanup_failed_worker_after_drain()
