@@ -3692,6 +3692,62 @@ def test_approved_native_tool_result_completes_saved_protocol_pair(tmp_path):
     assert not api._queued_conversation_contexts[82]["pending_native_tool_protocol_calls"]
 
 
+def test_saved_context_summary_api_returns_only_read_only_summary_fields(
+    api_server, tmp_path, monkeypatch
+):
+    manager, _, base = api_server
+    database = ConversationDatabase(tmp_path / "conversation-summary.sqlite3")
+    manager.conversation_database = database
+    conversation = database.create_conversation("Summary inspection")
+
+    status, empty = request_json(
+        base + f"/v1/conversations/{conversation['id']}/summary"
+    )
+    assert status == 200
+    assert empty["data"] is None
+
+    saved = {
+        "artifact": {
+            "summary": "The project has two archive locations.",
+            "key_facts": ["Archive A is in Faro.", "Archive B is in Porto."],
+            "uncertainties": ["The review owner is unconfirmed."],
+            "source_identity": {"private": "must not be exposed"},
+        },
+        "source_manifest": {"private": "must not be exposed"},
+        "timeline_generation": 3,
+        "coverage_message_count": 4,
+        "coverage_end_position": 8,
+        "created_at": 100.0,
+        "updated_at": 110.0,
+    }
+    monkeypatch.setattr(
+        database,
+        "get_context_summary",
+        lambda conversation_id: saved if conversation_id == conversation["id"] else None,
+    )
+
+    status, response = request_json(
+        base + f"/v1/conversations/{conversation['id']}/summary"
+    )
+    assert status == 200
+    assert response["data"] == {
+        "summary": "The project has two archive locations.",
+        "key_facts": ["Archive A is in Faro.", "Archive B is in Porto."],
+        "uncertainties": ["The review owner is unconfirmed."],
+        "covered_message_count": 4,
+        "created_at": 100.0,
+        "updated_at": 110.0,
+    }
+    assert "source_manifest" not in response["data"]
+    assert "source_identity" not in response["data"]
+
+    status, missing = request_json(
+        base + "/v1/conversations/missing-summary/summary"
+    )
+    assert status == 404
+    assert missing["error"]["message"] == "Conversation not found."
+
+
 def test_conversation_pin_patch_is_durable_and_validates(api_server, tmp_path):
     manager, api, base = api_server
     database_file = tmp_path / "conversations.sqlite3"
@@ -3779,6 +3835,25 @@ def test_sidebar_activity_indicators_are_accessible_and_respect_reduced_motion()
     assert 'sidebar-activity-indicator is-' in script
     assert '@media (prefers-reduced-motion: reduce)' in styles
     assert '.sidebar-activity-indicator.is-working .ui-icon { animation: none; }' in styles
+
+
+def test_context_summary_inspection_is_read_only_from_chat_and_history():
+    root = Path(__file__).resolve().parents[1]
+    markup = (root / "vramd" / "web" / "index.html").read_text(encoding="utf-8")
+    script = (root / "vramd" / "web" / "app.js").read_text(encoding="utf-8")
+    styles = (root / "vramd" / "web" / "style.css").read_text(encoding="utf-8")
+
+    assert 'id="chat-summary-open"' in markup
+    assert 'id="context-summary-modal"' in markup
+    assert 'id="context-summary-close"' in markup
+    assert 'id="context-summary-open"' not in markup
+    assert 'dataset.summaryConversation = conversation.id' in script
+    assert 'button[data-summary-conversation]' in script
+    assert '"/summary"' in script
+    assert 'No saved summary exists for this conversation yet.' in script
+    assert 'api("/v1/conversations/" + encodeURIComponent(conversationId) + "/summary")' not in script
+    assert '.context-summary-dialog' in styles
+    assert 'generate_summary' not in script
 
 
 def test_sidebar_pin_controls_are_accessible_and_grouped():
