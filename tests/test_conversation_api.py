@@ -462,6 +462,14 @@ def test_branch_prompt_can_be_reused_by_streaming_without_duplicate_message(conv
     manager, base = conversation_api
     _, created = call(base, "/v1/conversations", method="POST", payload={})
     source_id = created["data"]["id"]
+    prior_user = manager.conversation_database.append_message(
+        source_id, "user", "Earlier branch context.",
+        client_message_id="branch-prior-user",
+    )
+    prior_assistant = manager.conversation_database.append_message(
+        source_id, "assistant", "Earlier branch answer.",
+        client_message_id="branch-prior-assistant",
+    )
     selected = manager.conversation_database.append_message(source_id, "user", "Repeat this prompt")
     manager.conversation_database.append_message(source_id, "assistant", "Original answer")
 
@@ -494,11 +502,21 @@ def test_branch_prompt_can_be_reused_by_streaming_without_duplicate_message(conv
     preflight_api._queued_conversation_contexts[901] = {
         "conversation_id": branch["id"],
         "current_client_message_id": branch_prompt["client_message_id"],
-        "client_message_ids": [branch_prompt["client_message_id"]],
+        "client_message_ids": [
+            item["client_message_id"]
+            for item in branch["messages"]
+            if item["role"] == "user"
+        ],
         "image_context_attachment_ids": None,
     }
     preflight_api._prepare_queued_conversation_context(preflight_request)
     assert preflight_request.context_source["messages"]
+    assert [
+        item["message_id"]
+        for item in preflight_request.context_summary_source["messages"]
+    ] == [
+        item["id"] for item in branch["messages"][:2]
+    ]
     assert preflight_request.context_provenance[-1]["message_id"] == branch_prompt["id"]
 
     payload = {
