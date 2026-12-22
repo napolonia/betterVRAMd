@@ -216,7 +216,7 @@ For `context_budget_exceeded`, include numeric diagnostics when available: `mode
 
 ## 8. Current checkpoint
 
-Groups A and B are complete. Group C implementation is committed and user-verified. Group D and later groups have not started.
+Groups A-C are complete and user-verified. Group B config/policy contract is closed. Group D implementation is now starting; Groups E-H remain untouched.
 
 ### Group C implementation checkpoint (2026-12-22)
 
@@ -252,11 +252,7 @@ Commits:
 - `cbf4c99b996c72034adad3e418958a8bba1d901c` — reject boolean values for the numeric safety-margin setting.
 - `bee44c69ee0962d5946d8d33d3c5c373ea8f9c3e` — cover boolean rejection in config tests.
 
-**Group B focused verification requested from user:**
-
-```bash
-.venv/bin/python -m pytest -q tests/test_config_persistence.py -k context
-```
+**Group B user-run verification (2026-12-22):** `.venv/bin/python -m pytest -q tests/test_config_persistence.py -k context` — **1 passed, 13 deselected in 1.22s**.
 
 **Verification requested from user:**
 
@@ -268,5 +264,5 @@ Commits:
   tests/test_config_persistence.py
 ```
 
-User-run focused verification on 2026-12-22: `.venv/bin/python -m pytest -q tests/test_context_session.py tests/test_context_event_executor.py tests/test_worker_turn_dispatch.py tests/test_config_persistence.py` — **41 passed in 0.73s**. No builds or tests have been run by the assistant. Do not select `managed` in the live user config yet; it deliberately fails closed with `context_policy_unavailable` until Group D implements budgeting/compaction.
+Group C user-run focused verification (2026-12-22): `.venv/bin/python -m pytest -q tests/test_context_session.py tests/test_context_event_executor.py tests/test_worker_turn_dispatch.py tests/test_config_persistence.py` — **41 passed in 0.73s**. No builds or tests have been run by the assistant. Do not select `managed` in the live user config yet; it deliberately fails closed with `context_policy_unavailable` until Group D implements budgeting/compaction.
 
