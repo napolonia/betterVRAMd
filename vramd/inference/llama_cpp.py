@@ -520,6 +520,197 @@ class LlamaCppBackend(InferenceBackend):
             "tool_call_protocol": protocol,
         }
 
+    def generate_summary(
+        self,
+        messages: Sequence[Mapping[str, object]],
+        *,
+        context_capacity: int,
+        max_input_tokens: int,
+        max_tokens: int,
+        temperature: float = 0.1,
+        top_p: float = 0.9,
+        request_tag: int | None = None,
+    ) -> InferenceResult:
+        """Generate one bounded, Tool-free summary through native chat completion.
+
+        Unlike generate_messages(), this method never removes old turns to fit.
+        It measures the complete rendered text/MTMD prompt against the caller's
+        effective slot budget before submitting the ordinary chat-completion
+        request. The caller supplies already bounded source material.
+        """
+        if (
+            isinstance(context_capacity, bool)
+            or not isinstance(context_capacity, int)
+            or context_capacity < 1
+        ):
+            raise ValueError("context_capacity must be a positive integer.")
+        if (
+            isinstance(max_input_tokens, bool)
+            or not isinstance(max_input_tokens, int)
+            or max_input_tokens < 1
+        ):
+            raise ValueError("max_input_tokens must be a positive integer.")
+        if (
+            isinstance(max_tokens, bool)
+            or not isinstance(max_tokens, int)
+            or max_tokens < 1
+        ):
+            raise ValueError("max_tokens must be a positive integer.")
+        if max_input_tokens + max_tokens > context_capacity:
+            raise ValueError(
+                "Summary input and output budgets exceed the effective slot context capacity."
+            )
+        if (
+            not isinstance(temperature, (int, float))
+            or isinstance(temperature, bool)
+            or not math.isfinite(temperature)
+            or temperature < 0
+        ):
+            raise ValueError("temperature must be a finite number >= 0.")
+        if (
+            not isinstance(top_p, (int, float))
+            or isinstance(top_p, bool)
+            or not math.isfinite(top_p)
+            or not 0 < top_p <= 1
+        ):
+            raise ValueError("top_p must be a finite number in the range (0, 1].")
+        if (
+            isinstance(messages, (str, bytes))
+            or not isinstance(messages, Sequence)
+            or not messages
+        ):
+            raise ValueError("Summary messages must be a non-empty sequence.")
+        if not self.is_ready():
+            raise BackendUnavailableError("llama.cpp worker is not ready.")
+
+        openai_messages: list[dict[str, object]] = []
+        image_inputs = []
+        for message in messages:
+            if not isinstance(message, Mapping):
+                raise TypeError("Each summary message must be a mapping.")
+            role = message.get("role")
+            if role not in {"system", "developer", "user"}:
+                raise ValueError("Summary requests may contain only system, developer, and user messages.")
+            content = normalize_message_content(message.get("content"))
+            if isinstance(content, str):
+                openai_messages.append({"role": role, "content": content})
+                continue
+
+            converted_parts = []
+            for part in content:
+                if part["type"] == "text":
+                    converted_parts.append({"type": "text", "text": part["text"]})
+                    continue
+                if len(image_inputs) >= 4:
+                    raise InferenceRequestError(
+                        "Summary input exceeds the four-image request limit."
+                    )
+                try:
+                    image = load_image(str(part["path"]))
+                except ImageInputError as exc:
+                    raise InferenceRequestError(
+                        "A summary source image changed after it was validated; refresh the source."
+                    ) from exc
+                if (
+                    image.mime_type != part["mime_type"]
+                    or image.size_bytes != part["size_bytes"]
+                    or image.sha256 != part["sha256"]
+                    or image.width != part["width"]
+                    or image.height != part["height"]
+                ):
+                    raise InferenceRequestError(
+                        "A summary source image changed after it was validated; refresh the source."
+                    )
+                image_inputs.append(image)
+                data_url = image_to_data_url(image)
+                header, separator, encoded = data_url.partition(",")
+                if not separator or not header.startswith(f"data:{image.mime_type};base64"):
+                    raise InferenceRequestError("A summary source image could not be encoded.")
+                converted_parts.append({
+                    "type": "image_url",
+                    "image_url": {"url": data_url},
+                })
+            openai_messages.append({"role": role, "content": converted_parts})
+
+        try:
+            validate_image_inputs(image_inputs)
+        except ImageInputError as exc:
+            raise InferenceRequestError(str(exc)) from exc
+
+        template_data = self._post_json(
+            "/apply-template",
+            {"messages": openai_messages},
+            request_tag=request_tag,
+        )
+        prompt = template_data.get("prompt")
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise InferenceRequestError(
+                "llama.cpp returned an invalid formatted Context summary prompt."
+            )
+
+        token_content: object = prompt
+        if image_inputs:
+            encoded_images = []
+            for image in image_inputs:
+                data_url = image_to_data_url(image)
+                header, separator, encoded = data_url.partition(",")
+                if not separator or not encoded:
+                    raise InferenceRequestError("A summary source image could not be encoded.")
+                encoded_images.append(encoded)
+            token_content = {
+                "prompt_string": prompt,
+                "multimodal_data": encoded_images,
+            }
+        token_data = self._post_json(
+            "/tokenize",
+            {
+                "content": token_content,
+                "add_special": True,
+                "parse_special": True,
+            },
+            request_tag=request_tag,
+        )
+        tokens = token_data.get("tokens")
+        if (
+            not isinstance(tokens, list)
+            or any(isinstance(token, bool) or not isinstance(token, int) for token in tokens)
+        ):
+            raise InferenceRequestError(
+                "llama.cpp returned invalid token accounting for the Context summary prompt."
+            )
+        if len(tokens) > max_input_tokens or len(tokens) + max_tokens > context_capacity:
+            raise InferenceRequestError(
+                "The complete Context summary input exceeds its bounded slot budget."
+            )
+
+        result = self._generate_chat_completion(
+            openai_messages,
+            thinking=None,
+            reasoning_channel=False,
+            reasoning_budget_tokens=None,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            top_p=top_p,
+            stop=None,
+            timeout=None,
+            on_token=None,
+            on_event=None,
+            request_tag=request_tag,
+            tools=None,
+            tool_call_protocol=None,
+            tool_protocol_adapter=None,
+        )
+        if not isinstance(result, InferenceResult):
+            raise InferenceRequestError("llama.cpp returned an invalid Context summary result.")
+        if not result.text.strip() or result.tool_calls:
+            raise InferenceRequestError("llama.cpp returned an empty or non-text Context summary.")
+        if result.finish_reason == "length" or (
+            result.completion_tokens is not None
+            and result.completion_tokens > max_tokens
+        ):
+            raise InferenceRequestError("Context summary generation reached its output limit.")
+        return result
+
     def generate_messages(
         self,
         messages: Sequence[Mapping[str, object]],
