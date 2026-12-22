@@ -190,9 +190,17 @@ def test_context_management_mode_is_loaded_persisted_and_exposed_as_advanced_set
     monkeypatch.setattr(config_module, "DEFAULT_CONFIG", base)
     monkeypatch.setattr(config_module, "USER_CONFIG_OVERRIDE_FILE", override)
 
-    save_user_config_overrides({"context_management_mode": "fail_closed"}, override)
+    save_user_config_overrides({
+        "context_management_mode": "fail_closed",
+        "context_safety_margin_percent": 7.5,
+        "context_history_retention": "protect_recent",
+        "context_protected_recent_turns": 3,
+    }, override)
     loaded = load_config(base)
     assert loaded.context_management_mode == "fail_closed"
+    assert loaded.context_safety_margin_percent == 7.5
+    assert loaded.context_history_retention == "protect_recent"
+    assert loaded.context_protected_recent_turns == 3
 
     inventory = {
         field["name"]: field
@@ -205,5 +213,26 @@ def test_context_management_mode_is_loaded_persisted_and_exposed_as_advanced_set
     assert setting["constraints"]["enum"] == ["fail_closed", "pass_through", "managed"]
     assert "returns the native candidate unchanged" in setting["description"]
 
+    margin = inventory["context_safety_margin_percent"]
+    assert margin["group"] == "Context Management"
+    assert margin["default"] == 5.0
+    assert margin["constraints"]["minimum"] == 0.0
+    assert margin["constraints"]["maximum"] == 100.0
+    assert margin["disposition"] == "restart_required"
+
+    retention = inventory["context_history_retention"]
+    assert retention["default"] == "maximum"
+    assert retention["constraints"]["enum"] == ["maximum", "protect_recent"]
+    protected = inventory["context_protected_recent_turns"]
+    assert protected["default"] == 0
+    assert protected["constraints"]["minimum"] == 0
+    assert protected["constraints"]["maximum"] == 1000
+
     with pytest.raises(ValueError):
         save_user_config_overrides({"context_management_mode": "automatic"}, override)
+    with pytest.raises(ValueError):
+        save_user_config_overrides({"context_safety_margin_percent": 101}, override)
+    with pytest.raises(ValueError):
+        save_user_config_overrides({"context_history_retention": "summarize"}, override)
+    with pytest.raises(ValueError):
+        save_user_config_overrides({"context_protected_recent_turns": -1}, override)
