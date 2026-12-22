@@ -1,6 +1,6 @@
 # P8.5 — Context Budgeting and Request-Only Compaction (TEMP)
 
-**Status:** In progress. Groups A-E are complete, reviewed and user-verified; Group E was explicitly accepted on 2026-12-22. Group F implementation and focused regression coverage are complete; the user-run focused suite passed. Group F awaits user review/acceptance. Groups G-H remain untouched.
+**Status:** In progress. Groups A-F are complete, reviewed and user-verified; Groups E and F were explicitly accepted on 2026-12-22. Group G user-run verification is now in progress. Group H remains untouched.
 
 **Branch:** `vmm-sleep-wake`
 
@@ -214,6 +214,18 @@ For `context_budget_exceeded`, include numeric diagnostics when available: `mode
 - Changes to native hard context enforcement or automatic context resizing.
 - Broad refactors of the native route or IPC protocol.
 
+### Group F acceptance and Group G handoff (2026-12-22)
+
+The user explicitly accepted Group F after reviewing the implementation findings. Group F is closed.
+
+Group G is now active. Its verification is split into:
+1. Focused Python Context executor/Worker/config/database/conversation tests.
+2. Native `test-server-ipc` build and CTest regression.
+3. Targeted API/conversation tests for the persistent native request path and resumed Tool turns.
+4. Live managed-mode checks with a deliberately small effective context: a long ordinary chat and multiple real Tool rounds. Confirm the policy compacts before native hard context overflow while Tool behavior remains intact.
+
+The shipped template remains `pass_through` until Group G runtime verification and Group H final review/closeout are complete. Runtime testing must explicitly select `managed` in the user's live config/Advanced Settings and restart the Worker. Do not change the template default yet.
+
 ### Group F implementation and focused verification checkpoint (2026-12-22)
 
 Group F coverage is complete. The user ran the focused suite and confirmed **168 passed in 109.58s**:
@@ -239,7 +251,7 @@ The implementation review checked:
 - Session storage is keyed by turn_id and guarded by a re-entrant lock; detached copies prevent callers from mutating retained state.
 - The Worker attaches content-free diagnostics before cleanup and retains typed Context failures, including cancellation paths.
 
-No blocking implementation issue was found in this review. Group F is ready for user review and acceptance. **Group G has not started.**
+No blocking implementation issue was found in this review. Group F implementation review found no blocking issue. The user explicitly accepted Group F on 2026-12-22. **Group G user-run verification is now in progress; Group H has not started.**
 
 ### Group D implementation checkpoint (2026-12-22)
 
@@ -377,7 +389,7 @@ Commits:
 
 ## 8. Current checkpoint
 
-Groups A-E and the Group B contract are complete, reviewed and user-verified; Group E was explicitly accepted on 2026-12-22. Group F focused regression coverage is in progress. Groups G-H remain untouched.
+Groups A-F and the Group B contract are complete, reviewed and user-verified; Groups E and F were explicitly accepted on 2026-12-22. Group G user-run verification is in progress. Group H remains untouched.
 
 ### Group C implementation checkpoint (2026-12-22)
 
