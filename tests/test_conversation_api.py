@@ -2819,7 +2819,15 @@ def test_streaming_retry_attaches_before_queue_claim_and_persists_same_turn(tmp_
     manager = ConversationManager(tmp_path)
     conversation = manager.conversation_database.create_conversation("Retry stream")
     user_message = manager.conversation_database.append_message(
-        conversation["id"], "user", "Original prompt", request_id=91
+        conversation["id"],
+        "user",
+        "Original prompt",
+        request_id=91,
+        client_message_id="retry-stream-user",
+        retry_context={
+            "client_message_ids": ["retry-stream-user"],
+            "image_context_attachment_ids": None,
+        },
     )
     manager.conversation_database.append_assistant_response(
         conversation["id"], "Original answer", request_id=91
@@ -2848,6 +2856,13 @@ def test_streaming_retry_attaches_before_queue_claim_and_persists_same_turn(tmp_
     api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
     api.start()
     api._worker_enabled = True
+    api._queued_conversation_contexts[91] = {
+        "conversation_id": conversation["id"],
+        "current_client_message_id": user_message["client_message_id"],
+        "client_message_ids": [user_message["client_message_id"]],
+        "image_context_attachment_ids": None,
+    }
+
     def retry_request(request_id, *, on_submitted, on_progress):
         assert request_id == 91
         request = SimpleNamespace(
@@ -2875,6 +2890,20 @@ def test_streaming_retry_attaches_before_queue_claim_and_persists_same_turn(tmp_
             on_submitted=register,
             on_progress=lambda _stage, _message: None,
         )
+        assert kwargs["conversation_context"]["current_client_message_id"] == (
+            user_message["client_message_id"]
+        )
+        api._queued_conversation_contexts[request.request_id] = kwargs["conversation_context"]
+        prepared = SimpleNamespace(
+            request_id=request.request_id,
+            messages=(("user", "retry admission placeholder"),),
+            structured_messages=(),
+        )
+        api._prepare_queued_conversation_context(prepared)
+        assert prepared.conversation_id == conversation["id"]
+        assert prepared.context_source["messages"]
+        assert len(prepared.context_provenance) == len(prepared.structured_messages)
+        assert prepared.context_provenance[-1]["message_id"] == user_message["id"]
         assert api._stream_subscribers[request.request_id] is events
         assert manager.conversation_database.get_message_by_request(
             request.request_id
