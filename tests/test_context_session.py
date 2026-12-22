@@ -999,7 +999,7 @@ def test_multiple_completed_active_tool_results_keep_distinct_sources_and_summar
         "call-status",
     ]
 
-def test_active_tool_summary_failure_preserves_original_and_falls_back_to_history_compaction():
+def test_active_tool_summary_failure_preserves_original_after_history_compaction():
     turn_id = "turn-summary-failure"
     original_result = {"records": [{"id": "record-1", "state": "ready"}]}
     messages = [
