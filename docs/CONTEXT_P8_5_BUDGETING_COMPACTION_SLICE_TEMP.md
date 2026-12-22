@@ -239,6 +239,7 @@ Commits:
 - Application `ce9e78351c3b9ce9978f1dfaec5dc2614c24a187` — policy and compaction regression tests.
 - Application `73ed775ebf0275c015dcdacd3533332c3fbbc3ea` — update session tests for active budget decisions.
 - Application `1994586cca543f0201f6a90f09c34a8a46ecd9c0` — verify Worker policy settings are pinned.
+- Application `22eccd09a8445bfc2b41bd23107ffc722ca6f092` — cover repeated one-turn-per-revision compaction and retention of incomplete exchanges.
 - Application `6a046e352d2b3adf5063abe473d71bcc36796020` — update managed session module description.
 - Native `2e589320295c2f1b34fe16b48de8115a7466fb3f` — allow typed managed policy failure codes.
 - Native `b9cebeda79717633e1447e5eceb92a06d51ab76d` — test native IPC acceptance of policy failure codes.
