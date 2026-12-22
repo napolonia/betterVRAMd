@@ -144,8 +144,7 @@ def test_managed_session_validates_exact_stage_and_candidate_revision():
         store.handle_event(1, validate_event(stage_id="other-stage"))
 
     decision = store.handle_event(1, validate_event())
-    assert decision["decision"] == "fail"
-    assert decision["error"]["code"] == "context_policy_unavailable"
+    assert decision == {"decision": "accept"}
     snapshot = store.get_session("turn-1")
     assert snapshot["last_measurements"]["model_position_count"] == 15
     assert snapshot["last_measurements"]["server_token_count"] == 12
@@ -181,8 +180,7 @@ def test_candidate_revision_replacement_is_atomic_and_advances_once():
             provenance=[],
         )
     decision = store.handle_event(1, validate_event(revision=1))
-    assert decision["decision"] == "fail"
-    assert decision["error"]["code"] == "context_policy_unavailable"
+    assert decision == {"decision": "accept"}
 
 
 def test_managed_session_tool_continuation_keeps_source_and_starts_revision_zero():
@@ -217,8 +215,7 @@ def test_managed_session_tool_continuation_keeps_source_and_starts_revision_zero
     assert snapshot["candidate_revision"] == 0
     assert snapshot["messages"] == second_messages
     decision = store.handle_event(1, validate_event(stage_id="stage-2", stage_sequence=2))
-    assert decision["decision"] == "fail"
-    assert decision["error"]["code"] == "context_policy_unavailable"
+    assert decision == {"decision": "accept"}
 
 
 def test_discard_and_clear_release_managed_turn_state():
