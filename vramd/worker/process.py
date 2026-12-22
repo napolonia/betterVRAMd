@@ -64,6 +64,7 @@ class WorkerProcess:
                     history_retention=config.context_history_retention,
                     protected_recent_turns=config.context_protected_recent_turns,
                     summary_persistence=summary_persistence,
+                    summary_generator=self._generate_context_summary,
                 )
                 context_event_handler = self._context_session_store.handle_event
             else:
@@ -291,6 +292,28 @@ class WorkerProcess:
             raise WorkerStartupError(
                 f"Failed to start the owned llama.cpp worker: {exc}"
             ) from exc
+
+
+    def _generate_context_summary(
+        self,
+        messages,
+        *,
+        context_capacity: int,
+        max_input_tokens: int,
+        max_tokens: int,
+    ):
+        """Run bounded summary inference on this already-awake Worker backend."""
+        backend = self._backend
+        if backend is None:
+            raise BackendUnavailableError(
+                "The selected Worker backend is unavailable for Context summarization."
+            )
+        return backend.generate_summary(
+            messages,
+            context_capacity=context_capacity,
+            max_input_tokens=max_input_tokens,
+            max_tokens=max_tokens,
+        )
 
     def _wait_until_ready(self) -> None:
         """Wait for the worker's private IPC ready event."""
