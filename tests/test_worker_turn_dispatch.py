@@ -215,6 +215,34 @@ def test_worker_discards_managed_context_session_when_logical_turn_raises():
     assert worker._context_session_store.get_session("turn-error") is None
 
 
+def test_worker_marks_context_not_completed_when_native_turn_fails_before_validation():
+    worker = _worker()
+    worker._context_session_store = ManagedContextSessionStore()
+    worker._context_session_store.handle_event(1, {
+        "type": "context_prepare",
+        "turn_id": "turn-before-validation",
+        "stage_id": "stage-1",
+        "stage_sequence": 1,
+        "candidate_revision": 0,
+        "conversation_id": "conversation-before-validation",
+        "source_manifest": {"messages": [], "dependencies": []},
+        "messages": [],
+        "provenance": [],
+    })
+
+    def fail_dispatch(*_args, **_kwargs):
+        raise RuntimeError("native route failed before Context validation")
+
+    worker.backend.run_model_turn = fail_dispatch
+    try:
+        worker.run_model_turn({"turn_id": "turn-before-validation"})
+    except RuntimeError as exc:
+        assert exc.context_diagnostics["outcome"] == "not_completed"
+        assert "error_code" not in exc.context_diagnostics
+    else:
+        raise AssertionError("Expected native turn failure")
+
+
 def test_worker_clear_state_releases_any_remaining_managed_context_sessions():
     worker = _worker()
     worker._context_session_store = ManagedContextSessionStore()
