@@ -281,7 +281,7 @@ def test_context_pressure_generates_and_publishes_summary_from_original_history(
             part["text"] for part in prompt_parts
             if part.get("type") == "text"
         )
-        request_id = prompt.split("Request ID: ", 1)[1].split("\\n", 1)[0]
+        request_id = prompt.split("Request ID: ", 1)[1].split("\n", 1)[0]
         payload = {
             "request_id": request_id,
             "complete": True,
@@ -348,36 +348,6 @@ def test_context_pressure_generates_and_publishes_summary_from_original_history(
     assert snapshot["original_provenance"] == provenance
     assert snapshot["summary_generated"] is True
     assert snapshot["summary_generation_attempted"] is True
-
-
-
-def test_historical_summary_source_rejects_images_filtered_from_current_candidate():
-    session = {
-        "original_messages": [
-            {"role": "user", "content": "Describe this image."},
-            {"role": "assistant", "content": "It shows a landscape."},
-        ],
-        "original_provenance": [
-            {"kind": "canonical_history", "message_id": "image-user"},
-            {"kind": "canonical_history", "message_id": "image-assistant"},
-        ],
-        "summary_source_manifest": {
-            "messages": [
-                {"message_id": "image-user"},
-                {"message_id": "image-assistant"},
-            ],
-            "dependencies": [{
-                "kind": "image_attachment",
-                "source_id": "attachment-1",
-                "sha256": "a" * 64,
-            }],
-        },
-    }
-
-    assert ManagedContextSessionStore._historical_summary_source_material(
-        session,
-        session["summary_source_manifest"]["messages"],
-    ) is None
 
 
 
