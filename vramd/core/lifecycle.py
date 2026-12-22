@@ -56,14 +56,16 @@ class LifecycleController:
             LlamaCppMemoryEstimator(config) if config is not None else None
         )
 
-        factory = worker_factory or (
-            (
-                lambda: WorkerProcess(
-                    config,
-                    context_database_provider=context_database_provider,
-                )
+        def default_worker_factory():
+            if context_database_provider is None:
+                return WorkerProcess(config)
+            return WorkerProcess(
+                config,
+                context_database_provider=context_database_provider,
             )
-            if config is not None else None
+
+        factory = worker_factory or (
+            default_worker_factory if config is not None else None
         )
         self.worker_pool = (
             WorkerPool(factory) if factory is not None else None
@@ -71,10 +73,7 @@ class LifecycleController:
         # Keep the legacy eager worker on the default path. Injected factories
         # are the sole worker-construction path when supplied.
         self.worker = (
-            WorkerProcess(
-                config,
-                context_database_provider=context_database_provider,
-            )
+            default_worker_factory()
             if config is not None and worker_factory is None
             else None
         )
