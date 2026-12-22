@@ -6692,16 +6692,25 @@ class BetterVRAMdAPI:
                     state["disconnected"] = True
                     return False
 
-                def request_started(request_id: int) -> None:
+                def request_submitted(request_id: int) -> None:
                     state["request_id"] = request_id
+                    progress(
+                        "scheduler_queued",
+                        f"Summary inference request {request_id} was queued with Scheduler.",
+                    )
+
+                def worker_event(channel: str, token: Any) -> None:
+                    if channel != "request_started":
+                        return
+                    state["request_id"] = token
                     emit({
                         "object": "bettervramd.request",
                         "type": "started",
-                        "request_id": str(request_id),
+                        "request_id": str(token),
                     })
                     progress(
                         "scheduler_started",
-                        f"Scheduler started summary inference request {request_id}.",
+                        f"Scheduler started summary inference request {token}.",
                     )
 
                 try:
@@ -6854,11 +6863,11 @@ class BetterVRAMdAPI:
                                 "summary_max_input_tokens": budgets["max_input_tokens"],
                             },
                             priority=0,
-                            on_request_started=request_started,
+                            on_request_started=request_submitted,
                             conversation_context=None,
                             tool_catalog=None,
                             on_token=lambda _token: None,
-                            on_event=lambda _channel, _token: None,
+                            on_event=worker_event,
                             on_progress=progress,
                             native_model_turn=False,
                             is_disconnected=lambda: state["disconnected"],
