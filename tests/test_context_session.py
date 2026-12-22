@@ -253,7 +253,10 @@ def test_cached_historical_summary_replaces_only_its_verified_prefix_before_comp
     assert compacted["decision"] == "revise"
     assert compacted["provenance"][0]["kind"] == "historical_summary"
     assert compacted["messages"][1:] == messages[4:]
-    assert compacted["provenance"][1:] == provenance[4:]
+    expected_compacted_provenance = copy.deepcopy(provenance[4:])
+    expected_compacted_provenance[1]["message_index"] = 2
+    expected_compacted_provenance[2]["message_index"] = 3
+    assert compacted["provenance"][1:] == expected_compacted_provenance
     assert store.get_session("turn-1")["compacted_message_ids"] == [
         "recent-user", "recent-assistant",
     ]
@@ -439,6 +442,8 @@ def test_context_pressure_compacts_history_before_generating_and_publishing_summ
         summary_decision["messages"][0]["content"]
     )
     assert summary_decision["messages"][1:] == continuation_messages[4:]
+    assert summary_decision["provenance"][2]["message_index"] == 2
+    assert summary_decision["provenance"][3]["message_index"] == 3
     source_parts = generation_calls[0][0][1]["content"]
     assert source_parts[1:] == [
         {"type": "text", "text": "\n[USER]\n"},
