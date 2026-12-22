@@ -6,8 +6,11 @@ receive only a callable that resolves that shared instance on first use.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Mapping
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 
 class ContextSummaryPersistenceAdapter:
@@ -25,11 +28,16 @@ class ContextSummaryPersistenceAdapter:
         expected_timeline_generation: int | None = None,
     ) -> dict[str, Any] | None:
         """Load a summary only when its persisted source manifest still verifies."""
-        database = self._database_provider()
-        return database.get_context_summary(
-            conversation_id,
-            expected_timeline_generation=expected_timeline_generation,
-        )
+        try:
+            database = self._database_provider()
+            return database.get_context_summary(
+                conversation_id,
+                expected_timeline_generation=expected_timeline_generation,
+            )
+        except Exception:
+            # Summary state is optional. Storage failure must behave like a miss.
+            logger.warning("Context summary lookup is unavailable; treating it as a cache miss.")
+            return None
 
     def publish(
         self,
@@ -42,10 +50,15 @@ class ContextSummaryPersistenceAdapter:
         """Publish against the captured generation; reject stale source writers."""
         if not isinstance(artifact, Mapping) or not isinstance(source_manifest, Mapping):
             raise TypeError("Summary artifact and source manifest must be mappings.")
-        database = self._database_provider()
-        return database.publish_context_summary(
-            conversation_id,
-            dict(artifact),
-            dict(source_manifest),
-            expected_timeline_generation=expected_timeline_generation,
-        )
+        try:
+            database = self._database_provider()
+            return database.publish_context_summary(
+                conversation_id,
+                dict(artifact),
+                dict(source_manifest),
+                expected_timeline_generation=expected_timeline_generation,
+            )
+        except Exception:
+            # A derived-cache write failure must not block canonical inference.
+            logger.warning("Context summary publication is unavailable; retaining the uncached path.")
+            return False
