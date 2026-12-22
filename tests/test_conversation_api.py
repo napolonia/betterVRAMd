@@ -485,6 +485,22 @@ def test_branch_prompt_can_be_reused_by_streaming_without_duplicate_message(conv
     branch_prompt = branch["messages"][-1]
     assert branch_prompt["client_message_id"] == "branch-" + branch["id"]
 
+    preflight_api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    preflight_request = SimpleNamespace(
+        request_id=901,
+        messages=(),
+        structured_messages=(),
+    )
+    preflight_api._queued_conversation_contexts[901] = {
+        "conversation_id": branch["id"],
+        "current_client_message_id": branch_prompt["client_message_id"],
+        "client_message_ids": [branch_prompt["client_message_id"]],
+        "image_context_attachment_ids": None,
+    }
+    preflight_api._prepare_queued_conversation_context(preflight_request)
+    assert preflight_request.context_source["messages"]
+    assert preflight_request.context_provenance[-1]["message_id"] == branch_prompt["id"]
+
     payload = {
         "model": "test-model",
         "messages": [{"role": "user", "content": "Repeat this prompt"}],
@@ -2641,6 +2657,22 @@ def test_edited_latest_prompt_can_be_submitted_with_fresh_retry_context(conversa
         "image_context_attachment_ids": None,
     }
     assert saved["has_backup"] is False
+
+    preflight_api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    preflight_request = SimpleNamespace(
+        request_id=902,
+        messages=(),
+        structured_messages=(),
+    )
+    preflight_api._queued_conversation_contexts[902] = {
+        "conversation_id": conversation["id"],
+        "current_client_message_id": edited_prompt["client_message_id"],
+        "client_message_ids": [edited_prompt["client_message_id"]],
+        "image_context_attachment_ids": None,
+    }
+    preflight_api._prepare_queued_conversation_context(preflight_request)
+    assert preflight_request.context_source["messages"]
+    assert preflight_request.context_provenance[-1]["message_id"] == edited_prompt["id"]
 
 
 def test_edit_earlier_message_creates_backup_and_restore_endpoint_restores_it(conversation_api):
