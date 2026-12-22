@@ -99,9 +99,15 @@ worker_max_parallel_requests = 1
 # ============================================================
 
 [context]
-# Preserve current model-turn behavior until a Context policy is selected.
+# Preserve current model-turn behavior until the managed Context policy is complete.
 # fail_closed disables the responder and causes managed stages to fail closed.
 management_mode = "pass_through"
+# Percentage of effective per-slot context capacity reserved as a safety margin.
+safety_margin_percent = 5.0
+# maximum keeps as much recent history as fits; protect_recent also protects
+# the configured number of latest completed canonical exchanges from compaction.
+history_retention = "maximum"
+protected_recent_turns = 0
 
 # ============================================================
 # WORKER PROCESS
