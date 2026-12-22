@@ -191,7 +191,7 @@ For `context_budget_exceeded`, include numeric diagnostics when available: `mode
 ### Group G — User-run verification
 - [x] Run focused Python Context executor/Worker/config/database tests.
 - [x] Run native `test-server-ipc` regression target.
-- [ ] Run targeted API/conversation tests for initial and resumed native turns.
+- [x] Run targeted API/conversation tests for initial and resumed native turns.
 - [ ] User verifies a long ordinary chat under a deliberately small context.
 - [ ] User verifies multiple real Tool rounds under a deliberately small context.
 - [ ] Confirm no backend context-overflow rejection occurs for a request that policy should compact, and normal Tool behavior remains intact.
@@ -213,6 +213,20 @@ For `context_budget_exceeded`, include numeric diagnostics when available: `mode
 - Changes to Scheduler/Manager/Worker sleep-wake ownership or native Tool execution.
 - Changes to native hard context enforcement or automatic context resizing.
 - Broad refactors of the native route or IPC protocol.
+
+### Group G Manager/native and conversation regression checkpoint (2026-12-22)
+
+The user ran:
+
+```bash
+.venv/bin/python -m pytest -q \
+    tests/test_manager_parallel_inference.py \
+    tests/test_llama_cpp_chat.py
+```
+
+Result: **79 passed in 0.86s**.
+
+The preceding 259-test run included the full `tests/test_conversation_api.py` suite, including queued context refresh, active/persisted Tool provenance, and canonical-history/attachment immutability tests. Together these runs cover the API/conversation path, native Manager dispatch and resumed Tool-turn lease behavior. Group G automated regression items 1-3 are complete.
 
 ### Group G targeted native-turn regression checkpoint (2026-12-22)
 
