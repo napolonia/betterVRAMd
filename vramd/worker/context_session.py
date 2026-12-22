@@ -124,11 +124,32 @@ class ManagedContextSessionStore:
             ),
             "messages": copy.deepcopy(messages),
             "provenance": copy.deepcopy(provenance),
-            "original_messages": copy.deepcopy(messages),
-            "original_provenance": copy.deepcopy(provenance),
-            "summary_lookup_attempted": False,
-            "summary_generation_attempted": False,
-            "summary_applied": False,
+            "original_messages": copy.deepcopy(
+                current["original_messages"] if current is not None else messages
+            ),
+            "original_provenance": copy.deepcopy(
+                current["original_provenance"] if current is not None else provenance
+            ),
+            "summary_lookup_attempted": (
+                current.get("summary_lookup_attempted", False)
+                if current is not None else False
+            ),
+            "summary_generation_attempted": (
+                current.get("summary_generation_attempted", False)
+                if current is not None else False
+            ),
+            "summary_applied": (
+                current.get("summary_applied", False)
+                if current is not None else False
+            ),
+            "summary_generated": (
+                current.get("summary_generated", False)
+                if current is not None else False
+            ),
+            "summary_request_id": (
+                current.get("summary_request_id")
+                if current is not None else None
+            ),
             "instructions": copy.deepcopy(event.get("instructions", {})),
             "request_config": copy.deepcopy(event.get("request_config", {})),
             "dependencies": copy.deepcopy(event.get("dependencies", {})),
@@ -521,7 +542,7 @@ class ManagedContextSessionStore:
             return None
         source_positions = {
             item.get("message_id"): index
-            for index, item in enumerate(session["original_provenance"])
+            for index, item in enumerate(session["provenance"])
             if isinstance(item, Mapping)
             and item.get("kind") == "canonical_history"
             and isinstance(item.get("message_id"), str)
@@ -553,17 +574,17 @@ class ManagedContextSessionStore:
             "source_message_ids": source_ids,
             "source_end_position": summary_messages[-1]["position"],
         }
-        original_messages = session["original_messages"]
-        original_provenance = session["original_provenance"]
+        candidate_messages = session["messages"]
+        candidate_provenance = session["provenance"]
         revised_messages = (
-            copy.deepcopy(original_messages[:start])
+            copy.deepcopy(candidate_messages[:start])
             + [summary_message]
-            + copy.deepcopy(original_messages[end:])
+            + copy.deepcopy(candidate_messages[end:])
         )
         revised_provenance = (
-            copy.deepcopy(original_provenance[:start])
+            copy.deepcopy(candidate_provenance[:start])
             + [summary_provenance]
-            + copy.deepcopy(original_provenance[end:])
+            + copy.deepcopy(candidate_provenance[end:])
         )
         return revised_messages, revised_provenance, artifact.request_id
 
