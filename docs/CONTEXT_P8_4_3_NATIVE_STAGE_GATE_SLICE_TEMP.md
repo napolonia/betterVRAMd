@@ -1,6 +1,6 @@
 # P8.4.3 — Native Context Stage Events and Route Gate (Temporary Implementation Slice)
 
-**Status:** In progress; Task Groups A-C complete and user-verified, Task Group D next  
+**Status:** In progress; Task Groups A-C complete and user-verified; Group D validation boundary implemented, focused user verification pending; full-route revision remains Group F  
 **Branch:** `vmm-sleep-wake`  
 **Native repository:** `napolonia/llama.cpp`, branch `bettervramd-vmm`  
 **Scope:** Connect the existing Context IPC transport and pinned source handoff to the native model-turn stage lifecycle. Emit Context preparation/validation events and integrate the typed proceed/revise/fail route gate without implementing context policy, budgeting, compaction, or summaries.  
@@ -831,17 +831,50 @@ No tests or builds have been run by the assistant. The implementation and focuse
 
 ### D. Emit native validation events at the task-submission boundary
 
-- [ ] Locate the authoritative post-template, post-text/MTMD processing point immediately before `rd.post_tasks()`.
-- [ ] Build `context_validate` from native measurements, not estimates from Python.
-- [ ] Include at minimum processed server token-list count, effective slot context capacity, output-token limit/reserve, modality/MTMD path, and available media/model-position accounting as distinct metrics.
-- [ ] Register and wait for the matching `context_decision` through the existing native Context pending-operation mechanism.
-- [ ] On `accept`, submit the already processed task exactly once.
-- [ ] On `fail`, return a typed logical-turn failure without submitting a task.
-- [ ] On `revise`, do not submit the rejected task; advance candidate revision exactly once and pass the replacement candidate to the full route-rebuild path.
-- [ ] Ensure every initial and Tool-resumed stage reaches this same validation boundary.
-- [ ] Ensure ordinary HTTP routes do not acquire this gate.
+- [x] Locate the authoritative post-template, post-text/MTMD processing point immediately before `rd.post_tasks()`.
+- [x] Build `context_validate` from native measurements, not estimates from Python.
+- [x] Include processed server token-list count, model-position count, effective slot context capacity, output-token limit, modality/MTMD path, and nullable media-position accounting as distinct metrics.
+- [x] Register and wait for the matching `context_decision` through the existing native Context pending-operation mechanism.
+- [x] On `accept`, submit the already processed task exactly once.
+- [x] On `fail`, return a typed logical-turn failure without submitting a task.
+- [x] On `revise`, do not submit the rejected task. Candidate-revision advancement and full-route rebuild are explicitly deferred to Group F.
+- [x] Ensure every initial and Tool-resumed stage reaches this same validation boundary.
+- [x] Ensure ordinary HTTP routes do not acquire this gate.
 
-**Checkpoint D:** Every managed stage is validated after authoritative processing and before task submission; rejected candidates cannot reach the scheduler.
+**Checkpoint D:** Every managed stage is validated after authoritative processing and before task submission; rejected candidates cannot reach the scheduler. The route currently fails closed with typed `unsupported_content` when a `revise` decision arrives; Group F will replace this temporary terminal handling with the full same-stage route rebuild and monotonic candidate revision.
+
+**Group D implementation record (user verification pending)**
+
+Native repository `napolonia/llama.cpp`, branch `bettervramd-vmm`:
+- `tools/server/server-http.h`: added the request-scoped private `context_stage_control` object, attached only to managed native model-turn requests.
+- `tools/server/server-ipc.cpp`: attaches the control object to each managed route invocation; registers, emits and waits for correlated `context_validate`; preserves typed Context failures and cancellation.
+- `tools/server/server-context.cpp`: emits native measurements at the post-template/post-media/post-tokenization/post-parameter-evaluation boundary immediately before `rd.post_tasks()`; submits only on `accept`.
+- `tests/test-server-ipc.cpp`: extends the managed initial + Tool-continuation test to exercise correlated validation decisions and assert exactly one prepare and validate event per stage.
+- Native commits: `3b5894055b0407dd769085d7a0f24063d698a06e`, `9324952a03850078eb8d1b6b8af05b25d39fe6a3`, `9751ea75004de8b9da26a8ea82b21439776a69c9`, `3ddfee6429a9da4d0ef1246ab8e7a5336d9c1be8`, `f375c80b23b7507573a21a6844a95f4e64f5bd61`, `d238be87cf670c5c0f2af52b9b588d551e16bb82`, `de28962ea73aa3f12674f103a2617168745dd820`.
+- Native branch head: `de28962ea73aa3f12674f103a2617168745dd820`.
+
+Application repository `napolonia/betterVRAMd`, branch `vmm-sleep-wake`:
+- `vramd/worker/ipc.py`: validates nonnegative `model_position_count` and permits `output_token_limit == -1` as the sole unbounded sentinel.
+- `tests/test_context_ipc_transport.py`: exercises a validation event with the unbounded output-token sentinel.
+- App commits: `c73147894d181bf1fd6cf2546ccaf713b32428af`, `1b8368f3c36a0e0ab63424deb76a761d6701df40`.
+- App branch head: `1b8368f3c36a0e0ab63424deb76a761d6701df40`.
+
+**Focused user-run verification commands (not yet run/reported):**
+
+Native:
+```bash
+cmake --build build-cuda --target test-server-ipc -j2 &&
+ctest --test-dir build-cuda -R '^test-server-ipc
+
+ --output-on-failure
+```
+
+Application:
+```bash
+.venv/bin/python -m pytest -q tests/test_context_ipc_transport.py
+```
+
+Do not begin Group E until the user reports these focused results and reviews Group D.
 
 ### E. Integrate the Worker-owned Context handler
 
