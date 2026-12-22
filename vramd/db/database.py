@@ -2051,6 +2051,73 @@ class ConversationDatabase:
             raise ValueError("The current client message ID must be the final context message ID.")
 
     @staticmethod
+    def _library_document_parts(content: Any) -> list[dict[str, Any]]:
+        """Return persisted Library-document snapshots from canonical message content."""
+        found: list[dict[str, Any]] = []
+
+        def visit(value: Any) -> None:
+            if isinstance(value, dict):
+                if value.get("type") == "library_document":
+                    found.append(value)
+                for child in value.values():
+                    visit(child)
+            elif isinstance(value, list):
+                for child in value:
+                    visit(child)
+
+        visit(content)
+        return found
+
+    @staticmethod
+    def _library_document_dependency(part: dict[str, Any]) -> dict[str, Any]:
+        """Reconstruct the exact dependency revision from a saved document snapshot."""
+        filename = part.get("filename")
+        extension = (
+            filename.rsplit(".", 1)[-1].lower()
+            if isinstance(filename, str) and "." in filename else ""
+        )
+        source_id = part.get("library_file_id")
+        digest = part.get("sha256")
+        size_bytes = part.get("size_bytes")
+        mime_type = part.get("mime_type")
+        content_text = part.get("content_text")
+        if (
+            not isinstance(source_id, str)
+            or not re.fullmatch(r"[0-9a-f]{32}", source_id)
+            or not isinstance(digest, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", digest)
+            or isinstance(size_bytes, bool)
+            or not isinstance(size_bytes, int)
+            or size_bytes < 1
+            or not isinstance(content_text, str)
+        ):
+            raise ValueError("Persisted Library document snapshot is incomplete.")
+        data = content_text.encode("utf-8")
+        dependency = {
+            "kind": "library_document",
+            "source_id": source_id,
+            "sha256": digest,
+            "size_bytes": size_bytes,
+            "mime_type": mime_type,
+            "materialized_text_sha256": hashlib.sha256(data).hexdigest(),
+            "materialized_text_size_bytes": len(data),
+        }
+        if extension == "pdf":
+            if (
+                part.get("content_text_sha256") != dependency["materialized_text_sha256"]
+                or part.get("content_text_size_bytes") != len(data)
+                or part.get("extraction_method") != "pypdf"
+            ):
+                raise ValueError("Persisted PDF text snapshot failed its integrity check.")
+            dependency["extraction_method"] = "pypdf"
+        elif (
+            len(data) != size_bytes
+            or hashlib.sha256(data).hexdigest() != digest
+        ):
+            raise ValueError("Persisted Library text snapshot failed its integrity check.")
+        return _validate_dependency(dependency)
+
+    @staticmethod
     def _context_summary_manifest_coverage(
         connection: sqlite3.Connection,
         conversation_id: str,
@@ -2093,6 +2160,7 @@ class ConversationDatabase:
                 or isinstance(position, bool)
                 or not isinstance(position, int)
                 or position <= previous_position
+                or (previous_position >= 0 and position != previous_position + 1)
                 or role != ("user" if index % 2 == 0 else "assistant")
                 or entry.get("selection_kind") != "eligible_historical_turn_member"
             ):
@@ -2145,6 +2213,7 @@ class ConversationDatabase:
             previous_position = position
 
         image_dependencies: dict[str, dict[str, Any]] = {}
+        library_dependencies: dict[str, dict[str, Any]] = {}
         seen_dependencies: set[tuple[str, str]] = set()
         for dependency in dependencies:
             try:
@@ -2166,20 +2235,35 @@ class ConversationDatabase:
                     (source_id, conversation_id),
                 ).fetchone()
                 if attachment is None or any(
-                    dependency.get(field) != attachment[field]
+                    normalized_dependency.get(field) != attachment[field]
                     for field in ("mime_type", "size_bytes", "sha256")
                 ):
                     return None
+            else:
+                if source_id in library_dependencies:
+                    return None
+                library_dependencies[source_id] = normalized_dependency
 
         referenced_images: set[str] = set()
+        referenced_libraries: dict[str, dict[str, Any]] = {}
         try:
             for message in verified:
                 referenced_images.update(
                     ConversationDatabase._attachment_ids(message["content"])
                 )
-        except ValueError:
+                for part in ConversationDatabase._library_document_parts(message["content"]):
+                    dependency = ConversationDatabase._library_document_dependency(part)
+                    source_id = dependency["source_id"]
+                    previous = referenced_libraries.get(source_id)
+                    if previous is not None and previous != dependency:
+                        return None
+                    referenced_libraries[source_id] = dependency
+        except (TypeError, ValueError, UnicodeEncodeError):
             return None
-        if referenced_images != set(image_dependencies):
+        if (
+            referenced_images != set(image_dependencies)
+            or referenced_libraries != library_dependencies
+        ):
             return None
         return len(entries), previous_position
 
