@@ -45,6 +45,8 @@ class InferenceRequest:
     started_at: float | None = None
     finished_at: float | None = None
     error: str | None = None
+    error_code: str | None = None
+    error_details: dict[str, Any] | None = None
     result: Any = None
     max_tokens: int = 512
     temperature: float = 0.7
@@ -826,6 +828,8 @@ class InferenceScheduler:
         cleanup_error: str | None = None,
         failure_phase: str | None = None,
         result: Any = None,
+        error_code: str | None = None,
+        error_details: Mapping[str, Any] | None = None,
     ) -> InferenceRequest:
         """Mark a running request as failed and preserve its failure stage."""
         with self._lock:
@@ -843,7 +847,21 @@ class InferenceScheduler:
             }:
                 raise ValueError("Failure phase is not a valid execution phase.")
 
+            if error_code is not None and (
+                not isinstance(error_code, str)
+                or not error_code.startswith("context_")
+                or len(error_code) > 128
+            ):
+                raise ValueError("Context error code is invalid.")
+            if error_details is not None and not isinstance(error_details, Mapping):
+                raise TypeError("Context error details must be a mapping or None.")
+
             request.error = error
+            request.error_code = error_code
+            request.error_details = (
+                copy.deepcopy(dict(error_details))
+                if isinstance(error_details, Mapping) else None
+            )
             if result is not None:
                 request.result = result
             request.failure_phase = failure_phase or request.phase
