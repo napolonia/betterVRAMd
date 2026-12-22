@@ -1,6 +1,6 @@
 # P8.5 — Context Budgeting and Request-Only Compaction (TEMP)
 
-**Status:** In progress. Groups A-D are complete, reviewed and user-verified. Group B's approved managed-mode, 5% safety-margin and history-retention contract is closed. Group E is next; Groups F-H remain untouched.
+**Status:** In progress. Groups A-D are complete, reviewed and user-verified. Group E configuration and request-diagnostics implementation is committed and awaiting focused verification. Groups F-H remain untouched.
 
 **Branch:** `vmm-sleep-wake`
 
@@ -166,10 +166,10 @@ For `context_budget_exceeded`, include numeric diagnostics when available: `mode
 - [x] Track bounded progress through compacted-turn count and removed canonical message IDs; no fixed Tool-round limit is introduced.
 
 ### Group E — Configuration and user-visible diagnostics
-- [ ] Add managed mode and approved policy settings to validated config and Advanced Settings inventory.
-- [ ] Keep `config/default.toml` explicit and backward-compatible.
-- [ ] Expose useful context budget/compaction outcome in request diagnostics without leaking internal Context events into the public turn stream.
-- [ ] Ensure settings changes do not mutate a running stage's already-pinned policy inputs.
+- [x] Add managed mode and approved policy settings to validated config and Advanced Settings inventory.
+- [x] Keep `config/default.toml` explicit and backward-compatible; the shipped mode remains `pass_through` until all P8.5 verification is complete.
+- [x] Expose useful context budget/compaction outcome in request diagnostics without leaking internal Context events into the public turn stream.
+- [x] Ensure settings changes do not mutate a running stage's already-pinned policy inputs.
 
 ### Group F — Focused regression coverage
 - [ ] Initial request fits unchanged and causes no revision.
@@ -265,9 +265,49 @@ Commits:
 
 Group D implementation review is complete. Groups A-D are complete and user-verified. The shipped template remains `pass_through`; managed mode stays opt-in until the remaining P8.5 groups and end-to-end verification are complete.
 
+### Group E implementation checkpoint (2026-12-22)
+
+- The approved settings were already present in the validated Pydantic config, TOML mapping, and Advanced Settings inventory from the earlier configuration-contract work. Their descriptions now explain managed budgeting/compaction, pass-through compatibility, restart requirements, the 5% per-slot margin, and both retention modes.
+- `config/default.toml` remains explicitly `management_mode = "pass_through"`. Its comments now describe the compatibility mode and make clear that managed mode remains opt-in until complete P8.5 verification.
+- `ManagedContextSessionStore` now produces a content-free request diagnostic summary: policy mode/settings, stage and revision counts, compacted turn/message counts, and the final stage's native measurements and usable budget. It does not expose message content, message IDs, source manifest, or internal Context events.
+- `WorkerProcess.run_model_turn()` attaches the summary to successful native turn responses. On terminal failure it attaches the summary and safe typed error diagnostics to the raised exception before releasing the session.
+- Manager carries diagnostics through `InferenceResult` for successful and failed requests. The existing queue/request API serializes the result dataclass, so diagnostics remain attached to the request record rather than entering the public turn-event stream.
+- The Request details panel now shows outcome, stage/revision counts, compaction counts, selected retention policy, safety margin, final-stage model positions/capacity/output reserve, modality/MTMD accounting, and typed Context failure code where present.
+- Tests cover content-free session diagnostics, Worker success/failure propagation, Manager retention on completed/failed requests, Advanced Settings descriptions, and Request details rendering.
+
+Commits:
+- `fc8e37521bf5b9c2c45fb38f76260842e238fd39` — session diagnostic summary.
+- `631a29a6fbedba37fc798ccffa2bbe0dc5b307d5` — attach diagnostics to Worker success/error outcomes.
+- `a9dd2dbf45a48094068f285e1a638bf554fe384e` — carry diagnostics in `InferenceResult`.
+- `f85b2bede96ce4dc2094cb7d5bd4b881602ffd7a` — preserve diagnostics on Manager completed/failed requests.
+- `099ad0ac3cef424552d2fa8e42c8971df5644d6d` — show Context diagnostics in Request details.
+- `bf81b1eb069cce5caea40fd9bb80dfd4e6894367` — clarify Advanced Settings descriptions.
+- `88535029d3f08278f3d27e33972d594f7aaf84b2` — clarify shipped template comments.
+- `0127ef8989b61549ab17ae351abdfa62f42a8556` — content-free session diagnostic test.
+- `7519e8958a8a791ade40aed7ff722bb8118d4c57` — Worker success/failure diagnostic tests.
+- `b72f15a60f354c23ee2f75b10951ffeab819fd03` — Manager completed-request diagnostic test.
+- `9719197c64553ac8058aa0a83e352f5f0c8fd8f9` — Manager failed-request diagnostic test.
+- `149cba75c754f40149a8dbce597c100741bb09f0` — Advanced Settings description tests.
+- `4bd0cf54fcfcba72ac6b0974a56f2527899bccde` — Request details rendering test.
+
+**Focused verification requested from user:**
+
+```bash
+.venv/bin/python -m pytest -q \
+  tests/test_context_session.py \
+  tests/test_worker_turn_dispatch.py \
+  tests/test_manager_parallel_inference.py \
+  tests/test_config_persistence.py
+
+node --test tests/test_webui_chat_interactions.js
+node --check vramd/web/app.js
+```
+
+No builds or tests have been run by the assistant. Groups F-H remain untouched.
+
 ## 8. Current checkpoint
 
-Groups A-D and the Group B contract are complete, reviewed and user-verified. Group E is next; Groups F-H remain untouched.
+Groups A-D and the Group B contract are complete, reviewed and user-verified. Group E implementation is committed and awaiting focused verification; Groups F-H remain untouched.
 
 ### Group C implementation checkpoint (2026-12-22)
 
