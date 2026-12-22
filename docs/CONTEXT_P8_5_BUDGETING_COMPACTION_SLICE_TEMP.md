@@ -1,6 +1,6 @@
 # P8.5 — Context Budgeting and Request-Only Compaction (TEMP)
 
-**Status:** COMPLETE (2026-12-22). Groups A-H are complete. Managed per-stage budgeting and request-only oldest-first compaction are implemented, regression-tested and user-verified. Oversized active-turn content remains protected and may fail closed; active-turn summarization is outside P8.5.
+**Status:** FOUNDATION CHECKPOINT VERIFIED (2026-12-22). Groups A-H document the implementation and verification of the initial managed budgeting/request-only compaction foundation. These results establish that the native measurement, validation and historical-compaction path is working in the intended direction; they do not mean the broader Context Management behavior is complete. Further design and implementation slices remain necessary, especially for active-turn growth and Tool-result handling.
 
 **Branch:** `vmm-sleep-wake`
 
@@ -201,7 +201,8 @@ For `context_budget_exceeded`, include numeric diagnostics when available: `mode
 - [x] Confirm policy/session code does not mutate canonical database history and Scheduler/Manager/Worker lifecycle ownership remains unchanged.
 - [x] Record commits, exact user-run commands/results, and test-harness limitations.
 - [x] Update `docs/worker-ipc.md`, `docs/DEVELOPMENT_STATUS.md` and `docs/ROADMAP.md` after behavior verification.
-- [x] Mark P8.5 complete after focused tests and user-run runtime verification.
+- [x] Verify the foundational managed budgeting and request-only history-compaction path with focused tests and user-run runtime checks.
+- [ ] Do not treat this checkpoint as completion of the broader Context Management design; define and implement the next behavior slices before claiming overall feature completion.
 
 ## 7. Explicit exclusions
 
@@ -453,7 +454,7 @@ Commits:
 
 ## 8. Current checkpoint
 
-Groups A-H and the Group B contract are complete, reviewed and user-verified. P8.5 is closed as of 2026-12-22. The active-turn summarization limitation is documented as an explicit exclusion and future capability.
+The initial P8.5 foundation checkpoint was reviewed and user-verified on 2026-12-22. The focused tests and live runs establish a working base for subsequent Context Management design/implementation slices. They do not close the broader Context Management effort. Active-turn growth, Tool-result handling and any future summarization/reduction policy require their own design decisions and verification.
 
 ### Group C implementation checkpoint (2026-12-22)
 

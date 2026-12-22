@@ -32,9 +32,9 @@
 
 This document is the current status source. A feature is not considered verified merely because its source exists.
 
-## P8.5 Context Budgeting and Request-Only Compaction — COMPLETE (2026-12-22)
+## P8.5 Context Budgeting and Request-Only Compaction — FOUNDATION CHECKPOINT VERIFIED (2026-12-22)
 
-P8.5 is implemented and user-verified. Managed Context budgeting runs at every persistent native model-turn inference stage, including Tool continuations, retries, edits, regenerations, and branches. It uses native model-position measurements and the effective per-slot capacity, reserves the stage output limit plus the configured safety margin, and removes oldest complete eligible historical exchanges from the request candidate only. Canonical Chat history and the pinned source snapshot remain unchanged.
+The initial managed Context foundation is implemented and user-verified. Managed Context budgeting runs at every persistent native model-turn inference stage, including Tool continuations, retries, edits, regenerations, and branches. This checkpoint demonstrates that the native measurement, validation and request-only historical-compaction path is working in the intended direction. It is not a claim that the broader Context Management behavior is complete; further design and implementation slices remain. It uses native model-position measurements and the effective per-slot capacity, reserves the stage output limit plus the configured safety margin, and removes oldest complete eligible historical exchanges from the request candidate only. Canonical Chat history and the pinned source snapshot remain unchanged.
 
 The Worker owns the per-logical-turn Context session. Each revision removes one complete eligible historical exchange, including persisted Tool protocol owned by that assistant message, then re-enters the complete native route for fresh measurements. Current instructions, the current user request, and active-turn Tool-call/result additions remain protected. If protected content still cannot fit, the policy returns the typed `context_budget_exceeded` failure before native task submission.
 
@@ -48,6 +48,7 @@ The Worker owns the per-logical-turn Context session. Each revision removes one 
 - `.venv/bin/python -m pytest -q tests/test_context_session.py tests/test_worker_turn_dispatch.py tests/test_manager_parallel_inference.py tests/test_config_persistence.py tests/test_llama_cpp_chat.py` — **114 passed**.
 - `node --test tests/test_webui_chat_interactions.js` — **71 passed**; `node --check vramd/web/app.js` passed.
 - Final cancellation regression: `.venv/bin/python -m pytest -q tests/test_manager_parallel_inference.py` — **30 passed in 1.06s**.
+- `.venv/bin/python -m pytest -q tests/test_config_persistence.py -k context` — **2 passed, 13 deselected in 1.13s** (user-run after the closeout commit).
 
 These are focused regression results, not a new full-suite run. The previously recorded full Python/JavaScript baseline predates P8.5. No tests, builds, model loads, or hardware checks were run by the assistant.
 
@@ -60,7 +61,7 @@ These are focused regression results, not a new full-suite run. The previously r
 
 ### Accepted scope boundary
 
-P8.5 does not summarize or rewrite oversized active-turn Tool results. A large Tool return can therefore prevent llama.cpp from resuming inference even after all eligible historical turns have been compacted. Active Tool-call/result messages remain intact and paired; no arbitrary Tool payload is discarded. Active-turn summarization or other controlled reduction is a separate future capability and is not a P8.5 defect.
+The current foundation does not summarize or rewrite oversized active-turn Tool results. A large Tool return can therefore prevent llama.cpp from resuming inference even after all eligible historical turns have been compacted. Active Tool-call/result messages remain intact and paired; no arbitrary Tool payload is discarded. This is a known capability gap for the next Context Management design/implementation work, not something the current tests claim to have solved.
 
 ### Group H source/architecture review
 
