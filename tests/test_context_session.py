@@ -171,10 +171,16 @@ def test_cached_historical_summary_replaces_only_its_verified_prefix_before_comp
         {"role": "user", "content": "Recent user turn."},
         {"role": "assistant", "content": "Recent assistant turn."},
         {"role": "user", "content": "Current request."},
+        {"role": "assistant", "tool_calls": [{"id": "active-call"}]},
+        {"role": "tool", "tool_call_id": "active-call", "content": "Active Tool result."},
     ]
     provenance = [
-        {"kind": "canonical_history", "message_id": entry["message_id"]}
-        for entry in source_messages
+        *[
+            {"kind": "canonical_history", "message_id": entry["message_id"]}
+            for entry in source_messages
+        ],
+        {"kind": "active_turn_addition", "message_index": 5},
+        {"kind": "active_turn_addition", "message_index": 6},
     ]
     store = ManagedContextSessionStore(summary_persistence=cache)
     event = prepare_event(
@@ -190,7 +196,7 @@ def test_cached_historical_summary_replaces_only_its_verified_prefix_before_comp
     decision = store.handle_event(41, pressure)
 
     assert decision["decision"] == "revise"
-    assert len(decision["messages"]) == 4
+    assert len(decision["messages"]) == 6
     assert decision["messages"][0] == {
         "role": "user",
         "content": (
@@ -217,6 +223,33 @@ def test_cached_historical_summary_replaces_only_its_verified_prefix_before_comp
     assert snapshot["summary_lookup_attempted"] is True
     assert snapshot["summary_generation_attempted"] is True
 
+    # Tool continuation starts a new native stage but keeps the original
+    # canonical source and the already-applied summary state.
+    continuation_messages = decision["messages"] + [
+        {"role": "assistant", "tool_calls": [{"id": "continuation-call"}]},
+        {"role": "tool", "tool_call_id": "continuation-call", "content": "Continuation result."},
+    ]
+    continuation_provenance = decision["provenance"] + [
+        {"kind": "active_turn_addition", "message_index": 6},
+        {"kind": "active_turn_addition", "message_index": 7},
+    ]
+    store.handle_event(41, prepare_event(
+        stage_id="stage-2",
+        stage_sequence=2,
+        messages=continuation_messages,
+        provenance=continuation_provenance,
+        source_manifest=full_manifest,
+        summary_source_manifest=summary_manifest,
+    ))
+    continued = store.get_session("turn-1")
+    assert continued["original_messages"] == messages
+    assert continued["original_provenance"] == provenance
+    assert continued["messages"] == continuation_messages
+    assert continued["provenance"] == continuation_provenance
+    assert continued["summary_lookup_attempted"] is True
+    assert continued["summary_generation_attempted"] is True
+    assert continued["summary_applied"] is True
+    assert continued["summary_request_id"] == "a" * 32
 
 
 def test_context_pressure_generates_and_publishes_summary_from_original_history():
