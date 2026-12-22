@@ -2247,7 +2247,7 @@ Application repository napolonia/betterVRAMd, branch vmm-sleep-wake:
 - vramd/core/config.py: added the validated context_management_mode setting with fail_closed and pass_through choices, mapped into the advanced Settings inventory as a restart-required Context Management setting.
 - config/default.toml: explicitly selects pass_through to preserve current managed inference behavior while this slice has no active policy. The Pydantic/programmatic default remains fail_closed; the executor itself has no implicit pass-through default.
 - Tests added for structured/multimodal/Tool candidate preservation, acceptance, Worker mode selection and persistent advanced-setting configuration.
-- Commits: 06db69863f5bbfad266f65695d0ccbf23cef1dd9, 5f03bc7571e16e6bc5beaafd1dbaf89ebb5157c8, e27bc278e933579bd48b389ed2dd51c0e80e1f0c, f3ec45442806623ae2f267831c96e2be2771f042, 86bae0521c9cebfd4d8db35068528504c39564c7, d3f8394f34b2a79723c43094f3309cbef2df3da6, 65549ff4c87cd91311c7aa8ccd72fba021053ce9.
+- Commits: 06db69863f5bbfad266f65695d0ccbf23cef1dd9, 5f03bc7571e16e6bc5beaafd1dbaf89ebb5157c8, e27bc278e933579bd48b389ed2dd51c0e80e1f0c, f3ec45442806623ae2f267831c96e2be2771f042, 86bae0521c9cebfd4d8db35068528504c39564c7, d3f8394f34b2a79723c43094f3309cbef2df3da6, 65549ff4c87cd91311c7aa8ccd72fba021053ce9, 87b51787c369c28dba99441619697ae14de1b4c3, 29ac774c3bbd56513b90091207bd48cffdd1c0e4, a326cbb31a655aeabcbd232f8ce196e4bb8980fc.
 
 Native repository: no Group E changes. The native stage gate and IPC transport are reused as implemented in Groups C and D.
 
