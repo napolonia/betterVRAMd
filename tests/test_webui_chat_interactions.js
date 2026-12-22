@@ -188,6 +188,21 @@ test("request history Continue loads the linked saved conversation", () => {
   assert.match(handler, /restoreConversation\(request\)/);
 });
 
+test("request details expose managed Context budgeting and compaction without stream events", () => {
+  const start = app.indexOf("function renderQueueDrawer(requests, queue)");
+  const end = app.indexOf("\n  let settingsReturnFocus", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const renderer = app.slice(start, end);
+  assert.match(renderer, /request\.result\?\.context_diagnostics/);
+  assert.match(renderer, /Context Management:/);
+  assert.match(renderer, /Compaction:/);
+  assert.match(renderer, /usable_input_budget/);
+  assert.match(renderer, /safety_margin_tokens/);
+  assert.match(renderer, /contextDiagnostics\.error_code/);
+  assert.doesNotMatch(renderer, /context_prepare|context_validate/);
+});
+
 test("Retry monitors the new attempt and refreshes the still-open original conversation", () => {
   assert.match(app, /function monitorRetriedConversationRequest\(requestId, conversationId, refreshOpenChat\)/);
   assert.match(app, /api\("\/v1\/requests\/" \+ encodeURIComponent\(requestId\)\)/);
