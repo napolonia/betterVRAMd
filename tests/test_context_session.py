@@ -342,8 +342,28 @@ def test_context_pressure_generates_and_publishes_summary_from_original_history(
         summary_source_manifest=summary_manifest,
     )
     store.handle_event(41, event)
+    assert store.handle_event(41, validate_event()) == {"decision": "accept"}
 
-    pressure = validate_event()
+    # Context grows during a Tool continuation. Generation must still use
+    # the original canonical source while replacing only the current prefix.
+    continuation_messages = messages + [
+        {"role": "assistant", "tool_calls": [{"id": "call-1"}]},
+        {"role": "tool", "tool_call_id": "call-1", "content": "Tool result."},
+    ]
+    continuation_provenance = provenance + [
+        {"kind": "active_turn_addition", "message_index": 5},
+        {"kind": "active_turn_addition", "message_index": 6},
+    ]
+    store.handle_event(41, prepare_event(
+        stage_id="stage-2",
+        stage_sequence=2,
+        messages=continuation_messages,
+        provenance=continuation_provenance,
+        source_manifest=full_manifest,
+        summary_source_manifest=summary_manifest,
+    ))
+
+    pressure = validate_event(stage_id="stage-2", stage_sequence=2)
     pressure["model_position_count"] = 4096
     decision = store.handle_event(41, pressure)
 
@@ -355,7 +375,7 @@ def test_context_pressure_generates_and_publishes_summary_from_original_history(
     assert "The oldest exchange established the initial constraints." in (
         decision["messages"][0]["content"]
     )
-    assert decision["messages"][1:] == messages[2:]
+    assert decision["messages"][1:] == continuation_messages[2:]
     source_parts = generation_calls[0][0][1]["content"]
     assert source_parts[1:] == [
         {"type": "text", "text": "\n[USER]\n"},
