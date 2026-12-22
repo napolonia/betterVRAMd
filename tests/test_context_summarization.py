@@ -229,10 +229,10 @@ def test_summary_output_binds_host_identity_instead_of_trusting_model_metadata()
 
 def test_summary_output_rejects_duplicate_json_keys():
     duplicate = (
-        '{"request_id":"' + "8" * 32 + '",'
-        '"request_id":"' + "8" * 32 + '",'
-        '"complete":true,"summary":"duplicate","key_facts":[],'
-        '"uncertainties":[],"limitations":[]}'
+        '{"request_id":"' + "8" * 32
+        + '","request_id":"' + "8" * 32
+        + '","complete":true,"summary":"duplicate","key_facts":[],'
+        + '"uncertainties":[],"limitations":[]}'
     )
 
     with pytest.raises(ContextSummaryError, match="duplicate JSON keys"):
