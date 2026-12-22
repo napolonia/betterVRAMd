@@ -2034,10 +2034,7 @@ def test_queued_context_refresh_applies_manual_image_override(conversation_api):
     api._queued_conversation_contexts[777] = {
         "conversation_id": conversation["id"],
         "current_client_message_id": current["client_message_id"],
-        "client_message_ids": [
-            *(turn[0]["client_message_id"] for turn in historical_turns),
-            current["client_message_id"],
-        ],
+        "client_message_ids": [current["client_message_id"]],
         "image_context_attachment_ids": [image["attachment_id"]],
     }
 
@@ -2116,7 +2113,10 @@ def test_queued_context_preparation_pins_summary_prefix_and_protects_recent_tail
     api._queued_conversation_contexts[790] = {
         "conversation_id": conversation["id"],
         "current_client_message_id": current["client_message_id"],
-        "client_message_ids": [current["client_message_id"]],
+        "client_message_ids": [
+            *(turn[0]["client_message_id"] for turn in historical_turns),
+            current["client_message_id"],
+        ],
     }
 
     api._prepare_queued_conversation_context(request)
