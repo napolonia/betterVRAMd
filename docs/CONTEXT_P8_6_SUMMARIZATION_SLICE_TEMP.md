@@ -1057,3 +1057,45 @@ The previous discrepancy note was too broad and is superseded by this correction
 No production behavior has been changed by this review correction. The Group F 347-pass result remains valid for diagnostics and failure propagation, but it does not verify this Group G ordering.
 
 **Next concrete action:** trace how the pinned historical-only summary manifest, current candidate, and native revision validator represent a summary after P8.5 has removed older turns. Establish the smallest compatible way to generate a summary after historical compaction without reintroducing removed messages, duplicating retained turns, or weakening native provenance/order checks. Add focused session and native IPC regressions for cache-hit-then-compaction and cache-miss-compaction-before-generation. Then continue the remaining Group G cross-path acceptance review.
+
+
+### Group G reduction-order implementation checkpoint (2026-12-22)
+
+The cache-miss ordering gap identified above has now been addressed in the application and native IPC contracts. This checkpoint supersedes the earlier "Next concrete action" paragraph; it does not yet close Group G because user-run verification is pending.
+
+**Implemented application ordering:**
+
+1. On the first over-budget validation, attempt to reuse a cached historical summary whose persisted artifact and source manifest match the pinned timeline/source identity.
+2. If no valid cache is available, compact one oldest eligible complete historical turn and re-route/re-measure. Repeat until the candidate fits or no eligible historical turn remains.
+3. Only after the pinned eligible historical prefix has been fully compacted, generate and publish a new historical summary from the preserved original source messages. The summary replaces that exact compacted prefix in the model-facing candidate; it does not restore canonical history.
+4. If pressure remains after historical reduction/summary, attempt active completed Tool-result summarisation. Original Tool results and protocol identity remain intact.
+5. Every structural change advances the candidate revision and returns through native template/multimodal processing and measurement.
+
+The generated historical summary path now verifies that every message in its pinned summary manifest is present in the session's compacted-message set and absent from the current canonical candidate before generation/publication. Historical summary substitution also reindexes active-turn provenance after the candidate array changes.
+
+**Native IPC revision contract:**
+
+- A newly introduced historical summary may replace the exact oldest-first canonical prefix already removed by earlier compaction revisions.
+- The summary remains bound to the pinned canonical summary manifest and exact source message IDs.
+- The revised candidate may not retain any canonical message represented by that summary, preventing duplicate source-plus-summary inclusion.
+- The summary must precede the remaining eligible historical tail.
+- Existing historical summaries remain protected across subsequent revisions; the new-summary exception does not weaken the existing preservation checks.
+- The native revision subsequence check ignores only the newly introduced summary slot and canonical source IDs it represents. All other retained source identities and relative ordering remain enforced.
+
+**Regression coverage added/updated:**
+
+- Cached summary reuse followed by further oldest-first compaction when the cached candidate remains over budget.
+- Cache-miss path that compacts multiple complete turns before generating/publishing one summary over the exact compacted prefix.
+- Active Tool-summary failure occurs only after historical compaction has been attempted, and the original Tool result remains unchanged.
+- Native IPC accepts the sequence canonical candidate → compacted candidate → historical summary candidate → accepted candidate.
+- Queued API preparation produces a non-empty historical summary manifest for multiple complete older exchanges while excluding the protected recent turn and current request.
+- Active-turn provenance indices are asserted after summary substitution.
+
+Application commits for this checkpoint include:
+- `93d02a7a6a3173657826a4391587c75fbdd87d6e` — reduction ordering.
+- `2fbf4f747cebf6acc3c4a52a00bff868e3a41527` — active provenance reindexing after summary substitution.
+- `712aaae472fd7d73e9bd87003225fd926f3e942f` — require the complete compacted prefix before generation.
+- `02863ab21766fe30436305f18e9ba9171e063277`, `be7fad97db538e65bf55f3f73432036af044dfb6`, `07a8a7ede1db0f45c3cd93882421f8e35de2693d`, `a393ed0bd191c9ba09d7426f05c61a6952bbbce9`, `95c47ea9c119db400cf1ffca47eec218e3a56e36`, `b10219941b6045fe95a21f509ba18ac8a879c53b`, `823e79f6a2bedb43a21af67af5d2ef49da54a8b1` — Python/API regression coverage and fixture alignment.
+- Native llama.cpp commits: `17a39b7f8b9c93f7e25249209f691d6a1fae3916` — revision validation; `2dfff7dcd3e4b48e7c4aac5899ce36e50088b114` — post-compaction summary regression.
+
+**Verification pending:** run the focused application suite and native IPC test on the local checkouts before treating this implementation checkpoint as accepted. After those pass, complete the remaining Group G source review for exact-fit/invalid-summary/budget-exhaustion and cross-path coverage, then Group G can close and Group H live model verification can begin.
