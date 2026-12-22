@@ -582,6 +582,28 @@ def test_context_diagnostics_are_content_free_and_report_budget_and_compaction_c
         "protected_recent_turns": 0,
         "stage_count": 1,
         "revision_count": 0,
+        "candidate_revision": 0,
+        "summary": {
+            "attempted": 0,
+            "accepted": 0,
+            "rejected": 0,
+            "covered_sources": 0,
+            "by_source": {
+                "active_tool_result": {
+                    "attempted": 0,
+                    "accepted": 0,
+                    "rejected": 0,
+                    "covered_sources": 0,
+                },
+                "historical_chat": {
+                    "attempted": 0,
+                    "accepted": 0,
+                    "rejected": 0,
+                    "covered_sources": 0,
+                },
+            },
+            "last_failure_code": None,
+        },
         "compacted_turn_count": 0,
         "compacted_message_count": 0,
         "last_stage": {
@@ -755,6 +777,32 @@ def test_context_pressure_summarizes_only_completed_active_tool_results_from_ori
     assert store.get_session(turn_id)["active_tool_result_sources"]["call-1"][
         "message"
     ]["content"] == original_result
+    diagnostics = store.get_diagnostics(turn_id, outcome="accepted")
+    assert diagnostics["summary"] == {
+        "attempted": 2,
+        "accepted": 2,
+        "rejected": 0,
+        "covered_sources": 2,
+        "by_source": {
+            "active_tool_result": {
+                "attempted": 2,
+                "accepted": 2,
+                "rejected": 0,
+                "covered_sources": 2,
+            },
+            "historical_chat": {
+                "attempted": 0,
+                "accepted": 0,
+                "rejected": 0,
+                "covered_sources": 0,
+            },
+        },
+        "last_failure_code": None,
+    }
+    assert diagnostics["revision_count"] == 2
+    assert diagnostics["candidate_revision"] == 1
+    assert "original Tool result" not in repr(diagnostics)
+    assert "One record is ready." not in repr(diagnostics)
 
 
 
@@ -979,6 +1027,22 @@ def test_active_tool_summary_failure_preserves_original_and_falls_back_to_histor
     )
     assert snapshot["compacted_turn_count"] == 1
     assert snapshot["compacted_message_ids"] == ["old-user", "old-assistant"]
+    diagnostics = store.get_diagnostics(turn_id, outcome="accepted")
+    assert diagnostics["summary"]["attempted"] == 1
+    assert diagnostics["summary"]["accepted"] == 0
+    assert diagnostics["summary"]["rejected"] == 1
+    assert diagnostics["summary"]["covered_sources"] == 0
+    assert diagnostics["summary"]["by_source"]["active_tool_result"] == {
+        "attempted": 1,
+        "accepted": 0,
+        "rejected": 1,
+        "covered_sources": 0,
+    }
+    assert diagnostics["summary"]["last_failure_code"] == (
+        "context_summary_generation_failed"
+    )
+    assert diagnostics["candidate_revision"] == 1
+    assert original_result not in repr(diagnostics)
 
 
 def test_failed_active_tool_result_is_never_sent_to_summary_generator():
