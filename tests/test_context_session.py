@@ -272,7 +272,7 @@ def test_cached_historical_summary_replaces_only_its_verified_prefix_before_comp
     assert continued["summary_request_id"] == "a" * 32
 
 
-def test_context_pressure_generates_and_publishes_summary_from_original_history():
+def test_context_pressure_compacts_history_before_generating_and_publishing_summary():
     source_messages = [
         {"message_id": "old-user", "position": 0, "role": "user"},
         {"message_id": "old-assistant", "position": 1, "role": "assistant"},
@@ -286,14 +286,14 @@ def test_context_pressure_generates_and_publishes_summary_from_original_history(
         "dependencies": [],
     }
     summary_manifest = {
-        "messages": source_messages[:2],
+        "messages": source_messages[:4],
         "dependencies": [],
     }
     messages = [
         {"role": "user", "content": "Original oldest user message."},
         {"role": "assistant", "content": "Original oldest assistant response."},
-        {"role": "user", "content": "Recent user message."},
-        {"role": "assistant", "content": "Recent assistant response."},
+        {"role": "user", "content": "Original recent user message."},
+        {"role": "assistant", "content": "Original recent assistant response."},
         {"role": "user", "content": "Current request."},
     ]
     provenance = [
@@ -338,7 +338,7 @@ def test_context_pressure_generates_and_publishes_summary_from_original_history(
         payload = {
             "request_id": request_id,
             "complete": True,
-            "summary": "The oldest exchange established the initial constraints.",
+            "summary": "The historical exchanges established the initial constraints.",
             "key_facts": ["The original assistant confirmed the constraints."],
             "uncertainties": [],
             "limitations": [],
@@ -364,8 +364,6 @@ def test_context_pressure_generates_and_publishes_summary_from_original_history(
     store.handle_event(41, event)
     assert store.handle_event(41, validate_event()) == {"decision": "accept"}
 
-    # Context grows during a Tool continuation. Generation must still use
-    # the original canonical source while replacing only the current prefix.
     continuation_messages = messages + [
         {"role": "assistant", "tool_calls": [{"id": "call-1"}]},
         {"role": "tool", "tool_call_id": "call-1", "content": "Tool result."},
@@ -383,25 +381,44 @@ def test_context_pressure_generates_and_publishes_summary_from_original_history(
         summary_source_manifest=summary_manifest,
     ))
 
-    pressure = validate_event(stage_id="stage-2", stage_sequence=2)
-    pressure["model_position_count"] = 4096
-    decision = store.handle_event(41, pressure)
+    def pressure(revision):
+        return validate_event(
+            stage_id="stage-2",
+            stage_sequence=2,
+            revision=revision,
+            model_position_count=4096,
+        )
 
-    assert decision["decision"] == "revise"
-    assert decision["provenance"][0]["kind"] == "historical_summary"
-    assert decision["provenance"][0]["source_message_ids"] == [
-        "old-user", "old-assistant",
+    first_compaction = store.handle_event(41, pressure(0))
+    assert first_compaction["decision"] == "revise"
+    assert first_compaction["messages"] == continuation_messages[2:]
+    assert generation_calls == []
+
+    second_compaction = store.handle_event(41, pressure(1))
+    assert second_compaction["decision"] == "revise"
+    assert second_compaction["messages"] == continuation_messages[4:]
+    assert generation_calls == []
+
+    summary_decision = store.handle_event(41, pressure(2))
+    assert summary_decision["decision"] == "revise"
+    assert summary_decision["provenance"][0]["kind"] == "historical_summary"
+    assert summary_decision["provenance"][0]["source_message_ids"] == [
+        "old-user", "old-assistant", "recent-user", "recent-assistant",
     ]
-    assert "The oldest exchange established the initial constraints." in (
-        decision["messages"][0]["content"]
+    assert "The historical exchanges established the initial constraints." in (
+        summary_decision["messages"][0]["content"]
     )
-    assert decision["messages"][1:] == continuation_messages[2:]
+    assert summary_decision["messages"][1:] == continuation_messages[4:]
     source_parts = generation_calls[0][0][1]["content"]
     assert source_parts[1:] == [
-        {"type": "text", "text": "\n[USER]\n"},
+        {"type": "text", "text": "\\n[USER]\\n"},
         {"type": "text", "text": "Original oldest user message."},
-        {"type": "text", "text": "\n[ASSISTANT]\n"},
+        {"type": "text", "text": "\\n[ASSISTANT]\\n"},
         {"type": "text", "text": "Original oldest assistant response."},
+        {"type": "text", "text": "\\n[USER]\\n"},
+        {"type": "text", "text": "Original recent user message."},
+        {"type": "text", "text": "\\n[ASSISTANT]\\n"},
+        {"type": "text", "text": "Original recent assistant response."},
     ]
     assert generation_calls[0][1] == {
         "context_capacity": 2048,
@@ -421,7 +438,9 @@ def test_context_pressure_generates_and_publishes_summary_from_original_history(
     assert snapshot["original_provenance"] == provenance
     assert snapshot["summary_generated"] is True
     assert snapshot["summary_generation_attempted"] is True
-
+    assert snapshot["compacted_message_ids"] == [
+        "old-user", "old-assistant", "recent-user", "recent-assistant",
+    ]
 
 
 def test_managed_sessions_are_isolated_for_concurrent_logical_turns():
