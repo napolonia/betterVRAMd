@@ -556,7 +556,7 @@ A new ChatGPT session must:
 - Group E Worker-owned selectable pass-through responder is reviewed, explicitly accepted by the user, and closed. Focused Python verification: **29 passed in 0.23s**.
 
 **Current Group F implementation:**
-- Native repository: `napolonia/llama.cpp`, branch `bettervramd-vmm`, current HEAD `e7196cabe5ed714ab4c7036ce8882688a95a0576`.
+- Native repository: `napolonia/llama.cpp`, branch `bettervramd-vmm`, current HEAD `959892dad4d2d551b5882fc71fee85bcf197e5bf`.
 - Application repository: `napolonia/betterVRAMd`, branch `vmm-sleep-wake`, current HEAD `c6b03a179aa276fd68939a0cb6a5555aa344d819`.
 - A validation `revise` decision now returns control to the native dispatcher without posting a task or encoding revision as an HTTP error. The dispatcher validates the replacement candidate, advances its revision, and invokes the same chat route again with the replacement structured messages.
 - Revisions retain the same stage ID and sequence; each Tool-result continuation still creates the next stage sequence and starts at revision zero.
@@ -1807,6 +1807,7 @@ Native repository `napolonia/llama.cpp`, branch `bettervramd-vmm`:
   - `2d54deef1041d04b29ad3b0ff213d3e3644fedf9` candidate revision scope.
   - `858622db0c7aa4e11515bc34dd8f642613083c21` protected content and provenance ordering.
   - `8dbefc65aca9f37d9f5a0fdbcc8d795f77413861`, `d10a35c75b059dcd245608b700fd426710addd7c`, `b5a1c7d8e610c9558df1e7b79e0c82cee46f8879`, `c06473dec773882e77c6053988d921880bd442a0`, `e7196cabe5ed714ab4c7036ce8882688a95a0576`: focused native regression coverage and explicit route-stub return types.
+  - `959892dad4d2d551b5882fc71fee85bcf197e5bf`: keep the request object alive through response streaming because response generators retain its address until `on_complete()`.
 
 **Focused user-run verification requested:**
 
