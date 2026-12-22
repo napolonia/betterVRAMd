@@ -1142,3 +1142,115 @@ Application commits for this checkpoint include:
 - The two server_http_req::context_stage missing-initializer compiler warnings are non-fatal and unrelated to the Group G change; they are intentionally left outside this slice.
 
 **Closeout:** Group G cross-path regression and acceptance coverage is complete. No further Group G implementation changes are required. Group H live model verification is the remaining P8.6 checkpoint.
+
+
+## 12. Group H — Live model verification operating instructions
+
+**Status:** Not yet started. This section is the operating contract for the assistant-assisted live verification. Groups A-G remain closed and must not be reopened unless a concrete live-test result demonstrates a defect.
+
+### 12.1 Objective and authority
+
+Verify the P8.6 behavior through the running betterVRAMd WebUI and live Worker/model path. The purpose is to establish observable runtime evidence for the agreed acceptance criteria, not to perform exploratory product testing or redesign Context Management.
+
+**User-controlled actions**
+- The user operates Chrome/WebUI and submits all Chat messages/prompts.
+- The user chooses the model and generation settings, and approves any model, Tool, or other runtime action.
+- The user decides when to start, stop, reload, or reconfigure betterVRAMd, Workers, models, Chrome, or Commander.
+- The assistant must not submit messages, click UI controls, invoke Tools, or change runtime state unless the user explicitly delegates that exact action.
+
+**Assistant responsibilities**
+- Inspect runtime state and relevant logs using the connected Desktop Commander device.
+- Correlate each user-submitted WebUI request with API/Worker/native log events using request, turn, stage, revision, and other available identifiers.
+- Read the content-free Context Management diagnostics and verify candidate revisions, native remeasurement, compaction, summary attempts/acceptance/rejection, source coverage, and cache behavior.
+- Compare evidence with the acceptance criteria in this document and the main Context Management Architecture.
+- Report what is proven, what is not yet proven, and the next smallest useful user-operated test.
+- Preserve a concise evidence record in this section as Group H progresses. Do not mark a check complete merely because the UI returned a successful answer.
+
+### 12.2 Desktop Commander access and tool requirements
+
+Use the user's connected Desktop Commander remote device as the primary runtime-inspection bridge. After connection:
+
+1. Call the device-list operation and identify the user's online computer. If multiple devices are online, select the device that contains the WSL betterVRAMd checkout and active runtime.
+2. Read the Commander configuration. Confirm the selected device, operating system/shell, allowed directories, and whether access is limited to the required paths. Do not broaden allowed directories or change Commander configuration without the user's explicit approval.
+3. Confirm read access to:
+   - `/home/hramos/projects/betterVRAMd` (or the actual resolved WSL checkout path if different);
+   - `/home/hramos/.local/share/vramd/logs/vramd.log`;
+   - the corresponding `llama-server.log` in the same runtime log directory;
+   - the active betterVRAMd process/runtime information.
+4. Prefer direct file reads and process listings for inspection. Use bounded log tails or targeted searches around a correlated request; do not dump entire large logs into the conversation.
+5. Use shell commands only when direct file/process tools cannot answer the question. Keep commands read-only by default. Do not run test suites, rebuild binaries, edit files, or invoke application/Tool endpoints as part of live verification unless separately requested and approved.
+6. Keep the existing WebUI session and model process intact. Do not launch a second betterVRAMd instance or second model server.
+
+**Minimum useful Commander capabilities:** device discovery, configuration inspection, authorized file reads, process listing, and (if needed) read-only shell execution plus process-output reading. These are sufficient for log/runtime correlation.
+
+**Chrome/browser access:** Do not assume headless Chrome is required or available. First inspect the connected device and the actual Commander tool capabilities. The user remains the WebUI operator, so direct browser automation is not a prerequisite. If browser visibility later proves necessary, prefer the existing interactive Chrome session. Only consider Chrome DevTools/headless mode if a specific verification gap cannot be closed from logs or the existing session, and ask the user before launching Chrome with debugging flags, opening another browser instance, installing browser tooling, or changing browser state. Never treat a headless browser as a substitute for the user's real WebUI conversation.
+
+### 12.3 Initial read-only baseline
+
+Before the first Group H prompt:
+
+- Confirm the expected betterVRAMd checkout/branch and record the current commit.
+- Confirm the API and Worker/model processes already running; record PIDs and model identity/state where visible.
+- Confirm the effective runtime Context Management configuration from the live application/configuration path. Do not infer live values from `config/default.toml` alone.
+- Confirm the active log paths and establish a timestamp/log-tail baseline.
+- Confirm the WebUI-selected model matches the model the user intends to test.
+- Record the model context capacity and effective request generation settings shown by the WebUI/runtime. Do not ask the user to configure controls that do not exist in the UI.
+- Do not change any of these values. If an important value cannot be observed, state that it is unknown rather than guessing.
+
+The readiness request already completed with Voltron `voltron-1.4-mini.Q8_0`, 4096 context capacity, 512 output reserve, temperature 0.2, top-p 0.8, and a 216-position input. It returned `P8.6 LIVE TEST READY`, with Context Management accepted at stage 1/revision 0 and no compaction or summary activity. This is a readiness check only, not evidence of summary generation or cache reuse. Reconfirm live settings before relying on them.
+
+### 12.4 Test execution protocol
+
+For every test:
+
+1. Explain the single behavior being tested and the prompt shape to submit.
+2. Wait for the user to submit it through the WebUI and provide the resulting request details/diagnostics or confirm completion.
+3. Use the request/turn identifiers and timestamps to locate the exact runtime log sequence. Do not attribute unrelated log entries to the test.
+4. Inspect the complete relevant sequence, including native validation/revision events and Worker Context diagnostics where available.
+5. Verify the expected behavior against the acceptance criteria below. Distinguish direct evidence from inference.
+6. Ask for the next user action only after the current request has been analyzed.
+7. Do not silently change the test, generation settings, model, configuration, or runtime to make a result pass.
+
+Keep prompts bounded and use multiple separate WebUI messages to build history. Avoid a single oversized current prompt, because the current request is protected and would test mandatory-content overflow rather than historical summarization.
+
+### 12.5 Live acceptance evidence
+
+Record evidence separately for each item. A successful answer alone does not satisfy an item.
+
+- [ ] **H1 — Readiness/baseline:** selected Worker/model is usable; ordinary request passes native measurement and returns normally. Already observed once as the readiness check above; repeat only if the runtime/model/configuration has changed.
+- [ ] **H2 — Ordinary history without pressure:** a request whose complete candidate fits is accepted without unnecessary summary generation. Diagnostics should show no summary attempt.
+- [ ] **H3 — Historical compaction under pressure:** with enough complete eligible historical turns, the oldest eligible turn(s) are compacted first; each changed candidate is reprocessed and remeasured; canonical Chat history remains unchanged.
+- [ ] **H4 — Historical summary generation:** only after the eligible historical prefix has been fully compacted and pressure remains, a bounded historical summary is generated from the pinned original source, validated, published, and used in a revised candidate. The summary coverage must match the eligible source manifest and exclude protected recent history/current request.
+- [ ] **H5 — Historical summary cache reuse:** a later request with a still-valid source manifest reuses the saved summary without regenerating it. If the cached-summary candidate remains over budget, ordinary oldest-first compaction may continue.
+- [ ] **H6 — Invalidation/source freshness:** after a source change that affects the summary manifest, stale cached coverage is not reused. Only perform a source mutation if the user explicitly agrees and the mutation is safe for the test conversation.
+- [ ] **H7 — Active Tool-result summary (if practical):** under genuine pressure in a Tool-resumed stage, only complete eligible Tool results are summarized; original results and active Tool protocol remain intact; a failed/invalid optional summary does not corrupt or truncate the original.
+- [ ] **H8 — Cleanup/failure boundary (if practical):** transient active summary state is cleaned after logical-turn completion/cancellation/failure, and canonical history remains authoritative.
+
+Do not force H7/H8 if a suitable safe Tool workflow is unavailable. Record them as not exercised, not failed.
+
+### 12.6 Evidence and reporting rules
+
+For each request, capture only what is needed:
+- user-visible request ID/turn ID and timestamp;
+- model and effective context/output settings;
+- native stage and candidate revision sequence;
+- measured prompt positions, usable budget, output reserve, and safety margin;
+- compaction count and canonical message/turn identities omitted from the model-facing candidate;
+- summary attempted/accepted/rejected counters, source category, covered-source count, and stable failure code if any;
+- evidence that a revised candidate returned through native formatting/measurement;
+- final outcome and whether canonical history/source state remained unchanged.
+
+Do not copy full user prompts, private conversation text, Tool payloads, or summary bodies into this document or logs. Use IDs, counts, hashes/fingerprints, and content-free diagnostics wherever possible. If a log line contains sensitive content, do not quote it into the report.
+
+A live check is **PASS** only when the expected state transition is supported by correlated runtime evidence and the corresponding canonical-source invariant is verified. It is **INCONCLUSIVE** when required diagnostics/source evidence is unavailable. It is **FAIL** only when correlated evidence demonstrates a contract violation or a reproducible error. A model answer that is factually imperfect is not by itself a Context Management failure unless it demonstrates summary fidelity loss against facts intentionally included in the test source.
+
+### 12.7 Scope guardrails
+
+- No production code edits during Group H unless a concrete failure is isolated, reproduced, and the user explicitly authorizes a fix.
+- No broad test runs, rebuilds, model swaps, configuration changes, browser launches, or Tool execution without an explicit request/approval.
+- Do not reopen Groups A-G or modify their implementation based on speculation.
+- Do not confuse request-only compaction with canonical-history deletion.
+- Do not treat summaries as canonical Chat state or required for a Chat to remain usable.
+- Do not claim cache reuse, source invalidation, canonical preservation, or cleanup without direct evidence.
+- Keep the live-test sequence small and checkpointed. Update this document with concise results after each accepted checkpoint.
+
