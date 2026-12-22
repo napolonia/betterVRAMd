@@ -19,6 +19,7 @@ def prepare_event(
     messages=None,
     provenance=None,
     source_manifest=None,
+    summary_source_manifest=None,
 ):
     return {
         "type": "context_prepare",
@@ -31,6 +32,7 @@ def prepare_event(
             "messages": [{"message_id": f"source-{turn_id}", "position": 0}],
             "dependencies": [],
         },
+        "summary_source_manifest": summary_source_manifest,
         "messages": messages if messages is not None else [
             {"role": "user", "content": f"request for {turn_id}"}
         ],
@@ -82,6 +84,38 @@ def test_managed_session_retains_detached_candidate_and_pinned_request_context()
     assert snapshot["request_config"]["generation"]["max_tokens"] == 64
     assert snapshot["dependencies"] == {"items": []}
 
+
+
+def test_managed_session_pins_historical_summary_source_separately_from_request_source():
+    store = ManagedContextSessionStore()
+    first = prepare_event(summary_source_manifest={
+        "messages": [{"message_id": "history-user", "position": 0}],
+        "dependencies": [{"kind": "image_attachment", "source_id": "image-1"}],
+    })
+    store.handle_event(1, first)
+
+    snapshot = store.get_session("turn-1")
+    assert snapshot["source_manifest"] == first["source_manifest"]
+    assert snapshot["summary_source_manifest"] == first["summary_source_manifest"]
+
+    changed_summary_source = copy.deepcopy(first["summary_source_manifest"])
+    changed_summary_source["messages"][0]["message_id"] = "different-history"
+    with pytest.raises(ContextSessionError, match="pinned Context source changed"):
+        store.handle_event(1, prepare_event(
+            stage_id="stage-2",
+            stage_sequence=2,
+            source_manifest=first["source_manifest"],
+            summary_source_manifest=changed_summary_source,
+        ))
+
+    # The full request source and historical-only summary coverage are
+    # independently pinned; omitting summary coverage is also a source change.
+    with pytest.raises(ContextSessionError, match="pinned Context source changed"):
+        store.handle_event(1, prepare_event(
+            stage_id="stage-2",
+            stage_sequence=2,
+            source_manifest=first["source_manifest"],
+        ))
 
 def test_managed_sessions_are_isolated_for_concurrent_logical_turns():
     store = ManagedContextSessionStore()
