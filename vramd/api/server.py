@@ -1076,17 +1076,6 @@ class BetterVRAMdAPI:
         )
         self._managed_integration_processes_lock = threading.RLock()
         self._integration_mutating_plugins: set[str] = set()
-        if plugin_runtime_enabled and sys.platform.startswith("linux"):
-            self.managed_service_runtime = ManagedServiceRuntime(
-                host_factory=self._create_managed_service_host
-            )
-            try:
-                self._managed_service_launcher = LinuxBubblewrapIntegrationLauncher(
-                    application_package=Path(__file__).resolve().parents[1],
-                    runtime_roots=tuple(dict.fromkeys((Path(sys.prefix), Path(sys.base_prefix)))),
-                )
-            except Exception:
-                logger.exception("Managed Service runtime initialization failed")
         self.plugin_runtime_service = PluginRuntimeService.from_application(
             enabled=plugin_runtime_enabled,
             registry=self.plugin_registry,
@@ -1396,6 +1385,30 @@ class BetterVRAMdAPI:
         """Return the stable runtime reference key for one Integration component."""
         return f"{plugin_id}/{component_id}"
 
+    def _ensure_managed_component_runtime(self) -> None:
+        """Lazily initialize the Linux sandbox used by component Integrations and Services.
+
+        The plugins.runtime_enabled setting controls legacy single-process plugin
+        runtimes. Component Integrations use their own managed sandbox lifecycle.
+        """
+        if not sys.platform.startswith("linux"):
+            raise RuntimeError("Managed Integration sandbox runtime requires Linux.")
+        if self._managed_service_launcher is None:
+            try:
+                self._managed_service_launcher = LinuxBubblewrapIntegrationLauncher(
+                    application_package=Path(__file__).resolve().parents[1],
+                    runtime_roots=tuple(dict.fromkeys((Path(sys.prefix), Path(sys.base_prefix)))),
+                )
+            except Exception as exc:
+                logger.exception("Managed Integration sandbox runtime initialization failed")
+                raise RuntimeError(
+                    "Managed Integration sandbox launcher is unavailable."
+                ) from exc
+        if self.managed_service_runtime is None:
+            self.managed_service_runtime = ManagedServiceRuntime(
+                host_factory=self._create_managed_service_host
+            )
+
     def start_integration_service_dependencies(
         self, plugin_id: str, component_id: str
     ) -> dict[str, str]:
@@ -1406,6 +1419,7 @@ class BetterVRAMdAPI:
         The returned map is keyed by provider installation ID and contains the
         loopback endpoints to inject into that Integration's runtime context.
         """
+        self._ensure_managed_component_runtime()
         runtime = self.managed_service_runtime
         if runtime is None:
             raise RuntimeError("Managed Service runtime is unavailable.")
@@ -1453,6 +1467,7 @@ class BetterVRAMdAPI:
         entrypoints translate only the provider IDs they declare into their
         own configuration; no SearXNG-specific behavior lives in Toolbox.
         """
+        self._ensure_managed_component_runtime()
         launcher = self._managed_service_launcher
         if launcher is None:
             raise RuntimeError("Managed Integration sandbox launcher is unavailable.")
