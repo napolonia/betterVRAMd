@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import re
 import uuid
@@ -254,6 +255,70 @@ def validate_summary_output(
         source_type=source_type,
         source_identity=copy.deepcopy(dict(source_identity)),
         purpose=purpose.strip(),
+        summary=summary.strip(),
+        key_facts=facts,
+        uncertainties=uncertainties,
+    )
+
+
+def historical_chat_source_identity(source_manifest: Mapping[str, Any]) -> dict[str, str]:
+    """Return the stable identity shared by historical summary generation and reuse."""
+    if not isinstance(source_manifest, Mapping) or not source_manifest:
+        raise ContextSummaryError("Historical summary source manifest is invalid.")
+    encoded = _canonical_json(
+        dict(source_manifest),
+        label="Historical summary source manifest",
+        max_bytes=_MAX_SOURCE_IDENTITY_BYTES,
+    )
+    return {
+        "manifest_sha256": hashlib.sha256(encoded.encode("utf-8")).hexdigest(),
+    }
+
+
+def validate_summary_artifact(
+    artifact: Any,
+    *,
+    source_type: str,
+    purpose: str,
+    source_identity: Mapping[str, Any],
+) -> ContextSummaryArtifact:
+    """Validate persisted derived data against the exact host-owned source identity."""
+    expected_keys = {
+        "schema_version", "request_id", "source_type", "source_identity",
+        "purpose", "summary", "key_facts", "uncertainties",
+    }
+    if not isinstance(artifact, Mapping) or set(artifact) != expected_keys:
+        raise ContextSummaryError("Persisted Context summary artifact has an invalid shape.")
+    if (
+        isinstance(artifact.get("schema_version"), bool)
+        or artifact.get("schema_version") != SUMMARY_SCHEMA_VERSION
+        or artifact.get("source_type") != source_type
+        or artifact.get("purpose") != purpose
+        or artifact.get("source_identity") != dict(source_identity)
+    ):
+        raise ContextSummaryError("Persisted Context summary does not match its source identity or purpose.")
+    request_id = artifact.get("request_id")
+    if not isinstance(request_id, str) or not _REQUEST_ID_RE.fullmatch(request_id):
+        raise ContextSummaryError("Persisted Context summary request identity is invalid.")
+    summary = artifact.get("summary")
+    if not isinstance(summary, str) or not summary.strip() or len(summary) > _MAX_SUMMARY_OUTPUT_BYTES:
+        raise ContextSummaryError("Persisted Context summary body is empty or invalid.")
+    facts = _validate_detail_list(
+        artifact.get("key_facts"), label="key_facts", maximum_items=_MAX_FACTS,
+    )
+    uncertainties = _validate_detail_list(
+        artifact.get("uncertainties"), label="uncertainties", maximum_items=_MAX_UNCERTAINTIES,
+    )
+    _canonical_json(
+        dict(source_identity),
+        label="Summary source identity",
+        max_bytes=_MAX_SOURCE_IDENTITY_BYTES,
+    )
+    return ContextSummaryArtifact(
+        request_id=request_id,
+        source_type=source_type,
+        source_identity=copy.deepcopy(dict(source_identity)),
+        purpose=purpose,
         summary=summary.strip(),
         key_facts=facts,
         uncertainties=uncertainties,
