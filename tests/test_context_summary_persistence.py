@@ -5,6 +5,7 @@ from unittest.mock import Mock
 from vramd.context.persistence import ContextSummaryPersistenceAdapter
 from vramd.core.config import VRAMdConfig
 from vramd.core.manager import VRAMdManager
+from vramd.worker.context_session import ManagedContextSessionStore
 
 
 def test_summary_persistence_adapter_resolves_database_only_on_operation():
@@ -42,6 +43,39 @@ def test_summary_persistence_adapter_resolves_database_only_on_operation():
         expected_timeline_generation=7,
     )
     assert provider.call_count == 2
+
+
+
+def test_managed_context_session_forwards_summary_load_and_publish():
+    persistence = Mock()
+    persistence.load.return_value = {"artifact": {"summary": "cached"}}
+    persistence.publish.return_value = True
+    session = ManagedContextSessionStore(summary_persistence=persistence)
+    artifact = {"summary": "fresh"}
+    manifest = {"messages": [{"message_id": "m1"}]}
+
+    loaded = session.load_persisted_summary(
+        "conversation-2",
+        expected_timeline_generation=3,
+    )
+    assert loaded == {"artifact": {"summary": "cached"}}
+    persistence.load.assert_called_once_with(
+        "conversation-2",
+        expected_timeline_generation=3,
+    )
+
+    assert session.publish_persisted_summary(
+        "conversation-2",
+        artifact,
+        manifest,
+        expected_timeline_generation=3,
+    ) is True
+    persistence.publish.assert_called_once_with(
+        "conversation-2",
+        artifact,
+        manifest,
+        expected_timeline_generation=3,
+    )
 
 
 def test_manager_database_is_lazy_until_worker_context_requests_summary(tmp_path, monkeypatch):
