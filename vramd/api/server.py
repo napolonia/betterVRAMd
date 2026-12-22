@@ -6592,6 +6592,373 @@ class BetterVRAMdAPI:
                 finally:
                     self._installation_progress_callback = None
 
+            def _stream_context_summary_generation(
+                self, conversation_id: str, payload: dict[str, Any]
+            ) -> None:
+                """Generate and publish a full-history summary through Scheduler."""
+                if set(payload) - {"model"}:
+                    raise ApiRequestError(
+                        400, "Manual summary generation accepts only an optional model name."
+                    )
+                if not owner._worker_enabled:
+                    raise ApiRequestError(
+                        503,
+                        "Manual Context summary generation requires the scheduler-backed Worker queue.",
+                        "scheduler_unavailable",
+                    )
+                manager = owner.manager
+                database = getattr(manager, "conversation_database", None)
+                if database is None:
+                    raise ApiRequestError(
+                        503, "Persistent conversation history is unavailable.",
+                        "conversation_storage_unavailable",
+                    )
+                model_name = payload.get("model")
+                if model_name is None:
+                    model_name = manager.get_inference_model()
+                if not isinstance(model_name, str) or not model_name.strip():
+                    raise ApiRequestError(
+                        409, "Select a registered model before generating a summary.",
+                        "summary_model_unavailable",
+                    )
+                if model_name not in manager.model_registry.models:
+                    raise ApiRequestError(
+                        404, "The selected summary model is not registered.",
+                        "model_not_found",
+                    )
+                if model_name == _DEMO_MODEL_NAME:
+                    raise ApiRequestError(
+                        400, "The Demo Model cannot generate a persisted Context summary.",
+                        "summary_model_unsupported",
+                    )
+                context_capacity = getattr(manager.config, "context_size", None)
+                if (
+                    isinstance(context_capacity, bool)
+                    or not isinstance(context_capacity, int)
+                    or context_capacity < 128
+                ):
+                    raise ApiRequestError(
+                        503, "The selected Worker has no usable Context capacity.",
+                        "summary_context_capacity_unavailable",
+                    )
+                output_tokens = min(512, max(64, context_capacity // 8))
+                input_tokens = context_capacity - output_tokens
+
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.send_header("Transfer-Encoding", "chunked")
+                self.send_header("Cache-Control", "no-cache, no-transform")
+                self.send_header("Connection", "keep-alive")
+                self.send_header("X-Accel-Buffering", "no")
+                self.end_headers()
+
+                started_at = time.monotonic()
+                state = {"disconnected": False, "request_id": None}
+
+                def emit(payload_value: dict[str, Any]) -> bool:
+                    if state["disconnected"]:
+                        return False
+                    event = {
+                        **payload_value,
+                        "elapsed_seconds": round(time.monotonic() - started_at, 1),
+                    }
+                    encoded = json.dumps(
+                        event, ensure_ascii=False, separators=(",", ":")
+                    )
+                    if not self._write_stream_frame(
+                        f"data: {encoded}\\n\\n".encode("utf-8")
+                    ):
+                        state["disconnected"] = True
+                        return False
+                    return True
+
+                def progress(stage: str, message: str) -> None:
+                    emit({
+                        "object": "bettervramd.request",
+                        "type": "progress",
+                        "request_id": (
+                            str(state["request_id"])
+                            if state["request_id"] is not None else None
+                        ),
+                        "stage": stage,
+                        "message": message,
+                    })
+
+                def write_keepalive() -> bool:
+                    if state["disconnected"]:
+                        return False
+                    if self._write_stream_frame(b": keep-alive\\n\\n"):
+                        return True
+                    state["disconnected"] = True
+                    return False
+
+                def request_started(request_id: int) -> None:
+                    state["request_id"] = request_id
+                    emit({
+                        "object": "bettervramd.request",
+                        "type": "started",
+                        "request_id": str(request_id),
+                    })
+                    progress(
+                        "scheduler_started",
+                        f"Scheduler started summary inference request {request_id}.",
+                    )
+
+                try:
+                    progress("history_snapshot", "Reading the canonical conversation history.")
+                    snapshot = database.get_context_source_snapshot(conversation_id)
+                    all_messages = snapshot["all_messages"]
+                    sentinel_id = uuid.uuid4().hex
+                    last_position = max(
+                        (int(item["position"]) for item in all_messages),
+                        default=-1,
+                    )
+                    sentinel = {
+                        "id": sentinel_id,
+                        "position": last_position + 1,
+                        "role": "user",
+                        "client_message_id": sentinel_id,
+                        "content": "Manual summary source boundary.",
+                    }
+                    user_client_ids = [
+                        item["client_message_id"]
+                        for item in all_messages
+                        if item.get("role") == "user"
+                        and isinstance(item.get("client_message_id"), str)
+                        and item["client_message_id"]
+                    ]
+                    selection_snapshot = {
+                        **snapshot,
+                        "all_messages": [*all_messages, sentinel],
+                    }
+                    selected = database.select_context_messages_from_snapshot(
+                        selection_snapshot,
+                        [*user_client_ids, sentinel_id],
+                        sentinel_id,
+                    )
+                    source_messages = [
+                        item for item in selected["source_messages"]
+                        if item.get("id") != sentinel_id
+                    ]
+                    if not source_messages:
+                        raise ApiRequestError(
+                            409,
+                            "This conversation has no completed user/assistant turns to summarize.",
+                            "context_summary_source_empty",
+                        )
+
+                    progress(
+                        "history_prepared",
+                        f"Selected {len(source_messages)} canonical messages from completed turns.",
+                    )
+                    request_manifest = build_context_source_snapshot(
+                        [*source_messages, sentinel],
+                        [],
+                        current_client_message_id=sentinel_id,
+                    )
+                    summary_manifest = database.build_context_summary_source_manifest(
+                        conversation_id,
+                        request_manifest,
+                        expected_timeline_generation=snapshot["timeline_generation"],
+                        protected_recent_turns=0,
+                    )
+                    if (
+                        not isinstance(summary_manifest, dict)
+                        or len(summary_manifest.get("messages", [])) != len(source_messages)
+                    ):
+                        raise ApiRequestError(
+                            409,
+                            "The conversation does not contain one contiguous set of completed turns; no partial summary was generated.",
+                            "context_summary_source_incomplete",
+                        )
+
+                    progress(
+                        "source_material",
+                        "Preparing original message content and verifying stored attachments.",
+                    )
+                    covered_ids = {
+                        entry["message_id"] for entry in summary_manifest["messages"]
+                    }
+                    attachment_store = getattr(manager, "attachment_store", None)
+                    if attachment_store is None:
+                        raise ApiRequestError(
+                            503, "Conversation attachment storage is unavailable.",
+                            "attachment_storage_unavailable",
+                        )
+                    image_state = {"count": 0, "total_bytes": 0}
+                    document_state = {"count": 0, "total_bytes": 0}
+                    dependencies: list[dict[str, Any]] = []
+                    source_material: list[dict[str, Any]] = []
+                    for message in source_messages:
+                        if message["id"] not in covered_ids:
+                            continue
+                        content = message["content"]
+                        if message["role"] == "user":
+                            content = _conversation_content_for_inference(
+                                content,
+                                conversation_id=conversation_id,
+                                attachment_store=attachment_store,
+                                image_state=image_state,
+                                library_store=getattr(manager, "library_store", None),
+                                document_state=document_state,
+                                allow_library_snapshots=True,
+                                dependencies=dependencies,
+                            )
+                        source_material.append({
+                            "type": "text",
+                            "text": f"\\n[{message['role'].upper()}]\\n",
+                        })
+                        if isinstance(content, str):
+                            source_material.append({"type": "text", "text": content})
+                        elif isinstance(content, list):
+                            for part in content:
+                                if (
+                                    not isinstance(part, dict)
+                                    or part.get("type") not in {"text", "image_file"}
+                                ):
+                                    raise ApiRequestError(
+                                        400,
+                                        "A canonical message contains content that the summary model cannot process.",
+                                        "context_summary_source_unsupported",
+                                    )
+                                source_material.append(copy.deepcopy(part))
+                        else:
+                            raise ApiRequestError(
+                                400,
+                                "A canonical message contains content that the summary model cannot process.",
+                                "context_summary_source_unsupported",
+                            )
+
+                    identity = historical_chat_source_identity(summary_manifest)
+                    progress(
+                        "summary_request",
+                        "Building the bounded, Tool-free summary request.",
+                    )
+
+                    def generate(messages, **budgets):
+                        progress(
+                            "scheduler_queue",
+                            f"Submitting summary inference to Scheduler for model {model_name}.",
+                        )
+                        result = owner._run_queued_stream(
+                            model_name=model_name,
+                            prompt=None,
+                            messages=list(messages),
+                            options={
+                                "max_tokens": budgets["max_tokens"],
+                                "temperature": 0.1,
+                                "top_p": 0.9,
+                                "thinking": False,
+                                "native_model_turn": False,
+                                "summary_generation": True,
+                                "summary_context_capacity": budgets["context_capacity"],
+                                "summary_max_input_tokens": budgets["max_input_tokens"],
+                            },
+                            priority=0,
+                            on_request_started=request_started,
+                            conversation_context=None,
+                            tool_catalog=None,
+                            on_token=lambda _token: None,
+                            on_event=lambda _channel, _token: None,
+                            on_progress=progress,
+                            native_model_turn=False,
+                            is_disconnected=lambda: state["disconnected"],
+                            write_keepalive=write_keepalive,
+                            write_submitted=lambda request_id: emit({
+                                "object": "bettervramd.request",
+                                "type": "submitted",
+                                "request_id": str(request_id),
+                            }),
+                        )
+                        progress(
+                            "summary_response_received",
+                            "The model Worker returned its summary response; validating the structured output.",
+                        )
+                        return result
+
+                    artifact = ContextSummarizer(generate).summarize(
+                        source_type="historical_chat",
+                        source_identity=identity,
+                        purpose="historical_chat",
+                        source_material=source_material,
+                        context_capacity=context_capacity,
+                        max_input_tokens=input_tokens,
+                        max_output_tokens=output_tokens,
+                    )
+                    progress(
+                        "summary_validated",
+                        "The generated summary passed schema and source-identity validation.",
+                    )
+                    if state["disconnected"]:
+                        return
+                    published = database.publish_context_summary(
+                        conversation_id,
+                        artifact.to_dict(),
+                        summary_manifest,
+                        expected_timeline_generation=snapshot["timeline_generation"],
+                        allow_replace_same_coverage=True,
+                    )
+                    if not published:
+                        raise ApiRequestError(
+                            409,
+                            "The conversation changed while the summary was being generated; the result was not saved.",
+                            "context_summary_publish_rejected",
+                        )
+                    saved = database.get_context_summary(
+                        conversation_id,
+                        expected_timeline_generation=snapshot["timeline_generation"],
+                    )
+                    if not isinstance(saved, dict):
+                        raise ApiRequestError(
+                            409,
+                            "The generated summary could not be reloaded after publication.",
+                            "context_summary_publish_rejected",
+                        )
+                    progress(
+                        "summary_persisted",
+                        f"Saved the summary covering {saved['coverage_message_count']} canonical messages.",
+                    )
+                    emit({
+                        "object": "bettervramd.summary",
+                        "type": "complete",
+                        "data": {
+                            "summary": artifact.summary,
+                            "key_facts": list(artifact.key_facts),
+                            "uncertainties": list(artifact.uncertainties),
+                            "covered_message_count": saved["coverage_message_count"],
+                            "created_at": saved["created_at"],
+                            "updated_at": saved["updated_at"],
+                        },
+                    })
+                except Exception as exc:
+                    logger.exception(
+                        "Manual Context summary generation failed for conversation %s",
+                        conversation_id,
+                    )
+                    code = getattr(exc, "code", None)
+                    if not isinstance(code, str) or not code:
+                        code = (
+                            "context_summary_generation_failed"
+                            if not isinstance(exc, ApiRequestError) else "invalid_request"
+                        )
+                    emit({
+                        "error": {
+                            "code": code[:128],
+                            "message": str(exc) or "Manual Context summary generation failed.",
+                            "request_id": (
+                                str(state["request_id"])
+                                if state["request_id"] is not None else None
+                            ),
+                        },
+                    })
+                finally:
+                    if not state["disconnected"]:
+                        try:
+                            self.wfile.write(b"0\\r\\n\\r\\n")
+                            self.wfile.flush()
+                        except OSError:
+                            state["disconnected"] = True
+
             def _authorized(self) -> bool:
                 if owner._token is None:
                     return True
