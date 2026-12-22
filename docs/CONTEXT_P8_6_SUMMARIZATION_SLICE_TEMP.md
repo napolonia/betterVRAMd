@@ -671,6 +671,36 @@ Group D now attempts one bounded historical summary after a cache miss and befor
 ```
 
 **Next task:** review the Group D generation path against user test results, then implement cross-path regression coverage for Tool continuation, retry/edit/regenerate/branch and multimodal history. Confirm protected recent-turn behavior on the API preparation path. Do not start active Tool-result summarization until the historical generation path is verified; that is a distinct source lifecycle.
+### Group D Tool-continuation and context-rebuild regression checkpoint (2026-12-22)
+
+**Implementation and regression tests authored; user verification pending.**
+
+Following the user-verified **168 passed** focused suite, review found a lifecycle edge case across native Tool continuation stages:
+
+- `_prepare()` previously reset `original_messages`, `original_provenance`, summary lookup/generation flags, and summary identity on every new native stage. A continuation could therefore lose the canonical source required for generation or repeat summary work.
+- `_historical_summary_candidate()` previously rebuilt the candidate from `original_messages`, which could discard transient Tool-protocol additions or other candidate changes present in the current stage.
+
+Corrections:
+- New stages inherit the first stage's pinned original messages/provenance and summary attempt/application state, while retaining the incoming stage's current messages/provenance as its candidate. The same summary request ID and generated state are carried forward.
+- Summary substitution now replaces the exact verified canonical prefix in the current candidate. Tool additions and all other non-covered candidate entries remain in place. Source material is still built exclusively from the pinned original canonical source.
+- Extended the cache-reuse session test with active Tool-call/result additions and a subsequent Tool continuation. It asserts the summary replacement preserves those additions and the next stage retains original source and summary state.
+- Extended API regression coverage so retry, edited-prompt resubmission, and branch-prompt streaming preparation each include a prior complete exchange in their selected context and verify the derived summary manifest covers that historical exchange while excluding the current prompt.
+
+**Commits (`napolonia/betterVRAMd`, branch `vmm-sleep-wake`):**
+- `2654716f834b507bd448bd7a1a8e28253ee23e26` — preserve original source and Tool additions across summary stages.
+- `1540f0caeedebd6154848feb7599931572d8df59` — test summary replacement and state preservation across Tool continuation.
+- `71d061a4277e911425f2b69aa37f49ff59777522` — verify historical summary coverage during retry context rebuild.
+- `355b5db773e5da803a262732f08da4368059fef2` — verify historical summary coverage during branch context rebuild.
+- `5d507b1ae29bcb1e0038edc81b75bc91c2eb4025` — verify historical summary coverage during edited-prompt context rebuild.
+- `db4634d4ee121701fba6824a48abf07a76242978` — adjust retry/branch/edit persistence assertions for retained preceding history.
+
+**User verification pending.** ChatGPT has not run tests, builds or runtime checks. Run:
+
+```bash
+.venv/bin/python -m pytest -q tests/test_context_session.py tests/test_conversation_api.py
+```
+
+Inspect failures before expanding the regression matrix. If this passes, add a focused Worker-level Tool-continuation regression that exercises multiple native `context_prepare` / `context_validate` stages with summary substitution and active Tool additions, then review the retry/edit/branch source selection assertions. Keep active Tool-result summarization as a separate lifecycle and do not start it in this checkpoint.
 ### Required handoff update at each session boundary
 
 Before ending a session, update this document with:
