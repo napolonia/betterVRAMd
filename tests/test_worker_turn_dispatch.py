@@ -203,7 +203,7 @@ def test_worker_discards_managed_context_session_when_logical_turn_raises():
         worker.run_model_turn({"turn_id": "turn-error"})
     except RuntimeError as exc:
         assert str(exc) == "native turn failed"
-        assert exc.context_diagnostics["outcome"] == "failed"
+        assert exc.context_diagnostics["outcome"] == "rejected"
         assert exc.context_diagnostics["error_code"] == "context_budget_exceeded"
         assert exc.context_diagnostics["error_details"] == {
             "model_position_count": 4200,
