@@ -33,9 +33,11 @@ class ManagedContextSessionStore:
         safety_margin_percent: float = 5.0,
         history_retention: str = "maximum",
         protected_recent_turns: int = 0,
+        summary_persistence: Any | None = None,
     ) -> None:
         self._lock = threading.RLock()
         self._sessions: dict[str, dict[str, Any]] = {}
+        self._summary_persistence = summary_persistence
         self._policy = {
             "safety_margin_percent": safety_margin_percent,
             "history_retention": history_retention,
@@ -359,6 +361,40 @@ class ManagedContextSessionStore:
             if isinstance(error_details, Mapping):
                 result["error_details"] = copy.deepcopy(dict(error_details))
             return result
+
+    def load_persisted_summary(
+        self,
+        conversation_id: str,
+        *,
+        expected_timeline_generation: int | None = None,
+    ) -> dict[str, Any] | None:
+        """Load a verified optional summary through the Manager-owned DB adapter."""
+        adapter = self._summary_persistence
+        if adapter is None:
+            return None
+        return adapter.load(
+            conversation_id,
+            expected_timeline_generation=expected_timeline_generation,
+        )
+
+    def publish_persisted_summary(
+        self,
+        conversation_id: str,
+        artifact: Mapping[str, Any],
+        source_manifest: Mapping[str, Any],
+        *,
+        expected_timeline_generation: int,
+    ) -> bool:
+        """Publish derived state without changing canonical Chat history."""
+        adapter = self._summary_persistence
+        if adapter is None:
+            return False
+        return adapter.publish(
+            conversation_id,
+            artifact,
+            source_manifest,
+            expected_timeline_generation=expected_timeline_generation,
+        )
 
     def get_session(self, turn_id: str) -> dict[str, Any] | None:
         """Return a detached session snapshot for diagnostics and focused tests."""
