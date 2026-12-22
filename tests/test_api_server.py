@@ -5755,7 +5755,7 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
     events = [
         json.loads(line[6:])
         for line in body.splitlines()
-        if line.startswith("data: ")
+        if line.startswith("data: ") and line[6:] != "[DONE]"
     ]
     completed = next(
         event for event in events
