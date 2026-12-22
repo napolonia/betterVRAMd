@@ -1,6 +1,6 @@
 # P8.4.3 — Native Context Stage Events and Route Gate (Temporary Implementation Slice)
 
-**Status:** In progress; Task Groups A-E implemented; Groups A-D user-verified; Group E focused verification passed (23 tests), user review pending; full-route revision remains Group F  
+**Status:** In progress; Task Groups A-E implemented; Groups A-D user-verified; Group E focused verification passed (29 tests), user review pending; full-route revision remains Group F  
 **Branch:** `vmm-sleep-wake`  
 **Native repository:** `napolonia/llama.cpp`, branch `bettervramd-vmm`  
 **Scope:** Connect the existing Context IPC transport and pinned source handoff to the native model-turn stage lifecycle. Emit Context preparation/validation events and integrate the typed proceed/revise/fail route gate without implementing context policy, budgeting, compaction, or summaries.  
@@ -1762,20 +1762,22 @@ Application repository napolonia/betterVRAMd, branch vmm-sleep-wake:
 - vramd/worker/process.py: selects the handler only when context_management_mode == "pass_through"; an explicit context_event_handler=None still overrides configuration, and fail_closed leaves the handler absent. Missing-handler behavior in ContextEventExecutor remains fail-closed.
 - vramd/core/config.py: added the validated context_management_mode setting with fail_closed and pass_through choices, mapped into the advanced Settings inventory as a restart-required Context Management setting.
 - config/default.toml: explicitly selects pass_through to preserve current managed inference behavior while this slice has no active policy. The Pydantic/programmatic default remains fail_closed; the executor itself has no implicit pass-through default.
-- Tests added for structured/multimodal/Tool candidate preservation, acceptance, Worker mode selection and persistent advanced-setting configuration.
-- Commits: 06db69863f5bbfad266f65695d0ccbf23cef1dd9, 5f03bc7571e16e6bc5beaafd1dbaf89ebb5157c8, e27bc278e933579bd48b389ed2dd51c0e80e1f0c, f3ec45442806623ae2f267831c96e2be2771f042, 86bae0521c9cebfd4d8db35068528504c39564c7, d3f8394f34b2a79723c43094f3309cbef2df3da6, 65549ff4c87cd91311c7aa8ccd72fba021053ce9, 87b51787c369c28dba99441619697ae14de1b4c3, 29ac774c3bbd56513b90091207bd48cffdd1c0e4, a326cbb31a655aeabcbd232f8ce196e4bb8980fc.
+- Tests cover structured/multimodal/Tool candidate preservation, acceptance, Worker mode selection, persistent advanced-setting configuration, executor fail-closed behavior, reply transport failure, and cancellation handling.
+- Code review found no blocking implementation issue. It identified a missing direct regression test for native cancellation while replying to a Context operation; added test_context_event_executor.py::test_cancelled_native_context_operation_does_not_trigger_transport_failure.
+- Corrected the TOML fixture in test_context_management_mode_is_loaded_persisted_and_exposed_as_advanced_setting to write actual newline characters rather than literal backslash-n sequences.
+- Application commits include: 06db69863f5bbfad266f65695d0ccbf23cef1dd9, 5f03bc7571e16e6bc5beaafd1dbaf89ebb5157c8, e27bc278e933579bd48b389ed2dd51c0e80e1f0c, f3ec45442806623ae2f267831c96e2be2771f042, 86bae0521c9cebfd4d8db35068528504c39564c7, d3f8394f34b2a79723c43094f3309cbef2df3da6, 65549ff4c87cd91311c7aa8ccd72fba021053ce9, 87b51787c369c28dba99441619697ae14de1b4c3, 29ac774c3bbd56513b90091207bd48cffdd1c0e4, a326cbb31a655aeabcbd232f8ce196e4bb8980fc, 61d03614ca75bafc05038fda43f849df54e0f54a, abb3a157676f32bdaf8c1b3bd086058bc7f09382.
 
 Native repository: no Group E changes. The native stage gate and IPC transport are reused as implemented in Groups C and D.
 
 **Focused user-run verification (2026-12-22):**
 
 ```bash
-.venv/bin/python -m pytest -q \
-  tests/test_context_event_executor.py \
-  tests/test_worker_turn_dispatch.py \
+.venv/bin/python -m pytest -q \\
+  tests/test_context_event_executor.py \\
+  tests/test_worker_turn_dispatch.py \\
   tests/test_config_persistence.py
 ```
 
-Result: **23 passed in 0.35s**. The user has completed the focused Group E test batch. Group E awaits the user's implementation review before Group F begins.
+Result: **29 passed in 0.23s**. This includes the added cancellation regression test. The TOML fixture correction resolved the sole failure from the previous 28-pass run.
 
-Do not begin Group F until the user has reviewed Group E and reported these results. No tests or builds were run by the assistant.
+Group E implementation and focused verification are complete. Await the user's review and explicit acceptance before closing Group E or beginning Group F. No tests or builds were run by the assistant.
