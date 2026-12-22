@@ -401,6 +401,29 @@ def _context_overflow_error_message(error: BaseException) -> str | None:
             pending.append(context)
     return None
 
+def _context_api_failure(error: BaseException):
+    """Return a safe API envelope for a typed Context failure, if present."""
+    code = getattr(error, "code", None)
+    details = getattr(error, "details", None)
+    if isinstance(code, str) and code.startswith("context_"):
+        if code == "context_budget_exceeded":
+            return (
+                400,
+                _CONTEXT_OVERFLOW_GUIDANCE,
+                code,
+                dict(details) if isinstance(details, Mapping) else None,
+            )
+        return (
+            500,
+            "Context processing failed. Check the application logs.",
+            code[:128],
+            dict(details) if isinstance(details, Mapping) else None,
+        )
+    overflow_message = _context_overflow_error_message(error)
+    if overflow_message:
+        return (400, overflow_message, "context_overflow", None)
+    return None
+
 
 def _generation_options(
     payload: dict[str, Any], *, accept_max_completion_tokens: bool = False
@@ -996,23 +1019,34 @@ def _api_error_code(status: int) -> str:
 
 
 def _api_error_payload(
-    status: int, message: str, code: str | None = None
+    status: int,
+    message: str,
+    code: str | None = None,
+    details: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    return {
-        "error": {
-            "code": code or _api_error_code(status),
-            "message": message,
-        }
+    error = {
+        "code": code or _api_error_code(status),
+        "message": message,
     }
+    if isinstance(details, Mapping):
+        error["details"] = _json_value(dict(details))
+    return {"error": error}
 
 
 class ApiRequestError(Exception):
     """An HTTP error with a safe, user-facing message and stable code."""
 
-    def __init__(self, status: int, message: str, code: str | None = None):
+    def __init__(
+        self,
+        status: int,
+        message: str,
+        code: str | None = None,
+        details: Mapping[str, Any] | None = None,
+    ):
         super().__init__(message)
         self.status = status
         self.code = code or _api_error_code(status)
+        self.details = dict(details) if isinstance(details, Mapping) else None
 
 
 class BetterVRAMdHTTPServer(ThreadingHTTPServer):
@@ -6357,7 +6391,10 @@ class BetterVRAMdAPI:
                         }})
                         write_done()
                 except Exception as exc:
-                    context_error = _context_overflow_error_message(exc)
+                    context_failure = _context_api_failure(exc)
+                    context_error = (
+                        context_failure[1] if context_failure is not None else None
+                    )
                     if not queued_execution or state["request_id"] is None:
                         owner._finish_persistent_conversation_turn(
                             conversation_turn,
@@ -6369,11 +6406,21 @@ class BetterVRAMdAPI:
                         self._request_id,
                     )
                     if not state["disconnected"]:
-                        write_data({"error": {
-                            "code": "context_overflow" if context_error else "inference_failed",
-                            "message": context_error or "Inference request failed. Check the application logs.",
+                        error_payload = {
+                            "code": (
+                                context_failure[2]
+                                if context_failure is not None
+                                else "inference_failed"
+                            ),
+                            "message": (
+                                context_error
+                                or "Inference request failed. Check the application logs."
+                            ),
                             "request_id": self._request_id,
-                        }})
+                        }
+                        if context_failure is not None and context_failure[3] is not None:
+                            error_payload["details"] = _json_value(context_failure[3])
+                        write_data({"error": error_payload})
                         write_done()
                 finally:
                     if turn_lease["acquired"] and not turn_lease.get("retained"):
@@ -6731,7 +6778,9 @@ class BetterVRAMdAPI:
                         )
                     self._send(
                         exc.status,
-                        _api_error_payload(exc.status, str(exc), exc.code),
+                        _api_error_payload(
+                            exc.status, str(exc), exc.code, exc.details
+                        ),
                     )
                 except Exception:
                     # Expected client/input failures must use ApiRequestError
@@ -8633,10 +8682,11 @@ class BetterVRAMdAPI:
                         "Non-streaming API inference failed (request_id=%s)",
                         self._request_id,
                     )
-                    context_error = _context_overflow_error_message(exc)
-                    if context_error:
+                    context_failure = _context_api_failure(exc)
+                    if context_failure is not None:
+                        status, message, code, details = context_failure
                         raise ApiRequestError(
-                            400, context_error, "context_overflow"
+                            status, message, code, details
                         ) from exc
                     raise ApiRequestError(
                         500,
