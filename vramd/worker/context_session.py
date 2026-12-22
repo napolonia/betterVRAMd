@@ -12,7 +12,6 @@ from collections.abc import Mapping
 from typing import Any
 
 from vramd.context.summarization import (
-    ContextSummaryError,
     historical_chat_source_identity,
     validate_summary_artifact,
 )
