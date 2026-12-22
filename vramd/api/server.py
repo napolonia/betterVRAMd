@@ -6666,7 +6666,7 @@ class BetterVRAMdAPI:
                         event, ensure_ascii=False, separators=(",", ":")
                     )
                     if not self._write_stream_frame(
-                        f"data: {encoded}\\n\\n".encode("utf-8")
+                        f"data: {encoded}\n\n".encode("utf-8")
                     ):
                         state["disconnected"] = True
                         return False
@@ -6687,7 +6687,7 @@ class BetterVRAMdAPI:
                 def write_keepalive() -> bool:
                     if state["disconnected"]:
                         return False
-                    if self._write_stream_frame(b": keep-alive\\n\\n"):
+                    if self._write_stream_frame(b": keep-alive\n\n"):
                         return True
                     state["disconnected"] = True
                     return False
@@ -6806,7 +6806,7 @@ class BetterVRAMdAPI:
                             )
                         source_material.append({
                             "type": "text",
-                            "text": f"\\n[{message['role'].upper()}]\\n",
+                            "text": f"\n[{message['role'].upper()}]\n",
                         })
                         if isinstance(content, str):
                             source_material.append({"type": "text", "text": content})
@@ -6954,7 +6954,7 @@ class BetterVRAMdAPI:
                 finally:
                     if not state["disconnected"]:
                         try:
-                            self.wfile.write(b"0\\r\\n\\r\\n")
+                            self.wfile.write(b"0\r\n\r\n")
                             self.wfile.flush()
                         except OSError:
                             state["disconnected"] = True
