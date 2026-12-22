@@ -1,6 +1,6 @@
 # P8.4.3 — Native Context Stage Events and Route Gate (Temporary Implementation Slice)
 
-**Status:** In progress; Task Groups A-G implemented/reviewed; Groups A-E user-verified and closed, Group F reviewed/user-verified and closed, Group G focused coverage review closed with documented source-review limitations; Group H final review underway  
+**Status:** Complete; Task Groups A-H implemented/reviewed; Groups A-G closed, final cross-document/source review complete, and focused native/Python verification user-passed. Known test-harness limitations and deferred policy work are recorded below.  
 **Branch:** `vmm-sleep-wake`  
 **Native repository:** `napolonia/llama.cpp`, branch `bettervramd-vmm`  
 **Scope:** Connect the existing Context IPC transport and pinned source handoff to the native model-turn stage lifecycle. Emit Context preparation/validation events and integrate the typed proceed/revise/fail route gate without implementing context policy, budgeting, compaction, or summaries.  
@@ -438,13 +438,13 @@ Group D is closed. The user reviewed the implementation and reported both focuse
 
 ### H. Final review and completion
 
-- [ ] Review the complete source diff against P8.3.1-P8.3.3, P8.4.1, P8.4.2 and this task list.
-- [ ] Verify every initial and Tool-resumed managed stage passes through prepare and validate exactly once per candidate revision.
-- [ ] Verify `revise` never posts the rejected candidate and always rebuilds from structured messages.
-- [ ] Verify legacy routes, ordinary HTTP routes, public turn events, Tool execution and lifecycle boundaries remain unchanged.
-- [ ] Record exact files/functions, commits in both repositories, user-run focused commands/results and unresolved follow-ups.
-- [ ] Update `docs/worker-ipc.md` only after behavior is implemented and verified; do not mark planned behavior implemented prematurely.
-- [ ] Mark this slice complete only after user-run focused native and Python verification passes.
+- [x] Reviewed the complete implementation against P8.3.1-P8.3.3, P8.4.1, P8.4.2 and this task list.
+- [x] Source review and native IPC tests verify every initial and Tool-resumed managed stage enters prepare once at revision zero and validates each candidate revision once.
+- [x] Native dispatcher tests and source review verify `revise` never posts the rejected task and rebuilds through the complete route from structured messages.
+- [x] Reviewed legacy model-turn bypass, ordinary HTTP route isolation, private Context-event routing, existing Tool execution/continuation, cancellation and Worker/Scheduler lifecycle boundaries.
+- [x] Recorded implementation files/functions, native/application commits, user-run focused verification and unresolved follow-ups in this checkpoint.
+- [x] Updated `docs/worker-ipc.md` after native implementation and user-run native/Python focused verification; the document describes implemented behavior and preserves the explicit no-policy boundary.
+- [x] User-run focused native and Python verification passed; P8.4.3 is complete.
 
 **Checkpoint H:** P8.4.3 is complete and its cross-session handoff records the next separately bounded Context Management policy slice.
 
@@ -5640,3 +5640,46 @@ Coverage review outcome:
 **Explicit coverage limitation:** the focused model-free IPC fixture replaces `routes.post_chat_completions` with a stub. It cannot directly spy on the real server queue submission or inspect actual processed media/task objects. The existing model-free server component test does not cover this private route implementation; a real server integration test would require a model-backed harness. We chose not to add a production-only test seam or broaden this slice for that purpose. The boundary is covered by source review plus dispatcher regression tests, and the limitation is retained for any future dedicated native route-integration test.
 
 Group G is closed on that documented basis. Group H final cross-document/source review is now underway. No tests or builds were run by the assistant.
+
+
+### Group H final review and P8.4.3 completion (2026-12-22)
+
+**Cross-slice source/design review:** completed against P8.3.1, P8.3.2, P8.3.3, P8.4.1, P8.4.2, the P8.4.3 task list and the current source in both repositories.
+
+Review conclusions:
+- Protocol identity and ownership remain consistent: the outer model-turn request ID, logical `turn_id`, native `stage_id`, `stage_sequence`, and `candidate_revision` are distinct and correlated as designed. Context pending operations remain separate from Tool-result waits.
+- Persistent managed turns carry `conversation_id`, `context_source`, and `context_provenance` together. The native dispatcher pins the canonical source snapshot for the full logical turn. Legacy non-persistent turns bypass the Context stage gate.
+- Every initial and Tool-resumed stage emits one prepare at revision zero. Every processed candidate revision is validated once. Tool continuation advances the stage sequence, resets candidate revision, retains the pinned source snapshot and adds ordered native Tool-call/result provenance.
+- The real chat route invokes validation after parsing, template rendering, media processing, tokenization and task construction. It returns before `rd.post_tasks()` for `revise` and `fail`; only `accept` reaches submission. Revision updates structured messages and re-enters the same complete route.
+- Context event handling remains on the Worker-owned executor, off the IPC reader. Internal Context events do not enter public turn events/API SSE or Toolbox execution. Existing Tool execution, Scheduler queue-aware sleep/wake and Worker ownership boundaries remain intact.
+- Cancellation, peer disconnect and Worker shutdown resolve pending Context waits and release logical-turn state. No arbitrary Context IPC timeout was added.
+- `docs/worker-ipc.md` now documents the live prepare/validate/revise/accept/fail protocol, correlation tuple, Tool-stage lifecycle, measurement semantics and legacy/ordinary-route boundaries. Commit: `fe4dda4ea179d408f863fd4e13c2c3e63ef903df`.
+
+**Focused user-run verification:**
+
+Native:
+```bash
+cmake --build build-cuda --target test-server-ipc -j2 &&
+ctest --test-dir build-cuda -R '^test-server-ipc$' --output-on-failure
+```
+Result: build/link succeeded; **1/1 test passed** (2.77 seconds).
+
+Python:
+```bash
+.venv/bin/python -m pytest -q \\
+  tests/test_context_event_executor.py \\
+  tests/test_worker_turn_dispatch.py \\
+  tests/test_config_persistence.py
+```
+Result: **29 passed in 0.23s**. These Python tests were the focused Group E verification; Group G changed only native tests, so no Python source changed after that passing run.
+
+**Relevant repository heads:**
+- Native `napolonia/llama.cpp`, branch `bettervramd-vmm`: `7c7437a713946175ca0ea4d5bf92e5264ebdc413`.
+- Application `napolonia/betterVRAMd`, branch `vmm-sleep-wake`: `fe4dda4ea179d408f863fd4e13c2c3e63ef903df`.
+
+**Recorded limitations/follow-ups:**
+- The model-free native IPC fixture does not directly spy on `rd.post_tasks()` or inspect real processed media/task objects. The route boundary is covered by source review and dispatcher regression tests; a future model-backed integration test may add direct end-to-end coverage without a production-only seam.
+- `media_position_count` remains `null` until llama.cpp exposes a reliable media-only subtotal. `model_position_count` remains the authoritative total model-position measurement.
+- P8.4.3 implements the stage/gate and a selectable pass-through handler only. Context budgeting, history compaction, summary generation, policies and persistent summary state remain outside this slice and belong to separately scoped follow-up work.
+
+**P8.4.3 is complete.** The next bounded work is the Context Management policy slice; it must build on this verified stage/gate without changing the canonical-history/source-of-truth contract or Worker/Scheduler ownership boundaries. No builds, tests, model loads or inference runs were performed by the assistant.
