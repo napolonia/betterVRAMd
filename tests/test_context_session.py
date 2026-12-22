@@ -411,13 +411,13 @@ def test_context_pressure_compacts_history_before_generating_and_publishing_summ
     assert summary_decision["messages"][1:] == continuation_messages[4:]
     source_parts = generation_calls[0][0][1]["content"]
     assert source_parts[1:] == [
-        {"type": "text", "text": "\\n[USER]\\n"},
+        {"type": "text", "text": "\n[USER]\n"},
         {"type": "text", "text": "Original oldest user message."},
-        {"type": "text", "text": "\\n[ASSISTANT]\\n"},
+        {"type": "text", "text": "\n[ASSISTANT]\n"},
         {"type": "text", "text": "Original oldest assistant response."},
-        {"type": "text", "text": "\\n[USER]\\n"},
+        {"type": "text", "text": "\n[USER]\n"},
         {"type": "text", "text": "Original recent user message."},
-        {"type": "text", "text": "\\n[ASSISTANT]\\n"},
+        {"type": "text", "text": "\n[ASSISTANT]\n"},
         {"type": "text", "text": "Original recent assistant response."},
     ]
     assert generation_calls[0][1] == {
@@ -1039,20 +1039,22 @@ def test_active_tool_summary_failure_preserves_original_and_falls_back_to_histor
             source_manifest={"messages": source_rows, "dependencies": []},
         ),
     )
-    outcome = store.handle_event(
+    compacted = store.handle_event(
         74,
         validate_event(turn_id, model_position_count=5000),
     )
+    assert compacted["decision"] == "revise"
+    assert compacted["messages"] == messages[2:]
 
-    assert outcome["decision"] == "revise"
-    assert outcome["messages"] == messages[2:]
-    expected_provenance = copy.deepcopy(provenance[2:])
-    expected_provenance[1]["message_index"] = 1
-    expected_provenance[2]["message_index"] = 2
-    assert outcome["provenance"] == expected_provenance
-    assert outcome["messages"][-1]["content"] == original_result
-    assert outcome["provenance"][-1]["origin"] == "native_tool_result"
+    outcome = store.handle_event(
+        74,
+        validate_event(turn_id, revision=1, model_position_count=5000),
+    )
+
+    assert outcome["decision"] == "fail"
     snapshot = store.get_session(turn_id)
+    assert snapshot["messages"][-1]["content"] == original_result
+    assert snapshot["provenance"][-1]["origin"] == "native_tool_result"
     assert snapshot["active_tool_result_sources"]["call-1"]["message"]["content"] == (
         original_result
     )
