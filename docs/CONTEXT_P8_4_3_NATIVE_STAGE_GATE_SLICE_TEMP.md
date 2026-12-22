@@ -385,13 +385,13 @@ ctest --test-dir build-cuda -R '^test-server-ipc
 
 ### E. Integrate the Worker-owned Context handler
 
-- [ ] Inject the reviewed temporary pass-through handler into the existing Worker-owned Context executor without moving work onto the IPC reader.
-- [ ] For `context_prepare`, return the candidate unchanged with its provenance and correlation intact.
-- [ ] For `context_validate`, return `accept` with the full correlation tuple.
-- [ ] Preserve typed failure behavior if the handler raises, is unavailable, or cannot submit its reply.
-- [ ] Ensure a reply is claimed/sent at most once, including races with cancellation and Worker shutdown.
-- [ ] Ensure no arbitrary timeout, blocking queue operation, or new polling loop is introduced.
-- [ ] Do not add DB persistence, tokenization, compaction, summary inference, or Context policy.
+- [x] Inject the reviewed temporary pass-through handler into the existing Worker-owned Context executor without moving work onto the IPC reader.
+- [x] For `context_prepare`, return the candidate unchanged with its provenance and correlation intact.
+- [x] For `context_validate`, return `accept` with the full correlation tuple.
+- [x] Preserve typed failure behavior if the handler raises, is unavailable, or cannot submit its reply.
+- [x] Ensure a reply is claimed/sent at most once, including races with cancellation and Worker shutdown.
+- [x] Ensure no arbitrary timeout, blocking queue operation, or new polling loop is introduced.
+- [x] Do not add DB persistence, tokenization, compaction, summary inference, or Context policy.
 
 **Checkpoint E:** The new native gate has a minimal Worker-owned responder that preserves current candidate content and allows existing inference behavior to continue unchanged.
 
