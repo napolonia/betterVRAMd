@@ -403,14 +403,14 @@ Review boundary: this completes the lazy persistence injection seam, not summary
 
 ### Group F — Diagnostics and failure-path integration
 
-- [ ] Extend existing content-free Context diagnostics to report summary attempts, accepted/rejected summaries, source category, covered source counts, and candidate revisions.
-- [ ] Keep diagnostic output free of full Chat content, Tool-result content, summary bodies, and unnecessary sensitive source data.
-- [ ] Preserve typed summary-generation/validation failures and the established budget failure through Worker, backend, Manager request records, and Request details.
-- [ ] Ensure cancellation, Worker shutdown, IPC failure, and logical-turn cleanup release transient active Tool summary state and pending summary operations.
-- [ ] Ensure failed summary work cannot leave a partially updated candidate, manifest, or persisted summary.
-- [ ] Add focused tests for diagnostics, error propagation, cancellation, shutdown, and atomicity.
+- [x] Extend existing content-free Context diagnostics to report summary attempts, accepted/rejected summaries, source category, covered source counts, and candidate revisions.
+- [x] Keep diagnostic output free of full Chat content, Tool-result content, summary bodies, and unnecessary sensitive source data.
+- [x] Preserve typed summary-generation/validation failures and the established budget failure through Worker, backend, Manager request records, and Request details.
+- [x] Ensure cancellation, Worker shutdown, IPC failure, and logical-turn cleanup release transient active Tool summary state and pending summary operations.
+- [x] Ensure failed summary work cannot leave a partially updated candidate, manifest, or persisted summary.
+- [x] Add focused tests for diagnostics, error propagation, cancellation, shutdown, and atomicity.
 
-**Group F exit gate:** Summary operations are observable without content leakage, and every failure/cleanup path leaves canonical and execution state intact.
+**Group F exit gate:** Complete. Summary operations are observable without content leakage, and the reviewed failure/cleanup paths leave canonical and execution state intact. Focused integration verification is user-confirmed at 347 passed. Live model verification remains in Group H.
 
 ### Group G — Cross-path regression and acceptance coverage
 
@@ -993,3 +993,34 @@ Initial source inspection before implementation:
 - The optional active Tool-summary failure remains non-fatal: its attempted/rejected counters and stable failure classification are exposed in successful request diagnostics, while the original Tool result remains available for fallback. No summary body or Tool-result content is included in diagnostics.
 - Commits: e8488d7 (Scheduler request fields), 85c4b55 (Manager propagation), ca7fea5 (API propagation), 5aa5f91 (accurate budget guidance), 115dd9d (detached snapshots), a203fd7 (queued SSE propagation), plus focused regression tests.
 - Verification: user ran the combined focused Group F suite on 2026-12-22: 347 passed in 155.04 seconds across context session/summarization, Worker process, Context event executor/IPC transport, Worker IPC/turn IPC, Manager queue/shared-worker abort, and API server tests. This verifies the implemented diagnostics and typed failure propagation across the focused integration surface. Group F remains open only for final source review and any remaining diagnostics/failure-path coverage required by its exit criteria.
+
+
+### Group F final source review and closeout (2026-12-22)
+
+**User verification:** the combined focused Group F suite passed: **347 passed in 155.04 seconds**. The command covered:
+
+```bash
+.venv/bin/python -m pytest -q \
+    tests/test_context_session.py \
+    tests/test_context_summarization.py \
+    tests/test_worker_process_integration.py \
+    tests/test_context_event_executor.py \
+    tests/test_context_ipc_transport.py \
+    tests/test_worker_ipc.py \
+    tests/test_worker_turn_ipc.py \
+    tests/test_manager_queue_submission.py \
+    tests/test_manager_shared_worker_abort.py \
+    tests/test_api_server.py
+```
+
+Final source review confirmed:
+
+- Managed Context diagnostics report aggregate summary attempts, accepted/rejected counts, per-source counts, covered-source counts, last stable failure code, candidate revision and native stage measurements. They emit no source IDs, Chat text, Tool-result payloads or summary bodies. Tests assert both the expected fields and absence of source content.
+- Active Tool summary generation constructs all replacements before applying them. A generation/validation failure leaves the original candidate and retained source unchanged, records a content-free rejection, and continues through historical-summary/P8.5 fallback. The focused failure test verifies the original Tool result remains present and unchanged.
+- Historical summary publication is performed through the derived-summary persistence adapter with the pinned manifest/timeline generation; the candidate is only revised after publication and candidate validation succeed. Publication/candidate rejection is recorded as a stable summary failure rather than converted into a request failure.
+- Native IPC validates Context error envelopes against an explicit code allowlist and a numeric-only details-field allowlist. The Python Scheduler validates the context_ code namespace and Mapping shape before mutating request status, then deep-copies error details into request records and detached snapshots.
+- Manager preserves typed Context failures across queue submission and synchronous reconstruction. API non-streaming, direct SSE and queued SSE paths preserve the typed code/details while returning authored safe messages rather than arbitrary exception text.
+- Worker logical-turn dispatch discards per-turn Context state in its unconditional finally path. Worker shutdown clears the session store; the Context executor fails pending operations on shutdown, and transport failure closes the backend so native waiters are released. Existing focused executor, IPC transport and Worker lifecycle tests cover these boundaries.
+- The reviewed code preserves canonical Chat history and original Tool execution results. No remaining Group F source or test gap was identified that warrants expanding this checkpoint.
+
+**Closeout disposition:** Group F exit gate is satisfied. No further Group F production changes are required. Groups G and H remain pending and are not started by this closeout.
