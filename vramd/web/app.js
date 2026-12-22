@@ -3113,6 +3113,9 @@
             detailBody,
             "small",
             "Accounting: " + String(lastStage.modality || "unknown")
+              + " · " + number(lastStage.server_token_count) + " server tokens"
+              + (lastStage.media_position_count == null
+                ? "" : " · " + number(lastStage.media_position_count) + " media positions")
               + (lastStage.mtmd_used ? " · MTMD path used" : "")
               + " · " + number(lastStage.safety_margin_tokens) + " safety-margin positions"
           );
