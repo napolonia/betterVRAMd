@@ -203,6 +203,7 @@ def test_context_management_mode_is_loaded_persisted_and_exposed_as_advanced_set
     assert setting["editable"] is False
     assert setting["disposition"] == "restart_required"
     assert setting["constraints"]["enum"] == ["fail_closed", "pass_through"]
+    assert "returns the native candidate unchanged" in setting["description"]
 
     with pytest.raises(ValueError):
         save_user_config_overrides({"context_management_mode": "automatic"}, override)
