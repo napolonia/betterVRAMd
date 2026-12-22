@@ -759,6 +759,29 @@ Then define the narrow source adapter that identifies complete successful Tool r
 Do not start Group F diagnostics or broad Group G coverage until Group E's source lifecycle and candidate substitution are implemented and focused tests pass. No native change is presumed necessary; inspect native continuation only where required to confirm the call/result identity is retained.
 
 **Execution boundary remains unchanged:** GitHub tools only for source edits; the user runs all tests/builds/runtime checks.
+### Group E active Tool-result source reconnaissance (2026-12-22)
+
+Initial source mapping is complete; no Group E implementation has been changed yet.
+
+**Application findings (`napolonia/betterVRAMd`, `vmm-sleep-wake`):**
+
+- `ConversationDatabase.tool_events` stores `request_id`, plugin/component/action identity, arguments, terminal status, and `result_json` for completed events. It does not store `tool_call_id` or native `turn_id`.
+- `dispatch_model_tool_calls()` receives the exact native `call_id`, resolves the model-facing function name through `ModelToolCatalog`, invokes `invoke_plugin_action()`, and receives `tool_event_id` in the response. The immediate outcome passed back to native includes `tool_call_id`, status, result/error and event ID.
+- `_record_native_tool_protocol_call()` retains the assistant Tool-call message and matching role=tool message in the request's `completed_tool_protocol_messages` accumulator. Approval flow separately maps `tool_event_id` to `tool_call_id` in `LiveWorkerTurnRegistry` and completes that protocol pair on approval resolution.
+- `LiveWorkerTurnRegistry.deliver_tool_result()` currently forwards `turn_id`, `tool_call_id`, status and content to native. The approval path has the event-to-call mapping; immediate outcomes already carry the event ID in the API outcome, but the live delivery payload currently does not.
+- `ManagedContextSessionStore._prepare()` already carries the current stage's candidate messages/provenance while preserving the original canonical source and historical-summary state. It has no active Tool-result summary state or source adapter yet.
+
+**Native findings (`napolonia/llama.cpp`, `bettervramd-vmm`):**
+
+- `wait_for_tool_results()` receives one result object per registered call ID, and the result object contains `tool_call_id`, `status`, and `content`.
+- The continuation loop appends a role=tool message with `tool_call_id` and `content`. Its `active_turn_addition` provenance currently records `origin="native_tool_result"` and the call ID, but drops the explicit result `status`.
+- Therefore the current candidate has enough identity to pair the result with its assistant Tool-call entry, but provenance does not yet distinguish successful completed results from failed/denied outcomes. Do not infer success from the result body or its JSON shape.
+
+**First Group E implementation action:** extend the native active Tool-result provenance to carry the explicit status received from `wait_for_tool_results()`, with focused IPC validation/tests for completed versus failed/denied outcomes. Then add a Python source adapter that pairs each eligible role=tool message with exactly one preceding assistant Tool call using `tool_call_id`, validates `status="completed"`, and builds a source identity bound to logical `turn_id`, call ID, Tool name, and a content fingerprint. Keep the original Tool message/result untouched; only the model-facing candidate may be replaced by a distinct active Tool-result summary representation.
+
+Before implementing, inspect native `valid_context_candidate()` / `valid_context_revision()` and the existing `active_turn_addition` provenance tests. The new derived active-result provenance must be explicitly bound to its source candidate and preserved across revisions, just as historical summaries are bound to their pinned historical manifest. Keep this transient to the pending logical turn; do not route it through the historical summary persistence adapter/table.
+
+**Scope note:** the explicit user deferral of specialized image-description behavior remains in force. Preserve existing multimodal source parts and native reprocessing, but do not add image-specific summarization behavior as part of Group E.
 ### Required handoff update at each session boundary
 
 Before ending a session, update this document with:
