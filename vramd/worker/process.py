@@ -17,6 +17,7 @@ from vramd.worker.context_executor import (
     ContextEventExecutor,
     pass_through_context_event_handler,
 )
+from vramd.worker.context_session import ManagedContextSessionStore
 
 logger = logging.getLogger(__name__)
 _CONTEXT_EVENT_HANDLER_UNSET = object()
@@ -45,12 +46,16 @@ class WorkerProcess:
         context_event_handler=_CONTEXT_EVENT_HANDLER_UNSET,
     ):
         self.config = config
+        self._context_session_store: ManagedContextSessionStore | None = None
         if context_event_handler is _CONTEXT_EVENT_HANDLER_UNSET:
-            context_event_handler = (
-                pass_through_context_event_handler
-                if getattr(config, "context_management_mode", "fail_closed") == "pass_through"
-                else None
-            )
+            context_mode = getattr(config, "context_management_mode", "fail_closed")
+            if context_mode == "pass_through":
+                context_event_handler = pass_through_context_event_handler
+            elif context_mode == "managed":
+                self._context_session_store = ManagedContextSessionStore()
+                context_event_handler = self._context_session_store.handle_event
+            else:
+                context_event_handler = None
         self._context_event_handler = context_event_handler
         self._context_event_executor: ContextEventExecutor | None = None
         self._process: subprocess.Popen | None = None
@@ -547,12 +552,20 @@ class WorkerProcess:
         executor = getattr(self, "_context_event_executor", None)
         if executor is None or not executor.is_running:
             raise WorkerProcessError("The Worker Context event executor is not running.")
-        return dispatch(
-            payload,
-            on_event=on_event,
-            on_context_event=executor.enqueue,
-            request_tag=request_tag,
-        )
+        turn_id = payload.get("turn_id") if isinstance(payload, dict) else None
+        try:
+            return dispatch(
+                payload,
+                on_event=on_event,
+                on_context_event=executor.enqueue,
+                request_tag=request_tag,
+            )
+        finally:
+            # run_model_turn spans the full native logical turn, including
+            # every Tool pause/resume. Do not retain candidate state beyond it.
+            session_store = getattr(self, "_context_session_store", None)
+            if session_store is not None:
+                session_store.discard_turn(turn_id)
 
     def submit_tool_result(self, payload):
         """Deliver a Toolbox outcome to the logical turn running in this Worker."""
@@ -749,6 +762,10 @@ class WorkerProcess:
                 self._backend.close()
             except Exception:
                 logger.debug("Error closing worker IPC channel", exc_info=True)
+
+        session_store = getattr(self, "_context_session_store", None)
+        if session_store is not None:
+            session_store.clear()
 
         self._process = None
         self._backend = None
