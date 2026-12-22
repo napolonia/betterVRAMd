@@ -1,6 +1,6 @@
 # P8.5 — Context Budgeting and Request-Only Compaction (TEMP)
 
-**Status:** In progress. Group A source/contract reconciliation is complete. The user approved the proposed managed-mode, 5% safety-margin and maximum-context defaults on 2026-12-22. Group C Worker-owned session implementation is committed and awaiting focused user verification. Groups D-H remain untouched.
+**Status:** In progress. Groups A-C are complete and user-verified. Group B's approved managed-mode, 5% safety-margin and history-retention contract is closed. Group D budgeting/compaction implementation is committed and awaiting focused application/native verification. Groups E-H remain untouched.
 
 **Branch:** `vmm-sleep-wake`
 
@@ -157,13 +157,13 @@ For `context_budget_exceeded`, include numeric diagnostics when available: `mode
 - [x] Keep pass-through and fail-closed behavior unchanged; managed mode is a separate explicit selection.
 
 ### Group D — Budget and compaction policy
-- [ ] Validate native measurement types/ranges and compute usable input budget from per-slot capacity, request output limit and safety margin.
-- [ ] Use `model_position_count` for text and multimodal candidate cost.
-- [ ] Implement oldest-first removal of complete eligible canonical user/assistant turns, grouping persisted Tool protocol with its owning assistant row.
-- [ ] Preserve request instructions, current user message, active-turn additions, newer turns and pinned source manifest.
-- [ ] Return one revised candidate per native validation cycle; stop at first candidate that fits.
-- [ ] Fail before task submission when mandatory/current/active content cannot fit.
-- [ ] Add bounded progress/attempt diagnostics without arbitrary fixed Tool-round limits.
+- [x] Validate native measurement types/ranges and compute usable input budget from per-slot capacity, request output limit and safety margin.
+- [x] Use `model_position_count` for text and multimodal candidate cost; retain server token-list count as a validated diagnostic only.
+- [x] Implement oldest-first removal of complete eligible canonical user/assistant turns, grouping persisted Tool protocol with its owning assistant row.
+- [x] Preserve request instructions, current user message, active-turn additions, newer turns and pinned source manifest.
+- [x] Return one revised candidate per native validation cycle; native re-runs the complete route and supplies fresh measurements.
+- [x] Fail before task submission when mandatory/current/active content cannot fit, with typed numeric diagnostics.
+- [x] Track bounded progress through compacted-turn count and removed canonical message IDs; no fixed Tool-round limit is introduced.
 
 ### Group E — Configuration and user-visible diagnostics
 - [ ] Add managed mode and approved policy settings to validated config and Advanced Settings inventory.
@@ -213,6 +213,103 @@ For `context_budget_exceeded`, include numeric diagnostics when available: `mode
 - Changes to Scheduler/Manager/Worker sleep-wake ownership or native Tool execution.
 - Changes to native hard context enforcement or automatic context resizing.
 - Broad refactors of the native route or IPC protocol.
+
+### Group D implementation checkpoint (2026-12-22)
+
+Application repository `napolonia/betterVRAMd`, branch `vmm-sleep-wake`:
+
+- `vramd/worker/context_policy.py` validates the native measurements and calculates the usable input budget using the approved per-slot formula. The safety margin rounds upward to whole model positions.
+- `model_position_count` is the candidate cost for both text and multimodal requests. `server_token_count` is validated but never substituted for model positions.
+- The policy walks the pinned source manifest in canonical order and selects the oldest complete eligible user/assistant pair still present in the candidate. A pair is removable only when the assistant outcome is `completed`; current-user rows and incomplete exchanges are retained.
+- All candidate components with either selected canonical message ID are removed together, including persisted Tool protocol entries owned by the assistant row. Request instructions, current user, active-turn additions, newer turns and source manifest remain unchanged.
+- `protect_recent` excludes the configured latest completed exchanges from removal. If mandatory and protected content still exceeds budget, validation returns `context_budget_exceeded` before native task submission.
+- One pair is removed per validation cycle. Native reruns the full route and the next validation uses the fresh measurement and incremented revision. This gives natural finite progress without an arbitrary Tool-round cap.
+- Managed policy settings are passed from Worker config and copied into the logical-turn session at the first stage; Tool continuation stages reuse those pinned values.
+- Native IPC now accepts the three typed policy error codes and preserves optional numeric details.
+
+Native repository `napolonia/llama.cpp`, branch `bettervramd-vmm`:
+- Extended the native typed Context error allowlist for `context_measurement_invalid`, `context_budget_exceeded` and `context_policy_unavailable`.
+- Added IPC regression coverage that round-trips all three typed policy failures, including structured numeric diagnostics.
+
+Commits:
+- Application `8f21afa62de0d797b1b6f4f13fc8727be6a99747` — deterministic budget/compaction primitives.
+- Application `fc57a2412da858ffa8acf3ae9d4526f76d9cfb09` — managed session budget decisions and revision replacement.
+- Application `f2d44fddec819cf3c4b043c862da8cc54d0db3d5` — preserve policy state across native stages.
+- Application `5e9d3e11024c9f7454fa6521a98f194d3a8b400e` — Worker config wiring.
+- Application `ce9e78351c3b9ce9978f1dfaec5dc2614c24a187` — policy and compaction regression tests.
+- Application `73ed775ebf0275c015dcdacd3533332c3fbbc3ea` — update session tests for active budget decisions.
+- Application `1994586cca543f0201f6a90f09c34a8a46ecd9c0` — verify Worker policy settings are pinned.
+- Application `6a046e352d2b3adf5063abe473d71bcc36796020` — update managed session module description.
+- Native `2e589320295c2f1b34fe16b48de8115a7466fb3f` — allow typed managed policy failure codes.
+- Native `b9cebeda79717633e1447e5eceb92a06d51ab76d` — test native IPC acceptance of policy failure codes.
+- Native `0da41d448be08dfc4b151dba6e213dd906328e68` — include array support for native error-code test.
+
+**Focused verification requested from user:**
+
+```bash
+.venv/bin/python -m pytest -q \\
+  tests/test_context_policy.py \\
+  tests/test_context_session.py \\
+  tests/test_worker_turn_dispatch.py \\
+  tests/test_context_ipc_transport.py
+
+cmake --build build-cuda --target test-server-ipc -j2 &&
+ctest --test-dir build-cuda -R '^test-server-ipc
+
+Groups A-C and the Group B contract are complete and user-verified. Group D implementation is committed and awaiting focused verification. Groups E-H remain untouched.
+
+### Group C implementation checkpoint (2026-12-22)
+
+Application repository `napolonia/betterVRAMd`, branch `vmm-sleep-wake`:
+
+- `vramd/worker/context_session.py` introduces `ManagedContextSessionStore`, keyed by logical `turn_id`. It retains detached candidate messages/provenance, pinned source manifest and conversation identity, instructions, request configuration, dependencies, current stage/revision and latest native measurements.
+- The store checks that Tool continuation stages retain the same pinned source and advance the stage sequence exactly once. New stages start at revision zero.
+- Validation must match the native request, current stage and candidate revision. Until Group D installs budgeting/compaction, managed validation fails closed with `context_policy_unavailable`; it never silently behaves as pass-through.
+- `replace_candidate()` atomically replaces aligned messages/provenance and advances one revision, rejecting stale stage/revision updates. Group D will call it when producing `revise`.
+- `WorkerProcess` selects this handler only when explicitly configured as `managed`. The shipped `config/default.toml` remains `pass_through` until the policy is implemented and verified. Explicit handler injection still overrides config selection.
+- `run_model_turn()` releases the matching turn session in `finally`, covering normal completion, native terminal errors, cancellation and raised exceptions. Worker clear/shutdown clears any remaining sessions.
+- Config schema/inventory now recognizes `managed`; the existing pass-through and fail-closed semantics remain unchanged.
+- Focused tests added for per-turn isolation, source pinning, stage sequencing, revision atomicity, Tool continuation, cleanup and config/Worker selection.
+
+Commits:
+- `9f9f59847a1e2ea688690688e9918dfc0a0a0e3f` — managed per-turn session store.
+- `3b30db7a83c6f7cba3fd708a11d78951f3a69494` — Worker wiring and logical-turn cleanup.
+- `9968552d458f2839d520e012eca83ca3913612ee` — managed config mode.
+- `4907c1b7fc155b98aa876dee4554995fd9ff946a` — session lifecycle tests.
+- `c127547ee17ce18f5ab20abd12c2f5c982672fdf` — Worker mode selection and cleanup tests.
+- `7036a4d66e5695c765e1feca60cc1d5f772818e5` — config inventory test update.
+- `ec0cf7924d7ebd8b74ebcbb9ba698a8f9d673022` — pin session to the native model-turn request identity.
+- `1b8bd4e57be1b9113d4cd390b97c3d8ca0ec90cb` — assert request-ID correlation and mismatch rejection.
+- `93231c599e9cf82540a885cf7681b489ac86cad5` — verify Worker reset/shutdown clears residual session state.
+- `ecf478b75a81c76dd3a9035bf13bb23dcf046580` — fail closed while managed policy is not yet implemented.
+- `3e877f3e23cdabab47048324713794e858930526` — assert the pre-policy managed decision is typed failure.
+- `0d0e0849da3549a31b9c9d0b676bd441bacc3f94` — make the Advanced Settings description explicit that managed mode currently fails closed.
+- `6410ffa92fbad445a687b7c3e7ee51de8ee2a472` — correct the missing-array test fixture so it tests a genuinely absent candidate array.
+- `144bdb1af9893d6149942a4b6ca768c17118df85` — isolate Worker session cleanup test from the fixture's minimal executor stub.
+- `fa716866d4e2fa77bfb7d26cb95e88e27dddfa05` — add validated Context policy settings to the config schema and inventory mapping.
+- `188992ecbe02bcf765e74430d4d1a5ddffe59ede` — add approved Context policy defaults to `config/default.toml`.
+- `833d55be91634c45719cdd38eaf9c56c8f28dc0b` — test persistence, Advanced Settings inventory and policy-setting bounds.
+- `cbf4c99b996c72034adad3e418958a8bba1d901c` — reject boolean values for the numeric safety-margin setting.
+- `bee44c69ee0962d5946d8d33d3c5c373ea8f9c3e` — cover boolean rejection in config tests.
+
+**Group B user-run verification (2026-12-22):** `.venv/bin/python -m pytest -q tests/test_config_persistence.py -k context` — **1 passed, 13 deselected in 1.22s**.
+
+**Verification requested from user:**
+
+```bash
+.venv/bin/python -m pytest -q \\
+  tests/test_context_session.py \\
+  tests/test_context_event_executor.py \\
+  tests/test_worker_turn_dispatch.py \\
+  tests/test_config_persistence.py
+```
+
+Group C user-run focused verification (2026-12-22): `.venv/bin/python -m pytest -q tests/test_context_session.py tests/test_context_event_executor.py tests/test_worker_turn_dispatch.py tests/test_config_persistence.py` — **41 passed in 0.73s**. No builds or tests have been run by the assistant. Do not select `managed` in the live user config yet; it deliberately fails closed with `context_policy_unavailable` until Group D implements budgeting/compaction.
+
+ --output-on-failure
+```
+
+No builds or tests have been run by the assistant. The shipped template remains `pass_through`; do not switch the live config to `managed` until Group D review and end-to-end verification are complete.
 
 ## 8. Current checkpoint
 
