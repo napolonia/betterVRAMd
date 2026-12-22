@@ -1182,3 +1182,110 @@ def test_context_summary_verifies_managed_image_dependency_revision(tmp_path: Pa
             ("c" * 64, attachment_id),
         )
     assert database.get_context_summary(conversation["id"]) is None
+
+
+def test_context_summary_rejects_non_contiguous_coverage(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation()
+    database.append_message(
+        conversation["id"], "user", "First", client_message_id="user-1"
+    )
+    database.append_message(
+        conversation["id"], "assistant", "First answer",
+        client_message_id="assistant-user-1",
+    )
+    database.append_message(
+        conversation["id"], "user", "Skipped turn", client_message_id="user-2"
+    )
+    database.append_message(
+        conversation["id"], "assistant", "Skipped answer",
+        client_message_id="assistant-user-2",
+    )
+    database.append_message(
+        conversation["id"], "user", "Later", client_message_id="user-3"
+    )
+    database.append_message(
+        conversation["id"], "assistant", "Later answer",
+        client_message_id="assistant-user-3",
+    )
+    database.append_message(
+        conversation["id"], "user", "Current", client_message_id="user-current"
+    )
+    messages = database.get_context_source_snapshot(
+        conversation["id"]
+    )["all_messages"]
+    manifest = build_context_source_snapshot(
+        [*messages[:2], *messages[4:6], messages[-1]],
+        [],
+        current_client_message_id="user-current",
+    )
+    manifest["messages"] = manifest["messages"][:-1]
+
+    assert not database.publish_context_summary(
+        conversation["id"],
+        {"summary": "Must not bridge skipped history"},
+        manifest,
+        expected_timeline_generation=0,
+    )
+
+
+def test_context_summary_verifies_library_document_snapshot_dependency(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation()
+    document_text = "Canonical saved document text."
+    document_data = document_text.encode("utf-8")
+    document_id = "d" * 32
+    document_digest = hashlib.sha256(document_data).hexdigest()
+    database.append_message(
+        conversation["id"],
+        "user",
+        [
+            {"type": "text", "text": "Review this document"},
+            {
+                "type": "library_document",
+                "library_file_id": document_id,
+                "filename": "notes.txt",
+                "mime_type": "text/plain",
+                "size_bytes": len(document_data),
+                "sha256": document_digest,
+                "content_text": document_text,
+            },
+        ],
+        client_message_id="user-document",
+    )
+    database.append_message(
+        conversation["id"], "assistant", "Reviewed",
+        client_message_id="assistant-user-document",
+    )
+    database.append_message(
+        conversation["id"], "user", "Next", client_message_id="user-next"
+    )
+    dependency = {
+        "kind": "library_document",
+        "source_id": document_id,
+        "sha256": document_digest,
+        "size_bytes": len(document_data),
+        "mime_type": "text/plain",
+        "materialized_text_sha256": document_digest,
+        "materialized_text_size_bytes": len(document_data),
+    }
+    manifest = _summary_coverage(
+        database, conversation["id"], 2, dependencies=[dependency]
+    )
+    mismatched = {
+        **manifest,
+        "dependencies": [{
+            **dependency,
+            "materialized_text_sha256": "e" * 64,
+        }],
+    }
+
+    assert not database.publish_context_summary(
+        conversation["id"], {"summary": "Invalid dependency"},
+        mismatched, expected_timeline_generation=0,
+    )
+    assert database.publish_context_summary(
+        conversation["id"], {"summary": "Verified dependency"},
+        manifest, expected_timeline_generation=0,
+    )
+
