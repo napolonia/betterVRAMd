@@ -295,3 +295,24 @@ def test_execute_next_prepares_claimed_request_before_model_setup(manager):
     assert result.status == RequestStatus.FAILED
     assert result.failure_phase == "preparing"
     assert result.error == "conversation context unavailable"
+
+
+def test_failed_request_retains_typed_context_error_details(manager):
+    request = manager.submit_request("demo", prompt="too much context")
+    claimed = manager.scheduler.next_request(request_id=request.request_id)
+    details = {"required_tokens": 1400, "available_tokens": 1024}
+
+    failed = manager.scheduler.fail(
+        request.request_id,
+        "context budget exceeded",
+        error_code="context_budget_exceeded",
+        error_details=details,
+    )
+    snapshot = manager.get_request(request.request_id)
+
+    assert claimed.status == RequestStatus.RUNNING
+    assert failed.error_code == "context_budget_exceeded"
+    assert failed.error_details == details
+    assert snapshot.error_code == "context_budget_exceeded"
+    assert snapshot.error_details == details
+    assert snapshot.error_details is not details
