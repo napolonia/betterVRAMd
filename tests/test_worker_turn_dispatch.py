@@ -184,6 +184,26 @@ def test_worker_discards_managed_context_session_when_logical_turn_raises():
     assert worker._context_session_store.get_session("turn-error") is None
 
 
+def test_worker_clear_state_releases_any_remaining_managed_context_sessions():
+    worker = _worker()
+    worker._context_session_store = ManagedContextSessionStore()
+    worker._context_session_store.handle_event(1, {
+        "type": "context_prepare",
+        "turn_id": "turn-shutdown",
+        "stage_id": "stage-1",
+        "stage_sequence": 1,
+        "candidate_revision": 0,
+        "conversation_id": "conversation-shutdown",
+        "source_manifest": {"messages": [], "dependencies": []},
+        "messages": [],
+        "provenance": [],
+    })
+
+    worker._clear_state()
+
+    assert worker._context_session_store.active_turn_ids == ()
+
+
 def test_worker_process_delivers_context_replies_to_its_owned_backend():
     worker = _worker()
     prepared = {"model_turn_request_id": 41, "outcome": "ready"}
