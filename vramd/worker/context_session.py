@@ -77,6 +77,7 @@ class ManagedContextSessionStore:
         messages = event.get("messages")
         provenance = event.get("provenance")
         source_manifest = event.get("source_manifest")
+        summary_source_manifest = event.get("summary_source_manifest")
         conversation_id = event.get("conversation_id")
         stage_id = event.get("stage_id")
         stage_sequence = event.get("stage_sequence")
@@ -87,6 +88,8 @@ class ManagedContextSessionStore:
             raise ContextSessionError("Managed Context messages and provenance must be aligned.")
         if not isinstance(source_manifest, Mapping):
             raise ContextSessionError("Managed Context preparation requires a pinned source manifest.")
+        if summary_source_manifest is not None and not isinstance(summary_source_manifest, Mapping):
+            raise ContextSessionError("Managed Context summary source must be a manifest or null.")
         if not isinstance(conversation_id, str) or not conversation_id:
             raise ContextSessionError("Managed Context preparation requires a conversation ID.")
         if not isinstance(stage_id, str) or not stage_id:
@@ -108,6 +111,10 @@ class ManagedContextSessionStore:
             "model_turn_request_id": model_turn_request_id,
             "conversation_id": conversation_id,
             "source_manifest": copy.deepcopy(dict(source_manifest)),
+            "summary_source_manifest": (
+                copy.deepcopy(dict(summary_source_manifest))
+                if isinstance(summary_source_manifest, Mapping) else None
+            ),
             "messages": copy.deepcopy(messages),
             "provenance": copy.deepcopy(provenance),
             "instructions": copy.deepcopy(event.get("instructions", {})),
@@ -145,6 +152,7 @@ class ManagedContextSessionStore:
                 if (
                     current["conversation_id"] != conversation_id
                     or current["source_manifest"] != snapshot["source_manifest"]
+                    or current["summary_source_manifest"] != snapshot["summary_source_manifest"]
                 ):
                     raise ContextSessionError(
                         "The pinned Context source changed during a logical turn."
