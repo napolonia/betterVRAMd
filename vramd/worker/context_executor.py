@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import logging
 import threading
 from collections import deque
@@ -328,3 +329,29 @@ class ContextEventExecutor:
                 self._on_transport_failure(error)
             except BaseException:
                 logger.exception("Context transport failure supervisor failed.")
+
+
+def pass_through_context_event_handler(
+    _model_turn_request_id: int,
+    event_data: dict[str, Any],
+) -> dict[str, Any]:
+    """Return the native candidate unchanged and accept its validation.
+
+    This explicit compatibility handler performs no Context policy, storage,
+    tokenization, compaction, or inference. Correlation is added by the
+    ContextEventExecutor after the handler returns.
+    """
+    event_type = event_data.get("type")
+    if event_type == "context_prepare":
+        messages = event_data.get("messages")
+        provenance = event_data.get("provenance")
+        if not isinstance(messages, list) or not isinstance(provenance, list):
+            raise ValueError("Context preparation candidate is missing messages or provenance.")
+        return {
+            "outcome": "ready",
+            "messages": copy.deepcopy(messages),
+            "provenance": copy.deepcopy(provenance),
+        }
+    if event_type == "context_validate":
+        return {"decision": "accept"}
+    raise ValueError(f"Unsupported Context event type: {event_type!r}.")
