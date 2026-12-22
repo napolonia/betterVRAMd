@@ -271,9 +271,9 @@ Group D implementation review is complete. Groups A-D are complete and user-veri
 - `config/default.toml` remains explicitly `management_mode = "pass_through"`. Its comments now describe the compatibility mode and make clear that managed mode remains opt-in until complete P8.5 verification.
 - `ManagedContextSessionStore` now produces a content-free request diagnostic summary: policy mode/settings, stage and revision counts, compacted turn/message counts, and the final stage's native measurements and usable budget. It does not expose message content, message IDs, source manifest, or internal Context events.
 - `WorkerProcess.run_model_turn()` attaches the summary to successful native turn responses. On terminal failure it attaches the summary and safe typed error diagnostics to the raised exception before releasing the session.
-- Manager carries diagnostics through `InferenceResult` for successful and failed requests. The existing queue/request API serializes the result dataclass, so diagnostics remain attached to the request record rather than entering the public turn-event stream. Cancellation now also preserves Worker-attached Context diagnostics in the cancelled request result.
+- Manager carries diagnostics through `InferenceResult` for successful and failed requests. The existing queue/request API serializes the result dataclass, so diagnostics remain attached to the request record rather than entering the public turn-event stream. Cancellation and keyboard interruption now preserve Worker-attached Context diagnostics in the cancelled request result.
 - The Request details panel now shows outcome, stage/revision counts, compaction counts, selected retention policy, safety margin, final-stage model positions/capacity/output reserve, modality/MTMD accounting, and typed Context failure code where present.
-- Tests cover content-free session diagnostics, Worker success/failure propagation, Manager retention on completed/failed/cancelled requests, Advanced Settings descriptions, and Request details rendering. Review found that Manager's `InferenceCancelledError` branch did not copy diagnostics attached by `WorkerProcess`; this is fixed and covered by a new regression test.
+- Tests cover content-free session diagnostics, Worker success/failure propagation, Manager retention on completed/failed/cancelled requests, Advanced Settings descriptions, and Request details rendering. Review found that Manager's `InferenceCancelledError` and `KeyboardInterrupt` branches did not copy diagnostics attached by `WorkerProcess`; both are fixed and covered by regression tests.
 
 Commits:
 - `fc8e37521bf5b9c2c45fb38f76260842e238fd39` — session diagnostic summary.
@@ -306,6 +306,8 @@ Commits:
 - `1cab98a4649a6b2c52eb409d9ac9878b4cb397aa` — cover request-only compaction wording in the UI test.
 - `94aafeed482d713a6d208b8238249768ad50966b` — retain Worker-attached Context diagnostics on the Manager cancellation path.
 - `0ff525e163ea02195e3a9da08a0f3a9cb8c70259` — cover Context diagnostics on cancelled native requests.
+- `5b2815bb089e48ea3bc3cf24120fec511778f807` — retain Worker-attached Context diagnostics on the Manager keyboard-interruption path.
+- `d0927dbfdcbc39c8f82d930776cc0bb8012bac4c` — cover Context diagnostics on interrupted native requests.
 
 **User-run verification (2026-12-22):**
 - `.venv/bin/python -m pytest -q tests/test_context_session.py tests/test_worker_turn_dispatch.py tests/test_manager_parallel_inference.py tests/test_config_persistence.py tests/test_llama_cpp_chat.py` — **114 passed in 2.38s**.
