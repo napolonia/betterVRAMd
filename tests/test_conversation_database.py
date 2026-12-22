@@ -1467,3 +1467,43 @@ def test_context_summary_verifies_library_document_snapshot_dependency(tmp_path:
         manifest, expected_timeline_generation=0,
     )
 
+
+
+def test_manual_summary_generation_can_explicitly_replace_same_coverage(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation()
+    database.append_message(
+        conversation["id"], "user", "First prompt", client_message_id="user-1"
+    )
+    database.append_message(
+        conversation["id"], "assistant", "First answer",
+        client_message_id="assistant-user-1",
+    )
+    database.append_message(
+        conversation["id"], "user", "Current prompt",
+        client_message_id="user-current",
+    )
+    manifest = _summary_coverage(database, conversation["id"], 2)
+
+    assert database.publish_context_summary(
+        conversation["id"],
+        {"summary": "Automatic summary"},
+        manifest,
+        expected_timeline_generation=0,
+    )
+    assert not database.publish_context_summary(
+        conversation["id"],
+        {"summary": "Unrequested replacement"},
+        manifest,
+        expected_timeline_generation=0,
+    )
+    assert database.publish_context_summary(
+        conversation["id"],
+        {"summary": "Explicitly regenerated summary"},
+        manifest,
+        expected_timeline_generation=0,
+        allow_replace_same_coverage=True,
+    )
+    assert database.get_context_summary(conversation["id"])["artifact"]["summary"] == (
+        "Explicitly regenerated summary"
+    )
