@@ -1,5 +1,7 @@
 """Regression tests for same-model parallel scheduler admission."""
 
+import pytest
+
 from vramd.core.config import VRAMdConfig
 from vramd.core.scheduler import InferenceScheduler, RequestStatus
 
@@ -769,3 +771,89 @@ def test_scheduler_rejects_completed_worker_response_that_still_contains_tool_ca
         assert "before Worker completion is reported" in str(exc)
     else:
         raise AssertionError("Scheduler completed a turn that still had a Tool call")
+
+
+def test_scheduler_queues_bounded_summary_generation_as_non_native_tool_free_inference():
+    scheduler = InferenceScheduler(VRAMdConfig())
+    request = scheduler.submit(
+        "alpha",
+        messages=[
+            {"role": "system", "content": "Summarize the supplied source."},
+            {"role": "user", "content": "Original conversation source."},
+        ],
+        max_tokens=256,
+        thinking=False,
+        native_model_turn=False,
+        summary_generation=True,
+        summary_context_capacity=2048,
+        summary_max_input_tokens=1792,
+    )
+
+    assert request.status == RequestStatus.QUEUED
+    assert request.native_model_turn is False
+    assert request.summary_generation is True
+    assert request.summary_context_capacity == 2048
+    assert request.summary_max_input_tokens == 1792
+    assert request.tools == ()
+
+    claimed = scheduler.next_request()
+    assert claimed.request_id == request.request_id
+    assert claimed.summary_generation is True
+    assert claimed.native_model_turn is False
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        (
+            {"native_model_turn": True},
+            "Tool-free chat messages outside a native model turn",
+        ),
+        (
+            {"tools": [{"type": "function"}]},
+            "Tool-free chat messages outside a native model turn",
+        ),
+        (
+            {"summary_context_capacity": None},
+            "summary_context_capacity must be a positive integer",
+        ),
+        (
+            {"summary_max_input_tokens": None},
+            "summary_max_input_tokens must be a positive integer",
+        ),
+        (
+            {"summary_context_capacity": 512, "summary_max_input_tokens": 400, "max_tokens": 256},
+            "budgets exceed the slot context capacity",
+        ),
+    ],
+)
+def test_scheduler_rejects_invalid_summary_generation_contract(overrides, message):
+    scheduler = InferenceScheduler(VRAMdConfig())
+    options = {
+        "max_tokens": 128,
+        "thinking": False,
+        "native_model_turn": False,
+        "summary_generation": True,
+        "summary_context_capacity": 1024,
+        "summary_max_input_tokens": 896,
+    }
+    options.update(overrides)
+
+    with pytest.raises(ValueError, match=message):
+        scheduler.submit(
+            "alpha",
+            messages=[{"role": "user", "content": "source"}],
+            **options,
+        )
+
+
+def test_scheduler_rejects_summary_budgets_without_summary_generation():
+    scheduler = InferenceScheduler(VRAMdConfig())
+    with pytest.raises(ValueError, match="valid only for summary-generation"):
+        scheduler.submit(
+            "alpha",
+            messages=[{"role": "user", "content": "source"}],
+            thinking=False,
+            summary_context_capacity=1024,
+            summary_max_input_tokens=896,
+        )
