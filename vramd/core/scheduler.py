@@ -58,6 +58,9 @@ class InferenceRequest:
     force: bool = False
     tools: tuple[dict[str, Any], ...] = ()
     native_model_turn: bool = False
+    summary_generation: bool = False
+    summary_context_capacity: int | None = None
+    summary_max_input_tokens: int | None = None
     turn_id: str | None = None
     worker_turn_completed: bool = False
     post_completion_action: str | None = None
@@ -116,6 +119,9 @@ class InferenceScheduler:
         force: bool = False,
         tools: Sequence[Mapping[str, Any]] | None = None,
         native_model_turn: bool = False,
+        summary_generation: bool = False,
+        summary_context_capacity: int | None = None,
+        summary_max_input_tokens: int | None = None,
     ) -> InferenceRequest:
         """Register and enqueue an inference request."""
         with self._lock:
@@ -131,6 +137,27 @@ class InferenceScheduler:
                 raise TypeError("native_model_turn must be a boolean.")
             if native_model_turn and messages is None:
                 raise ValueError("Native model turns require chat messages.")
+            if not isinstance(summary_generation, bool):
+                raise TypeError("summary_generation must be a boolean.")
+            if summary_generation:
+                if messages is None or native_model_turn or tools:
+                    raise ValueError(
+                        "Summary generation requires Tool-free chat messages outside a native model turn."
+                    )
+                for name, value in (
+                    ("summary_context_capacity", summary_context_capacity),
+                    ("summary_max_input_tokens", summary_max_input_tokens),
+                ):
+                    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                        raise ValueError(f"{name} must be a positive integer.")
+                if summary_max_input_tokens + max_tokens > summary_context_capacity:
+                    raise ValueError(
+                        "Summary input and output budgets exceed the slot context capacity."
+                    )
+            elif summary_context_capacity is not None or summary_max_input_tokens is not None:
+                raise ValueError(
+                    "Summary context budgets are valid only for summary-generation requests."
+                )
             if thinking is not None and type(thinking) is not bool:
                 raise TypeError("thinking must be a boolean or None.")
             if thinking is not None and messages is None:
@@ -371,6 +398,9 @@ class InferenceScheduler:
                 force=force,
                 tools=normalized_tools,
                 native_model_turn=native_model_turn,
+                summary_generation=summary_generation,
+                summary_context_capacity=summary_context_capacity,
+                summary_max_input_tokens=summary_max_input_tokens,
                 turn_id=(f"turn-{secrets.token_urlsafe(18)}" if native_model_turn else None),
             )
 
