@@ -247,7 +247,7 @@ The groups below are the execution order for P8.6. Keep changes incremental and 
 
 The architecture and current persistence/source code have now been inspected. The following existing contracts are confirmed:
 
-- `ConversationDatabase` is the canonical owner and currently uses schema version 13. Its migrations run inside `BEGIN IMMEDIATE`; canonical tables include conversations, messages, attachments, message request links, Tool events and backup metadata.
+- `ConversationDatabase` is the canonical owner and currently uses schema version 14. Its migrations run inside `BEGIN IMMEDIATE`; canonical tables include conversations, messages, attachments, message request links, Tool events and backup metadata.
 - `get_context_source_snapshot()` captures the active timeline (`is_backup = 0`) and request links in one SQLite read transaction. `select_context_messages_from_snapshot()` applies the existing complete-turn eligibility/recovery rules. Do not create a second turn-eligibility implementation.
 - `_eligible_branch_prefix()` excludes incomplete/unanswered turns and retains the established partial-failure recovery behavior. Historical summary coverage must be built from complete eligible logical turns, never an arbitrary message slice.
 - The API's execution-time refresh in `_prepare_queued_conversation_context()` resolves the authoritative selected source rows, materializes image/document inputs, collects dependency revisions, then calls `build_context_source_snapshot()`. The current source manifest is versioned and fingerprints database message ID, role, content and persisted structured Tool protocol; dependency metadata includes attachment SHA/size/MIME and document source/materialized-text revisions.
@@ -255,7 +255,7 @@ The architecture and current persistence/source code have now been inspected. Th
 - Branch creation makes a new conversation with newly copied message IDs, so derived context must not be copied by conversation ID. The parent remains unchanged; the branch starts without a summary unless a future verified remapping is explicitly implemented.
 - Backup/preserve-continuation and restore change the active timeline of the same conversation. The architecture requires invalidation after the transition commits and forbids reviving an old summary merely because restored message IDs reappear. This needs an explicit timeline-generation guard in addition to deleting/clearing the current record, so a summary generation already in flight cannot publish across a backup/restore cycle.
 - Ordinary edits and eligibility changes can be detected through message fingerprints and current active membership. New completed turns appended after the covered contiguous segment do not by themselves invalidate a valid summary.
-- The Worker currently constructs `ManagedContextSessionStore` in `WorkerProcess` without a persistence adapter. The Manager lazily constructs `ConversationDatabase`, and `LifecycleController` owns Worker construction through its factory. This is a later injection concern; Group C should first establish the durable database contract without moving canonical history ownership.
+- The Manager lazily constructs `ConversationDatabase`, and `LifecycleController` owns Worker construction through its factory. The lazy adapter is now injected into the default `WorkerProcess` only when managed Context mode is configured. Custom no-argument `worker_factory` implementations remain untouched and are responsible for any custom Worker integration.
 
 **Group C design constraints before implementation:**
 
@@ -264,7 +264,7 @@ The architecture and current persistence/source code have now been inspected. Th
 3. Publish atomically only after rechecking the covered messages against the current active timeline and validating their fingerprints/dependencies. Do not use `updated_at`, max message ID or a high-watermark as a substitute for source coverage.
 4. Protect against stale concurrent writers. A candidate generated from a superseded covered source must not overwrite a newer valid artifact. Backup/restore requires a monotonic timeline generation captured with the source snapshot and checked during publication, so restoring the same IDs cannot make an old in-flight result valid again.
 5. Invalidate in the same SQLite transaction as backup/preserve-continuation and restore. For other source edits, rely on manifest verification at reuse/publication and treat any unverifiable state as a cache miss. Never make inference depend on a stored summary being available.
-6. Keep summary generation and Worker injection out of this persistence-only checkpoint. The database API should expose derived-state operations only.
+6. Keep summary generation out of this persistence checkpoint. Worker injection is required only to expose the narrow lazy read/publish adapter; do not move database ownership or summary-generation policy into Manager/Lifecycle.
 
 **Unresolved implementation detail:** the current request `context_source` manifest is built from the selected messages for that request and includes the current user entry. The persistence adapter must accept a deliberately narrowed coverage manifest containing only the older complete turns actually summarized; it must not persist the whole request manifest as if every entry were summarized.
 
@@ -314,7 +314,7 @@ Fix commit: `7e919ec373537483ee099817541e3d26f1bb400b`.
 - Corrected: summary coverage now rejects position gaps between covered messages. Library-document dependencies are now compared against the exact saved message snapshot, including materialized text digest/size and PDF extraction method; dependency mismatch or missing snapshot fails closed.
 - Added focused regression tests for skipped-message coverage and mismatched Library-document dependency metadata. These additions have not yet been run by the user.
 - Recent-verbatim policy review correction (2026-12-22): the policy is already configured and wired in P8.5. `VRAMdConfig` exposes `context_history_retention` (`maximum` or `protect_recent`) and `context_protected_recent_turns`; `WorkerProcess` passes both to `ManagedContextSessionStore`; the session passes them to `choose_oldest_removable_turn()`. Do not add a second policy or persistence default. The persistence layer should validate the exact complete-turn coverage selected by Context policy, while the Worker adapter supplies that selected coverage and its source manifest.
-- Worker persistence-adapter injection and Context executor integration remain outstanding.
+- The lazy persistence adapter is implemented and exposed through `ManagedContextSessionStore`; it is not yet called by historical summary selection/generation in the per-stage preparation flow.
 
 **Important boundary:** Persistence accepts a narrowed historical coverage manifest. It rejects current-user entries, incomplete user/assistant pairs, position gaps, and dependency mismatches. Worker injection, summary source selection, recent-verbatim policy wiring, and Context executor integration remain outside this checkpoint.
 
@@ -333,17 +333,38 @@ Fix commit: `7e919ec373537483ee099817541e3d26f1bb400b`.
 - Adapter contract to implement next: provide the Worker-owned Context session with a narrow lazy persistence interface for (1) loading a summary together with its verified manifest/timeline generation and (2) atomically publishing a summary against the captured source manifest and expected timeline generation. The adapter must obtain the Manager-owned database through a lazy factory; it must not instantiate a second database, eagerly initialize the DB during Manager/Worker construction, or move persistence ownership to the Worker. Preserve the existing injected `worker_factory` seam and avoid changing Scheduler/Manager lifecycle responsibilities.
 - Remaining design detail before implementation: decide the smallest factory/protocol seam that carries the Manager's lazy database access through `LifecycleController` into the default `WorkerProcess`, while keeping custom test Worker factories compatible. The likely seam is an optional context-persistence factory passed through LifecycleController and consumed only when managed Context is enabled; confirm against existing factory tests before editing.
 - Group C remains open. The 64-test persistence checkpoint is clean, but the Worker persistence adapter, Context session integration, and their focused tests are not implemented yet.
+### Group C lazy Worker adapter implementation (2026-12-22)
+
+Implementation commits on `vmm-sleep-wake`:
+- `3301b72abbf0203590c2f11a09a364e413151c9c` — add `ContextSummaryPersistenceAdapter` with lazy database resolution and narrow `load` / `publish` methods.
+- `28c90299961d54cd181d905c171bb802ef778bff` — expose persisted summary load/publish through `ManagedContextSessionStore` without making persistence mandatory.
+- `dd40bbbc2dcc2d78bfbc4db410f79ee864632f04` — inject the adapter into managed `WorkerProcess` instances when a database provider is supplied.
+- `618cf467a0656c406f9f7af961c51865caba9d9e` — pass the optional provider through `LifecycleController`'s default Worker factory.
+- `4ecc416164fc6797c80c03161a32e650385764e1` — wire Manager's lazy `conversation_database` property as the provider.
+- `35e58ee1a16f92d1350a50f33fdc0ba0215b23ef` — preserve legacy Worker constructor compatibility when no provider is supplied.
+- `f1845a161c042e6608481d18b4f5d829446d70db` — inject the provider only when `context_management_mode == managed`.
+- `9c6bebdd980a0005b56f9e4c01095251a60b0d3a` — add adapter delegation and Manager/Worker lazy-initialization tests.
+
+Files changed:
+- `vramd/context/persistence.py`: `ContextSummaryPersistenceAdapter` resolves the Manager-owned DB only when `load()` or `publish()` is called; forwards expected timeline generation and exact source manifest.
+- `vramd/core/manager.py`: supplies a lambda returning `self.conversation_database` only for managed Context mode.
+- `vramd/core/lifecycle.py`: carries the provider into default Workers while retaining the existing no-argument custom `worker_factory` contract and legacy one-argument `WorkerProcess(config)` path when no provider is supplied.
+- `vramd/worker/process.py`: creates the adapter only for managed Context mode and passes it into `ManagedContextSessionStore`.
+- `vramd/worker/context_session.py`: exposes `load_persisted_summary()` and `publish_persisted_summary()`; absence of an adapter remains a cache miss/no-op rather than a construction-time failure.
+- `tests/test_context_summary_persistence.py`: verifies lazy adapter resolution/delegation and that Manager/Worker construction does not initialize the database before the Context session requests a summary.
+
+Review boundary: this completes the lazy persistence injection seam, not summary consumption or generation. Group C remains open pending user-run tests and review. Group D will select/narrow historical coverage and call the adapter during per-stage preparation; active Tool-result summarization remains Group E.
 ### Group C — Historical summary coverage and persistence
 
-- [ ] Implement the architecture's conversation-scoped derived-summary persistence contract using canonical message identities and ordered source coverage.
-- [ ] Persist enough source-manifest/fingerprint information to prove which complete eligible turns and source revisions the summary represents.
-- [ ] Ensure summaries cover only complete eligible turns and never cross an invalid or incomplete boundary.
+- [x] Implement the architecture's conversation-scoped derived-summary persistence contract using canonical message identities and ordered source coverage.
+- [x] Persist enough source-manifest/fingerprint information to prove which complete eligible turns and source revisions the summary represents.
+- [x] Ensure summaries cover only complete eligible turns and never cross an invalid or incomplete boundary.
 - [ ] Enforce the configured recent-verbatim retention policy when determining which turns are eligible for summary coverage.
 - [ ] Reuse a saved summary only when its manifest matches the authoritative active-chat snapshot; treat absent, stale, unverifiable, or unavailable summary state as a cache miss.
-- [ ] Implement the architecture-defined invalidation/rebuild behavior for edits, deletions/eligibility changes, attachment or document changes, branch creation, backup/restore, and other source transitions.
-- [ ] Handle concurrent summary generation/update without allowing an older source snapshot to overwrite a newer valid summary.
-- [ ] Ensure recovery, database migration, and backup/restore behavior leave canonical Chat history authoritative and summaries optional/rebuildable.
-- [ ] Add focused persistence, manifest, staleness, invalidation, concurrency, migration, and recovery tests.
+- [x] Implement the architecture-defined invalidation/rebuild behavior for edits, deletions/eligibility changes, attachment or document changes, branch creation, backup/restore, and other source transitions.
+- [x] Handle concurrent summary generation/update without allowing an older source snapshot to overwrite a newer valid summary.
+- [x] Ensure recovery, database migration, and backup/restore behavior leave canonical Chat history authoritative and summaries optional/rebuildable.
+- [x] Add focused persistence, manifest, staleness, invalidation, concurrency, migration, and recovery tests (64/64 user-run database/source-manifest tests; adapter tests are newly added and pending).
 
 **Group C exit gate:** Historical summary state is durable but optional, verifiably tied to canonical source coverage, and safely rebuildable.
 
@@ -453,7 +474,7 @@ This slice may span multiple ChatGPT sessions. This section and the task groups 
 - **Group B implementation:** `vramd/inference/llama_cpp.py` adds `generate_summary()` and the input-token IPC mapping; `vramd/context/summarization.py` adds the shared source-bound summary mechanism and strict output validation. User-run focused Python suites `tests/test_llama_cpp_chat.py` and `tests/test_context_summarization.py`: 79/79 passed.
 - **Group C implementation:** `vramd/db/database.py` adds schema v14, conversation-scoped derived-summary storage, timeline-generation capture, source-manifest verification, atomic publication/retrieval/invalidation, stale-writer protection, and transactional backup/restore invalidation. `tests/test_conversation_database.py` adds focused persistence tests and updates schema expectations. Exact functions and decisions are recorded in the Group C implementation checkpoint above.
 - **Execution boundary:** ChatGPT has not run tests, builds or runtime checks. User-run focused verification first passed 62/62 before the latest two regression tests. The 64-test run then reported 63 passed / 1 failed due to the missing `re` import; after the fix, the user reran the suite successfully: **64 passed in 1.04s**. No Worker or Context executor integration has been added.
-- **Next action:** implement the narrow lazy Worker persistence adapter contract recorded in the integration-boundary review above, preserving the existing worker_factory seam and the already-wired recent-turn policy. If clean, finish the Group C policy/injection boundary review and define the narrow Worker persistence adapter contract before proceeding to Group D.
+- **Next action:** user runs the new focused adapter tests and reviews the resulting failures, if any; after Group C closes, begin Group D historical summary selection/reuse/generation in per-stage preparation. If clean, finish the Group C policy/injection boundary review and define the narrow Worker persistence adapter contract before proceeding to Group D.
 - **Known boundary:** `generate_summary()` is not yet called from `ManagedContextSessionStore` or `ContextEventExecutor`; no historical summaries are yet consumed by inference and no active Tool-result summary state exists. Canonical history, Tool execution results and current P8.5 policy remain unchanged.
 
 ### Required handoff update at each session boundary
