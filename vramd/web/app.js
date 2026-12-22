@@ -39,6 +39,8 @@
   let historyPreviewConversationId = null;
   let historyPreviewLoadSequence = 0;
   let historyPreviewScrollY = null;
+  let contextSummaryLoadSequence = 0;
+  let contextSummaryReturnFocus = null;
   let conversationLoadPending = false;
   let imageReadInProgress = false;
   let libraryReadInProgress = false;
@@ -6205,6 +6207,10 @@
         rename.type = "button";
         rename.dataset.renameConversation = conversation.id;
         rename.setAttribute("aria-label", "Rename " + (conversation.title || "conversation"));
+        const summary = addText(actions, "button", "Summary", "conversation-action");
+        summary.type = "button";
+        summary.dataset.summaryConversation = conversation.id;
+        summary.setAttribute("aria-label", "View summary for " + (conversation.title || "conversation"));
         const remove = addText(actions, "button", "Delete", "conversation-action danger");
         remove.type = "button";
         remove.dataset.deleteConversation = conversation.id;
@@ -6212,6 +6218,85 @@
       }
     }
   }
+
+  function closeContextSummary({restoreFocus = true} = {}) {
+    contextSummaryLoadSequence += 1;
+    const modal = byId("context-summary-modal");
+    if (modal) modal.hidden = true;
+    if (restoreFocus && contextSummaryReturnFocus?.isConnected) {
+      contextSummaryReturnFocus.focus();
+    }
+    contextSummaryReturnFocus = null;
+  }
+
+  async function openContextSummary(conversationId, trigger = null) {
+    const sequence = ++contextSummaryLoadSequence;
+    const modal = byId("context-summary-modal");
+    const content = byId("context-summary-content");
+    const row = conversationRows.find((item) => item.id === conversationId);
+    contextSummaryReturnFocus = trigger || document.activeElement;
+    byId("context-summary-title").textContent = "Summary";
+    byId("context-summary-subtitle").textContent = row?.title || "Conversation";
+    byId("context-summary-status").textContent = "Loading saved summary…";
+    content.replaceChildren();
+    modal.hidden = false;
+    modal.querySelector(".context-summary-dialog")?.focus();
+
+    if (!conversationId) {
+      byId("context-summary-status").textContent = "No saved summary exists for this conversation yet.";
+      return;
+    }
+    try {
+      const result = await api(
+        "/v1/conversations/" + encodeURIComponent(conversationId) + "/summary"
+      );
+      if (sequence !== contextSummaryLoadSequence) return;
+      const summary = result.data;
+      if (!summary || typeof summary.summary !== "string" || !summary.summary.trim()) {
+        byId("context-summary-status").textContent = "No saved summary exists for this conversation yet.";
+        return;
+      }
+
+      byId("context-summary-title").textContent = "Conversation summary";
+      byId("context-summary-status").textContent =
+        "Saved historical summary · " + String(summary.covered_message_count || 0) + " source messages";
+      const body = addText(content, "div", summary.summary, "context-summary-body");
+      body.setAttribute("role", "document");
+
+      if (Array.isArray(summary.key_facts) && summary.key_facts.length) {
+        addText(content, "h3", "Key facts", "context-summary-section-title");
+        const facts = addText(content, "ul", "", "context-summary-list");
+        for (const fact of summary.key_facts) {
+          if (typeof fact === "string" && fact.trim()) addText(facts, "li", fact);
+        }
+      }
+      if (Array.isArray(summary.uncertainties) && summary.uncertainties.length) {
+        addText(content, "h3", "Uncertainties", "context-summary-section-title");
+        const uncertainties = addText(content, "ul", "", "context-summary-list");
+        for (const item of summary.uncertainties) {
+          if (typeof item === "string" && item.trim()) addText(uncertainties, "li", item);
+        }
+      }
+    } catch (error) {
+      if (sequence !== contextSummaryLoadSequence) return;
+      byId("context-summary-status").textContent =
+        "Could not load the saved summary: " + formatError(error);
+    }
+  }
+
+  byId("chat-summary-open").addEventListener("click", (event) => {
+    void openContextSummary(activeConversationId, event.currentTarget);
+  });
+  byId("context-summary-close").addEventListener("click", () => closeContextSummary());
+  byId("context-summary-modal").addEventListener("click", (event) => {
+    if (event.target === byId("context-summary-modal")) closeContextSummary();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !byId("context-summary-modal").hidden) {
+      event.preventDefault();
+      closeContextSummary();
+    }
+  });
 
   function closeHistoryPreview({restoreFocus = true, restoreScroll = true} = {}) {
     historyPreviewLoadSequence += 1;
@@ -6998,10 +7083,13 @@
       return;
     }
     const preview = event.target.closest("button[data-preview-conversation]");
+    const summary = event.target.closest("button[data-summary-conversation]");
     const rename = event.target.closest("button[data-rename-conversation]");
     const remove = event.target.closest("button[data-delete-conversation]");
     try {
-      if (preview) {
+      if (summary) {
+        await openContextSummary(summary.dataset.summaryConversation, summary);
+      } else if (preview) {
         await openHistoryPreview(preview.dataset.previewConversation, preview);
       } else if (rename) {
         await renameSavedConversation(rename.dataset.renameConversation);
