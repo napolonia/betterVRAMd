@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from vramd.core.config import VRAMdConfig
 from vramd.worker.context_executor import pass_through_context_event_handler
+from vramd.worker.context_session import ManagedContextSessionStore
 from vramd.worker.process import WorkerProcess
 
 
@@ -118,6 +119,69 @@ def test_worker_process_does_not_wake_an_already_awake_model():
     assert worker.backend.calls[0][0] == "turn"
     assert worker.backend.calls[0][3] == worker._context_event_executor.enqueue
     assert all(call[0] != "wake" for call in worker.backend.calls)
+
+    
+def test_worker_selects_managed_context_session_only_for_managed_mode():
+    managed_worker = WorkerProcess(VRAMdConfig(context_management_mode="managed"))
+    assert isinstance(managed_worker._context_session_store, ManagedContextSessionStore)
+    assert managed_worker._context_event_handler == managed_worker._context_session_store.handle_event
+
+    explicit_override = WorkerProcess(
+        VRAMdConfig(context_management_mode="managed"),
+        context_event_handler=None,
+    )
+    assert explicit_override._context_session_store is None
+    assert explicit_override._context_event_handler is None
+
+
+def test_worker_discards_managed_context_session_after_logical_turn_returns():
+    worker = _worker()
+    worker._context_session_store = ManagedContextSessionStore()
+    worker._context_session_store.handle_event(1, {
+        "type": "context_prepare",
+        "turn_id": "turn-cleanup",
+        "stage_id": "stage-1",
+        "stage_sequence": 1,
+        "candidate_revision": 0,
+        "conversation_id": "conversation-cleanup",
+        "source_manifest": {"messages": [], "dependencies": []},
+        "messages": [],
+        "provenance": [],
+    })
+
+    result = worker.run_model_turn({"turn_id": "turn-cleanup"})
+
+    assert result == {"status": "completed"}
+    assert worker._context_session_store.get_session("turn-cleanup") is None
+
+
+def test_worker_discards_managed_context_session_when_logical_turn_raises():
+    worker = _worker()
+    worker._context_session_store = ManagedContextSessionStore()
+    worker._context_session_store.handle_event(1, {
+        "type": "context_prepare",
+        "turn_id": "turn-error",
+        "stage_id": "stage-1",
+        "stage_sequence": 1,
+        "candidate_revision": 0,
+        "conversation_id": "conversation-error",
+        "source_manifest": {"messages": [], "dependencies": []},
+        "messages": [],
+        "provenance": [],
+    })
+
+    def fail_dispatch(*_args, **_kwargs):
+        raise RuntimeError("native turn failed")
+
+    worker.backend.run_model_turn = fail_dispatch
+    try:
+        worker.run_model_turn({"turn_id": "turn-error"})
+    except RuntimeError as exc:
+        assert str(exc) == "native turn failed"
+    else:
+        raise AssertionError("Expected native turn failure")
+
+    assert worker._context_session_store.get_session("turn-error") is None
 
 
 def test_worker_process_delivers_context_replies_to_its_owned_backend():
