@@ -223,6 +223,8 @@ Commits:
 - `ecf478b75a81c76dd3a9035bf13bb23dcf046580` — fail closed while managed policy is not yet implemented.
 - `3e877f3e23cdabab47048324713794e858930526` — assert the pre-policy managed decision is typed failure.
 - `0d0e0849da3549a31b9c9d0b676bd441bacc3f94` — make the Advanced Settings description explicit that managed mode currently fails closed.
+- `6410ffa92fbad445a687b7c3e7ee51de8ee2a472` — correct the missing-array test fixture so it tests a genuinely absent candidate array.
+- `144bdb1af9893d6149942a4b6ca768c17118df85` — isolate Worker session cleanup test from the fixture's minimal executor stub.
 
 **Verification requested from user:**
 
