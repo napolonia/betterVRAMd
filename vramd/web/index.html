@@ -795,6 +795,20 @@
         </header>
         <div id="context-summary-status" class="muted compact" role="status" aria-live="polite">Loading saved summary…</div>
         <div id="context-summary-content" class="context-summary-content"></div>
+        <section class="context-summary-generation" aria-label="Manual summary generation">
+          <div class="context-summary-working">
+            <div class="context-summary-working-heading">
+              <strong>Generation activity</strong>
+              <span id="context-summary-elapsed" class="muted compact">Idle</span>
+            </div>
+            <div id="context-summary-log" class="context-summary-log" role="log" aria-live="polite" aria-relevant="additions text">
+              <p class="context-summary-log-empty">Generate a summary to see the live Scheduler and model activity here.</p>
+            </div>
+          </div>
+          <div class="context-summary-generation-actions">
+            <button id="context-summary-generate" class="button primary" type="button">Generate summary</button>
+          </div>
+        </section>
       </div>
     </section>
 
