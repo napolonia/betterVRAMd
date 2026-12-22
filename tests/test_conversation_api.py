@@ -2073,6 +2073,76 @@ def test_queued_context_refresh_applies_manual_image_override(conversation_api):
 
 
 
+
+def test_queued_context_preparation_pins_summary_prefix_and_protects_recent_tail(
+    conversation_api,
+):
+    manager, _ = conversation_api
+    database = manager.conversation_database
+    conversation = database.create_conversation("Historical summary preparation")
+    historical_turns = []
+    for index in range(3):
+        user = database.append_message(
+            conversation["id"],
+            "user",
+            f"Historical user turn {index + 1}.",
+            client_message_id=f"history-user-{index + 1}",
+        )
+        assistant = database.append_message(
+            conversation["id"],
+            "assistant",
+            f"Historical assistant response {index + 1}.",
+            client_message_id=f"history-assistant-{index + 1}",
+        )
+        historical_turns.append((user, assistant))
+    current = database.append_message(
+        conversation["id"],
+        "user",
+        "Current request must not enter the summary source.",
+        client_message_id="current-summary-request",
+    )
+
+    manager.config.context_history_retention = "protect_recent"
+    manager.config.context_protected_recent_turns = 1
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    request = SimpleNamespace(
+        request_id=790,
+        messages=(("user", "client supplied history"),),
+        structured_messages=(),
+    )
+    api._queued_conversation_contexts[790] = {
+        "conversation_id": conversation["id"],
+        "current_client_message_id": current["client_message_id"],
+        "client_message_ids": [current["client_message_id"]],
+    }
+
+    api._prepare_queued_conversation_context(request)
+
+    expected_summary_ids = [
+        historical_turns[0][0]["id"],
+        historical_turns[0][1]["id"],
+        historical_turns[1][0]["id"],
+        historical_turns[1][1]["id"],
+    ]
+    assert [
+        item["message_id"] for item in request.context_summary_source["messages"]
+    ] == expected_summary_ids
+    assert historical_turns[2][0]["id"] not in expected_summary_ids
+    assert historical_turns[2][1]["id"] not in expected_summary_ids
+    assert current["id"] not in expected_summary_ids
+    assert [
+        item["message_id"] for item in request.context_provenance
+    ] == [
+        historical_turns[0][0]["id"],
+        historical_turns[0][1]["id"],
+        historical_turns[1][0]["id"],
+        historical_turns[1][1]["id"],
+        historical_turns[2][0]["id"],
+        historical_turns[2][1]["id"],
+        current["id"],
+    ]
+    assert len(request.context_provenance) == len(request.structured_messages)
+
 def test_queued_context_refresh_tracks_persisted_and_active_tool_provenance(
     conversation_api,
 ):
