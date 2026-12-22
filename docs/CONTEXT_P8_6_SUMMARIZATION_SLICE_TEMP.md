@@ -357,12 +357,13 @@ This slice may span multiple ChatGPT sessions. This section and the task groups 
 ### Current checkpoint
 
 - **Completed:** Group A — implementation reconnaissance and source-to-code mapping.
-- **Documentation commits:** `d6472ba98fabb40dc2e5f9603cb007404175163` (Group A map); `1e3764b8440bffc5fd3ad5d206a22f63b86a06bf` (Group B backend-path findings).
-- **Application/native source changes:** none.
-- **Tests/builds/runtime checks:** none run; execution remains with the user.
-- **Group B progress:** confirmed that `generate_messages()` is not a suitable direct summary API: the text-only no-Tool path falls back to `generate(prompt)` / text-completion IPC, its generic fitting loop removes whole old turns, and its capacity check uses configured context size rather than the effective native slot capacity. The multimodal path uses chat completion but does not expose the required effective-slot preflight.
-- **Next action:** design and implement a dedicated Worker-backend summary-generation entry point that always uses Tool-free `chat_completion`, enforces the native stage's effective slot capacity and explicit input/output bounds, and never trims or silently drops summary source material. Then define the shared source-bound summary envelope and its deterministic validation before wiring it into the Context session.
-- **Image-bound preflight discovery:** the native `tokenize` utility accepts a multimodal prompt object (`prompt_string` plus `multimodal_data`) and routes it through `tokenize_mixed()` / MTMD processing. However, its current response exposes only the token list. Native `server_tokens::size()` (server token count) can differ from `server_tokens::pos_next()` (model position count) for multimodal/M-RoPE input; P8.5's usable-budget policy is based on model positions. Add the smallest backward-compatible native response field exposing `pos_next()`, then have the dedicated summary backend method compare that value plus output reserve against `slot_context_capacity`. No new route or IPC command is needed.
+- **In progress:** Group B — shared summary contract and bounded generation. The dedicated backend entry point, native position accounting, shared summary envelope and focused tests have been authored; tests/builds remain unrun and the Worker executor is not yet wired to the summarizer.
+- **Application repository:** `napolonia/betterVRAMd`, branch `vmm-sleep-wake`. Latest documented checkpoint commit: `a70dc5f7d43ac98fa3780aafe427a8d6ea446048`.
+- **Native repository:** `napolonia/llama.cpp`, branch `bettervramd-vmm`. Native commits: `71784a621c3dc55d5895a78746c361da52822ca8` (return model position count from chat input accounting); `875631262cf881e1c713ccd97ba78d1dd3b79ad0` (expose that handler through Worker IPC).
+- **Application implementation:** `vramd/inference/llama_cpp.py` adds `generate_summary()` and the input-token IPC mapping; `vramd/context/summarization.py` adds the shared source-bound summary mechanism and strict output validation.
+- **Tests authored:** `tests/test_llama_cpp_chat.py` and `tests/test_context_summarization.py`. No test, build, model load, or runtime verification has been performed by ChatGPT.
+- **Next action:** review the Group B diff for API/contract correctness, then hand the user the focused Python test command and request a rebuild of the custom llama.cpp branch. Do not mark Group B complete until those user-reported checks pass. After that, wire the shared summarizer into the Worker-owned Context executor and begin Group C persistence.
+- **Known boundary:** the summary method is not yet called from `ManagedContextSessionStore`; no historical summaries are persisted and no active Tool-result summary state exists yet. Canonical history, Tool execution results and current P8.5 policy remain unchanged.
 
 ### Required handoff update at each session boundary
 
