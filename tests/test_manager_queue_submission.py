@@ -8,6 +8,7 @@ import pytest
 from vramd.core.config import VRAMdConfig
 from vramd.core.manager import ManagerState, VRAMdManager
 from vramd.core.scheduler import InferenceScheduler, RequestStatus
+from vramd.inference.base import InferenceRequestError, InferenceResult
 
 
 @pytest.fixture
@@ -318,3 +319,34 @@ def test_failed_request_retains_typed_context_error_details(manager):
     assert snapshot.error_details is not details
     snapshot.error_details["required_tokens"] = 1
     assert manager.get_request(request.request_id).error_details == details
+
+
+def test_synchronous_run_reconstructs_typed_context_failure(manager):
+    manager._resolve_model = lambda model: model
+    details = {"required_tokens": 1400, "available_tokens": 1024}
+    diagnostics = {"mode": "managed", "outcome": "rejected"}
+
+    def fail_execute(*, request_id, **_kwargs):
+        claimed = manager.scheduler.next_request(request_id=request_id)
+        assert claimed.status == RequestStatus.RUNNING
+        return manager.scheduler.fail(
+            request_id,
+            "context budget exceeded",
+            error_code="context_budget_exceeded",
+            error_details=details,
+            result=InferenceResult(text="", context_diagnostics=diagnostics),
+        )
+
+    manager.execute_next = fail_execute
+
+    with pytest.raises(InferenceRequestError) as captured:
+        manager.run(
+            model="demo",
+            messages=[{"role": "user", "content": "too much context"}],
+        )
+
+    assert captured.value.code == "context_budget_exceeded"
+    assert captured.value.details == details
+    assert captured.value.context_diagnostics == diagnostics
+
+
