@@ -515,7 +515,7 @@ def test_existing_schema_migrates_to_unpinned_conversations_and_request_links(tm
     assert migrated.get_message_by_request(17)["id"] == user["id"]
     assert restored["messages"][0]["generation_metadata"] is None
     with sqlite3.connect(database_file) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 13
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 14
 
 
 def test_schema_v11_migration_preserves_existing_conversation_backups(tmp_path: Path):
