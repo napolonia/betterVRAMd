@@ -1023,3 +1023,23 @@ def test_generate_summary_fails_closed_when_native_position_count_is_missing(bac
 
     backend._generate_chat_completion.assert_not_called()
 
+
+def test_backend_maps_chat_input_token_preflight_to_native_ipc_command(backend):
+    backend._request = Mock(return_value={
+        "input_tokens": 12,
+        "model_position_count": 14,
+    })
+
+    result = backend._post_json(
+        "/v1/chat/completions/input_tokens",
+        {"messages": [{"role": "user", "content": "Question"}]},
+        request_tag=91,
+    )
+
+    assert result == {"input_tokens": 12, "model_position_count": 14}
+    backend._request.assert_called_once_with(
+        "chat_completion_input_tokens",
+        {"messages": [{"role": "user", "content": "Question"}]},
+        None,
+        request_tag=91,
+    )
