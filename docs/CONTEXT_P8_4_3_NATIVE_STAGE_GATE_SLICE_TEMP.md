@@ -355,6 +355,8 @@ Native:
 ```bash
 cmake --build build-cuda --target test-server-ipc -j2 &&
 ctest --test-dir build-cuda -R '^test-server-ipc
+```
+
 **Group C verification result (user-run, 2026-12-21)**
 
 <verified>
