@@ -830,9 +830,9 @@ Additional implementation commits after the initial Group E checkpoint:
 - Source identity/material tests: `b0ebd30f6c9468138098664c4eaee8222f0816f4`.
 - Managed Context capture and transient active Tool-result summarization: `4d7f74e3bf4967da4594fffe958c06c35c967e84`.
 - Pin logical turn identity in each session: `85a0f9b000c723f6b666ac400e7d1eff10fcd435`.
-- Session tests for completed-result summary substitution and failed-result exclusion: `ccfe3c476ed8ee78c9dec86f97f4e0516a49d32f`, `3ded77b2b5ee644519edf83c3c4e3a8de6aa1674`, `ee9c46493749cd62ec602f63d6b946636829115d`.
+- Session tests for completed-result summary substitution, failed-result exclusion and original-source retention across continuation: `ccfe3c476ed8ee78c9dec86f97f4e0516a49d32f`, `3ded77b2b5ee644519edf83c3c4e3a8de6aa1674`, `ee9c46493749cd62ec602f63d6b946636829115d`, `40ac54bd23908ca9ca8714adde1a614d3dbb9ea1`.
 - Native candidate validation now checks exact assistant Tool-call IDs and role=tool result call identity: `7428e872c7bdacb83b729e08aba74b78e944a4b7`.
-- Native revision validation binds a derived summary to a previous completed result and preserves an already-applied summary's request/source identity and content: `13ffd1c0fae890971c4a22e7f651a49aee69b92d`, `354487cd78d09a847905f607498f0435d84308a2`, `59c1144f53726514badfd0654c6426e1c846141f`.
+- Native revision validation binds a derived summary to a previous completed result and preserves an already-applied summary's request/source identity and content: `13ffd1c0fae890971c4a22e7f651a49aee69b92d`, `354487cd78d09a847905f607498f0435d84308a2`, `59c1144f53726514badfd0654c6426e1c846141f`, `9d42ab4f6079cb3af4dd4c7071e5afe15c71bbb6`.
 - Native IPC continuation test now substitutes a completed result with a derived summary and checks the routed role=tool message/call ID: `42d318b2c9c60292239b0d97bd17cc2adfe84f19`.
 
 **Current user verification required:** the user's prior native 1/1 pass predates these derived-summary validator and test changes. Please rerun native `test-server-ipc`, then run the focused Python summarization/session tests. ChatGPT has not executed tests or builds.
