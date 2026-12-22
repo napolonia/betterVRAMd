@@ -350,6 +350,37 @@ def test_context_pressure_generates_and_publishes_summary_from_original_history(
     assert snapshot["summary_generation_attempted"] is True
 
 
+
+def test_historical_summary_source_rejects_images_filtered_from_current_candidate():
+    session = {
+        "original_messages": [
+            {"role": "user", "content": "Describe this image."},
+            {"role": "assistant", "content": "It shows a landscape."},
+        ],
+        "original_provenance": [
+            {"kind": "canonical_history", "message_id": "image-user"},
+            {"kind": "canonical_history", "message_id": "image-assistant"},
+        ],
+        "summary_source_manifest": {
+            "messages": [
+                {"message_id": "image-user"},
+                {"message_id": "image-assistant"},
+            ],
+            "dependencies": [{
+                "kind": "image_attachment",
+                "source_id": "attachment-1",
+                "sha256": "a" * 64,
+            }],
+        },
+    }
+
+    assert ManagedContextSessionStore._historical_summary_source_material(
+        session,
+        session["summary_source_manifest"]["messages"],
+    ) is None
+
+
+
 def test_managed_sessions_are_isolated_for_concurrent_logical_turns():
     store = ManagedContextSessionStore()
     barrier = threading.Barrier(3)
