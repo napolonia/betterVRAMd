@@ -531,6 +531,7 @@ class LlamaCppBackend(InferenceBackend):
         temperature: float = 0.1,
         top_p: float = 0.9,
         request_tag: int | None = None,
+        on_progress: Callable[[str, str], None] | None = None,
     ) -> InferenceResult:
         """Generate one bounded, Tool-free summary through native chat completion.
 
@@ -583,7 +584,17 @@ class LlamaCppBackend(InferenceBackend):
             raise ValueError("Summary messages must be a non-empty sequence.")
         if not self.is_ready():
             raise BackendUnavailableError("llama.cpp worker is not ready.")
+        if on_progress is not None and not callable(on_progress):
+            raise TypeError("on_progress must be callable.")
 
+        def report_progress(stage: str, message: str) -> None:
+            if on_progress is not None:
+                on_progress(stage, message)
+
+        report_progress(
+            "summary_preparing",
+            "Preparing the bounded summary request for the model Worker.",
+        )
         openai_messages: list[dict[str, object]] = []
         image_inputs = []
         for message in messages:
@@ -637,6 +648,10 @@ class LlamaCppBackend(InferenceBackend):
         except ImageInputError as exc:
             raise InferenceRequestError(str(exc)) from exc
 
+        report_progress(
+            "summary_measuring",
+            "Measuring the complete summary prompt against the Worker context budget.",
+        )
         token_data = self._post_json(
             "/v1/chat/completions/input_tokens",
             {"messages": openai_messages},
@@ -663,6 +678,15 @@ class LlamaCppBackend(InferenceBackend):
                 "The complete Context summary input exceeds its bounded slot budget."
             )
 
+        report_progress(
+            "summary_measured",
+            f"Summary prompt measured at {model_position_count} model positions; "
+            f"input limit is {max_input_tokens} and output reserve is {max_tokens}.",
+        )
+        report_progress(
+            "summary_model_generation",
+            "The model Worker is generating the summary.",
+        )
         result = self._generate_chat_completion(
             openai_messages,
             thinking=None,
@@ -689,6 +713,10 @@ class LlamaCppBackend(InferenceBackend):
             and result.completion_tokens > max_tokens
         ):
             raise InferenceRequestError("Context summary generation reached its output limit.")
+        report_progress(
+            "summary_model_response",
+            "The model Worker returned a complete summary response.",
+        )
         return result
 
     def generate_messages(
