@@ -88,6 +88,7 @@ def test_worker_subprocess_receives_cancel_and_is_reaped(monkeypatch, tmp_path):
         worker_startup_timeout_seconds=2,
         shutdown_timeout_seconds=2,
         force_termination=False,
+        context_management_mode="managed",
         debug=True,
         logging_enabled=True,
         console_logging=True,
@@ -132,7 +133,15 @@ def test_worker_subprocess_receives_cancel_and_is_reaped(monkeypatch, tmp_path):
         assert isinstance(failures[0], WorkerIPCRemoteError)
         assert failures[0].code == "cancelled"
 
+        session_store = worker._context_session_store
+        assert session_store is not None
+        session_store._sessions["cancelled-turn"] = {
+            "turn_id": "cancelled-turn",
+            "active_tool_result_sources": {"call-1": {"message": {"content": "original"}}},
+            "active_tool_summary_attempted_call_ids": ["call-1"],
+        }
         worker.stop()
+        assert session_store.active_turn_ids == ()
         assert process.poll() == 0
         assert worker.process is None
         assert worker.backend is None
