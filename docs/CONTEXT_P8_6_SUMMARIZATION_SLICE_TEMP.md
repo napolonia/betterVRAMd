@@ -268,6 +268,39 @@ The architecture and current persistence/source code have now been inspected. Th
 
 **Unresolved implementation detail:** the current request `context_source` manifest is built from the selected messages for that request and includes the current user entry. The persistence adapter must accept a deliberately narrowed coverage manifest containing only the older complete turns actually summarized; it must not persist the whole request manifest as if every entry were summarized.
 
+### Group C implementation checkpoint — persistence foundation authored
+
+**Application repository:** `napolonia/betterVRAMd`, branch `vmm-sleep-wake`.
+
+Implementation commits:
+- `7fc15b32bcc887abbee9071ef716f013f5d54a35` — schema v14 and initial derived-summary persistence API.
+- `4b77c1b23e379b4cc27a1af68e8b951d2ebdee1e` — dependency-manifest validation and migration hardening.
+- `5e1225a90c5315ccb91642a4b30366168a2849f8` — focused persistence tests.
+- `761abdaee728033d89fca70e1c9ee1d893d83429` — update schema-version expectations in database tests.
+
+**Files changed:**
+- `vramd/db/database.py`
+  - Bumped `ConversationDatabase.SCHEMA_VERSION` to 14.
+  - Added `conversations.context_generation` and conversation-owned `conversation_context_summaries` storage with cascading deletion.
+  - Added `get_context_summary()`, `publish_context_summary()`, and `invalidate_context_summary()`.
+  - Summary reads and writes verify source-manifest versions, exact active message IDs/positions/roles/fingerprints, complete user/assistant pairing, eligible-turn rules, and managed image-attachment revisions. Library-document source text remains protected by the canonical message fingerprint because the materialized text snapshot is stored in message content.
+  - Publication uses `BEGIN IMMEDIATE`, checks the captured timeline generation, and refuses to replace a still-valid summary with equal or broader coverage.
+  - `get_context_source_snapshot()` now returns the captured timeline generation.
+  - Backup-preserving edits and backup restore increment the generation and delete the derived summary in the same transaction as the active-timeline transition. Ordinary source edits are detected through coverage fingerprint/membership verification; later appended turns do not invalidate an unchanged covered segment.
+- `tests/test_conversation_database.py`
+  - Added migration/table assertions and focused round-trip, source-staleness, incomplete-coverage, stale-writer, and backup/restore generation tests.
+  - Updated schema-version assertions to 14.
+
+**Verification status:** Tests are authored but have not been run by ChatGPT. User-run verification is pending. No runtime or inference integration has been added. Do not mark Group C complete until the user reports focused test results and any review fixes are addressed.
+
+**Important boundary:** Persistence accepts a deliberately narrowed historical coverage manifest. It rejects current-user entries and incomplete user/assistant pairs. Worker injection, summary source selection, recent-verbatim policy wiring, and Context executor integration remain outside this checkpoint.
+
+**Focused user-run command:**
+
+```bash
+.venv/bin/python -m pytest tests/test_conversation_database.py tests/test_context_source_manifest.py
+```
+
 ### Group C — Historical summary coverage and persistence
 
 - [ ] Implement the architecture's conversation-scoped derived-summary persistence contract using canonical message identities and ordered source coverage.
@@ -382,12 +415,14 @@ This slice may span multiple ChatGPT sessions. This section and the task groups 
 ### Current checkpoint
 
 - **Completed:** Group A — implementation reconnaissance and source-to-code mapping; Group B — shared summary contract and bounded generation. Group B's exit gate is satisfied: the shared mechanism is independently testable, bounded, provenance-bound and validated.
-- **Application repository:** `napolonia/betterVRAMd`, branch `vmm-sleep-wake`. Latest implementation/test-fix commit: `6b44f44efe5656984f69ae5eb70fb00a26f072fd`. User verification: focused Python suites 79/79 passed.
+- **Group C status:** Persistence foundation authored; focused verification and review pending. Do not mark Group C complete yet.
+- **Application repository:** `napolonia/betterVRAMd`, branch `vmm-sleep-wake`. Latest branch HEAD: `761abdaee728033d89fca70e1c9ee1d893d83429`. Group C implementation commits: `7fc15b32bcc887abbee9071ef716f013f5d54a35`, `4b77c1b23e379b4cc27a1af68e8b951d2ebdee1e`, `5e1225a90c5315ccb91642a4b30366168a2849f8`, `761abdaee728033d89fca70e1c9ee1d893d83429`.
 - **Native repository:** `napolonia/llama.cpp`, branch `bettervramd-vmm`. Native commits: `71784a621c3dc55d5895a78746c361da52822ca8` (return model position count from chat input accounting); `875631262cf881e1c713ccd97ba78d1dd3b79ad0` (expose that handler through Worker IPC). User verification: `test-server-ipc` CTest passed 1/1, then `cmake --build build-cuda --target llama-server -j2` completed and linked `bin/llama-server`.
-- **Application implementation:** `vramd/inference/llama_cpp.py` adds `generate_summary()` and the input-token IPC mapping; `vramd/context/summarization.py` adds the shared source-bound summary mechanism and strict output validation.
-- **Tests authored:** `tests/test_llama_cpp_chat.py` and `tests/test_context_summarization.py`. User-run focused result: 79/79 passed. Native IPC CTest: 1/1 passed. Native `llama-server` target build/link: passed. No test/build/runtime execution has been performed by ChatGPT.
-- **Next action:** implement the Group C persistence foundation in `vramd/db/database.py`: schema v14 derived-summary table, monotonic per-conversation active-timeline generation for backup/restore invalidation, and atomic get/publish/invalidate operations with source-manifest verification. Add focused database migration, coverage, stale-write and backup/restore tests. Keep Worker injection and source adapters out of this checkpoint.
-- **Known boundary:** `generate_summary()` is not yet called from `ManagedContextSessionStore` or `ContextEventExecutor`; no historical summaries are persisted and no active Tool-result summary state exists yet. Canonical history, Tool execution results and current P8.5 policy remain unchanged.
+- **Group B implementation:** `vramd/inference/llama_cpp.py` adds `generate_summary()` and the input-token IPC mapping; `vramd/context/summarization.py` adds the shared source-bound summary mechanism and strict output validation. User-run focused Python suites `tests/test_llama_cpp_chat.py` and `tests/test_context_summarization.py`: 79/79 passed.
+- **Group C implementation:** `vramd/db/database.py` adds schema v14, conversation-scoped derived-summary storage, timeline-generation capture, source-manifest verification, atomic publication/retrieval/invalidation, stale-writer protection, and transactional backup/restore invalidation. `tests/test_conversation_database.py` adds focused persistence tests and updates schema expectations. Exact functions and decisions are recorded in the Group C implementation checkpoint above.
+- **No Group C tests/builds/runtime checks have been run by ChatGPT.** User-run focused verification is pending. No Worker or Context executor integration has been added.
+- **Next action:** user runs `.venv/bin/python -m pytest tests/test_conversation_database.py tests/test_context_source_manifest.py`; review the reported results, correct any failures, then re-review Group C source and update the checkpoint. Only after that proceed to remaining Group C integration-facing contract work.
+- **Known boundary:** `generate_summary()` is not yet called from `ManagedContextSessionStore` or `ContextEventExecutor`; no historical summaries are yet consumed by inference and no active Tool-result summary state exists. Canonical history, Tool execution results and current P8.5 policy remain unchanged.
 
 ### Required handoff update at each session boundary
 
