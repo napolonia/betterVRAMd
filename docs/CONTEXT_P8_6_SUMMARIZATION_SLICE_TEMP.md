@@ -610,7 +610,7 @@ Group D now attempts one bounded historical summary after a cache miss and befor
 
 - `ManagedContextSessionStore` accepts an optional `summary_generator` callback in addition to the persistence adapter. It tries generation at most once per stage, only after the native candidate exceeds its usable input budget and only when both generation and persistence are available.
 - `WorkerProcess` supplies a lazy bound callback to its already-awake selected `LlamaCppBackend`. The callback invokes the dedicated `generate_summary()` path. It does not create another native model-turn stage, use Tools, or call generic `generate_messages()`.
-- Generation source material is reconstructed from the pinned `original_messages` and `original_provenance`, selecting only the exact ordered canonical message IDs in the pinned historical-only summary manifest. User/assistant boundaries are explicit. Original text and `image_file` parts are preserved in order, so the existing summary backend performs its native text/MTMD input preflight without dropping source material.
+- Generation source material is reconstructed from the pinned `original_messages` and `original_provenance`, selecting only the exact ordered canonical message IDs in the pinned historical-only summary manifest. User/assistant boundaries are explicit. Original text and `image_file` parts are preserved in order, so the existing summary backend performs its native text/MTMD input preflight without dropping source material. Historical image dependency digests are compared with the supplied `image_file` parts; if current-request image selection filtered any historical image, generation is skipped and P8.5 remains the fallback rather than summarizing an incomplete source.
 - The source identity is SHA-256 over the canonical JSON historical-only manifest. Input/output budgets use the native-measured slot capacity and request output limit: output is bounded to `min(output_token_limit, max(64, slot_context_capacity // 8))`; input is bounded to the remaining slot capacity. The dedicated backend validates the fully rendered prompt against this limit.
 - Only a complete validated artifact is published, using the captured `timeline_generation` and exact summary source manifest. A rejected/stale publication, generation error, invalid/incomplete output, unavailable backend, or oversized source is a miss and falls through to P8.5 compaction.
 - A successful publication is represented in the current candidate as the same distinct user-role `historical_summary` provenance used by cache reuse, then returned as `decision="revise"` for native rebuild and remeasurement. The original canonical source remains pinned. A cache hit marks generation as already attempted so an ineffective cached summary does not trigger a duplicate generation before P8.5.
@@ -629,6 +629,8 @@ Group D now attempts one bounded historical summary after a cache miss and befor
 - `eb6ad18668c22b57dfd768806d00a831cd23f0a0` — pass the configured recent-turn policy from API preparation.
 - `ac01ba3307ea4f7f552b97e44560e3fa68ee2df1` — test protected recent-turn exclusion.
 - `d70d6eb66731cc59ec7278daacdaf8ef37d66ecd` — assert cache hits do not trigger generation.
+- `29e4014b5e0917fe316a5661bf44c51a101b49d1` — reject generation when historical image dependencies are absent from selected source material.
+- `0c4a0d6aac347dcd8f8005443d7dea8d493fc39f` — test safe fallback for filtered historical images.
 
 **User verification pending.** ChatGPT has not run application tests, builds or runtime checks. Run:
 
