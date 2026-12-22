@@ -527,8 +527,8 @@ def get_config_field_inventory() -> list[dict]:
                 "managed applies Worker-owned per-stage context budgeting and oldest-first "
                 "request-only compaction; pass_through returns the native candidate unchanged "
                 "and accepts validation as a compatibility mode; fail_closed leaves Context "
-                "events without a handler. Changing this mode requires a Worker restart. "
-                "The shipped template remains pass_through until the complete P8.5 verification."
+                "events without a handler. The shipped template defaults to managed now that "
+                "P8.5 verification is complete. Changing this mode requires a Worker restart."
             )
         if name == "context_safety_margin_percent":
             description = (

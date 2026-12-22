@@ -178,6 +178,16 @@ def test_config_inventory_marks_only_saved_persistent_overrides(monkeypatch, tmp
 
 
 
+def test_shipped_context_management_defaults_are_managed():
+    defaults = config_module.tomllib.loads(
+        config_module.DEFAULT_CONFIG.read_text(encoding="utf-8")
+    )
+    assert defaults["context"]["management_mode"] == "managed"
+    assert defaults["context"]["safety_margin_percent"] == 5.0
+    assert defaults["context"]["history_retention"] == "maximum"
+    assert defaults["context"]["protected_recent_turns"] == 0
+
+
 def test_context_management_mode_is_loaded_persisted_and_exposed_as_advanced_setting(
     monkeypatch, tmp_path
 ):
@@ -213,6 +223,7 @@ def test_context_management_mode_is_loaded_persisted_and_exposed_as_advanced_set
     assert setting["constraints"]["enum"] == ["fail_closed", "pass_through", "managed"]
     assert "returns the native candidate unchanged" in setting["description"]
     assert "oldest-first" in setting["description"]
+    assert "shipped template defaults to managed" in setting["description"]
     assert "currently fails closed" not in setting["description"]
 
     margin = inventory["context_safety_margin_percent"]

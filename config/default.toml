@@ -99,10 +99,10 @@ worker_max_parallel_requests = 1
 # ============================================================
 
 [context]
-# pass_through preserves the pre-P8.5 behavior; managed enables per-stage budgeting
-# and oldest-first request-only compaction. Keep compatibility mode until the
-# complete P8.5 verification is finished. fail_closed has no Context responder.
-management_mode = "pass_through"
+# managed applies Worker-owned per-stage budgeting and oldest-first request-only
+# compaction. pass_through preserves the pre-P8.5 behavior for explicit compatibility;
+# fail_closed rejects when no Context responder is configured.
+management_mode = "managed"
 # Percentage of effective native per-slot context capacity reserved as input headroom.
 safety_margin_percent = 5.0
 # maximum removes the oldest eligible complete exchanges only as needed;

@@ -1,6 +1,6 @@
 # Development status
 
-**Snapshot:** 2026-12-14
+**Snapshot:** 2026-12-22
 
 **Latest automated regression baseline (user-run 2026-12-14, after `4dab5b8`):** `.venv/bin/python -m pytest -q` passed **1,249 tests in 146.07s**; `node --test tests/*.js` passed **124/124 tests**; and `node --check vramd/web/app.js` passed. These are full-suite software regression results, not P4 calibration acceptance.
 
@@ -31,6 +31,48 @@
 **Application acceptance:** P0, P1, P2, P3's established CLI/TTY scope, and P5 are closed. The latest full Python/JavaScript suites and WebUI syntax check pass. The user has accepted real-model text/image inference with a matching mmproj, idle sleep, and sleep-before-exit teardown. P4 as a whole is explicitly deferred by the user on 2026-12-14; do not schedule its Calibrate browser acceptance or managed hardware probe until the user reauthorizes it and has a suitable stable GPU/WSL window. P6 remains design-only; P7 Library/PDF browser acceptance remains deferred by user choice. The latest software regression run did not perform model loads, inference, GPU queries, builds, or hardware checks.
 
 This document is the current status source. A feature is not considered verified merely because its source exists.
+
+## P8.5 Context Budgeting and Request-Only Compaction — COMPLETE (2026-12-22)
+
+P8.5 is implemented and user-verified. Managed Context budgeting runs at every persistent native model-turn inference stage, including Tool continuations, retries, edits, regenerations, and branches. It uses native model-position measurements and the effective per-slot capacity, reserves the stage output limit plus the configured safety margin, and removes oldest complete eligible historical exchanges from the request candidate only. Canonical Chat history and the pinned source snapshot remain unchanged.
+
+The Worker owns the per-logical-turn Context session. Each revision removes one complete eligible historical exchange, including persisted Tool protocol owned by that assistant message, then re-enters the complete native route for fresh measurements. Current instructions, the current user request, and active-turn Tool-call/result additions remain protected. If protected content still cannot fit, the policy returns the typed `context_budget_exceeded` failure before native task submission.
+
+**Approved defaults are now active in the shipped template:** managed mode, 5% effective per-slot safety margin, maximum history retention, and zero protected recent turns. Explicit `pass_through` remains available for compatibility; the Pydantic fallback remains `fail_closed` when no configured Context responder is selected. Context settings require a Worker restart.
+
+### Automated verification (all user-run)
+
+- `.venv/bin/python -m pytest -q tests/test_context_policy.py tests/test_context_session.py tests/test_worker_turn_dispatch.py tests/test_context_ipc_transport.py tests/test_worker_ipc.py` — **76 passed in 6.97s** after the native typed-error diagnostic-preservation correction.
+- Native `test-server-ipc` — **1/1 passed in 3.59s** after the same correction.
+- `.venv/bin/python -m pytest -q tests/test_manager_parallel_inference.py tests/test_llama_cpp_chat.py` — **79 passed in 0.86s**.
+- `.venv/bin/python -m pytest -q tests/test_context_session.py tests/test_worker_turn_dispatch.py tests/test_manager_parallel_inference.py tests/test_config_persistence.py tests/test_llama_cpp_chat.py` — **114 passed**.
+- `node --test tests/test_webui_chat_interactions.js` — **71 passed**; `node --check vramd/web/app.js` passed.
+- Final cancellation regression: `.venv/bin/python -m pytest -q tests/test_manager_parallel_inference.py` — **30 passed in 1.06s**.
+
+These are focused regression results, not a new full-suite run. The previously recorded full Python/JavaScript baseline predates P8.5. No tests, builds, model loads, or hardware checks were run by the assistant.
+
+### User-run live verification
+
+- **Small-context ordinary chat:** with 512 context capacity, 128 output reserve, and 5% margin, a 204-position initial prompt was accepted against a 358-position usable budget without revision. A later accumulated-history request compacted **2 historical turns / 4 canonical messages** over **2 revisions** and completed successfully. A subsequent 213-position request was accepted without compaction.
+- **Tool-assisted turn:** a real Python-version Tool request completed through two native stages at 2,048 context capacity, with no compaction required for the active turn.
+- **Completed Tool history compaction:** in a fresh conversation, the Tool-assisted Python-version turn completed successfully; the following ordinary-text joke request then compacted **2 historical turns / 4 canonical messages** over **2 revisions** and completed successfully at 210 final model positions. The user confirmed the canonical history remains present while the compaction call omits those messages from the request.
+- **Expected active-turn limit:** a separate weather Tool request at 2,048 capacity compacted one historical turn / two canonical messages, but the protected active request and Tool context still measured 2,153 positions against a 1,762 usable budget. It correctly failed with `context_budget_exceeded`. The user confirmed this is expected because P8.5 implements history compaction, not active-turn summarization.
+
+### Accepted scope boundary
+
+P8.5 does not summarize or rewrite oversized active-turn Tool results. A large Tool return can therefore prevent llama.cpp from resuming inference even after all eligible historical turns have been compacted. Active Tool-call/result messages remain intact and paired; no arbitrary Tool payload is discarded. Active-turn summarization or other controlled reduction is a separate future capability and is not a P8.5 defect.
+
+### Group H source/architecture review
+
+Source review at application branch head `1265c814315ca46c7bb5dedc17ad270cba43dfae` confirmed:
+
+- `context_policy.py` operates on the detached request candidate and provenance; it has no ConversationDatabase write path.
+- `ManagedContextSessionStore` validates the exact stage/revision, pins the source and policy, removes one eligible complete exchange per revision, and fails closed when no removable history remains.
+- `WorkerProcess.run_model_turn()` spans the complete logical turn, attaches content-free diagnostics, and releases the session in `finally`, including Tool pause/resume and terminal failures.
+- Native IPC starts each Tool continuation as a new stage while retaining the same pinned source snapshot and adding ordered active-turn Tool messages.
+- Manager's Tool-turn lease release asks `InferenceScheduler.should_sleep_model()` before forwarding the resulting Sleep decision to the Worker. No independent Manager sleep policy or Scheduler/Manager/Worker ownership drift was introduced.
+
+The native stage-gate and Worker Context contract is documented in [worker-ipc.md](worker-ipc.md). The P8.5 slice record retains the detailed checkpoints and user-run evidence.
 
 ## Backend startup preparation — IMPLEMENTED, USER-VALIDATED (2026-12-11)
 

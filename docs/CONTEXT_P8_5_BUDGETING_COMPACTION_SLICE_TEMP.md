@@ -1,6 +1,6 @@
 # P8.5 — Context Budgeting and Request-Only Compaction (TEMP)
 
-**Status:** In progress. Groups A-F are complete, reviewed and user-verified; Groups E and F were explicitly accepted on 2026-12-22. Group G user-run verification is now in progress. Group H remains untouched.
+**Status:** COMPLETE (2026-12-22). Groups A-H are complete. Managed per-stage budgeting and request-only oldest-first compaction are implemented, regression-tested and user-verified. Oversized active-turn content remains protected and may fail closed; active-turn summarization is outside P8.5.
 
 **Branch:** `vmm-sleep-wake`
 
@@ -192,16 +192,16 @@ For `context_budget_exceeded`, include numeric diagnostics when available: `mode
 - [x] Run focused Python Context executor/Worker/config/database tests.
 - [x] Run native `test-server-ipc` regression target.
 - [x] Run targeted API/conversation tests for initial and resumed native turns.
-- [ ] User verifies a long ordinary chat under a deliberately small context.
-- [ ] User verifies multiple real Tool rounds under a deliberately small context.
-- [ ] Confirm no backend context-overflow rejection occurs for a request that policy should compact, and normal Tool behavior remains intact.
+- [x] User verifies a long ordinary chat under a deliberately small context and observes successful oldest-first compaction.
+- [x] User verifies a real Tool-assisted turn completes, then a later ordinary-text turn compacts the completed Tool exchange as eligible history and completes successfully.
+- [x] Confirm a request that should be compacted succeeds without backend overflow; confirm oversized protected active-turn content fails with the typed preflight error rather than being truncated.
 
 ### Group H — Final review and closeout
-- [ ] Review source against architecture and all invariants.
-- [ ] Confirm no canonical DB mutation and no Scheduler/Manager lifecycle ownership drift.
-- [ ] Record commits, exact user-run commands/results, and any remaining test-harness limitations.
-- [ ] Update `docs/worker-ipc.md`, `docs/DEVELOPMENT_STATUS.md` and `docs/ROADMAP.md` only after behavior is implemented and verified.
-- [ ] Mark P8.5 complete only after focused tests and runtime verification pass.
+- [x] Review Worker policy/session, native IPC contract, candidate provenance, and all P8.5 invariants.
+- [x] Confirm policy/session code does not mutate canonical database history and Scheduler/Manager/Worker lifecycle ownership remains unchanged.
+- [x] Record commits, exact user-run commands/results, and test-harness limitations.
+- [x] Update `docs/worker-ipc.md`, `docs/DEVELOPMENT_STATUS.md` and `docs/ROADMAP.md` after behavior verification.
+- [x] Mark P8.5 complete after focused tests and user-run runtime verification.
 
 ## 7. Explicit exclusions
 
@@ -286,13 +286,9 @@ ctest --test-dir build-cuda -R '^test-server-ipc
 
 The user explicitly accepted Group F after reviewing the implementation findings. Group F is closed.
 
-Group G is now active. Its verification is split into:
-1. Focused Python Context executor/Worker/config/database/conversation tests.
-2. Native `test-server-ipc` build and CTest regression.
-3. Targeted API/conversation tests for the persistent native request path and resumed Tool turns.
-4. Live managed-mode checks with a deliberately small effective context: a long ordinary chat and multiple real Tool rounds. Confirm the policy compacts before native hard context overflow while Tool behavior remains intact.
+Group G verification is complete. The live checks deliberately separated ordinary historical compaction from active-turn Tool-result growth: a real Tool-assisted turn completed, and a subsequent ordinary-text turn successfully compacted that completed Tool exchange as history. This verifies Tool-history eligibility without requiring P8.5 to summarize active-turn Tool results.
 
-The shipped template remains `pass_through` until Group G runtime verification and Group H final review/closeout are complete. Runtime testing must explicitly select `managed` in the user's live config/Advanced Settings and restart the Worker. Do not change the template default yet.
+The shipped template now defaults to `managed` following the completed Group G runtime verification and Group H review. Explicit `pass_through` remains available for compatibility. Existing user configuration overrides are not rewritten by this template change.
 
 ### Group F implementation and focused verification checkpoint (2026-12-22)
 
@@ -457,7 +453,7 @@ Commits:
 
 ## 8. Current checkpoint
 
-Groups A-F and the Group B contract are complete, reviewed and user-verified; Groups E and F were explicitly accepted on 2026-12-22. Group G user-run verification is in progress. Group H remains untouched.
+Groups A-H and the Group B contract are complete, reviewed and user-verified. P8.5 is closed as of 2026-12-22. The active-turn summarization limitation is documented as an explicit exclusion and future capability.
 
 ### Group C implementation checkpoint (2026-12-22)
 
@@ -739,3 +735,26 @@ Commits:
 
 Group C user-run focused verification (2026-12-22): `.venv/bin/python -m pytest -q tests/test_context_session.py tests/test_context_event_executor.py tests/test_worker_turn_dispatch.py tests/test_config_persistence.py` — **41 passed in 0.73s**. No builds or tests have been run by the assistant. Do not select `managed` in the live user config yet; it deliberately fails closed with `context_policy_unavailable` until Group D implements budgeting/compaction.
 
+
+
+### Group G live verification and Group H closeout (2026-12-22)
+
+**Ordinary history compaction:** The user first confirmed the 512-position baseline: 204 model positions against a 358 usable budget, with one stage and no revision. After ordinary conversation history accumulated, a request completed after two revisions removed two complete historical turns / four canonical messages. A later request at 213 model positions was accepted without compaction.
+
+**Completed Tool-history compaction:** In a fresh conversation at 2,048 context capacity, the Python-version Tool request completed through two native stages (1,453 final model positions, 1,601 usable, no compaction). The following ordinary-text request, `tell me a joke`, completed after two revisions compacted two historical turns / four canonical messages (210 final model positions, 1,433 usable). The user confirmed the compaction call omits those messages from the request while canonical history remains present.
+
+**Expected active-turn limit:** A separate Tool-assisted weather request at 2,048 capacity compacted one historical turn / two canonical messages, then correctly returned `context_budget_exceeded` because the protected current request and active Tool context still measured 2,153 positions against a 1,762 usable budget. The user confirmed this is expected while P8.5 has no active-turn summarization. This is not a history-compaction defect.
+
+**Automated user-run verification:**
+- `.venv/bin/python -m pytest -q tests/test_context_policy.py tests/test_context_session.py tests/test_worker_turn_dispatch.py tests/test_context_ipc_transport.py tests/test_worker_ipc.py` — **76 passed in 6.97s**.
+- Native `test-server-ipc` — **1/1 passed in 3.59s**.
+- `.venv/bin/python -m pytest -q tests/test_manager_parallel_inference.py tests/test_llama_cpp_chat.py` — **79 passed in 0.86s**.
+- `.venv/bin/python -m pytest -q tests/test_context_session.py tests/test_worker_turn_dispatch.py tests/test_manager_parallel_inference.py tests/test_config_persistence.py tests/test_llama_cpp_chat.py` — **114 passed**.
+- `node --test tests/test_webui_chat_interactions.js` — **71 passed**; `node --check vramd/web/app.js` passed.
+- `.venv/bin/python -m pytest -q tests/test_manager_parallel_inference.py` — **30 passed in 1.06s** for the final cancellation-diagnostics correction.
+
+**Group H review:** The policy operates only on the detached request candidate/provenance and does not write ConversationDatabase records. Worker session state is keyed by logical turn and released in `run_model_turn()`'s `finally` path. Native Tool continuations retain the pinned source snapshot and add protected active-turn messages. Manager's Tool-turn lease release asks Scheduler whether Sleep is appropriate before forwarding that decision to the Worker. No lifecycle ownership drift was found.
+
+**Review baseline:** application branch `vmm-sleep-wake` at `1265c814315ca46c7bb5dedc17ad270cba43dfae`. The focused test results above are user-run; no tests, builds, model loads or hardware operations were performed by the assistant. The latest full Python/JavaScript baseline predates P8.5 and is not represented as a post-P8.5 full-suite result.
+
+**Template default:** after verification, `config/default.toml` now selects `managed` with the approved 5% margin and maximum-history retention. The Pydantic fallback remains `fail_closed`; explicit `pass_through` remains available. A focused regression asserts the shipped template defaults and should be included in the user's next config-persistence test run.

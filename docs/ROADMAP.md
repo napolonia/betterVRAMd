@@ -189,9 +189,9 @@ The Library stores and manages TXT, Markdown, and PDF files. Automated/parser ev
 
 ## Priority 8 — Conversation context management and history compaction
 
-**Status: IN PROGRESS.** P8.4.3 native stage preparation/validation gate is complete and user-verified. The next bounded implementation slice is [P8.5 Context Budgeting and Request-Only Compaction](CONTEXT_P8_5_BUDGETING_COMPACTION_SLICE_TEMP.md); its source/contract reconciliation is complete and policy defaults are awaiting review. The subsystem architecture remains in [Context Management Architecture (TEMP)](CONTEXT_MANAGEMENT_ARCHITECTURE_TEMP.md), with earlier investigation evidence in [Context Budgeting and History Compaction](CONTEXT_BUDGETING_TEMP.md). These temporary documents describe planned work, not implemented policy behavior.
+**Status: IN PROGRESS; P8.5 COMPLETE (2026-12-22).** P8.4.3 native stage preparation/validation and P8.5 managed per-stage budgeting with request-only oldest-first history compaction are implemented and user-verified. The P8.5 implementation and acceptance evidence are recorded in [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md), and the native/Worker protocol contract is documented in [worker-ipc.md](worker-ipc.md). The subsystem design remains in [Context Management Architecture (TEMP)](CONTEXT_MANAGEMENT_ARCHITECTURE_TEMP.md), with earlier investigation evidence in [Context Budgeting and History Compaction](CONTEXT_BUDGETING_TEMP.md).
 
-The work must provide reliable context budgeting for both ordinary conversation history and assistant responses that pause for Tool execution and then resume. The current runtime checkpoint confirms that per-chat response-token and reasoning-budget settings work, and that a context-overflow failure returns the model to sleep. Those controls do not replace request-level context budgeting.
+P8.5 budgets every persistent native model-turn stage, including Tool continuations, and compacts only complete eligible historical exchanges from the inference request. Canonical Chat history remains authoritative and unchanged. Current-turn Tool calls and results are protected. If a large active Tool result makes the protected current turn exceed the usable budget, P8.5 returns `context_budget_exceeded` even after historical compaction. This is expected: active-turn summarization or Tool-result rewriting is not part of P8.5.
 
 Required scope:
 
@@ -201,7 +201,7 @@ Required scope:
 4. **Safe request-only compaction:** remove oldest complete eligible turns first while preserving required instructions, the current user request, the active assistant/Tool exchange, and coherent Tool-call/result pairs. Keep persisted conversation history unchanged. Never silently truncate arbitrary structured Tool output.
 5. **Clear preflight failure:** if mandatory content cannot fit, stop before calling llama.cpp and return an actionable error rather than relying on a backend HTTP 400.
 
-P8.5 implements deterministic request-only oldest-first compaction using the P8.4.3 native validation gate. Durable summaries remain optional and outside P8.5; canonical Chat history remains authoritative. The P8.5 task document records the policy review, ordered implementation groups, verification and exclusions. Keep Scheduler-owned automatic sleep/wake and the existing Manager/Worker ownership boundaries unchanged.
+P8.5 implements deterministic request-only oldest-first compaction using the P8.4.3 native validation gate. The shipped template now defaults to managed mode with the approved 5% safety margin and maximum-history retention; explicit `pass_through` compatibility remains available. Durable summaries, active-turn summarization, and Tool-result rewriting remain separate future capabilities. Keep Scheduler-owned automatic sleep/wake and the existing Manager/Worker ownership boundaries unchanged.
 
 ## Deferred / out of current scope
 
