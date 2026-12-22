@@ -233,6 +233,8 @@ def test_context_management_mode_is_loaded_persisted_and_exposed_as_advanced_set
     with pytest.raises(ValueError):
         save_user_config_overrides({"context_safety_margin_percent": 101}, override)
     with pytest.raises(ValueError):
+        save_user_config_overrides({"context_safety_margin_percent": True}, override)
+    with pytest.raises(ValueError):
         save_user_config_overrides({"context_history_retention": "summarize"}, override)
     with pytest.raises(ValueError):
         save_user_config_overrides({"context_protected_recent_turns": -1}, override)
