@@ -472,9 +472,22 @@ class ManagedContextSessionStore:
             ):
                 return None
             material.append({
-                "role": message["role"],
-                "content": copy.deepcopy(message["content"]),
+                "type": "text",
+                "text": f"\\n[{message['role'].upper()}]\\n",
             })
+            content = message["content"]
+            if isinstance(content, str):
+                material.append({"type": "text", "text": content})
+            elif isinstance(content, list):
+                for part in content:
+                    if (
+                        not isinstance(part, Mapping)
+                        or part.get("type") not in {"text", "image_file"}
+                    ):
+                        return None
+                    material.append(copy.deepcopy(dict(part)))
+            else:
+                return None
         return material
 
     @staticmethod
