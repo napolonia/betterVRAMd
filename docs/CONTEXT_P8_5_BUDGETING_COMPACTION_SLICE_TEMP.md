@@ -69,7 +69,7 @@ The following were verified against current application/native source:
 - Native hard prompt-limit enforcement remains authoritative. The app policy adds generation headroom and an optional safety margin before allowing a task to be posted.
 
 ### Existing handler/session gap
-- The current pass-through handler is stateless and accepts every validation. It is intentionally not a policy implementation.
+- The current pass-through handler is stateless and accepts every validation. It is intentionally not a policy implementation. The managed session handler retains candidates but currently returns a typed `context_policy_unavailable` failure at validation until Group D installs the real policy.
 - Validation events carry measurements/correlation, not a second copy of the candidate. A managed handler must retain the most recent prepared/revised candidate per `turn_id`.
 - `WorkerProcess.run_model_turn()` is the natural logical-turn lifetime boundary: it synchronously dispatches the complete native turn, including Tool pauses/resumes, and can release that turn's Context session in a `finally` path. Confirm concurrency and exception behavior with focused tests before implementation.
 
@@ -203,7 +203,7 @@ Application repository `napolonia/betterVRAMd`, branch `vmm-sleep-wake`:
 
 - `vramd/worker/context_session.py` introduces `ManagedContextSessionStore`, keyed by logical `turn_id`. It retains detached candidate messages/provenance, pinned source manifest and conversation identity, instructions, request configuration, dependencies, current stage/revision and latest native measurements.
 - The store checks that Tool continuation stages retain the same pinned source and advance the stage sequence exactly once. New stages start at revision zero.
-- Validation must match the current stage and candidate revision. The initial managed implementation accepts validation unchanged; Group D will replace that baseline with budget decisions.
+- Validation must match the native request, current stage and candidate revision. Until Group D installs budgeting/compaction, managed validation fails closed with `context_policy_unavailable`; it never silently behaves as pass-through.
 - `replace_candidate()` atomically replaces aligned messages/provenance and advances one revision, rejecting stale stage/revision updates. Group D will call it when producing `revise`.
 - `WorkerProcess` selects this handler only when explicitly configured as `managed`. The shipped `config/default.toml` remains `pass_through` until the policy is implemented and verified. Explicit handler injection still overrides config selection.
 - `run_model_turn()` releases the matching turn session in `finally`, covering normal completion, native terminal errors, cancellation and raised exceptions. Worker clear/shutdown clears any remaining sessions.
@@ -220,6 +220,8 @@ Commits:
 - `ec0cf7924d7ebd8b74ebcbb9ba698a8f9d673022` — pin session to the native model-turn request identity.
 - `1b8bd4e57be1b9113d4cd390b97c3d8ca0ec90cb` — assert request-ID correlation and mismatch rejection.
 - `93231c599e9cf82540a885cf7681b489ac86cad5` — verify Worker reset/shutdown clears residual session state.
+- `ecf478b75a81c76dd3a9035bf13bb23dcf046580` — fail closed while managed policy is not yet implemented.
+- `3e877f3e23cdabab47048324713794e858930526` — assert the pre-policy managed decision is typed failure.
 
 **Verification requested from user:**
 
@@ -231,5 +233,5 @@ Commits:
   tests/test_config_persistence.py
 ```
 
-No builds or tests have been run by the assistant. Do not select `managed` in the live user config yet; its validation handler is currently a session-aware pass-through baseline until Group D implements budgeting/compaction.
+No builds or tests have been run by the assistant. Do not select `managed` in the live user config yet; it deliberately fails closed with `context_policy_unavailable` until Group D implements budgeting/compaction.
 
