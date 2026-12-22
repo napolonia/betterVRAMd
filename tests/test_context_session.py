@@ -143,7 +143,9 @@ def test_managed_session_validates_exact_stage_and_candidate_revision():
     with pytest.raises(ContextSessionError, match="does not match"):
         store.handle_event(1, validate_event(stage_id="other-stage"))
 
-    assert store.handle_event(1, validate_event()) == {"decision": "accept"}
+    decision = store.handle_event(1, validate_event())
+    assert decision["decision"] == "fail"
+    assert decision["error"]["code"] == "context_policy_unavailable"
     snapshot = store.get_session("turn-1")
     assert snapshot["last_measurements"]["model_position_count"] == 15
     assert snapshot["last_measurements"]["server_token_count"] == 12
@@ -178,7 +180,9 @@ def test_candidate_revision_replacement_is_atomic_and_advances_once():
             messages=[],
             provenance=[],
         )
-    assert store.handle_event(1, validate_event(revision=1)) == {"decision": "accept"}
+    decision = store.handle_event(1, validate_event(revision=1))
+    assert decision["decision"] == "fail"
+    assert decision["error"]["code"] == "context_policy_unavailable"
 
 
 def test_managed_session_tool_continuation_keeps_source_and_starts_revision_zero():
@@ -212,9 +216,9 @@ def test_managed_session_tool_continuation_keeps_source_and_starts_revision_zero
     assert snapshot["stage_sequence"] == 2
     assert snapshot["candidate_revision"] == 0
     assert snapshot["messages"] == second_messages
-    assert store.handle_event(1, validate_event(stage_id="stage-2", stage_sequence=2)) == {
-        "decision": "accept"
-    }
+    decision = store.handle_event(1, validate_event(stage_id="stage-2", stage_sequence=2))
+    assert decision["decision"] == "fail"
+    assert decision["error"]["code"] == "context_policy_unavailable"
 
 
 def test_discard_and_clear_release_managed_turn_state():
