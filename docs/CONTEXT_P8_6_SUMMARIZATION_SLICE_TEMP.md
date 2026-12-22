@@ -600,6 +600,43 @@ A new ChatGPT session must:
 ```
 
 **Known boundary:** this checkpoint implements cache reuse only. It does not yet generate or publish summaries when the cache misses. The next Group D task, after the focused tests pass, is to wire bounded historical summary generation from the already-awake selected Worker backend, build the exact source material from the pinned original canonical messages and their resolved dependencies, publish against the captured timeline generation, and then return a native `decision="revise"` candidate. Keep generation/publication separate from cache lookup where practical, and retain P8.5 compaction as fallback for every generation or publication miss/failure.
+### Group D bounded historical-summary generation and publication checkpoint (2026-12-22)
+
+**Implementation authored; focused application tests pending.**
+
+The user verified the preceding cache-reuse checkpoint: `tests/test_context_session.py tests/test_context_summarization.py` — **33 passed**. Native provenance verification remains **1/1 passed**.
+
+Group D now attempts one bounded historical summary after a cache miss and before the existing P8.5 fallback:
+
+- `ManagedContextSessionStore` accepts an optional `summary_generator` callback in addition to the persistence adapter. It tries generation at most once per stage, only after the native candidate exceeds its usable input budget and only when both generation and persistence are available.
+- `WorkerProcess` supplies a lazy bound callback to its already-awake selected `LlamaCppBackend`. The callback invokes the dedicated `generate_summary()` path. It does not create another native model-turn stage, use Tools, or call generic `generate_messages()`.
+- Generation source material is reconstructed from the pinned `original_messages` and `original_provenance`, selecting only the exact ordered canonical message IDs in the pinned historical-only summary manifest. User/assistant boundaries are explicit. Original text and `image_file` parts are preserved in order, so the existing summary backend performs its native text/MTMD input preflight without dropping source material.
+- The source identity is SHA-256 over the canonical JSON historical-only manifest. Input/output budgets use the native-measured slot capacity and request output limit: output is bounded to `min(output_token_limit, max(64, slot_context_capacity // 8))`; input is bounded to the remaining slot capacity. The dedicated backend validates the fully rendered prompt against this limit.
+- Only a complete validated artifact is published, using the captured `timeline_generation` and exact summary source manifest. A rejected/stale publication, generation error, invalid/incomplete output, unavailable backend, or oversized source is a miss and falls through to P8.5 compaction.
+- A successful publication is represented in the current candidate as the same distinct user-role `historical_summary` provenance used by cache reuse, then returned as `decision="revise"` for native rebuild and remeasurement. The original canonical source remains pinned. A cache hit marks generation as already attempted so an ineffective cached summary does not trigger a duplicate generation before P8.5.
+- The DB source-manifest builder now accepts `protected_recent_turns`; the API passes the configured count only when `context_history_retention="protect_recent"`. The historical summary coverage excludes that many newest complete eligible turns, leaving them verbatim. Default `maximum` policy continues to pass zero protected turns.
+- Added focused generation/publication coverage in `tests/test_context_session.py` and a database test for protected recent-turn exclusion in `tests/test_conversation_database.py`.
+
+**Application commits (`napolonia/betterVRAMd`, branch `vmm-sleep-wake`):**
+- `49b52324f2396a7a4dd3118676fe94c936e2d410` — bounded historical summary generation and publication before P8.5 fallback.
+- `76857f8d9d4b5a09f5d65535b621cad747889456` — connect generation to the already-awake Worker backend.
+- `cf0e2990d6a87b564e5356ba4a447a68adc3ac1e` — preserve exact ordered source IDs during summary candidate construction.
+- `38b66421d3a5901b34a7ac6aae309d66ea810fc1` — test generation and publication from original history.
+- `bfd3ae5216f3d1dbf7bb4f996e5c9c50243ab6bc` — preserve multimodal historical parts in summary source material.
+- `0db74ff134006ecb92ce9171a1c3184172306d93` — assert role-labelled source material.
+- `96663a5bc8a8a38b013449e7b595de3b1027f927` — avoid regenerating after an ineffective cached summary.
+- `61f07cebb57c19f647e770ade99b4dc6f1e8e842` — support protected recent-turn coverage in the DB manifest builder.
+- `eb6ad18668c22b57dfd768806d00a831cd23f0a0` — pass the configured recent-turn policy from API preparation.
+- `ac01ba3307ea4f7f552b97e44560e3fa68ee2df1` — test protected recent-turn exclusion.
+- `d70d6eb66731cc59ec7278daacdaf8ef37d66ecd` — assert cache hits do not trigger generation.
+
+**User verification pending.** ChatGPT has not run application tests, builds or runtime checks. Run:
+
+```bash
+.venv/bin/python -m pytest -q tests/test_context_session.py tests/test_context_summarization.py tests/test_conversation_database.py tests/test_conversation_api.py tests/test_worker_process_integration.py
+```
+
+**Next task:** review the Group D generation path against user test results, then implement cross-path regression coverage for Tool continuation, retry/edit/regenerate/branch and multimodal history. Confirm protected recent-turn behavior on the API preparation path. Do not start active Tool-result summarization until the historical generation path is verified; that is a distinct source lifecycle.
 ### Required handoff update at each session boundary
 
 Before ending a session, update this document with:
