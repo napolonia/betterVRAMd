@@ -590,6 +590,8 @@ A new ChatGPT session must:
 - `0a22cdf4a9adab150d4daafae7e08b560362025f` — remove unused validation import.
 - `7ade24bf8a635df4cfb15f5d82796d2ab507c409` — test cached summary candidate substitution and preservation of original canonical material.
 - `b0f2e91bea3959fae7f12dbb24093514fd9b1f7c` — test persisted artifact identity and schema validation.
+- `180bf7512a7edd89574aa7dfced7a0db19ffecb8` — explicitly frame reused summaries as untrusted reference material, not instructions.
+- `2d8b928112e5dd6e92fb6ab9424d50ee0d3ce994` — assert the untrusted-reference framing in the reuse test.
 
 **User verification pending.** ChatGPT has not run application tests, builds or runtime checks. Run:
 
