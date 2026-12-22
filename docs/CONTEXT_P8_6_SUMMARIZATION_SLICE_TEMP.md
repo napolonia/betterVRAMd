@@ -1256,3 +1256,46 @@ A live check is **PASS** only when the expected state transition is supported by
 - Do not claim cache reuse, source invalidation, canonical preservation, or cleanup without direct evidence.
 - Keep the live-test sequence small and checkpointed. Update this document with concise results after each accepted checkpoint.
 
+
+## 13. Manual summary generation from the inspection popup
+
+The read-only Summary popup now has an explicit **Generate summary** action. This is a user-controlled inference path for directly exercising the summary capability; it does not change automatic Context Management ordering or make summaries mandatory.
+
+### 13.1 Source and persistence contract
+
+- Read the conversation's canonical database history, not a compacted inference candidate or a previously generated summary.
+- Build a pinned source manifest from the complete, contiguous user/assistant turns available in that snapshot. An incomplete or non-contiguous source must fail clearly rather than publish a partial artifact as a full-history summary.
+- Resolve original message content and attachment/document dependencies from canonical storage. Preserve multimodal source parts supported by the existing bounded summary backend.
+- Generate a historical-chat artifact bound to the exact source identity and timeline generation.
+- Validate the artifact before publishing it. Publish only if the canonical conversation snapshot is still current.
+- Explicit regeneration may replace an existing summary with the same source coverage. Automatic publication retains its existing protection against replacing equal/newer coverage.
+- Do not append prompts, assistant output, or progress messages to canonical Chat history.
+
+### 13.2 Scheduler and Worker execution contract
+
+Manual generation is a normal, queued Scheduler inference request with dedicated bounded-summary metadata:
+
+1. The popup submits the selected model and conversation ID to the manual summary stream endpoint.
+2. The API captures and prepares the canonical source snapshot and builds the bounded summary prompt.
+3. The summary request enters the normal Scheduler queue. It is not executed by calling the backend directly.
+4. Scheduler selects the model and the existing Manager/Worker lifecycle wakes or prepares that model's Worker.
+5. The request is marked as a Tool-free summary inference, not a native Chat logical turn. It therefore bypasses automatic managed Context preparation and cannot recursively trigger another summary attempt.
+6. The Worker backend performs its existing complete-prompt token/MTMD measurement and bounded summary generation. It must not trim the summary source to force it to fit.
+7. The API validates the structured result and publishes it only against the unchanged source snapshot.
+8. Scheduler applies its ordinary post-completion decision. When the queue is drained, the Worker returns to Sleep. If other work is already queued, normal Scheduler queue policy takes precedence rather than forcibly sleeping a Worker needed by that work.
+
+### 13.3 Live activity log
+
+The popup's activity log is streamed from actual API/Scheduler/Worker progress events. It reports elapsed time and real stage messages, including canonical history capture, source preparation, queue admission, Scheduler start, Worker preparation, summary prompt measurement, model generation, response validation, persistence, and completion/failure.
+
+- Do not synthesize percentage completion.
+- Keep the completed log visible in the open popup after generation ends.
+- Surface the underlying failure message, not only a generic failure label.
+- Progress/log updates must not contain canonical prompt text, summary source content, attachment data, or the generated summary body.
+- Closing or switching away from the popup must not redirect one conversation's result/log into another conversation's popup.
+
+### 13.4 Verification status
+
+Implementation has been committed to the vmm-sleep-wake branch. Targeted coverage has been added for Scheduler summary-request admission, Manager dispatch through the Worker backend and post-request Sleep, backend progress milestones, manual API generation/persistence against full canonical history, and explicit same-coverage regeneration.
+
+These tests and the live popup flow remain pending execution by the user. Do not mark this feature verified until the focused suites pass and a WebUI Generate action demonstrates the correlated Scheduler/Worker lifecycle and persisted source coverage.
