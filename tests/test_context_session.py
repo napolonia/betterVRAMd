@@ -730,6 +730,32 @@ def test_context_pressure_summarizes_only_completed_active_tool_results_from_ori
     assert continued["active_tool_summary_attempted_call_ids"] == ["call-1"]
     assert continued["provenance"][2]["origin"] == "native_tool_result_summary"
 
+    # A later Tool-resumed stage may need a different level of detail. It must
+    # summarize again from the preserved original, not from the prior summary.
+    second_outcome = store.handle_event(
+        71,
+        validate_event(
+            turn_id,
+            stage_id="stage-2",
+            stage_sequence=2,
+            model_position_count=5000,
+        ),
+    )
+    assert second_outcome["decision"] == "revise"
+    assert len(generated) == 2
+    assert second_outcome["provenance"][2]["origin"] == "native_tool_result_summary"
+    assert second_outcome["provenance"][2]["source_sha256"] == (
+        outcome["provenance"][2]["source_sha256"]
+    )
+    assert second_outcome["provenance"][2]["summary_request_id"] != (
+        outcome["provenance"][2]["summary_request_id"]
+    )
+    assert "record-1" in repr(generated[1])
+    assert "One record is ready." not in repr(generated[1])
+    assert store.get_session(turn_id)["active_tool_result_sources"]["call-1"][
+        "message"
+    ]["content"] == original_result
+
 
 def test_failed_active_tool_result_is_never_sent_to_summary_generator():
     turn_id = "turn-1"
