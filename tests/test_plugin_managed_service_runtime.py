@@ -183,6 +183,7 @@ def test_active_service_leases_identify_the_integration_consumer():
     }]
 
 def test_component_runtime_initializes_independently_of_legacy_plugin_runtime_toggle(monkeypatch):
+    import threading
     from types import SimpleNamespace
 
     from vramd.api import server as api_server
@@ -200,6 +201,7 @@ def test_component_runtime_initializes_independently_of_legacy_plugin_runtime_to
 
     api = object.__new__(api_server.BetterVRAMdAPI)
     api.config = SimpleNamespace(plugin_runtime_enabled=False)
+    api._managed_integration_processes_lock = threading.RLock()
     api._managed_service_launcher = None
     api.managed_service_runtime = None
     api._create_managed_service_host = lambda _provider: None
