@@ -3090,7 +3090,1275 @@ Remaining coverage gaps:
 - Review whether an existing server integration harness can exercise that boundary without introducing a model dependency or broad refactor. If not, record the limitation rather than adding a test-only production seam.
 - Full managed-turn cleanup on Worker teardown and ordinary HTTP route non-interference still need explicit coverage review.
 
-**Next action:** inspect the existing server integration harness for a narrow route/task-boundary test option, then decide which remaining checklist items can be covered without broadening the slice. Group H remains gated on Group G completion.
+**Harness review:** `test-server-ipc` links the server implementation but its fixture injects `routes.post_chat_completions` as a route stub. `test-server-component` is explicitly model-free and does not exercise `server_context::handle_completions_impl()`. The existing server integration suite starts a real model-backed server, so it is not a narrow model-free option for this focused CTest target. No production test seam has been added solely to expose `rd.post_tasks()`.
+
+**Focused verification requested from user:**
+
+```bash
+cmake --build build-cuda --target test-server-ipc -j2 &&
+ctest --test-dir build-cuda -R '^test-server-ipc
+ --output-on-failure
+```
+
+Result: build succeeded; **1/1 test passed**.
+
+Group F focused verification is complete. Group F implementation review remains open; do not begin Group G until that review is completed. Do not update `docs/worker-ipc.md` until implementation review and verification are complete.
+
+## 10. Separate test-suite reconciliation checkpoint (2026-12-21)
+
+This work is separate from P8.4.3 implementation. P8.4.3 remains planned and no native Context stage/gate source changes have been made.
+
+### Baseline reported by user
+
+User ran `.venv/bin/python -m pytest -q` on 2026-12-21:
+
+- 2,537 passed
+- 46 failed
+- 249.57 seconds
+
+Failures were grouped into:
+- 25 conversation API failures (mostly HTTP 400, plus two generation-metadata expectation mismatches)
+- 1 streaming retry HTTP 500
+- 2 Manager thinking-capability lifecycle failures
+- 9 plugin approval/invocation failures
+- 3 plugin continuation/tool delivery usage or fixture failures
+- 1 Web Search package version expectation
+- 1 Manager retry call expectation
+- 4 Worker stop lifecycle fixture failures
+
+### Diagnoses and changes made; user verification pending
+
+| Failure cluster | Diagnosis | Changes |
+|---|---|---|
+| Conversation turn submissions returning 400 | API persisted `reasoning_budget_tokens=None`; DB correctly rejects a null optional integer. The same shared path affected text, image, Library, and retry/idempotency cases. | Omit the optional generation option when unset. Commit `b65e632e`. |
+| Two assistant metadata equality failures | API emitted `reasoning_tokens: null` when no measurement existed; optional metadata should remain absent. | Include the metadata key only when a valid count exists. Commit `b65e632e`. |
+| Manager unsupported-thinking tests | Manager checked reasoning-channel availability but not per-request thinking-toggle capability. A template can expose a reasoning channel without supporting the toggle. | Require both `supports_reasoning_channel` and `supports_thinking_toggle` for explicit per-request thinking mode, for cached and freshly discovered capabilities. Commit `dc6c58cf`. |
+| Plugin approval/invocation tests | Unit fixtures constructed `BetterVRAMdAPI` via `object.__new__` but omitted installed-manifest resolution state. The production API resolves declared actions through the installed registry. | Inject an explicit in-memory manifest resolver in these focused event/approval fixtures. Commits `9bc2c5d0`, `a93202a1`. |
+| Tool-loop and resumed-continuation usage expectations | Usage totals now include the optional `reasoning_tokens` field, represented as `None` when unavailable. The older expected dictionaries listed only prompt/completion counts. | Update expected usage shape without weakening value assertions. Commits `5341e45b`, `6b5f1bd2`. |
+| Tool retry delivery fixture | The retry request fixture predates the `native_model_turn` field now forwarded by Manager retry. | Add `native_model_turn=False` to the fixture. Commit `32753919`. |
+| Manager retry call expectation | Manager retry now forwards the native logical-turn ownership flag. | Assert `native_model_turn=False` for the legacy request fixture. Commit `bface1276`. |
+| Worker stop lifecycle fixtures | These tests construct `WorkerProcess` with `__new__` and bypass `__init__`, so the new Context executor field was absent. Normal Worker construction initializes it. | Initialize the field in the test fixture. Commit `38d6545a`. |
+| Web Search package version | The workspace manifest is now version `0.2.5`; the test still asserted the older `0.2.1`. | Align the assertion with the current package manifest. Commit `cfe38aa1`. |
+| Streaming retry HTTP 500 | The test's synthetic historical request omitted `reasoning_budget_tokens`, which the current retry path reads from the request snapshot. | Add the optional field to the synthetic request fixture. Commit `40061748`. |
+
+### Focused verification requested from user
+
+The assistant has not run any tests. After the above changes, user should run:
+
+```bash
+.venv/bin/python -m pytest -q \
+  tests/test_conversation_api.py \
+  tests/test_manager_module_lifecycle.py \
+  tests/test_plugin_approval_resolution.py \
+  tests/test_plugin_invocation_events.py \
+  tests/test_plugin_chat_continuations.py \
+  tests/test_plugin_chat_tool_delivery.py \
+  tests/test_plugin_chat_tool_loop.py \
+  tests/test_plugin_package_builder.py \
+  tests/test_request_phases.py \
+  tests/test_sleep_wake_lifecycle.py
+```
+
+Record the exact result here before proceeding. If any failures remain, inspect the new traceback/assertion against current source; do not assume the initial diagnosis was complete. Only after these focused results are reviewed should the user decide whether to rerun the full suite.
+
+### Current checkpoint
+
+- Production fixes committed: `b65e632e`, `dc6c58cf`, `a427e887` (unknown cached thinking capability now refreshes before rejection).
+- Test-fixture/expectation updates committed: `9bc2c5d0`, `a93202a1`, `32753919`, `5341e45b`, `6b5f1bd2`, `bface1276`, `38d6545a`, `cfe38aa1`, `40061748`.
+- Focused verification: pending user run.
+- P8.4.3 implementation: not started.
+- Next action: user runs the focused command above and reports the result; then reconcile any remaining failures individually.
+
+
+### User caution and behavior-preservation review (2026-12-21)
+
+User explicitly warned that this failure batch may overlap recent, not-yet-retested fixes to:
+- Edit-message / edit-and-resubmit generation-option persistence.
+- Chat Thinking checkbox ON/OFF behavior.
+
+Do not treat these as unrelated stale tests, and do not request the focused batch or full suite until the following review is complete.
+
+#### Edit-message behavior to preserve
+
+- Database generation-options serializer intentionally accepts and validates `reasoning_budget_tokens` as a non-negative integer; it must not be weakened to accept arbitrary null/invalid values.
+- Commits `0f79280` and `740b437` added/persisted this field. User previously ran the focused persistence checks successfully (2 passed).
+- WebUI edit and branch-resubmit paths construct generation options containing `reasoning_budget_tokens`; they include the explicit `thinking` boolean when the selected model advertises reasoning support.
+- Edit/resubmit must preserve selected model and generation settings; an explicit `thinking: false` is meaningful and must not be dropped.
+- The new conversation-turn route currently builds the persistence dictionary with `reasoning_budget_tokens` even when the API default is `None`. Commit `b65e632e` changed this route to omit the key when unset. This is a proposed consistency fix at the route boundary, not a change to the strict database serializer or edit endpoint. It remains unverified and must be reviewed against the current intended API contract before being treated as final.
+
+#### Thinking ON/OFF behavior to preserve
+
+- Native Worker model-turn generation must forward explicit `true` and `false` as `generation.chat_template_kwargs.enable_thinking`; do not add `reasoning_effort` or replace this with a top-level `thinking` field.
+- The llama.cpp chat-completion backend uses the same `chat_template_kwargs.enable_thinking` mapping.
+- When OFF, hidden reasoning text must not be exposed in the assistant result/events, but reasoning token counts remain available for accounting.
+- Relevant existing regression coverage is in `tests/test_manager_parallel_inference.py` and `tests/test_llama_cpp_chat.py`; prior commits include `0c02a3a` and `09ab523`, and the established template-only switch tests were updated in `990f570f5968a172db567ce63b4af9f262ce7326`.
+- Manager capability validation added in this reconciliation checks both `supports_reasoning_channel` and `supports_thinking_toggle`. The two failing Manager lifecycle tests explicitly expect unsupported toggles to be rejected before generation (and to sleep a newly awakened healthy Worker). These are intentional behavior tests, not stale lifecycle expectations.
+- **Review finding:** current WebUI `updateThinkingControl()` enables the checkbox based on `supports_reasoning_channel` alone, while Manager now also requires `supports_thinking_toggle`. Edit/branch generation-option construction and ordinary chat submission also key off reasoning-channel support. This capability-gate mismatch must be resolved deliberately so the UI never offers a toggle that the Manager will reject, while preserving explicit OFF as `false` for supported models.
+
+#### Hold point
+
+- Do not ask the user to run the previously proposed combined focused command yet.
+- Do not label the two Manager failures stale.
+- Review the UI capability predicate and all three submission paths (ordinary Chat, in-place edit, branch edit/regenerate) together with the native true/false forwarding tests.
+- Review the edit generation-options serializer and the new-turn persistence route together; keep strict DB validation.
+- Revisit the plugin test fixture changes separately. In particular, the injected manifest resolver in the two plugin fixture commits is a test seam and must not mask installed-registry behavior that those tests intend to cover.
+- After these reviews, update this checkpoint with the final code/test changes and only then request a targeted user-run batch.
+
+### Behavior-preservation review completed (2026-12-21)
+
+The hold point above is now cleared for a **targeted user-run verification only**. No tests, builds, model loads, or inference runs were performed by the assistant.
+
+#### Thinking capability contract and UI alignment
+
+- Reviewed the native llama.cpp capability implementation in `common/chat.cpp`:
+  - `supports_reasoning_channel` is determined by whether the template accepts `enable_thinking=true`.
+  - `supports_thinking_toggle` is true only when reasoning-channel support exists **and** rendering with `enable_thinking=true` differs from rendering with `false`.
+  - Therefore the Manager's requirement for both flags is intentional and correctly reflects the native capability contract.
+- Python `LlamaCppBackend.get_chat_capabilities()` reads and validates both flags as strict booleans. It does not conflate channel support with actual toggle support.
+- Added `supportsPerRequestThinking()` in the WebUI and applied it consistently to:
+  - Thinking checkbox visibility/enabled state.
+  - Ordinary Chat submission.
+  - In-place edit-and-resubmit.
+  - Branch edit/resubmit.
+- The checkbox is hidden when per-request switching is unsupported. For supported templates, the selected per-model preference is still sent as an explicit boolean, including `false`.
+- Regenerate already submits the checkbox value only when the control is enabled, so explicit OFF remains `false` and unsupported models omit the field.
+- Added static WebUI regression coverage for the capability predicate and all submission paths.
+- Native Worker and llama.cpp backend forwarding were inspected and left unchanged:
+  - Explicit true/false still maps to `chat_template_kwargs.enable_thinking`.
+  - No `reasoning_effort` substitution or top-level `thinking` replacement was introduced.
+  - Existing Manager result finalization continues to suppress hidden reasoning text when OFF while retaining reasoning-token accounting.
+- Manager's two lifecycle tests are intentional:
+  - A cached explicit false capability rejects before model preparation.
+  - Unknown cached capabilities are refreshed after preparation; a newly discovered unsupported toggle rejects generation and sleeps the healthy Worker.
+  - The temporary earlier behavior that rejected unknown cached capabilities was reverted by `a427e887`; the final implementation is correct.
+
+Commits:
+- `170841fa`: align WebUI Thinking controls and payload gates with the native toggle capability.
+- `524214f2`, `d5e23e9c`, `001ecc00`: add and refine static regression coverage for ordinary Chat, edit, branch, regenerate, and explicit OFF behavior.
+
+#### Edit-message and generation-option persistence
+
+- Rechecked the strict `ConversationDatabase._serialize_generation_options()` contract. It still accepts `reasoning_budget_tokens` only as a non-negative integer and rejects null, booleans, and invalid values. No serializer relaxation was made.
+- The edit endpoint continues to persist the generation-options object supplied by the WebUI. The current edit and branch builders supply only supported fields, include the numeric reasoning budget, and include the Thinking boolean only when the selected template supports the toggle.
+- Reviewed `b65e632e`: the ordinary `/v1/conversations/{id}/turns` route now omits `reasoning_budget_tokens` from the persisted options when its value is `None`. This is correct optional-field handling at the API boundary, not a weakening of database validation and not a change to edit persistence.
+- The same commit omits `reasoning_tokens` from assistant generation metadata when no measurement is available, matching the existing optional metadata contract.
+- The synthetic streaming-retry request fixture now includes `reasoning_budget_tokens=None`, because the retry path reads that optional request attribute.
+
+#### Plugin and fixture reconciliation
+
+- The manifest-resolver injections in `9bc2c5d0` and `a93202a1` are appropriate test seams: those tests construct `BetterVRAMdAPI` with `object.__new__` and explicitly test durable event/approval behavior using an in-memory manifest. They do not claim to test installed-registry discovery. Their manifests have no config schema, so the path under test does not need `plugin_config_store`.
+- The plugin-declared failure path previously persisted and returned the plugin's untrusted error message. It now preserves the bounded error code but uses a generic message in the returned Tool result and durable event. This addresses the existing safety regression without changing successful Tool execution.
+  - Commit `26b2e2cb`.
+- Other fixture/expectation changes were checked against current contracts:
+  - `native_model_turn=False` on synthetic legacy retry requests.
+  - `reasoning_tokens=None` in Tool-loop usage totals when the model supplies no measurement; the usage accumulator deliberately includes all three counters as nullable values.
+  - `_context_event_executor=None` for manually constructed Worker fixtures that bypass `__init__`.
+  - Web Search package version assertion updated to the actual manifest version `0.2.5`.
+- No lifecycle boundary, Tool execution path, native Worker true/false behavior, or P8 Context implementation was changed as part of this review.
+
+#### Targeted verification for the user
+
+Please run these commands locally. The assistant has not executed them.
+
+Python regression batch:
+
+```bash
+.venv/bin/python -m pytest -q \
+  tests/test_conversation_api.py \
+  tests/test_manager_module_lifecycle.py \
+  tests/test_manager_parallel_inference.py \
+  tests/test_llama_cpp_chat.py \
+  tests/test_plugin_approval_resolution.py \
+  tests/test_plugin_invocation_events.py \
+  tests/test_plugin_chat_continuations.py \
+  tests/test_plugin_chat_tool_delivery.py \
+  tests/test_plugin_chat_tool_loop.py \
+  tests/test_plugin_package_builder.py \
+  tests/test_request_phases.py \
+  tests/test_sleep_wake_lifecycle.py
+```
+
+WebUI regression:
+
+```bash
+node --test tests/test_webui_chat_interactions.js
+```
+
+Report both exact results before any full-suite rerun. If anything fails, reconcile that failure against the current source rather than reverting the recent edit/Thinking behavior or relabeling intentional Manager lifecycle tests as stale.
+
+#### Current checkpoint
+
+- Behavior-preservation review: complete.
+- Targeted verification: pending user run.
+- P8.4.3 native stage/gate implementation: not started.
+- Next step after results: fix only confirmed remaining failures, then decide whether to rerun the full suite.
+
+### Targeted verification checkpoint (user-run, 2026-12-21)
+
+The user ran the requested Python regression batch and WebUI test. Results:
+
+- Python batch: **347 passed, 6 failed** in 49.97s.
+- WebUI: **70 passed, 0 failed**.
+
+The six Python failures were traced to three distinct causes:
+
+1. **Runtime exception detail persisted in a Tool event**
+   - The previous sanitization change covered plugin-declared failure responses, but the failing test exercises a runtime exception after dispatch.
+   - The runtime wrapper still persisted the exception text, leaking private runtime detail into the durable event.
+   - Fixed by retaining the exception's bounded error code and storing the generic message "Tool action failed during execution." The original exception is still re-raised unchanged to preserve caller behavior.
+   - Commit: 5ef48a71.
+
+2. **Web Search package-builder test expected an obsolete download path**
+   - The Web Search source manifest now contains a pinned SHA-256 for its service archive.
+   - The builder downloads and computes a digest only when the source manifest omits one. The test's mocked urlopen was therefore never called, and its expectation of the mock payload digest was stale.
+   - Updated the test to assert that the generated package preserves the source manifest's pinned digest. The separate test for computing a missing digest remains in place.
+   - Commit: 770d671e.
+
+3. **Three duplicate WorkerProcess test fixtures were not updated**
+   - tests/test_sleep_wake_lifecycle.py contains four repeated worker fixture definitions. The earlier edit initialized _context_event_executor in only the first one.
+   - Updated the remaining three fixtures to initialize it to None, matching the already-updated first fixture and the manually constructed Worker shell.
+   - Commit: 833c5b9b.
+
+No tests, builds, model loads, or inference runs were performed by the assistant. The user should now rerun only the three affected files:
+
+```bash
+.venv/bin/python -m pytest -q \\
+  tests/test_plugin_invocation_events.py \\
+  tests/test_plugin_package_builder.py \\
+  tests/test_sleep_wake_lifecycle.py
+```
+
+If these pass, the prior 347 passing tests and the 70 WebUI tests remain valid for the exact code revision already tested, but the Python batch should still be rerun once as a whole after this small reconciliation to establish a clean combined result.
+
+P8.4.3 native stage/gate implementation remains unstarted.
+
+### Full-suite regression reconciliation (2026-12-21)
+
+User ran `.venv/bin/python -m pytest -q`:
+- 2,582 passed.
+- 1 failed: `tests/test_dashboard_feedback.py::test_chat_composer_keeps_model_and_thinking_controls_in_toolbar_and_supports_enter_send`.
+
+This is a stale static assertion, not a WebUI regression. The test required the old unconditional `wrap.hidden = false;` behavior. The current capability-aware implementation correctly uses `wrap.hidden = !supported;`, hiding the per-request Thinking control when the selected model's template does not support switching. The dedicated WebUI regression test already verifies this contract and passed all 70 tests.
+
+Updated the stale assertion to require `wrap.hidden = !supported;`.
+
+Commit: `74aef094`.
+
+Verification pending: user should rerun the single dashboard test, then the full suite. No tests were run by the assistant. P8.4.3 native stage/gate implementation remains not started.
+
+
+### Final regression and browser verification checkpoint (user-run, 2026-12-21)
+
+The user reran the complete JavaScript and Python suites after the dashboard assertion correction and confirmed both relevant features in the browser.
+
+Automated results:
+
+- `node --test tests/*.js`: **155 passed, 0 failed**.
+- `.venv/bin/python -m pytest -q`: **2,583 passed, 0 failed** in 262.76 seconds.
+- Combined automated result: **2,738 passed, 0 failed**.
+
+Manual browser verification:
+
+- The user tested the WebUI in-browser and confirmed that both recently reviewed features continue to work correctly:
+  - Per-request Thinking control behavior.
+  - Edit-message / edit-and-resubmit behavior.
+
+This completes the test-suite reconciliation and behavior-preservation verification checkpoint. The full automated suite is green, and the user has confirmed the relevant behavior in the actual browser.
+
+**P8.4.3 status:** The prerequisite regression gate is cleared. P8.4.3 native stage/gate implementation is now **ready to start**. No P8.4.3 implementation is recorded as completed by this checkpoint; the next work remains Task Group A, reconfirming the exact current native and Worker source paths before any implementation changes. --output-on-failure`
+  Result: build completed and **1/1 test passed**.
+</verified>
+
+**Checkpoint C:** Application provenance construction, detached Scheduler/Manager propagation, native persistent-request validation, and initial/Tool-continuation `context_prepare` behavior are implemented and have passed the focused user-run verification above. Group C is closed. Proceed to Group D only; do not begin Group E until Group D has been implemented and reviewed.
+
+### D. Emit native validation events at the task-submission boundary
+
+- [ ] Locate the authoritative post-template, post-text/MTMD processing point immediately before `rd.post_tasks()`.
+- [ ] Build `context_validate` from native measurements, not estimates from Python.
+- [ ] Include at minimum processed server token-list count, effective slot context capacity, output-token limit/reserve, modality/MTMD path, and available media/model-position accounting as distinct metrics.
+- [ ] Register and wait for the matching `context_decision` through the existing native Context pending-operation mechanism.
+- [ ] On `accept`, submit the already processed task exactly once.
+- [ ] On `fail`, return a typed logical-turn failure without submitting a task.
+- [ ] On `revise`, do not submit the rejected task; advance candidate revision exactly once and pass the replacement candidate to the full route-rebuild path.
+- [ ] Ensure every initial and Tool-resumed stage reaches this same validation boundary.
+- [ ] Ensure ordinary HTTP routes do not acquire this gate.
+
+**Checkpoint D:** Every managed stage is validated after authoritative processing and before task submission; rejected candidates cannot reach the scheduler.
+
+### E. Integrate the Worker-owned Context handler
+
+- [ ] Inject the reviewed temporary pass-through handler into the existing Worker-owned Context executor without moving work onto the IPC reader.
+- [ ] For `context_prepare`, return the candidate unchanged with its provenance and correlation intact.
+- [ ] For `context_validate`, return `accept` with the full correlation tuple.
+- [ ] Preserve typed failure behavior if the handler raises, is unavailable, or cannot submit its reply.
+- [ ] Ensure a reply is claimed/sent at most once, including races with cancellation and Worker shutdown.
+- [ ] Ensure no arbitrary timeout, blocking queue operation, or new polling loop is introduced.
+- [ ] Do not add DB persistence, tokenization, compaction, summary inference, or Context policy.
+
+**Checkpoint E:** The new native gate has a minimal Worker-owned responder that preserves current candidate content and allows existing inference behavior to continue unchanged.
+
+### F. Implement full-route revision and Tool-stage lifecycle
+
+- [ ] Rebuild revised candidates through the complete route parse/template/media/tokenization path; never mutate or reuse the rejected processed task.
+- [ ] Advance candidate revision monotonically and reject stale/duplicate replies from earlier revisions.
+- [ ] Ensure a revised candidate remains in the same stage and a Tool-result continuation starts a new stage sequence.
+- [ ] Ensure Tool-result continuation reuses the pinned canonical source snapshot and adds active-turn Tool messages in their original order.
+- [ ] Preserve current user content, instructions, multimodal parts, and complete active-turn Tool exchanges through the no-op handler.
+- [ ] Ensure final completion, route error, typed Context failure, cancellation, peer disconnect and Worker teardown release stage and logical-turn state.
+- [ ] Confirm no Context event leaks to public turn events, API SSE or Toolbox execution.
+
+**Checkpoint F:** Stage progression, revision, Tool continuation and all terminal cleanup paths preserve the established logical-turn and source-identity contracts.
+
+### G. Focused regression coverage
+
+- [ ] Native test: initial managed stage emits `context_prepare` with the exact correlation and pinned source identity.
+- [ ] Native test: initial stage emits `context_validate` after processing and before task submission.
+- [ ] Native test: no task is submitted before an `accept` decision.
+- [ ] Native test: `fail` terminates without task submission.
+- [ ] Native test: `revise` rebuilds the complete route, advances revision once, and does not reuse processed task/media state.
+- [ ] Native test: stale, duplicate, wrong-stage, wrong-sequence, wrong-revision and wrong-gate replies are rejected.
+- [ ] Native test: Tool-result continuation gets a new stage sequence and retains the same canonical source snapshot while active-turn messages evolve.
+- [ ] Native test: cancellation, peer disconnect and teardown release Context waits and pinned state.
+- [ ] Python test: pass-through handler preserves messages/provenance and returns correlated `accept`.
+- [ ] Python test: executor remains off the IPC reader and public `on_turn_event` behavior is unchanged.
+- [ ] Python test: handler failure and shutdown/cancellation races cannot double-reply or strand a native wait.
+- [ ] Regression test: legacy non-persistent `model_turn` and ordinary HTTP routes retain their existing behavior.
+- [ ] Regression test: public model-visible payload and Tool-call/result behavior are unchanged under the pass-through handler.
+- [ ] Review tests against every task and acceptance criterion above.
+
+**Checkpoint G:** Native stage/gate and Worker responder behavior are covered by focused tests. Test/build execution remains under the user's control.
+
+### H. Final review and completion
+
+- [ ] Review the complete source diff against P8.3.1-P8.3.3, P8.4.1, P8.4.2 and this task list.
+- [ ] Verify every initial and Tool-resumed managed stage passes through prepare and validate exactly once per candidate revision.
+- [ ] Verify `revise` never posts the rejected candidate and always rebuilds from structured messages.
+- [ ] Verify legacy routes, ordinary HTTP routes, public turn events, Tool execution and lifecycle boundaries remain unchanged.
+- [ ] Record exact files/functions, commits in both repositories, user-run focused commands/results and unresolved follow-ups.
+- [ ] Update `docs/worker-ipc.md` only after behavior is implemented and verified; do not mark planned behavior implemented prematurely.
+- [ ] Mark this slice complete only after user-run focused native and Python verification passes.
+
+**Checkpoint H:** P8.4.3 is complete and its cross-session handoff records the next separately bounded Context Management policy slice.
+
+## 4. Explicit non-goals
+
+Do not implement any of the following in P8.4.3:
+
+- [ ] Token counting policy, usable-budget/headroom calculations or context budgeting decisions.
+- [ ] History compaction, truncation, summarization or summary reuse.
+- [ ] Context database schema, persistence adapter or summary storage.
+- [ ] Same-Worker summary inference or Tool-free summary request routing.
+- [ ] Tool-result summarization or changes to Toolbox/Tool execution.
+- [ ] Canonical conversation-history mutation or new conversation/message identity.
+- [ ] New public HTTP/SSE events or changes to the public turn-event contract.
+- [ ] Changes to Scheduler/Manager ownership, Worker selection, queueing or automatic sleep/wake.
+- [ ] Changes to model loading, calibration, admission or GPU/resource policy.
+- [ ] General IPC refactoring or unrelated test-suite cleanup.
+
+These belong to later bounded slices or separate maintenance work.
+
+## 5. Acceptance criteria
+
+P8.4.3 is complete only when:
+
+1. Every managed initial and Tool-resumed native inference stage emits a correlated `context_prepare` before route invocation.
+2. Every managed candidate emits a correlated `context_validate` after authoritative template/media processing and before `rd.post_tasks()`.
+3. Native waits use the existing Context pending-operation transport and preserve cancellation identity; no arbitrary timeout is introduced.
+4. The Worker-owned executor responds through the reviewed no-policy compatibility handler without blocking the IPC reader.
+5. `accept`, `revise`, and `fail` follow the P8.3.3 typed control contract.
+6. A revised candidate is fully reprocessed and the rejected candidate is never submitted.
+7. Tool continuations retain the pinned P8.4.2 source snapshot while active-turn messages evolve separately.
+8. Context events remain private and do not alter public turn events, API SSE, Tool execution or ordinary HTTP routes.
+9. Legacy/non-managed paths preserve their existing behavior.
+10. Focused native and Python regression tests pass under user-run verification.
+11. No Context budgeting policy, compaction, summaries or canonical history mutation is activated.
+
+## 6. Separate follow-up: test-suite reconciliation
+
+Test-suite reconciliation is intentionally separate from P8.4.3 implementation and must not be hidden inside this slice.
+
+After this document is created, reconcile the user's currently failing tests as a distinct bounded task:
+
+1. Start from the exact current user-reported test output and current branch HEAD; do not assume historical failures are still present.
+2. Classify each failure as:
+   - stale test expectation after an intentional architecture/UI/API change;
+   - test not updated after a valid application-side fix;
+   - genuine application regression;
+   - fixture/mock drift or test isolation problem;
+   - environment/build/setup failure.
+3. Trace each failure to the current implementation and the relevant architecture/task decision before editing.
+4. Fix production behavior when the application is wrong; update tests only when the expected behavior has legitimately changed.
+5. Preserve regression coverage. Do not delete, broadly skip, weaken assertions, or change expected behavior merely to obtain a green suite.
+6. Keep repairs grouped and targeted; record the exact test, diagnosis, changed files, commit and user-run result for each group.
+7. Run tests only when the user runs them and reports results.
+
+This reconciliation is the immediate next work item after the slice document is committed. It is not authorization to begin P8.4.3 implementation.
+
+## 7. Implementation discipline
+
+- Keep changes narrow and grouped by the task list above.
+- Do not refactor unrelated native route, IPC, Worker, Scheduler, Manager or API behavior.
+- Do not assume a current code path is correct without tracing it against the current branch.
+- Use GitHub repository tools to inspect and edit source/document files. Do not use Desktop Commander or remote desktop access.
+- Do not run local commands, tests, builds, model loads, inference, benchmarks, GPU queries or hardware checks. The user performs all execution and reports the results.
+- Tests may be authored or updated as part of implementation. Record exact commands for the user to run; never claim an unrun test passed.
+- Keep commits scoped to the task group and repository. Record each commit SHA and purpose.
+- After each task group, report changed files/functions, completed checklist items, unresolved decisions and the next bounded task group.
+- Update this document as decisions are made; do not silently expand the slice.
+- If source inspection reveals a dependency outside this boundary, record it as a follow-up instead of implementing it here.
+
+## 8. Cross-session handoff and collaboration
+
+This slice may span multiple ChatGPT sessions. This section and the task groups above are the durable handoff; update them as implementation progresses so a new session can continue without relying on chat history.
+
+### Repository and implementation workflow
+
+- Application repository: `napolonia/betterVRAMd`, branch `vmm-sleep-wake`.
+- Native repository: `napolonia/llama.cpp`, branch `bettervramd-vmm`.
+- Use GitHub repository tools for source inspection, edits and commits. Do **not** use Desktop Commander or remote desktop access.
+- Do not run local commands, tests, builds, model loads, inference, benchmarks, GPU queries or hardware checks. The user will perform all execution.
+- The user prefers bounded implementation slices and targeted checkpoints. Do not expand a task group into unrelated cleanup.
+- Preserve the architecture boundaries: canonical history belongs to `ConversationDatabase`; Scheduler owns automatic sleep/wake; Worker owns the backend, Tool wait and Context executor; Toolbox executes Tools separately; native llama.cpp owns prompt processing/tokenization and hard prompt limits.
+- Do not connect Context policy, persistence, compaction or summaries in P8.4.3.
+
+### Required handoff update at each session boundary
+
+Before ending a session, update this document with:
+
+1. The last completed task group/checkpoint and any partially completed items.
+2. Exact files/functions changed and relevant commit SHAs in each repository.
+3. Decisions confirmed, unresolved questions and discovered follow-up dependencies.
+4. Focused test/build commands for the user to run, plus results only after the user reports them. Never imply unrun tests passed.
+5. The single next task group and its first concrete inspection or implementation action.
+6. The separate test-suite reconciliation status, without mixing its changes into P8.4.3.
+
+A new ChatGPT session must:
+
+1. Read this slice document first.
+2. Inspect the current GitHub branch heads and source state; do not trust recorded SHAs as proof that no later changes exist.
+3. Re-read the relevant P8.3.1-P8.3.3 decisions, P8.4.1 and P8.4.2 records, Context Architecture Sections 20-21, and `docs/worker-ipc.md`.
+4. Resume from the last recorded checkpoint without restarting completed groups.
+5. Use GitHub tools only for implementation and leave all test/build execution to the user.
+
+## 9. Initial handoff
+
+**Completed before implementation:** P8.4.1 transport and P8.4.2 source handoff are recorded as complete. The user most recently reported the native command:
+
+```bash
+cmake --build build-cuda --target test-server-ipc -j2 &&
+ctest --test-dir build-cuda -R '^test-server-ipc$' --output-on-failure
+```
+
+Result: native target compiled/linked; CTest `test-server-ipc` passed 1/1 (3.15 seconds test time, 3.17 seconds total). This is focused native IPC verification, not a full native suite or inference validation.
+
+**P8.4.3 implementation status:** Not started. No P8.4.3 source files changed.
+
+**Immediate next action:** Reconcile the user's current test failures as a separate task, using fresh failure output and current source. No current P8.4.3 implementation should begin until that reconciliation step is complete or the user explicitly reprioritizes it.
+
+**Known unresolved decision before P8.4.3 implementation:** Confirm the temporary no-policy pass-through handler contract in Task Group B. Proposed behavior is unchanged candidate/provenance on prepare and `accept` on validate. The P8.4.1 executor currently fails explicitly when no handler is configured; do not assume that should remain the runtime behavior once the route gate is connected.
+
+
+## 10. Separate test-suite reconciliation checkpoint (2026-12-21)
+
+This work is separate from P8.4.3 implementation. P8.4.3 remains planned and no native Context stage/gate source changes have been made.
+
+### Baseline reported by user
+
+User ran `.venv/bin/python -m pytest -q` on 2026-12-21:
+
+- 2,537 passed
+- 46 failed
+- 249.57 seconds
+
+Failures were grouped into:
+- 25 conversation API failures (mostly HTTP 400, plus two generation-metadata expectation mismatches)
+- 1 streaming retry HTTP 500
+- 2 Manager thinking-capability lifecycle failures
+- 9 plugin approval/invocation failures
+- 3 plugin continuation/tool delivery usage or fixture failures
+- 1 Web Search package version expectation
+- 1 Manager retry call expectation
+- 4 Worker stop lifecycle fixture failures
+
+### Diagnoses and changes made; user verification pending
+
+| Failure cluster | Diagnosis | Changes |
+|---|---|---|
+| Conversation turn submissions returning 400 | API persisted `reasoning_budget_tokens=None`; DB correctly rejects a null optional integer. The same shared path affected text, image, Library, and retry/idempotency cases. | Omit the optional generation option when unset. Commit `b65e632e`. |
+| Two assistant metadata equality failures | API emitted `reasoning_tokens: null` when no measurement existed; optional metadata should remain absent. | Include the metadata key only when a valid count exists. Commit `b65e632e`. |
+| Manager unsupported-thinking tests | Manager checked reasoning-channel availability but not per-request thinking-toggle capability. A template can expose a reasoning channel without supporting the toggle. | Require both `supports_reasoning_channel` and `supports_thinking_toggle` for explicit per-request thinking mode, for cached and freshly discovered capabilities. Commit `dc6c58cf`. |
+| Plugin approval/invocation tests | Unit fixtures constructed `BetterVRAMdAPI` via `object.__new__` but omitted installed-manifest resolution state. The production API resolves declared actions through the installed registry. | Inject an explicit in-memory manifest resolver in these focused event/approval fixtures. Commits `9bc2c5d0`, `a93202a1`. |
+| Tool-loop and resumed-continuation usage expectations | Usage totals now include the optional `reasoning_tokens` field, represented as `None` when unavailable. The older expected dictionaries listed only prompt/completion counts. | Update expected usage shape without weakening value assertions. Commits `5341e45b`, `6b5f1bd2`. |
+| Tool retry delivery fixture | The retry request fixture predates the `native_model_turn` field now forwarded by Manager retry. | Add `native_model_turn=False` to the fixture. Commit `32753919`. |
+| Manager retry call expectation | Manager retry now forwards the native logical-turn ownership flag. | Assert `native_model_turn=False` for the legacy request fixture. Commit `bface1276`. |
+| Worker stop lifecycle fixtures | These tests construct `WorkerProcess` with `__new__` and bypass `__init__`, so the new Context executor field was absent. Normal Worker construction initializes it. | Initialize the field in the test fixture. Commit `38d6545a`. |
+| Web Search package version | The workspace manifest is now version `0.2.5`; the test still asserted the older `0.2.1`. | Align the assertion with the current package manifest. Commit `cfe38aa1`. |
+| Streaming retry HTTP 500 | The test's synthetic historical request omitted `reasoning_budget_tokens`, which the current retry path reads from the request snapshot. | Add the optional field to the synthetic request fixture. Commit `40061748`. |
+
+### Focused verification requested from user
+
+The assistant has not run any tests. After the above changes, user should run:
+
+```bash
+.venv/bin/python -m pytest -q \
+  tests/test_conversation_api.py \
+  tests/test_manager_module_lifecycle.py \
+  tests/test_plugin_approval_resolution.py \
+  tests/test_plugin_invocation_events.py \
+  tests/test_plugin_chat_continuations.py \
+  tests/test_plugin_chat_tool_delivery.py \
+  tests/test_plugin_chat_tool_loop.py \
+  tests/test_plugin_package_builder.py \
+  tests/test_request_phases.py \
+  tests/test_sleep_wake_lifecycle.py
+```
+
+Record the exact result here before proceeding. If any failures remain, inspect the new traceback/assertion against current source; do not assume the initial diagnosis was complete. Only after these focused results are reviewed should the user decide whether to rerun the full suite.
+
+### Current checkpoint
+
+- Production fixes committed: `b65e632e`, `dc6c58cf`, `a427e887` (unknown cached thinking capability now refreshes before rejection).
+- Test-fixture/expectation updates committed: `9bc2c5d0`, `a93202a1`, `32753919`, `5341e45b`, `6b5f1bd2`, `bface1276`, `38d6545a`, `cfe38aa1`, `40061748`.
+- Focused verification: pending user run.
+- P8.4.3 implementation: not started.
+- Next action: user runs the focused command above and reports the result; then reconcile any remaining failures individually.
+
+
+### User caution and behavior-preservation review (2026-12-21)
+
+User explicitly warned that this failure batch may overlap recent, not-yet-retested fixes to:
+- Edit-message / edit-and-resubmit generation-option persistence.
+- Chat Thinking checkbox ON/OFF behavior.
+
+Do not treat these as unrelated stale tests, and do not request the focused batch or full suite until the following review is complete.
+
+#### Edit-message behavior to preserve
+
+- Database generation-options serializer intentionally accepts and validates `reasoning_budget_tokens` as a non-negative integer; it must not be weakened to accept arbitrary null/invalid values.
+- Commits `0f79280` and `740b437` added/persisted this field. User previously ran the focused persistence checks successfully (2 passed).
+- WebUI edit and branch-resubmit paths construct generation options containing `reasoning_budget_tokens`; they include the explicit `thinking` boolean when the selected model advertises reasoning support.
+- Edit/resubmit must preserve selected model and generation settings; an explicit `thinking: false` is meaningful and must not be dropped.
+- The new conversation-turn route currently builds the persistence dictionary with `reasoning_budget_tokens` even when the API default is `None`. Commit `b65e632e` changed this route to omit the key when unset. This is a proposed consistency fix at the route boundary, not a change to the strict database serializer or edit endpoint. It remains unverified and must be reviewed against the current intended API contract before being treated as final.
+
+#### Thinking ON/OFF behavior to preserve
+
+- Native Worker model-turn generation must forward explicit `true` and `false` as `generation.chat_template_kwargs.enable_thinking`; do not add `reasoning_effort` or replace this with a top-level `thinking` field.
+- The llama.cpp chat-completion backend uses the same `chat_template_kwargs.enable_thinking` mapping.
+- When OFF, hidden reasoning text must not be exposed in the assistant result/events, but reasoning token counts remain available for accounting.
+- Relevant existing regression coverage is in `tests/test_manager_parallel_inference.py` and `tests/test_llama_cpp_chat.py`; prior commits include `0c02a3a` and `09ab523`, and the established template-only switch tests were updated in `990f570f5968a172db567ce63b4af9f262ce7326`.
+- Manager capability validation added in this reconciliation checks both `supports_reasoning_channel` and `supports_thinking_toggle`. The two failing Manager lifecycle tests explicitly expect unsupported toggles to be rejected before generation (and to sleep a newly awakened healthy Worker). These are intentional behavior tests, not stale lifecycle expectations.
+- **Review finding:** current WebUI `updateThinkingControl()` enables the checkbox based on `supports_reasoning_channel` alone, while Manager now also requires `supports_thinking_toggle`. Edit/branch generation-option construction and ordinary chat submission also key off reasoning-channel support. This capability-gate mismatch must be resolved deliberately so the UI never offers a toggle that the Manager will reject, while preserving explicit OFF as `false` for supported models.
+
+#### Hold point
+
+- Do not ask the user to run the previously proposed combined focused command yet.
+- Do not label the two Manager failures stale.
+- Review the UI capability predicate and all three submission paths (ordinary Chat, in-place edit, branch edit/regenerate) together with the native true/false forwarding tests.
+- Review the edit generation-options serializer and the new-turn persistence route together; keep strict DB validation.
+- Revisit the plugin test fixture changes separately. In particular, the injected manifest resolver in the two plugin fixture commits is a test seam and must not mask installed-registry behavior that those tests intend to cover.
+- After these reviews, update this checkpoint with the final code/test changes and only then request a targeted user-run batch.
+
+### Behavior-preservation review completed (2026-12-21)
+
+The hold point above is now cleared for a **targeted user-run verification only**. No tests, builds, model loads, or inference runs were performed by the assistant.
+
+#### Thinking capability contract and UI alignment
+
+- Reviewed the native llama.cpp capability implementation in `common/chat.cpp`:
+  - `supports_reasoning_channel` is determined by whether the template accepts `enable_thinking=true`.
+  - `supports_thinking_toggle` is true only when reasoning-channel support exists **and** rendering with `enable_thinking=true` differs from rendering with `false`.
+  - Therefore the Manager's requirement for both flags is intentional and correctly reflects the native capability contract.
+- Python `LlamaCppBackend.get_chat_capabilities()` reads and validates both flags as strict booleans. It does not conflate channel support with actual toggle support.
+- Added `supportsPerRequestThinking()` in the WebUI and applied it consistently to:
+  - Thinking checkbox visibility/enabled state.
+  - Ordinary Chat submission.
+  - In-place edit-and-resubmit.
+  - Branch edit/resubmit.
+- The checkbox is hidden when per-request switching is unsupported. For supported templates, the selected per-model preference is still sent as an explicit boolean, including `false`.
+- Regenerate already submits the checkbox value only when the control is enabled, so explicit OFF remains `false` and unsupported models omit the field.
+- Added static WebUI regression coverage for the capability predicate and all submission paths.
+- Native Worker and llama.cpp backend forwarding were inspected and left unchanged:
+  - Explicit true/false still maps to `chat_template_kwargs.enable_thinking`.
+  - No `reasoning_effort` substitution or top-level `thinking` replacement was introduced.
+  - Existing Manager result finalization continues to suppress hidden reasoning text when OFF while retaining reasoning-token accounting.
+- Manager's two lifecycle tests are intentional:
+  - A cached explicit false capability rejects before model preparation.
+  - Unknown cached capabilities are refreshed after preparation; a newly discovered unsupported toggle rejects generation and sleeps the healthy Worker.
+  - The temporary earlier behavior that rejected unknown cached capabilities was reverted by `a427e887`; the final implementation is correct.
+
+Commits:
+- `170841fa`: align WebUI Thinking controls and payload gates with the native toggle capability.
+- `524214f2`, `d5e23e9c`, `001ecc00`: add and refine static regression coverage for ordinary Chat, edit, branch, regenerate, and explicit OFF behavior.
+
+#### Edit-message and generation-option persistence
+
+- Rechecked the strict `ConversationDatabase._serialize_generation_options()` contract. It still accepts `reasoning_budget_tokens` only as a non-negative integer and rejects null, booleans, and invalid values. No serializer relaxation was made.
+- The edit endpoint continues to persist the generation-options object supplied by the WebUI. The current edit and branch builders supply only supported fields, include the numeric reasoning budget, and include the Thinking boolean only when the selected template supports the toggle.
+- Reviewed `b65e632e`: the ordinary `/v1/conversations/{id}/turns` route now omits `reasoning_budget_tokens` from the persisted options when its value is `None`. This is correct optional-field handling at the API boundary, not a weakening of database validation and not a change to edit persistence.
+- The same commit omits `reasoning_tokens` from assistant generation metadata when no measurement is available, matching the existing optional metadata contract.
+- The synthetic streaming-retry request fixture now includes `reasoning_budget_tokens=None`, because the retry path reads that optional request attribute.
+
+#### Plugin and fixture reconciliation
+
+- The manifest-resolver injections in `9bc2c5d0` and `a93202a1` are appropriate test seams: those tests construct `BetterVRAMdAPI` with `object.__new__` and explicitly test durable event/approval behavior using an in-memory manifest. They do not claim to test installed-registry discovery. Their manifests have no config schema, so the path under test does not need `plugin_config_store`.
+- The plugin-declared failure path previously persisted and returned the plugin's untrusted error message. It now preserves the bounded error code but uses a generic message in the returned Tool result and durable event. This addresses the existing safety regression without changing successful Tool execution.
+  - Commit `26b2e2cb`.
+- Other fixture/expectation changes were checked against current contracts:
+  - `native_model_turn=False` on synthetic legacy retry requests.
+  - `reasoning_tokens=None` in Tool-loop usage totals when the model supplies no measurement; the usage accumulator deliberately includes all three counters as nullable values.
+  - `_context_event_executor=None` for manually constructed Worker fixtures that bypass `__init__`.
+  - Web Search package version assertion updated to the actual manifest version `0.2.5`.
+- No lifecycle boundary, Tool execution path, native Worker true/false behavior, or P8 Context implementation was changed as part of this review.
+
+#### Targeted verification for the user
+
+Please run these commands locally. The assistant has not executed them.
+
+Python regression batch:
+
+```bash
+.venv/bin/python -m pytest -q \
+  tests/test_conversation_api.py \
+  tests/test_manager_module_lifecycle.py \
+  tests/test_manager_parallel_inference.py \
+  tests/test_llama_cpp_chat.py \
+  tests/test_plugin_approval_resolution.py \
+  tests/test_plugin_invocation_events.py \
+  tests/test_plugin_chat_continuations.py \
+  tests/test_plugin_chat_tool_delivery.py \
+  tests/test_plugin_chat_tool_loop.py \
+  tests/test_plugin_package_builder.py \
+  tests/test_request_phases.py \
+  tests/test_sleep_wake_lifecycle.py
+```
+
+WebUI regression:
+
+```bash
+node --test tests/test_webui_chat_interactions.js
+```
+
+Report both exact results before any full-suite rerun. If anything fails, reconcile that failure against the current source rather than reverting the recent edit/Thinking behavior or relabeling intentional Manager lifecycle tests as stale.
+
+#### Current checkpoint
+
+- Behavior-preservation review: complete.
+- Targeted verification: pending user run.
+- P8.4.3 native stage/gate implementation: not started.
+- Next step after results: fix only confirmed remaining failures, then decide whether to rerun the full suite.
+
+### Targeted verification checkpoint (user-run, 2026-12-21)
+
+The user ran the requested Python regression batch and WebUI test. Results:
+
+- Python batch: **347 passed, 6 failed** in 49.97s.
+- WebUI: **70 passed, 0 failed**.
+
+The six Python failures were traced to three distinct causes:
+
+1. **Runtime exception detail persisted in a Tool event**
+   - The previous sanitization change covered plugin-declared failure responses, but the failing test exercises a runtime exception after dispatch.
+   - The runtime wrapper still persisted the exception text, leaking private runtime detail into the durable event.
+   - Fixed by retaining the exception's bounded error code and storing the generic message "Tool action failed during execution." The original exception is still re-raised unchanged to preserve caller behavior.
+   - Commit: 5ef48a71.
+
+2. **Web Search package-builder test expected an obsolete download path**
+   - The Web Search source manifest now contains a pinned SHA-256 for its service archive.
+   - The builder downloads and computes a digest only when the source manifest omits one. The test's mocked urlopen was therefore never called, and its expectation of the mock payload digest was stale.
+   - Updated the test to assert that the generated package preserves the source manifest's pinned digest. The separate test for computing a missing digest remains in place.
+   - Commit: 770d671e.
+
+3. **Three duplicate WorkerProcess test fixtures were not updated**
+   - tests/test_sleep_wake_lifecycle.py contains four repeated worker fixture definitions. The earlier edit initialized _context_event_executor in only the first one.
+   - Updated the remaining three fixtures to initialize it to None, matching the already-updated first fixture and the manually constructed Worker shell.
+   - Commit: 833c5b9b.
+
+No tests, builds, model loads, or inference runs were performed by the assistant. The user should now rerun only the three affected files:
+
+```bash
+.venv/bin/python -m pytest -q \\
+  tests/test_plugin_invocation_events.py \\
+  tests/test_plugin_package_builder.py \\
+  tests/test_sleep_wake_lifecycle.py
+```
+
+If these pass, the prior 347 passing tests and the 70 WebUI tests remain valid for the exact code revision already tested, but the Python batch should still be rerun once as a whole after this small reconciliation to establish a clean combined result.
+
+P8.4.3 native stage/gate implementation remains unstarted.
+
+### Full-suite regression reconciliation (2026-12-21)
+
+User ran `.venv/bin/python -m pytest -q`:
+- 2,582 passed.
+- 1 failed: `tests/test_dashboard_feedback.py::test_chat_composer_keeps_model_and_thinking_controls_in_toolbar_and_supports_enter_send`.
+
+This is a stale static assertion, not a WebUI regression. The test required the old unconditional `wrap.hidden = false;` behavior. The current capability-aware implementation correctly uses `wrap.hidden = !supported;`, hiding the per-request Thinking control when the selected model's template does not support switching. The dedicated WebUI regression test already verifies this contract and passed all 70 tests.
+
+Updated the stale assertion to require `wrap.hidden = !supported;`.
+
+Commit: `74aef094`.
+
+Verification pending: user should rerun the single dashboard test, then the full suite. No tests were run by the assistant. P8.4.3 native stage/gate implementation remains not started.
+
+
+### Final regression and browser verification checkpoint (user-run, 2026-12-21)
+
+The user reran the complete JavaScript and Python suites after the dashboard assertion correction and confirmed both relevant features in the browser.
+
+Automated results:
+
+- `node --test tests/*.js`: **155 passed, 0 failed**.
+- `.venv/bin/python -m pytest -q`: **2,583 passed, 0 failed** in 262.76 seconds.
+- Combined automated result: **2,738 passed, 0 failed**.
+
+Manual browser verification:
+
+- The user tested the WebUI in-browser and confirmed that both recently reviewed features continue to work correctly:
+  - Per-request Thinking control behavior.
+  - Edit-message / edit-and-resubmit behavior.
+
+This completes the test-suite reconciliation and behavior-preservation verification checkpoint. The full automated suite is green, and the user has confirmed the relevant behavior in the actual browser.
+
+**P8.4.3 status:** The prerequisite regression gate is cleared. P8.4.3 native stage/gate implementation is now **ready to start**. No P8.4.3 implementation is recorded as completed by this checkpoint; the next work remains Task Group A, reconfirming the exact current native and Worker source paths before any implementation changes. --output-on-failure
+```
+
+Application:
+```bash
+.venv/bin/python -m pytest -q tests/test_conversation_api.py -k 'queued_context_refresh'
+.venv/bin/python -m pytest -q tests/test_scheduler_parallel.py -k 'opaque_context_source'
+.venv/bin/python -m pytest -q tests/test_manager_parallel_inference.py -k 'dispatches_native_model_turn'
+```
+
+No tests or builds have been run by the assistant. The implementation and focused regression tests are committed; the user's execution and results are required before treating Checkpoint C as verified.
+
+### D. Emit native validation events at the task-submission boundary
+
+- [ ] Locate the authoritative post-template, post-text/MTMD processing point immediately before `rd.post_tasks()`.
+- [ ] Build `context_validate` from native measurements, not estimates from Python.
+- [ ] Include at minimum processed server token-list count, effective slot context capacity, output-token limit/reserve, modality/MTMD path, and available media/model-position accounting as distinct metrics.
+- [ ] Register and wait for the matching `context_decision` through the existing native Context pending-operation mechanism.
+- [ ] On `accept`, submit the already processed task exactly once.
+- [ ] On `fail`, return a typed logical-turn failure without submitting a task.
+- [ ] On `revise`, do not submit the rejected task; advance candidate revision exactly once and pass the replacement candidate to the full route-rebuild path.
+- [ ] Ensure every initial and Tool-resumed stage reaches this same validation boundary.
+- [ ] Ensure ordinary HTTP routes do not acquire this gate.
+
+**Checkpoint D:** Every managed stage is validated after authoritative processing and before task submission; rejected candidates cannot reach the scheduler.
+
+### E. Integrate the Worker-owned Context handler
+
+- [ ] Inject the reviewed temporary pass-through handler into the existing Worker-owned Context executor without moving work onto the IPC reader.
+- [ ] For `context_prepare`, return the candidate unchanged with its provenance and correlation intact.
+- [ ] For `context_validate`, return `accept` with the full correlation tuple.
+- [ ] Preserve typed failure behavior if the handler raises, is unavailable, or cannot submit its reply.
+- [ ] Ensure a reply is claimed/sent at most once, including races with cancellation and Worker shutdown.
+- [ ] Ensure no arbitrary timeout, blocking queue operation, or new polling loop is introduced.
+- [ ] Do not add DB persistence, tokenization, compaction, summary inference, or Context policy.
+
+**Checkpoint E:** The new native gate has a minimal Worker-owned responder that preserves current candidate content and allows existing inference behavior to continue unchanged.
+
+### F. Implement full-route revision and Tool-stage lifecycle
+
+- [ ] Rebuild revised candidates through the complete route parse/template/media/tokenization path; never mutate or reuse the rejected processed task.
+- [ ] Advance candidate revision monotonically and reject stale/duplicate replies from earlier revisions.
+- [ ] Ensure a revised candidate remains in the same stage and a Tool-result continuation starts a new stage sequence.
+- [ ] Ensure Tool-result continuation reuses the pinned canonical source snapshot and adds active-turn Tool messages in their original order.
+- [ ] Preserve current user content, instructions, multimodal parts, and complete active-turn Tool exchanges through the no-op handler.
+- [ ] Ensure final completion, route error, typed Context failure, cancellation, peer disconnect and Worker teardown release stage and logical-turn state.
+- [ ] Confirm no Context event leaks to public turn events, API SSE or Toolbox execution.
+
+**Checkpoint F:** Stage progression, revision, Tool continuation and all terminal cleanup paths preserve the established logical-turn and source-identity contracts.
+
+### G. Focused regression coverage
+
+- [ ] Native test: initial managed stage emits `context_prepare` with the exact correlation and pinned source identity.
+- [ ] Native test: initial stage emits `context_validate` after processing and before task submission.
+- [ ] Native test: no task is submitted before an `accept` decision.
+- [ ] Native test: `fail` terminates without task submission.
+- [ ] Native test: `revise` rebuilds the complete route, advances revision once, and does not reuse processed task/media state.
+- [ ] Native test: stale, duplicate, wrong-stage, wrong-sequence, wrong-revision and wrong-gate replies are rejected.
+- [ ] Native test: Tool-result continuation gets a new stage sequence and retains the same canonical source snapshot while active-turn messages evolve.
+- [ ] Native test: cancellation, peer disconnect and teardown release Context waits and pinned state.
+- [ ] Python test: pass-through handler preserves messages/provenance and returns correlated `accept`.
+- [ ] Python test: executor remains off the IPC reader and public `on_turn_event` behavior is unchanged.
+- [ ] Python test: handler failure and shutdown/cancellation races cannot double-reply or strand a native wait.
+- [ ] Regression test: legacy non-persistent `model_turn` and ordinary HTTP routes retain their existing behavior.
+- [ ] Regression test: public model-visible payload and Tool-call/result behavior are unchanged under the pass-through handler.
+- [ ] Review tests against every task and acceptance criterion above.
+
+**Checkpoint G:** Native stage/gate and Worker responder behavior are covered by focused tests. Test/build execution remains under the user's control.
+
+### H. Final review and completion
+
+- [ ] Review the complete source diff against P8.3.1-P8.3.3, P8.4.1, P8.4.2 and this task list.
+- [ ] Verify every initial and Tool-resumed managed stage passes through prepare and validate exactly once per candidate revision.
+- [ ] Verify `revise` never posts the rejected candidate and always rebuilds from structured messages.
+- [ ] Verify legacy routes, ordinary HTTP routes, public turn events, Tool execution and lifecycle boundaries remain unchanged.
+- [ ] Record exact files/functions, commits in both repositories, user-run focused commands/results and unresolved follow-ups.
+- [ ] Update `docs/worker-ipc.md` only after behavior is implemented and verified; do not mark planned behavior implemented prematurely.
+- [ ] Mark this slice complete only after user-run focused native and Python verification passes.
+
+**Checkpoint H:** P8.4.3 is complete and its cross-session handoff records the next separately bounded Context Management policy slice.
+
+## 4. Explicit non-goals
+
+Do not implement any of the following in P8.4.3:
+
+- [ ] Token counting policy, usable-budget/headroom calculations or context budgeting decisions.
+- [ ] History compaction, truncation, summarization or summary reuse.
+- [ ] Context database schema, persistence adapter or summary storage.
+- [ ] Same-Worker summary inference or Tool-free summary request routing.
+- [ ] Tool-result summarization or changes to Toolbox/Tool execution.
+- [ ] Canonical conversation-history mutation or new conversation/message identity.
+- [ ] New public HTTP/SSE events or changes to the public turn-event contract.
+- [ ] Changes to Scheduler/Manager ownership, Worker selection, queueing or automatic sleep/wake.
+- [ ] Changes to model loading, calibration, admission or GPU/resource policy.
+- [ ] General IPC refactoring or unrelated test-suite cleanup.
+
+These belong to later bounded slices or separate maintenance work.
+
+## 5. Acceptance criteria
+
+P8.4.3 is complete only when:
+
+1. Every managed initial and Tool-resumed native inference stage emits a correlated `context_prepare` before route invocation.
+2. Every managed candidate emits a correlated `context_validate` after authoritative template/media processing and before `rd.post_tasks()`.
+3. Native waits use the existing Context pending-operation transport and preserve cancellation identity; no arbitrary timeout is introduced.
+4. The Worker-owned executor responds through the reviewed no-policy compatibility handler without blocking the IPC reader.
+5. `accept`, `revise`, and `fail` follow the P8.3.3 typed control contract.
+6. A revised candidate is fully reprocessed and the rejected candidate is never submitted.
+7. Tool continuations retain the pinned P8.4.2 source snapshot while active-turn messages evolve separately.
+8. Context events remain private and do not alter public turn events, API SSE, Tool execution or ordinary HTTP routes.
+9. Legacy/non-managed paths preserve their existing behavior.
+10. Focused native and Python regression tests pass under user-run verification.
+11. No Context budgeting policy, compaction, summaries or canonical history mutation is activated.
+
+## 6. Separate follow-up: test-suite reconciliation
+
+Test-suite reconciliation is intentionally separate from P8.4.3 implementation and must not be hidden inside this slice.
+
+After this document is created, reconcile the user's currently failing tests as a distinct bounded task:
+
+1. Start from the exact current user-reported test output and current branch HEAD; do not assume historical failures are still present.
+2. Classify each failure as:
+   - stale test expectation after an intentional architecture/UI/API change;
+   - test not updated after a valid application-side fix;
+   - genuine application regression;
+   - fixture/mock drift or test isolation problem;
+   - environment/build/setup failure.
+3. Trace each failure to the current implementation and the relevant architecture/task decision before editing.
+4. Fix production behavior when the application is wrong; update tests only when the expected behavior has legitimately changed.
+5. Preserve regression coverage. Do not delete, broadly skip, weaken assertions, or change expected behavior merely to obtain a green suite.
+6. Keep repairs grouped and targeted; record the exact test, diagnosis, changed files, commit and user-run result for each group.
+7. Run tests only when the user runs them and reports results.
+
+This reconciliation is the immediate next work item after the slice document is committed. It is not authorization to begin P8.4.3 implementation.
+
+## 7. Implementation discipline
+
+- Keep changes narrow and grouped by the task list above.
+- Do not refactor unrelated native route, IPC, Worker, Scheduler, Manager or API behavior.
+- Do not assume a current code path is correct without tracing it against the current branch.
+- Use GitHub repository tools to inspect and edit source/document files. Do not use Desktop Commander or remote desktop access.
+- Do not run local commands, tests, builds, model loads, inference, benchmarks, GPU queries or hardware checks. The user performs all execution and reports the results.
+- Tests may be authored or updated as part of implementation. Record exact commands for the user to run; never claim an unrun test passed.
+- Keep commits scoped to the task group and repository. Record each commit SHA and purpose.
+- After each task group, report changed files/functions, completed checklist items, unresolved decisions and the next bounded task group.
+- Update this document as decisions are made; do not silently expand the slice.
+- If source inspection reveals a dependency outside this boundary, record it as a follow-up instead of implementing it here.
+
+## 8. Cross-session handoff and collaboration
+
+This slice may span multiple ChatGPT sessions. This section and the task groups above are the durable handoff; update them as implementation progresses so a new session can continue without relying on chat history.
+
+### Repository and implementation workflow
+
+- Application repository: `napolonia/betterVRAMd`, branch `vmm-sleep-wake`.
+- Native repository: `napolonia/llama.cpp`, branch `bettervramd-vmm`.
+- Use GitHub repository tools for source inspection, edits and commits. Do **not** use Desktop Commander or remote desktop access.
+- Do not run local commands, tests, builds, model loads, inference, benchmarks, GPU queries or hardware checks. The user will perform all execution.
+- The user prefers bounded implementation slices and targeted checkpoints. Do not expand a task group into unrelated cleanup.
+- Preserve the architecture boundaries: canonical history belongs to `ConversationDatabase`; Scheduler owns automatic sleep/wake; Worker owns the backend, Tool wait and Context executor; Toolbox executes Tools separately; native llama.cpp owns prompt processing/tokenization and hard prompt limits.
+- Do not connect Context policy, persistence, compaction or summaries in P8.4.3.
+
+### Required handoff update at each session boundary
+
+Before ending a session, update this document with:
+
+1. The last completed task group/checkpoint and any partially completed items.
+2. Exact files/functions changed and relevant commit SHAs in each repository.
+3. Decisions confirmed, unresolved questions and discovered follow-up dependencies.
+4. Focused test/build commands for the user to run, plus results only after the user reports them. Never imply unrun tests passed.
+5. The single next task group and its first concrete inspection or implementation action.
+6. The separate test-suite reconciliation status, without mixing its changes into P8.4.3.
+
+A new ChatGPT session must:
+
+1. Read this slice document first.
+2. Inspect the current GitHub branch heads and source state; do not trust recorded SHAs as proof that no later changes exist.
+3. Re-read the relevant P8.3.1-P8.3.3 decisions, P8.4.1 and P8.4.2 records, Context Architecture Sections 20-21, and `docs/worker-ipc.md`.
+4. Resume from the last recorded checkpoint without restarting completed groups.
+5. Use GitHub tools only for implementation and leave all test/build execution to the user.
+
+## 9. Initial handoff
+
+**Completed before implementation:** P8.4.1 transport and P8.4.2 source handoff are recorded as complete. The user most recently reported the native command:
+
+```bash
+cmake --build build-cuda --target test-server-ipc -j2 &&
+ctest --test-dir build-cuda -R '^test-server-ipc$' --output-on-failure
+```
+
+Result: native target compiled/linked; CTest `test-server-ipc` passed 1/1 (3.15 seconds test time, 3.17 seconds total). This is focused native IPC verification, not a full native suite or inference validation.
+
+**P8.4.3 implementation status:** Not started. No P8.4.3 source files changed.
+
+**Immediate next action:** Reconcile the user's current test failures as a separate task, using fresh failure output and current source. No current P8.4.3 implementation should begin until that reconciliation step is complete or the user explicitly reprioritizes it.
+
+**Known unresolved decision before P8.4.3 implementation:** Confirm the temporary no-policy pass-through handler contract in Task Group B. Proposed behavior is unchanged candidate/provenance on prepare and `accept` on validate. The P8.4.1 executor currently fails explicitly when no handler is configured; do not assume that should remain the runtime behavior once the route gate is connected.
+
+
+## 10. Separate test-suite reconciliation checkpoint (2026-12-21)
+
+This work is separate from P8.4.3 implementation. P8.4.3 remains planned and no native Context stage/gate source changes have been made.
+
+### Baseline reported by user
+
+User ran `.venv/bin/python -m pytest -q` on 2026-12-21:
+
+- 2,537 passed
+- 46 failed
+- 249.57 seconds
+
+Failures were grouped into:
+- 25 conversation API failures (mostly HTTP 400, plus two generation-metadata expectation mismatches)
+- 1 streaming retry HTTP 500
+- 2 Manager thinking-capability lifecycle failures
+- 9 plugin approval/invocation failures
+- 3 plugin continuation/tool delivery usage or fixture failures
+- 1 Web Search package version expectation
+- 1 Manager retry call expectation
+- 4 Worker stop lifecycle fixture failures
+
+### Diagnoses and changes made; user verification pending
+
+| Failure cluster | Diagnosis | Changes |
+|---|---|---|
+| Conversation turn submissions returning 400 | API persisted `reasoning_budget_tokens=None`; DB correctly rejects a null optional integer. The same shared path affected text, image, Library, and retry/idempotency cases. | Omit the optional generation option when unset. Commit `b65e632e`. |
+| Two assistant metadata equality failures | API emitted `reasoning_tokens: null` when no measurement existed; optional metadata should remain absent. | Include the metadata key only when a valid count exists. Commit `b65e632e`. |
+| Manager unsupported-thinking tests | Manager checked reasoning-channel availability but not per-request thinking-toggle capability. A template can expose a reasoning channel without supporting the toggle. | Require both `supports_reasoning_channel` and `supports_thinking_toggle` for explicit per-request thinking mode, for cached and freshly discovered capabilities. Commit `dc6c58cf`. |
+| Plugin approval/invocation tests | Unit fixtures constructed `BetterVRAMdAPI` via `object.__new__` but omitted installed-manifest resolution state. The production API resolves declared actions through the installed registry. | Inject an explicit in-memory manifest resolver in these focused event/approval fixtures. Commits `9bc2c5d0`, `a93202a1`. |
+| Tool-loop and resumed-continuation usage expectations | Usage totals now include the optional `reasoning_tokens` field, represented as `None` when unavailable. The older expected dictionaries listed only prompt/completion counts. | Update expected usage shape without weakening value assertions. Commits `5341e45b`, `6b5f1bd2`. |
+| Tool retry delivery fixture | The retry request fixture predates the `native_model_turn` field now forwarded by Manager retry. | Add `native_model_turn=False` to the fixture. Commit `32753919`. |
+| Manager retry call expectation | Manager retry now forwards the native logical-turn ownership flag. | Assert `native_model_turn=False` for the legacy request fixture. Commit `bface1276`. |
+| Worker stop lifecycle fixtures | These tests construct `WorkerProcess` with `__new__` and bypass `__init__`, so the new Context executor field was absent. Normal Worker construction initializes it. | Initialize the field in the test fixture. Commit `38d6545a`. |
+| Web Search package version | The workspace manifest is now version `0.2.5`; the test still asserted the older `0.2.1`. | Align the assertion with the current package manifest. Commit `cfe38aa1`. |
+| Streaming retry HTTP 500 | The test's synthetic historical request omitted `reasoning_budget_tokens`, which the current retry path reads from the request snapshot. | Add the optional field to the synthetic request fixture. Commit `40061748`. |
+
+### Focused verification requested from user
+
+The assistant has not run any tests. After the above changes, user should run:
+
+```bash
+.venv/bin/python -m pytest -q \
+  tests/test_conversation_api.py \
+  tests/test_manager_module_lifecycle.py \
+  tests/test_plugin_approval_resolution.py \
+  tests/test_plugin_invocation_events.py \
+  tests/test_plugin_chat_continuations.py \
+  tests/test_plugin_chat_tool_delivery.py \
+  tests/test_plugin_chat_tool_loop.py \
+  tests/test_plugin_package_builder.py \
+  tests/test_request_phases.py \
+  tests/test_sleep_wake_lifecycle.py
+```
+
+Record the exact result here before proceeding. If any failures remain, inspect the new traceback/assertion against current source; do not assume the initial diagnosis was complete. Only after these focused results are reviewed should the user decide whether to rerun the full suite.
+
+### Current checkpoint
+
+- Production fixes committed: `b65e632e`, `dc6c58cf`, `a427e887` (unknown cached thinking capability now refreshes before rejection).
+- Test-fixture/expectation updates committed: `9bc2c5d0`, `a93202a1`, `32753919`, `5341e45b`, `6b5f1bd2`, `bface1276`, `38d6545a`, `cfe38aa1`, `40061748`.
+- Focused verification: pending user run.
+- P8.4.3 implementation: not started.
+- Next action: user runs the focused command above and reports the result; then reconcile any remaining failures individually.
+
+
+### User caution and behavior-preservation review (2026-12-21)
+
+User explicitly warned that this failure batch may overlap recent, not-yet-retested fixes to:
+- Edit-message / edit-and-resubmit generation-option persistence.
+- Chat Thinking checkbox ON/OFF behavior.
+
+Do not treat these as unrelated stale tests, and do not request the focused batch or full suite until the following review is complete.
+
+#### Edit-message behavior to preserve
+
+- Database generation-options serializer intentionally accepts and validates `reasoning_budget_tokens` as a non-negative integer; it must not be weakened to accept arbitrary null/invalid values.
+- Commits `0f79280` and `740b437` added/persisted this field. User previously ran the focused persistence checks successfully (2 passed).
+- WebUI edit and branch-resubmit paths construct generation options containing `reasoning_budget_tokens`; they include the explicit `thinking` boolean when the selected model advertises reasoning support.
+- Edit/resubmit must preserve selected model and generation settings; an explicit `thinking: false` is meaningful and must not be dropped.
+- The new conversation-turn route currently builds the persistence dictionary with `reasoning_budget_tokens` even when the API default is `None`. Commit `b65e632e` changed this route to omit the key when unset. This is a proposed consistency fix at the route boundary, not a change to the strict database serializer or edit endpoint. It remains unverified and must be reviewed against the current intended API contract before being treated as final.
+
+#### Thinking ON/OFF behavior to preserve
+
+- Native Worker model-turn generation must forward explicit `true` and `false` as `generation.chat_template_kwargs.enable_thinking`; do not add `reasoning_effort` or replace this with a top-level `thinking` field.
+- The llama.cpp chat-completion backend uses the same `chat_template_kwargs.enable_thinking` mapping.
+- When OFF, hidden reasoning text must not be exposed in the assistant result/events, but reasoning token counts remain available for accounting.
+- Relevant existing regression coverage is in `tests/test_manager_parallel_inference.py` and `tests/test_llama_cpp_chat.py`; prior commits include `0c02a3a` and `09ab523`, and the established template-only switch tests were updated in `990f570f5968a172db567ce63b4af9f262ce7326`.
+- Manager capability validation added in this reconciliation checks both `supports_reasoning_channel` and `supports_thinking_toggle`. The two failing Manager lifecycle tests explicitly expect unsupported toggles to be rejected before generation (and to sleep a newly awakened healthy Worker). These are intentional behavior tests, not stale lifecycle expectations.
+- **Review finding:** current WebUI `updateThinkingControl()` enables the checkbox based on `supports_reasoning_channel` alone, while Manager now also requires `supports_thinking_toggle`. Edit/branch generation-option construction and ordinary chat submission also key off reasoning-channel support. This capability-gate mismatch must be resolved deliberately so the UI never offers a toggle that the Manager will reject, while preserving explicit OFF as `false` for supported models.
+
+#### Hold point
+
+- Do not ask the user to run the previously proposed combined focused command yet.
+- Do not label the two Manager failures stale.
+- Review the UI capability predicate and all three submission paths (ordinary Chat, in-place edit, branch edit/regenerate) together with the native true/false forwarding tests.
+- Review the edit generation-options serializer and the new-turn persistence route together; keep strict DB validation.
+- Revisit the plugin test fixture changes separately. In particular, the injected manifest resolver in the two plugin fixture commits is a test seam and must not mask installed-registry behavior that those tests intend to cover.
+- After these reviews, update this checkpoint with the final code/test changes and only then request a targeted user-run batch.
+
+### Behavior-preservation review completed (2026-12-21)
+
+The hold point above is now cleared for a **targeted user-run verification only**. No tests, builds, model loads, or inference runs were performed by the assistant.
+
+#### Thinking capability contract and UI alignment
+
+- Reviewed the native llama.cpp capability implementation in `common/chat.cpp`:
+  - `supports_reasoning_channel` is determined by whether the template accepts `enable_thinking=true`.
+  - `supports_thinking_toggle` is true only when reasoning-channel support exists **and** rendering with `enable_thinking=true` differs from rendering with `false`.
+  - Therefore the Manager's requirement for both flags is intentional and correctly reflects the native capability contract.
+- Python `LlamaCppBackend.get_chat_capabilities()` reads and validates both flags as strict booleans. It does not conflate channel support with actual toggle support.
+- Added `supportsPerRequestThinking()` in the WebUI and applied it consistently to:
+  - Thinking checkbox visibility/enabled state.
+  - Ordinary Chat submission.
+  - In-place edit-and-resubmit.
+  - Branch edit/resubmit.
+- The checkbox is hidden when per-request switching is unsupported. For supported templates, the selected per-model preference is still sent as an explicit boolean, including `false`.
+- Regenerate already submits the checkbox value only when the control is enabled, so explicit OFF remains `false` and unsupported models omit the field.
+- Added static WebUI regression coverage for the capability predicate and all submission paths.
+- Native Worker and llama.cpp backend forwarding were inspected and left unchanged:
+  - Explicit true/false still maps to `chat_template_kwargs.enable_thinking`.
+  - No `reasoning_effort` substitution or top-level `thinking` replacement was introduced.
+  - Existing Manager result finalization continues to suppress hidden reasoning text when OFF while retaining reasoning-token accounting.
+- Manager's two lifecycle tests are intentional:
+  - A cached explicit false capability rejects before model preparation.
+  - Unknown cached capabilities are refreshed after preparation; a newly discovered unsupported toggle rejects generation and sleeps the healthy Worker.
+  - The temporary earlier behavior that rejected unknown cached capabilities was reverted by `a427e887`; the final implementation is correct.
+
+Commits:
+- `170841fa`: align WebUI Thinking controls and payload gates with the native toggle capability.
+- `524214f2`, `d5e23e9c`, `001ecc00`: add and refine static regression coverage for ordinary Chat, edit, branch, regenerate, and explicit OFF behavior.
+
+#### Edit-message and generation-option persistence
+
+- Rechecked the strict `ConversationDatabase._serialize_generation_options()` contract. It still accepts `reasoning_budget_tokens` only as a non-negative integer and rejects null, booleans, and invalid values. No serializer relaxation was made.
+- The edit endpoint continues to persist the generation-options object supplied by the WebUI. The current edit and branch builders supply only supported fields, include the numeric reasoning budget, and include the Thinking boolean only when the selected template supports the toggle.
+- Reviewed `b65e632e`: the ordinary `/v1/conversations/{id}/turns` route now omits `reasoning_budget_tokens` from the persisted options when its value is `None`. This is correct optional-field handling at the API boundary, not a weakening of database validation and not a change to edit persistence.
+- The same commit omits `reasoning_tokens` from assistant generation metadata when no measurement is available, matching the existing optional metadata contract.
+- The synthetic streaming-retry request fixture now includes `reasoning_budget_tokens=None`, because the retry path reads that optional request attribute.
+
+#### Plugin and fixture reconciliation
+
+- The manifest-resolver injections in `9bc2c5d0` and `a93202a1` are appropriate test seams: those tests construct `BetterVRAMdAPI` with `object.__new__` and explicitly test durable event/approval behavior using an in-memory manifest. They do not claim to test installed-registry discovery. Their manifests have no config schema, so the path under test does not need `plugin_config_store`.
+- The plugin-declared failure path previously persisted and returned the plugin's untrusted error message. It now preserves the bounded error code but uses a generic message in the returned Tool result and durable event. This addresses the existing safety regression without changing successful Tool execution.
+  - Commit `26b2e2cb`.
+- Other fixture/expectation changes were checked against current contracts:
+  - `native_model_turn=False` on synthetic legacy retry requests.
+  - `reasoning_tokens=None` in Tool-loop usage totals when the model supplies no measurement; the usage accumulator deliberately includes all three counters as nullable values.
+  - `_context_event_executor=None` for manually constructed Worker fixtures that bypass `__init__`.
+  - Web Search package version assertion updated to the actual manifest version `0.2.5`.
+- No lifecycle boundary, Tool execution path, native Worker true/false behavior, or P8 Context implementation was changed as part of this review.
+
+#### Targeted verification for the user
+
+Please run these commands locally. The assistant has not executed them.
+
+Python regression batch:
+
+```bash
+.venv/bin/python -m pytest -q \
+  tests/test_conversation_api.py \
+  tests/test_manager_module_lifecycle.py \
+  tests/test_manager_parallel_inference.py \
+  tests/test_llama_cpp_chat.py \
+  tests/test_plugin_approval_resolution.py \
+  tests/test_plugin_invocation_events.py \
+  tests/test_plugin_chat_continuations.py \
+  tests/test_plugin_chat_tool_delivery.py \
+  tests/test_plugin_chat_tool_loop.py \
+  tests/test_plugin_package_builder.py \
+  tests/test_request_phases.py \
+  tests/test_sleep_wake_lifecycle.py
+```
+
+WebUI regression:
+
+```bash
+node --test tests/test_webui_chat_interactions.js
+```
+
+Report both exact results before any full-suite rerun. If anything fails, reconcile that failure against the current source rather than reverting the recent edit/Thinking behavior or relabeling intentional Manager lifecycle tests as stale.
+
+#### Current checkpoint
+
+- Behavior-preservation review: complete.
+- Targeted verification: pending user run.
+- P8.4.3 native stage/gate implementation: not started.
+- Next step after results: fix only confirmed remaining failures, then decide whether to rerun the full suite.
+
+### Targeted verification checkpoint (user-run, 2026-12-21)
+
+The user ran the requested Python regression batch and WebUI test. Results:
+
+- Python batch: **347 passed, 6 failed** in 49.97s.
+- WebUI: **70 passed, 0 failed**.
+
+The six Python failures were traced to three distinct causes:
+
+1. **Runtime exception detail persisted in a Tool event**
+   - The previous sanitization change covered plugin-declared failure responses, but the failing test exercises a runtime exception after dispatch.
+   - The runtime wrapper still persisted the exception text, leaking private runtime detail into the durable event.
+   - Fixed by retaining the exception's bounded error code and storing the generic message "Tool action failed during execution." The original exception is still re-raised unchanged to preserve caller behavior.
+   - Commit: 5ef48a71.
+
+2. **Web Search package-builder test expected an obsolete download path**
+   - The Web Search source manifest now contains a pinned SHA-256 for its service archive.
+   - The builder downloads and computes a digest only when the source manifest omits one. The test's mocked urlopen was therefore never called, and its expectation of the mock payload digest was stale.
+   - Updated the test to assert that the generated package preserves the source manifest's pinned digest. The separate test for computing a missing digest remains in place.
+   - Commit: 770d671e.
+
+3. **Three duplicate WorkerProcess test fixtures were not updated**
+   - tests/test_sleep_wake_lifecycle.py contains four repeated worker fixture definitions. The earlier edit initialized _context_event_executor in only the first one.
+   - Updated the remaining three fixtures to initialize it to None, matching the already-updated first fixture and the manually constructed Worker shell.
+   - Commit: 833c5b9b.
+
+No tests, builds, model loads, or inference runs were performed by the assistant. The user should now rerun only the three affected files:
+
+```bash
+.venv/bin/python -m pytest -q \\
+  tests/test_plugin_invocation_events.py \\
+  tests/test_plugin_package_builder.py \\
+  tests/test_sleep_wake_lifecycle.py
+```
+
+If these pass, the prior 347 passing tests and the 70 WebUI tests remain valid for the exact code revision already tested, but the Python batch should still be rerun once as a whole after this small reconciliation to establish a clean combined result.
+
+P8.4.3 native stage/gate implementation remains unstarted.
+
+### Full-suite regression reconciliation (2026-12-21)
+
+User ran `.venv/bin/python -m pytest -q`:
+- 2,582 passed.
+- 1 failed: `tests/test_dashboard_feedback.py::test_chat_composer_keeps_model_and_thinking_controls_in_toolbar_and_supports_enter_send`.
+
+This is a stale static assertion, not a WebUI regression. The test required the old unconditional `wrap.hidden = false;` behavior. The current capability-aware implementation correctly uses `wrap.hidden = !supported;`, hiding the per-request Thinking control when the selected model's template does not support switching. The dedicated WebUI regression test already verifies this contract and passed all 70 tests.
+
+Updated the stale assertion to require `wrap.hidden = !supported;`.
+
+Commit: `74aef094`.
+
+Verification pending: user should rerun the single dashboard test, then the full suite. No tests were run by the assistant. P8.4.3 native stage/gate implementation remains not started.
+
+
+### Final regression and browser verification checkpoint (user-run, 2026-12-21)
+
+The user reran the complete JavaScript and Python suites after the dashboard assertion correction and confirmed both relevant features in the browser.
+
+Automated results:
+
+- `node --test tests/*.js`: **155 passed, 0 failed**.
+- `.venv/bin/python -m pytest -q`: **2,583 passed, 0 failed** in 262.76 seconds.
+- Combined automated result: **2,738 passed, 0 failed**.
+
+Manual browser verification:
+
+- The user tested the WebUI in-browser and confirmed that both recently reviewed features continue to work correctly:
+  - Per-request Thinking control behavior.
+  - Edit-message / edit-and-resubmit behavior.
+
+This completes the test-suite reconciliation and behavior-preservation verification checkpoint. The full automated suite is green, and the user has confirmed the relevant behavior in the actual browser.
+
+**P8.4.3 status:** The prerequisite regression gate is cleared. P8.4.3 native stage/gate implementation is now **ready to start**. No P8.4.3 implementation is recorded as completed by this checkpoint; the next work remains Task Group A, reconfirming the exact current native and Worker source paths before any implementation changes.
+
+### Group D review and closure (2026-12-22)
+
+The user reviewed Group D after running the focused native and application checks. Both passed:
+
+- Native build and CTest: test-server-ipc built successfully; **1/1 passed**.
+- Application: tests/test_context_ipc_transport.py: **6 passed**.
+
+The two native compiler corrections are committed:
+- ac78fcee61a3eb13596199c14c9d9fc8c73622ec: use common_json for the callback type in server-http.h.
+- 7fab1a9d51356064acc0152aab967b2a723eef30: declare stage identity and revision at the enclosing stage-loop scope.
+
+Group D is closed. The temporary fail-closed response to revise remains intentional until Group F implements complete route rebuilding.
+
+### Group E implementation record (reviewed, accepted and closed)
+
+Application repository napolonia/betterVRAMd, branch vmm-sleep-wake:
+- vramd/worker/context_executor.py: added pass_through_context_event_handler(). For prepare it deep-copies and returns the structured candidate messages and provenance unchanged; for validation it returns accept. The executor continues to attach the immutable correlation tuple and submit replies on its existing worker thread.
+- vramd/worker/process.py: selects the handler only when context_management_mode == "pass_through"; an explicit context_event_handler=None still overrides configuration, and fail_closed leaves the handler absent. Missing-handler behavior in ContextEventExecutor remains fail-closed.
+- vramd/core/config.py: added the validated context_management_mode setting with fail_closed and pass_through choices, mapped into the advanced Settings inventory as a restart-required Context Management setting.
+- config/default.toml: explicitly selects pass_through to preserve current managed inference behavior while this slice has no active policy. The Pydantic/programmatic default remains fail_closed; the executor itself has no implicit pass-through default.
+- Tests cover structured/multimodal/Tool candidate preservation, acceptance, Worker mode selection, persistent advanced-setting configuration, executor fail-closed behavior, reply transport failure, and cancellation handling.
+- Code review found no blocking implementation issue. It identified a missing direct regression test for native cancellation while replying to a Context operation; added test_context_event_executor.py::test_cancelled_native_context_operation_does_not_trigger_transport_failure.
+- Corrected the TOML fixture in test_context_management_mode_is_loaded_persisted_and_exposed_as_advanced_setting to write actual newline characters rather than literal backslash-n sequences.
+- Application commits include: 06db69863f5bbfad266f65695d0ccbf23cef1dd9, 5f03bc7571e16e6bc5beaafd1dbaf89ebb5157c8, e27bc278e933579bd48b389ed2dd51c0e80e1f0c, f3ec45442806623ae2f267831c96e2be2771f042, 86bae0521c9cebfd4d8db35068528504c39564c7, d3f8394f34b2a79723c43094f3309cbef2df3da6, 65549ff4c87cd91311c7aa8ccd72fba021053ce9, 87b51787c369c28dba99441619697ae14de1b4c3, 29ac774c3bbd56513b90091207bd48cffdd1c0e4, a326cbb31a655aeabcbd232f8ce196e4bb8980fc, 61d03614ca75bafc05038fda43f849df54e0f54a, abb3a157676f32bdaf8c1b3bd086058bc7f09382.
+
+Native repository: no Group E changes. The native stage gate and IPC transport are reused as implemented in Groups C and D.
+
+**Focused user-run verification (2026-12-22):**
+
+```bash
+.venv/bin/python -m pytest -q \\
+  tests/test_context_event_executor.py \\
+  tests/test_worker_turn_dispatch.py \\
+  tests/test_config_persistence.py
+```
+
+Result: **29 passed in 0.23s**. This includes the added cancellation regression test. The TOML fixture correction resolved the sole failure from the previous 28-pass run.
+
+Group E implementation and focused verification are complete. The user reviewed and explicitly accepted Group E on 2026-12-22. Group E is closed and Group F may proceed. No tests or builds were run by the assistant.
+
+### Group F implementation checkpoint (native changes committed; user verification pending)
+
+Native repository `napolonia/llama.cpp`, branch `bettervramd-vmm`:
+
+- `tools/server/server-http.h`: `server_http_req::context_stage_control` now carries a shared decision result so the dispatcher can inspect the validation outcome before interpreting the route response.
+- `tools/server/server-context.cpp`: `handle_completions_impl()` returns no route response for `revise` and `fail`, before `rd.post_tasks()`. Only `accept` reaches task submission. The route remains the same `post_chat_completions()` path for every revision.
+- `tools/server/server-ipc.cpp`:
+  - The candidate revision is mutable within one stage. The initial `context_prepare` remains once per stage at revision zero.
+  - The validation callback stores the full correlated decision in the request-scoped control result.
+  - The dispatcher consumes `revise` before checking for a null route response or HTTP status, validates the replacement candidate, increments the revision once, updates structured `generation.messages`, and calls `routes.post_chat_completions()` again. This re-enters `oaicompat_chat_params_parse()`, template rendering, media extraction/processing, tokenization and task construction. The rejected processed task is not reused.
+  - `fail` becomes the typed logical-turn error. `accept` requires the normal route response.
+  - Revision validation permits older canonical history to be omitted while requiring retained provenance to remain an ordered subsequence. Request instructions, the current user message (including multimodal parts), and all active-turn additions must remain unchanged and in order. Active-turn `message_index` is allowed to shift when older history is removed.
+  - Candidate revision is bounded to the protocol's non-negative integer range. Previously consumed revision operations remain recorded until logical-turn cleanup, so stale/duplicate replies are rejected by the existing correlation map.
+- `tests/test-server-ipc.cpp`:
+  - Added a route-reentry test proving the same stage/sequence is retained, revision advances from zero to one, preparation is not repeated, old revision replies are rejected, and a historical message can be omitted while request instructions and multimodal current-user content remain unchanged.
+  - Extended the Tool-continuation test to revise and rebuild the Tool-resumed stage while retaining the ordered assistant Tool-call/result additions and pinned source snapshot.
+  - Added typed Context failure cleanup and rejection of a revision that alters current-user content.
+- Native commits:
+  - `e2587f675f21c712a2f20238fd921520f6547688` request-scoped decision result.
+  - `6fdc6d3aa3c8eeeac944110bc5c0d814a6b84730` route returns revise/fail before task submission.
+  - `6832de23bf84e2ce9e80eccf020e5c2448420cd5` dispatcher full-route revision loop.
+  - `2d54deef1041d04b29ad3b0ff213d3e3644fedf9` candidate revision scope.
+  - `858622db0c7aa4e11515bc34dd8f642613083c21` protected content and provenance ordering.
+  - `8dbefc65aca9f37d9f5a0fdbcc8d795f77413861`, `d10a35c75b059dcd245608b700fd426710addd7c`, `b5a1c7d8e610c9558df1e7b79e0c82cee46f8879`, `c06473dec773882e77c6053988d921880bd442a0`, `e7196cabe5ed714ab4c7036ce8882688a95a0576`: focused native regression coverage and explicit route-stub return types.
+  - `959892dad4d2d551b5882fc71fee85bcf197e5bf`: keep the request object alive through response streaming because response generators retain its address until `on_complete()`.
+
+**Focused user-run verification requested:**
+
+```bash
+cmake --build build-cuda --target test-server-ipc -j2 &&
+ctest --test-dir build-cuda -R '^test-server-ipc$' --output-on-failure
+```
+
+No native build or test has been run by the assistant. Group F implementation is committed but remains under review and user verification. Group G coverage review and Group H final review remain open.
+ --output-on-failure
+```
+
+The newly added Group G native assertions/cancellation/shutdown tests have not yet been run by the user. After that result, review the remaining real-route task-submission coverage gap and decide whether source-level review is sufficient or a separately scoped test seam is warranted. Group H remains gated on Group G completion.
  --output-on-failure
 ```
 
