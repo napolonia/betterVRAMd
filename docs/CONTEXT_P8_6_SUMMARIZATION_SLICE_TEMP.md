@@ -1046,14 +1046,14 @@ Group F is closed. Group G has started with a read-only comparison of its accept
 Group G remains open. Multimodal accounting after summary substitution, exact-fit/repeated-revision cases, invalid-summary and summary-budget exhaustion paths, and the complete cross-path matrix still require review before Group G can close.
 
 
-### Group G reduction-order discrepancy found during source review (2026-12-22)
+### Group G reduction-order review correction (2026-12-22)
 
-Before adding cross-path tests, comparison of the current implementation with the settled architecture found one behavior-order discrepancy that must be resolved first:
+The previous discrepancy note was too broad and is superseded by this correction.
 
-- Architecture Sections 6.3.2 and 6.7, and this slice's Section 6, specify progressive oldest-first compaction of eligible completed history before historical summarization is used for remaining context pressure.
-- The current ManagedContextSessionStore validation path attempts cached/generated historical summarization before calling choose_oldest_removable_turn() for P8.5 compaction.
-- The Group D checkpoint notes explicitly describe historical summary generation/publication before the P8.5 fallback. That implementation order therefore conflicts with the higher-level settled architecture and this slice's stated reduction ordering; it must not be silently cemented by new Group G tests.
+**Confirmed intended cache behavior:** Section 6.3.1 of the main architecture explicitly allows reuse of a saved summary when its manifest proves it matches the authoritative active-chat snapshot. The current session does this on the first over-budget validation. If the cached-summary candidate still exceeds the usable budget, it marks that lookup/generation attempt complete and falls through to P8.5 oldest-first compaction on the next native remeasurement. This is correct; do not move a valid cache lookup behind compaction.
 
-No production behavior has been changed. The 347-pass Group F suite remains valid for the tested diagnostics and failure propagation, but it does not resolve this ordering question.
+**Remaining ordering issue on a cache miss:** the current `ManagedContextSessionStore._validate()` also attempts *new historical summary generation* before `choose_oldest_removable_turn()`. It attempts active Tool-result summarization even earlier. That does not follow the conservative order in P8.6 Section 6 and architecture Sections 6.3.2 and 6.7: first reduce eligible historical context progressively, then use generated historical summaries for material that still needs a compact representation, and summarize active Tool results only when they remain the source of pressure. A cache hit is the explicit reuse optimisation; it does not justify generating a new summary before the compaction strategy has been applied.
 
-**Next concrete action:** inspect the summary-source manifest and candidate-replacement contracts against the pinned original source and the current post-compaction candidate. Define the smallest way to summarize only the exact oldest-first compacted source prefix while retaining the newer verbatim tail, active Tool additions and current request. Then implement that ordering with focused session tests before extending the API cross-path matrix. Do not change the settled architecture or weaken source/provenance validation to fit the current implementation.
+No production behavior has been changed by this review correction. The Group F 347-pass result remains valid for diagnostics and failure propagation, but it does not verify this Group G ordering.
+
+**Next concrete action:** trace how the pinned historical-only summary manifest, current candidate, and native revision validator represent a summary after P8.5 has removed older turns. Establish the smallest compatible way to generate a summary after historical compaction without reintroducing removed messages, duplicating retained turns, or weakening native provenance/order checks. Add focused session and native IPC regressions for cache-hit-then-compaction and cache-miss-compaction-before-generation. Then continue the remaining Group G cross-path acceptance review.
