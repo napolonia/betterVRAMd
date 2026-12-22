@@ -881,6 +881,68 @@ def test_manager_dispatches_native_model_turn_through_queued_worker_path():
     assert manager._active_inference_count == 0
 
 
+def test_native_context_preflight_failure_keeps_diagnostics_on_failed_request():
+    manager, _lifecycle, backend = _manager_for_parallel_test()
+    manager.model_registry = SimpleNamespace(
+        get=lambda _name: SimpleNamespace(chat_capabilities={
+            "supports_reasoning_channel": True,
+            "supports_reasoning_budget": True,
+        })
+    )
+
+    def fail_model_turn(_payload, **_options):
+        exc = RuntimeError("The current request exceeds the usable context budget.")
+        exc.context_diagnostics = {
+            "mode": "managed",
+            "outcome": "failed",
+            "error_code": "context_budget_exceeded",
+            "error_details": {
+                "model_position_count": 4200,
+                "usable_input_budget": 4000,
+                "compacted_turn_count": 3,
+            },
+        }
+        raise exc
+
+    backend.run_model_turn = fail_model_turn
+    request = manager.submit_request(
+        model_name="alpha",
+        messages=[{"role": "user", "content": "Fit this request."}],
+        max_tokens=96,
+        native_model_turn=True,
+    )
+
+    def prepare_request(claimed):
+        claimed.conversation_id = "conversation-context-failure"
+        claimed.context_source = {
+            "schema_version": 1,
+            "messages": [],
+            "dependencies": [],
+        }
+        claimed.context_provenance = ({
+            "kind": "request_instruction",
+            "message_index": 0,
+            "role": "user",
+        },)
+
+    failed = manager.execute_next(
+        request_id=request.request_id,
+        prepare_request=prepare_request,
+    )
+
+    assert failed.status == RequestStatus.FAILED
+    assert failed.result.context_diagnostics == {
+        "mode": "managed",
+        "outcome": "failed",
+        "error_code": "context_budget_exceeded",
+        "error_details": {
+            "model_position_count": 4200,
+            "usable_input_budget": 4000,
+            "compacted_turn_count": 3,
+        },
+    }
+
+
 def test_native_worker_turn_disables_thinking_and_counts_hidden_reasoning_tokens():
     manager, _lifecycle, backend = _manager_for_parallel_test()
     manager.model_registry = SimpleNamespace(
