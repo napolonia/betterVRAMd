@@ -10,6 +10,7 @@ from vramd.worker.context_session import (
     ManagedContextSessionStore,
 )
 from vramd.context.summarization import historical_chat_source_identity
+from vramd.inference.base import InferenceResult
 
 
 
@@ -214,6 +215,128 @@ def test_cached_historical_summary_replaces_only_its_verified_prefix_before_comp
     assert snapshot["original_provenance"] == provenance
     assert snapshot["summary_applied"] is True
     assert snapshot["summary_lookup_attempted"] is True
+
+
+
+def test_context_pressure_generates_and_publishes_summary_from_original_history():
+    source_messages = [
+        {"message_id": "old-user", "position": 0, "role": "user"},
+        {"message_id": "old-assistant", "position": 1, "role": "assistant"},
+        {"message_id": "recent-user", "position": 2, "role": "user"},
+        {"message_id": "recent-assistant", "position": 3, "role": "assistant"},
+        {"message_id": "current-user", "position": 4, "role": "user"},
+    ]
+    full_manifest = {
+        "timeline_generation": 19,
+        "messages": source_messages,
+        "dependencies": [],
+    }
+    summary_manifest = {
+        "messages": source_messages[:2],
+        "dependencies": [],
+    }
+    messages = [
+        {"role": "user", "content": "Original oldest user message."},
+        {"role": "assistant", "content": "Original oldest assistant response."},
+        {"role": "user", "content": "Recent user message."},
+        {"role": "assistant", "content": "Recent assistant response."},
+        {"role": "user", "content": "Current request."},
+    ]
+    provenance = [
+        {"kind": "canonical_history", "message_id": entry["message_id"]}
+        for entry in source_messages
+    ]
+
+    class SummaryPersistence:
+        def __init__(self):
+            self.published = []
+
+        def load(self, _conversation_id, *, expected_timeline_generation):
+            assert expected_timeline_generation == 19
+            return None
+
+        def publish(
+            self,
+            conversation_id,
+            artifact,
+            source_manifest,
+            *,
+            expected_timeline_generation,
+        ):
+            self.published.append((
+                conversation_id,
+                artifact,
+                source_manifest,
+                expected_timeline_generation,
+            ))
+            return True
+
+    generation_calls = []
+
+    def generate(summary_messages, **kwargs):
+        generation_calls.append((summary_messages, kwargs))
+        prompt = summary_messages[1]["content"]
+        request_id = prompt.split("Request ID: ", 1)[1].split("\\n", 1)[0]
+        payload = {
+            "request_id": request_id,
+            "complete": True,
+            "summary": "The oldest exchange established the initial constraints.",
+            "key_facts": ["The original assistant confirmed the constraints."],
+            "uncertainties": [],
+            "limitations": [],
+        }
+        import json
+        return InferenceResult(
+            text=json.dumps(payload),
+            completion_tokens=32,
+            finish_reason="stop",
+        )
+
+    persistence = SummaryPersistence()
+    store = ManagedContextSessionStore(
+        summary_persistence=persistence,
+        summary_generator=generate,
+    )
+    event = prepare_event(
+        messages=messages,
+        provenance=provenance,
+        source_manifest=full_manifest,
+        summary_source_manifest=summary_manifest,
+    )
+    store.handle_event(41, event)
+
+    pressure = validate_event()
+    pressure["model_position_count"] = 4096
+    decision = store.handle_event(41, pressure)
+
+    assert decision["decision"] == "revise"
+    assert decision["provenance"][0]["kind"] == "historical_summary"
+    assert decision["provenance"][0]["source_message_ids"] == [
+        "old-user", "old-assistant",
+    ]
+    assert "The oldest exchange established the initial constraints." in (
+        decision["messages"][0]["content"]
+    )
+    assert decision["messages"][1:] == messages[2:]
+    assert generation_calls[0][0][1:] == messages[:2]
+    assert generation_calls[0][1] == {
+        "context_capacity": 2048,
+        "max_input_tokens": 1984,
+        "max_tokens": 64,
+    }
+    assert len(persistence.published) == 1
+    published = persistence.published[0]
+    assert published[0] == event["conversation_id"]
+    assert published[1]["source_identity"] == historical_chat_source_identity(
+        summary_manifest
+    )
+    assert published[2] == summary_manifest
+    assert published[3] == 19
+    snapshot = store.get_session("turn-1")
+    assert snapshot["original_messages"] == messages
+    assert snapshot["original_provenance"] == provenance
+    assert snapshot["summary_generated"] is True
+    assert snapshot["summary_generation_attempted"] is True
 
 
 def test_managed_sessions_are_isolated_for_concurrent_logical_turns():
