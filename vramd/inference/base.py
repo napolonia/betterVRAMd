@@ -85,12 +85,17 @@ class InferenceResult:
     generation_tokens_per_second: float | None = None
     tool_calls: tuple[InferenceToolCall, ...] = ()
     reasoning_tokens: int | None = None
+    context_diagnostics: Mapping[str, Any] | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.text, str):
             raise TypeError("Result text must be a string.")
         if not isinstance(self.reasoning_text, str):
             raise TypeError("Result reasoning_text must be a string.")
+        if self.context_diagnostics is not None and not isinstance(
+            self.context_diagnostics, Mapping
+        ):
+            raise TypeError("context_diagnostics must be a mapping or None.")
 
         for field_name in (
             "prompt_tokens",
