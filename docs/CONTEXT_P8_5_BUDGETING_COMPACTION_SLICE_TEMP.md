@@ -214,6 +214,22 @@ For `context_budget_exceeded`, include numeric diagnostics when available: `mode
 - Changes to native hard context enforcement or automatic context resizing.
 - Broad refactors of the native route or IPC protocol.
 
+### Group G targeted native-turn regression checkpoint (2026-12-22)
+
+The user ran:
+
+```bash
+.venv/bin/python -m pytest -q \
+    tests/test_manager_parallel_inference.py \
+    tests/test_llama_cpp_chat.py
+```
+
+Result: **79 passed in 0.86s**.
+
+All automated Group G checks are now green: 259 focused Context/conversation Python tests, 79 Manager/native chat tests, and native `test-server-ipc` 1/1. The user also confirmed the Context Management Advanced Settings group is visible and configured.
+
+Remaining Group G work is live managed-mode inference under context pressure, including multiple real Tool rounds and inspection of Context diagnostics.
+
 ### Group G Settings visibility correction (2026-12-22)
 
 During live-test preparation, the user reported that the Context policy fields were not available in WebUI. Inspection found the configuration model and inventory already defined all four fields as restart-required settings, but `renderAdvancedConfig()` filtered out the entire `Context Management` group.
