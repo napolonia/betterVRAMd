@@ -5676,3 +5676,101 @@ def test_component_plugin_start_rolls_back_integrations_on_failure(monkeypatch, 
         ("connect", "web.search", "first"),
         ("stop", "web.search", "first"),
     ]
+
+
+def test_manual_summary_generation_uses_scheduler_request_and_persists_full_canonical_history(
+    api_server, tmp_path, monkeypatch
+):
+    manager, api, base = api_server
+    database = ConversationDatabase(tmp_path / "manual-summary.sqlite3")
+    conversation = database.create_conversation()
+    first = database.append_message(
+        conversation["id"],
+        "user",
+        "The archive is stored in Faro.",
+        client_message_id="manual-user-1",
+    )
+    second = database.append_message(
+        conversation["id"],
+        "assistant",
+        "The archive location is Faro.",
+        client_message_id="assistant-manual-user-1",
+    )
+    manager.conversation_database = database
+    manager.attachment_store = object()
+    manager.library_store = None
+    manager.model_registry = SimpleNamespace(models={"alpha": object()})
+    manager.get_inference_model = lambda: "alpha"
+    manager.config.context_size = 2048
+    api._worker_enabled = True
+    captured = {}
+
+    def fake_run_queued_stream(**kwargs):
+        captured.update(kwargs)
+        assert kwargs["native_model_turn"] is False
+        assert kwargs["options"]["native_model_turn"] is False
+        assert kwargs["options"]["summary_generation"] is True
+        assert kwargs["options"]["summary_context_capacity"] == 2048
+        assert kwargs["options"]["summary_max_input_tokens"] == 1792
+        request_id = 731
+        kwargs["on_request_started"](request_id)
+        kwargs["write_submitted"](request_id)
+        kwargs["on_event"]("request_started", str(request_id))
+        kwargs["on_progress"](
+            "summary_model_generation",
+            "The scheduled model Worker is generating the summary.",
+        )
+        prompt = kwargs["messages"][1]["content"]
+        if isinstance(prompt, list):
+            prompt = "".join(
+                part.get("text", "")
+                for part in prompt
+                if isinstance(part, dict) and part.get("type") == "text"
+            )
+        match = re.search(r"Request ID: ([0-9a-f]{32})", prompt)
+        assert match is not None
+        return InferenceResult(
+            text=json.dumps({
+                "request_id": match.group(1),
+                "complete": True,
+                "summary": "The archive is stored in Faro.",
+                "key_facts": ["The archive location is Faro."],
+                "uncertainties": [],
+                "limitations": [],
+            }),
+            completion_tokens=32,
+            finish_reason="stop",
+        )
+
+    monkeypatch.setattr(api, "_run_queued_stream", fake_run_queued_stream)
+    request = urllib.request.Request(
+        base + "/v1/conversations/" + conversation["id"] + "/summary/generate/stream",
+        data=json.dumps({"model": "alpha"}).encode(),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=5) as response:
+        body = response.read().decode()
+
+    events = [
+        json.loads(line[6:])
+        for line in body.splitlines()
+        if line.startswith("data: ")
+    ]
+    completed = next(
+        event for event in events
+        if event.get("object") == "bettervramd.summary"
+        and event.get("type") == "complete"
+    )
+    assert completed["data"]["summary"] == "The archive is stored in Faro."
+    assert completed["data"]["covered_message_count"] == 2
+    assert captured["options"]["summary_generation"] is True
+    assert captured["native_model_turn"] is False
+
+    saved = database.get_context_summary(conversation["id"])
+    assert saved is not None
+    assert saved["artifact"]["summary"] == "The archive is stored in Faro."
+    assert [entry["message_id"] for entry in saved["source_manifest"]["messages"]] == [
+        first["id"], second["id"]
+    ]
+    assert len(database.get_conversation(conversation["id"])["messages"]) == 2
