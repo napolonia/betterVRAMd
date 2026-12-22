@@ -607,6 +607,26 @@ The user ran the focused application suite and reported 15 failures / 154 passes
 - `deac82dfd5106a1490550e9d753d163877c6f0d8` — tolerate lightweight Config objects in API context preparation.
 - `660f2868a1be9b7936f5bee36cb9fcfcc32e9697` — correct generation fixture parsing and remove premature image test.
 - `9272f7b5ed7dbf5b9b0abc424cf7b5681b55759d` — assert actual line separators in historical source material.
+### Group D historical-summary generation verification (2026-12-22)
+
+<badge>All focused tests passed</badge>
+
+The user ran the full focused application suite after the formatting, fixture, and Config-compatibility fixes:
+
+```text
+168 passed in 44.96s
+```
+
+Command:
+```bash
+.venv/bin/python -m pytest -q tests/test_context_session.py tests/test_context_summarization.py tests/test_conversation_database.py tests/test_conversation_api.py tests/test_worker_process_integration.py
+```
+
+This verifies the historical summary cache/generation path, persistence/database behavior, API preparation and streaming/non-streaming paths, and Worker integration across the selected test set. No test/build/runtime checks were run by ChatGPT.
+
+Multimodal summary-specific behavior remains deliberately deferred. The existing multimodal Worker path is unchanged; image interpretation represented in canonical assistant history remains available to historical summarization as ordinary conversation content.
+
+**Next:** continue Group D regression review for Tool continuation and retry/edit/regenerate/branch context rebuilds, ensuring every rebuild uses the pinned original canonical source and the same summary manifest. Then proceed to the distinct active Tool-result summary lifecycle only after historical-path cross-path behavior is covered.
 **User verification pending.** ChatGPT has not run application tests, builds or runtime checks. Run:
 
 ```bash
