@@ -91,6 +91,11 @@ def test_worker_ipc_rejects_requests_before_ready():
 def test_worker_ipc_reports_remote_operation_error_without_closing_channel():
     client_socket, worker_socket = socket.socketpair()
     client = WorkerIPCClient(client_socket)
+    diagnostics = {
+        "model_position_count": 4200,
+        "usable_input_budget": 4000,
+        "slot_context_capacity": 8192,
+    }
 
     def worker():
         send_frame(worker_socket, ready_message())
@@ -99,7 +104,11 @@ def test_worker_ipc_reports_remote_operation_error_without_closing_channel():
             "version": PROTOCOL_VERSION,
             "id": request["id"],
             "ok": False,
-            "error": {"code": "sleep_failed", "message": "VMM backup failed"},
+            "error": {
+                "code": "context_budget_exceeded",
+                "message": "The candidate exceeds the usable context budget.",
+                "details": diagnostics,
+            },
         })
         request = receive_frame(worker_socket)
         send_frame(worker_socket, {
@@ -113,9 +122,10 @@ def test_worker_ipc_reports_remote_operation_error_without_closing_channel():
     thread.start()
     try:
         client.wait_ready(timeout=1)
-        with pytest.raises(WorkerIPCRemoteError, match="VMM backup failed") as caught:
+        with pytest.raises(WorkerIPCRemoteError, match="usable context budget") as caught:
             client.request("sleep", timeout=1)
-        assert caught.value.code == "sleep_failed"
+        assert caught.value.code == "context_budget_exceeded"
+        assert caught.value.details == diagnostics
         assert client.request("status", timeout=1) == {"status": "awake"}
     finally:
         client.close()
