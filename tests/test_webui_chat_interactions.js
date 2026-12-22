@@ -1070,13 +1070,13 @@ test("chat Tool availability controls render as accessible switches without chan
   assert.match(app, /\/v1\/plugins\/.*\/start/);
   assert.match(app, /startPluginForChatTool\(input\.dataset\.pluginId, input\.dataset\.componentId, input\)/);
   assert.match(app, /setChatToolActive\(input\.dataset\.pluginId, input\.dataset\.componentId, input\.checked, input\)/);
-  assert.match(app, /pendingNewChatToolOverrides\.set\(key, false\)/);
+  assert.match(app, /pendingNewChatToolOverrides\.set\(key, Boolean\(active\)\)/);
   const startFlow = app.slice(
     app.indexOf("async function startPluginForChatTool("),
     app.indexOf('\n  document.addEventListener("change"', app.indexOf("async function startPluginForChatTool("))
   );
   assert.ok(startFlow.includes("active: true"));
-  assert.ok(startFlow.includes('pendingNewChatToolOverrides.delete(pluginId + "/" + componentId)'));
+  assert.ok(startFlow.includes('pendingNewChatToolOverrides.set(pluginId + "/" + componentId, true)'));
   assert.match(startFlow, /enable this Tool in the current chat/);
   assert.match(css, /\.chat-tool-switch::after/);
   assert.match(css, /:has\(input:checked\) \.chat-tool-switch/);
