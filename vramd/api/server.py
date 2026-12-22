@@ -6848,7 +6848,6 @@ class BetterVRAMdAPI:
                                 "max_tokens": budgets["max_tokens"],
                                 "temperature": 0.1,
                                 "top_p": 0.9,
-                                "thinking": False,
                                 "native_model_turn": False,
                                 "summary_generation": True,
                                 "summary_context_capacity": budgets["context_capacity"],
