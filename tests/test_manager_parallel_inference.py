@@ -894,7 +894,7 @@ def test_native_context_preflight_failure_keeps_diagnostics_on_failed_request():
         exc = RuntimeError("The current request exceeds the usable context budget.")
         exc.context_diagnostics = {
             "mode": "managed",
-            "outcome": "failed",
+            "outcome": "rejected",
             "error_code": "context_budget_exceeded",
             "error_details": {
                 "model_position_count": 4200,
@@ -933,7 +933,7 @@ def test_native_context_preflight_failure_keeps_diagnostics_on_failed_request():
     assert failed.status == RequestStatus.FAILED
     assert failed.result.context_diagnostics == {
         "mode": "managed",
-        "outcome": "failed",
+        "outcome": "rejected",
         "error_code": "context_budget_exceeded",
         "error_details": {
             "model_position_count": 4200,
