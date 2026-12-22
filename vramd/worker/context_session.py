@@ -12,6 +12,14 @@ import threading
 from collections.abc import Mapping
 from typing import Any
 
+from vramd.worker.context_policy import (
+    ContextPolicyInputError,
+    choose_oldest_removable_turn,
+    revised_candidate_without_turn,
+    usable_input_budget,
+    validate_measurements,
+)
+
 
 class ContextSessionError(RuntimeError):
     """Raised when a managed Context event violates its turn/session contract."""
@@ -20,9 +28,20 @@ class ContextSessionError(RuntimeError):
 class ManagedContextSessionStore:
     """Keep the current candidate and pinned source isolated by logical turn."""
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        *,
+        safety_margin_percent: float = 5.0,
+        history_retention: str = "maximum",
+        protected_recent_turns: int = 0,
+    ) -> None:
         self._lock = threading.RLock()
         self._sessions: dict[str, dict[str, Any]] = {}
+        self._policy = {
+            "safety_margin_percent": safety_margin_percent,
+            "history_retention": history_retention,
+            "protected_recent_turns": protected_recent_turns,
+        }
 
     def handle_event(
         self,
@@ -94,6 +113,16 @@ class ManagedContextSessionStore:
             "stage_sequence": stage_sequence,
             "candidate_revision": 0,
             "last_measurements": None,
+            "policy": copy.deepcopy(
+                current["policy"] if current is not None else self._policy
+            ),
+            "compacted_turn_count": (
+                current.get("compacted_turn_count", 0) if current is not None else 0
+            ),
+            "compacted_message_ids": (
+                copy.deepcopy(current.get("compacted_message_ids", []))
+                if current is not None else []
+            ),
         }
         with self._lock:
             current = self._sessions.get(turn_id)
@@ -147,27 +176,99 @@ class ManagedContextSessionStore:
                 raise ContextSessionError(
                     "Context validation does not match the currently prepared candidate."
                 )
-            session["last_measurements"] = {
-                key: copy.deepcopy(event.get(key))
-                for key in (
-                    "server_token_count",
-                    "model_position_count",
-                    "slot_context_capacity",
-                    "output_token_limit",
-                    "modality",
-                    "mtmd_used",
-                    "media_position_count",
+            try:
+                measurements = validate_measurements(event)
+                policy = copy.deepcopy(session["policy"])
+                usable_budget, safety_margin = usable_input_budget(
+                    slot_context_capacity=measurements["slot_context_capacity"],
+                    output_token_limit=measurements["output_token_limit"],
+                    safety_margin_percent=policy["safety_margin_percent"],
                 )
-                if key in event
-            }
-        # Managed mode is intentionally fail-closed until Group D installs
-        # the actual budget/compaction policy. Selecting it early must never
-        # silently fall back to unbounded pass-through inference.
+                session["last_measurements"] = copy.deepcopy(measurements)
+                session["last_budget"] = {
+                    "usable_input_budget": usable_budget,
+                    "safety_margin_tokens": safety_margin,
+                }
+                if measurements["model_position_count"] <= usable_budget:
+                    return {
+                        "decision": "accept",
+                    }
+
+                removable_turn = choose_oldest_removable_turn(
+                    messages=session["messages"],
+                    provenance=session["provenance"],
+                    source_manifest=session["source_manifest"],
+                    history_retention=policy["history_retention"],
+                    protected_recent_turns=policy["protected_recent_turns"],
+                )
+                if removable_turn is None:
+                    return self._budget_exceeded(session, measurements, usable_budget, safety_margin)
+
+                revised_messages, revised_provenance = revised_candidate_without_turn(
+                    session["messages"],
+                    session["provenance"],
+                    removable_turn,
+                )
+                if (
+                    len(revised_messages) >= len(session["messages"])
+                    or len(revised_messages) != len(revised_provenance)
+                ):
+                    raise ContextPolicyInputError(
+                        "Context compaction did not make valid forward progress."
+                    )
+                self.replace_candidate(
+                    turn_id,
+                    stage_id=session["stage_id"],
+                    stage_sequence=session["stage_sequence"],
+                    current_revision=session["candidate_revision"],
+                    messages=revised_messages,
+                    provenance=revised_provenance,
+                )
+                session["compacted_turn_count"] += 1
+                session["compacted_message_ids"].extend(removable_turn)
+                return {
+                    "decision": "revise",
+                    "messages": copy.deepcopy(revised_messages),
+                    "provenance": copy.deepcopy(revised_provenance),
+                }
+            except ContextPolicyInputError as exc:
+                return {
+                    "decision": "fail",
+                    "error": {
+                        "code": "context_measurement_invalid",
+                        "message": str(exc),
+                    },
+                }
+
+    @staticmethod
+    def _budget_exceeded(
+        session: dict[str, Any],
+        measurements: dict[str, Any],
+        usable_budget: int,
+        safety_margin: int,
+    ) -> dict[str, Any]:
+        protected = (
+            session["policy"]["protected_recent_turns"]
+            if session["policy"]["history_retention"] == "protect_recent"
+            else 0
+        )
         return {
             "decision": "fail",
             "error": {
-                "code": "context_policy_unavailable",
-                "message": "Managed Context budgeting policy is not implemented yet.",
+                "code": "context_budget_exceeded",
+                "message": (
+                    "The current request and protected context exceed the usable model "
+                    "input budget after all eligible historical turns were compacted."
+                ),
+                "details": {
+                    "model_position_count": measurements["model_position_count"],
+                    "usable_input_budget": usable_budget,
+                    "slot_context_capacity": measurements["slot_context_capacity"],
+                    "output_token_limit": measurements["output_token_limit"],
+                    "safety_margin_tokens": safety_margin,
+                    "protected_recent_turns": protected,
+                    "compacted_turn_count": session["compacted_turn_count"],
+                },
             },
         }
 
