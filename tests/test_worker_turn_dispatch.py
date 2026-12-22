@@ -171,6 +171,28 @@ def test_worker_discards_managed_context_session_after_logical_turn_returns():
         "protected_recent_turns": 0,
         "stage_count": 1,
         "revision_count": 0,
+        "candidate_revision": 0,
+        "summary": {
+            "attempted": 0,
+            "accepted": 0,
+            "rejected": 0,
+            "covered_sources": 0,
+            "by_source": {
+                "active_tool_result": {
+                    "attempted": 0,
+                    "accepted": 0,
+                    "rejected": 0,
+                    "covered_sources": 0,
+                },
+                "historical_chat": {
+                    "attempted": 0,
+                    "accepted": 0,
+                    "rejected": 0,
+                    "covered_sources": 0,
+                },
+            },
+            "last_failure_code": None,
+        },
         "compacted_turn_count": 0,
         "compacted_message_count": 0,
         "last_stage": None,
