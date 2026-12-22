@@ -716,6 +716,20 @@ def test_context_pressure_summarizes_only_completed_active_tool_results_from_ori
     assert snapshot["messages"][2]["content"] == outcome["messages"][2]["content"]
     assert snapshot["active_tool_summary_attempted_call_ids"] == ["call-1"]
 
+    continuation = prepare_event(
+        turn_id,
+        stage_id="stage-2",
+        stage_sequence=2,
+        messages=outcome["messages"],
+        provenance=outcome["provenance"],
+        source_manifest=prepared["source_manifest"],
+    )
+    store.handle_event(71, continuation)
+    continued = store.get_session(turn_id)
+    assert continued["active_tool_result_sources"]["call-1"]["message"]["content"] == original_result
+    assert continued["active_tool_summary_attempted_call_ids"] == ["call-1"]
+    assert continued["provenance"][2]["origin"] == "native_tool_result_summary"
+
 
 def test_failed_active_tool_result_is_never_sent_to_summary_generator():
     turn_id = "turn-1"
