@@ -219,6 +219,7 @@ Commits:
 - `7036a4d66e5695c765e1feca60cc1d5f772818e5` — config inventory test update.
 - `ec0cf7924d7ebd8b74ebcbb9ba698a8f9d673022` — pin session to the native model-turn request identity.
 - `1b8bd4e57be1b9113d4cd390b97c3d8ca0ec90cb` — assert request-ID correlation and mismatch rejection.
+- `93231c599e9cf82540a885cf7681b489ac86cad5` — verify Worker reset/shutdown clears residual session state.
 
 **Verification requested from user:**
 
@@ -227,7 +228,7 @@ Commits:
   tests/test_context_session.py \\
   tests/test_context_event_executor.py \\
   tests/test_worker_turn_dispatch.py \\
-  tests/test_config_persistence.py -k 'context or managed or pass_through'
+  tests/test_config_persistence.py
 ```
 
 No builds or tests have been run by the assistant. Do not select `managed` in the live user config yet; its validation handler is currently a session-aware pass-through baseline until Group D implements budgeting/compaction.
