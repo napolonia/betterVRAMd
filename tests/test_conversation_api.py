@@ -2092,7 +2092,7 @@ def test_queued_context_preparation_pins_summary_prefix_and_protects_recent_tail
             conversation["id"],
             "assistant",
             f"Historical assistant response {index + 1}.",
-            client_message_id=f"history-assistant-{index + 1}",
+            client_message_id=f"assistant-history-user-{index + 1}",
         )
         historical_turns.append((user, assistant))
     current = database.append_message(
