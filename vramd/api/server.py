@@ -4546,6 +4546,9 @@ class BetterVRAMdAPI:
             dependencies,
             current_client_message_id=current_client_message_id,
         )
+        request.context_source["timeline_generation"] = conversation_snapshot[
+            "timeline_generation"
+        ]
         canonical_entries = {
             entry["message_id"]: entry
             for entry in request.context_source["messages"]
