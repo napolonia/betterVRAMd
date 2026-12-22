@@ -964,7 +964,10 @@ def test_native_context_diagnostics_survive_request_cancellation():
         "last_stage": None,
     }
 
+    backend.cancel_active = lambda: True
+
     def cancel_model_turn(_payload, **_options):
+        assert manager.cancel_request(request.request_id) == "requested"
         exc = InferenceCancelledError("Inference request was cancelled by the user.")
         exc.context_diagnostics = diagnostics
         raise exc
