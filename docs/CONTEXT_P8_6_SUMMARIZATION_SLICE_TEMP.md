@@ -243,6 +243,31 @@ The groups below are the execution order for P8.6. Keep changes incremental and 
 
 **Group B exit gate:** A single bounded, validated summary mechanism exists and can be exercised independently of historical persistence and Tool continuation.
 
+### Group C investigation checkpoint (in progress)
+
+The architecture and current persistence/source code have now been inspected. The following existing contracts are confirmed:
+
+- `ConversationDatabase` is the canonical owner and currently uses schema version 13. Its migrations run inside `BEGIN IMMEDIATE`; canonical tables include conversations, messages, attachments, message request links, Tool events and backup metadata.
+- `get_context_source_snapshot()` captures the active timeline (`is_backup = 0`) and request links in one SQLite read transaction. `select_context_messages_from_snapshot()` applies the existing complete-turn eligibility/recovery rules. Do not create a second turn-eligibility implementation.
+- `_eligible_branch_prefix()` excludes incomplete/unanswered turns and retains the established partial-failure recovery behavior. Historical summary coverage must be built from complete eligible logical turns, never an arbitrary message slice.
+- The API's execution-time refresh in `_prepare_queued_conversation_context()` resolves the authoritative selected source rows, materializes image/document inputs, collects dependency revisions, then calls `build_context_source_snapshot()`. The current source manifest is versioned and fingerprints database message ID, role, content and persisted structured Tool protocol; dependency metadata includes attachment SHA/size/MIME and document source/materialized-text revisions.
+- Library documents are saved into canonical message content as verified text snapshots. Their message fingerprint therefore preserves the actual inference text even if the original Library file is later removed. Image attachments remain separately managed, conversation-owned dependencies and must still resolve to the same stored revision before a summary is reused.
+- Branch creation makes a new conversation with newly copied message IDs, so derived context must not be copied by conversation ID. The parent remains unchanged; the branch starts without a summary unless a future verified remapping is explicitly implemented.
+- Backup/preserve-continuation and restore change the active timeline of the same conversation. The architecture requires invalidation after the transition commits and forbids reviving an old summary merely because restored message IDs reappear. This needs an explicit timeline-generation guard in addition to deleting/clearing the current record, so a summary generation already in flight cannot publish across a backup/restore cycle.
+- Ordinary edits and eligibility changes can be detected through message fingerprints and current active membership. New completed turns appended after the covered contiguous segment do not by themselves invalidate a valid summary.
+- The Worker currently constructs `ManagedContextSessionStore` in `WorkerProcess` without a persistence adapter. The Manager lazily constructs `ConversationDatabase`, and `LifecycleController` owns Worker construction through its factory. This is a later injection concern; Group C should first establish the durable database contract without moving canonical history ownership.
+
+**Group C design constraints before implementation:**
+
+1. Add derived summary storage as a separate conversation-scoped table in `ConversationDatabase`, not as message rows or Tool events. It must cascade on conversation deletion and remain optional/rebuildable.
+2. Persist the complete summary artifact plus the exact ordered source-coverage manifest and its schema/rules/fingerprint versions. Store only covered older complete turns; exclude the current user turn, request instructions, Tool definitions and transient active-turn additions.
+3. Publish atomically only after rechecking the covered messages against the current active timeline and validating their fingerprints/dependencies. Do not use `updated_at`, max message ID or a high-watermark as a substitute for source coverage.
+4. Protect against stale concurrent writers. A candidate generated from a superseded covered source must not overwrite a newer valid artifact. Backup/restore requires a monotonic timeline generation captured with the source snapshot and checked during publication, so restoring the same IDs cannot make an old in-flight result valid again.
+5. Invalidate in the same SQLite transaction as backup/preserve-continuation and restore. For other source edits, rely on manifest verification at reuse/publication and treat any unverifiable state as a cache miss. Never make inference depend on a stored summary being available.
+6. Keep summary generation and Worker injection out of this persistence-only checkpoint. The database API should expose derived-state operations only.
+
+**Unresolved implementation detail:** the current request `context_source` manifest is built from the selected messages for that request and includes the current user entry. The persistence adapter must accept a deliberately narrowed coverage manifest containing only the older complete turns actually summarized; it must not persist the whole request manifest as if every entry were summarized.
+
 ### Group C — Historical summary coverage and persistence
 
 - [ ] Implement the architecture's conversation-scoped derived-summary persistence contract using canonical message identities and ordered source coverage.
@@ -361,7 +386,7 @@ This slice may span multiple ChatGPT sessions. This section and the task groups 
 - **Native repository:** `napolonia/llama.cpp`, branch `bettervramd-vmm`. Native commits: `71784a621c3dc55d5895a78746c361da52822ca8` (return model position count from chat input accounting); `875631262cf881e1c713ccd97ba78d1dd3b79ad0` (expose that handler through Worker IPC). User verification: `test-server-ipc` CTest passed 1/1, then `cmake --build build-cuda --target llama-server -j2` completed and linked `bin/llama-server`.
 - **Application implementation:** `vramd/inference/llama_cpp.py` adds `generate_summary()` and the input-token IPC mapping; `vramd/context/summarization.py` adds the shared source-bound summary mechanism and strict output validation.
 - **Tests authored:** `tests/test_llama_cpp_chat.py` and `tests/test_context_summarization.py`. User-run focused result: 79/79 passed. Native IPC CTest: 1/1 passed. Native `llama-server` target build/link: passed. No test/build/runtime execution has been performed by ChatGPT.
-- **Next action:** begin Group C — inspect the main Context Management Architecture's historical summary persistence contract and the current ConversationDatabase schema/migration and source-manifest APIs. Keep Worker executor invocation as the subsequent integration boundary; do not begin historical/active source adapters prematurely.
+- **Next action:** implement the Group C persistence foundation in `vramd/db/database.py`: schema v14 derived-summary table, monotonic per-conversation active-timeline generation for backup/restore invalidation, and atomic get/publish/invalidate operations with source-manifest verification. Add focused database migration, coverage, stale-write and backup/restore tests. Keep Worker injection and source adapters out of this checkpoint.
 - **Known boundary:** `generate_summary()` is not yet called from `ManagedContextSessionStore` or `ContextEventExecutor`; no historical summaries are persisted and no active Tool-result summary state exists yet. Canonical history, Tool execution results and current P8.5 policy remain unchanged.
 
 ### Required handoff update at each session boundary
