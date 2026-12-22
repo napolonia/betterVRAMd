@@ -956,6 +956,15 @@ class ManagedContextSessionStore:
             + [summary_provenance]
             + copy.deepcopy(candidate_provenance[end:])
         )
+        # Replacing a historical prefix changes the array positions of active
+        # Tool additions. Native provenance binds each addition to its exact
+        # candidate index, so refresh those indices atomically with the revision.
+        for index, source in enumerate(revised_provenance):
+            if (
+                isinstance(source, Mapping)
+                and source.get("kind") == "active_turn_addition"
+            ):
+                source["message_index"] = index
         return revised_messages, revised_provenance, artifact.request_id
 
     @staticmethod
