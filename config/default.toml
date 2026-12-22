@@ -99,13 +99,14 @@ worker_max_parallel_requests = 1
 # ============================================================
 
 [context]
-# Preserve current model-turn behavior until the managed Context policy is complete.
-# fail_closed disables the responder and causes managed stages to fail closed.
+# pass_through preserves the pre-P8.5 behavior; managed enables per-stage budgeting
+# and oldest-first request-only compaction. Keep compatibility mode until the
+# complete P8.5 verification is finished. fail_closed has no Context responder.
 management_mode = "pass_through"
-# Percentage of effective per-slot context capacity reserved as a safety margin.
+# Percentage of effective native per-slot context capacity reserved as input headroom.
 safety_margin_percent = 5.0
-# maximum keeps as much recent history as fits; protect_recent also protects
-# the configured number of latest completed canonical exchanges from compaction.
+# maximum removes the oldest eligible complete exchanges only as needed;
+# protect_recent also protects the configured number of newest completed exchanges.
 history_retention = "maximum"
 protected_recent_turns = 0
 
