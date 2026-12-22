@@ -324,7 +324,7 @@ class ManagedContextSessionStore:
         error_details: Mapping[str, Any] | None = None,
     ) -> dict[str, Any] | None:
         """Return a content-free summary suitable for request diagnostics."""
-        if outcome not in {"accepted", "failed"}:
+        if outcome not in {"accepted", "rejected", "not_completed"}:
             raise ValueError("Context diagnostic outcome is invalid.")
         with self._lock:
             session = self._sessions.get(turn_id)
