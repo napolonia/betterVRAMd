@@ -995,12 +995,12 @@ def test_retry_context_is_restricted_to_valid_user_turn_metadata(tmp_path):
         )
 
 
-def _summary_coverage(database, conversation_id, message_count):
+def _summary_coverage(database, conversation_id, message_count, dependencies=None):
     snapshot = database.get_context_source_snapshot(conversation_id)
     selected = snapshot["all_messages"][:message_count]
     manifest = build_context_source_snapshot(
         selected + [snapshot["all_messages"][-1]],
-        [],
+        dependencies or [],
         current_client_message_id=snapshot["all_messages"][-1]["client_message_id"],
     )
     manifest["messages"] = manifest["messages"][:-1]
@@ -1127,4 +1127,58 @@ def test_backup_and_restore_advance_timeline_generation_and_invalidate_summary(t
     database.restore_conversation_backup(conversation["id"])
     after_restore = database.get_context_source_snapshot(conversation["id"])
     assert after_restore["timeline_generation"] == 2
+    assert database.get_context_summary(conversation["id"]) is None
+
+
+def test_context_summary_verifies_managed_image_dependency_revision(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation()
+    attachment_id = "a" * 32
+    database.create_attachment(
+        attachment_id=attachment_id,
+        conversation_id=conversation["id"],
+        storage_key="aa/" + attachment_id + ".bin",
+        mime_type="image/png",
+        size_bytes=64,
+        sha256="b" * 64,
+    )
+    database.append_message(
+        conversation["id"],
+        "user",
+        [
+            {"type": "text", "text": "Describe this"},
+            {
+                "type": "image_attachment",
+                "attachment_id": attachment_id,
+                "mime_type": "image/png",
+                "size_bytes": 64,
+                "sha256": "b" * 64,
+            },
+        ],
+        client_message_id="user-image",
+    )
+    database.append_message(conversation["id"], "assistant", "A description")
+    database.append_message(
+        conversation["id"], "user", "Next", client_message_id="user-current"
+    )
+    dependency = {
+        "kind": "image_attachment",
+        "source_id": attachment_id,
+        "sha256": "b" * 64,
+        "size_bytes": 64,
+        "mime_type": "image/png",
+    }
+    manifest = _summary_coverage(
+        database, conversation["id"], 2, dependencies=[dependency]
+    )
+
+    assert database.publish_context_summary(
+        conversation["id"], {"summary": "Image described"}, manifest,
+        expected_timeline_generation=0,
+    )
+    with sqlite3.connect(database.database_file) as connection:
+        connection.execute(
+            "UPDATE attachments SET sha256 = ? WHERE id = ?",
+            ("c" * 64, attachment_id),
+        )
     assert database.get_context_summary(conversation["id"]) is None
