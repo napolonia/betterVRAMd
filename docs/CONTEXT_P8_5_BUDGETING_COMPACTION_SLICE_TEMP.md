@@ -1,6 +1,6 @@
 # P8.5 — Context Budgeting and Request-Only Compaction (TEMP)
 
-**Status:** In progress. Groups A-D are complete, reviewed and user-verified. Group E implementation and review are complete; all focused verification passes. Group E is presented for user acceptance. Groups F-H remain untouched.
+**Status:** In progress. Groups A-E are complete, reviewed and user-verified; Group E was explicitly accepted on 2026-12-22. Group F focused regression coverage is in progress. Groups G-H remain untouched.
 
 **Branch:** `vmm-sleep-wake`
 
@@ -318,11 +318,38 @@ Commits:
 **Final review-fix verification (user-run, 2026-12-22):**
 - `.venv/bin/python -m pytest -q tests/test_manager_parallel_inference.py` — **30 passed in 1.06s**.
 
-No builds or tests have been run by the assistant. Group E implementation review is complete and awaits explicit user acceptance. Groups F-H remain untouched.
+No builds or tests have been run by the assistant. Group E implementation review and user acceptance are complete. Group F regression coverage is in progress; Groups G-H remain untouched.
+
+### Group F implementation checkpoint (2026-12-22)
+
+Group E was explicitly accepted by the user. Group F coverage work has started; no Group G verification or Group H review has begun.
+
+A coverage review found an implementation defect in `revised_candidate_without_turn()`: when oldest canonical history was removed, `active_turn_addition.message_index` retained its old array index. Native candidate validation requires this field to equal the entry's index in the revised candidate. The compaction helper now reindexes retained active-turn provenance while leaving its message content, Tool-call identities, request instructions, canonical source positions and source manifest unchanged.
+
+Focused regression coverage added or strengthened:
+- Initial exact-budget acceptance now asserts revision remains zero and the candidate/provenance remain unchanged.
+- Oldest-first removal now proves persisted Tool protocol belonging to a newer assistant turn remains verbatim while the older owner's protocol is removed.
+- Safety-margin rounding, invalid margin values, output reservation and the non-double-counted reasoning-budget contract.
+- Re-budgeting across multiple Tool continuation stages using the same pinned source, including active-turn provenance index shifts.
+- Canonical conversation rows, persisted Tool protocol and attachment bytes remain unchanged after request-only compaction.
+- Worker session cleanup on cancellation.
+- The shared queued-context preparation path is exercised for retry/regenerate, edited and branched turns.
+
+Commits:
+- Application `70aa8ca7b16356917aad38e2c4053184d48c8121` — reindex active-turn provenance after compaction.
+- Application `aff328a11cca91a172476bed6b2a80e5e96e416e` — add arithmetic, Tool continuation, protocol ownership and exact-boundary coverage.
+- Application `989ef41ee4bd12391325acb8c6e964921318855d` — assert active-turn provenance indices follow compacted candidates.
+- Application `d35201cb0372e8f17e1cc4f46e25638282090109` — separate safety-margin and measurement parametrization.
+- Application `736fd24d24f5787d91bb1d2fd4622bdcae75253c` — verify canonical conversation and attachment data remain unchanged.
+- Application `751ecafafdd97327f562b1adc83b8fdc7305d606` — cover Worker session cleanup on cancellation.
+- Application `002211f25fe0059f428406b4565e0d1e5fa418b6` — cover Context preflight input for retry/regenerate.
+- Application `d3bb923999034441c83670f45b27b27f737aa335` — cover Context preflight input for edited and branched turns.
+
+**User verification pending.** No builds or tests have been run by the assistant. Groups G-H remain untouched.
 
 ## 8. Current checkpoint
 
-Groups A-D and the Group B contract are complete, reviewed and user-verified. Group E implementation review and focused verification are complete; explicit user acceptance is pending. Groups F-H remain untouched.
+Groups A-E and the Group B contract are complete, reviewed and user-verified; Group E was explicitly accepted on 2026-12-22. Group F focused regression coverage is in progress. Groups G-H remain untouched.
 
 ### Group C implementation checkpoint (2026-12-22)
 
