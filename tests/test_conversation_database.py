@@ -545,7 +545,7 @@ def test_schema_v11_migration_preserves_existing_conversation_backups(tmp_path: 
         version = connection.execute("PRAGMA user_version").fetchone()[0]
 
     assert backup == (conversation["id"], "marker-message", 2, 3, 123.0)
-    assert version == 13
+    assert version == 14
     assert migrated.get_conversation(conversation["id"])["title"] == "Existing backup"
 
 
@@ -1075,7 +1075,7 @@ def test_newer_summary_coverage_cannot_be_overwritten_by_older_writer(tmp_path: 
     database.append_message(
         conversation["id"], "user", "First", client_message_id="user-1"
     )
-    database.append_message(conversation["id"], "assistant", "First answer")
+    database.append_message(conversation["id"], "assistant", "First answer", client_message_id="assistant-user-1")
     database.append_message(
         conversation["id"], "user", "Second", client_message_id="user-2"
     )
