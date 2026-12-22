@@ -2274,6 +2274,7 @@ class ConversationDatabase:
         request_manifest: dict[str, Any],
         *,
         expected_timeline_generation: int,
+        protected_recent_turns: int = 0,
     ) -> dict[str, Any] | None:
         """Derive the oldest contiguous historical coverage from a request manifest.
 
@@ -2288,6 +2289,12 @@ class ConversationDatabase:
             isinstance(expected_timeline_generation, bool)
             or not isinstance(expected_timeline_generation, int)
             or expected_timeline_generation < 0
+        ):
+            return None
+        if (
+            isinstance(protected_recent_turns, bool)
+            or not isinstance(protected_recent_turns, int)
+            or protected_recent_turns < 0
         ):
             return None
         version_fields = (
@@ -2311,6 +2318,12 @@ class ConversationDatabase:
         historical_entries = entries[:current_indexes[0]]
         if not historical_entries or len(historical_entries) < 2:
             return None
+        # The configured protected tail remains verbatim in every candidate.
+        if protected_recent_turns:
+            protected_message_count = protected_recent_turns * 2
+            if len(historical_entries) <= protected_message_count:
+                return None
+            historical_entries = historical_entries[:-protected_message_count]
 
         # A summary can cover only a complete oldest-first prefix. Stop at the
         # first gap or malformed pair; never bridge omitted canonical turns.
