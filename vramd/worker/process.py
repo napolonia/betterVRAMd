@@ -13,9 +13,13 @@ from vramd.core.config import VRAMdConfig
 from vramd.inference.base import BackendUnavailableError, InferenceTimeoutError
 from vramd.inference.llama_cpp import LlamaCppBackend
 from vramd.worker.ipc import WorkerIPCClient
-from vramd.worker.context_executor import ContextEventExecutor
+from vramd.worker.context_executor import (
+    ContextEventExecutor,
+    pass_through_context_event_handler,
+)
 
 logger = logging.getLogger(__name__)
+_CONTEXT_EVENT_HANDLER_UNSET = object()
 PROC_ROOT = Path("/proc")
 
 
@@ -34,8 +38,19 @@ class WorkerShutdownError(WorkerProcessError):
 class WorkerProcess:
     """Own the custom llama.cpp worker subprocess lifecycle."""
 
-    def __init__(self, config: VRAMdConfig, *, context_event_handler=None):
+    def __init__(
+        self,
+        config: VRAMdConfig,
+        *,
+        context_event_handler=_CONTEXT_EVENT_HANDLER_UNSET,
+    ):
         self.config = config
+        if context_event_handler is _CONTEXT_EVENT_HANDLER_UNSET:
+            context_event_handler = (
+                pass_through_context_event_handler
+                if getattr(config, "context_management_mode", "fail_closed") == "pass_through"
+                else None
+            )
         self._context_event_handler = context_event_handler
         self._context_event_executor: ContextEventExecutor | None = None
         self._process: subprocess.Popen | None = None
