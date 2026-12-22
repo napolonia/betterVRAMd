@@ -46,6 +46,22 @@ def test_summary_persistence_adapter_resolves_database_only_on_operation():
 
 
 
+
+def test_unavailable_summary_storage_is_a_cache_miss_and_failed_publish():
+    def unavailable_database():
+        raise RuntimeError("database unavailable")
+
+    adapter = ContextSummaryPersistenceAdapter(unavailable_database)
+
+    assert adapter.load("conversation-3") is None
+    assert adapter.publish(
+        "conversation-3",
+        {"summary": "derived"},
+        {"messages": []},
+        expected_timeline_generation=0,
+    ) is False
+
+
 def test_managed_context_session_forwards_summary_load_and_publish():
     persistence = Mock()
     persistence.load.return_value = {"artifact": {"summary": "cached"}}
