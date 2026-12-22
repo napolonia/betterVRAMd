@@ -1,6 +1,6 @@
 # P8.5 — Context Budgeting and Request-Only Compaction (TEMP)
 
-**Status:** In progress. Groups A-C are complete and user-verified. Group B's approved managed-mode, 5% safety-margin and history-retention contract is closed. Group D budgeting/compaction implementation is committed and awaiting focused application/native verification. Groups E-H remain untouched.
+**Status:** In progress. Groups A-D are complete, reviewed and user-verified. Group B's approved managed-mode, 5% safety-margin and history-retention contract is closed. Group E is next; Groups F-H remain untouched.
 
 **Branch:** `vmm-sleep-wake`
 
@@ -257,25 +257,17 @@ Commits:
 
 **Implementation review finding and correction:** The native dispatcher validated the typed policy error but reconstructed its terminal error from only `code` and `message`, dropping the numeric `details` object. The native error builder now carries validated structured details through the terminal response, with regression coverage. The Python Worker IPC client now preserves those details on `WorkerIPCRemoteError` rather than discarding them at the process boundary.
 
-**Focused verification requested from user after the review correction:**
+**User-run focused verification after the review correction (2026-12-22):**
+- Application: `tests/test_context_policy.py tests/test_context_session.py tests/test_worker_turn_dispatch.py tests/test_context_ipc_transport.py tests/test_worker_ipc.py` — **76 passed in 6.97s**.
+- Native: `test-server-ipc` — **1/1 passed in 3.59s**.
 
-```bash
-.venv/bin/python -m pytest -q \
-  tests/test_context_policy.py \
-  tests/test_context_session.py \
-  tests/test_worker_turn_dispatch.py \
-  tests/test_context_ipc_transport.py \
-  tests/test_worker_ipc.py
+**Review disposition:** The diagnostic-loss finding is resolved and covered at both native terminal-response and Python Worker IPC boundaries. The native typed-error validator accepts the exact numeric fields emitted by the managed policy and preserves their values. The P8.5 managed persistent model-turn contract requires a positive request `max_tokens`; native's general `n_predict = -1` sentinel is not valid for this managed path, so rejecting it in the policy measurement validator is intentional. The persistent API request path was audited in Group A and supplies a positive limit.
 
-cmake --build build-cuda --target test-server-ipc -j2 &&
-ctest --test-dir build-cuda -R '^test-server-ipc$' --output-on-failure
-```
-
-No builds or tests have been run by the assistant. The shipped template remains `pass_through`; do not switch the live config to `managed` until Group D review and end-to-end verification are complete.
+Group D implementation review is complete. Groups A-D are complete and user-verified. The shipped template remains `pass_through`; managed mode stays opt-in until the remaining P8.5 groups and end-to-end verification are complete.
 
 ## 8. Current checkpoint
 
-Groups A-C and the Group B contract are complete and user-verified. Group D implementation is committed and undergoing implementation review; Groups E-H remain untouched.
+Groups A-D and the Group B contract are complete, reviewed and user-verified. Group E is next; Groups F-H remain untouched.
 
 ### Group C implementation checkpoint (2026-12-22)
 
