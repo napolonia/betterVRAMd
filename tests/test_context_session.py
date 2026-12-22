@@ -237,7 +237,10 @@ def test_cached_historical_summary_replaces_only_its_verified_prefix_before_comp
         "source_end_position": 1,
     }
     assert decision["messages"][1:] == messages[2:]
-    assert decision["provenance"][1:] == provenance[2:]
+    expected_summary_provenance = copy.deepcopy(provenance[2:])
+    expected_summary_provenance[3]["message_index"] = 4
+    expected_summary_provenance[4]["message_index"] = 5
+    assert decision["provenance"][1:] == expected_summary_provenance
     assert cache.calls == [(event["conversation_id"], 7)]
     snapshot = store.get_session("turn-1")
     assert snapshot["original_messages"] == messages
