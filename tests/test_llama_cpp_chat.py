@@ -850,6 +850,11 @@ def test_generate_messages_rejects_missing_tool_result_in_history(backend):
     backend._generate_chat_completion.assert_not_called()
 
 def test_generate_summary_uses_bounded_tool_free_chat_completion_without_trimming(backend):
+    backend._post_json.side_effect = None
+    backend._post_json.return_value = {
+        "input_tokens": 3,
+        "model_position_count": 3,
+    }
     backend._generate_chat_completion = Mock(return_value=InferenceResult(
         text='{"summary":"preserved facts"}',
         prompt_tokens=3,
@@ -872,17 +877,8 @@ def test_generate_summary_uses_bounded_tool_free_chat_completion_without_trimmin
     assert result.text == '{"summary":"preserved facts"}'
     assert backend._post_json.call_args_list == [
         call(
-            "/apply-template",
+            "/v1/chat/completions/input_tokens",
             {"messages": messages},
-            request_tag=81,
-        ),
-        call(
-            "/tokenize",
-            {
-                "content": "formatted prompt",
-                "add_special": True,
-                "parse_special": True,
-            },
             request_tag=81,
         ),
     ]
@@ -907,10 +903,11 @@ def test_generate_summary_uses_bounded_tool_free_chat_completion_without_trimmin
 
 
 def test_generate_summary_rejects_oversized_complete_source_without_trimming(backend):
-    backend._post_json.side_effect = [
-        {"prompt": "formatted prompt"},
-        {"tokens": list(range(61))},
-    ]
+    backend._post_json.side_effect = None
+    backend._post_json.return_value = {
+        "input_tokens": 61,
+        "model_position_count": 61,
+    }
     backend._generate_chat_completion = Mock()
 
     with pytest.raises(InferenceRequestError, match="complete Context summary input"):
@@ -932,6 +929,11 @@ def test_generate_summary_tokenizes_multimodal_prompt_before_chat_completion(bac
         "0000000b4944415478da6360f80f0003030200efa3459b0000000049454e44ae426082"
     ))
     image = load_image(image_path)
+    backend._post_json.side_effect = None
+    backend._post_json.return_value = {
+        "input_tokens": 14,
+        "model_position_count": 14,
+    }
     backend._generate_chat_completion = Mock(return_value=InferenceResult(
         text='{"summary":"image facts"}',
         completion_tokens=7,
@@ -952,10 +954,12 @@ def test_generate_summary_tokenizes_multimodal_prompt_before_chat_completion(bac
     )
 
     assert result.text == '{"summary":"image facts"}'
-    token_payload = backend._post_json.call_args_list[1].args[1]
-    assert token_payload["content"]["prompt_string"] == "formatted prompt"
-    assert len(token_payload["content"]["multimodal_data"]) == 1
-    assert token_payload["content"]["multimodal_data"][0]
+    token_payload = backend._post_json.call_args.args[1]
+    assert token_payload["messages"][0]["content"][0] == {
+        "type": "text",
+        "text": "Summarize this source image.",
+    }
+    assert token_payload["messages"][0]["content"][1]["type"] == "image_url"
     chat_messages = backend._generate_chat_completion.call_args.args[0]
     assert chat_messages[0]["content"][0] == {
         "type": "text",
