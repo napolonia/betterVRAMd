@@ -1024,3 +1024,23 @@ Final source review confirmed:
 - The reviewed code preserves canonical Chat history and original Tool execution results. No remaining Group F source or test gap was identified that warrants expanding this checkpoint.
 
 **Closeout disposition:** Group F exit gate is satisfied. No further Group F production changes are required. Groups G and H remain pending and are not started by this closeout.
+
+
+### Group G initial coverage map (2026-12-22)
+
+Group F is closed. Group G has started with a read-only comparison of its acceptance checklist against the current application tests; no Group G code or tests have been changed yet.
+
+**Coverage already present:**
+
+- Session-level historical summary generation/publication, cache reuse, source identity validation, candidate replacement and concurrent logical-turn isolation: `tests/test_context_session.py`, `tests/test_context_summarization.py`, and `tests/test_conversation_database.py`.
+- Active Tool-result summaries, multiple distinct results, re-summary from original content, failed-result exclusion and fallback: `tests/test_context_session.py` and `tests/test_context_summarization.py`.
+- API context reconstruction and provenance for persisted/active Tool protocol, attachments, Library dependencies and canonical-history preservation: `tests/test_conversation_api.py`.
+- Retry, edited-prompt, branch and regenerate request reconstruction: existing conversation/API tests cover those entry paths. The retry/edit/branch summary-manifest assertions currently use fixtures whose selected context has no eligible summary prefix; they correctly assert `context_summary_source is None` rather than claiming summary coverage.
+- Native continuation/revision behavior for active Tool-result summary substitution and two successive summary revisions: user-verified native `test-server-ipc` coverage.
+- Typed failures, diagnostics and the Worker/IPC cleanup boundaries: Group F's 347-pass focused suite.
+
+**Specific cross-path gap identified:** current API preparation tests do not positively prove that a persistent queued request with enough eligible older history produces a non-empty historical summary source manifest and passes that exact manifest into the managed Context preparation contract. Existing retry/edit/branch fixtures intentionally do not exercise that condition.
+
+**Next concrete action:** add one focused API preparation regression using multiple complete historical exchanges plus a current user message. Assert that the generated summary-source manifest covers only the exact eligible contiguous older prefix, excludes the protected recent tail/current request, and remains aligned with the prepared structured messages/provenance. Reuse the resulting prepared request in the existing managed-session test boundary if that can be done without introducing a broad integration fixture. Do not change context selection or force a summary manifest into the existing retry/edit/branch fixtures.
+
+Group G remains open. Multimodal accounting after summary substitution, exact-fit/repeated-revision cases, invalid-summary and summary-budget exhaustion paths, and the complete cross-path matrix still require review before Group G can close.
