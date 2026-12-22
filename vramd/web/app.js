@@ -6368,6 +6368,7 @@
         response,
         () => {},
         (type, detail) => {
+          if (contextSummaryConversationId !== conversationId) return;
           if (type === "progress" && detail && typeof detail === "object") {
             appendContextSummaryLog(
               detail.message || detail.stage || "Working…",
@@ -6378,7 +6379,9 @@
           }
         },
         (requestId) => {
-          appendContextSummaryLog("Queued with Scheduler as request " + String(requestId) + ".");
+          if (contextSummaryConversationId === conversationId) {
+            appendContextSummaryLog("Queued with Scheduler as request " + String(requestId) + ".");
+          }
         }
       );
       if (
@@ -6388,17 +6391,21 @@
       ) {
         throw new Error("The summary stream ended without a completed summary artifact.");
       }
-      renderContextSummaryArtifact(result.data);
-      appendContextSummaryLog(
-        "Summary generated, validated, and saved for "
-          + String(result.data.covered_message_count || 0)
-          + " canonical messages."
-      );
+      if (contextSummaryConversationId === conversationId) {
+        renderContextSummaryArtifact(result.data);
+        appendContextSummaryLog(
+          "Summary generated, validated, and saved for "
+            + String(result.data.covered_message_count || 0)
+            + " canonical messages."
+        );
+      }
     } catch (error) {
       const message = formatError(error);
-      byId("context-summary-status").textContent =
-        "Summary generation failed: " + message;
-      appendContextSummaryLog("FAILED: " + message);
+      if (contextSummaryConversationId === conversationId) {
+        byId("context-summary-status").textContent =
+          "Summary generation failed: " + message;
+        appendContextSummaryLog("FAILED: " + message);
+      }
     } finally {
       if (contextSummaryElapsedTimer !== null) {
         window.clearInterval(contextSummaryElapsedTimer);
