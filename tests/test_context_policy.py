@@ -130,19 +130,6 @@ def test_budget_uses_ceiling_safety_margin_and_exact_boundary():
 
 
 @pytest.mark.parametrize(
-    ("field", "value"),
-    [
-        ("model_position_count", True),
-        ("server_token_count", -1),
-        ("slot_context_capacity", 0),
-        ("output_token_limit", -1),
-        ("output_token_limit", True),
-        ("modality", "unknown"),
-        ("mtmd_used", 1),
-        ("media_position_count", -1),
-    ],
-)
-@pytest.mark.parametrize(
     "margin_percent",
     [True, -0.01, 100.01, float("nan"), float("inf"), float("-inf")],
 )
@@ -191,6 +178,19 @@ def test_reasoning_budget_is_not_added_to_the_native_output_reservation():
     }
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("model_position_count", True),
+        ("server_token_count", -1),
+        ("slot_context_capacity", 0),
+        ("output_token_limit", -1),
+        ("output_token_limit", True),
+        ("modality", "unknown"),
+        ("mtmd_used", 1),
+        ("media_position_count", -1),
+    ],
+)
 def test_invalid_native_measurements_are_rejected(field, value):
     event = validation()
     event[field] = value
