@@ -132,6 +132,10 @@ class ManagedContextSessionStore:
                 copy.deepcopy(current.get("active_tool_summary_attempted_call_ids", []))
                 if current is not None else []
             ),
+            "active_tool_summary_attempted_stage_keys": (
+                copy.deepcopy(current.get("active_tool_summary_attempted_stage_keys", []))
+                if current is not None else []
+            ),
             "active_tool_summary_call_ids": (
                 copy.deepcopy(current.get("active_tool_summary_call_ids", []))
                 if current is not None else []
@@ -456,20 +460,32 @@ class ManagedContextSessionStore:
         if self._summary_generator is None:
             return None
         sources = session.get("active_tool_result_sources")
-        attempted = set(session.get("active_tool_summary_attempted_call_ids", []))
-        if not isinstance(sources, Mapping):
+        attempted_call_ids = set(session.get("active_tool_summary_attempted_call_ids", []))
+        attempted_stage_keys = set(session.get("active_tool_summary_attempted_stage_keys", []))
+        stage_sequence = session.get("stage_sequence")
+        if (
+            not isinstance(sources, Mapping)
+            or isinstance(stage_sequence, bool)
+            or not isinstance(stage_sequence, int)
+            or stage_sequence < 1
+        ):
             return None
         eligible = [
             (call_id, source)
             for call_id, source in sources.items()
-            if isinstance(call_id, str) and call_id not in attempted
+            if isinstance(call_id, str)
+            and f"{stage_sequence}:{call_id}" not in attempted_stage_keys
             and isinstance(source, Mapping)
         ]
         if not eligible:
             return None
 
         session["active_tool_summary_attempted_call_ids"] = sorted(
-            attempted | {call_id for call_id, _source in eligible}
+            attempted_call_ids | {call_id for call_id, _source in eligible}
+        )
+        session["active_tool_summary_attempted_stage_keys"] = sorted(
+            attempted_stage_keys
+            | {f"{stage_sequence}:{call_id}" for call_id, _source in eligible}
         )
         messages = copy.deepcopy(session["messages"])
         provenance = copy.deepcopy(session["provenance"])
@@ -483,7 +499,10 @@ class ManagedContextSessionStore:
                 and message.get("role") == "tool"
                 and isinstance(source, Mapping)
                 and source.get("kind") == "active_turn_addition"
-                and source.get("origin") == "native_tool_result"
+                and source.get("origin") in {
+                    "native_tool_result",
+                    "native_tool_result_summary",
+                }
                 and source.get("status") == "completed"
                 and source.get("turn_id") == session.get("turn_id")
             ):
@@ -514,8 +533,27 @@ class ManagedContextSessionStore:
                     or original_provenance.get("turn_id") != session.get("turn_id")
                     or not isinstance(tool_name, str)
                     or messages[index].get("tool_call_id") != call_id
-                    or messages[index].get("content") != original_message.get("content")
                 ):
+                    continue
+                current_origin = provenance[index].get("origin")
+                if current_origin == "native_tool_result":
+                    if messages[index].get("content") != original_message.get("content"):
+                        continue
+                elif current_origin == "native_tool_result_summary":
+                    if (
+                        provenance[index].get("status") != "completed"
+                        or provenance[index].get("tool_name") != tool_name
+                        or provenance[index].get("source_sha256")
+                            != active_tool_result_source_identity(
+                                turn_id=session["turn_id"],
+                                tool_call_id=call_id,
+                                tool_name=tool_name,
+                                result_content=original_message["content"],
+                            )["source_sha256"]
+                        or not isinstance(messages[index].get("content"), str)
+                    ):
+                        continue
+                else:
                     continue
                 identity = active_tool_result_source_identity(
                     turn_id=session["turn_id"],
