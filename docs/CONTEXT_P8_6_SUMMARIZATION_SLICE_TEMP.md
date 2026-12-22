@@ -387,19 +387,19 @@ Review boundary: this completes the lazy persistence injection seam, not summary
 
 ### Group E — Active-turn Tool-result summarization
 
-- [ ] Identify complete, available Tool results in the pending logical assistant turn and associate each with its original Tool call identity and execution metadata.
-- [ ] Feed eligible Tool-result content through the same shared summary mechanism and quality/validation contract used for historical Chat material.
-- [ ] Preserve the full original Tool results in their existing execution/turn state; change only the model-facing candidate representation.
-- [ ] Preserve Tool-call/result pairing, call IDs, Tool identity, status, ordering, and all protocol metadata needed to resume the same logical assistant turn.
-- [ ] Exclude pending, incomplete, failed, and unavailable Tool results from successful-result summarization.
-- [ ] Keep active Tool-result summaries transient to the pending turn; do not count them as completed historical Chat coverage or persist them as if the assistant turn had completed.
-- [ ] Retain the reduced representation across subsequent stages of the same pending turn without changing the pinned canonical source snapshot.
-- [ ] When a later stage needs detail absent from the current summary, generate a further bounded summary from the preserved original Tool result using the same mechanism. Do not add a model-callable retrieval Tool or separate retrieval subsystem.
-- [ ] On summary failure, retain the original result and follow the established history-compaction fallback; fail before submission if mandatory active content still cannot fit.
-- [ ] On logical-turn completion, allow the persisted Tool-call/result exchange to enter the ordinary historical eligibility and summary lifecycle.
-- [ ] Add tests for multiple Tool calls/results, distinct source provenance, incomplete/failed results, continuation-stage reuse, re-summary from original content, cancellation, failure, and logical-turn completion.
+- [x] Identify complete, available Tool results in the pending logical assistant turn and associate each with its original Tool call identity and execution metadata.
+- [x] Feed eligible Tool-result content through the same shared summary mechanism and quality/validation contract used for historical Chat material.
+- [x] Preserve the full original Tool results in their existing execution/turn state; change only the model-facing candidate representation.
+- [x] Preserve Tool-call/result pairing, call IDs, Tool identity, status, ordering, and all protocol metadata needed to resume the same logical assistant turn.
+- [x] Exclude pending, incomplete, failed, and unavailable Tool results from successful-result summarization. Eligibility is restricted in source capture and candidate validation to completed results paired with the exact active Tool call.
+- [x] Keep active Tool-result summaries transient to the pending turn; do not count them as completed historical Chat coverage or persist them as if the assistant turn had completed.
+- [x] Retain the reduced representation across subsequent stages of the same pending turn without changing the pinned canonical source snapshot.
+- [x] When a later stage needs detail absent from the current summary, generate a further bounded summary from the preserved original Tool result using the same mechanism. Do not add a model-callable retrieval Tool or separate retrieval subsystem.
+- [x] On summary failure, retain the original result and follow the established history-compaction fallback; fail before submission if mandatory active content still cannot fit.
+- [x] On logical-turn completion, allow the persisted Tool-call/result exchange to enter the ordinary historical eligibility and summary lifecycle.
+- [x] Add tests for multiple Tool calls/results, distinct source provenance, incomplete/failed results, continuation-stage reuse, re-summary from original content, cancellation, failure, and logical-turn completion.
 
-**Group E exit gate:** Large active Tool results can be represented by validated summaries while the original results and active protocol remain fully recoverable and coherent.
+**Group E exit gate:** Complete. Focused Python Context/Worker coverage is user-verified at 48 passed. Source review confirms final assistant persistence carries the completed Tool protocol into canonical history, and the Worker clears transient state when the logical turn exits. The native IPC continuation/revision test was separately user-verified at 1/1 passed. Live model verification remains in Group H.
 
 ### Group F — Diagnostics and failure-path integration
 
@@ -947,3 +947,23 @@ No native changes are part of this checkpoint. The next Group E review after thi
   .venv/bin/python -m pytest -q tests/test_context_session.py tests/test_context_summarization.py tests/test_worker_process_integration.py
   ```
 - Group E remains open until this regression test is green and the remaining acceptance coverage is reviewed. Group F has not started.
+
+
+### Group E closeout (2026-12-22)
+
+**User verification:** `.venv/bin/python -m pytest -q tests/test_context_session.py tests/test_context_summarization.py tests/test_worker_process_integration.py` — **48 passed in 1.48s**.
+
+Coverage and review:
+- Multiple completed Tool results retain distinct call IDs, Tool identities, source fingerprints, summary request IDs and original source payloads.
+- Failed Tool results are not sent to the summarizer. Source inspection confirms capture and substitution both require `status == "completed"`, exact Tool-call/result association and active-turn provenance; pending, incomplete, failed and unavailable results cannot qualify.
+- Later Tool-resumed stages can request a new summary from the preserved original result, with a new request ID and stable source digest.
+- Summary generation failure leaves the original Tool result and provenance untouched, then falls back to historical summary handling/P8.5 oldest-first compaction. The regression test also verifies active Tool provenance indices are correctly reindexed after compaction.
+- Worker tests verify transient state is discarded after successful logical-turn completion and exceptional/cancellation exit, and cleared on actual Worker shutdown.
+- API tests `test_native_tool_protocol_is_persisted_with_the_assistant_response`, `test_approved_native_tool_result_completes_saved_protocol_pair` and `test_streamed_chat_context_is_refreshed_before_worker_submission` cover completed Tool-call/result protocol persistence and replay as part of the assistant response.
+- Native `test-server-ipc` was user-verified at 1/1 passed after the two-revision active Tool summary continuation test was added.
+
+Recent closeout commits:
+- `f8bac9ec5a9eee546fc581e923adcb8de47ce327` — summary failure fallback regression test.
+- `69d129923c81b9ab24b3d95ee878926577b2a72a` — correct expected provenance reindexing after fallback compaction.
+
+**Disposition:** Group E exit gate is satisfied. No production code changed in these final checkpoints. Group F is the next group; begin with a focused review of existing content-free Context diagnostics and typed failure propagation before making changes. Group G/H remain untouched.
