@@ -142,6 +142,55 @@ def test_budget_uses_ceiling_safety_margin_and_exact_boundary():
         ("media_position_count", -1),
     ],
 )
+@pytest.mark.parametrize(
+    "margin_percent",
+    [True, -0.01, 100.01, float("nan"), float("inf"), float("-inf")],
+)
+def test_invalid_safety_margin_settings_are_rejected(margin_percent):
+    with pytest.raises(ContextPolicyInputError, match="safety margin"):
+        usable_input_budget(
+            slot_context_capacity=200,
+            output_token_limit=20,
+            safety_margin_percent=margin_percent,
+        )
+
+
+def test_output_reservation_and_rounded_safety_margin_define_input_budget():
+    budget, margin = usable_input_budget(
+        slot_context_capacity=200,
+        output_token_limit=64,
+        safety_margin_percent=5.1,
+    )
+    assert margin == 11
+    assert budget == 125
+
+
+def test_reasoning_budget_is_not_added_to_the_native_output_reservation():
+    store = ManagedContextSessionStore(safety_margin_percent=5.0)
+    event = prepare_event()
+    event["request_config"]["generation"] = {
+        "max_tokens": 20,
+        "reasoning_budget_tokens": 12,
+    }
+    store.handle_event(41, event)
+
+    decision = store.handle_event(
+        41,
+        validation(model_positions=170, server_tokens=5000),
+    )
+
+    assert decision == {"decision": "accept"}
+    snapshot = store.get_session("turn-policy")
+    assert snapshot["request_config"]["generation"] == {
+        "max_tokens": 20,
+        "reasoning_budget_tokens": 12,
+    }
+    assert snapshot["last_budget"] == {
+        "usable_input_budget": 170,
+        "safety_margin_tokens": 10,
+    }
+
+
 def test_invalid_native_measurements_are_rejected(field, value):
     event = validation()
     event[field] = value
@@ -149,8 +198,25 @@ def test_invalid_native_measurements_are_rejected(field, value):
         validate_measurements(event)
 
 
-def test_oldest_first_removal_groups_persisted_tool_protocol_with_assistant_turn():
+def test_oldest_first_removal_groups_only_its_persisted_tool_protocol():
     messages, provenance = candidate()
+    newer_protocol = [
+        {"role": "assistant", "content": None, "tool_calls": [{"id": "new-call"}]},
+        {"role": "tool", "tool_call_id": "new-call", "content": "new result"},
+    ]
+    messages[6:6] = newer_protocol
+    provenance[6:6] = [
+        {
+            "kind": "canonical_history", "message_id": "assistant-2",
+            "component": "persisted_tool_protocol", "protocol_index": 0, "role": "assistant",
+            "position": 3,
+        },
+        {
+            "kind": "canonical_history", "message_id": "assistant-2",
+            "component": "persisted_tool_protocol", "protocol_index": 1, "role": "tool",
+            "position": 3,
+        },
+    ]
     turn = choose_oldest_removable_turn(
         messages=messages,
         provenance=provenance,
@@ -164,11 +230,19 @@ def test_oldest_first_removal_groups_persisted_tool_protocol_with_assistant_turn
         messages, provenance, turn
     )
     assert len(revised_messages) == len(revised_provenance)
-    assert [item.get("message_id") for item in revised_provenance if item["kind"] == "canonical_history"] == [
-        "user-2", "assistant-2", "current-user"
-    ]
+    assert all(
+        item.get("message_id") not in {"user-1", "assistant-1"}
+        for item in revised_provenance
+        if item["kind"] == "canonical_history"
+    )
     assert revised_messages[0] == messages[0]
+    assert revised_messages[1:4] == messages[5:8]
     assert revised_messages[-3:] == messages[-3:]
+    assert [
+        item.get("component")
+        for item in revised_provenance
+        if item.get("message_id") == "assistant-2"
+    ] == ["persisted_tool_protocol", "persisted_tool_protocol", None]
 
 
 def test_protect_recent_keeps_latest_completed_exchange_ineligible_for_removal():
@@ -226,6 +300,69 @@ def test_compaction_repeats_one_complete_turn_per_native_validation_until_exhaus
     assert snapshot["source_manifest"] == manifest()
 
 
+def test_multiple_tool_continuation_stages_rebudget_against_the_same_pinned_source():
+    store = ManagedContextSessionStore(safety_margin_percent=5.0)
+    first = prepare_event()
+    store.handle_event(41, first)
+
+    first_revision = store.handle_event(41, validation(model_positions=171))
+    assert first_revision["decision"] == "revise"
+
+    second = copy.deepcopy(first)
+    second["stage_id"] = "stage-2"
+    second["stage_sequence"] = 2
+    second["messages"] = first_revision["messages"] + [
+        {"role": "assistant", "tool_calls": [{"id": "second-call"}]},
+        {"role": "tool", "tool_call_id": "second-call", "content": "second result"},
+    ]
+    second["provenance"] = first_revision["provenance"] + [
+        {
+            "kind": "active_turn_addition",
+            "message_index": len(first_revision["messages"]),
+            "role": "assistant",
+        },
+        {
+            "kind": "active_turn_addition",
+            "message_index": len(first_revision["messages"]) + 1,
+            "role": "tool",
+        },
+    ]
+    store.handle_event(41, second)
+
+    second_revision = store.handle_event(
+        41,
+        validation(
+            model_positions=171,
+            stage="stage-2",
+            sequence=2,
+            revision=0,
+        ),
+    )
+    assert second_revision["decision"] == "revise"
+    assert [
+        item.get("message_id")
+        for item in second_revision["provenance"]
+        if item["kind"] == "canonical_history"
+    ] == ["current-user"]
+    assert second_revision["messages"][-2:] == second["messages"][-2:]
+
+    accepted = store.handle_event(
+        41,
+        validation(
+            model_positions=170,
+            stage="stage-2",
+            sequence=2,
+            revision=1,
+        ),
+    )
+    assert accepted == {"decision": "accept"}
+    snapshot = store.get_session("turn-policy")
+    assert snapshot["source_manifest"] == first["source_manifest"]
+    assert snapshot["stage_count"] == 2
+    assert snapshot["revision_count"] == 2
+    assert snapshot["compacted_turn_count"] == 2
+
+
 def test_incomplete_historical_exchange_is_never_selected_for_compaction():
     source = manifest()
     source["messages"][1]["turn_outcome"] = "partial"
@@ -239,12 +376,19 @@ def test_incomplete_historical_exchange_is_never_selected_for_compaction():
     ) == ("user-2", "assistant-2")
 
 
-def test_exact_budget_boundary_accepts_even_when_server_token_count_is_larger():
+def test_exact_budget_boundary_accepts_without_revising_the_candidate():
     store = ManagedContextSessionStore(safety_margin_percent=5.0)
-    store.handle_event(41, prepare_event())
+    event = prepare_event()
+    store.handle_event(41, event)
+
     assert store.handle_event(
         41, validation(model_positions=170, server_tokens=5000)
     ) == {"decision": "accept"}
+
+    snapshot = store.get_session("turn-policy")
+    assert snapshot["candidate_revision"] == 0
+    assert snapshot["messages"] == event["messages"]
+    assert snapshot["provenance"] == event["provenance"]
 
 
 def test_mandatory_content_over_budget_returns_typed_failure_with_numeric_diagnostics():
