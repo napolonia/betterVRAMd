@@ -1008,6 +1008,142 @@ def _summary_coverage(database, conversation_id, message_count, dependencies=Non
     return manifest
 
 
+def test_build_context_summary_source_manifest_partitions_historical_dependencies(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation()
+    historical_image_id = "a" * 32
+    current_image_id = "b" * 32
+    database.create_attachment(
+        attachment_id=historical_image_id,
+        conversation_id=conversation["id"],
+        storage_key="aa/" + historical_image_id + ".bin",
+        mime_type="image/png",
+        size_bytes=64,
+        sha256="c" * 64,
+    )
+    database.create_attachment(
+        attachment_id=current_image_id,
+        conversation_id=conversation["id"],
+        storage_key="bb/" + current_image_id + ".bin",
+        mime_type="image/jpeg",
+        size_bytes=96,
+        sha256="d" * 64,
+    )
+    document_text = "Canonical document snapshot."
+    document_data = document_text.encode("utf-8")
+    document_id = "e" * 32
+    document_digest = hashlib.sha256(document_data).hexdigest()
+    database.append_message(
+        conversation["id"],
+        "user",
+        [
+            {"type": "text", "text": "Historical material"},
+            {
+                "type": "image_attachment",
+                "attachment_id": historical_image_id,
+                "mime_type": "image/png",
+                "size_bytes": 64,
+                "sha256": "c" * 64,
+            },
+            {
+                "type": "library_document",
+                "library_file_id": document_id,
+                "filename": "notes.txt",
+                "mime_type": "text/plain",
+                "size_bytes": len(document_data),
+                "sha256": document_digest,
+                "content_text": document_text,
+            },
+        ],
+        client_message_id="user-historical",
+    )
+    database.append_message(
+        conversation["id"], "assistant", "Historical answer",
+        client_message_id="assistant-user-historical",
+    )
+    database.append_message(
+        conversation["id"],
+        "user",
+        [{
+            "type": "image_attachment",
+            "attachment_id": current_image_id,
+            "mime_type": "image/jpeg",
+            "size_bytes": 96,
+            "sha256": "d" * 64,
+        }],
+        client_message_id="user-current",
+    )
+    snapshot = database.get_context_source_snapshot(conversation["id"])
+    request_manifest = build_context_source_snapshot(
+        snapshot["all_messages"],
+        [],
+        current_client_message_id="user-current",
+    )
+
+    historical = database.build_context_summary_source_manifest(
+        conversation["id"],
+        request_manifest,
+        expected_timeline_generation=snapshot["timeline_generation"],
+    )
+
+    assert historical is not None
+    assert len(historical["messages"]) == 2
+    assert all(
+        entry["selection_kind"] == "eligible_historical_turn_member"
+        for entry in historical["messages"]
+    )
+    assert {
+        (item["kind"], item["source_id"])
+        for item in historical["dependencies"]
+    } == {
+        ("image_attachment", historical_image_id),
+        ("library_document", document_id),
+    }
+    assert current_image_id not in {
+        item["source_id"] for item in historical["dependencies"]
+    }
+
+
+def test_build_context_summary_source_manifest_stops_at_first_history_gap(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation()
+    for index in range(3):
+        database.append_message(
+            conversation["id"], "user", f"Prompt {index}",
+            client_message_id=f"user-{index}",
+        )
+        database.append_message(
+            conversation["id"], "assistant", f"Answer {index}",
+            client_message_id=f"assistant-user-{index}",
+        )
+    database.append_message(
+        conversation["id"], "user", "Current",
+        client_message_id="user-current",
+    )
+    messages = database.get_context_source_snapshot(conversation["id"])["all_messages"]
+    request_manifest = build_context_source_snapshot(
+        [*messages[:2], *messages[4:6], messages[-1]],
+        [],
+        current_client_message_id="user-current",
+    )
+
+    historical = database.build_context_summary_source_manifest(
+        conversation["id"],
+        request_manifest,
+        expected_timeline_generation=0,
+    )
+
+    assert historical is not None
+    assert [entry["message_id"] for entry in historical["messages"]] == [
+        messages[0]["id"], messages[1]["id"]
+    ]
+    assert database.build_context_summary_source_manifest(
+        conversation["id"],
+        request_manifest,
+        expected_timeline_generation=1,
+    ) is None
+
+
 def test_context_summary_persistence_verifies_coverage_and_round_trips(tmp_path: Path):
     database = ConversationDatabase(tmp_path / "conversations.sqlite3")
     conversation = database.create_conversation()
