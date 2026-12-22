@@ -837,7 +837,7 @@ No tests or builds have been run by the assistant. The implementation and focuse
 - [x] Register and wait for the matching `context_decision` through the existing native Context pending-operation mechanism.
 - [x] On `accept`, submit the already processed task exactly once.
 - [x] On `fail`, return a typed logical-turn failure without submitting a task.
-- [x] On `revise`, do not submit the rejected task. Candidate-revision advancement and full-route rebuild are explicitly deferred to Group F.
+- [ ] On `revise`, do not submit the rejected task; advance candidate revision exactly once and pass the replacement candidate to the full route-rebuild path. The current Group D route fails closed without submitting; candidate advancement/rebuild remain Group F work.
 - [x] Ensure every initial and Tool-resumed stage reaches this same validation boundary.
 - [x] Ensure ordinary HTTP routes do not acquire this gate.
 
