@@ -199,6 +199,9 @@ test("request details expose managed Context budgeting and compaction without st
   assert.match(renderer, /Compaction:/);
   assert.match(renderer, /usable_input_budget/);
   assert.match(renderer, /safety_margin_tokens/);
+  assert.match(renderer, /server_token_count/);
+  assert.match(renderer, /rejected: "rejected"/);
+  assert.match(renderer, /not_completed: "not completed"/);
   assert.match(renderer, /contextDiagnostics\.error_code/);
   assert.doesNotMatch(renderer, /context_prepare|context_validate/);
 });
