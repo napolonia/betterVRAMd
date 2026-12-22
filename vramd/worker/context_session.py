@@ -240,6 +240,9 @@ class ManagedContextSessionStore:
                         )
                         session["summary_applied"] = True
                         session["summary_request_id"] = summary_request_id
+                        # A cached summary that still exceeds budget must fall
+                        # through to P8.5, not regenerate the same source.
+                        session["summary_generation_attempted"] = True
                         return {
                             "decision": "revise",
                             "messages": copy.deepcopy(revised_messages),
