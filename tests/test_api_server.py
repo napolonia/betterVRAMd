@@ -3720,10 +3720,14 @@ def test_saved_context_summary_api_returns_only_read_only_summary_fields(
         "created_at": 100.0,
         "updated_at": 110.0,
     }
+    original_get_context_summary = database.get_context_summary
     monkeypatch.setattr(
         database,
         "get_context_summary",
-        lambda conversation_id: saved if conversation_id == conversation["id"] else None,
+        lambda conversation_id: (
+            saved if conversation_id == conversation["id"]
+            else original_get_context_summary(conversation_id)
+        ),
     )
 
     status, response = request_json(
