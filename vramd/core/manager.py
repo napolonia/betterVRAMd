@@ -2266,8 +2266,11 @@ class VRAMdManager:
                 "Inference request %s interrupted by the user",
                 request.request_id,
             )
-        except InferenceCancelledError:
+        except InferenceCancelledError as exc:
             cancelled = True
+            raw_context_diagnostics = getattr(exc, "context_diagnostics", None)
+            if isinstance(raw_context_diagnostics, Mapping):
+                context_diagnostics = copy.deepcopy(dict(raw_context_diagnostics))
             logger.info(
                 "Inference request %s acknowledged cancellation",
                 request.request_id,
