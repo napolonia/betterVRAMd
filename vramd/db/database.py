@@ -2511,6 +2511,7 @@ class ConversationDatabase:
         source_manifest: dict[str, Any],
         *,
         expected_timeline_generation: int,
+        allow_replace_same_coverage: bool = False,
     ) -> bool:
         """Atomically publish a validated derived summary for unchanged active source."""
         if not isinstance(artifact, dict) or not artifact:
@@ -2521,6 +2522,8 @@ class ConversationDatabase:
             or expected_timeline_generation < 0
         ):
             raise ValueError("Context summary timeline generation is invalid.")
+        if not isinstance(allow_replace_same_coverage, bool):
+            raise ValueError("allow_replace_same_coverage must be a boolean.")
         artifact_json = _canonical_json_bytes(artifact).decode("utf-8")
         manifest_json = _canonical_json_bytes(source_manifest).decode("utf-8")
         manifest_digest = hashlib.sha256(manifest_json.encode("utf-8")).hexdigest()
@@ -2564,7 +2567,13 @@ class ConversationDatabase:
                 except (TypeError, ValueError, json.JSONDecodeError):
                     existing_valid = False
                     existing_coverage = None
-                if existing_valid and existing_coverage >= coverage:
+                if existing_valid and (
+                    existing_coverage > coverage
+                    or (
+                        existing_coverage == coverage
+                        and not allow_replace_same_coverage
+                    )
+                ):
                     connection.commit()
                     return False
             connection.execute(
