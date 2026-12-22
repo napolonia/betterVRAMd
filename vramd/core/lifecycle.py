@@ -42,6 +42,7 @@ class LifecycleController:
         config: VRAMdConfig | None = None,
         llama_cpp_estimator: LlamaCppMemoryEstimator | None = None,
         worker_factory=None,
+        context_database_provider=None,
     ):
         self._lock = threading.RLock() #Lifecycle concurrency protection
 
@@ -56,7 +57,13 @@ class LifecycleController:
         )
 
         factory = worker_factory or (
-            (lambda: WorkerProcess(config)) if config is not None else None
+            (
+                lambda: WorkerProcess(
+                    config,
+                    context_database_provider=context_database_provider,
+                )
+            )
+            if config is not None else None
         )
         self.worker_pool = (
             WorkerPool(factory) if factory is not None else None
@@ -64,7 +71,10 @@ class LifecycleController:
         # Keep the legacy eager worker on the default path. Injected factories
         # are the sole worker-construction path when supplied.
         self.worker = (
-            WorkerProcess(config)
+            WorkerProcess(
+                config,
+                context_database_provider=context_database_provider,
+            )
             if config is not None and worker_factory is None
             else None
         )
