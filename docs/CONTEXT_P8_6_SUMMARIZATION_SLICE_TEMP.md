@@ -526,7 +526,7 @@ This slice may span multiple ChatGPT sessions. This section and the task groups 
 
 The native IPC contract now treats a historical summary as a distinct derived candidate entry rather than mislabeling it as canonical history.
 
-- `valid_context_source_snapshot()` now supports a historical-summary source mode that accepts only ordered, contiguous, complete historical user/assistant pairs and no current-user entry.
+- `valid_context_source_snapshot()` now supports a historical-summary source mode that accepts only ordered, contiguous, complete historical user/assistant pairs and no current-user entry. The canonical mode also accepts the API's pinned `timeline_generation` field while retaining compatibility with older six-field native fixtures; the summary-only manifest remains generation-free because it is checked against the pinned canonical manifest.
 - `valid_context_summary_source_manifest()` validates that the summary-only manifest is a prefix of the separately pinned canonical source manifest. The summary manifest's dependency metadata is independently shape/version validated.
 - `valid_context_candidate()` accepts `kind="historical_summary"` only for a user-role message and only when its provenance identifies the exact summary coverage: `purpose="historical_chat"`, a 32-character summary request ID, the ordered source message IDs, and the covered end position. A candidate may contain at most one historical-summary representation.
 - The full canonical source manifest and the summary-only source manifest remain separate. The latter is forwarded on every `context_prepare` event and is not substituted for canonical source identity.
@@ -538,6 +538,8 @@ The native IPC contract now treats a historical summary as a distinct derived ca
 - `60e2d059d5246f856173db5f9d07b98ee735c8a1` — add native historical-summary provenance lifecycle coverage.
 - `978e65dba4dff7602c35b2b06df991ed475e2fdf` — cover rejection when a later revision removes the pinned summary.
 - `b3c29657a38dcb96be999a781dc00057d791dfa5` — reject duplicate historical-summary entries in one candidate.
+- `b353c647719748aaf604eba4627cf959f0c64d97` — validate the pinned timeline generation in canonical source manifests.
+- `34d750d3f36d5c2982313b3e314094bf5e40ddd2` — cover the API's timeline-generation field in the native summary test fixture.
 
 **User verification pending.** ChatGPT has not run native tests or builds. From the llama.cpp repository root, run:
 
