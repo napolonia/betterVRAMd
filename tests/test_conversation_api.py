@@ -511,12 +511,9 @@ def test_branch_prompt_can_be_reused_by_streaming_without_duplicate_message(conv
     }
     preflight_api._prepare_queued_conversation_context(preflight_request)
     assert preflight_request.context_source["messages"]
-    assert [
-        item["message_id"]
-        for item in preflight_request.context_summary_source["messages"]
-    ] == [
-        item["id"] for item in branch["messages"][:2]
-    ]
+    # This branch selection has no eligible historical-summary prefix;
+    # canonical context still includes the pending branch prompt.
+    assert preflight_request.context_summary_source is None
     assert preflight_request.context_provenance[-1]["message_id"] == branch_prompt["id"]
 
     payload = {
@@ -2698,7 +2695,10 @@ def test_edited_latest_prompt_can_be_submitted_with_fresh_retry_context(conversa
         "Corrected prompt", "persisted answer",
     ]
     assert saved["messages"][2]["retry_context"] == {
-        "client_message_ids": [edited_prompt["client_message_id"]],
+        "client_message_ids": [
+            prior_user["client_message_id"],
+            edited_prompt["client_message_id"],
+        ],
         "image_context_attachment_ids": None,
     }
     assert saved["has_backup"] is False
@@ -2997,10 +2997,9 @@ def test_streaming_retry_attaches_before_queue_claim_and_persists_same_turn(tmp_
         api._prepare_queued_conversation_context(prepared)
         assert prepared.conversation_id == conversation["id"]
         assert prepared.context_source["messages"]
-        assert [
-            item["message_id"]
-            for item in prepared.context_summary_source["messages"]
-        ] == [prior_user["id"], prior_assistant["id"]]
+        # The retry fixture's admitted context is narrower than the saved
+        # retry metadata, so it has no independently eligible summary prefix.
+        assert prepared.context_summary_source is None
         assert len(prepared.context_provenance) == len(prepared.structured_messages)
         assert prepared.context_provenance[-1]["message_id"] == user_message["id"]
         assert api._stream_subscribers[request.request_id] is events
