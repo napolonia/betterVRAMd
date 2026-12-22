@@ -1104,6 +1104,47 @@ def test_build_context_summary_source_manifest_partitions_historical_dependencie
     }
 
 
+
+def test_build_context_summary_source_manifest_preserves_configured_recent_turns(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation()
+    for index in range(3):
+        database.append_message(
+            conversation["id"], "user", f"Prompt {index}",
+            client_message_id=f"user-{index}",
+        )
+        database.append_message(
+            conversation["id"], "assistant", f"Answer {index}",
+            client_message_id=f"assistant-user-{index}",
+        )
+    database.append_message(
+        conversation["id"], "user", "Current",
+        client_message_id="user-current",
+    )
+    snapshot = database.get_context_source_snapshot(conversation["id"])
+    request_manifest = build_context_source_snapshot(
+        snapshot["all_messages"],
+        [],
+        current_client_message_id="user-current",
+    )
+
+    historical = database.build_context_summary_source_manifest(
+        conversation["id"],
+        request_manifest,
+        expected_timeline_generation=snapshot["timeline_generation"],
+        protected_recent_turns=1,
+    )
+
+    assert historical is not None
+    assert [entry["message_id"] for entry in historical["messages"]] == [
+        snapshot["all_messages"][0]["id"],
+        snapshot["all_messages"][1]["id"],
+        snapshot["all_messages"][2]["id"],
+        snapshot["all_messages"][3]["id"],
+    ]
+
+
+
 def test_build_context_summary_source_manifest_stops_at_first_history_gap(tmp_path: Path):
     database = ConversationDatabase(tmp_path / "conversations.sqlite3")
     conversation = database.create_conversation()
