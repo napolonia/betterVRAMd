@@ -999,6 +999,62 @@ def test_native_context_diagnostics_survive_request_cancellation():
     assert cancelled.result.context_diagnostics == diagnostics
 
 
+def test_native_context_diagnostics_survive_keyboard_interrupt():
+    manager, _lifecycle, backend = _manager_for_parallel_test()
+    manager.model_registry = SimpleNamespace(
+        get=lambda _name: SimpleNamespace(chat_capabilities={
+            "supports_reasoning_channel": True,
+            "supports_reasoning_budget": True,
+        })
+    )
+    diagnostics = {
+        "mode": "managed",
+        "outcome": "not_completed",
+        "stage_count": 1,
+        "revision_count": 1,
+        "compacted_turn_count": 1,
+        "compacted_message_count": 2,
+        "last_stage": None,
+    }
+
+    def interrupt_model_turn(_payload, **_options):
+        exc = KeyboardInterrupt()
+        exc.context_diagnostics = diagnostics
+        raise exc
+
+    backend.run_model_turn = interrupt_model_turn
+    backend.cancel_active = lambda: True
+    request = manager.submit_request(
+        model_name="alpha",
+        messages=[{"role": "user", "content": "Fit this request."}],
+        max_tokens=96,
+        native_model_turn=True,
+    )
+
+    def prepare_request(claimed):
+        claimed.conversation_id = "conversation-context-interrupted"
+        claimed.context_source = {
+            "schema_version": 1,
+            "messages": [],
+            "dependencies": [],
+        }
+        claimed.context_provenance = ({
+            "kind": "request_instruction",
+            "message_index": 0,
+            "role": "user",
+        },)
+
+    with pytest.raises(KeyboardInterrupt):
+        manager.execute_next(
+            request_id=request.request_id,
+            prepare_request=prepare_request,
+        )
+
+    interrupted = manager.get_request(request.request_id)
+    assert interrupted.status == RequestStatus.CANCELLED
+    assert interrupted.result.context_diagnostics == diagnostics
+
+
 def test_native_worker_turn_disables_thinking_and_counts_hidden_reasoning_tokens():
     manager, _lifecycle, backend = _manager_for_parallel_test()
     manager.model_registry = SimpleNamespace(
