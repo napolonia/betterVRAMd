@@ -76,6 +76,7 @@ def test_managed_session_retains_detached_candidate_and_pinned_request_context()
     event["messages"][0]["content"] = "mutated by caller"
     snapshot = store.get_session("turn-1")
     assert snapshot["messages"][0]["content"] == "request for turn-1"
+    assert snapshot["model_turn_request_id"] == 41
     assert snapshot["source_manifest"]["messages"][0]["message_id"] == "source-turn-1"
     assert snapshot["instructions"]["messages"][0]["role"] == "system"
     assert snapshot["request_config"]["generation"]["max_tokens"] == 64
@@ -135,6 +136,9 @@ def test_managed_session_rejects_source_changes_and_nonsequential_tool_stages():
 def test_managed_session_validates_exact_stage_and_candidate_revision():
     store = ManagedContextSessionStore()
     store.handle_event(1, prepare_event())
+
+    with pytest.raises(ContextSessionError, match="different native model-turn request"):
+        store.handle_event(2, validate_event())
 
     with pytest.raises(ContextSessionError, match="does not match"):
         store.handle_event(1, validate_event(stage_id="other-stage"))
