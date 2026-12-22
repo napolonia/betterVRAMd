@@ -298,6 +298,8 @@ Commits:
 - `a9970393b0d65f1d85ad8b7f86ae99f123b310d3` — include server token-list accounting in Request details.
 - `511b10c284390f5ebbe6f83fe1e80ba11d7f901c` — cover Context outcome labels and token metrics in UI test.
 - `f9320a21fe5a7d75d135aa9675695c00b154ab64` — verify policy settings remain pinned across Tool continuation stages.
+- `572c8bf269e027405f6efb34dede7cf0e0816d27` — retain typed Context errors even if preparation failed before session creation.
+- `387940d75f2da26d9d4f66655c872d9a1a70f0d1` — cover typed prepare failure without session state.
 
 **Focused verification requested from user:**
 
