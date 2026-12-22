@@ -502,12 +502,25 @@ class WorkerIPCClient:
                         ):
                             raise WorkerIPCProtocolError("Worker context_prepare event has invalid preparation data.")
                     else:
-                        for field_name in ("server_token_count", "slot_context_capacity", "output_token_limit"):
+                        for field_name in (
+                            "server_token_count",
+                            "model_position_count",
+                            "slot_context_capacity",
+                        ):
                             value = data.get(field_name)
                             if isinstance(value, bool) or not isinstance(value, int) or value < 0:
                                 raise WorkerIPCProtocolError(
                                     f"Worker context_validate event has invalid {field_name}."
                                 )
+                        output_token_limit = data.get("output_token_limit")
+                        if (
+                            isinstance(output_token_limit, bool)
+                            or not isinstance(output_token_limit, int)
+                            or output_token_limit < -1
+                        ):
+                            raise WorkerIPCProtocolError(
+                                "Worker context_validate event has invalid output_token_limit."
+                            )
                         media_position_count = data.get("media_position_count")
                         if (
                             not isinstance(data.get("modality"), str) or not data["modality"]
