@@ -1,6 +1,6 @@
 # P8.5 — Context Budgeting and Request-Only Compaction (TEMP)
 
-**Status:** In progress. Groups A-E are complete, reviewed and user-verified; Group E was explicitly accepted on 2026-12-22. Group F focused regression coverage is in progress. Groups G-H remain untouched.
+**Status:** In progress. Groups A-E are complete, reviewed and user-verified; Group E was explicitly accepted on 2026-12-22. Group F implementation and focused regression coverage are complete; the user-run focused suite passed. Group F awaits user review/acceptance. Groups G-H remain untouched.
 
 **Branch:** `vmm-sleep-wake`
 
@@ -172,21 +172,21 @@ For `context_budget_exceeded`, include numeric diagnostics when available: `mode
 - [x] Ensure settings changes do not mutate a running stage's already-pinned policy inputs.
 
 ### Group F — Focused regression coverage
-- [ ] Initial request fits unchanged and causes no revision.
-- [ ] Oldest complete turn is removed first; newer turns remain verbatim.
-- [ ] Persisted Tool protocol is removed only with its owning assistant turn.
-- [ ] Current user, instructions and active-turn Tool exchange remain byte/structure-identical.
-- [ ] Exact budget boundary accepts; one position over triggers revision.
-- [ ] Output reservation and safety-margin arithmetic, including rounding and invalid values.
-- [ ] Reasoning budget is not double-counted against max_tokens.
-- [ ] Multiple Tool pause/result/resume stages re-budget correctly using the same pinned source.
-- [ ] Multimodal accounting uses model positions, not server token-list count.
-- [ ] Mandatory content that cannot fit fails before task submission.
-- [ ] Canonical database history, attachments and persisted Tool protocol remain unchanged after compaction.
-- [ ] Retry/Edit/Regenerate/Branch reconstructed requests receive the same preflight.
-- [ ] Concurrent logical turns on one Worker do not share candidate state.
-- [ ] Cancellation, Worker shutdown and terminal errors release session state.
-- [ ] Pass-through and fail-closed modes retain their current semantics.
+- [x] Initial request fits unchanged and causes no revision.
+- [x] Oldest complete turn is removed first; newer turns remain verbatim.
+- [x] Persisted Tool protocol is removed only with its owning assistant turn.
+- [x] Current user, instructions and active-turn Tool exchange remain byte/structure-identical.
+- [x] Exact budget boundary accepts; one position over triggers revision.
+- [x] Output reservation and safety-margin arithmetic, including rounding and invalid values.
+- [x] Reasoning budget is not double-counted against max_tokens.
+- [x] Multiple Tool pause/result/resume stages re-budget correctly using the same pinned source.
+- [x] Multimodal accounting uses model positions, not server token-list count.
+- [x] Mandatory content that cannot fit fails before task submission.
+- [x] Canonical database history, attachments and persisted Tool protocol remain unchanged after compaction.
+- [x] Retry/Edit/Regenerate/Branch reconstructed requests receive the same preflight.
+- [x] Concurrent logical turns on one Worker do not share candidate state.
+- [x] Cancellation, Worker shutdown and terminal errors release session state.
+- [x] Pass-through and fail-closed modes retain their current semantics.
 
 ### Group G — User-run verification
 - [ ] Run focused Python Context executor/Worker/config/database tests.
@@ -213,6 +213,33 @@ For `context_budget_exceeded`, include numeric diagnostics when available: `mode
 - Changes to Scheduler/Manager/Worker sleep-wake ownership or native Tool execution.
 - Changes to native hard context enforcement or automatic context resizing.
 - Broad refactors of the native route or IPC protocol.
+
+### Group F implementation and focused verification checkpoint (2026-12-22)
+
+Group F coverage is complete. The user ran the focused suite and confirmed **168 passed in 109.58s**:
+
+```bash
+.venv/bin/python -m pytest -q \
+    tests/test_context_policy.py \
+    tests/test_context_session.py \
+    tests/test_worker_turn_dispatch.py \
+    tests/test_conversation_api.py \
+    tests/test_manager_parallel_inference.py \
+    tests/test_context_event_executor.py \
+    tests/test_context_ipc_transport.py
+```
+
+The focused suite covers policy arithmetic and invalid inputs, exact-fit acceptance, oldest-first pair removal, persisted Tool-protocol ownership, multi-stage Tool continuation, pinned policy/source state, multimodal model-position accounting, mandatory-content failure, canonical DB/attachment immutability, retry/edit/branch preparation, concurrent session isolation, Worker cleanup on return/error/cancellation/shutdown, and pass-through/fail-closed behavior.
+
+The implementation review checked:
+- Candidate compaction removes only canonical-history entries owned by the selected complete pair; it does not mutate the pinned source manifest or stored conversation.
+- Retained active-turn provenance is reindexed after removals, matching native's absolute message_index validation.
+- Each validation uses fresh native measurements; one pair is removed per revision, with the candidate revision advanced atomically before native route re-entry.
+- Session policy and source identity remain pinned across sequential Tool stages, and session state is released at the logical-turn boundary.
+- Session storage is keyed by turn_id and guarded by a re-entrant lock; detached copies prevent callers from mutating retained state.
+- The Worker attaches content-free diagnostics before cleanup and retains typed Context failures, including cancellation paths.
+
+No blocking implementation issue was found in this review. Group F is ready for user review and acceptance. **Group G has not started.**
 
 ### Group D implementation checkpoint (2026-12-22)
 
