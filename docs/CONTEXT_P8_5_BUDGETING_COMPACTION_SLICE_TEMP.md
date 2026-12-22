@@ -1,6 +1,6 @@
 # P8.5 — Context Budgeting and Request-Only Compaction (TEMP)
 
-**Status:** In progress. Groups A-D are complete, reviewed and user-verified. Group E implementation is complete; its main focused suites passed. Implementation review found and fixed one cancellation-path diagnostics omission, and the added regression test is awaiting verification. Groups F-H remain untouched.
+**Status:** In progress. Groups A-D are complete, reviewed and user-verified. Group E implementation and review are complete; all focused verification passes. Group E is presented for user acceptance. Groups F-H remain untouched.
 
 **Branch:** `vmm-sleep-wake`
 
@@ -315,17 +315,14 @@ Commits:
 - `node --test tests/test_webui_chat_interactions.js` — **71 passed**; `node --check vramd/web/app.js` passed.
 - The cancellation-path fix and its new Manager regression test were added after those runs.
 
-**Focused verification requested from user for the review fix:**
+**Final review-fix verification (user-run, 2026-12-22):**
+- `.venv/bin/python -m pytest -q tests/test_manager_parallel_inference.py` — **30 passed in 1.06s**.
 
-```bash
-.venv/bin/python -m pytest -q tests/test_manager_parallel_inference.py
-```
-
-No builds or tests have been run by the assistant. Group E review remains open pending this regression verification and user acceptance. Groups F-H remain untouched.
+No builds or tests have been run by the assistant. Group E implementation review is complete and awaits explicit user acceptance. Groups F-H remain untouched.
 
 ## 8. Current checkpoint
 
-Groups A-D and the Group B contract are complete, reviewed and user-verified. Group E's main implementation suites are user-verified; its cancellation-path review fix awaits focused verification and user acceptance. Groups F-H remain untouched.
+Groups A-D and the Group B contract are complete, reviewed and user-verified. Group E implementation review and focused verification are complete; explicit user acceptance is pending. Groups F-H remain untouched.
 
 ### Group C implementation checkpoint (2026-12-22)
 
