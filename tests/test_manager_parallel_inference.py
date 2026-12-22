@@ -785,6 +785,15 @@ def test_manager_dispatches_native_model_turn_through_queued_worker_path():
             "status": "completed",
             "message": {"role": "assistant", "content": "answer"},
             "finish_reason": "stop",
+            "context_diagnostics": {
+                "mode": "managed",
+                "outcome": "accepted",
+                "stage_count": 2,
+                "revision_count": 1,
+                "compacted_turn_count": 1,
+                "compacted_message_count": 2,
+                "last_stage": {"model_position_count": 120, "usable_input_budget": 128},
+            },
         }
 
     backend.run_model_turn = run_model_turn
@@ -840,6 +849,15 @@ def test_manager_dispatches_native_model_turn_through_queued_worker_path():
     assert completed.result.text == "answer"
     assert completed.result.finish_reason == "stop"
     assert completed.result.reasoning_text == "thinking "
+    assert completed.result.context_diagnostics == {
+        "mode": "managed",
+        "outcome": "accepted",
+        "stage_count": 2,
+        "revision_count": 1,
+        "compacted_turn_count": 1,
+        "compacted_message_count": 2,
+        "last_stage": {"model_position_count": 120, "usable_input_budget": 128},
+    }
     assert completed.worker_turn_completed is True
     assert completed.post_completion_action == "sleep"
     assert lifecycle.sleep_wrapper_calls == 0
