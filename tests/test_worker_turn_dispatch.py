@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from vramd.core.config import VRAMdConfig
+from vramd.inference.base import InferenceCancelledError
 from vramd.worker.context_executor import pass_through_context_event_handler
 from vramd.worker.context_session import ManagedContextSessionStore
 from vramd.worker.process import WorkerProcess
@@ -213,6 +214,35 @@ def test_worker_discards_managed_context_session_when_logical_turn_raises():
         raise AssertionError("Expected native turn failure")
 
     assert worker._context_session_store.get_session("turn-error") is None
+
+
+def test_worker_discards_managed_context_session_when_logical_turn_is_cancelled():
+    worker = _worker()
+    worker._context_session_store = ManagedContextSessionStore()
+    worker._context_session_store.handle_event(1, {
+        "type": "context_prepare",
+        "turn_id": "turn-cancelled",
+        "stage_id": "stage-1",
+        "stage_sequence": 1,
+        "candidate_revision": 0,
+        "conversation_id": "conversation-cancelled",
+        "source_manifest": {"messages": [], "dependencies": []},
+        "messages": [],
+        "provenance": [],
+    })
+
+    def cancel_dispatch(*_args, **_kwargs):
+        raise InferenceCancelledError("Inference request was cancelled.")
+
+    worker.backend.run_model_turn = cancel_dispatch
+    try:
+        worker.run_model_turn({"turn_id": "turn-cancelled"})
+    except InferenceCancelledError as exc:
+        assert exc.context_diagnostics["outcome"] == "not_completed"
+    else:
+        raise AssertionError("Expected native turn cancellation")
+
+    assert worker._context_session_store.get_session("turn-cancelled") is None
 
 
 def test_worker_marks_context_not_completed_when_native_turn_fails_before_validation():
