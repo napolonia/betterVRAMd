@@ -287,16 +287,27 @@ A future strategy may maintain compact top-level summaries plus more detailed su
 
 The first implementation should not require a full vector database, embeddings, or automatic Library retrieval. Start with deterministic, inspectable structures and add semantic retrieval only through a separately designed capability.
 
-### 6.5 Tool-result compaction
+### 6.5 Tool-result summarization
 
-Large Tool results may need bounded representation. Possible approaches include:
+Active-turn Tool results use the same summary contract as completed historical Chat material. This is one shared reduction mechanism, not a separate Tool-result truncation or reduction strategy.
 
-- Preserve structured fields that are required for the next reasoning step.
-- Keep a concise result summary plus a reference to the complete persisted result where that reference is usable by the application.
-- Apply Tool-specific result limits only where the Tool contract defines safe reduction.
-- Mark any reduced result explicitly so the model knows it is receiving a compacted representation.
+The source lifecycles remain distinct:
 
-Never arbitrarily cut JSON, code, tables, or other structured output in the middle. Do not remove a result required to satisfy an active Tool-call protocol exchange. Exact per-Tool policies and full-result retrieval semantics remain open design decisions.
+- Historical summaries represent ordered, complete, eligible canonical Chat turns and follow the durable per-conversation summary lifecycle.
+- Active Tool-result summaries represent completed Tool results accumulated in the pending assistant turn. They are transient stage-preparation material and are not historical Chat summary coverage until the logical assistant turn completes and becomes canonical history.
+
+For active Tool results:
+
+- Summarize only complete, available Tool results. Do not represent pending, incomplete, failed, or unavailable outcomes as successful completed results.
+- Keep each result traceable to its exact Tool call/result identity. Preserve call IDs, Tool identity, result association, status, ordering, and all protocol structure required to resume the pending turn.
+- The model-facing result content may be represented by a validated summary when context pressure requires it. The original complete result remains unchanged in its existing execution/turn state and is never replaced as the source of truth.
+- Apply the same summary representation, provenance, fidelity, bounded-generation, validation, and failure guarantees defined for historical summaries. Do not create a second Tool-specific summary contract.
+- Summary generation uses the already-awake selected Worker model and is bounded as inference work. It does not load or wake another model and cannot recursively trigger unbounded summarization.
+- Rebuild the complete candidate and re-run native template, multimodal processing, and measurement after each representation change.
+- A later stage that requires more detail must prepare that detail from the preserved original result using the same bounded summary mechanism. No model-callable retrieval Tool or separate retrieval subsystem is introduced by this policy.
+- If a valid summary cannot be produced, retain the original result representation and continue with the established history-compaction fallback. If mandatory active content still cannot fit, fail before inference submission.
+
+A Tool-result summary remains associated with the pending logical assistant turn through its pause/resume stages. It does not alter Toolbox execution, canonical persistence, or the active Tool protocol. Once the assistant turn completes, its persisted Tool-call/result history becomes eligible for the ordinary historical summary lifecycle under the same shared contract.
 
 ### 6.6 Redundancy reduction
 
@@ -310,7 +321,7 @@ A conservative initial strategy should:
 2. Preserve the newest completed turns verbatim.
 3. Compact the oldest complete eligible history first.
 4. Use existing or newly generated summaries for older material when available and appropriate.
-5. Consider bounded Tool-result reduction only under an explicit safe policy.
+5. When active Tool results still create context pressure, summarize eligible completed results using the same summary contract as historical Chat material; preserve original results and active Tool protocol structure.
 6. Re-account and validate the fully formatted request after every change.
 7. Fail preflight if the mandatory/current context still cannot fit.
 
@@ -329,7 +340,8 @@ For every resume:
 - Include any required Tool protocol metadata and enabled Tool definitions.
 - Recalculate the complete formatted request and generation reserve.
 - Compact only eligible completed history outside the active exchange.
-- Preserve call/result pairing and ordering.
+- Preserve call/result pairing, identifiers, status, protocol structure, and ordering. The model-facing content of an eligible completed Tool result may use a validated summary under the shared summary contract; the original full result remains preserved.
+- Re-summarize from the preserved original result when a later stage needs detail not present in the current summary, using the same bounded summary mechanism rather than a separate retrieval Tool.
 - Validate before backend submission.
 
 This must support any number of Tool-call/pause/result/resume cycles. Do not special-case the second Tool call or assume the request size from the previous inference remains valid.
@@ -368,7 +380,7 @@ The canonical history remains the source of truth. Summaries are an optimization
 The initial lifecycle is demand-driven and tied to inference preparation:
 - Do not generate a summary merely because a Chat has accumulated messages.
 - When context pressure requires older history to be represented more compactly, Context Management may generate or update a summary of eligible older complete turns before submitting the current inference.
-- Keep the current user turn, active-turn additions, and the selected recent verbatim window intact.
+- Keep the current user turn and active Tool protocol structure intact. Active Tool-result content may be represented by a validated summary under the shared summary contract when context pressure requires it; the complete original result remains preserved and can be used as the source for a later bounded re-summary. Keep the selected recent completed-history verbatim window according to the retention policy.
 - Only finalized, persisted assistant turns become eligible for durable summary coverage.
 - During Tool continuation, the canonical source snapshot remains pinned. Tool calls/results are transient active-turn additions, not new canonical history. The final assistant outcome is the expected new canonical addition and is picked up by the next inference preparation for possible summary extension.
 - Backup/restore invalidates the existing summary after its database transition commits; replacement generation waits until the next inference preparation and occurs only if needed.
