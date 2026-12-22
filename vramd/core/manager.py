@@ -159,6 +159,7 @@ class VRAMdManager:
             config=self.config,
             llama_cpp_estimator=self.llama_cpp_estimator,
             worker_factory=dependencies.worker_factory,
+            context_database_provider=lambda: self.conversation_database,
         )
 
         # Inference scheduling.
