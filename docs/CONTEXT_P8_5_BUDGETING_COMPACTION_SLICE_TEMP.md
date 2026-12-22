@@ -217,6 +217,8 @@ Commits:
 - `4907c1b7fc155b98aa876dee4554995fd9ff946a` — session lifecycle tests.
 - `c127547ee17ce18f5ab20abd12c2f5c982672fdf` — Worker mode selection and cleanup tests.
 - `7036a4d66e5695c765e1feca60cc1d5f772818e5` — config inventory test update.
+- `ec0cf7924d7ebd8b74ebcbb9ba698a8f9d673022` — pin session to the native model-turn request identity.
+- `1b8bd4e57be1b9113d4cd390b97c3d8ca0ec90cb` — assert request-ID correlation and mismatch rejection.
 
 **Verification requested from user:**
 
