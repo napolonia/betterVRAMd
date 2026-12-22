@@ -95,6 +95,15 @@ worker_request_timeout_seconds = 300
 worker_max_parallel_requests = 1
 
 # ============================================================
+# CONTEXT MANAGEMENT
+# ============================================================
+
+[context]
+# Preserve current model-turn behavior until a Context policy is selected.
+# fail_closed disables the responder and causes managed stages to fail closed.
+management_mode = "pass_through"
+
+# ============================================================
 # WORKER PROCESS
 # ============================================================
 
