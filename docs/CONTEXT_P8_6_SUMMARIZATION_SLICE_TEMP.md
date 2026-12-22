@@ -1099,3 +1099,12 @@ Application commits for this checkpoint include:
 - Native llama.cpp commits: `17a39b7f8b9c93f7e25249209f691d6a1fae3916` — revision validation; `2dfff7dcd3e4b48e7c4aac5899ce36e50088b114` — post-compaction summary regression.
 
 **Verification pending:** run the focused application suite and native IPC test on the local checkouts before treating this implementation checkpoint as accepted. After those pass, complete the remaining Group G source review for exact-fit/invalid-summary/budget-exhaustion and cross-path coverage, then Group G can close and Group H live model verification can begin.
+
+
+**Additional Group G acceptance review (2026-12-22):**
+
+- The API positive-manifest gap is covered by `test_queued_context_preparation_pins_summary_prefix_and_protects_recent_tail`: three completed historical exchanges plus a current request produce a non-empty manifest for the oldest eligible prefix, excluding the protected newest exchange and current request.
+- Multimodal remeasurement is covered in native `test_historical_summary_can_replace_compacted_prefix`: the current request retains an image part through compaction and post-compaction summary substitution, and each native route validation supplies multimodal measurements including `mtmd_used` and `media_position_count`.
+- Exact-fit and repeated oldest-first revision coverage already exists in `tests/test_context_policy.py` (`test_exact_budget_boundary_accepts_without_revising_the_candidate`, `test_compaction_repeats_one_complete_turn_per_native_validation_until_exhausted`, and `test_managed_session_revises_oldest_turn_then_accepts_fresh_measurement`).
+- Malformed/incomplete summary output, invalid source contracts, duplicate metadata, and summary input/output budget rejection are covered by `tests/test_context_summarization.py`; persisted artifact identity validation is covered by `tests/test_context_summary_persistence.py`.
+- The earlier Group E/F notes describing active Tool-summary failure as falling back to historical compaction are superseded by the corrected order: eligible history compaction happens first; active Tool-result summarisation is attempted only after historical reduction/summary work. A failed optional Tool summary leaves the original result intact and the request fails only if the remaining mandatory candidate still cannot fit.
