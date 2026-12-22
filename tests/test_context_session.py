@@ -231,15 +231,27 @@ def test_cached_historical_summary_replaces_only_its_verified_prefix_before_comp
     assert snapshot["summary_lookup_attempted"] is True
     assert snapshot["summary_generation_attempted"] is True
 
+    # A cached summary is reused first, but a candidate that still exceeds
+    # budget must continue through oldest-first compaction.
+    further_pressure = validate_event(revision=1, model_position_count=4096)
+    compacted = store.handle_event(41, further_pressure)
+    assert compacted["decision"] == "revise"
+    assert compacted["provenance"][0]["kind"] == "historical_summary"
+    assert compacted["messages"][1:] == messages[4:]
+    assert compacted["provenance"][1:] == provenance[4:]
+    assert store.get_session("turn-1")["compacted_message_ids"] == [
+        "recent-user", "recent-assistant",
+    ]
+
     # Tool continuation starts a new native stage but keeps the original
     # canonical source and the already-applied summary state.
-    continuation_messages = decision["messages"] + [
+    continuation_messages = compacted["messages"] + [
         {"role": "assistant", "tool_calls": [{"id": "continuation-call"}]},
         {"role": "tool", "tool_call_id": "continuation-call", "content": "Continuation result."},
     ]
-    continuation_provenance = decision["provenance"] + [
-        {"kind": "active_turn_addition", "message_index": 6},
-        {"kind": "active_turn_addition", "message_index": 7},
+    continuation_provenance = compacted["provenance"] + [
+        {"kind": "active_turn_addition", "message_index": len(compacted["messages"])},
+        {"kind": "active_turn_addition", "message_index": len(compacted["messages"]) + 1},
     ]
     store.handle_event(41, prepare_event(
         stage_id="stage-2",
