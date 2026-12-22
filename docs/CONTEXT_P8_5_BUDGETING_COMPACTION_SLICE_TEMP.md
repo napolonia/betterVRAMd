@@ -289,6 +289,15 @@ Commits:
 - `9719197c64553ac8058aa0a83e352f5f0c8fd8f9` — Manager failed-request diagnostic test.
 - `149cba75c754f40149a8dbce597c100741bb09f0` — Advanced Settings description tests.
 - `4bd0cf54fcfcba72ac6b0974a56f2527899bccde` — Request details rendering test.
+- `d31030b25761187cf5bb26360b1ae4893c72bff4` — distinguish Context policy rejection from unrelated inference failure.
+- `7a3957314973a506cdcc6af7f2f0ad20bbef7639` — report accepted/rejected/not-completed policy outcome from Worker session state.
+- `b6526e8b60c26c237b89bd9c39d251cab379db38` — assert typed Context rejection outcome in Worker tests.
+- `2b80c2618af9931ccfbab3db38649e5300e83da5` — display distinct Context policy outcome labels.
+- `ad774595748743ecd0279e6b0f004249fd2b8313` — use rejected outcome in failed-request diagnostic test.
+- `33875d8155301ee273b36b046d99ebef490ffe6c` — cover native route failure before Context validation.
+- `a9970393b0d65f1d85ad8b7f86ae99f123b310d3` — include server token-list accounting in Request details.
+- `511b10c284390f5ebbe6f83fe1e80ba11d7f901c` — cover Context outcome labels and token metrics in UI test.
+- `f9320a21fe5a7d75d135aa9675695c00b154ab64` — verify policy settings remain pinned across Tool continuation stages.
 
 **Focused verification requested from user:**
 
