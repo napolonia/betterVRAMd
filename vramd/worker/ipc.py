@@ -5,6 +5,7 @@ frames to independent waiters while a write lock preserves frame boundaries.
 """
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import math
