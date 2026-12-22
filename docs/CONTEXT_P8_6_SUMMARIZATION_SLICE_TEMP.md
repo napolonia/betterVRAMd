@@ -222,6 +222,14 @@ The groups below are the execution order for P8.6. Keep changes incremental and 
 - [ ] Keep original source material unchanged and available to its owning subsystem.
 - [ ] Add focused unit tests for bounded inputs/outputs, provenance, fidelity constraints, validation, recursion prevention, and generation failure.
 
+**Group B investigation checkpoint (in progress):**
+
+- `LlamaCppBackend.generate_messages()` is not a drop-in summary API. With no Tools/reasoning options it renders and tokenizes the chat template, then calls `generate(prompt)`, which uses the ordinary text-completion IPC command. Its structured `chat_completion` branch is selected only when reasoning controls or Tools are supplied.
+- The P8.6 contract requires a Tool-free ordinary `chat_completion`, not `model_turn`. A dedicated backend summary method is therefore needed; do not force Tool or reasoning options merely to reach the chat-completion branch.
+- `generate_messages()` also removes whole oldest turns until its prompt fits, and compares against `config.context_size`. A summary operation must never silently discard part of its source, and must respect the effective `slot_context_capacity` from the native validation event rather than assuming configured context size equals slot capacity.
+- The summary path should render the exact chat template, account for the complete rendered prompt, enforce explicit input/output bounds against the effective slot capacity, then submit a Tool-free `chat_completion` request. An oversized single summary input must fail as a whole; it must not be clipped or reduced by the generic whole-turn trimming loop.
+- The dedicated method must be invoked by the Worker-owned Context executor while the native candidate is waiting before task submission. It must not call `run_model_turn`, create a second Context stage, or modify the canonical/source messages.
+
 **Group B exit gate:** A single bounded, validated summary mechanism exists and can be exercised independently of historical persistence and Tool continuation.
 
 ### Group C — Historical summary coverage and persistence
