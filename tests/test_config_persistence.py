@@ -183,7 +183,7 @@ def test_context_management_mode_is_loaded_persisted_and_exposed_as_advanced_set
 ):
     base = tmp_path / "default.toml"
     base.write_text(
-        '[context]\\nmanagement_mode = "pass_through"\\n',
+        '[context]\nmanagement_mode = "pass_through"\n',
         encoding="utf-8",
     )
     override = tmp_path / "user" / "config-overrides.json"
