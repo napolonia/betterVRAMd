@@ -1042,7 +1042,7 @@ def test_active_tool_summary_failure_preserves_original_and_falls_back_to_histor
         "context_summary_generation_failed"
     )
     assert diagnostics["candidate_revision"] == 1
-    assert original_result not in repr(diagnostics)
+    assert repr(original_result) not in repr(diagnostics)
 
 
 def test_failed_active_tool_result_is_never_sent_to_summary_generator():
