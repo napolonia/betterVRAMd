@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from vramd.core.config import VRAMdConfig
 from vramd.core.manager import ManagerState, VRAMdManager
 from vramd.core.scheduler import InferenceScheduler, RequestStatus
-from vramd.inference.base import InferenceResult
+from vramd.inference.base import InferenceCancelledError, InferenceResult
 
 
 class _ParallelBackend:
@@ -941,6 +941,62 @@ def test_native_context_preflight_failure_keeps_diagnostics_on_failed_request():
             "compacted_turn_count": 3,
         },
     }
+
+
+def test_native_context_diagnostics_survive_request_cancellation():
+    manager, _lifecycle, backend = _manager_for_parallel_test()
+    manager.model_registry = SimpleNamespace(
+        get=lambda _name: SimpleNamespace(chat_capabilities={
+            "supports_reasoning_channel": True,
+            "supports_reasoning_budget": True,
+        })
+    )
+    diagnostics = {
+        "mode": "managed",
+        "outcome": "not_completed",
+        "history_retention": "maximum",
+        "safety_margin_percent": 5.0,
+        "protected_recent_turns": 0,
+        "stage_count": 1,
+        "revision_count": 2,
+        "compacted_turn_count": 2,
+        "compacted_message_count": 4,
+        "last_stage": None,
+    }
+
+    def cancel_model_turn(_payload, **_options):
+        exc = InferenceCancelledError("Inference request was cancelled by the user.")
+        exc.context_diagnostics = diagnostics
+        raise exc
+
+    backend.run_model_turn = cancel_model_turn
+    request = manager.submit_request(
+        model_name="alpha",
+        messages=[{"role": "user", "content": "Fit this request."}],
+        max_tokens=96,
+        native_model_turn=True,
+    )
+
+    def prepare_request(claimed):
+        claimed.conversation_id = "conversation-context-cancelled"
+        claimed.context_source = {
+            "schema_version": 1,
+            "messages": [],
+            "dependencies": [],
+        }
+        claimed.context_provenance = ({
+            "kind": "request_instruction",
+            "message_index": 0,
+            "role": "user",
+        },)
+
+    cancelled = manager.execute_next(
+        request_id=request.request_id,
+        prepare_request=prepare_request,
+    )
+
+    assert cancelled.status == RequestStatus.CANCELLED
+    assert cancelled.result.context_diagnostics == diagnostics
 
 
 def test_native_worker_turn_disables_thinking_and_counts_hidden_reasoning_tokens():
