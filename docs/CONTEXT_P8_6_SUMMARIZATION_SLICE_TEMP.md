@@ -277,13 +277,15 @@ Implementation commits:
 - `4b77c1b23e379b4cc27a1af68e8b951d2ebdee1e` — dependency-manifest validation and migration hardening.
 - `5e1225a90c5315ccb91642a4b30366168a2849f8` — focused persistence tests.
 - `761abdaee728033d89fca70e1c9ee1d893d83429` — update schema-version expectations in database tests.
+- `da6211403420d30c8c2eb0274b227a2d79258479` — require exact canonical message identity, completed assistant outcome and image dependency coverage.
+- `a50275d73a89f3287d6c3e323845c13433c1670a` — test managed image dependency revision validation.
 
 **Files changed:**
 - `vramd/db/database.py`
   - Bumped `ConversationDatabase.SCHEMA_VERSION` to 14.
   - Added `conversations.context_generation` and conversation-owned `conversation_context_summaries` storage with cascading deletion.
   - Added `get_context_summary()`, `publish_context_summary()`, and `invalidate_context_summary()`.
-  - Summary reads and writes verify source-manifest versions, exact active message IDs/positions/roles/fingerprints, complete user/assistant pairing, eligible-turn rules, and managed image-attachment revisions. Library-document source text remains protected by the canonical message fingerprint because the materialized text snapshot is stored in message content.
+  - Summary reads and writes verify source-manifest versions, exact active message IDs/positions/roles/client identities/fingerprints, completed user/assistant pairing, eligible-turn rules, and exact managed image-attachment revisions. Library-document source text remains protected by the canonical message fingerprint because the materialized text snapshot is stored in message content.
   - Publication uses `BEGIN IMMEDIATE`, checks the captured timeline generation, and refuses to replace a still-valid summary with equal or broader coverage.
   - `get_context_source_snapshot()` now returns the captured timeline generation.
   - Backup-preserving edits and backup restore increment the generation and delete the derived summary in the same transaction as the active-timeline transition. Ordinary source edits are detected through coverage fingerprint/membership verification; later appended turns do not invalidate an unchanged covered segment.
@@ -416,7 +418,7 @@ This slice may span multiple ChatGPT sessions. This section and the task groups 
 
 - **Completed:** Group A — implementation reconnaissance and source-to-code mapping; Group B — shared summary contract and bounded generation. Group B's exit gate is satisfied: the shared mechanism is independently testable, bounded, provenance-bound and validated.
 - **Group C status:** Persistence foundation authored; focused verification and review pending. Do not mark Group C complete yet.
-- **Application repository:** `napolonia/betterVRAMd`, branch `vmm-sleep-wake`. Latest branch HEAD: `761abdaee728033d89fca70e1c9ee1d893d83429`. Group C implementation commits: `7fc15b32bcc887abbee9071ef716f013f5d54a35`, `4b77c1b23e379b4cc27a1af68e8b951d2ebdee1e`, `5e1225a90c5315ccb91642a4b30366168a2849f8`, `761abdaee728033d89fca70e1c9ee1d893d83429`.
+- **Application repository:** `napolonia/betterVRAMd`, branch `vmm-sleep-wake`. Latest branch HEAD: `a50275d73a89f3287d6c3e323845c13433c1670a`. Group C implementation commits: `7fc15b32bcc887abbee9071ef716f013f5d54a35`, `4b77c1b23e379b4cc27a1af68e8b951d2ebdee1e`, `5e1225a90c5315ccb91642a4b30366168a2849f8`, `761abdaee728033d89fca70e1c9ee1d893d83429`, `da6211403420d30c8c2eb0274b227a2d79258479`, `a50275d73a89f3287d6c3e323845c13433c1670a`.
 - **Native repository:** `napolonia/llama.cpp`, branch `bettervramd-vmm`. Native commits: `71784a621c3dc55d5895a78746c361da52822ca8` (return model position count from chat input accounting); `875631262cf881e1c713ccd97ba78d1dd3b79ad0` (expose that handler through Worker IPC). User verification: `test-server-ipc` CTest passed 1/1, then `cmake --build build-cuda --target llama-server -j2` completed and linked `bin/llama-server`.
 - **Group B implementation:** `vramd/inference/llama_cpp.py` adds `generate_summary()` and the input-token IPC mapping; `vramd/context/summarization.py` adds the shared source-bound summary mechanism and strict output validation. User-run focused Python suites `tests/test_llama_cpp_chat.py` and `tests/test_context_summarization.py`: 79/79 passed.
 - **Group C implementation:** `vramd/db/database.py` adds schema v14, conversation-scoped derived-summary storage, timeline-generation capture, source-manifest verification, atomic publication/retrieval/invalidation, stale-writer protection, and transactional backup/restore invalidation. `tests/test_conversation_database.py` adds focused persistence tests and updates schema expectations. Exact functions and decisions are recorded in the Group C implementation checkpoint above.
