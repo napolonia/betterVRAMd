@@ -6961,6 +6961,7 @@ class BetterVRAMdAPI:
                 finally:
                     if not state["disconnected"]:
                         try:
+                            self._write_stream_frame(b"data: [DONE]\n\n")
                             self.wfile.write(b"0\r\n\r\n")
                             self.wfile.flush()
                         except OSError:
