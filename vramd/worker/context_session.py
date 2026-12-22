@@ -160,8 +160,16 @@ class ManagedContextSessionStore:
                 )
                 if key in event
             }
-        # Group D replaces this baseline accept with the budget decision.
-        return {"decision": "accept"}
+        # Managed mode is intentionally fail-closed until Group D installs
+        # the actual budget/compaction policy. Selecting it early must never
+        # silently fall back to unbounded pass-through inference.
+        return {
+            "decision": "fail",
+            "error": {
+                "code": "context_policy_unavailable",
+                "message": "Managed Context budgeting policy is not implemented yet.",
+            },
+        }
 
     def replace_candidate(
         self,
