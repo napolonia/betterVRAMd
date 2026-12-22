@@ -1170,6 +1170,8 @@ Verify the P8.6 behavior through the running betterVRAMd WebUI and live Worker/m
 
 Use the user's connected Desktop Commander remote device as the primary runtime-inspection bridge. After connection:
 
+**Current connection finding (2026-12-22):** HRamosPC is online on Commander Remote 0.3.9. Its reported `allowedDirectories` is an empty array. Commander explicitly defines an empty array as **full filesystem access**, not as no access. Treat this as broad authority: use only the specific project/log paths required below, remain read-only, do not enumerate unrelated personal files, and do not change Commander access configuration. The user has not authorized writes or runtime changes through Commander.
+
 1. Call the device-list operation and identify the user's online computer. If multiple devices are online, select the device that contains the WSL betterVRAMd checkout and active runtime.
 2. Read the Commander configuration. Confirm the selected device, operating system/shell, allowed directories, and whether access is limited to the required paths. Do not broaden allowed directories or change Commander configuration without the user's explicit approval.
 3. Confirm read access to:
@@ -1183,7 +1185,7 @@ Use the user's connected Desktop Commander remote device as the primary runtime-
 
 **Minimum useful Commander capabilities:** device discovery, configuration inspection, authorized file reads, process listing, and (if needed) read-only shell execution plus process-output reading. These are sufficient for log/runtime correlation.
 
-**Chrome/browser access:** Do not assume headless Chrome is required or available. First inspect the connected device and the actual Commander tool capabilities. The user remains the WebUI operator, so direct browser automation is not a prerequisite. If browser visibility later proves necessary, prefer the existing interactive Chrome session. Only consider Chrome DevTools/headless mode if a specific verification gap cannot be closed from logs or the existing session, and ask the user before launching Chrome with debugging flags, opening another browser instance, installing browser tooling, or changing browser state. Never treat a headless browser as a substitute for the user's real WebUI conversation.
+**Chrome/browser access:** The user's Commander startup output reported `Downloading Chrome: 100%`, but the currently exposed Commander tool list contains no browser-specific navigation, screenshot, DOM, or click operation. Do not infer browser-control capability from the download message alone. Do not assume headless Chrome is required. The user remains the WebUI operator, so direct browser automation is not a prerequisite. If browser visibility later proves necessary, prefer the existing interactive Chrome session. Only consider Chrome DevTools/headless mode if a specific verification gap cannot be closed from logs or the existing session, and ask the user before launching Chrome with debugging flags, opening another browser instance, installing browser tooling, or changing browser state. Never treat a headless browser as a substitute for the user's real WebUI conversation.
 
 ### 12.3 Initial read-only baseline
 
