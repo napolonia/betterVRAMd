@@ -3712,6 +3712,7 @@
     const advancedGroups = new Set([
       "Application",
       "Paths and storage",
+      "Context Management",
       "Worker lifecycle",
       "Scheduler and queue",
       "Model registry",
