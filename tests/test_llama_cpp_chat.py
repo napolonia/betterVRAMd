@@ -1030,7 +1030,10 @@ def test_backend_maps_chat_input_token_preflight_to_native_ipc_command(backend):
         "model_position_count": 14,
     })
 
-    result = backend._post_json(
+    # The shared fixture stubs _post_json for generate_messages tests. Call the
+    # real helper here so this test exercises endpoint-to-IPC command mapping.
+    result = LlamaCppBackend._post_json(
+        backend,
         "/v1/chat/completions/input_tokens",
         {"messages": [{"role": "user", "content": "Question"}]},
         request_tag=91,
