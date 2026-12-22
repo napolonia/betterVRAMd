@@ -100,6 +100,9 @@ class ManagedContextSessionStore:
         ):
             raise ContextSessionError("A newly prepared Context stage must start at revision zero.")
 
+        with self._lock:
+            current = self._sessions.get(turn_id)
+
         snapshot = {
             "model_turn_request_id": model_turn_request_id,
             "conversation_id": conversation_id,
