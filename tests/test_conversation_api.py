@@ -2623,6 +2623,14 @@ def test_edit_latest_conversation_message_replaces_answer_in_place(conversation_
 def test_edited_latest_prompt_can_be_submitted_with_fresh_retry_context(conversation_api):
     manager, base = conversation_api
     conversation = manager.conversation_database.create_conversation("Edit latest and continue")
+    prior_user = manager.conversation_database.append_message(
+        conversation["id"], "user", "Earlier edit context.",
+        client_message_id="edit-latest-prior-user",
+    )
+    prior_assistant = manager.conversation_database.append_message(
+        conversation["id"], "assistant", "Earlier edit answer.",
+        client_message_id="edit-latest-prior-assistant",
+    )
     user = manager.conversation_database.append_message(
         conversation["id"],
         "user",
@@ -2665,7 +2673,10 @@ def test_edited_latest_prompt_can_be_submitted_with_fresh_retry_context(conversa
         "conversation_id": conversation["id"],
         "client_message_id": edited_prompt["client_message_id"],
         "conversation_content": edited_prompt["content"],
-        "context_client_message_ids": [edited_prompt["client_message_id"]],
+        "context_client_message_ids": [
+            prior_user["client_message_id"],
+            edited_prompt["client_message_id"],
+        ],
         "max_tokens": 512,
         "temperature": 0.7,
         "top_p": 0.95,
@@ -2681,6 +2692,7 @@ def test_edited_latest_prompt_can_be_submitted_with_fresh_retry_context(conversa
 
     saved = manager.conversation_database.get_conversation(conversation["id"])
     assert [message["content"] for message in saved["messages"]] == [
+        "Earlier edit context.", "Earlier edit answer.",
         "Corrected prompt", "persisted answer",
     ]
     assert saved["messages"][0]["retry_context"] == {
@@ -2698,11 +2710,18 @@ def test_edited_latest_prompt_can_be_submitted_with_fresh_retry_context(conversa
     preflight_api._queued_conversation_contexts[902] = {
         "conversation_id": conversation["id"],
         "current_client_message_id": edited_prompt["client_message_id"],
-        "client_message_ids": [edited_prompt["client_message_id"]],
+        "client_message_ids": [
+            prior_user["client_message_id"],
+            edited_prompt["client_message_id"],
+        ],
         "image_context_attachment_ids": None,
     }
     preflight_api._prepare_queued_conversation_context(preflight_request)
     assert preflight_request.context_source["messages"]
+    assert [
+        item["message_id"]
+        for item in preflight_request.context_summary_source["messages"]
+    ] == [prior_user["id"], prior_assistant["id"]]
     assert preflight_request.context_provenance[-1]["message_id"] == edited_prompt["id"]
 
 
