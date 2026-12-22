@@ -11,6 +11,11 @@ import threading
 from collections.abc import Mapping
 from typing import Any
 
+from vramd.context.summarization import (
+    ContextSummaryError,
+    historical_chat_source_identity,
+    validate_summary_artifact,
+)
 from vramd.worker.context_policy import (
     ContextPolicyInputError,
     choose_oldest_removable_turn,
@@ -117,6 +122,10 @@ class ManagedContextSessionStore:
             ),
             "messages": copy.deepcopy(messages),
             "provenance": copy.deepcopy(provenance),
+            "original_messages": copy.deepcopy(messages),
+            "original_provenance": copy.deepcopy(provenance),
+            "summary_lookup_attempted": False,
+            "summary_applied": False,
             "instructions": copy.deepcopy(event.get("instructions", {})),
             "request_config": copy.deepcopy(event.get("request_config", {})),
             "dependencies": copy.deepcopy(event.get("dependencies", {})),
@@ -213,6 +222,27 @@ class ManagedContextSessionStore:
                         "decision": "accept",
                     }
 
+                if not session["summary_lookup_attempted"]:
+                    session["summary_lookup_attempted"] = True
+                    summary_candidate = self._cached_historical_summary_candidate(session)
+                    if summary_candidate is not None:
+                        revised_messages, revised_provenance, summary_request_id = summary_candidate
+                        self.replace_candidate(
+                            turn_id,
+                            stage_id=session["stage_id"],
+                            stage_sequence=session["stage_sequence"],
+                            current_revision=session["candidate_revision"],
+                            messages=revised_messages,
+                            provenance=revised_provenance,
+                        )
+                        session["summary_applied"] = True
+                        session["summary_request_id"] = summary_request_id
+                        return {
+                            "decision": "revise",
+                            "messages": copy.deepcopy(revised_messages),
+                            "provenance": copy.deepcopy(revised_provenance),
+                        }
+
                 removable_turn = choose_oldest_removable_turn(
                     messages=session["messages"],
                     provenance=session["provenance"],
@@ -258,6 +288,109 @@ class ManagedContextSessionStore:
                         "message": str(exc),
                     },
                 }
+
+
+    def _cached_historical_summary_candidate(
+        self,
+        session: dict[str, Any],
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], str] | None:
+        """Substitute one verified cached historical prefix before P8.5 compaction."""
+        summary_manifest = session.get("summary_source_manifest")
+        source_manifest = session.get("source_manifest")
+        timeline_generation = (
+            source_manifest.get("timeline_generation")
+            if isinstance(source_manifest, Mapping) else None
+        )
+        if (
+            not isinstance(summary_manifest, Mapping)
+            or isinstance(timeline_generation, bool)
+            or not isinstance(timeline_generation, int)
+            or timeline_generation < 0
+        ):
+            return None
+        try:
+            loaded = self.load_persisted_summary(
+                session["conversation_id"],
+                expected_timeline_generation=timeline_generation,
+            )
+            if not isinstance(loaded, Mapping):
+                return None
+            summary_messages = summary_manifest.get("messages")
+            if (
+                not isinstance(summary_messages, list)
+                or not summary_messages
+                or loaded.get("timeline_generation") != timeline_generation
+                or loaded.get("source_manifest") != dict(summary_manifest)
+                or loaded.get("coverage_message_count") != len(summary_messages)
+                or loaded.get("coverage_end_position") != summary_messages[-1].get("position")
+            ):
+                return None
+            identity = historical_chat_source_identity(summary_manifest)
+            artifact = validate_summary_artifact(
+                loaded.get("artifact"),
+                source_type="historical_chat",
+                purpose="historical_chat",
+                source_identity=identity,
+            )
+        except Exception:
+            return None
+
+        source_ids = [
+            entry.get("message_id")
+            for entry in summary_messages
+            if isinstance(entry, Mapping)
+        ]
+        if len(source_ids) != len(summary_messages) or not source_ids:
+            return None
+        original_messages = session["original_messages"]
+        original_provenance = session["original_provenance"]
+        if len(original_messages) != len(original_provenance):
+            return None
+        source_positions = {
+            message_id: index
+            for index, item in enumerate(original_provenance)
+            if isinstance(item, Mapping)
+            and item.get("kind") == "canonical_history"
+            and isinstance((message_id := item.get("message_id")), str)
+        }
+        if any(message_id not in source_positions for message_id in source_ids):
+            return None
+        indexes = [source_positions[message_id] for message_id in source_ids]
+        if indexes != list(range(indexes[0], indexes[0] + len(indexes))):
+            return None
+
+        summary_content = (
+            "Historical conversation summary (derived, not canonical history):\n"
+            + artifact.summary
+        )
+        if artifact.key_facts:
+            summary_content += "\n\nKey facts:\n" + "\n".join(
+                f"- {fact}" for fact in artifact.key_facts
+            )
+        if artifact.uncertainties:
+            summary_content += "\n\nUncertainties:\n" + "\n".join(
+                f"- {item}" for item in artifact.uncertainties
+            )
+        summary_message = {"role": "user", "content": summary_content}
+        summary_provenance = {
+            "kind": "historical_summary",
+            "purpose": "historical_chat",
+            "summary_request_id": artifact.request_id,
+            "source_message_ids": source_ids,
+            "source_end_position": summary_messages[-1]["position"],
+        }
+        start, end = indexes[0], indexes[-1] + 1
+        revised_messages = (
+            copy.deepcopy(original_messages[:start])
+            + [summary_message]
+            + copy.deepcopy(original_messages[end:])
+        )
+        revised_provenance = (
+            copy.deepcopy(original_provenance[:start])
+            + [summary_provenance]
+            + copy.deepcopy(original_provenance[end:])
+        )
+        return revised_messages, revised_provenance, artifact.request_id
 
     @staticmethod
     def _budget_exceeded(
