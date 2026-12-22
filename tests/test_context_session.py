@@ -275,7 +275,11 @@ def test_context_pressure_generates_and_publishes_summary_from_original_history(
 
     def generate(summary_messages, **kwargs):
         generation_calls.append((summary_messages, kwargs))
-        prompt = summary_messages[1]["content"]
+        prompt_parts = summary_messages[1]["content"]
+        prompt = next(
+            part["text"] for part in prompt_parts
+            if part.get("type") == "text"
+        )
         request_id = prompt.split("Request ID: ", 1)[1].split("\\n", 1)[0]
         payload = {
             "request_id": request_id,
@@ -318,7 +322,13 @@ def test_context_pressure_generates_and_publishes_summary_from_original_history(
         decision["messages"][0]["content"]
     )
     assert decision["messages"][1:] == messages[2:]
-    assert generation_calls[0][0][1:] == messages[:2]
+    source_parts = generation_calls[0][0][1]["content"]
+    assert source_parts[1:] == [
+        {"type": "text", "text": "\\n[USER]\\n"},
+        {"type": "text", "text": "Original oldest user message."},
+        {"type": "text", "text": "\\n[ASSISTANT]\\n"},
+        {"type": "text", "text": "Original oldest assistant response."},
+    ]
     assert generation_calls[0][1] == {
         "context_capacity": 2048,
         "max_input_tokens": 1984,
