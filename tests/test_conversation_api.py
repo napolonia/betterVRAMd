@@ -2038,6 +2038,14 @@ def test_queued_context_refresh_applies_manual_image_override(conversation_api):
             conversation["id"]
         )["timeline_generation"]
     )
+    assert request.context_summary_source == database.build_context_summary_source_manifest(
+        conversation["id"],
+        request.context_source,
+        expected_timeline_generation=request.context_source["timeline_generation"],
+    )
+    assert [
+        item["message_id"] for item in request.context_summary_source["messages"]
+    ] == [prior["id"], assistant["id"]]
     assert len(request.context_provenance) == len(request.structured_messages)
     assert [item["message_id"] for item in request.context_provenance] == [
         prior["id"], assistant["id"], current["id"],
