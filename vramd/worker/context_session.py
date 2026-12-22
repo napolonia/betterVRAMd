@@ -496,18 +496,22 @@ class ManagedContextSessionStore:
         if source_material is None:
             return None
         source_ids = [
-            entry["message_id"]
+            entry.get("message_id")
             for entry in summary_messages
+            if isinstance(entry, Mapping)
         ]
-        indexes = [
-            index
+        if len(source_ids) != len(summary_messages) or len(set(source_ids)) != len(source_ids):
+            return None
+        source_positions = {
+            item.get("message_id"): index
             for index, item in enumerate(session["original_provenance"])
             if isinstance(item, Mapping)
             and item.get("kind") == "canonical_history"
-            and item.get("message_id") in set(source_ids)
-        ]
-        if len(indexes) != len(source_ids):
+            and isinstance(item.get("message_id"), str)
+        }
+        if any(message_id not in source_positions for message_id in source_ids):
             return None
+        indexes = [source_positions[message_id] for message_id in source_ids]
         start, end = indexes[0], indexes[-1] + 1
         if indexes != list(range(start, end)):
             return None
