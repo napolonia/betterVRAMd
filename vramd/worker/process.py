@@ -568,11 +568,27 @@ class WorkerProcess:
             )
         except BaseException as exc:
             if session_store is not None and isinstance(turn_id, str):
+                error_code = getattr(exc, "code", None)
+                context_failure = (
+                    isinstance(error_code, str) and error_code.startswith("context_")
+                )
+                session_snapshot = session_store.get_session(turn_id)
+                context_was_validated = (
+                    isinstance(session_snapshot, Mapping)
+                    and isinstance(session_snapshot.get("last_measurements"), Mapping)
+                )
+                outcome = (
+                    "rejected" if context_failure
+                    else "accepted" if context_was_validated
+                    else "not_completed"
+                )
                 diagnostics = session_store.get_diagnostics(
                     turn_id,
-                    outcome="failed",
-                    error_code=getattr(exc, "code", None),
-                    error_details=getattr(exc, "details", None),
+                    outcome=outcome,
+                    error_code=error_code if context_failure else None,
+                    error_details=(
+                        getattr(exc, "details", None) if context_failure else None
+                    ),
                 )
                 if diagnostics is not None:
                     try:
