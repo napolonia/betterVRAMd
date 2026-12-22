@@ -181,3 +181,40 @@ def test_active_service_leases_identify_the_integration_consumer():
         "provider_installation_id": "prv_service_one",
         "resource_id": None,
     }]
+
+def test_component_runtime_initializes_independently_of_legacy_plugin_runtime_toggle(monkeypatch):
+    from types import SimpleNamespace
+
+    from vramd.api import server as api_server
+
+    launcher_instances = []
+    runtime_instances = []
+
+    class FakeLauncher:
+        def __init__(self, **kwargs):
+            launcher_instances.append(kwargs)
+
+    class FakeRuntime:
+        def __init__(self, *, host_factory):
+            runtime_instances.append(host_factory)
+
+    api = object.__new__(api_server.BetterVRAMdAPI)
+    api.config = SimpleNamespace(plugin_runtime_enabled=False)
+    api._managed_service_launcher = None
+    api.managed_service_runtime = None
+    api._create_managed_service_host = lambda _provider: None
+
+    monkeypatch.setattr(api_server.sys, "platform", "linux")
+    monkeypatch.setattr(api_server, "LinuxBubblewrapIntegrationLauncher", FakeLauncher)
+    monkeypatch.setattr(api_server, "ManagedServiceRuntime", FakeRuntime)
+
+    api._ensure_managed_component_runtime()
+    api._ensure_managed_component_runtime()
+
+    assert api.config.plugin_runtime_enabled is False
+    assert len(launcher_instances) == 1
+    assert len(runtime_instances) == 1
+    assert runtime_instances[0] == api._create_managed_service_host
+    assert api._managed_service_launcher is not None
+    assert api.managed_service_runtime is not None
+
