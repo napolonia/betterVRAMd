@@ -481,6 +481,97 @@ def test_context_pressure_compacts_history_before_generating_and_publishing_summ
     ]
 
 
+def test_historical_summary_generation_failure_preserves_canonical_source_after_compaction():
+    turn_id = "turn-historical-summary-failure"
+    source_messages = [
+        {
+            "message_id": "old-user", "position": 0, "role": "user",
+            "selection_kind": "eligible_historical_turn_member",
+        },
+        {
+            "message_id": "old-assistant", "position": 1, "role": "assistant",
+            "selection_kind": "eligible_historical_turn_member", "turn_outcome": "completed",
+        },
+        {
+            "message_id": "current-user", "position": 2, "role": "user",
+            "selection_kind": "current_user",
+        },
+    ]
+    messages = [
+        {"role": "user", "content": "Original historical request."},
+        {"role": "assistant", "content": "Original historical answer."},
+        {"role": "user", "content": "Current request."},
+    ]
+    provenance = [
+        {"kind": "canonical_history", "message_id": item["message_id"]}
+        for item in source_messages
+    ]
+    summary_manifest = {
+        "messages": source_messages[:2],
+        "dependencies": [],
+    }
+
+    class SummaryPersistence:
+        def load(self, _conversation_id, *, expected_timeline_generation):
+            return None
+
+        def publish(self, *_args, **_kwargs):
+            raise AssertionError("A failed summary must not be published.")
+
+    generated = []
+
+    def fail_generation(*_args, **_kwargs):
+        generated.append(True)
+        raise RuntimeError("summary model unavailable")
+
+    store = ManagedContextSessionStore(
+        summary_persistence=SummaryPersistence(),
+        summary_generator=fail_generation,
+    )
+    store.handle_event(81, prepare_event(
+        turn_id,
+        messages=messages,
+        provenance=provenance,
+        source_manifest={"timeline_generation": 4, "messages": source_messages},
+        summary_source_manifest=summary_manifest,
+    ))
+
+    compacted = store.handle_event(
+        81,
+        validate_event(turn_id, model_position_count=4096),
+    )
+    assert compacted["decision"] == "revise"
+    assert compacted["messages"] == messages[2:]
+    assert generated == []
+
+    outcome = store.handle_event(
+        81,
+        validate_event(turn_id, revision=1, model_position_count=4096),
+    )
+    assert outcome["decision"] == "fail"
+    assert generated == [True]
+
+    snapshot = store.get_session(turn_id)
+    assert snapshot["original_messages"] == messages
+    assert snapshot["original_provenance"] == provenance
+    assert snapshot["messages"] == messages[2:]
+    assert snapshot["provenance"] == provenance[2:]
+    assert snapshot["compacted_message_ids"] == ["old-user", "old-assistant"]
+    diagnostics = store.get_diagnostics(turn_id, outcome="failed")
+    assert diagnostics["summary"]["attempted"] == 1
+    assert diagnostics["summary"]["accepted"] == 0
+    assert diagnostics["summary"]["rejected"] == 1
+    assert diagnostics["summary"]["by_source"]["historical_chat"] == {
+        "attempted": 1,
+        "accepted": 0,
+        "rejected": 1,
+        "covered_sources": 0,
+    }
+    assert diagnostics["summary"]["last_failure_code"] == (
+        "context_summary_generation_failed"
+    )
+
+
 def test_managed_sessions_are_isolated_for_concurrent_logical_turns():
     store = ManagedContextSessionStore()
     barrier = threading.Barrier(3)
