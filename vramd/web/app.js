@@ -6291,6 +6291,27 @@
   byId("context-summary-modal").addEventListener("click", (event) => {
     if (event.target === byId("context-summary-modal")) closeContextSummary();
   });
+  byId("context-summary-modal").addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") return;
+    const dialog = byId("context-summary-modal").querySelector(".context-summary-dialog");
+    const focusable = [...dialog.querySelectorAll(
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    )].filter((element) => !element.hidden);
+    if (!focusable.length) {
+      event.preventDefault();
+      dialog.focus();
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || document.activeElement === dialog)) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !byId("context-summary-modal").hidden) {
       event.preventDefault();
