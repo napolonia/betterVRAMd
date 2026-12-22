@@ -2863,6 +2863,14 @@ def test_archived_backup_request_cannot_be_retried_until_restored(conversation_a
 def test_streaming_retry_attaches_before_queue_claim_and_persists_same_turn(tmp_path):
     manager = ConversationManager(tmp_path)
     conversation = manager.conversation_database.create_conversation("Retry stream")
+    prior_user = manager.conversation_database.append_message(
+        conversation["id"], "user", "Earlier retry context.",
+        client_message_id="retry-stream-prior-user",
+    )
+    prior_assistant = manager.conversation_database.append_message(
+        conversation["id"], "assistant", "Earlier answer.",
+        client_message_id="retry-stream-prior-assistant",
+    )
     user_message = manager.conversation_database.append_message(
         conversation["id"],
         "user",
@@ -2870,7 +2878,7 @@ def test_streaming_retry_attaches_before_queue_claim_and_persists_same_turn(tmp_
         request_id=91,
         client_message_id="retry-stream-user",
         retry_context={
-            "client_message_ids": ["retry-stream-user"],
+            "client_message_ids": ["retry-stream-prior-user", "retry-stream-user"],
             "image_context_attachment_ids": None,
         },
     )
@@ -2904,7 +2912,10 @@ def test_streaming_retry_attaches_before_queue_claim_and_persists_same_turn(tmp_
     api._queued_conversation_contexts[91] = {
         "conversation_id": conversation["id"],
         "current_client_message_id": user_message["client_message_id"],
-        "client_message_ids": [user_message["client_message_id"]],
+        "client_message_ids": [
+            prior_user["client_message_id"],
+            user_message["client_message_id"],
+        ],
         "image_context_attachment_ids": None,
     }
 
@@ -2947,6 +2958,10 @@ def test_streaming_retry_attaches_before_queue_claim_and_persists_same_turn(tmp_
         api._prepare_queued_conversation_context(prepared)
         assert prepared.conversation_id == conversation["id"]
         assert prepared.context_source["messages"]
+        assert [
+            item["message_id"]
+            for item in prepared.context_summary_source["messages"]
+        ] == [prior_user["id"], prior_assistant["id"]]
         assert len(prepared.context_provenance) == len(prepared.structured_messages)
         assert prepared.context_provenance[-1]["message_id"] == user_message["id"]
         assert api._stream_subscribers[request.request_id] is events
