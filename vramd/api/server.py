@@ -1393,21 +1393,22 @@ class BetterVRAMdAPI:
         """
         if not sys.platform.startswith("linux"):
             raise RuntimeError("Managed Integration sandbox runtime requires Linux.")
-        if self._managed_service_launcher is None:
-            try:
-                self._managed_service_launcher = LinuxBubblewrapIntegrationLauncher(
-                    application_package=Path(__file__).resolve().parents[1],
-                    runtime_roots=tuple(dict.fromkeys((Path(sys.prefix), Path(sys.base_prefix)))),
+        with self._managed_integration_processes_lock:
+            if self._managed_service_launcher is None:
+                try:
+                    self._managed_service_launcher = LinuxBubblewrapIntegrationLauncher(
+                        application_package=Path(__file__).resolve().parents[1],
+                        runtime_roots=tuple(dict.fromkeys((Path(sys.prefix), Path(sys.base_prefix)))),
+                    )
+                except Exception as exc:
+                    logger.exception("Managed Integration sandbox runtime initialization failed")
+                    raise RuntimeError(
+                        "Managed Integration sandbox launcher is unavailable."
+                    ) from exc
+            if self.managed_service_runtime is None:
+                self.managed_service_runtime = ManagedServiceRuntime(
+                    host_factory=self._create_managed_service_host
                 )
-            except Exception as exc:
-                logger.exception("Managed Integration sandbox runtime initialization failed")
-                raise RuntimeError(
-                    "Managed Integration sandbox launcher is unavailable."
-                ) from exc
-        if self.managed_service_runtime is None:
-            self.managed_service_runtime = ManagedServiceRuntime(
-                host_factory=self._create_managed_service_host
-            )
 
     def start_integration_service_dependencies(
         self, plugin_id: str, component_id: str
