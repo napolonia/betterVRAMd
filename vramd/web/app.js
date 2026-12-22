@@ -3067,6 +3067,56 @@
             + completionUsage + " generated tokens"
         );
       }
+      const contextDiagnostics = request.result?.context_diagnostics;
+      if (contextDiagnostics && typeof contextDiagnostics === "object") {
+        const outcome = contextDiagnostics.outcome === "accepted" ? "accepted" : "failed";
+        addText(
+          detailBody,
+          "p",
+          "Context Management: " + outcome
+            + " · " + number(contextDiagnostics.stage_count) + " stage(s)"
+            + " · " + number(contextDiagnostics.revision_count) + " revision(s)"
+        );
+        addText(
+          detailBody,
+          "p",
+          "Compaction: " + number(contextDiagnostics.compacted_turn_count)
+            + " historical turn(s) · "
+            + number(contextDiagnostics.compacted_message_count) + " message(s) removed"
+        );
+        addText(
+          detailBody,
+          "p",
+          "Policy: " + String(contextDiagnostics.history_retention || "unknown").replaceAll("_", " ")
+            + " · " + number(contextDiagnostics.safety_margin_percent) + "% safety margin"
+            + (
+              contextDiagnostics.history_retention === "protect_recent"
+                ? " · " + number(contextDiagnostics.protected_recent_turns) + " recent turn(s) protected"
+                : ""
+            )
+        );
+        const lastStage = contextDiagnostics.last_stage;
+        if (lastStage && typeof lastStage === "object") {
+          addText(
+            detailBody,
+            "p",
+            "Last stage: " + number(lastStage.model_position_count)
+              + " model positions · " + number(lastStage.usable_input_budget)
+              + " usable · " + number(lastStage.slot_context_capacity)
+              + " capacity · " + number(lastStage.output_token_limit) + " output reserve"
+          );
+          addText(
+            detailBody,
+            "small",
+            "Accounting: " + String(lastStage.modality || "unknown")
+              + (lastStage.mtmd_used ? " · MTMD path used" : "")
+              + " · " + number(lastStage.safety_margin_tokens) + " safety-margin positions"
+          );
+        }
+        if (contextDiagnostics.error_code) {
+          addText(detailBody, "p", "Context error: " + String(contextDiagnostics.error_code), "request-error");
+        }
+      }
       if (request.result?.reasoning_text) {
         addText(detailBody, "p", "Thinking: " + String(request.result.reasoning_text).slice(0, 420), "muted");
       }
