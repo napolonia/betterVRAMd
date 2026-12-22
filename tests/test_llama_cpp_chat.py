@@ -988,3 +988,38 @@ def test_generate_summary_rejects_invalid_budgets_before_native_requests(backend
     backend._generate_chat_completion = Mock()
     backend._generate_chat_completion.assert_not_called()
 
+
+def test_generate_summary_budgets_multimodal_model_positions_not_server_token_count(backend):
+    backend._post_json.side_effect = None
+    backend._post_json.return_value = {
+        "input_tokens": 20,
+        "model_position_count": 61,
+    }
+    backend._generate_chat_completion = Mock()
+
+    with pytest.raises(InferenceRequestError, match="complete Context summary input"):
+        backend.generate_summary(
+            [{"role": "user", "content": "Image-bearing prompt"}],
+            context_capacity=100,
+            max_input_tokens=60,
+            max_tokens=20,
+        )
+
+    backend._generate_chat_completion.assert_not_called()
+
+
+def test_generate_summary_fails_closed_when_native_position_count_is_missing(backend):
+    backend._post_json.side_effect = None
+    backend._post_json.return_value = {"input_tokens": 20}
+    backend._generate_chat_completion = Mock()
+
+    with pytest.raises(InferenceRequestError, match="text/MTMD accounting"):
+        backend.generate_summary(
+            [{"role": "user", "content": "Source"}],
+            context_capacity=100,
+            max_input_tokens=60,
+            max_tokens=20,
+        )
+
+    backend._generate_chat_completion.assert_not_called()
+
