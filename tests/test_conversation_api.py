@@ -17,6 +17,7 @@ from vramd.api.server import ApiRequestError, BetterVRAMdAPI
 from vramd.db import AttachmentStore, ConversationDatabase, LibraryStore
 from vramd.inference.base import InferenceResult
 from vramd.inference.media import ImageInput
+from vramd.worker.context_session import ManagedContextSessionStore
 
 
 class ConversationManager:
@@ -2214,6 +2215,134 @@ def test_queued_context_refresh_records_library_source_and_materialized_revision
         "client_message_id": current["client_message_id"],
         "role": "user",
     },)
+
+
+def test_context_compaction_leaves_canonical_messages_tool_protocol_and_attachments_unchanged(
+    conversation_api,
+):
+    manager, _base = conversation_api
+    database = manager.conversation_database
+    conversation = database.create_conversation("Compaction source remains canonical")
+    image_bytes = base64.b64decode(_png_data_url().split(",", 1)[1])
+    image_reference = manager.attachment_store.save_image(
+        conversation["id"],
+        ImageInput(
+            path=Path("compaction-source.png"),
+            mime_type="image/png",
+            data=image_bytes,
+        ),
+    )
+    older_user = database.append_message(
+        conversation["id"],
+        "user",
+        [{"type": "text", "text": "Older image question."}, image_reference],
+        request_id=780,
+        client_message_id="compaction-older-user",
+    )
+    older_assistant = database.append_message(
+        conversation["id"],
+        "assistant",
+        "Older image answer.",
+        request_id=780,
+        client_message_id="assistant-compaction-older-user",
+        tool_protocol=[
+            {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [{
+                    "id": "persisted-old-call",
+                    "type": "function",
+                    "function": {"name": "lookup", "arguments": "{}"},
+                }],
+            },
+            {
+                "role": "tool",
+                "tool_call_id": "persisted-old-call",
+                "content": "Persisted old Tool result.",
+            },
+        ],
+    )
+    newer_user = database.append_message(
+        conversation["id"], "user", "Newer question.",
+        request_id=781, client_message_id="compaction-newer-user",
+    )
+    newer_assistant = database.append_message(
+        conversation["id"], "assistant", "Newer answer.",
+        request_id=781, client_message_id="assistant-compaction-newer-user",
+    )
+    current = database.append_message(
+        conversation["id"], "user", "Current question.",
+        client_message_id="compaction-current-user",
+    )
+
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    request = SimpleNamespace(
+        request_id=782,
+        messages=(("system", "Keep this instruction."),),
+        structured_messages=(),
+    )
+    api._queued_conversation_contexts[782] = {
+        "conversation_id": conversation["id"],
+        "current_client_message_id": current["client_message_id"],
+        "client_message_ids": [
+            older_user["client_message_id"],
+            newer_user["client_message_id"],
+            current["client_message_id"],
+        ],
+        "image_context_attachment_ids": [image_reference["attachment_id"]],
+    }
+    api._prepare_queued_conversation_context(request)
+
+    conversation_before = database.get_conversation(conversation["id"])
+    attachment_before = manager.attachment_store.get_image(
+        image_reference["attachment_id"]
+    )
+    event = {
+        "type": "context_prepare",
+        "turn_id": "turn-canonical-compaction",
+        "stage_id": "stage-1",
+        "stage_sequence": 1,
+        "candidate_revision": 0,
+        "conversation_id": request.conversation_id,
+        "source_manifest": request.context_source,
+        "messages": list(request.structured_messages),
+        "provenance": list(request.context_provenance),
+        "instructions": {"messages": [{"role": "system", "content": "Keep this instruction."}]},
+        "request_config": {"generation": {"max_tokens": 20}, "tools": []},
+        "dependencies": {"items": request.context_source["dependencies"]},
+    }
+    store = ManagedContextSessionStore(safety_margin_percent=5.0)
+    store.handle_event(782, event)
+    decision = store.handle_event(782, {
+        "type": "context_validate",
+        "turn_id": "turn-canonical-compaction",
+        "stage_id": "stage-1",
+        "stage_sequence": 1,
+        "candidate_revision": 0,
+        "server_token_count": 900,
+        "model_position_count": 171,
+        "slot_context_capacity": 200,
+        "output_token_limit": 20,
+        "modality": "multimodal",
+        "mtmd_used": True,
+        "media_position_count": None,
+    })
+
+    assert decision["decision"] == "revise"
+    assert [
+        item.get("message_id")
+        for item in decision["provenance"]
+        if item["kind"] == "canonical_history"
+    ] == [newer_user["id"], newer_assistant["id"], current["id"]]
+    assert all(
+        item.get("message_id") != older_assistant["id"]
+        for item in decision["provenance"]
+        if item["kind"] == "canonical_history"
+    )
+    assert database.get_conversation(conversation["id"]) == conversation_before
+    assert manager.attachment_store.get_image(
+        image_reference["attachment_id"]
+    ) == attachment_before
 
 
 def test_queued_context_refresh_can_reactivate_an_older_image_outside_text_context(
