@@ -6973,6 +6973,37 @@ class BetterVRAMdAPI:
                             "working" if counts["running"] else "queued"
                         )
                     return {"data": activity}
+                if path.startswith("/v1/conversations/") and path.endswith("/summary"):
+                    conversation_id = unquote(
+                        path[len("/v1/conversations/"):-len("/summary")].rstrip("/")
+                    )
+                    if not conversation_id or "/" in conversation_id:
+                        raise ApiRequestError(400, "Invalid conversation ID.")
+                    try:
+                        saved_summary = owner.manager.conversation_database.get_context_summary(
+                            conversation_id
+                        )
+                    except ConversationNotFoundError as exc:
+                        raise ApiRequestError(404, "Conversation not found.") from exc
+                    if saved_summary is None:
+                        return {"data": None}
+                    artifact = saved_summary.get("artifact")
+                    if not isinstance(artifact, dict) or not isinstance(artifact.get("summary"), str):
+                        return {"data": None}
+                    return {"data": {
+                        "summary": artifact["summary"],
+                        "key_facts": [
+                            item for item in artifact.get("key_facts", [])
+                            if isinstance(item, str)
+                        ] if isinstance(artifact.get("key_facts"), list) else [],
+                        "uncertainties": [
+                            item for item in artifact.get("uncertainties", [])
+                            if isinstance(item, str)
+                        ] if isinstance(artifact.get("uncertainties"), list) else [],
+                        "covered_message_count": saved_summary.get("coverage_message_count", 0),
+                        "created_at": saved_summary.get("created_at"),
+                        "updated_at": saved_summary.get("updated_at"),
+                    }}
                 if path.startswith("/v1/conversations/"):
                     conversation_id = unquote(path[len("/v1/conversations/"):])
                     if not conversation_id or "/" in conversation_id:
