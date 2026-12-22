@@ -261,9 +261,12 @@ class LlamaCppBackend(InferenceBackend):
                 raise InferenceCancelledError(
                     "Inference request was cancelled by the user."
                 ) from exc
-            raise InferenceRequestError(
+            wrapped = InferenceRequestError(
                 f"llama.cpp Worker model turn failed: {exc}"
-            ) from exc
+            )
+            wrapped.code = exc.code
+            wrapped.details = exc.details
+            raise wrapped from exc
         except WorkerIPCError as exc:
             raise BackendUnavailableError(
                 f"Could not communicate with the llama.cpp Worker: {exc}"
