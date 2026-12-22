@@ -316,3 +316,5 @@ def test_failed_request_retains_typed_context_error_details(manager):
     assert snapshot.error_code == "context_budget_exceeded"
     assert snapshot.error_details == details
     assert snapshot.error_details is not details
+    snapshot.error_details["required_tokens"] = 1
+    assert manager.get_request(request.request_id).error_details == details
