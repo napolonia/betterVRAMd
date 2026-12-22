@@ -520,6 +520,33 @@ This slice may span multiple ChatGPT sessions. This section and the task groups 
 - User-run test result after this transport change: `tests/test_context_session.py tests/test_conversation_api.py -k 'historical_summary_source or queued_context_refresh_applies_manual_image_override'`: **2 passed, 92 deselected**. ChatGPT has not executed tests, builds or runtime checks.
 - Next action: implement a native-supported derived-summary provenance entry before wiring cache reuse. Current valid_context_candidate() in tools/server/server-ipc.cpp accepts only canonical_history, request_instruction, and active_turn_addition; treating summary text as canonical provenance would misrepresent derived text as original Chat history. Extend the native prepare/revision contract to carry and validate the separate summary_source_manifest, permit a distinct historical-summary provenance kind bound to that manifest, and preserve the summary entry across subsequent revisions. Then wire saved-summary lookup in ManagedContextSessionStore._validate() before P8.5 compaction, validating artifact schema, source identity, purpose, and timeline generation. A hit must return decision=revise for native rebuild/re-measure. Keep generation/publication separate and preserve original canonical messages/provenance for every rebuild.
 
+### Native historical-summary provenance checkpoint (2026-12-22)
+
+**Implementation authored; native user verification pending.**
+
+The native IPC contract now treats a historical summary as a distinct derived candidate entry rather than mislabeling it as canonical history.
+
+- `valid_context_source_snapshot()` now supports a historical-summary source mode that accepts only ordered, contiguous, complete historical user/assistant pairs and no current-user entry.
+- `valid_context_summary_source_manifest()` validates that the summary-only manifest is a prefix of the separately pinned canonical source manifest. The summary manifest's dependency metadata is independently shape/version validated.
+- `valid_context_candidate()` accepts `kind="historical_summary"` only for a user-role message and only when its provenance identifies the exact summary coverage: `purpose="historical_chat"`, a 32-character summary request ID, the ordered source message IDs, and the covered end position.
+- The full canonical source manifest and the summary-only source manifest remain separate. The latter is forwarded on every `context_prepare` event and is not substituted for canonical source identity.
+- `valid_context_revision()` treats the derived summary as protected material. A later revision may compact other eligible canonical history, but cannot remove, reorder, or alter the summary entry.
+- Native IPC regression coverage exercises a valid summary candidate through prepare, route reprocessing and a later revision; rejects a summary manifest that differs from the canonical prefix; and rejects a later revision that removes the summary.
+
+**Native repository commits (`napolonia/llama.cpp`, branch `bettervramd-vmm`):**
+- `3679d932d5f1fd9d5eab4bb55ca896e4860aa0ba` — validate derived historical-summary provenance and bind it to the pinned canonical prefix.
+- `60e2d059d5246f856173db5f9d07b98ee735c8a1` — add native historical-summary provenance lifecycle coverage.
+- `978e65dba4dff7602c35b2b06df991ed475e2fdf` — cover rejection when a later revision removes the pinned summary.
+
+**User verification pending.** ChatGPT has not run native tests or builds. From the llama.cpp repository root, run:
+
+```bash
+cmake --build build-cuda --target test-server-ipc && ctest --test-dir build-cuda -R test-server-ipc --output-on-failure
+```
+
+The earlier P8.6 transport result remains: `tests/test_context_session.py tests/test_conversation_api.py -k 'historical_summary_source or queued_context_refresh_applies_manual_image_override'` — **2 passed, 92 deselected**.
+
+**Review note:** this checkpoint intentionally stops before cache lookup. `ManagedContextSessionStore._validate()` still uses the established P8.5 compaction path; saved-summary reuse has not yet been connected. After native verification, the next implementation is to load and validate the persisted historical artifact against the pinned summary manifest, source identity, `historical_chat` purpose and timeline generation, then return `decision="revise"` so native rebuilds and remeasures the candidate. Keep summary generation/publication as a separate subsequent step, and retain the original canonical source messages/provenance for every rebuild.
 ### Required handoff update at each session boundary
 
 Before ending a session, update this document with:
