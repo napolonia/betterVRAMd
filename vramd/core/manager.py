@@ -2223,7 +2223,10 @@ class VRAMdManager:
             if self.scheduler.is_cancel_requested(request.request_id):
                 raise InferenceCancelledError("Inference request was cancelled.")
 
-        except KeyboardInterrupt:
+        except KeyboardInterrupt as exc:
+            raw_context_diagnostics = getattr(exc, "context_diagnostics", None)
+            if isinstance(raw_context_diagnostics, Mapping):
+                context_diagnostics = copy.deepcopy(dict(raw_context_diagnostics))
             # Preserve the interrupt for the CLI, but first let the normal
             # cleanup path terminalize the scheduler request and release any
             # calibration reservation after worker teardown.
