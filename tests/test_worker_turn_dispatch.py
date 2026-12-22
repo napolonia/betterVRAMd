@@ -122,9 +122,19 @@ def test_worker_process_does_not_wake_an_already_awake_model():
 
     
 def test_worker_selects_managed_context_session_only_for_managed_mode():
-    managed_worker = WorkerProcess(VRAMdConfig(context_management_mode="managed"))
+    managed_worker = WorkerProcess(VRAMdConfig(
+        context_management_mode="managed",
+        context_safety_margin_percent=8.5,
+        context_history_retention="protect_recent",
+        context_protected_recent_turns=4,
+    ))
     assert isinstance(managed_worker._context_session_store, ManagedContextSessionStore)
     assert managed_worker._context_event_handler == managed_worker._context_session_store.handle_event
+    assert managed_worker._context_session_store._policy == {
+        "safety_margin_percent": 8.5,
+        "history_retention": "protect_recent",
+        "protected_recent_turns": 4,
+    }
 
     explicit_override = WorkerProcess(
         VRAMdConfig(context_management_mode="managed"),
