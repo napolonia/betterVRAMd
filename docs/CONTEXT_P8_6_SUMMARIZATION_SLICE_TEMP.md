@@ -782,6 +782,25 @@ Initial source mapping is complete; no Group E implementation has been changed y
 Before implementing, inspect native `valid_context_candidate()` / `valid_context_revision()` and the existing `active_turn_addition` provenance tests. The new derived active-result provenance must be explicitly bound to its source candidate and preserved across revisions, just as historical summaries are bound to their pinned historical manifest. Keep this transient to the pending logical turn; do not route it through the historical summary persistence adapter/table.
 
 **Scope note:** the explicit user deferral of specialized image-description behavior remains in force. Preserve existing multimodal source parts and native reprocessing, but do not add image-specific summarization behavior as part of Group E.
+### Group E native Tool-result provenance checkpoint (2026-12-22)
+
+**Native implementation committed on `napolonia/llama.cpp`, branch `bettervramd-vmm`:**
+
+- `357d2f2c69622922341f7ce9ee834def40886a58` adds explicit Tool-result `status` and logical `turn_id` to native `active_turn_addition` provenance. Native Tool-call provenance also carries `turn_id`.
+- `a972faeb88a786b4b15c0ed700f8e99b8a167f95` validates that every active-turn provenance entry belongs to the current logical turn; Tool-call provenance must describe an assistant message with call IDs; Tool-result provenance must describe one role=tool result with exactly one call ID and terminal status in `completed`, `denied`, or `failed`. The same binding is revalidated on candidate revisions.
+- `1328ca5d6dbb6a8c386f3921cb0b15ceab9cbde7` updates `test-server-ipc.cpp` to assert the Tool-call/result turn identity and explicit completed status in the continuation preparation event.
+
+**Important scope:** this is source-level implementation only. The user must run the native build and focused CTest before Python starts consuming this provenance. ChatGPT has not run any build or test.
+
+Suggested user verification from `~/llama.cpp`:
+
+```bash
+cmake --build build-cuda --target test-server-ipc -j2 && ctest --test-dir build-cuda -R '^test-server-ipc$' --output-on-failure
+```
+
+After the native test passes, next inspect and implement the Python stage adapter in `ManagedContextSessionStore`: pair `native_tool_result` entries to their assistant Tool-call messages by `tool_call_id`, require `status="completed"`, and bind source identity to `turn_id`, call ID, Tool name and result-content fingerprint. Then introduce a distinct transient derived-result representation, validated against the original active Tool result, and ensure it survives later revisions without altering canonical protocol messages or historical summary persistence.
+
+Do not treat denied/failed Tool outputs as summarization input. Do not write active Tool summaries to `conversation_context_summaries`. Keep the original result available as the source for any later rebuild and preserve the user's multimodal deferral.
 ### Required handoff update at each session boundary
 
 Before ending a session, update this document with:
