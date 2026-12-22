@@ -4549,6 +4549,11 @@ class BetterVRAMdAPI:
         request.context_source["timeline_generation"] = conversation_snapshot[
             "timeline_generation"
         ]
+        request.context_summary_source = database.build_context_summary_source_manifest(
+            conversation_id,
+            request.context_source,
+            expected_timeline_generation=conversation_snapshot["timeline_generation"],
+        )
         canonical_entries = {
             entry["message_id"]: entry
             for entry in request.context_source["messages"]
