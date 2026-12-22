@@ -2116,7 +2116,28 @@ class ConversationDatabase:
                     or _assistant_turn_outcome(message["content"]) != "completed"
                 ):
                     return None
-                pair = [verified[-1], message]
+                user_message = verified[-1]
+                request_ids = (
+                    {str(user_message["request_id"])}
+                    if user_message.get("request_id") is not None
+                    else set()
+                )
+                request_links = connection.execute(
+                    "SELECT request_id FROM message_requests WHERE message_id = ?",
+                    (user_message["id"],),
+                ).fetchall()
+                request_ids.update(str(link["request_id"]) for link in request_links)
+                linked_assistant = (
+                    message.get("request_id") is not None
+                    and str(message["request_id"]) in request_ids
+                ) or (
+                    isinstance(user_message.get("client_message_id"), str)
+                    and message.get("client_message_id")
+                    == f"assistant-{user_message['client_message_id']}"
+                )
+                if not linked_assistant:
+                    return None
+                pair = [user_message, message]
                 if len(ConversationDatabase._eligible_branch_prefix(pair, 2)) != 2:
                     return None
             verified.append(message)
