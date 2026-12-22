@@ -176,7 +176,19 @@ def revised_candidate_without_turn(
             and descriptor.get("kind") == "canonical_history"
             and descriptor.get("message_id") in removed_ids
         )
-        if not remove:
-            kept_messages.append(message)
+        if remove:
+            continue
+
+        kept_messages.append(message)
+        if (
+            isinstance(descriptor, Mapping)
+            and descriptor.get("kind") == "active_turn_addition"
+        ):
+            # Native validates message_index against the revised candidate
+            # array. Removing older canonical history shifts these entries.
+            updated_descriptor = dict(descriptor)
+            updated_descriptor["message_index"] = len(kept_messages) - 1
+            kept_provenance.append(updated_descriptor)
+        else:
             kept_provenance.append(descriptor)
     return kept_messages, kept_provenance
