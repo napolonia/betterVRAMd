@@ -899,3 +899,38 @@ A new ChatGPT session must:
 5. Resume from the last recorded task group without restarting completed groups or asking the user to repeat decisions already recorded here.
 6. Use GitHub tools only for implementation and leave all test/build/runtime execution to the user.
 
+### Group E multiple-result and lifecycle cleanup regression checkpoint (2026-12-22)
+
+**User verification:** after adding multiple-result coverage, the user ran:
+
+```text
+42 passed in 0.85s
+```
+
+Command:
+```bash
+.venv/bin/python -m pytest -q tests/test_context_session.py tests/test_context_summarization.py
+```
+
+This verifies the second-stage active Tool-result re-summary path and the new case with two completed Tool results in one logical turn. The multiple-result test asserts distinct Tool-call identities, source fingerprints, summary request IDs and model-facing summaries, while both original result payloads remain in the session's retained source map.
+
+**Additional cleanup regression tests authored, pending user verification:**
+
+- `tests/test_worker_process_integration.py` now verifies `WorkerProcess.run_model_turn()` discards transient active Tool-result state on both successful logical-turn completion and an exception/cancellation path. This exercises the existing unconditional `finally: session_store.discard_turn(turn_id)` lifecycle boundary.
+- The existing real subprocess cancellation/teardown test now uses managed Context mode, seeds transient active-result state, and asserts Worker shutdown clears the session store through `_clear_state()`.
+- No production code changed. Source review confirmed `run_model_turn()` spans the full native logical turn, including Tool pause/resume, and discards the session in `finally`; Worker process teardown clears the full session store. Summary candidate generation builds replacements locally and applies them only after all eligible results have been processed, so a generation exception does not partially substitute results.
+
+Application test commits:
+- `4f1ee27b00db5d26c163c63dc046ed2a4b9e4d7d` — add multiple completed Tool-result source and summary coverage.
+- `4c8aac6d5954b4c2e7c58055a5c6963a6915194d` — correct request-ID delimiter parsing in that test.
+- `f80784a978997ce9fec199021492b818c6c5b99a` — test active Context state cleanup on successful and exceptional logical-turn exit.
+- `6851d626fdbe27c3a161db00beaa001a3ebd2494` — seed the managed Context policy in the Worker cleanup fixture.
+- `2bc77b9df0312d1d4aaf78dac6727e424b110106` — assert real Worker shutdown clears transient Context state.
+
+**Focused user verification pending:**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_context_session.py tests/test_context_summarization.py tests/test_worker_process_integration.py
+```
+
+No native changes are part of this checkpoint. The next Group E review after this run is to verify the remaining source lifecycle edge cases, especially logical-turn completion and the failure fallback preserving original results, before considering the Group E exit gate. Group F remains untouched.
