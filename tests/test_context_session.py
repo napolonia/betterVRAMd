@@ -967,7 +967,10 @@ def test_active_tool_summary_failure_preserves_original_and_falls_back_to_histor
 
     assert outcome["decision"] == "revise"
     assert outcome["messages"] == messages[2:]
-    assert outcome["provenance"] == provenance[2:]
+    expected_provenance = copy.deepcopy(provenance[2:])
+    expected_provenance[1]["message_index"] = 1
+    expected_provenance[2]["message_index"] = 2
+    assert outcome["provenance"] == expected_provenance
     assert outcome["messages"][-1]["content"] == original_result
     assert outcome["provenance"][-1]["origin"] == "native_tool_result"
     snapshot = store.get_session(turn_id)
