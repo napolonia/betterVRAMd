@@ -26,7 +26,7 @@ class ManagedContextSessionStore:
 
     def handle_event(
         self,
-        _model_turn_request_id: int,
+        model_turn_request_id: int,
         event: dict[str, Any],
     ) -> dict[str, Any]:
         if not isinstance(event, dict):
@@ -36,13 +36,24 @@ class ManagedContextSessionStore:
             raise ContextSessionError("Managed Context event is missing its logical turn ID.")
 
         event_type = event.get("type")
+        if (
+            isinstance(model_turn_request_id, bool)
+            or not isinstance(model_turn_request_id, int)
+            or model_turn_request_id <= 0
+        ):
+            raise ContextSessionError("Managed Context event has an invalid model-turn request ID.")
         if event_type == "context_prepare":
-            return self._prepare(turn_id, event)
+            return self._prepare(model_turn_request_id, turn_id, event)
         if event_type == "context_validate":
-            return self._validate(turn_id, event)
+            return self._validate(model_turn_request_id, turn_id, event)
         raise ContextSessionError("Unsupported managed Context event type.")
 
-    def _prepare(self, turn_id: str, event: dict[str, Any]) -> dict[str, Any]:
+    def _prepare(
+        self,
+        model_turn_request_id: int,
+        turn_id: str,
+        event: dict[str, Any],
+    ) -> dict[str, Any]:
         messages = event.get("messages")
         provenance = event.get("provenance")
         source_manifest = event.get("source_manifest")
@@ -71,6 +82,7 @@ class ManagedContextSessionStore:
             raise ContextSessionError("A newly prepared Context stage must start at revision zero.")
 
         snapshot = {
+            "model_turn_request_id": model_turn_request_id,
             "conversation_id": conversation_id,
             "source_manifest": copy.deepcopy(dict(source_manifest)),
             "messages": copy.deepcopy(messages),
@@ -86,6 +98,10 @@ class ManagedContextSessionStore:
         with self._lock:
             current = self._sessions.get(turn_id)
             if current is not None:
+                if current["model_turn_request_id"] != model_turn_request_id:
+                    raise ContextSessionError(
+                        "The native model-turn request changed during a logical turn."
+                    )
                 if (
                     current["conversation_id"] != conversation_id
                     or current["source_manifest"] != snapshot["source_manifest"]
@@ -109,11 +125,20 @@ class ManagedContextSessionStore:
             "provenance": copy.deepcopy(provenance),
         }
 
-    def _validate(self, turn_id: str, event: dict[str, Any]) -> dict[str, Any]:
+    def _validate(
+        self,
+        model_turn_request_id: int,
+        turn_id: str,
+        event: dict[str, Any],
+    ) -> dict[str, Any]:
         with self._lock:
             session = self._sessions.get(turn_id)
             if session is None:
                 raise ContextSessionError("Context validation arrived without a prepared logical turn.")
+            if session["model_turn_request_id"] != model_turn_request_id:
+                raise ContextSessionError(
+                    "Context validation belongs to a different native model-turn request."
+                )
             if (
                 event.get("stage_id") != session["stage_id"]
                 or event.get("stage_sequence") != session["stage_sequence"]
