@@ -12,6 +12,7 @@ import pytest
 from vramd.inference.base import InferenceRequestError, InferenceResult
 from vramd.inference.llama_cpp import LlamaCppBackend
 from vramd.inference.media import load_image
+from vramd.worker.ipc import WorkerIPCRemoteError
 
 
 @pytest.fixture
@@ -27,6 +28,30 @@ def backend():
         ]
     )
     return instance
+
+
+def test_native_model_turn_preserves_typed_context_failure_details(backend):
+    diagnostics = {
+        "model_position_count": 4200,
+        "usable_input_budget": 4000,
+        "slot_context_capacity": 8192,
+    }
+    backend.ipc_client = SimpleNamespace(
+        request_model_turn=Mock(side_effect=WorkerIPCRemoteError(
+            "Context budget exceeded.",
+            code="context_budget_exceeded",
+            details=diagnostics,
+        ))
+    )
+
+    with pytest.raises(InferenceRequestError, match="Context budget exceeded.") as caught:
+        backend.run_model_turn(
+            {"turn_id": "turn-context-error"},
+            on_event=lambda _event: None,
+        )
+
+    assert caught.value.code == "context_budget_exceeded"
+    assert caught.value.details == diagnostics
 
 
 def test_generate_messages_uses_native_template_and_counts_special_tokens(backend):
