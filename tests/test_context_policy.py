@@ -243,6 +243,11 @@ def test_oldest_first_removal_groups_only_its_persisted_tool_protocol():
         for item in revised_provenance
         if item.get("message_id") == "assistant-2"
     ] == ["persisted_tool_protocol", "persisted_tool_protocol", None]
+    assert all(
+        item["message_index"] == index
+        for index, item in enumerate(revised_provenance)
+        if item["kind"] == "active_turn_addition"
+    )
 
 
 def test_protect_recent_keeps_latest_completed_exchange_ineligible_for_removal():
@@ -345,6 +350,11 @@ def test_multiple_tool_continuation_stages_rebudget_against_the_same_pinned_sour
         if item["kind"] == "canonical_history"
     ] == ["current-user"]
     assert second_revision["messages"][-2:] == second["messages"][-2:]
+    assert all(
+        item["message_index"] == index
+        for index, item in enumerate(second_revision["provenance"])
+        if item["kind"] == "active_turn_addition"
+    )
 
     accepted = store.handle_event(
         41,
