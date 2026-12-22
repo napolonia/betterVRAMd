@@ -757,6 +757,134 @@ def test_context_pressure_summarizes_only_completed_active_tool_results_from_ori
     ]["content"] == original_result
 
 
+
+def test_multiple_completed_active_tool_results_keep_distinct_sources_and_summaries():
+    turn_id = "turn-multiple-tools"
+    messages = [
+        {"role": "user", "content": "Inspect both sources."},
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [
+                {
+                    "id": "call-records",
+                    "type": "function",
+                    "function": {"name": "lookup_records", "arguments": "{}"},
+                },
+                {
+                    "id": "call-status",
+                    "type": "function",
+                    "function": {"name": "lookup_status", "arguments": "{}"},
+                },
+            ],
+        },
+        {
+            "role": "tool",
+            "tool_call_id": "call-records",
+            "content": {"records": [{"id": "r-1", "state": "ready"}]},
+        },
+        {
+            "role": "tool",
+            "tool_call_id": "call-status",
+            "content": {"service": "indexer", "state": "degraded"},
+        },
+    ]
+    provenance = [
+        {
+            "kind": "canonical_history",
+            "message_id": "source-multiple",
+            "position": 0,
+            "selection_kind": "current_user",
+            "source_fingerprint": "b" * 64,
+            "role": "user",
+        },
+        {
+            "kind": "active_turn_addition",
+            "origin": "native_tool_call",
+            "turn_id": turn_id,
+            "message_index": 1,
+            "role": "assistant",
+            "tool_call_ids": ["call-records", "call-status"],
+        },
+        {
+            "kind": "active_turn_addition",
+            "origin": "native_tool_result",
+            "turn_id": turn_id,
+            "status": "completed",
+            "message_index": 2,
+            "role": "tool",
+            "tool_call_ids": ["call-records"],
+        },
+        {
+            "kind": "active_turn_addition",
+            "origin": "native_tool_result",
+            "turn_id": turn_id,
+            "status": "completed",
+            "message_index": 3,
+            "role": "tool",
+            "tool_call_ids": ["call-status"],
+        },
+    ]
+    generated = []
+
+    def generate(summary_messages, **_kwargs):
+        prompt = summary_messages[1]["content"]
+        request_id = prompt.split("Request ID: ", 1)[1].split("\\n", 1)[0]
+        generated.append(prompt)
+        summary_text = (
+            "Records source contains r-1."
+            if "lookup_records" in prompt
+            else "Status source reports degraded."
+        )
+        return InferenceResult(
+            text=json.dumps({
+                "request_id": request_id,
+                "complete": True,
+                "summary": summary_text,
+                "key_facts": [],
+                "uncertainties": [],
+                "limitations": [],
+            }),
+            completion_tokens=24,
+            finish_reason="stop",
+        )
+
+    store = ManagedContextSessionStore(summary_generator=generate)
+    store.handle_event(
+        73,
+        prepare_event(turn_id, messages=messages, provenance=provenance),
+    )
+    outcome = store.handle_event(
+        73,
+        validate_event(turn_id, model_position_count=5000),
+    )
+
+    assert outcome["decision"] == "revise"
+    assert len(generated) == 2
+    assert outcome["messages"][2]["tool_call_id"] == "call-records"
+    assert outcome["messages"][3]["tool_call_id"] == "call-status"
+    assert "Records source contains r-1." in outcome["messages"][2]["content"]
+    assert "Status source reports degraded." in outcome["messages"][3]["content"]
+    first = outcome["provenance"][2]
+    second = outcome["provenance"][3]
+    assert first["origin"] == second["origin"] == "native_tool_result_summary"
+    assert first["tool_call_ids"] == ["call-records"]
+    assert second["tool_call_ids"] == ["call-status"]
+    assert first["source_sha256"] != second["source_sha256"]
+    assert first["summary_request_id"] != second["summary_request_id"]
+
+    snapshot = store.get_session(turn_id)
+    assert snapshot["active_tool_result_sources"]["call-records"]["message"]["content"] == (
+        messages[2]["content"]
+    )
+    assert snapshot["active_tool_result_sources"]["call-status"]["message"]["content"] == (
+        messages[3]["content"]
+    )
+    assert snapshot["active_tool_summary_attempted_call_ids"] == [
+        "call-records",
+        "call-status",
+    ]
+
 def test_failed_active_tool_result_is_never_sent_to_summary_generator():
     turn_id = "turn-1"
     messages = [
