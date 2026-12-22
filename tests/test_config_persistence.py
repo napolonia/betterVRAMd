@@ -212,6 +212,8 @@ def test_context_management_mode_is_loaded_persisted_and_exposed_as_advanced_set
     assert setting["disposition"] == "restart_required"
     assert setting["constraints"]["enum"] == ["fail_closed", "pass_through", "managed"]
     assert "returns the native candidate unchanged" in setting["description"]
+    assert "oldest-first" in setting["description"]
+    assert "currently fails closed" not in setting["description"]
 
     margin = inventory["context_safety_margin_percent"]
     assert margin["group"] == "Context Management"
@@ -219,14 +221,17 @@ def test_context_management_mode_is_loaded_persisted_and_exposed_as_advanced_set
     assert margin["constraints"]["minimum"] == 0.0
     assert margin["constraints"]["maximum"] == 100.0
     assert margin["disposition"] == "restart_required"
+    assert "effective native per-slot context capacity" in margin["description"]
 
     retention = inventory["context_history_retention"]
     assert retention["default"] == "maximum"
     assert retention["constraints"]["enum"] == ["maximum", "protect_recent"]
+    assert "oldest eligible complete" in retention["description"]
     protected = inventory["context_protected_recent_turns"]
     assert protected["default"] == 0
     assert protected["constraints"]["minimum"] == 0
     assert protected["constraints"]["maximum"] == 1000
+    assert "newest completed canonical exchanges" in protected["description"]
 
     with pytest.raises(ValueError):
         save_user_config_overrides({"context_management_mode": "automatic"}, override)
