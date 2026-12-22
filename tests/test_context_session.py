@@ -218,6 +218,26 @@ def test_managed_session_tool_continuation_keeps_source_and_starts_revision_zero
     assert decision == {"decision": "accept"}
 
 
+def test_policy_settings_remain_pinned_across_tool_continuation_stages():
+    store = ManagedContextSessionStore(
+        safety_margin_percent=5.0,
+        history_retention="protect_recent",
+        protected_recent_turns=2,
+    )
+    store.handle_event(41, prepare_event())
+    store._policy["safety_margin_percent"] = 20.0
+    store._policy["history_retention"] = "maximum"
+    store._policy["protected_recent_turns"] = 0
+
+    store.handle_event(41, prepare_event(stage_id="stage-2", stage_sequence=2))
+    diagnostics = store.get_diagnostics("turn-1", outcome="accepted")
+
+    assert diagnostics["stage_count"] == 2
+    assert diagnostics["safety_margin_percent"] == 5.0
+    assert diagnostics["history_retention"] == "protect_recent"
+    assert diagnostics["protected_recent_turns"] == 2
+
+
 def test_context_diagnostics_are_content_free_and_report_budget_and_compaction_counts():
     store = ManagedContextSessionStore(safety_margin_percent=5.0)
     store.handle_event(41, prepare_event())
