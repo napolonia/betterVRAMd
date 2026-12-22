@@ -1,6 +1,6 @@
 # P8.6 Context Summarization (TEMP)
 
-**Status:** IMPLEMENTATION IN PROGRESS. Groups A-D are complete. Groups E-H remain pending.
+**Status:** Groups A-G are complete and user-verified. Group H live model verification remains pending.
 
 **Branch:** `vmm-sleep-wake`
 
@@ -277,8 +277,7 @@ Implementation commits:
 - `4b77c1b23e379b4cc27a1af68e8b951d2ebdee1e` — dependency-manifest validation and migration hardening.
 - `5e1225a90c5315ccb91642a4b30366168a2849f8` — focused persistence tests.
 - `761abdaee728033d89fca70e1c9ee1d893d83429` — update schema-version expectations in database tests.
-- `da6211403420d30c8c2eb0274b227a2d79258479` — require exact canonical message identity, completed assistant outcome and image dependency coverage.
-- `a50275d73a89f3287d6c3e323845c13433c1670a` — test managed image dependency revision validation.
+- `da6211403420d30c8c2eb0274b227a2d79258479` — require exact canonical message identity, completed assistant outcome and image dependency coverage.- `a50275d73a89f3287d6c3e323845c13433c1670a` — test managed image dependency revision validation.
 - `bcb7c7efae7c34f5ad503079a4bf7da0b4f3d1da` — update the legacy schema migration assertion to expect v14.
 - `2e0d8609362aad0dc029c1984879508a052a4c95` — verify that each covered assistant row is linked to its preceding user turn by request identity.
 - `09f25f21dee390956c32771f72f5aa62672d51ef` — give persistence fixtures explicit canonical user/assistant turn identities.
@@ -557,7 +556,6 @@ The earlier P8.6 transport result remains: `tests/test_context_session.py tests/
 With native provenance validation verified by the user (`cmake --build build-cuda --target test-server-ipc -j2 && ctest --test-dir build-cuda -R '^test-server-ipc
 
 Before ending a session, update this document with:
-
 1. The last completed task group/checkpoint and any partially completed items.
 2. Exact files/functions changed and relevant commit SHAs in each repository.
 3. Decisions confirmed, unresolved implementation questions and discovered follow-up dependencies. Do not reopen settled architecture decisions.
@@ -838,7 +836,6 @@ Additional implementation commits after the initial Group E checkpoint:
 **Current user verification required:** the user's prior native 1/1 pass predates these derived-summary validator and test changes. Please rerun native `test-server-ipc`, then run the focused Python summarization/session tests. ChatGPT has not executed tests or builds.
 
 Suggested native command from `~/llama.cpp`:
-
 ```bash
 { cmake --build build-cuda --target test-server-ipc -j2 && ctest --test-dir build-cuda -R '^test-server-ipc$' --output-on-failure; } | wl-copy
 ```
@@ -1111,3 +1108,37 @@ Application commits for this checkpoint include:
 
 - Follow-up hardening/coverage commits: `5b354c221aed9978e97fb9151f5165de50a36178` — validate source IDs before set membership; `2d0b32596c3a03793f089afd02e7f693e20956a5` — assert active provenance reindexing after cache reuse; `8bce5ea1fe0f8d72fc83e6fe6e7ca68b7663863` — clarify the active Tool failure test name; `5dffc66752eac3cfcab34c2a256467ffb6815518` — preserve multimodal current-request content and native measurements through post-compaction summary revision.
 - `95830673b67cb41cf5acde743197c933b5a1aca7` — verify historical-summary generation failure after compaction leaves canonical source intact and reports a content-free failure diagnostic.
+### Group G final verification and closeout (2026-12-22)
+
+**User-run verification:**
+
+- betterVRAMd focused Context/P8.6 suite: **216 passed in 45.09 seconds**.
+
+  ```bash
+  .venv/bin/python -m pytest -q \
+      tests/test_context_session.py \
+      tests/test_context_summarization.py \
+      tests/test_context_policy.py \
+      tests/test_context_summary_persistence.py \
+      tests/test_context_source_manifest.py \
+      tests/test_conversation_database.py \
+      tests/test_conversation_api.py
+  ```
+
+- llama.cpp native IPC build completed and test-server-ipc passed: **1/1 passed in 3.13 seconds**.
+
+  ```bash
+  cmake --build build-cuda --target test-server-ipc -j2
+  ctest --test-dir build-cuda -R '^test-server-ipc$' --output-on-failure
+  ```
+
+**Final Group G review disposition:**
+
+- The API positive-manifest test proves that the oldest eligible contiguous historical prefix is pinned while the protected recent turn and current request remain excluded.
+- Native IPC regression coverage verifies post-compaction historical-summary substitution, preservation of current-request multimodal content, and fresh native measurements after candidate revision.
+- Exact-fit and repeated compaction, malformed/incomplete summary output, invalid source contracts, duplicate metadata, summary input/output budget rejection, persisted artifact identity, failed historical summary generation, and active Tool-result fallback are covered by the focused tests identified in the preceding Group G acceptance review.
+- The native revision validator accepts only the exact compacted prefix represented by the new summary, prevents simultaneous retention of represented canonical messages, preserves summary ordering, and retains identity/order checks for all other candidate content.
+- The common_json indexed-erasure compatibility issue found during the native build was corrected by removing matching entries in reverse index order using the supported erase(size_t) API. The subsequent native build and IPC test passed.
+- The two server_http_req::context_stage missing-initializer compiler warnings are non-fatal and unrelated to the Group G change; they are intentionally left outside this slice.
+
+**Closeout:** Group G cross-path regression and acceptance coverage is complete. No further Group G implementation changes are required. Group H live model verification is the remaining P8.6 checkpoint.
