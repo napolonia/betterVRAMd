@@ -237,7 +237,7 @@ def test_managed_session_rejects_missing_candidate_or_source_contract():
     with pytest.raises(ContextSessionError, match="message and provenance"):
         store.handle_event(1, {
             **prepare_event(),
-            "messages": [],
+            "messages": None,
             "provenance": [{"kind": "canonical_history"}],
         })
     with pytest.raises(ContextSessionError, match="pinned source manifest"):
