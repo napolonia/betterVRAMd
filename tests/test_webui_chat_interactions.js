@@ -189,8 +189,8 @@ test("request history Continue loads the linked saved conversation", () => {
 });
 
 test("request details expose managed Context budgeting and compaction without stream events", () => {
-  const start = app.indexOf("function renderQueueDrawer(requests, queue)");
-  const end = app.indexOf("\n  let settingsReturnFocus", start);
+  const start = app.indexOf("function renderRequests(requests, listId = \"requests-list\", countId = \"queue-pill\")");
+  const end = app.indexOf("\n  function renderQueueDrawer(requests, queue)", start);
   assert.notEqual(start, -1);
   assert.notEqual(end, -1);
   const renderer = app.slice(start, end);
