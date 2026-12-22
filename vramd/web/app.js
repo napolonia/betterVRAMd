@@ -3069,7 +3069,11 @@
       }
       const contextDiagnostics = request.result?.context_diagnostics;
       if (contextDiagnostics && typeof contextDiagnostics === "object") {
-        const outcome = contextDiagnostics.outcome === "accepted" ? "accepted" : "failed";
+        const outcome = ({
+          accepted: "accepted",
+          rejected: "rejected",
+          not_completed: "not completed",
+        })[contextDiagnostics.outcome] || "unknown";
         addText(
           detailBody,
           "p",
