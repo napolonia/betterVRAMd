@@ -185,6 +185,11 @@ def test_logical_turn_cleanup_discards_transient_context_state(dispatch_error):
     assert store is not None
     store._sessions[turn_id] = {
         "turn_id": turn_id,
+        "policy": {
+            "history_retention": "maximum",
+            "safety_margin_percent": 5.0,
+            "protected_recent_turns": 0,
+        },
         "active_tool_result_sources": {
             "call-1": {
                 "message": {"role": "tool", "tool_call_id": "call-1", "content": "original"},
