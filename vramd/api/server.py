@@ -53,7 +53,12 @@ from vramd.db import (
     PDFExtractionUnavailableError,
     extract_pdf_text,
 )
-from vramd.inference.base import InferenceCancelledError, InferenceResult, InferenceToolCall
+from vramd.inference.base import (
+    InferenceCancelledError,
+    InferenceRequestError,
+    InferenceResult,
+    InferenceToolCall,
+)
 from vramd.inference.media import (
     ImageInput,
     DEFAULT_MAX_IMAGE_BYTES,
@@ -4873,6 +4878,23 @@ class BetterVRAMdAPI:
                         return completed.result
                     if status == "cancelled":
                         raise InferenceCancelledError("Inference request was cancelled.")
+                    error_code = getattr(completed, "error_code", None)
+                    if isinstance(error_code, str) and error_code.startswith("context_"):
+                        error = InferenceRequestError(
+                            "Context processing failed. Check the application logs."
+                        )
+                        error.code = error_code[:128]
+                        error.details = copy.deepcopy(
+                            getattr(completed, "error_details", None)
+                        )
+                        completed_diagnostics = getattr(
+                            completed.result, "context_diagnostics", None
+                        )
+                        if isinstance(completed_diagnostics, Mapping):
+                            error.context_diagnostics = copy.deepcopy(
+                                dict(completed_diagnostics)
+                            )
+                        raise error
                     raise RuntimeError(
                         getattr(completed, "error", None) or "Inference request failed."
                     )
