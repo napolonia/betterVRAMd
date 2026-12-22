@@ -2720,10 +2720,9 @@ def test_edited_latest_prompt_can_be_submitted_with_fresh_retry_context(conversa
     }
     preflight_api._prepare_queued_conversation_context(preflight_request)
     assert preflight_request.context_source["messages"]
-    assert [
-        item["message_id"]
-        for item in preflight_request.context_summary_source["messages"]
-    ] == [prior_user["id"], prior_assistant["id"]]
+    # This edited-prompt request selects canonical history but has no
+    # independently eligible historical-summary prefix.
+    assert preflight_request.context_summary_source is None
     assert preflight_request.context_provenance[-1]["message_id"] == edited_prompt["id"]
 
 
