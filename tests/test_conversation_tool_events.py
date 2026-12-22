@@ -38,7 +38,7 @@ def test_tool_event_schema_migrates_and_conversation_history_includes_events(tmp
     assert restored["tool_events"] == [event]
     assert restored["backup_tool_events"] == []
     with sqlite3.connect(database.database_file) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 13
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 14
         columns = {
             row[1] for row in connection.execute("PRAGMA table_info(tool_events)")
         }
