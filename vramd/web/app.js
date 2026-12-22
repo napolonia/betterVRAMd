@@ -6347,6 +6347,7 @@
     const conversationId = contextSummaryConversationId;
     if (!conversationId || contextSummaryGenerationInProgress) return;
     const button = byId("context-summary-generate");
+    contextSummaryLoadSequence += 1;
     contextSummaryGenerationInProgress = true;
     contextSummaryGenerationConversationId = conversationId;
     contextSummaryGenerationStartedAt = Date.now();
