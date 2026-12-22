@@ -175,3 +175,34 @@ def test_config_inventory_marks_only_saved_persistent_overrides(monkeypatch, tmp
     assert inventory["api_api_key_file"]["persisted"] is True
     assert inventory["api_api_key_file"]["persisted_value"] == str(tmp_path / "api-key")
     assert "token contents are never returned or rendered" in inventory["api_api_key_file"]["description"]
+
+
+
+def test_context_management_mode_is_loaded_persisted_and_exposed_as_advanced_setting(
+    monkeypatch, tmp_path
+):
+    base = tmp_path / "default.toml"
+    base.write_text(
+        '[context]\\nmanagement_mode = "pass_through"\\n',
+        encoding="utf-8",
+    )
+    override = tmp_path / "user" / "config-overrides.json"
+    monkeypatch.setattr(config_module, "DEFAULT_CONFIG", base)
+    monkeypatch.setattr(config_module, "USER_CONFIG_OVERRIDE_FILE", override)
+
+    save_user_config_overrides({"context_management_mode": "fail_closed"}, override)
+    loaded = load_config(base)
+    assert loaded.context_management_mode == "fail_closed"
+
+    inventory = {
+        field["name"]: field
+        for field in config_module.get_config_field_inventory()
+    }
+    setting = inventory["context_management_mode"]
+    assert setting["group"] == "Context Management"
+    assert setting["editable"] is False
+    assert setting["disposition"] == "restart_required"
+    assert setting["constraints"]["enum"] == ["fail_closed", "pass_through"]
+
+    with pytest.raises(ValueError):
+        save_user_config_overrides({"context_management_mode": "automatic"}, override)
