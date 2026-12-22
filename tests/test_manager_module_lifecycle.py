@@ -597,7 +597,7 @@ def test_execute_request_unloads_instead_of_sleeping_when_generation_fails(manag
     )
     manager.lifecycle.sleep_model.assert_not_called()
     manager.scheduler.fail.assert_called_once_with(
-        7, "generation failed", failure_phase="generating"
+        7, "generation failed", error_code=None, error_details=None, failure_phase="generating"
     )
     manager.scheduler.complete.assert_not_called()
 
@@ -620,7 +620,7 @@ def test_execute_request_reports_cleanup_failure_after_generation_failure(manage
     )
     manager.lifecycle.sleep_model.assert_not_called()
     manager.scheduler.fail.assert_called_once_with(
-        7, "request timed out", failure_phase="generating"
+        7, "request timed out", error_code=None, error_details=None, failure_phase="generating"
     )
     manager.scheduler.record_cleanup_error.assert_called_once_with(
         7, "worker quarantined; shutdown incomplete"
@@ -641,7 +641,7 @@ def test_execute_request_does_not_sleep_if_preparation_fails(manager):
     manager.lifecycle.backend.generate.assert_not_called()
     manager.lifecycle.sleep_model.assert_not_called()
     manager.scheduler.fail.assert_called_once_with(
-        7, "preparation failed", failure_phase="preparing"
+        7, "preparation failed", error_code=None, error_details=None, failure_phase="preparing"
     )
 
 
