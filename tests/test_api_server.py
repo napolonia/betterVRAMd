@@ -819,6 +819,36 @@ def test_non_streaming_inference_errors_are_sanitized(api_server):
     assert "private backend exception details" not in json.dumps(payload)
 
 
+def test_non_streaming_typed_context_failures_preserve_safe_code_and_details(api_server):
+    manager, _, base = api_server
+
+    def fail_run(**kwargs):
+        error = RuntimeError("private native context failure")
+        error.code = "context_budget_exceeded"
+        error.details = {"required_tokens": 1400, "available_tokens": 1024}
+        raise error
+
+    manager.run = fail_run
+    status, payload = request_json(
+        base + "/v1/chat/completions",
+        method="POST",
+        payload={"messages": [{"role": "user", "content": "Hello"}]},
+    )
+
+    assert status == 400
+    assert payload["error"]["code"] == "context_budget_exceeded"
+    assert payload["error"]["details"] == {
+        "required_tokens": 1400,
+        "available_tokens": 1024,
+    }
+    assert payload["error"]["message"] == (
+        "The system prompt and latest user message exceed the configured context window, "
+        "even after older turns were removed. Shorten the prompt or reduce attached content, "
+        "or adjust the context/max-token settings."
+    )
+    assert "private native context failure" not in json.dumps(payload)
+
+
 def test_chat_completion_returns_model_emitted_reasoning_separately(api_server):
     manager, _, base = api_server
     def run(**kwargs):
@@ -1319,6 +1349,49 @@ def test_streaming_completion_reports_generation_errors_as_sse(api_server):
         "request_id": request_id,
     }
     assert "mock generation failure" not in body
+
+
+def test_streaming_typed_context_failures_preserve_safe_code_and_details(api_server):
+    manager, _, base_url = api_server
+
+    def fail_run(**kwargs):
+        error = RuntimeError("private native context failure")
+        error.code = "context_budget_exceeded"
+        error.details = {"required_tokens": 1400, "available_tokens": 1024}
+        raise error
+
+    manager.run = fail_run
+    request = urllib.request.Request(
+        base_url + "/v1/chat/completions",
+        data=json.dumps({
+            "messages": [{"role": "user", "content": "Hello"}],
+            "stream": True,
+        }).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=3) as response:
+        request_id = response.headers["X-Request-ID"]
+        body = response.read().decode("utf-8")
+
+    data_lines = [
+        line[6:]
+        for line in body.splitlines()
+        if line.startswith("data: ")
+    ]
+    assert data_lines[-1] == "[DONE]"
+    error = json.loads(data_lines[-2])
+    assert error["error"] == {
+        "code": "context_budget_exceeded",
+        "message": (
+            "The system prompt and latest user message exceed the configured context window, "
+            "even after older turns were removed. Shorten the prompt or reduce attached content, "
+            "or adjust the context/max-token settings."
+        ),
+        "request_id": request_id,
+        "details": {"required_tokens": 1400, "available_tokens": 1024},
+    }
+    assert "private native context failure" not in body
 
 
 def test_stream_flag_must_be_boolean(api_server):
