@@ -187,6 +187,9 @@ def test_worker_discards_managed_context_session_when_logical_turn_raises():
 def test_worker_clear_state_releases_any_remaining_managed_context_sessions():
     worker = _worker()
     worker._context_session_store = ManagedContextSessionStore()
+    # This test isolates session cleanup; the worker fixture's executor is a
+    # minimal transport stub and does not model executor shutdown behavior.
+    worker._context_event_executor = None
     worker._context_session_store.handle_event(1, {
         "type": "context_prepare",
         "turn_id": "turn-shutdown",
