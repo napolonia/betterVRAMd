@@ -38,6 +38,10 @@ from vramd.core.config import (
 )
 from vramd.core.manager import VRAMdManager
 from vramd.context.source_manifest import build_context_source_snapshot
+from vramd.context.summarization import (
+    ContextSummarizer,
+    historical_chat_source_identity,
+)
 from vramd.db import (
     AttachmentNotFoundError,
     AttachmentStoreError,
