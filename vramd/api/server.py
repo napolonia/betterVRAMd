@@ -4698,6 +4698,7 @@ class BetterVRAMdAPI:
         on_event: Any,
         on_progress: Any,
         submit_operation: Any = None,
+        native_model_turn: bool | None = None,
         is_disconnected: Any,
         write_keepalive: Any,
         write_submitted: Any,
@@ -4779,12 +4780,15 @@ class BetterVRAMdAPI:
             messages is not None
             and prompt is None
             and model_name != _DEMO_MODEL_NAME
+            if native_model_turn is None else native_model_turn
         )
         if native_chat_turn:
-            # Every persistent queued chat is one Worker-owned logical turn.
-            # Tool definitions are optional inputs to that turn, not the switch
-            # that determines who owns its inference lifecycle.
+            # Persistent queued chats are Worker-owned logical turns. Explicit
+            # non-native requests (such as bounded summary inference) still use
+            # the Scheduler and model Worker, without opening a nested chat turn.
             options["native_model_turn"] = True
+        elif messages is not None:
+            options["native_model_turn"] = False
 
         try:
             if submit_operation is not None:
