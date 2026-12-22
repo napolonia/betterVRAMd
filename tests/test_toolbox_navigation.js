@@ -101,7 +101,9 @@ test("New Chat can select Tools without a saved conversation", () => {
   const toggleEnd = app.indexOf("async function applyPendingNewChatToolOverrides", toggleStart);
   const toggle = app.slice(toggleStart, toggleEnd);
   assert.match(toggle, /if \(!activeConversationId\)/);
-  assert.match(toggle, /pendingNewChatToolOverrides\.set\(key, false\)/);
+  assert.match(toggle, /pendingNewChatToolOverrides\.set\(key, Boolean\(active\)\)/);
+  assert.match(selector, /: pending === true/);
+  assert.doesNotMatch(selector, /pending === false \? false : true/);
   assert.doesNotMatch(toggle, /throw new Error|return false/);
 });
 
@@ -129,6 +131,8 @@ test("Toolbox Manage uses simple package rows with collapsible component auto-st
   assert.match(app, /notice\(action \+ " " \+ pluginName \+ "…"/);
   assert.match(app, /button\.textContent = action \+ "…"/);
   assert.match(app, /runtime\.state === "running"/);
+  assert.match(app, /runtimeButton\.disabled = runtime\.cleanup_pending \|\| transitioning \|\| plugin\.status !== "installed"/);
+  assert.doesNotMatch(app, /runtimeButton\.disabled = !toolboxRuntime\.available/);
   assert.match(app, /function readPluginPackageBase64/);
   assert.match(app, /updateButton\.disabled = transitioning \|\| runtime\.cleanup_pending/);
   assert.match(app, /if \(selectedToolboxView === "toolbox-manage"\) void refreshToolboxManage\(\)/);
