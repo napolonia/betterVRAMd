@@ -2033,6 +2033,13 @@ class VRAMdManager:
                     native_payload["context_source"] = copy.deepcopy(
                         dict(request.context_source)
                     )
+                    context_summary_source = getattr(
+                        request, "context_summary_source", None
+                    )
+                    if isinstance(context_summary_source, Mapping):
+                        native_payload["context_summary_source"] = copy.deepcopy(
+                            dict(context_summary_source)
+                        )
                     context_provenance = getattr(
                         request, "context_provenance", None
                     )
