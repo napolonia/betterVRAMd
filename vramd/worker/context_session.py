@@ -1,8 +1,7 @@
-"""Per-logical-turn state for the Worker-owned managed Context handler.
+"""Per-logical-turn state for the Worker-owned managed Context policy.
 
-The initial managed handler deliberately preserves the candidate and accepts
-validation. Budgeting and compaction are layered onto this session in P8.5
-Group D; the session already owns the state and lifecycle they require.
+The session pins candidate provenance, source identity and policy settings
+across native stages, and owns deterministic budget/compaction decisions.
 """
 
 from __future__ import annotations
