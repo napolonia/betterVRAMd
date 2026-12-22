@@ -287,7 +287,7 @@ def test_protected_recent_turns_cause_budget_failure_when_only_protected_history
     store = ManagedContextSessionStore(
         safety_margin_percent=5.0,
         history_retention="protect_recent",
-        protected_recent_turns=2,
+        protected_recent_turns=1,
     )
     store.handle_event(41, prepare_event())
     first = store.handle_event(41, validation(model_positions=171))
