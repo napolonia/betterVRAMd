@@ -676,8 +676,7 @@ def test_context_pressure_summarizes_only_completed_active_tool_results_from_ori
     generated = []
 
     def generate(summary_messages, **_kwargs):
-        user_parts = summary_messages[1]["content"]
-        prompt = user_parts[0]["text"]
+        prompt = summary_messages[1]["content"]
         request_id = prompt.split("Request ID: ", 1)[1].split("\n", 1)[0]
         generated.append(summary_messages)
         return InferenceResult(
