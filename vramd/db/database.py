@@ -2172,8 +2172,13 @@ class ConversationDatabase:
                     return None
 
         referenced_images: set[str] = set()
-        for message in verified:
-            referenced_images.update(ConversationDatabase._attachment_ids(message["content"]))
+        try:
+            for message in verified:
+                referenced_images.update(
+                    ConversationDatabase._attachment_ids(message["content"])
+                )
+        except ValueError:
+            return None
         if referenced_images != set(image_dependencies):
             return None
         return len(entries), previous_position
