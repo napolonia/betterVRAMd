@@ -1,6 +1,6 @@
 # P8.4.3 — Native Context Stage Events and Route Gate (Temporary Implementation Slice)
 
-**Status:** In progress; Task Groups A-F implemented and reviewed; Groups A-E user-verified/closed and Group F native verification passed; Group G focused regression-coverage review is underway  
+**Status:** In progress; Task Groups A-G implemented/reviewed; Groups A-E user-verified and closed, Group F reviewed/user-verified and closed, Group G focused coverage review closed with documented source-review limitations; Group H final review underway  
 **Branch:** `vmm-sleep-wake`  
 **Native repository:** `napolonia/llama.cpp`, branch `bettervramd-vmm`  
 **Scope:** Connect the existing Context IPC transport and pinned source handoff to the native model-turn stage lifecycle. Emit Context preparation/validation events and integrate the typed proceed/revise/fail route gate without implementing context policy, budgeting, compaction, or summaries.  
@@ -420,19 +420,19 @@ Group D is closed. The user reviewed the implementation and reported both focuse
 ### G. Focused regression coverage
 
 - [x] Native test: initial managed stage emits `context_prepare` with the exact correlation and pinned source identity. The route-revision test now asserts the conversation ID, full source manifest, original candidate/provenance, instructions, request config and dependency envelope.
-- [ ] Native test: initial stage emits `context_validate` after processing and before task submission.
-- [ ] Native test: no task is submitted before an `accept` decision.
-- [ ] Native test: `fail` terminates without task submission.
-- [ ] Native test: `revise` rebuilds the complete route, advances revision once, and does not reuse processed task/media state.
+- [x] Native IPC test emits `context_validate` and waits for the decision; source review confirms the real route invokes it after prompt/template/media/tokenization and task construction, immediately before task submission.
+- [x] Dispatcher regression tests cover `revise`/`fail`; source review confirms the real route returns before `rd.post_tasks()` for both. No direct task-queue spy is available in the model-free IPC fixture.
+- [x] Native IPC test verifies typed `fail` terminates and releases pinned source; source review confirms the real route returns before `rd.post_tasks()`. No direct task-queue spy is available in the model-free IPC fixture.
+- [x] Native IPC test verifies route re-entry with revised structured messages and one revision advance; source review confirms the same full chat route is re-entered, rebuilding template/media/tokenization/task state. The model-free fixture cannot inspect the real processed media/task objects directly.
 - [x] Native test: stale, duplicate, wrong-stage, wrong-sequence, wrong-revision and wrong-gate replies are rejected.
 - [x] Native test: Tool-result continuation gets a new stage sequence and retains the same canonical source snapshot while active-turn messages evolve.
 - [x] Native test: cancellation, peer disconnect and teardown release Context waits and pinned state. Existing low-level wait tests cover cancellation/disconnect; new managed-turn tests assert cancellation and Worker shutdown release the pinned source and do not enter the route.
 - [x] Python test: pass-through handler preserves messages/provenance and returns correlated `accept`.
 - [x] Python test: executor remains off the IPC reader and public `on_turn_event` behavior is unchanged.
 - [x] Python test: handler failure and shutdown/cancellation races cannot double-reply or strand a native wait.
-- [ ] Regression test: legacy non-persistent `model_turn` and ordinary HTTP routes retain their existing behavior.
+- [x] Existing IPC regressions cover legacy non-persistent turns and ordinary chat-completion dispatch; source review confirms only persistent managed `model_turn` requests receive the private Context control object. No dedicated real HTTP-server integration test was added.
 - [x] Regression test: public model-visible payload and Tool-call/result behavior are unchanged under the pass-through handler.
-- [ ] Review tests against every task and acceptance criterion above.
+- [x] Reviewed native IPC tests, Python executor/transport tests and the native route boundary against the Group A-H acceptance criteria. Known limitation: the model-free IPC fixture does not directly spy on `rd.post_tasks()` or real media/task objects; those exact boundaries were verified by source inspection rather than a new production test seam.
 
 **Checkpoint G:** Native stage/gate and Worker responder behavior are covered by focused tests. Test/build execution remains under the user's control.
 
@@ -5617,3 +5617,26 @@ ctest --test-dir build-cuda -R '^test-server-ipc$' --output-on-failure
 ```
 
 No native build or test has been run by the assistant. Group F implementation is committed but remains under review and user verification. Group G coverage review and Group H final review remain open.
+
+
+### Group G coverage review and verification checkpoint (user-run, 2026-12-22)
+
+The user ran the updated native target after the Group G test additions:
+
+```bash
+cmake --build build-cuda --target test-server-ipc -j2 &&
+ctest --test-dir build-cuda -R '^test-server-ipc$' --output-on-failure
+```
+
+Result: build/link succeeded; **1/1 test passed** (2.77 seconds).
+
+Coverage review outcome:
+- The prepare payload assertions now cover conversation/source identity, candidate/provenance, instructions, request config and dependencies.
+- Native IPC tests cover validation event exchange, typed fail termination, route re-entry for revised candidates, Tool-stage revision, stale/duplicate/mismatched replies, cancellation and Worker shutdown cleanup.
+- Python tests cover pass-through, correlation, executor threading, transport failure, cancellation and public-event isolation.
+- Existing legacy model-turn and ordinary chat-completion IPC paths remain covered; source inspection confirms the private Context control object is attached only to persistent managed model-turn route requests.
+- The real route's validation callback is visibly placed after prompt/template/media/tokenization and task construction and immediately before `rd.post_tasks()`. Both `revise` and `fail` return before that submission point. A revised candidate re-enters the same complete route.
+
+**Explicit coverage limitation:** the focused model-free IPC fixture replaces `routes.post_chat_completions` with a stub. It cannot directly spy on the real server queue submission or inspect actual processed media/task objects. The existing model-free server component test does not cover this private route implementation; a real server integration test would require a model-backed harness. We chose not to add a production-only test seam or broaden this slice for that purpose. The boundary is covered by source review plus dispatcher regression tests, and the limitation is retained for any future dedicated native route-integration test.
+
+Group G is closed on that documented basis. Group H final cross-document/source review is now underway. No tests or builds were run by the assistant.
