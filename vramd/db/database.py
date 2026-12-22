@@ -21,6 +21,7 @@ from vramd.context.source_manifest import (
     MESSAGE_FINGERPRINT_VERSION,
     SOURCE_SCHEMA_VERSION,
     SOURCE_SELECTION_RULES_VERSION,
+    _assistant_turn_outcome,
     _canonical_json_bytes,
     _message_fingerprint,
     _validate_dependency,
@@ -2104,10 +2105,16 @@ class ConversationDatabase:
             if row is None or row["position"] != position or row["role"] != role:
                 return None
             message = ConversationDatabase._message(row)
-            if _message_fingerprint(message) != entry.get("fingerprint"):
+            if (
+                _message_fingerprint(message) != entry.get("fingerprint")
+                or entry.get("client_message_id") != message.get("client_message_id")
+            ):
                 return None
             if role == "assistant":
-                if entry.get("turn_outcome") != "completed":
+                if (
+                    entry.get("turn_outcome") != "completed"
+                    or _assistant_turn_outcome(message["content"]) != "completed"
+                ):
                     return None
                 pair = [verified[-1], message]
                 if len(ConversationDatabase._eligible_branch_prefix(pair, 2)) != 2:
@@ -2146,7 +2153,7 @@ class ConversationDatabase:
         referenced_images: set[str] = set()
         for message in verified:
             referenced_images.update(ConversationDatabase._attachment_ids(message["content"]))
-        if not referenced_images.issubset(image_dependencies):
+        if referenced_images != set(image_dependencies):
             return None
         return len(entries), previous_position
 
