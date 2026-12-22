@@ -87,7 +87,7 @@ Tool-result summaries represent one or more complete Tool results accumulated in
 - The reduced representation must remain available for subsequent stages of that same pending turn, subject to its source validity and lifecycle.
 - The final assistant outcome becomes canonical history only when the logical turn completes. A later inference may then summarize that completed turn under the historical lifecycle rules.
 
-The full-result retrieval behavior is an explicit design dependency: if a later stage needs details omitted from the summary, the architecture must define how those details can be recovered without corrupting or restarting the active Tool protocol. Do not assume a model-facing reference is useful unless the application has a defined retrieval path.
+If a later stage needs details omitted from the current summary, Context Management uses the preserved original Tool result as the source for a further bounded summary under the same shared contract. This is application-managed preparation from the existing result; it does not add a model-callable retrieval Tool or a separate retrieval subsystem.
 
 ## 5. Preparation and execution boundary
 
