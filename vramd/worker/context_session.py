@@ -115,8 +115,15 @@ class ManagedContextSessionStore:
             "stage_sequence": stage_sequence,
             "candidate_revision": 0,
             "last_measurements": None,
+            "last_budget": None,
             "policy": copy.deepcopy(
                 current["policy"] if current is not None else self._policy
+            ),
+            "stage_count": (
+                current.get("stage_count", 0) + 1 if current is not None else 1
+            ),
+            "revision_count": (
+                current.get("revision_count", 0) if current is not None else 0
             ),
             "compacted_turn_count": (
                 current.get("compacted_turn_count", 0) if current is not None else 0
@@ -303,8 +310,55 @@ class ManagedContextSessionStore:
             session["messages"] = copy.deepcopy(messages)
             session["provenance"] = copy.deepcopy(provenance)
             session["candidate_revision"] = next_revision
+            session["revision_count"] += 1
             session["last_measurements"] = None
+            session["last_budget"] = None
             return next_revision
+
+    def get_diagnostics(
+        self,
+        turn_id: str,
+        *,
+        outcome: str,
+        error_code: str | None = None,
+        error_details: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any] | None:
+        """Return a content-free summary suitable for request diagnostics."""
+        if outcome not in {"accepted", "failed"}:
+            raise ValueError("Context diagnostic outcome is invalid.")
+        with self._lock:
+            session = self._sessions.get(turn_id)
+            if session is None:
+                return None
+            measurements = copy.deepcopy(session.get("last_measurements"))
+            budget = copy.deepcopy(session.get("last_budget"))
+            policy = copy.deepcopy(session["policy"])
+            compacted_message_count = len(session.get("compacted_message_ids", []))
+            result = {
+                "mode": "managed",
+                "outcome": outcome,
+                "history_retention": policy["history_retention"],
+                "safety_margin_percent": policy["safety_margin_percent"],
+                "protected_recent_turns": (
+                    policy["protected_recent_turns"]
+                    if policy["history_retention"] == "protect_recent" else 0
+                ),
+                "stage_count": session.get("stage_count", 0),
+                "revision_count": session.get("revision_count", 0),
+                "compacted_turn_count": session.get("compacted_turn_count", 0),
+                "compacted_message_count": compacted_message_count,
+                "last_stage": None,
+            }
+            if isinstance(measurements, Mapping) and isinstance(budget, Mapping):
+                result["last_stage"] = {
+                    **measurements,
+                    **budget,
+                }
+            if error_code:
+                result["error_code"] = error_code
+            if isinstance(error_details, Mapping):
+                result["error_details"] = copy.deepcopy(dict(error_details))
+            return result
 
     def get_session(self, turn_id: str) -> dict[str, Any] | None:
         """Return a detached session snapshot for diagnostics and focused tests."""
