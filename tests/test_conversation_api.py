@@ -540,10 +540,12 @@ def test_branch_prompt_can_be_reused_by_streaming_without_duplicate_message(conv
         response.read()
 
     saved = manager.conversation_database.get_conversation(branch["id"])["messages"]
-    assert [message["role"] for message in saved] == ["user", "assistant"]
-    assert saved[0]["id"] == branch_prompt["id"]
-    assert saved[0]["request_id"] == "200"
-    assert saved[0]["generation_options"] == {
+    assert [message["role"] for message in saved] == [
+        "user", "assistant", "user", "assistant",
+    ]
+    assert saved[2]["id"] == branch_prompt["id"]
+    assert saved[2]["request_id"] == "200"
+    assert saved[2]["generation_options"] == {
         "model": "test-model",
         "max_tokens": 384,
         "temperature": 0.0,
@@ -552,7 +554,7 @@ def test_branch_prompt_can_be_reused_by_streaming_without_duplicate_message(conv
         "timeout": None,
         "force": False,
     }
-    assert saved[1]["content"] == "persisted answer"
+    assert saved[3]["content"] == "persisted answer"
 
 
 def test_branch_copies_validated_legacy_library_snapshot_without_mutating_source(conversation_api):
@@ -2695,7 +2697,7 @@ def test_edited_latest_prompt_can_be_submitted_with_fresh_retry_context(conversa
         "Earlier edit context.", "Earlier edit answer.",
         "Corrected prompt", "persisted answer",
     ]
-    assert saved["messages"][0]["retry_context"] == {
+    assert saved["messages"][2]["retry_context"] == {
         "client_message_ids": [edited_prompt["client_message_id"]],
         "image_context_attachment_ids": None,
     }
@@ -3042,7 +3044,7 @@ def test_streaming_retry_attaches_before_queue_claim_and_persists_same_turn(tmp_
             conversation["id"]
         )["messages"]
         assert [message["role"] for message in messages] == [
-            "user", "assistant", "assistant"
+            "user", "assistant", "user", "assistant", "assistant"
         ]
         assert manager.conversation_database.get_message_by_request(100)["id"] == user_message["id"]
         assert api._stream_subscribers == {}
