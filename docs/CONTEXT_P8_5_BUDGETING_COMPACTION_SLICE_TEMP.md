@@ -245,76 +245,37 @@ Commits:
 - Native `b9cebeda79717633e1447e5eceb92a06d51ab76d` — test native IPC acceptance of policy failure codes.
 - Native `0da41d448be08dfc4b151dba6e213dd906328e68` — include array support for native error-code test.
 
-**Focused verification requested from user:**
+- Native `4a5a2b2494d75393d2f9891d6e61eff4cd10bb6e` — preserve structured numeric details when converting a managed Context failure into the terminal native IPC error.
+- Native `b9de1315182e73f1effa88788d113348b3d995aa` — verify the native terminal error retains all budget diagnostics.
+- Application `98a2c8f618c86a9d275531dceacfe30765c59a74` — preserve structured details on `WorkerIPCRemoteError`.
+- Application `9d7a19be3eed49bbdd0a825189b3ff020761316a` — cover structured Worker IPC failure detail preservation.
+- Application `2025a40105898a3fa1cc9c75cf9b51abca14ba05` — import the copy helper used to detach IPC error details.
+
+**User-run focused verification (2026-12-22, before the diagnostics-preservation review fix):**
+- Application: `tests/test_context_policy.py tests/test_context_session.py tests/test_worker_turn_dispatch.py tests/test_context_ipc_transport.py` — **44 passed in 1.32s**.
+- Native: `test-server-ipc` — **1/1 passed in 3.04s**.
+
+**Implementation review finding and correction:** The native dispatcher validated the typed policy error but reconstructed its terminal error from only `code` and `message`, dropping the numeric `details` object. The native error builder now carries validated structured details through the terminal response, with regression coverage. The Python Worker IPC client now preserves those details on `WorkerIPCRemoteError` rather than discarding them at the process boundary.
+
+**Focused verification requested from user after the review correction:**
 
 ```bash
-.venv/bin/python -m pytest -q \\
-  tests/test_context_policy.py \\
-  tests/test_context_session.py \\
-  tests/test_worker_turn_dispatch.py \\
-  tests/test_context_ipc_transport.py
+.venv/bin/python -m pytest -q \
+  tests/test_context_policy.py \
+  tests/test_context_session.py \
+  tests/test_worker_turn_dispatch.py \
+  tests/test_context_ipc_transport.py \
+  tests/test_worker_ipc.py
 
 cmake --build build-cuda --target test-server-ipc -j2 &&
-ctest --test-dir build-cuda -R '^test-server-ipc
-
-Groups A-C and the Group B contract are complete and user-verified. Group D implementation is committed and awaiting focused verification. Groups E-H remain untouched.
-
-### Group C implementation checkpoint (2026-12-22)
-
-Application repository `napolonia/betterVRAMd`, branch `vmm-sleep-wake`:
-
-- `vramd/worker/context_session.py` introduces `ManagedContextSessionStore`, keyed by logical `turn_id`. It retains detached candidate messages/provenance, pinned source manifest and conversation identity, instructions, request configuration, dependencies, current stage/revision and latest native measurements.
-- The store checks that Tool continuation stages retain the same pinned source and advance the stage sequence exactly once. New stages start at revision zero.
-- Validation must match the native request, current stage and candidate revision. Until Group D installs budgeting/compaction, managed validation fails closed with `context_policy_unavailable`; it never silently behaves as pass-through.
-- `replace_candidate()` atomically replaces aligned messages/provenance and advances one revision, rejecting stale stage/revision updates. Group D will call it when producing `revise`.
-- `WorkerProcess` selects this handler only when explicitly configured as `managed`. The shipped `config/default.toml` remains `pass_through` until the policy is implemented and verified. Explicit handler injection still overrides config selection.
-- `run_model_turn()` releases the matching turn session in `finally`, covering normal completion, native terminal errors, cancellation and raised exceptions. Worker clear/shutdown clears any remaining sessions.
-- Config schema/inventory now recognizes `managed`; the existing pass-through and fail-closed semantics remain unchanged.
-- Focused tests added for per-turn isolation, source pinning, stage sequencing, revision atomicity, Tool continuation, cleanup and config/Worker selection.
-
-Commits:
-- `9f9f59847a1e2ea688690688e9918dfc0a0a0e3f` — managed per-turn session store.
-- `3b30db7a83c6f7cba3fd708a11d78951f3a69494` — Worker wiring and logical-turn cleanup.
-- `9968552d458f2839d520e012eca83ca3913612ee` — managed config mode.
-- `4907c1b7fc155b98aa876dee4554995fd9ff946a` — session lifecycle tests.
-- `c127547ee17ce18f5ab20abd12c2f5c982672fdf` — Worker mode selection and cleanup tests.
-- `7036a4d66e5695c765e1feca60cc1d5f772818e5` — config inventory test update.
-- `ec0cf7924d7ebd8b74ebcbb9ba698a8f9d673022` — pin session to the native model-turn request identity.
-- `1b8bd4e57be1b9113d4cd390b97c3d8ca0ec90cb` — assert request-ID correlation and mismatch rejection.
-- `93231c599e9cf82540a885cf7681b489ac86cad5` — verify Worker reset/shutdown clears residual session state.
-- `ecf478b75a81c76dd3a9035bf13bb23dcf046580` — fail closed while managed policy is not yet implemented.
-- `3e877f3e23cdabab47048324713794e858930526` — assert the pre-policy managed decision is typed failure.
-- `0d0e0849da3549a31b9c9d0b676bd441bacc3f94` — make the Advanced Settings description explicit that managed mode currently fails closed.
-- `6410ffa92fbad445a687b7c3e7ee51de8ee2a472` — correct the missing-array test fixture so it tests a genuinely absent candidate array.
-- `144bdb1af9893d6149942a4b6ca768c17118df85` — isolate Worker session cleanup test from the fixture's minimal executor stub.
-- `fa716866d4e2fa77bfb7d26cb95e88e27dddfa05` — add validated Context policy settings to the config schema and inventory mapping.
-- `188992ecbe02bcf765e74430d4d1a5ddffe59ede` — add approved Context policy defaults to `config/default.toml`.
-- `833d55be91634c45719cdd38eaf9c56c8f28dc0b` — test persistence, Advanced Settings inventory and policy-setting bounds.
-- `cbf4c99b996c72034adad3e418958a8bba1d901c` — reject boolean values for the numeric safety-margin setting.
-- `bee44c69ee0962d5946d8d33d3c5c373ea8f9c3e` — cover boolean rejection in config tests.
-
-**Group B user-run verification (2026-12-22):** `.venv/bin/python -m pytest -q tests/test_config_persistence.py -k context` — **1 passed, 13 deselected in 1.22s**.
-
-**Verification requested from user:**
-
-```bash
-.venv/bin/python -m pytest -q \\
-  tests/test_context_session.py \\
-  tests/test_context_event_executor.py \\
-  tests/test_worker_turn_dispatch.py \\
-  tests/test_config_persistence.py
-```
-
-Group C user-run focused verification (2026-12-22): `.venv/bin/python -m pytest -q tests/test_context_session.py tests/test_context_event_executor.py tests/test_worker_turn_dispatch.py tests/test_config_persistence.py` — **41 passed in 0.73s**. No builds or tests have been run by the assistant. Do not select `managed` in the live user config yet; it deliberately fails closed with `context_policy_unavailable` until Group D implements budgeting/compaction.
-
- --output-on-failure
+ctest --test-dir build-cuda -R '^test-server-ipc$' --output-on-failure
 ```
 
 No builds or tests have been run by the assistant. The shipped template remains `pass_through`; do not switch the live config to `managed` until Group D review and end-to-end verification are complete.
 
 ## 8. Current checkpoint
 
-Groups A-C are complete and user-verified. Group B config/policy contract is closed. Group D implementation is now starting; Groups E-H remain untouched.
+Groups A-C and the Group B contract are complete and user-verified. Group D implementation is committed and undergoing implementation review; Groups E-H remain untouched.
 
 ### Group C implementation checkpoint (2026-12-22)
 
