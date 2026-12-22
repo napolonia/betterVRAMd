@@ -52,7 +52,11 @@ class WorkerProcess:
             if context_mode == "pass_through":
                 context_event_handler = pass_through_context_event_handler
             elif context_mode == "managed":
-                self._context_session_store = ManagedContextSessionStore()
+                self._context_session_store = ManagedContextSessionStore(
+                    safety_margin_percent=config.context_safety_margin_percent,
+                    history_retention=config.context_history_retention,
+                    protected_recent_turns=config.context_protected_recent_turns,
+                )
                 context_event_handler = self._context_session_store.handle_event
             else:
                 context_event_handler = None
