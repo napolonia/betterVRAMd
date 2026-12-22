@@ -1,6 +1,6 @@
 # P8.5 — Context Budgeting and Request-Only Compaction (TEMP)
 
-**Status:** In progress. Groups A-D are complete, reviewed and user-verified. Group E configuration and request-diagnostics implementation is committed and awaiting focused verification. Groups F-H remain untouched.
+**Status:** In progress. Groups A-D are complete, reviewed and user-verified. Group E implementation is complete; its main focused suites passed. Implementation review found and fixed one cancellation-path diagnostics omission, and the added regression test is awaiting verification. Groups F-H remain untouched.
 
 **Branch:** `vmm-sleep-wake`
 
@@ -271,9 +271,9 @@ Group D implementation review is complete. Groups A-D are complete and user-veri
 - `config/default.toml` remains explicitly `management_mode = "pass_through"`. Its comments now describe the compatibility mode and make clear that managed mode remains opt-in until complete P8.5 verification.
 - `ManagedContextSessionStore` now produces a content-free request diagnostic summary: policy mode/settings, stage and revision counts, compacted turn/message counts, and the final stage's native measurements and usable budget. It does not expose message content, message IDs, source manifest, or internal Context events.
 - `WorkerProcess.run_model_turn()` attaches the summary to successful native turn responses. On terminal failure it attaches the summary and safe typed error diagnostics to the raised exception before releasing the session.
-- Manager carries diagnostics through `InferenceResult` for successful and failed requests. The existing queue/request API serializes the result dataclass, so diagnostics remain attached to the request record rather than entering the public turn-event stream.
+- Manager carries diagnostics through `InferenceResult` for successful and failed requests. The existing queue/request API serializes the result dataclass, so diagnostics remain attached to the request record rather than entering the public turn-event stream. Cancellation now also preserves Worker-attached Context diagnostics in the cancelled request result.
 - The Request details panel now shows outcome, stage/revision counts, compaction counts, selected retention policy, safety margin, final-stage model positions/capacity/output reserve, modality/MTMD accounting, and typed Context failure code where present.
-- Tests cover content-free session diagnostics, Worker success/failure propagation, Manager retention on completed/failed requests, Advanced Settings descriptions, and Request details rendering.
+- Tests cover content-free session diagnostics, Worker success/failure propagation, Manager retention on completed/failed/cancelled requests, Advanced Settings descriptions, and Request details rendering. Review found that Manager's `InferenceCancelledError` branch did not copy diagnostics attached by `WorkerProcess`; this is fixed and covered by a new regression test.
 
 Commits:
 - `fc8e37521bf5b9c2c45fb38f76260842e238fd39` — session diagnostic summary.
@@ -304,26 +304,25 @@ Commits:
 - `c2515f483e4c18fdb9f25b7169e6772b060481b5` — verify typed Context failure propagation through the backend wrapper.
 - `3be3828bd05be0a3022bcd1b1571eb272b782622` — clarify that compaction omits canonical history from the request only.
 - `1cab98a4649a6b2c52eb409d9ac9878b4cb397aa` — cover request-only compaction wording in the UI test.
+- `94aafeed482d713a6d208b8238249768ad50966b` — retain Worker-attached Context diagnostics on the Manager cancellation path.
+- `0ff525e163ea02195e3a9da08a0f3a9cb8c70259` — cover Context diagnostics on cancelled native requests.
 
-**Focused verification requested from user:**
+**User-run verification (2026-12-22):**
+- `.venv/bin/python -m pytest -q tests/test_context_session.py tests/test_worker_turn_dispatch.py tests/test_manager_parallel_inference.py tests/test_config_persistence.py tests/test_llama_cpp_chat.py` — **114 passed in 2.38s**.
+- `node --test tests/test_webui_chat_interactions.js` — **71 passed**; `node --check vramd/web/app.js` passed.
+- The cancellation-path fix and its new Manager regression test were added after those runs.
+
+**Focused verification requested from user for the review fix:**
 
 ```bash
-.venv/bin/python -m pytest -q \
-  tests/test_context_session.py \
-  tests/test_worker_turn_dispatch.py \
-  tests/test_manager_parallel_inference.py \
-  tests/test_config_persistence.py \
-  tests/test_llama_cpp_chat.py
-
-node --test tests/test_webui_chat_interactions.js
-node --check vramd/web/app.js
+.venv/bin/python -m pytest -q tests/test_manager_parallel_inference.py
 ```
 
-No builds or tests have been run by the assistant. Groups F-H remain untouched.
+No builds or tests have been run by the assistant. Group E review remains open pending this regression verification and user acceptance. Groups F-H remain untouched.
 
 ## 8. Current checkpoint
 
-Groups A-D and the Group B contract are complete, reviewed and user-verified. Group E implementation is committed and awaiting focused verification; Groups F-H remain untouched.
+Groups A-D and the Group B contract are complete, reviewed and user-verified. Group E's main implementation suites are user-verified; its cancellation-path review fix awaits focused verification and user acceptance. Groups F-H remain untouched.
 
 ### Group C implementation checkpoint (2026-12-22)
 
