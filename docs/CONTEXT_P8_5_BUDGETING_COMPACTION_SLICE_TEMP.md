@@ -214,6 +214,19 @@ For `context_budget_exceeded`, include numeric diagnostics when available: `mode
 - Changes to native hard context enforcement or automatic context resizing.
 - Broad refactors of the native route or IPC protocol.
 
+### Group G Settings visibility correction (2026-12-22)
+
+During live-test preparation, the user reported that the Context policy fields were not available in WebUI. Inspection found the configuration model and inventory already defined all four fields as restart-required settings, but `renderAdvancedConfig()` filtered out the entire `Context Management` group.
+
+Fixed by adding `Context Management` to the Advanced Settings group allow-list. The existing generic enum/numeric editors and persistent override endpoint handle these fields; changing them remains restart-required. Added a WebUI regression test to prevent the group from disappearing again.
+
+Commits:
+- `dfc17f5729ad622e2e219be1f4d83c0a53704d8b` — expose Context Management in Advanced Settings.
+- `f065116ee045da5c0da5cac53ca8a5dc41247cb0` — add visibility regression coverage.
+- `8dba28e347d30abad36827c734b5fe93f9367856` — assert restart-required Context settings use the persistent editor path.
+
+User verification of the WebUI change is pending. The live managed-mode test has not started.
+
 ### Group G automated regression checkpoint (2026-12-22)
 
 The user ran the expanded Python regression command:
