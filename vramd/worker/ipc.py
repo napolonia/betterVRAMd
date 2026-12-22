@@ -43,9 +43,16 @@ class WorkerIPCProtocolError(WorkerIPCError):
 class WorkerIPCRemoteError(WorkerIPCError):
     """A valid worker response reports that the requested operation failed."""
 
-    def __init__(self, message: str, *, code: str | None = None):
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str | None = None,
+        details: Mapping[str, Any] | None = None,
+    ):
         super().__init__(message)
         self.code = code
+        self.details = copy.deepcopy(dict(details)) if isinstance(details, Mapping) else None
 
 
 @dataclass
@@ -602,9 +609,11 @@ class WorkerIPCClient:
                 )
             text = error.get("message")
             code = error.get("code")
+            details = error.get("details")
             pending.error = WorkerIPCRemoteError(
                 text if isinstance(text, str) and text else "Worker operation failed.",
                 code=code if isinstance(code, str) else None,
+                details=details if isinstance(details, Mapping) else None,
             )
         else:
             result = message.get("result", {})
