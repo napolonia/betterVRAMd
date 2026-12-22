@@ -419,19 +419,19 @@ Group D is closed. The user reviewed the implementation and reported both focuse
 
 ### G. Focused regression coverage
 
-- [ ] Native test: initial managed stage emits `context_prepare` with the exact correlation and pinned source identity.
+- [x] Native test: initial managed stage emits `context_prepare` with the exact correlation and pinned source identity. The route-revision test now asserts the conversation ID, full source manifest, original candidate/provenance, instructions, request config and dependency envelope.
 - [ ] Native test: initial stage emits `context_validate` after processing and before task submission.
 - [ ] Native test: no task is submitted before an `accept` decision.
 - [ ] Native test: `fail` terminates without task submission.
 - [ ] Native test: `revise` rebuilds the complete route, advances revision once, and does not reuse processed task/media state.
-- [ ] Native test: stale, duplicate, wrong-stage, wrong-sequence, wrong-revision and wrong-gate replies are rejected.
-- [ ] Native test: Tool-result continuation gets a new stage sequence and retains the same canonical source snapshot while active-turn messages evolve.
+- [x] Native test: stale, duplicate, wrong-stage, wrong-sequence, wrong-revision and wrong-gate replies are rejected.
+- [x] Native test: Tool-result continuation gets a new stage sequence and retains the same canonical source snapshot while active-turn messages evolve.
 - [ ] Native test: cancellation, peer disconnect and teardown release Context waits and pinned state.
-- [ ] Python test: pass-through handler preserves messages/provenance and returns correlated `accept`.
-- [ ] Python test: executor remains off the IPC reader and public `on_turn_event` behavior is unchanged.
-- [ ] Python test: handler failure and shutdown/cancellation races cannot double-reply or strand a native wait.
+- [x] Python test: pass-through handler preserves messages/provenance and returns correlated `accept`.
+- [x] Python test: executor remains off the IPC reader and public `on_turn_event` behavior is unchanged.
+- [x] Python test: handler failure and shutdown/cancellation races cannot double-reply or strand a native wait.
 - [ ] Regression test: legacy non-persistent `model_turn` and ordinary HTTP routes retain their existing behavior.
-- [ ] Regression test: public model-visible payload and Tool-call/result behavior are unchanged under the pass-through handler.
+- [x] Regression test: public model-visible payload and Tool-call/result behavior are unchanged under the pass-through handler.
 - [ ] Review tests against every task and acceptance criterion above.
 
 **Checkpoint G:** Native stage/gate and Worker responder behavior are covered by focused tests. Test/build execution remains under the user's control.
@@ -1792,7 +1792,7 @@ Group E implementation and focused verification are complete. The user reviewed 
 
 ### Group F implementation, verification and review checkpoint (closed)
 
-Native repository `napolonia/llama.cpp`, branch `bettervramd-vmm`, verified HEAD `af835ba32539bba6f90ec88e6a000951c9509983`:
+Native repository `napolonia/llama.cpp`, branch `bettervramd-vmm`, Group F verified HEAD `af835ba32539bba6f90ec88e6a000951c9509983`; Group G current HEAD `4c53a5aedbf5931ba5fdfa26a94be55c3ffa9121`:
 
 - `tools/server/server-http.h`: `server_http_req::context_stage_control` carries the shared decision result and validation callback, scoped to a managed route request.
 - `tools/server/server-context.cpp`: `handle_completions_impl()` invokes validation after prompt/template/media/tokenization and task construction, immediately before `rd.post_tasks()`. `revise` and `fail` return without posting; only `accept` reaches task submission.
@@ -3079,17 +3079,18 @@ Result: build succeeded; **1/1 test passed**.
 
 ### Group G coverage review checkpoint (underway)
 
-The existing coverage already includes:
-- Native route re-entry, same-stage revision progression, stale/duplicate reply rejection, Tool-stage revision, typed failure cleanup, invalid current-user revision rejection, reply correlation mismatch, cancellation and peer-disconnect wakeups.
-- Python Context executor off-reader-thread behavior, full correlation tuple, queue saturation, shutdown/handler failure, pass-through candidate preservation, fail-closed behavior and cancellation/transport-failure handling.
-- Python IPC tests verify Context events use the private callback and do not leak into public turn events.
+The existing coverage includes native route re-entry, same-stage revision progression, stale/duplicate and wrong-correlation reply rejection, Tool-stage revision, typed failure cleanup, invalid current-user revision rejection, low-level cancellation/peer-disconnect wakeups, Python executor off-reader-thread behavior, full correlation tuple, queue saturation, shutdown/handler failure, pass-through candidate preservation, fail-closed behavior, cancellation/transport-failure handling, and proof that Context events do not leak into public turn events.
 
-Initial coverage gaps to inspect before marking Group G items complete:
-- The native route-stub tests exercise dispatcher decisions but do not by themselves prove the real `server_context::handle_completions_impl()` path posts no task for `revise`/`fail`, or that its validation callback is reached at the authoritative post-processing boundary.
-- The initial prepare test should explicitly assert the pinned `conversation_id`, source manifest, instruction/config/dependency envelopes, not only stage correlation.
-- Review whether the existing cancellation/peer-disconnect tests sufficiently cover terminal stage and pinned-source cleanup, rather than only waking a low-level pending Context wait.
+Group G added two targeted native assertions/tests:
+- The initial revision-test prepare event now asserts the pinned conversation ID and full source manifest, candidate/provenance, instructions, request config and dependency envelope. Native commit: `fa8b569247c6f7ff07ace5feda2ed7ff4328a751`.
+- Added `test_context_cancellation_during_prepare_releases_pinned_source()`, which cancels a real managed IPC turn while its initial prepare reply is pending and asserts the route is never invoked, the logical turn returns `cancelled`, and the pinned source snapshot is released. Registered in the native test executable. Native commits: `33ba36bb662d394b0512ec9b79be970a440fe449` and `4c53a5aedbf5931ba5fdfa26a94be55c3ffa9121`.
 
-**Next action:** inspect the native test harness for a focused way to exercise the real route/task-submission boundary, then fill only the concrete coverage gaps. Group H remains gated on Group G completion.
+Remaining coverage gaps:
+- The native IPC fixture injects `routes.post_chat_completions` as a route stub. It verifies dispatcher re-entry and Context decisions but does not execute the real `server_context::handle_completions_impl()` implementation. Thus it does not directly prove via a test spy that `rd.post_tasks()` is not called for `revise`/`fail`, or that `context_validate` is reached after actual prompt/media/token processing. Source inspection confirms the gate is immediately before `rd.post_tasks()`, but this is not a test assertion.
+- Review whether an existing server integration harness can exercise that boundary without introducing a model dependency or broad refactor. If not, record the limitation rather than adding a test-only production seam.
+- Full managed-turn cleanup on Worker teardown and ordinary HTTP route non-interference still need explicit coverage review.
+
+**Next action:** inspect the existing server integration harness for a narrow route/task-boundary test option, then decide which remaining checklist items can be covered without broadening the slice. Group H remains gated on Group G completion.
  --output-on-failure
 ```
 
