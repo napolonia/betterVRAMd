@@ -249,6 +249,14 @@ Commits:
 - `fa716866d4e2fa77bfb7d26cb95e88e27dddfa05` — add validated Context policy settings to the config schema and inventory mapping.
 - `188992ecbe02bcf765e74430d4d1a5ddffe59ede` — add approved Context policy defaults to `config/default.toml`.
 - `833d55be91634c45719cdd38eaf9c56c8f28dc0b` — test persistence, Advanced Settings inventory and policy-setting bounds.
+- `cbf4c99b996c72034adad3e418958a8bba1d901c` — reject boolean values for the numeric safety-margin setting.
+- `bee44c69ee0962d5946d8d33d3c5c373ea8f9c3e` — cover boolean rejection in config tests.
+
+**Group B focused verification requested from user:**
+
+```bash
+.venv/bin/python -m pytest -q tests/test_config_persistence.py -k context
+```
 
 **Verification requested from user:**
 
