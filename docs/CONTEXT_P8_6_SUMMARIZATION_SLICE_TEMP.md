@@ -230,6 +230,17 @@ The groups below are the execution order for P8.6. Keep changes incremental and 
 - The summary path should render the exact chat template, account for the complete rendered prompt, enforce explicit input/output bounds against the effective slot capacity, then submit a Tool-free `chat_completion` request. An oversized single summary input must fail as a whole; it must not be clipped or reduced by the generic whole-turn trimming loop.
 - The dedicated method must be invoked by the Worker-owned Context executor while the native candidate is waiting before task submission. It must not call `run_model_turn`, create a second Context stage, or modify the canonical/source messages.
 
+**Group B implementation checkpoint (in progress):**
+
+- Added `LlamaCppBackend.generate_summary()` in `vramd/inference/llama_cpp.py`. It accepts only system/developer/user messages, preserves the complete source, enforces caller-supplied input/output budgets against the effective slot capacity, and submits a Tool-free ordinary `chat_completion`. It does not call `generate_messages()`, `generate()`, or `model_turn`.
+- Added a native input-accounting response field, `model_position_count`, alongside existing `input_tokens` in `server_routes::handle_count_tokens()` (`tools/server/server-context.cpp`). The value is `server_tokens::pos_next()`, preserving the distinction between server token-list count and model positions.
+- Exposed the existing chat input-token handler over the existing Worker IPC command path as `chat_completion_input_tokens` in `tools/server/server-ipc.cpp`. No new socket, route, or parallel slot is introduced. The route applies the same chat parsing/template and MTMD processing as ordinary chat completion, but submits no inference task.
+- Added the backend IPC mapping and summary preflight. It rejects missing/invalid native accounting and uses `model_position_count`, not `input_tokens`, for the effective slot budget.
+- Added `vramd/context/summarization.py`: a common `ContextSummarizer`, source-bound artifact envelope, strict JSON output validation, request correlation, explicit completion/limitations checks, and shared handling for `historical_chat` and `active_tool_result`.
+- Added focused tests in `tests/test_llama_cpp_chat.py` and `tests/test_context_summarization.py` for text and multimodal preflight, position-count budgeting, IPC mapping, bounded inputs/outputs, provenance binding, malformed/partial output, and duplicate JSON keys.
+- **Not yet integrated:** WorkerProcess/ContextEventExecutor does not yet construct or invoke the shared summarizer. Historical and active Tool source adapters, persistence, and session integration remain later groups.
+- **Execution status:** tests/builds have not been run. The user performs all execution; do not mark Group B complete until focused tests and review are reported.
+
 **Group B exit gate:** A single bounded, validated summary mechanism exists and can be exercised independently of historical persistence and Tool continuation.
 
 ### Group C — Historical summary coverage and persistence
