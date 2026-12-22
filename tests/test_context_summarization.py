@@ -5,6 +5,8 @@ import pytest
 from vramd.context.summarization import (
     ContextSummaryError,
     ContextSummarizer,
+    historical_chat_source_identity,
+    validate_summary_artifact,
     build_summary_messages,
     validate_summary_output,
 )
@@ -45,6 +47,57 @@ def _fake_generator(response_text):
         return InferenceResult(text=text, completion_tokens=32, finish_reason="stop")
 
     return generate, calls
+
+
+
+def test_persisted_summary_artifact_is_validated_against_canonical_manifest_identity():
+    manifest = {
+        "messages": [
+            {"message_id": "message-1", "position": 0, "role": "user"},
+            {"message_id": "message-2", "position": 1, "role": "assistant"},
+        ],
+        "dependencies": [],
+    }
+    identity = historical_chat_source_identity(manifest)
+    artifact = {
+        "schema_version": 1,
+        "request_id": "c" * 32,
+        "source_type": "historical_chat",
+        "source_identity": identity,
+        "purpose": "historical_chat",
+        "summary": "A verified summary of the earlier exchange.",
+        "key_facts": ["The first fact is confirmed."],
+        "uncertainties": [],
+    }
+
+    validated = validate_summary_artifact(
+        artifact,
+        source_type="historical_chat",
+        purpose="historical_chat",
+        source_identity=identity,
+    )
+    assert validated.to_dict() == artifact
+
+    changed_identity = historical_chat_source_identity({
+        **manifest,
+        "messages": manifest["messages"][:1],
+    })
+    with pytest.raises(ContextSummaryError, match="source identity or purpose"):
+        validate_summary_artifact(
+            artifact,
+            source_type="historical_chat",
+            purpose="historical_chat",
+            source_identity=changed_identity,
+        )
+
+    malformed = {**artifact, "uncertainties": "not-an-array"}
+    with pytest.raises(ContextSummaryError, match="uncertainties"):
+        validate_summary_artifact(
+            malformed,
+            source_type="historical_chat",
+            purpose="historical_chat",
+            source_identity=identity,
+        )
 
 
 def test_shared_summarizer_binds_output_to_exact_source_and_purpose():
