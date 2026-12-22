@@ -843,7 +843,7 @@ def test_non_streaming_typed_context_failures_preserve_safe_code_and_details(api
     }
     assert payload["error"]["message"] == (
         "The current request and protected context exceed the usable model input budget "
-        "after eligible historical turns were compacted. Shorten the request, reduce attached "
+        "after eligible historical turns were compacted. Shorten the request, reduce attached content, "
         "or adjust the context/max-token settings."
     )
     assert "private native context failure" not in json.dumps(payload)
@@ -1428,7 +1428,7 @@ def test_streaming_typed_context_failures_preserve_safe_code_and_details(api_ser
         "code": "context_budget_exceeded",
         "message": (
             "The current request and protected context exceed the usable model input budget "
-            "after eligible historical turns were compacted. Shorten the request, reduce attached "
+            "after eligible historical turns were compacted. Shorten the request, reduce attached content, "
             "or adjust the context/max-token settings."
         ),
         "request_id": request_id,
