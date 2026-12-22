@@ -337,6 +337,7 @@ Focused regression coverage added or strengthened:
 
 Commits:
 - Application `70aa8ca7b16356917aad38e2c4053184d48c8121` — reindex active-turn provenance after compaction.
+- Application `444af81e35bb3fa981f6a233c67f3ccfcc02c3d2` — clarify the compaction helper's provenance reindexing contract.
 - Application `aff328a11cca91a172476bed6b2a80e5e96e416e` — add arithmetic, Tool continuation, protocol ownership and exact-boundary coverage.
 - Application `989ef41ee4bd12391325acb8c6e964921318855d` — assert active-turn provenance indices follow compacted candidates.
 - Application `d35201cb0372e8f17e1cc4f46e25638282090109` — separate safety-margin and measurement parametrization.
