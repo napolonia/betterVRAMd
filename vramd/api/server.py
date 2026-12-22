@@ -6795,7 +6795,6 @@ class BetterVRAMdAPI:
                             "attachment_storage_unavailable",
                         )
                     image_state = {"count": 0, "total_bytes": 0}
-                    document_state = {"count": 0, "total_bytes": 0}
                     dependencies: list[dict[str, Any]] = []
                     source_material: list[dict[str, Any]] = []
                     for message in source_messages:
@@ -6809,7 +6808,7 @@ class BetterVRAMdAPI:
                                 attachment_store=attachment_store,
                                 image_state=image_state,
                                 library_store=getattr(manager, "library_store", None),
-                                document_state=document_state,
+                                document_state={"count": 0, "total_bytes": 0},
                                 allow_library_snapshots=True,
                                 dependencies=dependencies,
                             )
