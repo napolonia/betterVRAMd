@@ -396,7 +396,7 @@ test("Context Management policy fields are exposed in Advanced Settings", () => 
   assert.notEqual(end, -1);
   const groups = app.slice(start, end);
   assert.match(groups, /"Context Management"/);
-  assert.match(app, /field\.disposition === "internal"[^\n]*\?/);
+  assert.match(app, /field\.disposition === "internal"[\s\S]*?"Restart required"/);
   assert.match(app, /"Restart required"/);
   assert.match(app, /api\("\/v1\/config\/persist"/);
 });
