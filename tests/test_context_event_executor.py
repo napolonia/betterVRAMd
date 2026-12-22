@@ -251,6 +251,38 @@ def test_executor_without_handler_preserves_fail_closed_behavior():
         executor.join()
 
 
+def test_cancelled_native_context_operation_does_not_trigger_transport_failure():
+    class NativeContextCancelled(RuntimeError):
+        code = "cancelled"
+
+    submit_attempted = threading.Event()
+    failures = []
+
+    def submit(_payload):
+        submit_attempted.set()
+        raise NativeContextCancelled("native Context operation was cancelled")
+
+    executor = ContextEventExecutor(
+        submit_prepared=submit,
+        submit_decision=submit,
+        handler=pass_through_context_event_handler,
+        on_transport_failure=failures.append,
+    )
+    executor.start()
+    try:
+        executor.enqueue(73, {
+            **prepare_event(),
+            "messages": [{"role": "user", "content": "cancel this turn"}],
+            "provenance": [{"kind": "canonical", "message_id": "m1", "position": 0}],
+        })
+        assert submit_attempted.wait(2)
+    finally:
+        executor.stop_accepting_and_fail_pending()
+        executor.join()
+
+    assert failures == []
+
+
 def test_executor_notifies_transport_failure_when_correlated_reply_cannot_be_submitted():
     failed = threading.Event()
     failures = []
