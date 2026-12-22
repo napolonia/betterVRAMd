@@ -13,6 +13,7 @@ from vramd.db import (
 )
 from vramd.core.config import DEFAULT_CONFIG, VRAMdConfig, load_config
 from vramd.core.scheduler import InferenceScheduler
+from vramd.context.source_manifest import build_context_source_snapshot
 
 
 def test_database_creates_parent_directory_and_versioned_schema(tmp_path: Path):
@@ -23,14 +24,14 @@ def test_database_creates_parent_directory_and_versioned_schema(tmp_path: Path):
     assert database.database_file == database_file
     assert database_file.is_file()
     with sqlite3.connect(database_file) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 13
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 14
         tables = {
             row[0]
             for row in connection.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
             )
         }
-    assert {"conversations", "messages", "attachments", "message_requests", "tool_events"} <= tables
+    assert {"conversations", "messages", "attachments", "message_requests", "tool_events", "conversation_context_summaries"} <= tables
 
 
 def test_conversation_and_messages_survive_database_reopen(tmp_path: Path):
@@ -992,3 +993,138 @@ def test_retry_context_is_restricted_to_valid_user_turn_metadata(tmp_path):
                 "image_context_attachment_ids": None,
             },
         )
+
+
+def _summary_coverage(database, conversation_id, message_count):
+    snapshot = database.get_context_source_snapshot(conversation_id)
+    selected = snapshot["all_messages"][:message_count]
+    manifest = build_context_source_snapshot(
+        selected + [snapshot["all_messages"][-1]],
+        [],
+        current_client_message_id=snapshot["all_messages"][-1]["client_message_id"],
+    )
+    manifest["messages"] = manifest["messages"][:-1]
+    return manifest
+
+
+def test_context_summary_persistence_verifies_coverage_and_round_trips(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation()
+    database.append_message(
+        conversation["id"], "user", "First prompt", client_message_id="user-1"
+    )
+    database.append_message(conversation["id"], "assistant", "First answer")
+    database.append_message(
+        conversation["id"], "user", "Current prompt", client_message_id="user-current"
+    )
+    manifest = _summary_coverage(database, conversation["id"], 2)
+
+    assert database.publish_context_summary(
+        conversation["id"],
+        {"summary": "First turn", "key_facts": ["fact"]},
+        manifest,
+        expected_timeline_generation=0,
+    )
+    saved = database.get_context_summary(
+        conversation["id"], expected_timeline_generation=0
+    )
+    assert saved is not None
+    assert saved["artifact"]["summary"] == "First turn"
+    assert saved["source_manifest"] == manifest
+    assert saved["coverage_message_count"] == 2
+
+    # Appending a later turn does not invalidate a summary of an unchanged
+    # earlier contiguous coverage segment.
+    database.append_message(conversation["id"], "assistant", "Current answer")
+    assert database.get_context_summary(conversation["id"]) is not None
+
+
+def test_context_summary_rejects_incomplete_or_changed_source_coverage(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation()
+    user = database.append_message(
+        conversation["id"], "user", "Prompt", client_message_id="user-1"
+    )
+    database.append_message(conversation["id"], "assistant", "Answer")
+    current = database.append_message(
+        conversation["id"], "user", "Current", client_message_id="user-current"
+    )
+    manifest = _summary_coverage(database, conversation["id"], 2)
+    incomplete = {**manifest, "messages": manifest["messages"][:1]}
+
+    assert not database.publish_context_summary(
+        conversation["id"], {"summary": "bad"}, incomplete,
+        expected_timeline_generation=0,
+    )
+    assert database.publish_context_summary(
+        conversation["id"], {"summary": "valid"}, manifest,
+        expected_timeline_generation=0,
+    )
+
+    with sqlite3.connect(database.database_file) as connection:
+        connection.execute(
+            "UPDATE messages SET content_json = ? WHERE id = ?",
+            ('"Edited prompt"', user["id"]),
+        )
+    assert database.get_context_summary(conversation["id"]) is None
+
+
+def test_newer_summary_coverage_cannot_be_overwritten_by_older_writer(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation()
+    database.append_message(
+        conversation["id"], "user", "First", client_message_id="user-1"
+    )
+    database.append_message(conversation["id"], "assistant", "First answer")
+    database.append_message(
+        conversation["id"], "user", "Second", client_message_id="user-2"
+    )
+    database.append_message(conversation["id"], "assistant", "Second answer")
+    database.append_message(
+        conversation["id"], "user", "Current", client_message_id="user-current"
+    )
+    older = _summary_coverage(database, conversation["id"], 2)
+    newer = _summary_coverage(database, conversation["id"], 4)
+
+    assert database.publish_context_summary(
+        conversation["id"], {"summary": "newer"}, newer,
+        expected_timeline_generation=0,
+    )
+    assert not database.publish_context_summary(
+        conversation["id"], {"summary": "older"}, older,
+        expected_timeline_generation=0,
+    )
+    assert database.get_context_summary(conversation["id"])["artifact"]["summary"] == "newer"
+
+
+def test_backup_and_restore_advance_timeline_generation_and_invalidate_summary(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation()
+    user = database.append_message(
+        conversation["id"], "user", "Original", client_message_id="user-1"
+    )
+    database.append_message(conversation["id"], "assistant", "Original answer")
+    database.append_message(
+        conversation["id"], "user", "Current", client_message_id="user-current"
+    )
+    manifest = _summary_coverage(database, conversation["id"], 2)
+    assert database.publish_context_summary(
+        conversation["id"], {"summary": "old"}, manifest,
+        expected_timeline_generation=0,
+    )
+
+    database.edit_message_in_conversation(
+        conversation["id"], user["id"], "Edited", preserve_following_as_backup=True
+    )
+    after_edit = database.get_context_source_snapshot(conversation["id"])
+    assert after_edit["timeline_generation"] == 1
+    assert database.get_context_summary(conversation["id"]) is None
+    assert not database.publish_context_summary(
+        conversation["id"], {"summary": "stale"}, manifest,
+        expected_timeline_generation=0,
+    )
+
+    database.restore_conversation_backup(conversation["id"])
+    after_restore = database.get_context_source_snapshot(conversation["id"])
+    assert after_restore["timeline_generation"] == 2
+    assert database.get_context_summary(conversation["id"]) is None
