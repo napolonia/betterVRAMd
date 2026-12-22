@@ -215,6 +215,7 @@ def test_cached_historical_summary_replaces_only_its_verified_prefix_before_comp
     assert snapshot["original_provenance"] == provenance
     assert snapshot["summary_applied"] is True
     assert snapshot["summary_lookup_attempted"] is True
+    assert snapshot["summary_generation_attempted"] is True
 
 
 
