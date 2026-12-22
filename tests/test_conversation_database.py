@@ -1013,7 +1013,7 @@ def test_context_summary_persistence_verifies_coverage_and_round_trips(tmp_path:
     database.append_message(
         conversation["id"], "user", "First prompt", client_message_id="user-1"
     )
-    database.append_message(conversation["id"], "assistant", "First answer")
+    database.append_message(conversation["id"], "assistant", "First answer", client_message_id="assistant-user-1")
     database.append_message(
         conversation["id"], "user", "Current prompt", client_message_id="user-current"
     )
@@ -1045,7 +1045,7 @@ def test_context_summary_rejects_incomplete_or_changed_source_coverage(tmp_path:
     user = database.append_message(
         conversation["id"], "user", "Prompt", client_message_id="user-1"
     )
-    database.append_message(conversation["id"], "assistant", "Answer")
+    database.append_message(conversation["id"], "assistant", "Answer", client_message_id="assistant-user-1")
     current = database.append_message(
         conversation["id"], "user", "Current", client_message_id="user-current"
     )
@@ -1079,7 +1079,7 @@ def test_newer_summary_coverage_cannot_be_overwritten_by_older_writer(tmp_path: 
     database.append_message(
         conversation["id"], "user", "Second", client_message_id="user-2"
     )
-    database.append_message(conversation["id"], "assistant", "Second answer")
+    database.append_message(conversation["id"], "assistant", "Second answer", client_message_id="assistant-user-2")
     database.append_message(
         conversation["id"], "user", "Current", client_message_id="user-current"
     )
@@ -1103,7 +1103,7 @@ def test_backup_and_restore_advance_timeline_generation_and_invalidate_summary(t
     user = database.append_message(
         conversation["id"], "user", "Original", client_message_id="user-1"
     )
-    database.append_message(conversation["id"], "assistant", "Original answer")
+    database.append_message(conversation["id"], "assistant", "Original answer", client_message_id="assistant-user-1")
     database.append_message(
         conversation["id"], "user", "Current", client_message_id="user-current"
     )
@@ -1157,7 +1157,7 @@ def test_context_summary_verifies_managed_image_dependency_revision(tmp_path: Pa
         ],
         client_message_id="user-image",
     )
-    database.append_message(conversation["id"], "assistant", "A description")
+    database.append_message(conversation["id"], "assistant", "A description", client_message_id="assistant-user-image")
     database.append_message(
         conversation["id"], "user", "Next", client_message_id="user-current"
     )
