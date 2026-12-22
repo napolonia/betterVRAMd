@@ -829,7 +829,7 @@ def test_multiple_completed_active_tool_results_keep_distinct_sources_and_summar
 
     def generate(summary_messages, **_kwargs):
         prompt = summary_messages[1]["content"]
-        request_id = prompt.split("Request ID: ", 1)[1].split("\\n", 1)[0]
+        request_id = prompt.split("Request ID: ", 1)[1].split("\n", 1)[0]
         generated.append(prompt)
         summary_text = (
             "Records source contains r-1."
