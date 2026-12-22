@@ -380,6 +380,11 @@ _CONTEXT_OVERFLOW_GUIDANCE = (
     "even after older turns were removed. Shorten the prompt or reduce attached content, "
     "or adjust the context/max-token settings."
 )
+_CONTEXT_BUDGET_GUIDANCE = (
+    "The current request and protected context exceed the usable model input budget "
+    "after eligible historical turns were compacted. Shorten the request, reduce attached "
+    "content, or adjust the context/max-token settings."
+)
 
 
 def _context_overflow_error_message(error: BaseException) -> str | None:
@@ -401,6 +406,7 @@ def _context_overflow_error_message(error: BaseException) -> str | None:
             pending.append(context)
     return None
 
+
 def _context_api_failure(error: BaseException):
     """Return a safe API envelope for a typed Context failure, if present."""
     code = getattr(error, "code", None)
@@ -409,7 +415,7 @@ def _context_api_failure(error: BaseException):
         if code == "context_budget_exceeded":
             return (
                 400,
-                _CONTEXT_OVERFLOW_GUIDANCE,
+                _CONTEXT_BUDGET_GUIDANCE,
                 code,
                 dict(details) if isinstance(details, Mapping) else None,
             )
