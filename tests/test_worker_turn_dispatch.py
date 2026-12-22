@@ -161,7 +161,19 @@ def test_worker_discards_managed_context_session_after_logical_turn_returns():
 
     result = worker.run_model_turn({"turn_id": "turn-cleanup"})
 
-    assert result == {"status": "completed"}
+    assert result["status"] == "completed"
+    assert result["context_diagnostics"] == {
+        "mode": "managed",
+        "outcome": "accepted",
+        "history_retention": "maximum",
+        "safety_margin_percent": 5.0,
+        "protected_recent_turns": 0,
+        "stage_count": 1,
+        "revision_count": 0,
+        "compacted_turn_count": 0,
+        "compacted_message_count": 0,
+        "last_stage": None,
+    }
     assert worker._context_session_store.get_session("turn-cleanup") is None
 
 
@@ -181,13 +193,22 @@ def test_worker_discards_managed_context_session_when_logical_turn_raises():
     })
 
     def fail_dispatch(*_args, **_kwargs):
-        raise RuntimeError("native turn failed")
+        exc = RuntimeError("native turn failed")
+        exc.code = "context_budget_exceeded"
+        exc.details = {"model_position_count": 4200, "usable_input_budget": 4000}
+        raise exc
 
     worker.backend.run_model_turn = fail_dispatch
     try:
         worker.run_model_turn({"turn_id": "turn-error"})
     except RuntimeError as exc:
         assert str(exc) == "native turn failed"
+        assert exc.context_diagnostics["outcome"] == "failed"
+        assert exc.context_diagnostics["error_code"] == "context_budget_exceeded"
+        assert exc.context_diagnostics["error_details"] == {
+            "model_position_count": 4200,
+            "usable_input_budget": 4000,
+        }
     else:
         raise AssertionError("Expected native turn failure")
 
