@@ -850,6 +850,35 @@ Suggested application command from `~/projects/betterVRAMd`:
 ```
 
 **Implementation behavior to review after tests:** active result source records are retained per logical turn across Tool continuation stages; only `status="completed"` results paired to the assistant Tool-call name and exact `tool_call_id` are eligible. The candidate keeps the original role=tool and call ID, replacing only content. Source result material is held separately from the derived candidate. Failed/denied outputs are not sent to the summarizer. Active result summaries are not persisted to the historical summary table.
+### Group E later-stage active Tool-result re-summary checkpoint (2026-12-22)
+
+**Previous checkpoint verification received from the user:** Python `tests/test_context_session.py tests/test_context_summarization.py`: **41 passed**. Native `test-server-ipc`: **1/1 passed**. Those results verified the initial active Tool-result summary substitution and continuation retention.
+
+**Architecture requirement addressed next:** Sections 6.5, 6.7 and 7 require a later Tool-resumed stage to be able to request a new bounded summary when it needs detail absent from the prior summary. Every re-summary must use the preserved original Tool result, not the previous derived summary.
+
+Implementation updates now committed, pending user verification:
+
+- `b24e2c0dc9bbe58a803ef2c6f7164977a47d22f2` updates `ManagedContextSessionStore` so each completed Tool result may be summarized at most once per Context stage. The previous all-turn attempted-call guard remains as a compatibility/diagnostic list; a new stage-key list prevents repeat generation during same-stage candidate revisions while permitting a later stage to re-summarize.
+- The active candidate lookup now recognizes both original `native_tool_result` and prior `native_tool_result_summary` entries. It verifies the prior summary's source digest and Tool name against the preserved original result, then builds the next summary from that original result material.
+- `e27b0cb27f61995d870db5695aebcc0483281d89` extends the Python session test through a second pressured stage. It checks a new summary request ID, stable original source digest, and that the second generator input does not contain the prior summary text.
+- `d26ef735c945699f6155fcdbdce5e0cef7b843dd` updates native revision validation to permit a refreshed summary only when the exact Tool call, Tool name and original-source SHA-256 remain the same. It still requires a valid summary request ID and summary content, and prevents the summary slot from disappearing.
+- `ba5e263056f37c1d48af4afef4a9efad895f6576` extends the native IPC continuation test through two successive derived-summary revisions, with a fresh request ID and fresh validation before acceptance.
+
+**Verification status:** the 41 Python passes and native 1/1 pass above predate these later-stage re-summary changes. The new Python and native test paths are not yet user-verified. ChatGPT has not run tests or builds.
+
+Suggested application command from `~/projects/betterVRAMd`:
+
+```bash
+{ .venv/bin/python -m pytest -q tests/test_context_session.py tests/test_context_summarization.py; } | wl-copy
+```
+
+Suggested native command from `~/llama.cpp`:
+
+```bash
+{ cmake --build build-cuda --target test-server-ipc -j2 && ctest --test-dir build-cuda -R '^test-server-ipc$' --output-on-failure; } | wl-copy
+```
+
+Image-specific summarization remains deferred as requested. Keep the scope on text/structured completed Tool results and preserve the original multimodal source and native processing paths unchanged.
 ### Required handoff update at each session boundary
 
 Before ending a session, update this document with:
