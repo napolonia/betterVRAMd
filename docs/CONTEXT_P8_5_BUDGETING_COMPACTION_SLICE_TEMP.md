@@ -113,6 +113,27 @@ The source manifest and dependencies remain pinned and unchanged. The candidate 
 
 **User-approved defaults (2026-12-22):** The user approved the managed-mode default after P8.5 verification, the 5% effective per-slot safety margin, maximum-context retention, and the optional protected-recent-turns alternative. The safety margin and retention values remain configurable, not hardcoded.
 
+### Final Group B configuration contract
+
+The following settings are persisted in the `[context]` section and exposed in Advanced Settings. They are restart-required because the Worker owns the handler and captures its config at construction; a running logical turn also pins its policy inputs for all stages.
+
+| Field | Default | Validation | Meaning |
+|---|---:|---|---|
+| `context_management_mode` | `pass_through` in shipped template; model default `fail_closed` | `fail_closed`, `pass_through`, `managed` | Managed becomes the shipped default only after P8.5 is complete and verified. |
+| `context_safety_margin_percent` | `5.0` | finite number, 0-100 inclusive | Percentage of effective per-slot context capacity, rounded up to whole model positions. |
+| `context_history_retention` | `maximum` | `maximum` or `protect_recent` | Maximum removes oldest eligible history as needed. Protect-recent makes the configured latest completed canonical exchanges ineligible for removal. |
+| `context_protected_recent_turns` | `0` | integer, 0-1000 | Number of latest completed canonical exchanges protected when retention mode is `protect_recent`. Ignored by `maximum`. |
+
+Settings are persisted through the existing user config override mechanism. They require a Worker/application restart to take effect; they do not mutate a running stage's pinned policy. The template remains `pass_through` until managed mode passes the complete P8.5 runtime verification.
+
+### Typed policy failures
+
+- `context_policy_unavailable`: managed mode is selected before its policy is ready. This transitional guard already exists in Group C.
+- `context_measurement_invalid`: required native measurement is absent, malformed, non-finite, negative where prohibited, or internally inconsistent. Fail closed; do not estimate from visible text.
+- `context_budget_exceeded`: after all eligible history has been removed, mandatory/current/active-turn content still exceeds the usable input budget. Fail before native task submission.
+
+For `context_budget_exceeded`, include numeric diagnostics when available: `model_position_count`, `usable_input_budget`, `slot_context_capacity`, `output_token_limit`, `safety_margin_tokens`, and `protected_recent_turns`. Do not include prompt text, message content, attachment bytes, or Tool payloads in the error.
+
 ## 6. Ordered implementation groups
 
 ### Group A — Source and contract reconciliation
@@ -123,9 +144,9 @@ The source manifest and dependencies remain pinned and unchanged. The candidate 
 
 ### Group B — Policy decisions and setting contract
 - [x] User review/approval of managed-mode, 5% safety-margin and history-retention defaults (2026-12-22).
-- [ ] Finalize config field names, bounds, persistence and restart/live-application behavior.
-- [ ] Finalize typed preflight errors and diagnostics exposed for a rejected mandatory candidate.
-- [ ] Confirm no summary persistence/generation or Tool-result compaction enters this slice.
+- [x] Finalize config field names, bounds, persistence and restart/live-application behavior.
+- [x] Finalize typed preflight errors and diagnostics exposed for a rejected mandatory candidate.
+- [x] Confirm no summary persistence/generation or Tool-result compaction enters this slice.
 
 ### Group C — Worker-owned Context session
 - [x] Add a managed Context handler/service selected only by explicit `context_management_mode = "managed"`.
@@ -195,7 +216,7 @@ The source manifest and dependencies remain pinned and unchanged. The candidate 
 
 ## 8. Current checkpoint
 
-Groups A and the user-approval portion of B are complete. Remaining Group B items (final config bounds/field contract and typed error/diagnostic contract) must be settled before Group D/E policy integration. Group C implementation is committed and user-verified. Group D and later groups have not started.
+Groups A and B are complete. Group C implementation is committed and user-verified. Group D and later groups have not started.
 
 ### Group C implementation checkpoint (2026-12-22)
 
@@ -225,6 +246,9 @@ Commits:
 - `0d0e0849da3549a31b9c9d0b676bd441bacc3f94` — make the Advanced Settings description explicit that managed mode currently fails closed.
 - `6410ffa92fbad445a687b7c3e7ee51de8ee2a472` — correct the missing-array test fixture so it tests a genuinely absent candidate array.
 - `144bdb1af9893d6149942a4b6ca768c17118df85` — isolate Worker session cleanup test from the fixture's minimal executor stub.
+- `fa716866d4e2fa77bfb7d26cb95e88e27dddfa05` — add validated Context policy settings to the config schema and inventory mapping.
+- `188992ecbe02bcf765e74430d4d1a5ddffe59ede` — add approved Context policy defaults to `config/default.toml`.
+- `833d55be91634c45719cdd38eaf9c56c8f28dc0b` — test persistence, Advanced Settings inventory and policy-setting bounds.
 
 **Verification requested from user:**
 
