@@ -380,6 +380,7 @@ class LlamaCppBackend(InferenceBackend):
         commands = {
             "/apply-template": "apply_template",
             "/tokenize": "tokenize",
+            "/v1/chat/completions/input_tokens": "chat_completion_input_tokens",
         }
         command = commands.get(endpoint)
         if command is None:
@@ -623,8 +624,7 @@ class LlamaCppBackend(InferenceBackend):
                     )
                 image_inputs.append(image)
                 data_url = image_to_data_url(image)
-                header, separator, encoded = data_url.partition(",")
-                if not separator or not header.startswith(f"data:{image.mime_type};base64"):
+                if not data_url.startswith(f"data:{image.mime_type};base64,"):
                     raise InferenceRequestError("A summary source image could not be encoded.")
                 converted_parts.append({
                     "type": "image_url",
@@ -637,48 +637,28 @@ class LlamaCppBackend(InferenceBackend):
         except ImageInputError as exc:
             raise InferenceRequestError(str(exc)) from exc
 
-        template_data = self._post_json(
-            "/apply-template",
+        token_data = self._post_json(
+            "/v1/chat/completions/input_tokens",
             {"messages": openai_messages},
             request_tag=request_tag,
         )
-        prompt = template_data.get("prompt")
-        if not isinstance(prompt, str) or not prompt.strip():
-            raise InferenceRequestError(
-                "llama.cpp returned an invalid formatted Context summary prompt."
-            )
-
-        token_content: object = prompt
-        if image_inputs:
-            encoded_images = []
-            for image in image_inputs:
-                data_url = image_to_data_url(image)
-                header, separator, encoded = data_url.partition(",")
-                if not separator or not encoded:
-                    raise InferenceRequestError("A summary source image could not be encoded.")
-                encoded_images.append(encoded)
-            token_content = {
-                "prompt_string": prompt,
-                "multimodal_data": encoded_images,
-            }
-        token_data = self._post_json(
-            "/tokenize",
-            {
-                "content": token_content,
-                "add_special": True,
-                "parse_special": True,
-            },
-            request_tag=request_tag,
-        )
-        tokens = token_data.get("tokens")
+        server_token_count = token_data.get("input_tokens")
+        model_position_count = token_data.get("model_position_count")
         if (
-            not isinstance(tokens, list)
-            or any(isinstance(token, bool) or not isinstance(token, int) for token in tokens)
+            isinstance(server_token_count, bool)
+            or not isinstance(server_token_count, int)
+            or server_token_count < 0
+            or isinstance(model_position_count, bool)
+            or not isinstance(model_position_count, int)
+            or model_position_count < 0
         ):
             raise InferenceRequestError(
-                "llama.cpp returned invalid token accounting for the Context summary prompt."
+                "llama.cpp returned invalid text/MTMD accounting for the Context summary prompt."
             )
-        if len(tokens) > max_input_tokens or len(tokens) + max_tokens > context_capacity:
+        if (
+            model_position_count > max_input_tokens
+            or model_position_count + max_tokens > context_capacity
+        ):
             raise InferenceRequestError(
                 "The complete Context summary input exceeds its bounded slot budget."
             )
