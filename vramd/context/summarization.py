@@ -298,6 +298,67 @@ def validate_summary_output(
     )
 
 
+def canonical_history_summary_source_material(
+    source_messages: Sequence[Mapping[str, Any]],
+) -> str:
+    """Serialize every canonical history row, including persisted Tool protocol.
+
+    This is source data, not a reconstruction of inference-selected messages.
+    Non-string content is preserved as canonical JSON rather than interpreted
+    as a completed assistant response or filtered by turn outcome.
+    """
+    if (
+        isinstance(source_messages, (str, bytes))
+        or not isinstance(source_messages, Sequence)
+        or not source_messages
+        or any(not isinstance(message, Mapping) for message in source_messages)
+    ):
+        raise ContextSummaryError("Canonical history summary source must contain message rows.")
+
+    parts: list[str] = []
+    previous_position = -1
+    seen_ids: set[str] = set()
+    for message in source_messages:
+        message_id = message.get("id")
+        position = message.get("position")
+        role = message.get("role")
+        if (
+            not isinstance(message_id, str)
+            or not message_id
+            or message_id in seen_ids
+            or isinstance(position, bool)
+            or not isinstance(position, int)
+            or position < 0
+            or position <= previous_position
+            or role not in {"system", "developer", "user", "assistant"}
+            or "content" not in message
+        ):
+            raise ContextSummaryError("Canonical history summary source contains an invalid or unordered row.")
+        parts.append(
+            f"\n--- CANONICAL MESSAGE id={message_id} position={position} role={role} ---\n"
+        )
+        content = message["content"]
+        if isinstance(content, str):
+            parts.append(content)
+        else:
+            parts.append(_canonical_json(
+                content,
+                label="Canonical history message content",
+                max_bytes=32 * 1024 * 1024,
+            ))
+        if "tool_protocol" in message and message["tool_protocol"] is not None:
+            parts.append("\nPERSISTED TOOL PROTOCOL (canonical source):\n")
+            parts.append(_canonical_json(
+                message["tool_protocol"],
+                label="Persisted Tool protocol",
+                max_bytes=32 * 1024 * 1024,
+            ))
+        parts.append("\n")
+        seen_ids.add(message_id)
+        previous_position = position
+    return "".join(parts)
+
+
 def historical_chat_source_identity(source_manifest: Mapping[str, Any]) -> dict[str, str]:
     """Return the stable identity shared by historical summary generation and reuse."""
     if not isinstance(source_manifest, Mapping) or not source_manifest:
