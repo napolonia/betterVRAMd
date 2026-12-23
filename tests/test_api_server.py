@@ -5740,6 +5740,8 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
             }),
             prompt_tokens=147,
             completion_tokens=32,
+            history_tokens=12480,
+            summary_tokens=310,
             finish_reason="stop",
         )
 
@@ -5771,13 +5773,18 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
         "reasoning_tokens": None,
         "total_tokens": 179,
         "max_output_tokens": 256,
+        "history_tokens": 12480,
+        "summary_tokens": 310,
     }
     assert captured["options"]["summary_generation"] is True
+    assert "USER" in captured["options"]["summary_history_text"]
     assert captured["native_model_turn"] is False
 
     saved = database.get_context_summary(conversation["id"])
     assert saved is not None
     assert saved["artifact"]["summary"] == "The archive is stored in Faro."
+    assert saved["artifact"]["usage"]["history_tokens"] == 12480
+    assert saved["artifact"]["usage"]["summary_tokens"] == 310
     assert [entry["message_id"] for entry in saved["source_manifest"]["messages"]] == [
         first["id"], second["id"]
     ]
