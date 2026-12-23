@@ -5697,6 +5697,27 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
         "The archive location is Faro.",
         client_message_id="assistant-manual-user-1",
     )
+    irregular = database.append_message(
+        conversation["id"],
+        "assistant",
+        {"status": "failed", "error": "Interrupted after a partial response."},
+        tool_protocol=[
+            {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [{
+                    "id": "manual-history-call",
+                    "type": "function",
+                    "function": {"name": "lookup", "arguments": "{}"},
+                }],
+            },
+            {
+                "role": "tool",
+                "tool_call_id": "manual-history-call",
+                "content": "The persisted historical Tool result.",
+            },
+        ],
+    )
     manager.conversation_database = database
     manager.attachment_store = object()
     manager.library_store = None
@@ -5756,7 +5777,7 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
         and event.get("type") == "complete"
     )
     assert completed["data"]["summary"] == "The archive is stored in Faro."
-    assert completed["data"]["covered_message_count"] == 2
+    assert completed["data"]["covered_message_count"] == 3
     assert completed["data"]["usage"] == {
         "prompt_tokens": 147,
         "completion_tokens": 32,
@@ -5770,6 +5791,9 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
     assert captured["options"]["summary_generation"] is True
     assert "The archive is stored in Faro." in captured["options"]["summary_history_text"]
     assert "The archive location is Faro." in captured["options"]["summary_history_text"]
+    assert "Interrupted after a partial response." in captured["options"]["summary_history_text"]
+    assert "manual-history-call" in captured["options"]["summary_history_text"]
+    assert "The persisted historical Tool result." in captured["options"]["summary_history_text"]
     assert captured["native_model_turn"] is False
 
     saved = database.get_context_summary(conversation["id"])
@@ -5786,6 +5810,6 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
     assert summary_payload["data"]["usage"]["summary_tokens"] == 310
     assert summary_payload["data"]["usage"]["summary_token_scope"] == "complete_generated_text"
     assert [entry["message_id"] for entry in saved["source_manifest"]["messages"]] == [
-        first["id"], second["id"]
+        first["id"], second["id"], irregular["id"]
     ]
-    assert len(database.get_conversation(conversation["id"])["messages"]) == 2
+    assert len(database.get_conversation(conversation["id"])["messages"]) == 3
