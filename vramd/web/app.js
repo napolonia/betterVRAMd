@@ -23,6 +23,7 @@
   let chatToolRowsLoaded = false;
   let chatToolRefreshSequence = 0;
   const pendingNewChatToolOverrides = new Map();
+  let newChatToolDefaultsPending = true;
   let activeConversationHasBackup = false;
   let editingConversationMessage = null;
   let pendingBranchTurn = null;
@@ -2027,6 +2028,7 @@
 
   async function applyPendingNewChatToolOverrides() {
     if (!activeConversationId) return;
+    if (!newChatToolDefaultsPending && !pendingNewChatToolOverrides.size) return;
     if (!chatToolRowsLoaded) await refreshChatToolSelector();
     if (!chatToolRowsLoaded) {
       throw new Error("Chat Tool availability could not be loaded, so this chat was not submitted.");
@@ -2034,11 +2036,16 @@
     // New chats opt out of every Tool by default. Only an explicit switch-on
     // creates a true override; false overrides prevent global defaults from
     // leaking into the conversation when its first message is submitted.
-    for (const tool of chatToolRows) {
-      const key = tool.plugin_id + "/" + tool.component_id;
-      if (!pendingNewChatToolOverrides.has(key)) pendingNewChatToolOverrides.set(key, false);
+    if (newChatToolDefaultsPending) {
+      for (const tool of chatToolRows) {
+        const key = tool.plugin_id + "/" + tool.component_id;
+        if (!pendingNewChatToolOverrides.has(key)) pendingNewChatToolOverrides.set(key, false);
+      }
     }
-    if (!pendingNewChatToolOverrides.size) return;
+    if (!pendingNewChatToolOverrides.size) {
+      newChatToolDefaultsPending = false;
+      return;
+    }
     for (const [key, active] of [...pendingNewChatToolOverrides]) {
       const separator = key.indexOf("/");
       const pluginId = key.slice(0, separator);
@@ -2054,6 +2061,7 @@
       });
       pendingNewChatToolOverrides.delete(key);
     }
+    newChatToolDefaultsPending = false;
     await refreshChatToolSelector();
   }
 
@@ -6891,6 +6899,7 @@
       renderConversationToolEvents(area, conversation.tool_events || []);
       activeConversationId = conversationId;
       pendingNewChatToolOverrides.clear();
+      newChatToolDefaultsPending = false;
       activeConversationTitle = String(conversation.title || "Conversation");
       await refreshChatToolSelector();
       updateChatHeader();
@@ -9335,6 +9344,7 @@
     activeConversationId = null;
     activeConversationTitle = null;
     pendingNewChatToolOverrides.clear();
+    newChatToolDefaultsPending = true;
     chatToolRows = [];
     chatToolRowsLoaded = false;
     void refreshChatToolSelector();
