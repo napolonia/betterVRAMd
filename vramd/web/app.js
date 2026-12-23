@@ -277,7 +277,6 @@
     }
   }
 
-  let chatOmittedMessageCount = 0;
   let refreshInProgress = false;
   let refreshPromise = null;
   let topbarRefreshInProgress = false;
@@ -611,7 +610,6 @@
 
   thinkingPreferences = loadThinkingPreferences();
 
-  const CHAT_CONTEXT_MESSAGE_LIMIT = 24;
   const MAX_CHAT_IMAGES = 4;
   const MAX_CHAT_IMAGE_BYTES = 8 * 1024 * 1024;
   const MAX_CHAT_TOTAL_IMAGE_BYTES = 16 * 1024 * 1024;
@@ -4744,7 +4742,6 @@
     activeConversationHasBackup = false;
     updateChatRequestActivity();
     replaceWebNavigationState("chat");
-    chatOmittedMessageCount = 0;
     pendingImages = [];
     pendingLibraryDocs = [];
     byId("chat-image-input").value = "";
@@ -6946,7 +6943,6 @@
         pendingBranchTurn = {message: lastMessage};
         chatHistory = messages.slice(0, -1);
       }
-      chatOmittedMessageCount = 0;
       pendingImages = [];
       byId("chat-input").value = "";
       chatDraftRestoreEpoch += 1;
@@ -8831,43 +8827,33 @@
         ]
         : message;
     const previousHistory = chatHistory;
-    const previousOmitted = chatOmittedMessageCount;
     let persistentTurnSubmitted = false;
     let conversationId = null;
     let request = null;
     const draftScopeKey = currentChatDraftScopeKey();
     const pending = [...chatHistory, {role: "user", content: userContent}];
-    const context = window.betterVRAMdChatContext.prepareChatContext(pending, {
-      maxChars: Math.max(1024, Math.floor(chatContextSize * 1.5)),
-      messageLimit: CHAT_CONTEXT_MESSAGE_LIMIT,
-      maxImages: MAX_CHAT_IMAGES,
-      maxImageBytes: MAX_CHAT_TOTAL_IMAGE_BYTES,
-    });
-    chatHistory = context.messages;
-    chatOmittedMessageCount += context.omitted;
 
     const clientMessageId = branchTurn
       ? branchTurn.message.clientMessageId
       : typeof crypto !== "undefined" && crypto.randomUUID
         ? crypto.randomUUID()
         : "turn-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
-    const contextUserMessages = context.messages.filter((item) => item.role === "user");
-    const currentContextMessage = contextUserMessages[contextUserMessages.length - 1];
+    const currentContextMessage = pending[pending.length - 1];
     if (currentContextMessage) currentContextMessage.clientMessageId = clientMessageId;
-    const contextClientMessageIds = contextUserMessages.map((item) => item.clientMessageId);
-    const hasCompleteContextMessageIds = contextClientMessageIds.length > 0
+    chatHistory = pending;
+
+    // Normal chats let the server select the complete canonical history.
+    // Branch submissions retain their explicit branch prefix, but never trim it.
+    const contextClientMessageIds = branchTurn
+      ? pending.filter((item) => item.role === "user").map((item) => item.clientMessageId)
+      : [];
+    const hasCompleteContextMessageIds = Boolean(branchTurn)
+      && contextClientMessageIds.length > 0
       && contextClientMessageIds.every((item) => typeof item === "string" && item.length > 0);
 
     const contextNote = byId("chat-context-note");
-    const contextWarnings = [];
-    if (chatOmittedMessageCount > 0) {
-      contextWarnings.push(chatOmittedMessageCount + " earlier message(s) are shown above but omitted from the model request to keep the prompt within an approximate context budget (" + chatContextSize + " tokens).");
-    }
-    if (context.oversizedLatest) {
-      contextWarnings.push("The newest message alone exceeds the approximate prompt budget; it is sent intact and may exceed the model context.");
-    }
-    contextNote.hidden = contextWarnings.length === 0;
-    contextNote.textContent = contextWarnings.join(" ");
+    contextNote.hidden = true;
+    contextNote.textContent = "";
 
     const userNodes = branchTurn
       ? null
@@ -8918,7 +8904,7 @@
       const selectedCapabilities = modelCapabilitiesByName.get(selectedModel);
       const thinkingEnabled = supportsPerRequestThinking(selectedCapabilities)
         ? byId("chat-thinking").checked : undefined;
-      const requestMessages = context.messages.map((item) => ({
+      const requestMessages = pending.map((item) => ({
         role: item.role,
         content: Array.isArray(item.content)
           ? item.content.flatMap((part) => part?.type === "library_document"
@@ -9177,7 +9163,7 @@
         if (streamedMarkdownRenderer) streamedMarkdownRenderer.flush(incompleteNotice);
         else assistantContent.textContent = incompleteNotice;
         if (thinkingContent && streamedThinking) thinkingContent.parentElement.open = true;
-        const incompleteUser = context.messages[context.messages.length - 1];
+        const incompleteUser = currentContextMessage;
         if (activeConversationId === conversationId && incompleteUser?.role === "user") {
           chatHistory = chatHistory.map((item) => (
             item.role === "user" && item.clientMessageId === clientMessageId
@@ -9232,7 +9218,7 @@
       const cancelled = Boolean(request?.controller?.signal.aborted);
       if (persistentTurnSubmitted) {
         const failedTurn = window.betterVRAMdChatContext.appendFailedTurn(
-          [context.messages[context.messages.length - 1]],
+          [currentContextMessage],
           {
             answer: streamedAnswer,
             thinking: streamedThinking,
@@ -9291,7 +9277,6 @@
         userNodes?.node.remove();
         if (composerStillOwned) {
           chatHistory = previousHistory;
-          chatOmittedMessageCount = previousOmitted;
           if (!branchTurn) {
             input.value = message;
             void queueChatDraftSave(draftScopeKey);
@@ -9381,7 +9366,6 @@
     // over a model selection from the conversation we just left.
     selectPreferredNewChatModel();
     updateThinkingControl();
-    chatOmittedMessageCount = 0;
     pendingImages = [];
     pendingLibraryDocs = [];
     byId("chat-image-input").value = "";
