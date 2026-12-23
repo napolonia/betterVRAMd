@@ -2043,6 +2043,18 @@ def test_queued_context_refresh_applies_manual_image_override(conversation_api):
     assert request.messages[0][0] == "user"
     assert request.messages[0][1][1]["type"] == "image_file"
     assert request.conversation_id == conversation["id"]
+    assert request.canonical_history_source["manifest"]["source_kind"] == (
+        "canonical_history_snapshot_v1"
+    )
+    assert [
+        item["message_id"]
+        for item in request.canonical_history_source["manifest"]["messages"]
+    ] == [prior["id"], assistant["id"], current["id"]]
+    canonical_source_messages = request.canonical_history_source["messages"]
+    assert [item["id"] for item in canonical_source_messages] == [
+        prior["id"], assistant["id"], current["id"],
+    ]
+    assert canonical_source_messages[0]["content"][1]["type"] == "image_file"
     assert request.context_source["dependencies"] == [{
         "kind": "image_attachment",
         "source_id": image["attachment_id"],
