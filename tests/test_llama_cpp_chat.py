@@ -874,7 +874,9 @@ def test_generate_summary_uses_bounded_tool_free_chat_completion_without_trimmin
         request_tag=81,
     )
 
-    assert result.text == "CONTEXT\npreserved facts"
+    assert result.text == (
+        "CONTEXT\npreserved facts\n\nRETAIN\n- exact identifier"
+    )
     assert backend._post_json.call_args_list == [
         call(
             "/v1/chat/completions/input_tokens",
@@ -939,11 +941,11 @@ def test_generate_summary_reports_real_preflight_and_generation_stages(backend):
 def test_generate_summary_measures_original_history_and_summary_with_model_tokenizer(backend):
     backend._post_json.side_effect = [
         {"input_tokens": 3, "model_position_count": 3},
-        {"tokens": [11, 12]},
         {"tokens": [21, 22, 23]},
+        {"tokens": [11, 12]},
     ]
     backend._generate_chat_completion = Mock(return_value=InferenceResult(
-        text="CONTEXT\npreserved facts",
+        text="CONTEXT\npreserved facts\n\nRETAIN\n- exact identifier",
         completion_tokens=8,
         finish_reason="stop",
     ))
@@ -960,7 +962,7 @@ def test_generate_summary_measures_original_history_and_summary_with_model_token
         request_tag=81,
     )
 
-    assert result.history_tokens == 3
+    assert result.history_tokens == 2
     assert result.summary_tokens == 3
     assert backend._post_json.call_args_list[1].args[1]["content"] == (
         "CONTEXT\npreserved facts\n\nRETAIN\n- exact identifier"
