@@ -1336,23 +1336,18 @@ class ConversationDatabase:
                 if isinstance(following_content, dict):
                     outcome = following_content.get("status")
                     partial_text = following_content.get("partial_text", "")
+                    has_partial_text = (
+                        isinstance(partial_text, str) and bool(partial_text.strip())
+                    )
                     unanswered = (
-                        outcome in {"incomplete", "interrupted"}
-                        or (
-                            outcome in {"failed", "cancelled"}
-                            and not (
-                                isinstance(partial_text, str)
-                                and partial_text.strip()
-                            )
-                        )
+                        outcome in {"incomplete", "interrupted", "failed", "cancelled"}
+                        and not has_partial_text
                     )
                     if unanswered:
                         continue
             if role == "assistant" and isinstance(content, dict):
                 outcome = content.get("status")
-                if outcome == "incomplete":
-                    continue
-                if outcome in {"failed", "cancelled", "interrupted"}:
+                if outcome in {"incomplete", "failed", "cancelled", "interrupted"}:
                     message["content"] = content.get("partial_text", "")
                 elif isinstance(content.get("text"), str):
                     message["content"] = content["text"]
