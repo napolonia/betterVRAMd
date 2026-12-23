@@ -886,7 +886,7 @@ def test_generate_summary_uses_bounded_tool_free_chat_completion_without_trimmin
         messages,
         thinking=False,
         reasoning_channel=True,
-        reasoning_budget_tokens=None,
+        reasoning_budget_tokens=0,
         max_tokens=20,
         temperature=0.1,
         top_p=0.9,
